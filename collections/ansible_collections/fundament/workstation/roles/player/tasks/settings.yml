@@ -2,6 +2,12 @@
 # The daemon's settings, from main.yml and again from service.yml once the change socket's
 # account and group exist. The file stands alone and root runs the check, so a refused file
 # never replaces the old one. Check mode does not validate.
+- name: Check the daemon's settings keys against the release
+  ansible.builtin.import_tasks: keys.yml
+  vars:
+    player_keys_file: /etc/p-layer.toml
+    player_keys_written: "{{ player_daemon_config | list }}"
+
 - name: Write the daemon's settings
   ansible.builtin.template:
     src: p-layer.toml.j2

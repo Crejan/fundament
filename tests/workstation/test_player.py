@@ -3,6 +3,7 @@ keys of the approval tools' examples, and the binding (doc/model/approvals.md)."
 
 from __future__ import annotations
 
+import base64
 import json
 import shutil
 import tomllib
@@ -36,6 +37,12 @@ CHANGE_KEYS = {"change_socket_account": "player-svc", "change_socket_group": "pl
 SERVICE = {"host", "service_key", "used_dir", "listen", "tls_cert", "tls_key", "max_waiting",
            "broker", "daemon_socket", "host_key"}
 BROKER = {"address", "server_name", "tls_root", "site_ca"}
+# A BUILD-INFO's head, and the daemon's keys line `player keys` printed at the tools commit
+# cdf9039 (their install document, section 4).
+BUILD_INFO = "commit 0000\nbinary: player (package p-layer, features: service)\n"
+KEYS_LINE = ("keys: player /etc/p-layer.toml socket listen admin_group user_group sample_interval "
+             "debug_wrapper debug_wrapper.id debug_wrapper.command change_socket_account "
+             "change_socket_group\n")
 
 
 def _public() -> str:
@@ -69,15 +76,44 @@ def _bound(site_dir: Path) -> dict:
     return {k.removeprefix(PREFIX): p.value for k, p in values.items() if k.startswith(PREFIX)}
 
 
-def _render(name: str, bound: dict, change_socket: bool = False) -> str:
+def _load(rel: str):
     from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar, trust_as_template
 
-    variables = {**yaml.safe_load((ROLE / "defaults" / "main.yml").read_text()),
-                 **yaml.safe_load((ROLE / "vars" / "main.yml").read_text()), **bound,
-                 "player_change_socket_bound": change_socket}
-    return Templar(loader=DataLoader(), variables=variables).template(
+    return DataLoader().load_from_file(str(ROLE / rel), trusted_as_template=True)
+
+
+def _variables(bound: dict, change_socket: bool = False, **extra) -> dict:
+    return {**_load("defaults/main.yml"), **_load("vars/main.yml"), **bound,
+            "player_change_socket_bound": change_socket, **extra}
+
+
+def _templar(variables: dict):
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    return Templar(loader=DataLoader(), variables=variables)
+
+
+def _render(name: str, bound: dict, change_socket: bool = False) -> str:
+    from ansible.template import trust_as_template
+
+    return _templar(_variables(bound, change_socket)).template(
         trust_as_template((ROLE / "templates" / name).read_text()))
+
+
+def _keys_check(bound: dict, build_info: str, change_socket: bool = False) -> str | None:
+    """The release check of tasks/keys.yml as settings.yml imports it for /etc/p-layer.toml:
+    None where it holds, else its message."""
+    imported = next(t for t in _load("tasks/settings.yml") if "import_tasks" in str(t))
+    check = _load("tasks/keys.yml")[0]
+    content = base64.b64encode(build_info.encode()).decode()
+    variables = _variables(bound, change_socket, player_build_info={"content": content})
+    for name, value in [*imported["vars"].items(), *check["vars"].items()]:
+        variables[name] = _templar(variables).template(value)
+    assertion = check["ansible.builtin.assert"]
+    if _templar(variables).evaluate_conditional(assertion["that"]):
+        return None
+    return _templar(variables).template(assertion["fail_msg"])
 
 
 def test_the_settings_the_role_renders_carry_exactly_the_keys_of_the_tools_examples(tmp_path):
@@ -95,6 +131,26 @@ def test_the_settings_the_role_renders_carry_exactly_the_keys_of_the_tools_examp
     assert type(service["max_waiting"]) is int
     assert service["listen"] == "0.0.0.0:8444"
     assert service["broker"]["address"] == f"{service['broker']['server_name']}:8443"
+
+
+def test_the_daemon_settings_carry_only_keys_the_release_accepts(tmp_path):
+    bound = _bound(_site(tmp_path))
+    assert _keys_check(bound, BUILD_INFO + KEYS_LINE, change_socket=True) is None
+    # A key the line lacks is refused, naming the file, the key and the floor.
+    message = _keys_check(bound, BUILD_INFO + KEYS_LINE.replace(" user_group", ""))
+    assert message.startswith("/etc/p-layer.toml: the release's player does not accept "
+                              "user_group, which the role writes there.")
+    assert "A release built from the tools commit c481cb5 or later carries this key" in message
+    # Without the line the release is taken to accept ab530d0's keys: an empty user_group is
+    # left out, and asking for it or for the change socket is refused.
+    unset = {**bound, "player_user_group": ""}
+    assert _keys_check(unset, BUILD_INFO) is None
+    assert set(tomllib.loads(_render("p-layer.toml.j2", unset))) == {"socket", "sample_interval"}
+    message = _keys_check(bound, BUILD_INFO, change_socket=True)
+    assert ("does not accept user_group, change_socket_account, change_socket_group, "
+            "which the role writes there.") in message
+    assert "predates the tools commit cdf9039" in message
+    assert "c481cb5 or later carries these keys" in message
 
 
 def test_the_service_host_is_the_name_the_broker_site_file_lists(tmp_path):

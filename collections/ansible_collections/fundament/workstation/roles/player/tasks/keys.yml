@@ -1,0 +1,34 @@
+---
+# Before a settings file is written: every top-level key the role writes into it
+# (player_keys_written) must be one the release's player accepts in that file (player_keys_file).
+# From the tools commit cdf9039 on, BUILD-INFO carries the archive's own `player keys`, one line
+# per file, `keys: player <path> <key> ...`; a release without the line for the path is taken to
+# accept the keys of commit ab530d0 (player_keys_before_line). The line cannot show a changed
+# meaning of a key. A dry run that has not unpacked the archive has no BUILD-INFO; the real run
+# checks.
+- name: Refuse settings keys the release's player does not accept
+  ansible.builtin.assert:
+    that: player_keys_refused | length == 0
+    fail_msg: >-
+      {{ player_keys_file }}: the release's player does not accept
+      {{ player_keys_refused | join(', ') }}, which the role writes there.
+      {% if player_keys_line %}Its BUILD-INFO line is `keys: player
+      {{ player_keys_file }}{{ player_keys_line | first }}`.{% else %}Its BUILD-INFO has no
+      line `keys: player {{ player_keys_file }} ...`, so the release predates the tools commit
+      cdf9039 and is taken to accept only the keys of commit ab530d0
+      ({{ player_keys_accepted | join(', ') }}).{% endif %} A release built from the tools
+      commit c481cb5 or later carries {{ 'this key' if player_keys_refused | length == 1
+      else 'these keys' }}{% if player_keys_line %}: state such a release.{% else %}, but only
+      one built from cdf9039 or later says so in its BUILD-INFO, which is what the role goes
+      by: state such a release.{% endif %}
+    quiet: true
+  vars:
+    player_keys_line: >-
+      {{ player_build_info.content | b64decode
+         | regex_findall('^keys: player ' ~ (player_keys_file | regex_escape) ~ '( .*)?$',
+                         multiline=True) }}
+    player_keys_accepted: >-
+      {{ (player_keys_line | first).split() if player_keys_line
+         else player_keys_before_line[player_keys_file] }}
+    player_keys_refused: "{{ player_keys_written | reject('in', player_keys_accepted) | list }}"
+  when: not (ansible_check_mode and player_release_new is changed)

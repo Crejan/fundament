@@ -239,6 +239,12 @@
   notify: "player: check and restart the service"
   when: not (ansible_check_mode and player_service_dirs is changed)
 
+- name: Check the service's settings keys against the release
+  ansible.builtin.import_tasks: keys.yml
+  vars:
+    player_keys_file: /etc/player.json
+    player_keys_written: "{{ player_service_config | list }}"
+
 # No validate: check reads the key and certificate that setup makes, and setup reads this file.
 - name: Write the service's settings
   ansible.builtin.template:

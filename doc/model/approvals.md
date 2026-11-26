@@ -77,15 +77,31 @@ empty or naming no group: no person may change anything) and exits 0; a
 malformed non-empty group name refuses the daemon's start. It has no change
 the socket carries out. The `player` role refuses an archive whose
 `BUILD-INFO` does not list `player` with the feature `service`, or that lacks
-the service's units. The role cannot check the floor: `BUILD-INFO` names the
-commit but neither its order nor the settings keys the daemon accepts, so an
-older release fails at `player check`, which refuses the settings with a key
-it does not know, without a reason that names the floor; the old file stays. The
-archive's `BUILD-INFO` and the binaries' `page
+the service's units. The archive's `BUILD-INFO` and the binaries' `page
 --version` and `player --version` (`... (built from <commit12>)`) show that
 commit. The roles decide by the archive's sha256 alone, so the operator checks
 the commit once, when building the archive and stating `release` with its
 digest; the hand check reads it again on each guest.
+
+Before it writes `/etc/p-layer.toml` or `/etc/player.json`, the role checks
+the file's keys against the release. A release built from `cdf9039` or later
+carries in `BUILD-INFO` one line per settings file, `keys: player <path>
+<key> ...`, which the archive's own `player keys` printed when it was
+packaged (a key of a nested table as `table.key`). Every top-level key the
+role writes into that file must be one of the line's words; else the role
+refuses before the write, naming the key, the file and the floor (a release
+built from `c481cb5` or later carries the key). The line cannot show a
+changed meaning of a key. A release without the line predates it and is
+taken to accept the keys of `ab530d0`, as the tools' install document
+(section 4) lists them: `socket`, `listen`, `admin_group`,
+`max_user_priority`, `sample_interval` and `debug_wrapper` in
+`/etc/p-layer.toml`, the ten members the role writes in `/etc/player.json`.
+Against such a release the role leaves an empty `user_group` out and refuses
+a set one and the change socket's two keys; since it writes those once the
+service's account exists, a release without the line stops at the second
+write of `/etc/p-layer.toml` at the latest. The floor stays `c481cb5`, whose
+daemon knows every key the role writes; only a release from `cdf9039` or
+later says so in `BUILD-INFO`, and the role goes by that line.
 
 ## The slots
 
@@ -295,7 +311,9 @@ Its order of work is the tools' install document's (section 10):
    `contrib/p-layer/p-layer.service` to `/etc/systemd/system/` unchanged, by
    content.
 3. `/etc/p-layer.toml` (root, 0644) with `socket`, `sample_interval` and
-   `user_group`, written through `validate:` with `player check --config`:
+   `user_group` (left out when empty, which the daemon reads alike), its keys
+   checked against the release ([above](#which-commit-a-release-names)),
+   written through `validate:` with `player check --config`:
    the file stands alone and root runs the check, so a refused file never
    replaces the old one. `user_group` is the group of the entitlement that
    brings `thread-scheduling` on the host (`entitlements.right_group`), by
@@ -354,8 +372,9 @@ Then the service, in the order of the install document's section 10, step 4:
     model's host name), `service_key`, `used_dir`, `listen`
     (`0.0.0.0:<https port>`), `tls_cert`, `tls_key`, `max_waiting`, `broker`
     (`address` the broker host's DNS name and its https port, `server_name`
-    that DNS name, `tls_root`, `site_ca`), `daemon_socket`, `host_key`. No
-    `validate:`: check needs the key setup makes, and setup reads this file.
+    that DNS name, `tls_root`, `site_ca`), `daemon_socket`, `host_key`, its
+    keys checked against the release first. No `validate:`: check needs the
+    key setup makes, and setup reads this file.
 11. `player service setup --if-due --config /etc/player.json` as root: the
     key and a certificate of 30 days as `player@<host>` on the first run, a
     renewal at 10 or fewer days left; it reports a change unless it prints
@@ -384,9 +403,10 @@ socket's keys and stops at the TLS files; the daemon's chain restarts it onto
 both sockets, the service's chain is skipped, since no file of it was written.
 The host then holds the release, the daemon running with its settings and the
 change socket, `sudo`, `openssh-client`, the account and group `player-svc`,
-the group `player-change`, and nothing of the service. A daemon whose start
-the keys would break (a release older than `c481cb5`) fails that run at the
-second write and keeps running on the first.
+the group `player-change`, and nothing of the service. A release whose
+`BUILD-INFO` has no keys line (built before `cdf9039`) is refused by the
+keys check before the first write when `user_group` is set, else before the
+second, and the daemon keeps running on the first.
 
 A dry run on a fresh host announces the archive, the units, the account, the
 service's files and the setup, and needs no binary; `validate:` does not run

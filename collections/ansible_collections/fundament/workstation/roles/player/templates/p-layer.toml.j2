@@ -1,8 +1,4 @@
 # fundament.workstation.player: `listen` is left out on purpose: no TCP listener opens.
-socket = {{ player_socket | to_json }}
-sample_interval = {{ player_sample_interval | to_json }}
-user_group = {{ player_user_group | to_json }}
-{% if player_change_socket_bound | bool %}
-change_socket_account = {{ player_service_account | to_json }}
-change_socket_group = {{ player_change_group | to_json }}
-{% endif %}
+{% for key, value in player_daemon_config.items() %}
+{{ key }} = {{ value | to_json }}
+{% endfor %}

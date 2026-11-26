@@ -131,9 +131,11 @@ name and port, the approvals CA's and the host key's public halves, the TLS path
 comes through [linux.md#release_archive](linux.md#release_archive) and is refused without the
 service's units or when `BUILD-INFO` does not list `player` with the feature `service`;
 `bin/player` and the units are copied by content, `/etc/p-layer.toml` (`socket`,
-`sample_interval`, `user_group`, and `change_socket_account` and `change_socket_group` once the
-service half has made `player-svc` and the group `player-change`) is validated by `player
-check`. The service half makes `player-svc` and `player-change`, writes the daemon's settings
+`sample_interval`, `user_group` where set, and `change_socket_account` and `change_socket_group`
+once the service half has made `player-svc` and the group `player-change`) is validated by
+`player check`. Before either settings file is written, its keys are checked against the
+release's `keys: player <path>` line in `BUILD-INFO`
+([model/approvals.md](model/approvals.md#which-commit-a-release-names)). The service half makes `player-svc` and `player-change`, writes the daemon's settings
 again with the change socket's keys, stops until the hand-made TLS files are in place,
 refuses a host whose live host key is not the committed half, writes `/etc/player.json` and the
 CA's public half, runs `player service setup --if-due`, and enables the service and its renewal

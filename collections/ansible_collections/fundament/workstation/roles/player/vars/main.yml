@@ -33,3 +33,37 @@ player_tls_files:
   - "{{ player_tls_key }}"
   - "{{ player_tls_cert }}"
   - "{{ player_tls_root }}"
+
+# What each settings file is written with: its template renders the mapping, and tasks/keys.yml
+# checks the same mapping's keys against the release, so the keys checked are the keys written.
+# An empty user_group is left out: the daemon reads absent and empty alike (nobody may change
+# anything), and a release that predates the key accepts the file.
+player_daemon_config: >-
+  {{ {'socket': player_socket, 'sample_interval': player_sample_interval}
+     | combine({'user_group': player_user_group} if player_user_group else {})
+     | combine({'change_socket_account': player_service_account,
+                'change_socket_group': player_change_group}
+               if player_change_socket_bound | bool else {}) }}
+player_service_config:
+  host: "{{ player_host }}"
+  service_key: "{{ player_service_key }}"
+  used_dir: "{{ player_service_used_dir }}"
+  listen: "{{ player_listen }}"
+  tls_cert: "{{ player_tls_cert }}"
+  tls_key: "{{ player_tls_key }}"
+  max_waiting: "{{ player_max_waiting | int }}"
+  broker:
+    address: "{{ player_broker_address }}"
+    server_name: "{{ player_broker_server_name }}"
+    tls_root: "{{ player_tls_root }}"
+    site_ca: "{{ player_service_ca_file }}"
+  daemon_socket: "{{ player_socket }}"
+  host_key: "{{ player_service_host_key }}"
+
+# The top-level keys a release's player accepts in a settings file whose BUILD-INFO has no
+# `keys: player <path>` line (built before the tools commit cdf9039): those of commit ab530d0, as
+# the tools' install document (section 4) lists them for such a release.
+player_keys_before_line:
+  /etc/p-layer.toml: [socket, listen, admin_group, max_user_priority, sample_interval, debug_wrapper]
+  /etc/player.json: [host, service_key, used_dir, listen, tls_cert, tls_key, max_waiting, broker,
+                     daemon_socket, host_key]

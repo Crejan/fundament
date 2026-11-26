@@ -4,9 +4,10 @@ p-layer on the provider of a service of type `player`, in the order of the tools
 document (section 10). The root daemon: the release through `fundament.linux.release_archive`
 (refused when malformed, without the service's three units, or when `BUILD-INFO` does not list
 `player` with the feature `service`, before anything is installed), `bin/player` and
-`p-layer.service` unchanged, `/etc/p-layer.toml` (`socket`, `sample_interval`, `user_group`;
-`listen` left out; `change_socket_account` `player-svc` and `change_socket_group`
-`player-change` once both exist) validated by `player check`, the unit started. The service
+`p-layer.service` unchanged, `/etc/p-layer.toml` (`socket`, `sample_interval`, `user_group`
+where set; `listen` left out; `change_socket_account` `player-svc` and `change_socket_group`
+`player-change` once both exist) validated by `player check`, the unit started. Before each
+settings file is written, its keys are checked against the release (`tasks/keys.yml`). The service
 `player service serve` beside it: `sudo`, `openssh-client`, the account `player-svc`, the group
 `player-change` with it as member, the settings again with the change socket's keys, the TLS
 stop, the host key comparison,
@@ -38,7 +39,10 @@ certificate (30 days, at 10 left) without a restart. The release is built from t
 commit `c481cb5` or later, which knows `user_group`, `change_socket_account` and
 `change_socket_group`; at that commit the change socket answers `not_built` to every request,
 `player check` prints one line about `user_group` (absent, empty or naming no group: nobody may
-change anything) and exits 0, and a malformed non-empty group refuses the daemon's start. The role
-cannot check the floor (`BUILD-INFO` lists no accepted keys): an older daemon's `player check`
-refuses the settings at their write, naming the unknown key, not the floor. Order of runs:
+change anything) and exits 0, and a malformed non-empty group refuses the daemon's start. A
+release from `cdf9039` or later carries `keys: player <path> <key> ...` in `BUILD-INFO`; every
+key the role writes into that file must be listed, else the role refuses, naming the key, the
+file and the floor. Without the line the release is taken to accept the keys of `ab530d0`
+(`vars/main.yml`): an empty `user_group` is left out, a set one or the change socket's keys are
+refused, so such a release stops at the latest at the second settings write. Order of runs:
 `doc/model/approvals.md#two-converges`.
