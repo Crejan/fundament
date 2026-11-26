@@ -23,6 +23,7 @@ from which entities, which assumption is load-bearing.
 | cloud providers, cloud VMs, the template registry, booking estates, the node tunnel | [cloud.md](cloud.md) |
 | pools, datasets, snapshots, volumes, shares, `backups.yml` | [storage.md](storage.md) |
 | persons, person profiles, deliveries, the derived backend, grants, accounts, local users | [people.md](people.md) |
+| group tiers, memberships per backend, how a group reaches a host, what it carries there | [groups.md](groups.md) |
 | the `idp` type, `sso` blocks, relying parties, derived clients | [idp.md](idp.md) |
 | the approval broker, services for agents, the approvals CA, the broker's two files | [approvals.md](approvals.md) |
 | presence, install layout, maintenance, observability, jobs | [operations.md](operations.md) |

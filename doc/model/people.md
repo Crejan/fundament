@@ -191,8 +191,8 @@ the people numbers (retention, recovery window, retired ids); the word
 ([roles.md#the-profile-table](roles.md#the-profile-table)), and the queries
 are named apart (K1).
 
-A profile holds exactly one role group plus entitlements, no builtin group
-and not the IdP's recovery group
+A profile holds exactly one role group plus entitlements
+([groups.md](groups.md)), no builtin group and not the IdP's recovery group
 ([idp.md#the-recovery-group](idp.md#the-recovery-group)); it names every
 active delivery, on or off, with no default, and switches on only active
 ones. On a local site a profile's groups must be among each member's

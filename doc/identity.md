@@ -313,7 +313,7 @@ lookup (all under `https://www.googleapis.com/auth/`). The gate's key
 
 | Key | Type | Required | What it is |
 |---|---|---|---|
-| `groups.<name>.tier` | `role`, `entitlement`, `builtin` | yes | a `builtin` is the directory's own: never created or described |
+| `groups.<name>.tier` | `role`, `entitlement`, `builtin` | yes | a `builtin` is the directory's own: never created or described; [model/groups.md](model/groups.md) |
 | `groups.<name>.description` | str | no | plain text |
 | `groups.<name>.watch` | bool | no | the exporter reports membership |
 | `groups.<name>.gid` | int | no | inside `id_range` |
