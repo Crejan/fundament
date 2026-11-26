@@ -102,20 +102,3 @@ def test_the_converge_playbook_passes_the_syntax_check(can_bind):
     assert done.returncode == 0, done.stdout + done.stderr
 
 
-# -- folded conditionals -------------------------------------------------------------------
-
-CONDITION_KEYS = ("when", "that", "failed_when", "changed_when", "until")
-
-
-def _conditions(node, where=()):
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key in CONDITION_KEYS:
-                for item in value if isinstance(value, list) else [value]:
-                    yield (*where, key), item
-            yield from _conditions(value, (*where, key))
-    elif isinstance(node, list):
-        for n, value in enumerate(node):
-            yield from _conditions(value, (*where, n))
-
-
