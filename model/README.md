@@ -533,7 +533,7 @@ and port on its own interface (the free-port rule holds on each). A declared flo
 to the service also reaches a non-appliance forward's published address. The source
 arrives at the provider as itself only where `via` keeps it: a hypervisor node
 masquerades every forward (its address on the target's segment), an appliance translates
-into a tunnel; `doc/model/policy.md#nat`. This is
+into a tunnel (`doc/model/policy.md`, NAT). This is
 distinct from `exposure`, which is an address on a public segment.
 
 Product types and what a binding sets: `dhcp` (`reservations`,
