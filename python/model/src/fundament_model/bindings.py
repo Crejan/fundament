@@ -2391,8 +2391,11 @@ def bind_ethercat_cap(site: Site, host: str) -> dict[str, Any]:
     require_host(site, host)
     group = right_group(site, host, "fieldbus-ports")
     if group is None:
+        # A site class that takes the profile realtime without the class.
         return {"ethercat_cap_group": Refusal(
-            f"host {host}: no entitlement brings right fieldbus-ports here")}
+            f"host {host}: runs fundament.workstation.ethercat_cap and no entitlement brings "
+            "right fieldbus-ports here; the class realtime's fieldbus brings it on that class's "
+            "hosts, a site entitlement in identity.yml with the host's class in hosts elsewhere")}
     return {"ethercat_cap_group": group}
 
 

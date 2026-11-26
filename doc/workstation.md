@@ -209,7 +209,7 @@ spelled out.
 | `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports | 4096 |
 | `realtime_tuning_max_freq` (str, default empty) | CPU row | cpufrequtils `MAX_SPEED`; a cap with thermal headroom | Per CPU |
 | `realtime_tuning_power_limit_w` (int, default 0) | hardware row | PL1 where the firmware exposes none | Per board |
-| Members of the entitlement `fieldbus`'s group, `ent-fieldbus` | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)) | A directory group, a class value |
+| Members of the entitlement `fieldbus`'s group, `ent-fieldbus` | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)). A site class that takes the profile `realtime` without the class declares a site entitlement bringing the right `fieldbus-ports` with that class in `hosts` and a group of its own; without one the binding refuses its hosts | A directory group, a class value |
 | `ethercat_cap_port_glob` (str, required) | class | A sudoers glob of the ports, such as `fb[0-9]` | The site's port prefix |
 
 ## Cloud nodes
