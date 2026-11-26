@@ -86,15 +86,15 @@ The short form of
 | interfaces, host network attributes, hardware profiles, a host's OS | interface, uplink, hardware profile, BIOS policy, FQDN | [hosts.md](hosts.md) |
 | play targets, parked hosts, host keys, hubs, the inventory projection | play target, carrier, parked, hub, projection | [inventory.md](inventory.md) |
 | service types and bindings, names, DHCP | service type, service, binding, provider, `provided_by`, endpoint, forward, search list, resolver | [services.md](services.md) |
-| flows, egress, masquerade, derived flows, Aerleon | flow, source group, target, derived flow, policy mode, `policy.lock` | [policy.md](policy.md) |
+| flows, egress, masquerade, derived flows, Aerleon | flow, source group, target, declared flow, implicit (derived) flow, kind, relation, policy mode, `implicit_off`, rendered flows, proposed row, `policy.lock`, `fundament flows` | [policy.md](policy.md) |
 | guests, `virt.yml`, mount rows, clusters, connection | placement, guest, mount row, cluster, connection | [virt.md](virt.md) |
 | cloud providers, cloud VMs, the template registry, booking estates, the node tunnel | cloud VM, estate, template, node tunnel | [cloud.md](cloud.md) |
 | pools, datasets, snapshots, volumes, shares, `backups.yml` | pool, dataset, share, volume, backup entry | [storage.md](storage.md) |
-| persons, person profiles, deliveries, the derived backend, grants, accounts, local users | person, login, person profile, delivery, backend, grant, command account | [people.md](people.md) |
+| persons, person profiles, deliveries, the derived backend, grants, accounts, local users | person, login, person profile, delivery, account backend, account kind, converged host, grant, local user, command account | [people.md](people.md) |
 | group tiers, memberships per backend, how a group reaches a host, what it carries there | identity group, group tier, entitlement, membership | [groups.md](groups.md) |
 | the `idp` type, `sso` blocks, relying parties, derived clients | IdP, external issuer, `sso` block, relying party | [idp.md](idp.md) |
 | the approval broker, services for agents, the approvals CA, the broker's two files | broker, service for agents, approvals CA | [approvals.md](approvals.md) |
-| presence, install layout, maintenance, observability, jobs | presence, reboot tier, contribution, job | [operations.md](operations.md) |
+| presence, install layout, maintenance, observability, jobs | presence, install layout, reboot tier, contribution, diag identity, receiver, `delivery` label, job | [operations.md](operations.md) |
 | publications, TLS delivery, edge providers, public records | publication, TLS mode, certificate delivery, public record | [edge.md](edge.md) |
 | the secret store's site view: slots, refs, pointers | slot, ref, pointer, site CA | [secrets.md](secrets.md) |
 

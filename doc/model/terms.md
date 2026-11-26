@@ -61,17 +61,14 @@ Field lists: [model/README.md](../../model/README.md).
   inputs: the profile table, the bindings and the parameter values
   (`profile_table.py`, `bindings.py`, [roles.md](roles.md)); the rule file and the ADR
   `role-reads-only-its-inputs` use the word.
-- **Relation.** A relation is one thing an implicit flow admits, a source reaching a
-  destination, which a declared row may hold (`relations.py`); a check or manual kind
-  reports the relations no declared allow holds.
 
 ## The terms
 
 | Term | Meaning | Home |
 |---|---|---|
 | ADR | one decision, one file under `doc/adr/` named by its slug | [../generated/adr-index.md](../generated/adr-index.md), built by `make docs` |
-| account | a non-person account of kind `bind`, `service` or `shared` | [people.md#accounts](people.md#accounts) |
-| account backend | `directory`, `hosted-ldap` or `local`, derived, never declared | [people.md#the-backend-is-derived](people.md#the-backend-is-derived) |
+| account, account kind | a non-person account, of kind `bind`, `service` or `shared` | [people.md#accounts](people.md#accounts) |
+| account backend | `directory`, `hosted-ldap` or `local`, derived from `services.yml` and `site.yml`, never declared | [people.md#which-backend-a-site-has](people.md#which-backend-a-site-has) |
 | active | a block whose type has a provider or whose class has a host | [catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule) |
 | attachment | a host's index on a segment | [segments.md#attachments](segments.md#attachments) |
 | automation key | the key every run logs in with, slot of class `managed` | [loading.md#the-automation-keys-public-half](loading.md#the-automation-keys-public-half) |
@@ -83,29 +80,33 @@ Field lists: [model/README.md](../../model/README.md).
 | catalogue | types, classes, hardware, profiles, CPU rows, OS table, in two layers | [catalogue.md#two-layers](catalogue.md#two-layers) |
 | child | the `ansible-playbook` process the runner starts | [Base terms](#base-terms) |
 | class | a host class | [catalogue.md#classes](catalogue.md#classes) |
-| command account | a local account that receives one forced command over SSH | [people.md#command-accounts](people.md#command-accounts) |
+| command account | a local account that receives one forced command over SSH, declared by a catalogue block | [people.md#command-accounts](people.md#command-accounts) |
 | connection | how a play reaches a host | [virt.md#connection](virt.md#connection) |
 | controller | the operator's machine | [Base terms](#base-terms) |
 | converge | `fundament converge`: one run of `converge.yml` against a site | [../converge/index.md#fundament-converge](../converge/index.md#fundament-converge) |
 | converged host | a managed host | [hosts.md#the-states](hosts.md#the-states) |
 | declared, derived | what a site writes against what the package computes | [model/README.md#declared-and-derived](../../model/README.md#declared-and-derived) |
-| delivery | what one people event does for a person, declared by a type | [people.md#deliveries](people.md#deliveries) |
-| derived flow, implicit flow | a flow the model derives; the two words name one thing | [policy.md#derived-flows](policy.md#derived-flows) |
+| delivery | one step of a people event (onboard, offboard, retire) for a person, declared by a type | [people.md#deliveries](people.md#deliveries) |
+| declared flow | a row of `policy.yml` `flows` | [policy.md#a-flow](policy.md#a-flow) |
+| derived flow, implicit flow | a flow the model derives, by kind; the two words name one thing, and policy.md says implicit | [policy.md#declared-implicit-rendered](policy.md#declared-implicit-rendered) |
 | entitlement | a group tier: a right held person by person | [groups.md#the-three-tiers](groups.md#the-three-tiers) |
 | entity | one declared thing of a site | [Base terms](#base-terms) |
 | estate | one booking deployment | [cloud.md#booking-estates](cloud.md#booking-estates) |
 | finding | what loads but a converge refuses, or a reader should see | [findings.md#the-three-outcomes](findings.md#the-three-outcomes) |
-| flow | a declared or derived allow or deny from a source to a target | [policy.md](policy.md) |
+| flow | a declared or implicit `allow`, `deny` or `reject` from a source to a target | [policy.md#a-flow](policy.md#a-flow) |
+| `fundament flows` | the command that compares `policy.lock` and the proposed rows with the model and writes them | [policy.md#fundament-flows](policy.md#fundament-flows) |
 | gate (slot) | what an absent slot does in phase 0: `stop`, `generate` or `mint` | [secrets.md](secrets.md) |
 | grant | a sudo rule: who may run which commands as whom, on which hosts | [people.md#grants](people.md#grants) |
 | group tier | `role`, `entitlement` or `builtin` | [groups.md#the-three-tiers](groups.md#the-three-tiers) |
 | hardware profile | a site row of board facts a host names in `hardware` | [catalogue.md#hardware-profiles-are-site-rows](catalogue.md#hardware-profiles-are-site-rows) |
 | host | one file under `hosts/` | [hosts.md#what-a-host-is](hosts.md#what-a-host-is) |
 | host kind | `machine`, `container`, `vm`, `appliance`, `device`, `cloud_vm` | [hosts.md#the-kinds](hosts.md#the-kinds) |
+| `implicit_off` | the `policy.yml` list of implicit flows that render nowhere | [policy.md#declared-implicit-rendered](policy.md#declared-implicit-rendered) |
 | hub | a host whose derived data includes another host | [inventory.md#hubs](inventory.md#hubs) |
 | `hub_only` | a hub a limited run adds: phase 0 and its tier play, no role | [../converge/index.md#targets-and-hubs](../converge/index.md#targets-and-hubs) |
 | identity group | a row of `identity.yml` `groups` | [groups.md](groups.md) |
 | interface | a host's network interface, from its `interfaces` table | [hosts.md#interfaces](hosts.md#interfaces) |
+| kind (implicit flow) | what an implicit flow follows from, one of `derived.KINDS` | [policy.md#the-kinds](policy.md#the-kinds) |
 | load problem, load refusal | a problem of load stages 0 to 7: the load fails; the two words name one thing, as does "refused at load" | [findings.md#the-three-outcomes](findings.md#the-three-outcomes) |
 | load stage | one of the nine named stages of `load_site` | [loading.md#the-stages](loading.md#the-stages) |
 | login | a person's name, the Unix login on every host | [people.md#a-persons-name-is-the-login](people.md#a-persons-name-is-the-login) |
@@ -115,27 +116,28 @@ Field lists: [model/README.md](../../model/README.md).
 | OS gate | the assert opening every tier play | [../converge/index.md#the-os-gate](../converge/index.md#the-os-gate) |
 | parameter value, level | an option's value and the level it comes from | [roles.md#parameter-values](roles.md#parameter-values) |
 | parked | kept in the model, reached by no converge | [inventory.md#parked-hosts](inventory.md#parked-hosts) |
-| person | a row of `persons.yml` | [people.md#persons](people.md#persons) |
-| person profile | what onboarding applies to a person | [people.md#person-profiles](people.md#person-profiles) |
+| person | a row of `persons.yml`, keyed by the login | [people.md#persons](people.md#persons) |
+| person profile | what onboarding applies to a person: one role group, entitlements, deliveries, quotas; a row of `people.yml` | [people.md#person-profiles](people.md#person-profiles) |
 | phase | one of the seven ordered phases a profile row runs in | [roles.md#the-profile-table](roles.md#the-profile-table) |
 | phase 0 | the pre-flight and the secret gate, first on every host of a run | [../converge/index.md#convergeyml](../converge/index.md#convergeyml) |
 | placement | where a guest runs: parent, vmid, chassis | [virt.md#placement](virt.md#placement) |
 | play target | a host without the class `managed` that a play reaches with its own login | [inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge) |
 | pointer | an entity's slot pointing at another ref | [secrets.md#pointers](secrets.md#pointers) |
-| policy mode | `auto`, `check` or `manual`, per kind of derived flow | [policy.md#policy-modes](policy.md#policy-modes) |
-| `policy.lock` | the applied rule set as sorted lines, tracked in the site | [policy.md#policylock](policy.md#policylock) |
+| policy mode | `auto`, `check` or `manual`, per kind of implicit flow; `auto` by default | [policy.md#policy-modes](policy.md#policy-modes) |
+| `policy.lock`, lock | the applied rule set as sorted lines, tracked in the site | [policy.md#policylock](policy.md#policylock) |
 | predicate | a profile row's `when` | [roles.md#predicates](roles.md#predicates) |
 | presence | `always`, `on-demand` or `ephemeral`: whether a host is expected up | [operations.md#presence](operations.md#presence) |
 | profile (table) | a named list of rows in `profiles.yml`; a class names the profiles it runs | [roles.md#the-profile-table](roles.md#the-profile-table) |
 | profile layer | where the model becomes a role's inputs | [Base terms](#base-terms) |
 | projection | the inventory as data, `inventory(site)` | [inventory.md#the-projection](inventory.md#the-projection) |
-| proposed row | the `policy.yml` row that would admit a relation | [policy.md#proposed-rows](policy.md#proposed-rows) |
+| proposed row | the `policy.yml` row `explicit-<flow>` that would admit an implicit flow not applied | [policy.md#proposed-rows](policy.md#proposed-rows) |
 | provider (service) | a host that runs a service | [services.md#providers](services.md#providers) |
 | public half | the public part of a secret, written under `public/` | [../secret-store/index.md#public-halves](../secret-store/index.md#public-halves) |
 | query | a pure function of the loaded site | [loading.md#queries-over-a-loaded-site](loading.md#queries-over-a-loaded-site) |
 | realm member | a directory site's host with a class carrying the directory client | [inventory.md#realm-members](inventory.md#realm-members) |
 | ref | the one name of a secret | [secrets.md](secrets.md) |
-| relation | one thing an implicit flow admits | [Base terms](#base-terms) |
+| relation | one implicit flow seen as the fact it states, a source reaching a target, which a declared row may hold | [policy.md#declared-implicit-rendered](policy.md#declared-implicit-rendered) |
+| rendered flows | every flow but the implicit ones not applied: what every renderer reads | [policy.md#declared-implicit-rendered](policy.md#declared-implicit-rendered) |
 | release pin | `site.yml` `release`, the major.minor a site is written against | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) |
 | role | an Ansible role of a collection, with its declared options | [roles.md#how-a-host-gets-its-roles-and-their-inputs](roles.md#how-a-host-gets-its-roles-and-their-inputs) |
 | role list | the roles a host runs, in order, from its classes' profiles | [roles.md#the-role-list](roles.md#the-role-list) |
@@ -149,8 +151,8 @@ Field lists: [model/README.md](../../model/README.md).
 | site role | a site's own role, run on its hosts | [site-roles.md#what-a-site-role-is](site-roles.md#what-a-site-role-is) |
 | slot | what a catalogue entry declares and refs derive from | [secrets.md](secrets.md) |
 | snapshot (run) | the read-only copy of the pinned site commit every reader of a run reads | [../converge/index.md#the-snapshot](../converge/index.md#the-snapshot) |
-| source group | a `policy.yml` `groups` row: segments, hosts, groups | [model/README.md#policyyml](../../model/README.md#policyyml) |
-| target (flow) | what a flow admits to: a service or a segment | [policy.md#targets](policy.md#targets) |
+| source group | a `policy.yml` `groups` row: segments, hosts, groups | [policy.md#a-flow](policy.md#a-flow) |
+| target (flow) | what a flow admits to: a service, a segment, a class, an interface, `internet`, a foreign row, a multicast group or a host name | [policy.md#a-flow](policy.md#a-flow) |
 | tier | the order hosts converge in, reversed for reboots | [roles.md#tiers](roles.md#tiers) |
 | tree check | the converge's check of a site's `collections/` | [site-roles.md#the-tree-check](site-roles.md#the-tree-check) |
 | typed parameter | a parameter with a declared type, default and choices | [catalogue.md#typed-parameters](catalogue.md#typed-parameters) |
@@ -237,8 +239,8 @@ Each sense with where it is used. Qualify the word where the context does not.
   tier `hub` ([roles.md#tiers](roles.md#tiers)); the class `cloud-hub`, the host ending
   the node tunnel ([../cloud.md](../cloud.md)); the hub roles of observability, which
   render what the catalogue contributes ([../observability.md#the-hub-mechanism](../observability.md#the-hub-mechanism)).
-- **kind.** A host kind ([Base terms](#base-terms)); a derived flow's kind, its origin
-  ([policy.md#policy-modes](policy.md#policy-modes)); a `policy.lock` line's kind
+- **kind.** A host kind ([Base terms](#base-terms)); an implicit flow's kind, its origin
+  ([policy.md#the-kinds](policy.md#the-kinds)); a `policy.lock` line's kind
   ([policy.md#policylock](policy.md#policylock)); a secret's kind
   ([../secret-store/index.md#kinds](../secret-store/index.md#kinds)); an account's kind
   ([people.md#accounts](people.md#accounts)); an image's kind ([virt.md#virtyml](virt.md#virtyml));
