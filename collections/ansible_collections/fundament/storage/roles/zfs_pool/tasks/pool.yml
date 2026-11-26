@@ -46,7 +46,7 @@
       pool here would overwrite the data being recovered.
   when:
     - zfs_pool_listed.rc != 0
-    - zfs_pool_create == zfs_pool_item.key or zfs_pool_item.value.boot
+    - zfs_pool_create == zfs_pool_item.key or zfs_pool_item.value.boot | bool
     - zfs_pool_scan.stdout is search('^[ ]*pool:[ ]+' ~ (zfs_pool_item.value.zpool | regex_escape) ~ '[ ]*(\\n|\\Z)', multiline=True)
 
 # A rotation pool is exported between runs; one that boots with the host must be there.
@@ -58,7 +58,7 @@
   when:
     - zfs_pool_listed.rc != 0
     - zfs_pool_create != zfs_pool_item.key
-    - zfs_pool_item.value.boot
+    - zfs_pool_item.value.boot | bool
 
 - name: Create {{ zfs_pool_item.key }}
   ansible.builtin.include_tasks: create.yml
