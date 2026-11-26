@@ -3,11 +3,22 @@
 *Explanation.*
 
 Who has an account where, on a site with a directory and on one without,
-and what the people unit's events read. Fields:
+and what the people events (onboard, offboard, retire) read. Fields:
 [model/README.md#identityyml](../../model/README.md#identityyml),
 [model/README.md#personsyml](../../model/README.md#personsyml),
 [model/README.md#peopleyml](../../model/README.md#peopleyml). Parsing and
-checks are `load_identity.py` and `load_people.py`; queries `people.py`.
+checks are `load_identity.py` and `load_people.py`; queries `people.py`. Groups and
+entitlements: [groups.md](groups.md). The task: [../operate/add-person.md](../operate/add-person.md).
+Decisions: [person-name-is-the-login](../adr/person-name-is-the-login.md),
+[identity-client-joins-by-one-time-password](../adr/identity-client-joins-by-one-time-password.md).
+
+The page in five parts:
+
+- The backend, and what differs per backend: [The backend is derived](#the-backend-is-derived), [Which backend a site has](#which-backend-a-site-has), [A hosted directory](#a-hosted-directory).
+- Persons: [A person's name is the login](#a-persons-name-is-the-login), [Persons](#persons), [Approval keys](#approval-keys), [Person profiles](#person-profiles), [Deliveries](#deliveries).
+- Logins and the realm: [Logins](#logins), [Realm's domain](#realms-domain), [Realm and access](#realm-and-access).
+- What lands on a host: [Converged hosts](#converged-hosts), [Grants](#grants), [Accounts](#accounts), [Local users](#local-users), [Estate persons](#estate-persons), [VPN identities](#vpn-identities).
+- Names a site may not take, and the forced-command accounts: [Login fields](#login-fields), [System logins and groups](#system-logins-and-groups), [Command accounts](#command-accounts).
 
 ## The backend is derived
 
@@ -23,6 +34,29 @@ account beyond root exists, except the forced-command accounts below. On a
 local site the same person rows render local users and their SMB
 credentials, and service and shared accounts become local users too
 ([Local users](#local-users)); there is no separate share-account entity.
+
+## Which backend a site has
+
+No command prints the backend; it follows from two files (`people.backend`):
+
+| `services.yml`, `site.yml` | Backend |
+|---|---|
+| a service of a type with a `directory` block (the product's `identity`) that has a provider | `directory` |
+| none, and a `site.yml` provider of type `hosted-ldap` | `hosted-ldap` |
+| neither | `local` |
+
+What differs, per backend:
+
+| | `local` | `directory` | `hosted-ldap` |
+|---|---|---|---|
+| a person row's `groups` | required: the row is the membership's home | refused: memberships are the directory's, added by hand (`ipa group-add-member`) | refused: the provider's; `identity.onboard` adds the profile's groups |
+| who creates the person's user | `fundament.linux.local_accounts` at each converged host's converge, where the host's access admits the person | no product step | `fundament play SITE identity.onboard -e person=<login>` |
+| keys | the row's keys, written by `local_accounts` to `/etc/ssh/admin_keys/<login>` | no product step writes a person's keys to the directory | the row's keys, written to the provider by `identity.onboard` |
+| password | the slot `person/<login>/password` is generated where `login` uses a password; no role sets it on a host | the slot `initial-password` is generated; no product step sets it in the directory | `identity.onboard` sets `initial-password` as the user's first password |
+| grants | one sudoers drop-in by `local_accounts` | the directory's sudo rules, by `freeipa_server`; a grant to a command account is a local drop-in by `admin_keys` | one sudoers drop-in by `fundament.linux.ldap_client` |
+
+Slots per backend: [secrets.md#person-and-account-slots](secrets.md#person-and-account-slots).
+The steps in order: [../operate/add-person.md](../operate/add-person.md).
 
 ## A hosted directory
 
@@ -49,11 +83,12 @@ Kerberos, no HBAC and no sync job.
 
 ## Converged hosts
 
-A host is converged when it has the product class `managed`
-(`entities.MANAGED`; every converged class implies it):
-`people.converged(site, host)`. Only converged hosts carry grants and
-local users; a switch, a UPS, an appliance, a classless VM or a play target
-outside the converge ([inventory.md](inventory.md)) gets neither.
+A converged host, or managed host, is one whose classes, implied ones included, hold the
+product class `managed` (`entities.MANAGED`, `people.converged(site, host)`); the states of a
+host are defined in [hosts.md#the-states](hosts.md#the-states). Only converged hosts carry
+grants and local users. The test is the class, not the kind: an appliance given a class that
+implies `managed` gets them too, while a device, a host without `managed` and a play target
+outside the converge ([inventory.md](inventory.md)) get neither.
 
 ## A person's name is the login
 
@@ -136,7 +171,7 @@ What a row says of the person:
   person gets a shell ([Local users](#local-users)). It is a local-backend
   field: on a directory site the login gate decides how a person logs in,
   and no load rule reads `login` there
-  ([../identity/index.md#how-a-person-logs-in](../linux.md#identity_client)).
+  ([../linux.md#identity_client](../linux.md#identity_client)).
 - **Profile, quotas, deliveries.** The person profile applied at onboard
   and the person's overrides of it ([Person profiles](#person-profiles)).
 - **Departure.** `left` is set exactly when `enabled` is false: a leaver
@@ -174,9 +209,9 @@ directory's or the provider's key list) can reach it. Refused at load:
   row counts.
 
 The login method plays no part: a `login: none` person still has an account
-the approval system can act as. On a hosted site the provider's login keys are
-outside the model; that they never equal an approval key is the rule of whoever
-enters them.
+the approval system can act as. On a hosted site a login key entered at the
+provider by hand is outside the model; that it never equals an approval key is the
+rule of whoever enters it.
 
 `approval_signers(site)` (`approvals.py`) is what the issuer certifies: per
 enabled person with the field, sorted by login, `{login, keys: {confirmed,
@@ -190,7 +225,7 @@ their parameters, quotas. Profiles live in the site's `people.yml`, beside
 the people numbers (retention, recovery window, retired ids); the word
 `profiles` in the catalogue is the role table's
 ([roles.md#the-profile-table](roles.md#the-profile-table)), and the queries
-are named apart (K1).
+are named apart (`person_profile` against the profile table's `profiles`).
 
 A profile holds exactly one role group plus entitlements
 ([groups.md](groups.md)), no builtin group and not the IdP's recovery group
@@ -205,8 +240,9 @@ lookup-shaped delivery parameter is refused at load, as a role param is
 `person_profile(site, login)` gives the profile as applied: groups,
 deliveries and parameters (person over profile over default), quotas
 (person over profile over the homes parent's quota).
-`people.yml`'s two numbers are required once a person exists: they gate
-`retire` and the recovery-window alert.
+`people.yml`'s two numbers, `retention_days` and `recovery_max_hours`, are required once
+a person exists. No product step reads either: there is no `retire` step and no alert on a
+recovery window's length.
 
 ### Retired ids
 
@@ -214,7 +250,7 @@ deliveries and parameters (person over profile over default), quotas
 is handed out again, to a person or an account. A uid listed twice is
 refused. Removing a person row
 without the `retire` event is invisible to a loader, which sees only the
-current file: that check is the people converge's.
+current file, and no product step checks it.
 
 ## Deliveries
 
@@ -309,7 +345,7 @@ Queries the identity client binds:
   command accounts, then every active account flagged `unattended`, each
   sorted, each once; a name that is no `LOGIN` raises. Nobody types a
   second factor for them
-  ([../identity/login_gate.md](../linux.md#login_gate)).
+  ([../linux.md#login_gate](../linux.md#login_gate)).
 - `infopipe_readers(site, host)`: the `infopipe_readers` of the types of
   the services the host provides, sorted, each once.
 
@@ -378,9 +414,10 @@ contributed one, and one name from two entries, are refused.
 - `uid` is required on a local site for `service` and `shared` accounts,
   which become local users there; it pins on a directory site.
 - `known_by` names the group that knows a `shared` account's password
-  (only with `auth: password`). `known_by(site, group)` gives the accounts
-  an offboard of a member of that group marks for rotation; the next
-  converge rotates and reports to whom to hand the new value. A site that names no `known_by` keeps no rotation duty.
+  (only with `auth: password`). The query `known_by(site, group)` gives the
+  shared accounts a group knows. Nothing calls it: no offboard marks such a
+  password and no converge rotates it
+  ([secrets.md#rotation](secrets.md#rotation)).
 
 ## Local users
 
@@ -409,8 +446,10 @@ query.
 `estate_persons(site, estate)` is who may log in on a booking estate's
 nodes ([cloud.md#booking-estates](cloud.md#booking-estates)): on a local
 site every enabled member of the estate's group as login, uid, gid, gecos,
-mail and keys, the gid the estate group's, not a person field (K8). On a
-directory site it is None: nodes ask the directory.
+mail and keys, the gid the estate group's, not a person field. On a
+directory site it is None: nodes ask the directory. On a hosted directory the
+lookup `fundament.identity.people` reads the provider
+([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
 
 ## VPN identities
 
@@ -423,7 +462,7 @@ persons.
 certificate: the login and the person's mail (else `<login>@<base domain>`), for an enabled
 person a vpn segment admits, on a site with `site_ca`.
 
-## Logins
+## Login fields
 
 Every model field that names a remote account is a login name,
 `_check.LOGIN` (a portable POSIX login, at most the shadow-utils length),
@@ -501,9 +540,9 @@ checked against persons, accounts and groups like any other.
 
 ## Command accounts
 
-A local account that exists only to receive one forced command over SSH
-(a log mirror source, a diagnostic dispatcher, a certificate push receiver,
-the anchor's reconciler) is declared by the catalogue entry whose mechanism needs it: a
+A command account is a local account that exists only to receive one forced command over
+SSH (a log mirror source, a diagnostic dispatcher, a certificate push receiver, the anchor's
+reconciler). It is declared by the catalogue entry whose mechanism needs it: a
 `command_accounts` block on a type or class, active by the active rule, on
 both backends. Each names the command, who may call (`from`: `site`, the
 callers the site names, or `{type}` for that type's providers), the key
@@ -559,8 +598,7 @@ type). An account `from: site` leaves the callers to the site, in
 its `from=` prefixes.
 
 `command` starts with a kit program's name, which the converge resolves
-against the kit prefix (a role input, so no absolute path of the product
-belongs in the catalogue), or with a distribution binary's absolute path.
+against the kit prefix (a role input), or with an absolute path.
 Anything else is refused, and so is a command holding a control
 character.
 
@@ -569,7 +607,7 @@ year (the product default; no specification names one):
 
 | Account | Entry | Command | Callers |
 |---|---|---|---|
-| `diag-agent` | class `managed`, on its hosts that run sshd | the kit program `fundament-diag-dispatch agent` | `site` |
+| `diag-agent` | class `managed`, on its hosts that run sshd | `/usr/local/sbin/diag-dispatch agent`, which `fundament.observability.diag` installs | `site` |
 | `log-pull` | type `log-source`, on its providers | the distribution's `/usr/bin/rrsync -ro` | the `syslog` providers |
 
 `diag-agent` (`entities.DIAG_AGENT`) is the diag dispatcher's agent
@@ -595,12 +633,13 @@ entry)`: a type's providers, a class's hosts.
 - Persons, accounts and identity groups named apart from the system logins
   and groups ([System logins and groups](#system-logins-and-groups)).
 - On a local site, a `uid` for every service and shared account and a gid
-  for their groups, uids kept off gids; `known_by` where a shared password must rotate with its
-  knowers.
+  for their groups, uids kept off gids; `known_by` where a group knows a shared password.
 
 On a hosted-ldap site, a `hosted-ldap` provider in `site.yml`, the groups with the
 provider's gids, `access` and `grants`, and each converged host's `ldap-client` record.
 
 `fundament.linux.local_accounts` renders local users, their groups and the
 host's grants on a local site ([../linux.md#local_accounts](../linux.md#local_accounts)).
-Not built: no people converge or delivery reads these contracts yet.
+No product step runs a delivery or the `retire` event; on a hosted directory the playbooks
+`identity.onboard` and `identity.offboard` act on one person
+([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
