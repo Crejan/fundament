@@ -85,7 +85,9 @@ For a host of a class the site already has:
    or phase 0 of the first converge that targets the host, creates it and writes the
    public half to `public/host/<host>/ssh-host-key.pub` in the operator's checkout
    ([../secret-store/ansible.md#secret_gate](../secret-store/ansible.md#secret_gate));
-   enrolment installs the private half ([inventory.md#host-keys](inventory.md#host-keys)).
+   the host's converge installs the private half once the half is committed
+   (`fundament.linux.ssh_host_key`; [inventory.md#host-keys](inventory.md#host-keys)).
+   The first contact stays trust on first use, or the line carried for the host.
    The half must be committed: the runner seeds the run's known hosts from the pinned
    commit's snapshot. A host with a committed half is checked strictly against it, or a
    line carried from an earlier contact; without one it is trusted on first use

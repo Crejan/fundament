@@ -20,10 +20,19 @@ fundament converge SITE --limit <host>
 
 - **Host key.** The reinstalled host presents a new key; the run accepts only the committed half
   or the line it carried, so the probe refuses it with exit 3 and both fingerprints. Check the new
-  key out of band, then `ssh-keygen -R <host> -f <state>/known_hosts`
-  ([../converge/index.md#host-keys](../converge/index.md#host-keys)). The guide then says to
-  commit the host's new public half; for a managed host whose half the store generated, the
-  product names no command that makes the half match the reinstalled host's key.
+  key out of band (on the console: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), then
+  converge with `--rekey`, which accepts that one host's presented key for this run only:
+
+  ```
+  fundament converge SITE --limit <host> --rekey <host>
+  ```
+
+  The converge installs the slot key (`fundament.linux.ssh_host_key`), so the committed half is
+  true again and nothing is committed; the next run accepts the half only
+  ([../converge/index.md#host-keys](../converge/index.md#host-keys)). A site that would rather
+  keep the reinstalled host's own key adopts it into the slot instead (`fundament secret SITE put
+  host/<host>/ssh-host-key --from-file <key file> --replace`, commit the half); the converge
+  then finds it in place.
 - **A realm member** keeps its directory entry with the old keytab, which is never re-armed:
   `ipa host-disable <fqdn>` on the directory, converge the directory (it arms the entry again),
   then converge the host, which joins
@@ -59,7 +68,7 @@ fundament converge SITE --limit <host>
 
 - **Agent:** the file edits, the checks, the commit, the operator's list.
 - **Operator:** the plays, the boot, the imports, the out-of-band key check, the directory steps,
-  the converge.
+  the converge with `--rekey`.
 
 ## Concept page
 

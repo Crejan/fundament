@@ -794,6 +794,63 @@ Traps:
   desktop editor's derived state under `~/.config`. No variable reaches those; a site that
   wants them local links them per user itself, as the user, inside the tree.
 
+## ssh_host_key
+
+The host presents the key of its slot `host/<host>/ssh-host-key`, so the committed public half
+that the run's known hosts, a cluster's known_hosts and the broker's site file pin is true by
+construction. Binding `bind_ssh_host_key`: the slot ref (a pointer resolved) and the committed
+half, refused while it is missing or not Ed25519.
+
+- The private half goes to `/etc/ssh/ssh_host_ed25519_key` (root, 0600) through
+  `fundament.core.secret_file`, the one task that holds it: the action compares a keyed digest
+  under a fresh nonce, writes only on a difference and returns no content, so no task, log or
+  diff shows the key.
+- The `.pub` beside it is written from the bound half.
+- When the key changed, `/etc/ssh/ssh_host_ed25519_key-cert.pub` is removed: it names the old
+  key, and `ssh_host_cert` (phase `harden`, same run) then signs the new one.
+- The drop-in `02-host-key.conf` holds the one `HostKey`, validated with `sshd -t -f`;
+  `sshd -T` must then list this key only, else the role fails naming the others.
+- sshd reloads by handler after a full `sshd -t`. A reload re-executes sshd with the new key and
+  keeps open sessions, the run's own master connection among them (`ControlPersist`); a new
+  connection verifies against the seed, which holds the half.
+- A dry run reports the pending switch (`host key switch pending`) and skips the validation.
+
+What is decided: every managed host with a committed half switches to its slot's key at its next
+converge; a guest whose live key was adopted into its slot (`put --from-file`) keeps it, and the
+role changes nothing there; no key is delivered at install (a PXE machine, a container or a VM is
+born with its own key and switches at its first converge with a committed half), so a reinstall
+costs one out-of-band fingerprint check and one `--rekey` run; key files of other types stay on
+the host.
+
+Traps: Ed25519 only. The host's RSA and ECDSA key files stay on disk untouched; sshd no longer
+presents them, so a client pinned on one of those lines sees a changed key, and everyone who
+reached the host by hand sees its key change once. A host reinstalled presents a key that is
+neither its half nor its carried line: [converge/index.md#host-keys](converge/index.md#host-keys)
+(`--rekey`).
+
+### Hand check
+
+Prepared, run by the operator on a real site, recorded with property, date, commit,
+environment and result (valid for that commit only). From the site checkout:
+
+1. One existing managed guest with a committed half, `G`:
+   `fundament converge SITE --limit G`. Expect the report line `host key accepted for G: the
+   line carried for it (its pre-delivery key; ...)` and `host key delivery pending ...: G`, the
+   task `Install the host key from its slot` changed, and no unreachable host after it.
+2. On `G` (console or ssh): `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`; on the
+   controller: `ssh-keygen -lf public/host/G/ssh-host-key.pub`. Expect the same SHA256.
+3. `fundament converge SITE --limit G` again. Expect `host key accepted for G: its public half`,
+   no change in `ssh_host_key`, and no line for `G` left in `<state>/known_hosts`.
+4. Reinstall `G` the way the site installs it. `fundament converge SITE --limit G`: expect exit 3,
+   `G presented SHA256:...`. Check that fingerprint on the console, then
+   `fundament converge SITE --limit G --rekey G`: expect `host key accepted for G: the key it
+   presented, for this run only (--rekey)`, exit 0; then step 3 again.
+5. On a site with its own CA, a host `C` converged after step 1's switch: `ssh-keygen -Lf
+   /etc/ssh/ssh_host_ed25519_key-cert.pub` on `C` names the new key's fingerprint
+   (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), issued in the same run.
+6. The guest of the `player` service: its converge passes `Refuse a host whose live host key is
+   not the committed half` with no import before it.
+
 ## ssh_host_cert
 
 On a site with its own CA (`site.yml` `site_ca: true`), every converged host's ed25519 host key

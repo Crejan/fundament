@@ -51,7 +51,10 @@ commits what adopt wrote.
 - **The host key.** The first converge finds no public half for the host and trusts its key on
   first use (report: `first-use`); its secret gate generates `host/<host>/ssh-host-key` and writes
   `public/host/<host>/ssh-host-key.pub`. Commit that file: the next run is refused until it is.
-  From then on the run accepts the key it carried for the host (`carried-pre-delivery`)
+  The next converge accepts the key it carried for the host (`carried-pre-delivery`, listed as
+  `host key delivery pending`) and installs the slot key (`fundament.linux.ssh_host_key`); from
+  the run after, the host presents its half (`half`) and the carried line is dropped. People who
+  reached the host by hand see its key change once
   ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
 - **A realm member** needs the directory converged first: it arms the host's entry
   ([../linux.md#arming-and-re-arming-a-host-entry](../linux.md#arming-and-re-arming-a-host-entry)).
