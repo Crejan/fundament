@@ -31,8 +31,9 @@ options:
     type: str
     choices: [x509, ssh, ssh_user, intermediate, root]
   ca:
-    description: ssh_user only, required, the store ref of the SSH CA key (a blob slot), not
-      C(site/ca/ssh).
+    description: ssh_user only, required, the store ref of the SSH CA key (a blob slot). It
+      must be a ref under C(site/ca/), not C(site/ca/ssh); any other ref is refused before
+      the store is read.
     type: str
     default: ""
   key_id:

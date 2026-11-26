@@ -78,7 +78,9 @@ memory and never leaves the process, and the result is `no_log`.
 An SSH certificate carries no critical option and no extension: the builder adds none, so a
 user certificate lacks even the `permit-pty` that `ssh-keygen -s` adds unless `-O clear`.
 `key_id` defaults to the first name; `days` is the validity. `ssh_user` refuses `site/ca/ssh`
-as `ca` (the key `known_hosts` trusts for a host certifies no person) and a key, certified or
+as `ca` (the key `known_hosts` trusts for a host certifies no person), and any `ca` that is not
+a ref under `site/ca/` (refused before the store is read: no other key, a host's key for one,
+is a signer), and a key, certified or
 signing, other than Ed25519 or P-256. The approvals line calls it with `ca: site/ca/approvals`,
 one principal per certificate, `days: 90`, `renew_days: 60`.
 

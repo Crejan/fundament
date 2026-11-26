@@ -182,6 +182,20 @@ def test_a_user_certificate_needs_no_site_ca(sign):
         sign.ActionModule.act(None, store, _user_args(public_key=p384), {})
 
 
+def test_site_ca_sign_signs_only_with_a_site_ca(sign):
+    class Refusing(_Store):
+        def get(self, ref, kind):
+            raise AssertionError(f"read {ref}")
+
+    store = Refusing()
+    for ref in ("host/h1/ssh-host-key", "account/x/ssh-key", "site/cax/ssh", "approvals"):
+        with pytest.raises(ValueError, match=f"{ref}: not a certificate authority slot.*site/ca/"):
+            sign.ActionModule.act(None, store, _user_args(ca=ref), {})
+    ok = _Store(slots={"site/ca/approvals"})
+    ok.values["site/ca/approvals"] = generator("ssh-key").generate()[0]
+    assert sign.ActionModule.act(None, ok, _user_args(), {})["changed"]
+
+
 @pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="needs ssh-keygen")
 def test_approval_certificate_carries_one_principal_and_no_extension(sign, tmp_path):
     ca = serialization.load_ssh_private_key(generator("ssh-key").generate()[0], None)

@@ -24,6 +24,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 X509_REF = "site/ca/x509"
 SSH_REF = "site/ca/ssh"
+CA_PREFIX = "site/ca/"
 # step-ca: the online signer's key and certificate, signed by the root; a mint slot, since
 # only this process holds the root that signs it.
 INTERMEDIATE_REF = "site/ca/intermediate"
@@ -87,13 +88,18 @@ class ActionModule(SecretAction):
 
 def _ssh_ca(args: dict) -> str:
     """The CA slot an ssh kind signs with. A user certificate names its own: the site's ssh
-    CA is what known_hosts trusts for a host, and must not certify persons as well."""
+    CA is what known_hosts trusts for a host, and must not certify persons as well. Only a
+    site CA slot qualifies: any other blob (a host key) would make the action a signing
+    oracle for it."""
     if args["kind"] == "ssh":
         if args["ca"]:
             raise ValueError("ca is for kind ssh_user; kind ssh signs with " + SSH_REF)
         return SSH_REF
     if not args["ca"] or args["ca"] == SSH_REF:
         raise ValueError(f"kind ssh_user needs ca, a slot other than {SSH_REF}")
+    if not args["ca"].startswith(CA_PREFIX):
+        raise ValueError(f"{args['ca']}: not a certificate authority slot of the site; "
+                         f"ca must be a ref under {CA_PREFIX}")
     return args["ca"]
 
 
