@@ -13,7 +13,7 @@ A mechanism implies reachability: a pool's clients need their DHCP server, the m
 server its targets, a proxy its upstreams. A site that writes each such flow by hand can
 forget one a mechanism needs. Rules the product derives, in turn, change with a release,
 and a repin must show the site what it changes in the applied rules before any converge.
-Home text: `doc/model/policy.md`, "Derived flows", "Policy modes" and "policy.lock".
+Home text: `doc/model/policy.md`, "Implicit flows", "Policy modes" and "policy.lock".
 
 ## Decision
 

@@ -44,13 +44,19 @@ derives its rules.
   (`at`) runs, or without one on the contributing entry's hosts; a site entitlement's
   effects on the hosts of its stated classes. An effect on a host where its delivering role
   does not run is refused, and so are two entitlements bringing one right to one host.
-- **Delivery per identity system.** The effect is the same on every site; the group
-  resolves through SSSD on a directory or hosted directory site and is a local group on a
-  local site. Limits are a host file on every site, since the directory has no object for
-  them.
 - **A role binds from the derived result.** Its binding reads the group of the entitlement
   that brings its right on the host. Where none does, the binding passes an empty group
   where the role's software reads that as nobody, and otherwise refuses the input.
+
+An entitlement states the effect; the delivery is chosen per effect kind by what the site's
+identity system offers:
+
+| Effect | Directory site | Hosted directory site | Local site | Built |
+|---|---|---|---|---|
+| `right` | the product role that delivers it, on the host; the group through SSSD | the same; the group through SSSD over the provider's LDAP | the same; a local group `local_accounts` creates | yes |
+| `limits` | a host file `group_limits` writes; the group through NSS (SSSD) | the same | the same; the group from the local group file | yes |
+| sudo grant | a sudo rule in the directory, read through SSSD; a grant to an account outside the directory, or on a host outside the realm, a drop-in `admin_keys` writes | a sudoers drop-in `ldap_client` writes | a sudoers drop-in `local_accounts` writes | delivered as `grants` today, not attached to an entitlement |
+| capability or device access | no effect kind; the fieldbus ports became the right `fieldbus-ports` | the same | the same | no effect kind |
 
 Decided, not built:
 
