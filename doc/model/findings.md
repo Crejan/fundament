@@ -216,6 +216,14 @@ host, without `!authenticate` in its options, to a group with a member whose `lo
 `key`: sudo asks that person for a password the person has not got. One line per grant and
 person. Listed only. [people.md#grants](people.md#grants).
 
+<a id="finding-approvals-serve-nobody"></a>
+### An approval broker that serves nobody
+
+`approvals.approvals_serve_nobody`: on a site with an approval broker, no enabled person
+holds approval keys; no service for agents is bound; or, on a local site, a service for
+agents none of whose groups holds an enabled person with approval keys, one line per such
+service. Listed only. [approvals.md#findings](approvals.md#findings).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

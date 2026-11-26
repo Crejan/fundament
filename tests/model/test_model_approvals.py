@@ -240,3 +240,27 @@ def test_a_required_param_only_its_role_reads_is_a_finding_that_refuses_its_host
     services["agents"]["params"]["release"] = {"url": "https://example.net/a", "sha256": "abc"}
     copy_two.write("services.yml", services)
     fails(copy_two, "service agents param release: sha256 is the archive's digest")
+
+
+def test_a_broker_that_serves_nobody_is_a_finding(copy_two):
+    # Persons with keys and no broker: nothing.
+    _approver(copy_two, "carol")
+    assert not [f for f in copy_two.load().findings if "approval" in f]
+    # A broker and a service for agents whose groups hold no approver.
+    _bind(copy_two, "jump", "quorum", ["ent-media"])
+    found = copy_two.load().findings
+    assert ("service agents: no enabled person with approval keys is in its groups "
+            "(ent-media), so its agents never get an approval") in found
+    # The broker alone, and nobody with keys.
+    persons = copy_two.data("persons.yml")
+    del persons["carol"]["approval_keys"]
+    copy_two.write("persons.yml", persons)
+    services = copy_two.data("services.yml")
+    del services["agents"]
+    copy_two.write("services.yml", services)
+    found = copy_two.load().findings
+    assert ("service approvals: no enabled person holds approval keys, so the broker admits "
+            "nobody; give the approvers approval_keys in persons.yml "
+            "(doc/model/approvals.md)") in found
+    assert ("service approvals: no service for agents is bound, so nothing ever asks the "
+            "broker") in found

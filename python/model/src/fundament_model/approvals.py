@@ -281,6 +281,34 @@ def check_approvals(site: Site) -> list[str]:
     return problems
 
 
+def approvals_serve_nobody(site: Site) -> list[str]:
+    """On a site with a broker, what would make it admit nobody, as findings: no enabled
+    person with approval keys; no service for agents to ask it; on a local site, a service
+    for agents none of whose groups holds such a person (on a directory site the directory
+    holds the memberships). Nothing on a site without a broker."""
+    broker = approval_broker(site)
+    if broker is None:
+        return []
+    out = []
+    approvers = _approvers(site)
+    if not approvers:
+        out.append(f"service {broker.name}: no enabled person holds approval keys, so the "
+                   "broker admits nobody; give the approvers approval_keys in persons.yml "
+                   "(doc/model/approvals.md)")
+    agents = agent_services(site)
+    if not agents:
+        out.append(f"service {broker.name}: no service for agents is bound, so nothing ever "
+                   "asks the broker")
+    if approvers and backend(site) == "local":
+        for name in sorted({a.service for a in agents}):
+            groups = set(site.services[name].params["groups"])
+            if not any(set(p.groups or ()) & groups for p in approvers):
+                out.append(f"service {name}: no enabled person with approval keys is in its "
+                           f"groups ({', '.join(sorted(groups))}), so its agents never get an "
+                           "approval")
+    return out
+
+
 def host_key_missing(host: str) -> str:
     """Why a managed host has no host key half yet: the one line of its finding
     (`inventory.host_key_findings`) and of every binding that needs the half."""

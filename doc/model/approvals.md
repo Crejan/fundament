@@ -177,6 +177,14 @@ cannot say who of a group has an account on a host, and checks neither.
 
 ## Findings
 
+A broker that would admit nobody (`approvals.approvals_serve_nobody`,
+[findings.md#finding-approvals-serve-nobody](findings.md#finding-approvals-serve-nobody)):
+no enabled person in `persons.yml` holds approval keys; no service for agents is
+bound, so nothing asks the broker; on a local site, a service for agents none of
+whose groups holds an enabled person with approval keys, one line per service.
+On a directory site the memberships are the directory's, so the last is not
+checked. A site without a broker gets none of these, persons with keys or not.
+
 A provider of a binding without `release` ([above](#before-the-archive-exists)).
 A host that runs a service for agents and whose host key's public half the
 store has not written is left out of the site file, and the load says so,

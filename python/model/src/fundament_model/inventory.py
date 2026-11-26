@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .approvals import host_key_missing
+from .approvals import approvals_serve_nobody, host_key_missing
 from .bindings import Lookup, Refusal
 from .datasets import pools_on
 from .derived import implicit_findings
@@ -484,8 +484,9 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`masquerade.tunnel_nat_unconfigured`), the rights in force that admit nobody
     (`entitlements.entitlement_findings`), the hosts whose rendered rules no firewall enforces
     (`firewalls.firewall_findings`), the service ports a flow to a class opens wider than the
-    service's flows (`firewalls.class_port_surplus`) and the grants that ask a key-only person
-    for a password (`people.passwordless_grants`). One fact a role refuses several of its
+    service's flows (`firewalls.class_port_surplus`), the grants that ask a key-only person
+    for a password (`people.passwordless_grants`) and a broker that would admit nobody
+    (`approvals.approvals_serve_nobody`). One fact a role refuses several of its
     inputs for, or a binding refuses with a finding's own text, is one line. The sources are
     `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
@@ -534,4 +535,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    unadmitted_forwards, idle_peer_routes, tunnel_nat_surplus,
                    carrier_key_findings, implicit_findings, host_key_findings,
                    tunnel_nat_unconfigured, entitlement_findings, firewall_findings,
-                   class_port_surplus, passwordless_grants)
+                   class_port_surplus, passwordless_grants, approvals_serve_nobody)

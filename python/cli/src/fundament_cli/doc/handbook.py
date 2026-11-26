@@ -308,6 +308,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
     "class_port_surplus": (("Class port surplus", "class-port-surplus", None),),
     "passwordless_grants": (("Grants that ask a key-only person for a password",
                              "grant-asks-key-only-person", None),),
+    "approvals_serve_nobody": (("An approval broker that serves nobody",
+                                "approvals-serve-nobody", None),),
 }
 
 
