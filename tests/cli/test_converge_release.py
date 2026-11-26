@@ -250,22 +250,26 @@ def _index_unreachable(env: dict[str, str]) -> str | None:
 
 
 def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
-    """`make install`'s command: `fundament` on PATH outside any checkout, its collections its
-    own package data, and `fundament check` runs from it. The public dependencies come from
-    the index; where the network is denied (a sandbox), the test says so and skips."""
+    """`make install`'s command: `fundament` on PATH outside any checkout, with the intake and
+    iso commands, its collections its own package data, and `fundament check` runs from it.
+    The public dependencies come from the index; where the network is denied (a sandbox), the
+    test says so and skips."""
     uv = shutil.which("uv")
     dist = ROOT / "dist"
     wheels = {p.name.split("-")[0] for p in dist.glob("*.whl")} if dist.is_dir() else set()
-    if uv is None or not {"fundament_cli", "fundament_model", "fundament_secrets"} <= wheels:
+    if uv is None or not {"fundament_cli", "fundament_model", "fundament_secrets",
+                          "fundament_intake", "fundament_iso"} <= wheels:
         pytest.skip("uv and the wheels of `make wheels` in dist/ are needed")
     env = {**os.environ, "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR",
                                                         str(ROOT / ".cache" / "uv")),
            "UV_TOOL_DIR": str(tmp_path / "tools"), "UV_TOOL_BIN_DIR": str(tmp_path / "bin")}
     (cli_wheel,) = dist.glob("fundament_cli-*.whl")
+    (intake_wheel,) = dist.glob("fundament_intake-*.whl")
+    (iso_wheel,) = dist.glob("fundament_iso-*.whl")
     # --reinstall as `make install` passes it: a wheel of the same version built earlier sits
     # in uv's cache and shadows the fresh one in dist/ otherwise (versions are not bumped).
     r = subprocess.run([uv, "tool", "install", "--reinstall", "--find-links", str(dist),
-                        str(cli_wheel)],
+                        "--with", str(intake_wheel), "--with", str(iso_wheel), str(cli_wheel)],
                        capture_output=True, text=True, env=env, cwd=tmp_path)
     if r.returncode != 0 and (why := _index_unreachable(env)):
         pytest.skip(f"the install needs the index, which this host cannot reach: {why}")
@@ -273,6 +277,8 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
     fundament = tmp_path / "bin" / "fundament"
     v = subprocess.run([str(fundament), "--version"], capture_output=True, text=True, env=env)
     assert v.stdout.strip() == f"fundament {release.installed()}"
+    h = subprocess.run([str(fundament), "--help"], capture_output=True, text=True, env=env)
+    assert {"iso", "names", "adopt"} <= set(h.stdout.split("commands: ")[1].strip().split(", "))
     c = subprocess.run([str(fundament), "check", str(ROOT / "tests" / "model" / "fixtures" /
                                                       "sites" / "example")],
                        capture_output=True, text=True, env=env, cwd=tmp_path)

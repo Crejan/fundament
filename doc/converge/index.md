@@ -184,17 +184,16 @@ moves it for you, and no older release is accepted by flag.
 The controller runs the installed release, not a checkout. In the product checkout:
 
 ```
-make wheels     # dist/: the model, store, CLI (with every collection) and iso wheels
-make install    # uv tool install of the CLI wheel, the other two from the same dist/
+make install
 ```
 
-`make install` runs `uv tool install --reinstall --find-links dist dist/fundament_cli-*.whl`
-into uv's own tool directory, so `fundament` is on `PATH` outside any checkout; the wheel's
-own package data is the release root ([What the release carries](#what-the-release-carries)).
-On a controller without the checkout, copy `dist/` over and run that `uv tool install`
-there; `uv` resolves the public dependencies from its index and the three `fundament-*`
-wheels from `dist/`. `--reinstall` is what moves an installed tool to a rebuilt wheel of
-the same version. Nothing else of make is for a site.
+It builds the model, store, CLI (with every collection), iso and intake wheels into `dist/`
+and installs the CLI with the intake and iso commands as a uv tool into uv's own tool
+directory, so `fundament` is on `PATH` outside any checkout; the wheel's own package data is
+the release root ([What the release carries](#what-the-release-carries)). The command it
+runs, the install on a controller without the checkout and the checks before a site session
+work: [../operate/install-release.md](../operate/install-release.md#build-and-install).
+Nothing else of make is for a site.
 
 The boundary's rule on [the product checkout](#the-product-checkout), no
 `.claude/worktrees` segment and `main` only, holds for a runner imported from a source

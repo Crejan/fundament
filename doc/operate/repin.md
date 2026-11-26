@@ -37,8 +37,8 @@ Commit the pin, the lock and the adaptations together.
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;
   the operator's list: the release to install, new `stop` slots, the converge.
-- **Operator:** installs the release (`uv tool install --reinstall --find-links dist
-  dist/fundament_cli-*.whl` from the release's built wheels), imports, then
+- **Operator:** installs the release (`make install` in the product checkout at the release,
+  [install-release.md](install-release.md#build-and-install)), imports, then
   `fundament converge SITE --check` and the real run.
 
 What the product does not give: a changelog per release or a list of what changed between two

@@ -25,9 +25,16 @@ make install
 
 `make install` runs `make wheels` (the catalogue's `roles.yml`, the vendored collections, the host
 kit's wheel, then the model, store, CLI, iso and intake wheels into `dist/`), then
-`uv tool install --reinstall --find-links dist --with dist/fundament_intake-*.whl
-dist/fundament_cli-*.whl` into uv's own tool directory, so `fundament` is on `PATH` outside any
-checkout ([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli)).
+
+```
+env -u UV_TOOL_DIR uv tool install --reinstall --find-links dist \
+    --with dist/fundament_intake-*.whl --with dist/fundament_iso-*.whl dist/fundament_cli-*.whl
+```
+
+into uv's own tool directory (the Makefile points `UV_TOOL_DIR` into the checkout's `.cache/`, and
+`env -u` drops that), so `fundament` is on `PATH` outside any checkout, with the intake commands
+and `fundament iso`
+([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli)).
 `--reinstall` moves an installed tool to a rebuilt wheel of the same version.
 
 - The build writes into the product checkout: `dist/`, `.venv`, the caches under `.cache/`, the
@@ -37,10 +44,8 @@ checkout ([../converge/index.md#installing-the-cli](../converge/index.md#install
 - `make wheels DIST=<dir>` puts the wheels into another directory; the rest of the build still
   writes into the checkout. The product has no form that builds without writing into it.
 - On a controller without the checkout: copy `dist/` over and run the same `uv tool install`
-  there; `uv` takes the public dependencies from its index.
-- `make install` installs the CLI and intake wheels, not the iso wheel: the installed tool has no
-  `fundament iso`. A controller that builds the ISO runs it from the product checkout's
-  environment.
+  there (without `env -u UV_TOOL_DIR` where nothing set it); `uv` takes the public dependencies
+  from its index.
 - `fundament doc --build` needs the `docs` extra (`zensical`), which `make install` does not
   install; without it the command says so and exits 2.
 

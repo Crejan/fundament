@@ -88,10 +88,10 @@ Traps:
 
 ## The image builder
 
-`fundament iso build [--site DIR] [--layout bare-metal|vm] [--keyboard us]`, also `fundament-iso`
-(the site as every verb takes it, [converge/index.md#the-commands](converge/index.md#the-commands)): the
-medium's ISO (cached in `FUNDAMENT_ISO_DIR`, default `~/Downloads`, sha256 checked where the row has
-one) with a `nocloud` directory and a patched `grub.cfg`, every boot structure kept by xorriso's replay,
+`fundament iso build [--site DIR] [--layout bare-metal|vm] [--keyboard us]`, also `fundament-iso` in a
+checkout's environment (the tool `make install` installs has `fundament iso` only; the site as every
+verb takes it, [converge/index.md#the-commands](converge/index.md#the-commands)): the medium's ISO
+(cached in `FUNDAMENT_ISO_DIR`, default `~/Downloads`, sha256 checked where the row has one) with a `nocloud` directory and a patched `grub.cfg`, every boot structure kept by xorriso's replay,
 into `FUNDAMENT_ISO_OUTPUT` (default `custom-iso` under the former). It renders the role's templates
 through `release.collection_root()`, and never prints the user-data. `fundament iso usb [ISO]` writes a
 built image to a removable drive after a typed `YES`. Needs `xorriso` on the controller.

@@ -96,8 +96,8 @@ offers:
   ubuntu; `fundament iso usb [ISO]` writes it to a stick. It needs the `pxe` service in the model
   (its slots `service/<pxe>/install-passphrase` and `install-root-hash` are the install's disk key
   and root hash), `public/site/automation-key.pub`, and `xorriso` on the controller
-  ([../enroll.md#the-image-builder](../enroll.md#the-image-builder)). It installs Ubuntu only,
-  and `make install` leaves it out of the installed tool
+  ([../enroll.md#the-image-builder](../enroll.md#the-image-builder)). It installs Ubuntu only;
+  `make install` puts it into the installed tool
   ([install-release.md](install-release.md#build-and-install)).
 - **The hypervisor.** The product has no unattended installer for a Proxmox hypervisor. The boot
   service's menu carries the Proxmox installer as an interactive entry, and `enroll.pxe_install`
