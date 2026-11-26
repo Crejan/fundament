@@ -36,6 +36,11 @@ def _escaped(match: re.Match[str]) -> str:
     return f"\\x{ord(match.group(0)):02x}"
 
 
+def escaped(line: str) -> str:
+    """One output line with every control character escaped."""
+    return _CONTROL.sub(_escaped, line)
+
+
 def read_play(path: Path) -> dict[str, Any] | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -118,7 +123,7 @@ def text(report: dict[str, Any]) -> str:
     if report.get("first_use"):  # last, where an operator reads first
         lines.append("trusted on first use (no public half, nothing carried; check their "
                      "fingerprints out of band): " + ", ".join(report["first_use"]))
-    return "\n".join(_CONTROL.sub(_escaped, line) for line in lines) + "\n"
+    return "\n".join(escaped(line) for line in lines) + "\n"
 
 
 def write(out: Path, report: dict[str, Any]) -> str:

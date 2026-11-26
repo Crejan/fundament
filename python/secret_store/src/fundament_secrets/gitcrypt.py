@@ -30,7 +30,7 @@ import socket
 import stat
 import subprocess
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from .errors import (
@@ -264,10 +264,10 @@ class GitCrypt(Provider):
         problem = outside_sandbox(self.root)
         if problem:
             raise StoreDenied(f"{self.type}.checkout {problem}")
-        found = _git_version()
+        found = git_version()
         if found is None or found < MIN_GIT:
             raise SettingsError(f"{self.type}: git {'.'.join(map(str, MIN_GIT))} or later is "
-                                f"needed, found {_version_text(found)}")
+                                f"needed, found {version_text(found)}")
         git = self._git()
         if not self.root.is_dir():
             raise SettingsError(f"{self.type}.checkout {self.root}: not a directory")
@@ -408,6 +408,23 @@ class GitCrypt(Provider):
             return Status("unreachable", f"git ls-remote {self.settings['remote']} failed")
         return Status("usable", str(self.root))
 
+    def position(self) -> tuple[str, str, str]:
+        """(the remote's URL, the upstream, this clone against the remote's tip: `relation`)
+        from the clone's own configuration and one ls-remote; reads, fetches nothing."""
+        git, branch = self._ready()
+        remote = self.settings["remote"]
+        url = git.run("remote", "get-url", remote, check=False).stdout.strip() or "no URL"
+        listed = git.run("ls-remote", "-q", UPLOAD_PACK, remote, f"refs/heads/{branch}",
+                         check=False)
+        if listed.returncode != 0:
+            where = f"unknown, git ls-remote failed: {listed.stderr.strip()}"
+        elif not listed.stdout.split():
+            where = f"the remote has no branch {branch}"
+        else:
+            where = relation(lambda *args: git.run(*args, check=False),
+                             git.out("rev-parse", "HEAD"), listed.stdout.split()[0])
+        return url, f"{remote}/{branch}", where
+
     # -- creating a store (cli-iface) ---------------------------------------------------
 
     def init_store(self, remote_url: str | None = None) -> str:
@@ -428,10 +445,10 @@ class GitCrypt(Provider):
         if shutil.which("git-crypt") is None:
             raise SettingsError("git-crypt is not installed on this controller; install the "
                                 "package git-crypt (apt, dnf, brew), then init-store again")
-        found = _git_version()
+        found = git_version()
         if found is None or found < MIN_GIT:
             raise SettingsError(f"{self.type}: git {'.'.join(map(str, MIN_GIT))} or later is "
-                                f"needed, found {_version_text(found)}")
+                                f"needed, found {version_text(found)}")
         if os.path.lexists(root):
             if root.is_symlink() or not root.is_dir():
                 raise SettingsError(f"{root}: exists and is not a directory")
@@ -819,14 +836,33 @@ def _marker(gitdir: Path) -> str | None:
 
 
 @functools.cache
-def _git_version() -> tuple[int, int] | None:
+def git_version() -> tuple[int, int] | None:
     r = subprocess.run(["git", "--version"], capture_output=True, text=True, check=False)
     found = re.search(r"(\d+)\.(\d+)", r.stdout) if r.returncode == 0 else None
     return (int(found[1]), int(found[2])) if found else None
 
 
-def _version_text(found: tuple[int, int] | None) -> str:
+def version_text(found: tuple[int, int] | None) -> str:
     return ".".join(map(str, found)) if found else "no readable git --version"
+
+
+def relation(git: Callable[..., subprocess.CompletedProcess], head: str, tip: str) -> str:
+    """Where the commit `head` stands against `tip`, a remote's branch tip `ls-remote` named:
+    `fresh`, `behind N`, `ahead N`, `diverged`, or `behind` alone when the clone lacks the tip
+    (nothing fetched it yet). `git` runs one git call in the clone, unchecked."""
+    if head == tip:
+        return "fresh"
+    if git("cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
+        return f"behind (the remote's tip {tip[:12]} is not in this clone)"
+
+    def count(span: str) -> str:
+        return git("rev-list", "--count", span).stdout.strip()
+
+    if git("merge-base", "--is-ancestor", tip, head).returncode == 0:
+        return f"ahead {count(f'{tip}..{head}')}"
+    if git("merge-base", "--is-ancestor", head, tip).returncode == 0:
+        return f"behind {count(f'{head}..{tip}')}"
+    return f"diverged from the remote's tip {tip[:12]}"
 
 
 def _entries(gitdir: Path):

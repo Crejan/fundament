@@ -30,7 +30,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fundament_model.loader import layout_reads
-from fundament_secrets.gitcrypt import git_config, git_env
+from fundament_secrets.gitcrypt import UPLOAD_PACK, git_config, git_env, relation
 
 from .errors import Refused
 from .settings import path_refusal
@@ -81,18 +81,25 @@ GIT_GRACE_SEC = 2.0
 # driver), core.pager and pager.* (porcelain to a pipe starts no pager), core.sshCommand,
 # credential.* and core.askPass (no network), alias.* (never invoked by name here).
 PROGRAM_KEYS = ("filter.",)
+# The freshness read (`freshness`) contacts the site's remote over ssh or a local path only:
+# every other transport (a remote helper, git://'s proxy, https's credential helper) could
+# run a program the checkout's config names; a config key that rewrites a URL or allows a
+# protocol refuses the read.
+REMOTE_CONFIG = ("protocol.allow=never", "protocol.ssh.allow=always",
+                 "protocol.file.allow=always")
+REMOTE_KEYS = ("protocol.", "url.")
 
 
 class _Hung(Exception):
     pass
 
 
-def _git(cwd: str, *args: str, stdin: bytes | None = None,
-         text: bool = True) -> subprocess.CompletedProcess:
+def _git(cwd: str, *args: str, stdin: bytes | None = None, text: bool = True,
+         config: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
     """One git call of the check or the snapshot: hermetic, replace objects off, pinned
-    config, its own process group and a deadline. `stdin` is fed as bytes; `text=False`
-    returns stdout as bytes (blob contents)."""
-    pinned = [arg for pair in CHECK_CONFIG for arg in ("-c", pair)]
+    config (`config` adds pairs), its own process group and a deadline. `stdin` is fed as
+    bytes; `text=False` returns stdout as bytes (blob contents)."""
+    pinned = [arg for pair in (*CHECK_CONFIG, *config) for arg in ("-c", pair)]
     argv = ["git", *git_config(), *pinned, *args]
     # Its own process group: a program git started dies with it on the deadline.
     child = subprocess.Popen(argv, cwd=cwd, env=git_env(os.environ),
@@ -389,6 +396,45 @@ def checked_commit(path: str | os.PathLike, role: str = "site", *,
     if problem := pinned(before, after, branch):
         raise Refused(f"the {role} checkout {text} is refused: {problem}; {_GUARD}")
     return before
+
+
+def freshness(path: str | os.PathLike) -> tuple[str, str | None]:
+    """The checkout's `main` against its upstream, read with one ls-remote (network, no
+    fetch, nothing written): the line and its fix, None when nothing is to fix. The remote is
+    the checkout's own, which its worktrees share with agents: only ssh (the hermetic ssh
+    command) or a local path is contacted, and a config that rewrites URLs or allows another
+    protocol is not contacted at all."""
+    text = os.fspath(path)
+    try:
+        remote = _out(text, "config", "--get", f"branch.{BRANCH}.remote")
+        merge = _out(text, "config", "--get", f"branch.{BRANCH}.merge")
+        if not remote or not merge or remote == ".":
+            return f"{BRANCH} has no upstream: freshness not checked", None
+        url = _out(text, "remote", "get-url", remote) or "no URL"
+        upstream = f"{remote}/{merge.removeprefix('refs/heads/')}"
+        where = f"remote {url}, upstream {upstream}"
+        listed = _git(text, "config", "--list", "-z")
+        keys = [e.split("\n", 1)[0] for e in listed.stdout.split("\0") if e]
+        if found := [k for k in keys if k.lower().startswith(REMOTE_KEYS)]:
+            return (f"{where}, not contacted: its config sets {found[0]}, which could make "
+                    "the read run a program"), f"remove {found[0]} from the checkout's config"
+        tip = _git(text, "ls-remote", UPLOAD_PACK, remote, merge, config=REMOTE_CONFIG)
+        head = _out(text, "rev-parse", "HEAD")
+        if tip.returncode != 0 or head is None:
+            return (f"{where}, not reached (ls-remote): {tip.stderr.strip()}",
+                    "check the network and the remote's URL")
+        if not tip.stdout.split():
+            return f"{where}: the remote has no {merge}", f"push {BRANCH} to {remote}"
+        state = relation(lambda *args: _git(text, *args), head, tip.stdout.split()[0])
+    except _Hung as exc:
+        return f"freshness unknown: {exc}", "check the network and the remote"
+    line = f"{where}, {state} (ls-remote)"
+    if state == "fresh":
+        return line, None
+    if state.startswith("behind"):
+        return line, f"git -C {text} pull --ff-only, then check again"
+    return line, (f"bring {BRANCH} in line with {upstream} (the controllers converge what "
+                  "the remote's main holds)")
 
 
 def commit_time(path: str | os.PathLike, commit: str) -> str:

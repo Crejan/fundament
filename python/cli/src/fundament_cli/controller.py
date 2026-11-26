@@ -1,0 +1,299 @@
+"""`fundament controller [SITE_DIR] check`: whether this controller is ready to converge a site.
+
+Read-only: one line per prerequisite, `ok:` or `finding:` with its fix. It reads no secret
+value (the automation key by `exists` only) and writes nothing. The network: one ls-remote
+of the store's remote and one of the site's, no connection to a host. The store's clone and
+the site checkout are two clones of two remotes; each is reported from its own configuration,
+neither derived from the other. Exit 0 ready, 1 findings, 2 refused (usage, the site path,
+the site does not load).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import stat
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .converge import boundary, release, report, ssh
+from .converge.cli import shared_prefix, site_path
+from .converge.errors import FAILED, OK, USAGE, Refused
+from .converge.settings import (
+    RunSettings,
+    load_run_settings,
+    settings_file,
+    socket_dir,
+    socket_refusal,
+)
+
+OPS = ("check",)
+PENDING = "pending-delivery"
+# The trust a converge would give a host now, in the report's words (`report.ACCEPTED`).
+TRUST = {
+    ssh.SLOT: "its imported slot value",
+    ssh.HALF: "its committed public half",
+    PENDING: "its public half, or the line carried here until its converge installs the slot "
+             "key",
+    ssh.CARRIED: "the line carried here from an earlier run",
+    ssh.FIRST_USE: "first use: no public half, nothing carried here",
+    ssh.HASHED: "first use, or a hashed line of the carried file ssh enforces",
+}
+
+
+@dataclass(frozen=True)
+class Line:
+    what: str
+    text: str
+    fix: str | None = None  # a finding's; None: ok
+
+    def __str__(self) -> str:
+        if self.fix is None:
+            return f"ok: {self.what}: {self.text}"
+        return f"finding: {self.what}: {self.text}; fix: {self.fix}"
+
+
+class NotLoaded(Exception):
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__(f"{len(problems)} model problem(s)")
+        self.problems = problems
+
+
+def check(site_dir: Path) -> list[Line]:
+    """Every prerequisite of a converge of `site_dir` on this controller, in the order a
+    converge meets them."""
+    from fundament_model import ModelError, load_site
+
+    try:
+        site = load_site(site_dir)
+    except ModelError as exc:
+        raise NotLoaded(list(exc.problems)) from None
+    top = boundary.toplevel(site_dir)
+    if top is None:
+        raise Refused(f"{site_dir}: git cannot name its checkout")
+    product = release.product_checkout()
+    store = _open(site_dir)
+    types = [] if isinstance(store, str) else store.view.config.types
+    lines = [_release(site), *_tools(types)]
+    settings, found = _settings(site_dir, (Path(top), *([product] if product else [])))
+    lines += found
+    lines += _store(site_dir, store, settings)
+    lines += _site(site_dir, top, product)
+    if settings is not None:
+        lines += _trust(site, site_dir, settings)
+    return lines
+
+
+def _open(site_dir: Path) -> Any:
+    """The site's store from the working tree, or why it does not open."""
+    from fundament_secrets import SecretError, open_store
+
+    try:
+        return open_store(site_dir)
+    except SecretError as exc:
+        return str(exc)
+
+
+def _release(site) -> Line:
+    pinned = site.info.release
+    if refusal := release.pin_refusal(pinned):
+        return Line("release", refusal, f"install a fundament-cli {pinned} release on this "
+                    "controller, or move the site's pin")
+    return Line("release", f"fundament-cli {release.installed()} matches the site's pin "
+                f"{pinned}")
+
+
+def _tools(types: list[str]) -> list[Line]:
+    from fundament_secrets.gitcrypt import MIN_GIT, git_version, version_text
+
+    def tool(name: str) -> Line:
+        found = shutil.which(name)
+        return Line(f"tool {name}", found) if found else Line(
+            f"tool {name}", "not found on PATH", "install it (OpenSSH's client, git-crypt) "
+            "and put it on PATH")
+
+    lines = [tool(name) for name in ssh.TOOLS]
+    found, want = git_version(), version_text(MIN_GIT)
+    text = f"{version_text(found)}, the store needs {want} or later"
+    lines.append(Line("tool git", text) if found is not None and found >= MIN_GIT else
+                 Line("tool git", text, f"install git {want} or later"))
+    if "git-crypt" in types:
+        lines.append(tool("git-crypt"))
+    return lines
+
+
+def _settings(site_dir: Path, outside: tuple[Path, ...]
+              ) -> tuple[RunSettings | None, list[Line]]:
+    file = settings_file(site_dir.name)
+    try:
+        settings = load_run_settings(site_dir.name, outside=outside, create=False)
+    except Refused as exc:
+        return None, [Line("converge settings", str(exc), f"correct {file}")]
+    lines = [Line("converge settings", f"{settings.file or f'the defaults (no {file})'}: "
+                  f"state {settings.state}, output {settings.output}")]
+    lines.append(Line("store refresh", "on: a converge brings the store's clone to its "
+                      "remote's tip before the secret gate") if settings.store_refresh else
+                 Line("store refresh", f"off (store_refresh = false in {file}): a converge "
+                      "reads the store's clone as it is"))
+    sockets = socket_dir(settings.state / "run" / "check")
+    if problem := socket_refusal(sockets):
+        lines.append(Line("sockets", problem, "a home directory with a shorter path"))
+    else:
+        lines.append(Line("sockets", f"the run's socket paths under {sockets.parent} fit "
+                          "sun_path"))
+    return settings, lines
+
+
+def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Line]:
+    from fundament_secrets import SecretError
+    from fundament_secrets.gitcrypt import GitCrypt
+
+    if isinstance(store, str):
+        return [Line("store", store, f"fundament secret {site_dir} status names the cause")]
+    lines = []
+    for type_, provider in sorted(store.providers.items()):
+        # A clone's remote is read once, by its position.
+        status = provider.status(remote=not isinstance(provider, GitCrypt))
+        if isinstance(provider, GitCrypt):
+            lines.append(_clone(provider, status, settings))
+        else:
+            lines.append(Line(f"store {type_}", f"{status.state} {status.detail}".strip(),
+                              None if status.usable else
+                              f"fundament secret {site_dir} status names the cause"))
+    lines += [Line("store path rule", f"{f.ref} {f.problem}", "move the path below a "
+                   "secrets/ directory under the home") for f in store.boundary()]
+    key = ssh.AUTOMATION_KEY
+    try:
+        present = store.exists(key)
+    except SecretError as exc:
+        lines.append(Line("automation key", f"{key}: {exc}", "repair the store first"))
+    else:
+        lines.append(Line("automation key", f"{key} is in the store (exists; its value is "
+                          "not read)") if present else
+                     Line("automation key", f"{key} is not in the store",
+                          f"fundament secret {site_dir} put {key} --from-file <key file>"))
+    return lines
+
+
+def _clone(provider, status, settings: RunSettings | None) -> Line:
+    """The git-crypt clone from its own configuration: path, remote, upstream, against the
+    remote's tip, unlocked, mode."""
+    from fundament_secrets.settings import settings_path
+
+    root = provider.root
+    if not status.usable:
+        fix = {
+            "unconfigured": f"clone the store's remote into {root} with git (a clone, not a "
+                            f"worktree), git-crypt unlock it with the exported key, chmod 700 "
+                            f"it; a clone elsewhere is [git-crypt] checkout in "
+                            f"{settings_path(provider.site)}",
+            "locked": f"run git-crypt unlock <the exported key file> in {root}",
+            "unreachable": f"check the network and the store's remote (git -C {root} remote "
+                           "-v)",
+        }.get(status.state, "the line names the repair")
+        return Line("store clone", f"{root}: {status.state}: {status.detail}", fix)
+    url, upstream, where = provider.position()
+    mode = stat.S_IMODE(os.stat(root).st_mode)
+    text = f"{root}, remote {url}, upstream {upstream}, {where}, unlocked, mode {mode:04o}"
+    if where == "fresh":
+        return Line("store clone", text)
+    if where.startswith("behind"):
+        fix = ("the next converge fast-forwards it (store refresh)"
+               if settings is None or settings.store_refresh else
+               f"git -C {root} pull --ff-only")
+    elif where.startswith(("ahead", "diverged")):
+        fix = (f"push its commits by hand in {root} (git pull --rebase if the remote moved, "
+               "then git push); a converge refuses a clone with commits its remote lacks")
+    else:
+        fix = "check the network and the store's remote"
+    return Line("store clone", text, fix)
+
+
+def _site(site_dir: Path, top: str, product: Path | None) -> list[Line]:
+    refusal = boundary.checkout_refusal(site_dir, "site", shared_prefix(site_dir, top))
+    lines = [Line("site boundary", f"{top}: on {boundary.BRANCH}, clean") if refusal is None
+             else Line("site boundary", refusal, "commit or remove what the line names; a "
+                       "converge runs main only")]
+    text, fix = boundary.freshness(top)
+    lines.append(Line("site checkout", f"{top}, {text}", fix))
+    if product is not None:
+        refusal = boundary.checkout_refusal(product, "product")
+        lines.append(Line("product checkout", f"{product}: on {boundary.BRANCH}, clean")
+                     if refusal is None else
+                     Line("product checkout", refusal, "run an installed release, or this "
+                          "checkout clean on main"))
+    return lines
+
+
+def _trust(site, site_dir: Path, settings: RunSettings) -> list[Line]:
+    """The key each ssh host's connections would accept at a converge now, from the
+    committed halves and the carried file (`ssh.trust`); no probe, no connection."""
+    from fundament_model import host_keys
+    from fundament_model.entities import MANAGED
+    from fundament_model.inventory import inventory
+
+    inv = inventory(site)
+    keys = host_keys(site)
+    strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
+    lines, halves = [], {}
+    for host, key in sorted(keys.items()):
+        if key.public and host not in strict:
+            try:
+                halves[host] = ssh.half_lines(site_dir, host, key.ref)
+            except Refused as exc:
+                lines.append(Line("host trust", str(exc), "commit the host's public half"))
+    carried, hashed = ssh.carried_lines(ssh.carried_text(settings.state), set(site.hosts))
+    _modes, words = ssh.trust(keys, strict, halves, carried, hashed)
+    reached = ssh.ssh_hosts(inv)
+    groups: dict[str, list[str]] = {}
+    for host, word in sorted(words.items()):
+        if host not in reached:
+            continue
+        if word == ssh.HALF and {ssh.key_of(x) for x in carried.get(host, ())} - \
+                {ssh.key_of(x) for x in halves[host]}:
+            word = PENDING
+        groups.setdefault(word, []).append(host)
+    for word, hosts in sorted(groups.items(), key=lambda item: list(TRUST).index(item[0])):
+        fix = None
+        if word in (ssh.FIRST_USE, ssh.HASHED):
+            fix = (f"import the carried file of a controller that reached them (fundament "
+                   f"controller {site_dir} import-known-hosts <its known_hosts>); else check "
+                   "each fingerprint out of band after the first run")
+        lines.append(Line("host trust", f"{word} ({TRUST[word]}): {', '.join(hosts)}", fix))
+    return lines
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="fundament controller", description=__doc__.splitlines()[0],
+                                usage="fundament controller [SITE_DIR] check", allow_abbrev=False)
+    ops = p.add_subparsers(dest="op", required=True)
+    ops.add_parser("check", help="one line per prerequisite of a converge on this controller, "
+                   "with its fix; read-only")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    site = None
+    # As in `fundament secret`: a first word that is neither an option nor an op is the site.
+    if argv and not argv[0].startswith("-") and argv[0] not in OPS:
+        site, argv = argv[0], argv[1:]
+    try:
+        parser().parse_args(argv)
+    except SystemExit as exc:
+        return OK if exc.code == 0 else USAGE
+    try:
+        lines = check(site_path(site))
+    except NotLoaded as exc:
+        for problem in exc.problems:
+            print(report.escaped(f"model: {problem}"), file=sys.stderr)
+        return USAGE
+    except (Refused, OSError) as exc:
+        print(report.escaped(f"refused: {exc}"), file=sys.stderr)
+        return USAGE
+    for line in lines:
+        print(report.escaped(str(line)))
+    return FAILED if any(line.fix is not None for line in lines) else OK

@@ -287,12 +287,10 @@ class KnownHosts:
     hashed: bool = False
 
     def prepare(self, seed_lines: list[str], model_hosts: set[str]) -> None:
-        source = self.state / KNOWN_HOSTS
-        text = source.read_text(encoding="utf-8") if source.is_file() else ""
+        text = carried_text(self.state)
         _write(self.run / KNOWN_HOSTS, text)
         _write(self.run / SEED_HOSTS, "".join(f"{line}\n" for line in seed_lines))
-        self.carried = _by_alias(text, model_hosts)
-        self.hashed = any(_host_field(line).startswith("|1|") for line in text.splitlines())
+        self.carried, self.hashed = carried_lines(text, model_hosts)
 
     def pin(self, host: str, keys: list[str]) -> None:
         """Add `keys` (`key_of` keys) for `host` to this run's seed file, which is never
@@ -339,6 +337,18 @@ class KnownHosts:
                 contacts.append(FirstContact(alias, fingerprint(found),
                                              None if public is None else public == found))
         return contacts
+
+
+def carried_text(state: Path) -> str:
+    """This controller's carried file, empty when there is none."""
+    source = state / KNOWN_HOSTS
+    return source.read_text(encoding="utf-8") if source.is_file() else ""
+
+
+def carried_lines(text: str, model_hosts: set[str]) -> tuple[dict[str, list[str]], bool]:
+    """A carried file's lines by model alias, and whether it holds a hashed line."""
+    return (_by_alias(text, model_hosts),
+            any(_host_field(line).startswith("|1|") for line in text.splitlines()))
 
 
 def _host_field(line: str) -> str:

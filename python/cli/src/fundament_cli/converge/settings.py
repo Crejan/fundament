@@ -101,10 +101,11 @@ def _read(file: Path) -> dict:
         raise Refused(f"{file}: unreadable: {exc}") from None
 
 
-def _place(name: str, text: str, outside: tuple[Path, ...]) -> Path:
+def _place(name: str, text: str, outside: tuple[Path, ...], create: bool = True) -> Path:
     """A directory setting, created 0700, its own real path under the caller's home and
     outside every checkout: the runner writes nothing into a checkout (C3), and a checkout
-    is where agents write. No `secrets` segment: it holds no secret (fix-8)."""
+    is where agents write. No `secrets` segment: it holds no secret (fix-8). Without
+    `create`, the rules only."""
     if not os.path.isabs(text) or ".." in Path(text).parts:
         raise Refused(f"converge setting {name} {text!r}: an absolute path without '..' is "
                       "required")
@@ -123,8 +124,9 @@ def _place(name: str, text: str, outside: tuple[Path, ...]) -> Path:
     if not path.is_relative_to(home) or path == home:
         raise Refused(f"converge setting {name} {path} is not under {home}, the caller's home")
     _real(f"converge setting {name}", path)  # before mkdir: a refused path makes nothing
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    _real(f"converge setting {name}", path)  # a link swapped in meanwhile
+    if create:
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        _real(f"converge setting {name}", path)  # a link swapped in meanwhile
     return path
 
 
@@ -139,9 +141,9 @@ def _real(what: str, path: Path) -> None:
 
 
 def load_run_settings(site: str, *, outside: tuple[Path, ...] = (),
-                      file: Path | None = None) -> RunSettings:
+                      file: Path | None = None, create: bool = True) -> RunSettings:
     """The run's settings for `site`; `outside` names the checkouts (site, product) no
-    directory setting may lie in."""
+    directory setting may lie in. Without `create` no directory is made (a check)."""
     try:
         home = caller_home()
         file = settings_file(site) if file is None else file
@@ -160,8 +162,9 @@ def load_run_settings(site: str, *, outside: tuple[Path, ...] = (),
         raise Refused(f"site {site!r}: its default state would be the secret store's own "
                       f"directory; set state in {file}")
     resolved = tuple(Path(os.path.realpath(c)) for c in outside)
-    state = _place("state", data.get("state", str(home.joinpath(*STATE_ROOT, site))), resolved)
-    output = _place("output", data.get("output", str(state / "out")), resolved)
+    state = _place("state", data.get("state", str(home.joinpath(*STATE_ROOT, site))), resolved,
+                   create)
+    output = _place("output", data.get("output", str(state / "out")), resolved, create)
     return RunSettings(state, output, lifetime, file if data else None,
                        data.get("store_refresh", True))
 
@@ -178,6 +181,21 @@ def run_id(now: datetime | None = None) -> str:
     return f"{now.strftime('%Y%m%dT%H%M%SZ')}-{secrets.token_hex(2)}"
 
 
+def socket_refusal(sockets: Path) -> str | None:
+    """Why the run's socket paths under `sockets` cannot be written or overflow sun_path,
+    or None; the length is the same for every run (`socket_dir`)."""
+    if problem := path_refusal(str(sockets)):
+        return f"the run's socket directory: {problem}"
+    for name, length in (("control path", len(str(sockets / "c")) + CONTROL_SUFFIX),
+                         ("persistent control path", len(str(sockets / "pc")) + CONTROL_SUFFIX),
+                         ("agent socket", len(str(sockets / "a")))):
+        if length > SUN_PATH:
+            return (f"the socket directory {sockets} is too long for the {name} ({length} "
+                    f"bytes, a socket path holds {SUN_PATH}); the home directory's path is "
+                    "too long for the run's sockets")
+    return None
+
+
 def run_dir(state: Path, rid: str) -> Path:
     """`<state>/run/<run-id>` and its socket directory, both 0700, the socket paths checked
     against sun_path first."""
@@ -186,15 +204,8 @@ def run_dir(state: Path, rid: str) -> Path:
         sockets = socket_dir(path)
     except StoreDenied as exc:
         raise Refused(str(exc)) from None
-    if problem := path_refusal(str(sockets)):
-        raise Refused(f"the run's socket directory: {problem}")
-    for name, length in (("control path", len(str(sockets / "c")) + CONTROL_SUFFIX),
-                         ("persistent control path", len(str(sockets / "pc")) + CONTROL_SUFFIX),
-                         ("agent socket", len(str(sockets / "a")))):
-        if length > SUN_PATH:
-            raise Refused(f"the socket directory {sockets} is too long for the {name} "
-                          f"({length} bytes, a socket path holds {SUN_PATH}); the home "
-                          "directory's path is too long for the run's sockets")
+    if problem := socket_refusal(sockets):
+        raise Refused(problem)
     for what, where in (("the run directory", path), ("the run's socket directory", sockets)):
         _real(what, where)  # before any mkdir: a refused path makes nothing
     (state / "run").mkdir(mode=0o700, parents=True, exist_ok=True)
