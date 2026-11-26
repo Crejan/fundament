@@ -139,9 +139,14 @@ The product's entitlements:
 | Entitlement | Contributed by | Group | Brings | Delivered by |
 |---|---|---|---|---|
 | `rt-tuning` | type `player` | `ent-rt-tuning` | right `thread-scheduling`: have the root daemon change the scheduling of one's own threads | `fundament.workstation.player`, `user_group` in `/etc/p-layer.toml` ([approvals.md#the-player-role](approvals.md#the-player-role)) |
-| | | | limits `rtprio: 90, nice: -20, memlock: unlimited`: the tools apply the target process's limits, so the holder's own processes can be tuned up as well as down | `fundament.linux.group_limits` |
 | `fieldbus` | class `realtime` | `ent-fieldbus` | right `fieldbus-ports`: use the fieldbus ports with raw sockets and set their link | `fundament.workstation.ethercat_cap`, the group of `/etc/sudoers.d/ethercat-cap` ([../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap](../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap)) |
 | `realtime` | class `workstation`; delivered `at` `fundament.workstation.realtime_limits`, on every host with the profile `workstation` | `ent-realtime` | limits `rtprio: 90, nice: -20, memlock: unlimited`: run realtime-scheduled code | `fundament.linux.group_limits` |
+
+`rt-tuning` brings no limits, so a holder cannot set a realtime policy by hand past the
+approval the daemon asks for; the tools apply the target process's limits, so with stock
+limits a holder can have the daemon set affinity, raise nice and leave a realtime policy, and
+lowering nice or setting a realtime priority needs the limits of `realtime` (or a site
+entitlement that brings limits to the host).
 
 The effects (`entitlements.EFFECTS`), each `{<kind>: <value>}` in `brings`; any other key is
 refused:
@@ -191,17 +196,16 @@ the mapping row, key by key over the product's, with or without `group`:
 
 ```yaml
 entitlements:
-  realtime: {limits: {rtprio: 80}}           # ent-realtime: rtprio 80, nice -20, memlock unlimited
-  rt-tuning: {group: rt-users, limits: {memlock: 1048576}}
+  realtime: {group: rt-users, limits: {memlock: 1048576}}  # rt-users: rtprio 90, nice -20, memlock 1048576
 ```
 
 This is a value, not a redefinition of what the entitlement brings. A site's own entitlement
 states its limits in `brings`. `fundament.linux.group_limits` writes one file per host,
 `/etc/security/limits.d/90-fundament-groups.conf`, an `@<group> - <limit> <value>` line per
 stated limit, soft and hard alike ([../linux.md#group_limits](../linux.md#group_limits)). On a
-host where `realtime` and `rt-tuning` are both in force, both groups get their lines. Which line
-wins for a person in both groups with different site values is pam_limits' rule, not verified
-here; the product's values are equal.
+host where `realtime` and a site entitlement with limits are both in force, both groups get
+their lines. Which line wins for a person in both groups with different values is pam_limits'
+rule, not verified here.
 
 What the limits reach, and what not: pam_limits applies them when a PAM session opens (an
 ssh login, `login`, `su`, and the systemd user manager, whose PAM stack has pam_limits on
@@ -308,7 +312,7 @@ is still there, without a gid, and `ada`'s row naming it is refused for want of 
 
 | Host | Local user | Groups created | What `ent-rt-tuning` brings |
 |---|---|---|---|
-| `rig1` | `ada`, in `crew` and `ent-rt-tuning` | `crew` 3001, `ent-rt-tuning` 3002, `ada`'s private group | `user_group = "ent-rt-tuning"` in `/etc/p-layer.toml`: the daemon changes the scheduling of `ada`'s own threads; `@ent-rt-tuning - rtprio 90` and the nice and memlock lines in the limits file |
+| `rig1` | `ada`, in `crew` and `ent-rt-tuning` | `crew` 3001, `ent-rt-tuning` 3002, `ada`'s private group | `user_group = "ent-rt-tuning"` in `/etc/p-layer.toml`: the daemon changes the scheduling of `ada`'s own threads; no limits file lines: `rt-tuning` brings none |
 | `ws1` | `ada`, in `crew` and `ent-rt-tuning` | the same | nothing: no `player` there |
 | `files1` | none | none | nothing |
 

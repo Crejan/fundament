@@ -745,11 +745,10 @@ player:
   entitlements:
     rt-tuning:
       description: Have the root daemon change the scheduling of one's own threads.
-      # The tools apply the target process's limits: the same as `realtime`'s, so a holder's
-      # own processes can be tuned up as well as down.
+      # No limits: they would let a holder set a realtime policy by hand, past the approval
+      # the daemon asks for. The tools apply the target process's limits; `realtime` brings them.
       brings:
         - right: thread-scheduling
-        - limits: {rtprio: 90, nice: -20, memlock: unlimited}
   params:
     # Whose agents may use it: identity groups, declared, never defaulted.
     groups: {type: list}

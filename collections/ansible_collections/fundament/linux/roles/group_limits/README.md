@@ -8,5 +8,7 @@ from `entitlement_effects`; the row runs where a `limits` effect lands, on the a
 Traps: pam_limits applies the lines at the next PAM session (a login, `su`, the systemd user
 manager's start), never to a running one or to a system unit, which takes `LimitRTPRIO=` and
 the like. A host that loses its last limits effect no longer runs the role and keeps the file
-until a run with an empty list removes it. In an unprivileged container no session can raise a
+until a run with an empty list removes it: a `player` provider converged while `rt-tuning`
+brought limits, with no other limits effect, keeps its `@ent-rt-tuning` lines until
+`/etc/security/limits.d/90-fundament-groups.conf` is removed by hand. In an unprivileged container no session can raise a
 hard limit over the container's own.

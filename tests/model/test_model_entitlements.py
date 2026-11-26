@@ -9,12 +9,11 @@ import pytest
 
 from fundament_model import ModelError, entitlement_effects, entitlement_holders
 from fundament_model.bindings import bind_group_limits, bind_player
-from fundament_model.entities import Effect, Limits
+from fundament_model.entities import Effect
 from fundament_model.profile_table import role_list
 
 SHA = "0" * 64
 NOBODY = "host quorum: entitlement rt-tuning brings right thread-scheduling, and no local user"
-RT = Limits(rtprio=90, nice=-20, memlock="unlimited")
 
 
 def _player(copy) -> None:
@@ -54,8 +53,7 @@ def test_a_product_entitlement_brings_its_group_and_its_right_to_the_types_provi
     group = site.identity.groups["ent-rt-tuning"]
     assert (group.tier, group.gid) == ("entitlement", None)
     assert [(e.entitlement, e.group, e.effect) for e in entitlement_effects(site, "quorum")] == [
-        ("rt-tuning", "ent-rt-tuning", Effect("right", "thread-scheduling")),
-        ("rt-tuning", "ent-rt-tuning", Effect("limits", RT))]
+        ("rt-tuning", "ent-rt-tuning", Effect("right", "thread-scheduling"))]
     assert entitlement_effects(site, "jump") == []
     assert bind_player(site, "quorum")["player_user_group"] == "ent-rt-tuning"
     # Nobody holds it: it loads, and check says the right admits nobody.
@@ -108,19 +106,23 @@ def test_an_effect_is_of_the_vocabulary_and_delivered_where_its_role_runs(copy_t
 
 
 def test_limits_reach_the_entitlements_groups_with_the_sites_values_over_the_products(copy_two):
-    """The workstation class brings `realtime` to desk1; the player brings rt-tuning's limits
-    to quorum beside its right. One file per host, one line set per group; on a local site a
-    group nobody holds is a finding, and an unprivileged container cannot raise a hard limit."""
+    """The workstation class brings `realtime` to desk1; rt-tuning brings no limits, so the
+    player's host runs no group_limits. One file per host, one line set per group; on a local
+    site a group nobody holds is a finding, and an unprivileged container cannot raise a hard
+    limit."""
     _player(copy_two)
     site = copy_two.load()
     assert bind_group_limits(site, "desk1") == {"group_limits_groups": [
         {"group": "ent-realtime", "rtprio": 90, "nice": -20, "memlock": "unlimited"}]}
     assert "fundament.linux.group_limits" in {r.role for r in role_list(site, "desk1")}
     assert "fundament.linux.group_limits" not in {r.role for r in role_list(site, "jump")}
+    assert "fundament.linux.group_limits" not in {r.role for r in role_list(site, "quorum")}
     assert any(f.startswith("host desk1: entitlement realtime brings limits rtprio 90")
                for f in site.findings)
-    assert any(f.startswith("host quorum: entitlement rt-tuning brings limits to an "
-                            "unprivileged container") for f in site.findings)
+    _identity(copy_two, entitlements={"tuners": {
+        "description": "x", "hosts": ["managed"], "brings": [{"limits": {"rtprio": 50}}]}})
+    assert any(f.startswith("host quorum: entitlement tuners brings limits to an "
+                            "unprivileged container") for f in copy_two.load().findings)
     # A site states values key by key on the mapping row, with or without a group.
     _identity(copy_two, entitlements={"realtime": {"group": "ent-media",
                                                    "limits": {"rtprio": 70}}})
