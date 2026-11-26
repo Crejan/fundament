@@ -1,0 +1,86 @@
+# Build or change a site's structure
+
+*Explanation.*
+
+**Look in the catalogue first. A thing not found there is a question to the operator, not a
+design.** The product ships 20 classes, 41 service types, 21 profiles and 119 roles; a site that
+writes its own beside one of them converges twice or not at all.
+
+## Where what exists is listed
+
+| What | Where |
+|---|---|
+| Classes (`description`, `implies`, `kinds`, `profiles`, blocks) | `classes.yml` |
+| Service types (`description`, `endpoints`, `params`, `secrets`, `grants`, `deliveries`, `tier`) | `service-types.yml` |
+| Profiles (rows: role, phase, `when` predicate, `bind`) and the product's class values | `profiles.yml` |
+| Slots of entities no catalogue entry owns | `slots.yml` |
+| Operating systems, kernels, system accounts | `os.yml`, `kernels.yml`, `system-accounts.yml` |
+| Roles: one line each, their inputs | the generated role reference: `make docs` in a product checkout writes `doc/generated/reference/roles/index.md`; `fundament doc SITE` writes the same under `.cache/doc/docs/reference/` |
+| Rights a group gets from a role input | [../model/groups.md#a-right-from-a-role-input](../model/groups.md#a-right-from-a-role-input) |
+| Grants the catalogue ships for a site | `fundament doc SITE`, `people.md`, column "From" |
+| Derived flow kinds | [../model/policy.md#derived-flows](../model/policy.md#derived-flows) |
+
+The catalogue files lie in `python/model/src/fundament_model/catalogue/` of the product, and in
+an installed release under `fundament_model/catalogue/` of the tool environment that
+`uv tool dir` names. Each collection page (`doc/<collection>.md`) has a role table with the
+profile, predicate and phase of each role and a "What a site provides" list. A site's own rows are
+its `catalogue/` ([../model/catalogue.md#two-layers](../model/catalogue.md#two-layers)).
+
+## Which to use
+
+**A host param, a class value, `implies`, or a new class.**
+
+- One host differs from its classes in a role option: `params` in `hosts/<host>.yml`,
+  `<role>.<option>: value`, above every other level
+  ([../model/roles.md#parameter-values](../model/roles.md#parameter-values)).
+- Every host of a class takes a value: the site's `catalogue/profiles.yml` `classes:
+  <class>: {<role>.<option>: value}`, for a product class too.
+- A kind of host is a product class plus more: a site class in `catalogue/classes.yml` that
+  `implies` the product class and names the extra profiles.
+- A new class only where no class and no `implies` gives the set of profiles; it names product
+  profiles where they fit. A site row named like a product row is refused.
+
+**A grant, a role input naming a group, or a site role.**
+
+- A group may run commands as root on some classes: a `grants` entry in `identity.yml`
+  ([../model/groups.md#a-sudo-rule-a-grant](../model/groups.md#a-sudo-rule-a-grant)).
+- A product role already takes a group's name (a seat, a certificate, a dashboard role, a VPN
+  segment): set that input ([../model/groups.md#a-right-from-a-role-input](../model/groups.md#a-right-from-a-role-input)).
+- A site role only for what no product role does; it runs on its host with `ansible.builtin`
+  only, takes values through params and no lookup
+  ([../model/site-roles.md#what-a-site-role-is](../model/site-roles.md#what-a-site-role-is)). A
+  site role writing a sudoers file duplicates a grant.
+
+**A service binding, or a declared flow.**
+
+- Binding the service derives its flows (scrape, proxy, dns, ntp, share, command and the
+  others): `services.yml` ([add-service.md](add-service.md)).
+- A client's reach to it, or a reach no service states: a declared row in `policy.yml`
+  ([open-flow.md](open-flow.md)). A row that repeats a derived flow takes its place.
+
+**A product role with inputs, or a site role.** If the role reference has a role for the job,
+set its inputs by the levels above, never copy it into `collections/`. A product role's input
+the model binds (`bound`) takes no value at any level.
+
+**A site catalogue row, or a question to the operator.** A site adds types, classes, hardware
+profiles, CPU rows, profiles, class values and operating systems under its own names
+([../model/catalogue.md#two-layers](../model/catalogue.md#two-layers)). A new slot row, phase,
+predicate, binding, derived flow kind, account kind or delivery is product code: ask the operator.
+So is a product row that would have to change.
+
+## Commands
+
+| Command | Expect |
+|---|---|
+| `fundament check SITE` | loads; a `role:` line for a site role that fails its checks |
+| `fundament check SITE --roles-out <file>` | the site roles' catalogue, written when they pass |
+| `fundament doc SITE` | each host's roles in converge order with their phase; no page shows the level a value comes from |
+
+## Who does what
+
+- **Agent:** looks up, then writes or asks; never a new mechanism without the operator's answer.
+- **Operator:** answers the question, and converges as in [index.md](index.md).
+
+## Concept page
+
+[../model/catalogue.md](../model/catalogue.md), [../model/roles.md#the-profile-table](../model/roles.md#the-profile-table).
