@@ -1,0 +1,67 @@
+# Add a host of an existing class
+
+*Task.*
+
+A new machine, guest or device that does what a host already in the site does. The class
+exists; nothing in the catalogue changes. A new class is [build-site.md](build-site.md).
+
+## Files
+
+- `hosts/<host>.yml`. Copy a sibling of the same class and change what is the host's own:
+  `interfaces` (each MAC, quoted), `names`, `hardware` where the board differs, for a guest
+  `placement` (`parent`, a `vmid` unique in the site). Keep `kind`, `classes` and `os`. Fields:
+  [../../model/README.md#hostshostyml](../../model/README.md#hostshostyml).
+- `os`: required on a host with the class `managed` (every converged class implies it), a key of
+  the OS table ([../model/hosts.md#the-operating-system](../model/hosts.md#the-operating-system)).
+  A managed guest takes the image of its `os` from `virt.yml`.
+- `attachments/<segment>.yml`: one row per segment the host is on, `index -> {owner, interface?}`,
+  at a free index; a row on a segment with a pool needs a `mac` unless it is `static`
+  ([../../model/README.md#attachmentssegmentyml](../../model/README.md#attachmentssegmentyml)).
+- `names.yml`: nothing to edit. `fundament names --site SITE next` gives the first free name of
+  the default pool; a host file puts its name in use.
+- `services.yml`: only where the sibling is named in a service's `provided_by: {host: ...}`; a
+  service provided by `{class: ...}` takes the new host by its class.
+
+A machine with a BMC enters by intake instead of a hand-written file: the operator runs
+`fundament discover` and `fundament adopt --class <class> [--apply]`, which writes the host
+file, its two attachment rows and the BMC login
+([../enroll.md#the-chain](../enroll.md#the-chain), steps 2 to 4). The agent then reviews and
+commits what adopt wrote.
+
+## Commands
+
+| Command | Expect |
+|---|---|
+| `fundament check SITE` | the new host loads. A `finding: <host>: the controller reaches no ssh endpoint on it ...` means no flow admits the controller ([../model/inventory.md#unreachable-hosts](../model/inventory.md#unreachable-hosts)); a refused input names the role and option ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs)). The lock finding `policy.lock: N rules added ...` is expected: the host's derived flows and the flows to its classes are new |
+| `fundament flows --site SITE` | `+` lines for the new host's rules and for providers whose sources widened; review, then `--apply` |
+| `fundament secret SITE slots` | new `host/<host>/...` slots: `ssh-host-key` (`gate=generate`), `join-password` on a realm member, `disk-passphrase` for an encrypted class, `bmc-login` (`gate=stop`) with a BMC row |
+| `fundament doc SITE` | `hosts/<host>.md`: roles in converge order, flows in and out |
+
+## Who does what
+
+- **Agent:** the files above, the three commands, the commit with `policy.lock`. The operator's
+  list: each `gate=stop` slot of the host to import with its source; the install steps where the
+  host is new hardware; the converge.
+- **Operator:** imports, then for a machine the intake chain from the DHCP step on
+  (`network.opnsense_converge` narrowed to the host, `enroll.bmc_setup`, `enroll.pxe_install`,
+  `fundament boot`, `enroll.enroll`: [../enroll.md#the-chain](../enroll.md#the-chain)), for a
+  guest the converge of its node; then
+  `fundament converge SITE --limit <host> --check`, then without `--check`. A limit adds the
+  host's hubs unless `--no-hubs` ([../converge/index.md#targets-and-hubs](../converge/index.md#targets-and-hubs)).
+- **The host key.** The first converge finds no public half for the host and trusts its key on
+  first use (report: `first-use`); its secret gate generates `host/<host>/ssh-host-key` and writes
+  `public/host/<host>/ssh-host-key.pub`. Commit that file: the next run is refused until it is.
+  From then on the run accepts the key it carried for the host (`carried-pre-delivery`)
+  ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
+- **A realm member** needs the directory converged first: it arms the host's entry
+  ([../linux.md#arming-and-re-arming-a-host-entry](../linux.md#arming-and-re-arming-a-host-entry)).
+
+## Concept page
+
+[../model/hosts.md](../model/hosts.md); classes: [../model/catalogue.md#blocks-and-the-active-rule](../model/catalogue.md#blocks-and-the-active-rule);
+host keys: [../model/inventory.md#host-keys](../model/inventory.md#host-keys).
+
+## Not needed
+
+The profile table and parameter levels (the class brings them), `policy.yml` unless the host needs
+a flow its class does not get, the store's internals.
