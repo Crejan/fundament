@@ -124,34 +124,9 @@ and carries it.
    checked against them when nothing before failed.
 8. **The findings.** The loaded site's `findings`
    (`inventory.check_findings`): what loads but a converge or a play refuses,
-   and what no converge refuses but a reader should see:
-   - the hosts no connection derives for
-     ([inventory.md#unreachable-hosts](inventory.md#unreachable-hosts));
-   - the inputs a host gets no value for: a binding refuses them, they are
-     required and no level sets them, or a service the host provides leaves
-     out a `role_only` param
-     ([inventory.md#refused-inputs](inventory.md#refused-inputs));
-   - the grants of every command (`people.full_root`,
-     [people.md#grants](people.md#grants));
-   - the plain `sec=sys` NFS shares
-     ([storage.md#transport-security](storage.md#transport-security));
-   - a forward limited to a source no flow admits at the provider
-     ([services.md#forwards](services.md#forwards));
-   - a peer route no flow uses
-     ([policy.md#the-appliances-own-inbound-set](policy.md#the-appliances-own-inbound-set));
-   - a host port that admits an appliance's tunnel address where the passes it
-     translates to that address carry senders no flow gives the port, and an
-     appliance whose derived tunnel source NAT its converge does not configure
-     ([policy.md#nat](policy.md#nat));
-   - a carrier without its key's public half
-     ([site-roles.md#on-a-play-target](site-roles.md#on-a-play-target));
-   - the policy modes' findings
-     ([policy.md#policy-modes](policy.md#policy-modes));
-   - an agent's host without its host key's public half
-     ([approvals.md#findings](approvals.md#findings));
-   - a host whose rendered rules no firewall enforces, and a flow to a class
-     whose ports open a service port wider than the service's own flows
-     ([policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints)).
+   and what no converge refuses but a reader should see. Each source, with
+   what it reports, is listed in
+   [findings.md#the-finding-sources](findings.md#the-finding-sources).
 
 Every problem is collected and raised together as one `ModelError`, each line
 naming its file and entity. `load_site_info(site_dir)` reads and validates

@@ -180,6 +180,30 @@ to a host where no local user is in the entitlement's group. Listed only.
 unprivileged container, where no process may raise a hard limit over the container's own.
 Listed only. [../linux.md#group_limits](../linux.md#group_limits).
 
+<a id="finding-firewall-off"></a>
+### Firewall set off
+
+`firewalls.firewall_findings`: a class or host that sets the firewall off on hosts flows
+reach, one line per setter with its hosts; the rules the model renders for them are not
+enforced. Listed only.
+[policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints).
+
+<a id="finding-no-firewall-role"></a>
+### No role writes the firewall
+
+`firewalls.firewall_findings`: a converged host flows reach on which no role writes a
+firewall (a hypervisor, whose firewall the product leaves to its cluster manager); its
+rendered rules are not enforced, and `policy.lock` leaves them out. Listed only.
+[policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints).
+
+<a id="finding-class-port-surplus"></a>
+### Class port surplus
+
+`firewalls.class_port_surplus`: an allow to a class whose ports cover a service port of a
+host of the class admits sources the service's own flows do not; one line per flow,
+service and port, with the hosts and the sources beyond. Listed only.
+[policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:
