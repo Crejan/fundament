@@ -245,6 +245,8 @@ service. Listed only. [approvals.md#findings](approvals.md#findings).
 | `role:` | stdout | a problem of the site's own roles: the tree, declaration and surface check ([site-roles.md](site-roles.md)) |
 | `release:` | stdout | the `release` pin differs from the installed release ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
 | `layout:` | stdout | the site's hand-written pages against their fixed layout ([below](#check-layout)) |
+| `acknowledged:` | stdout | a line of the kinds above that `acknowledged.yml` names, with its reason ([below](#acknowledged-findings)) |
+| `acknowledged.yml:` | stdout | an entry of `acknowledged.yml` no line matches any more |
 
 The two `policy` lines carry the `finding:` prefix but are no load findings: the loader
 reads neither file, and no converge refuses on them. A `role:` line is what the converge
@@ -257,9 +259,54 @@ is there, a `stop` slot without a row in it, by ref, and a row that names no slo
 site. No value is read and no store opened; no converge refuses on them. The layout:
 [../operate/site-pages.md#the-fixed-layout](../operate/site-pages.md#the-fixed-layout).
 The last line,
-on stderr: `check <site>: ok`, `N finding(s)` or `refused (N problem(s))`. `fundament doc`
+on stderr: `check <site>: ok`, `N finding(s)` or `refused (N problem(s))`; where the site
+acknowledges a line, `N new, M acknowledged` ([below](#acknowledged-findings)). `fundament doc`
 renders the same lines as its `findings.md`. The converge prints none of the listed-only
 findings.
+
+## Acknowledged findings
+
+`acknowledged.yml` in the site directory is the site's tracked record of the lines an
+administrator has read and accepted, each with the reason. It lets `fundament check` tell news
+from what is known; it silences nothing and changes no exit code. The load never reads it (the
+layout admits it, as it does `policy.lock`), and the converge and the pre-flight ignore it: a
+finding the pre-flight refuses on refuses a run whether acknowledged or not.
+
+```yaml
+- finding: "grant ops-root: group ops runs every command as root on lab1"
+  reason: "lab1 is the operators' bench; see [the decision](doc/decisions.md#lab1-root)"
+  since: 2026-01-05
+```
+
+- `finding`: the line's text exactly as `fundament check` prints it, after its prefix
+  (`finding: `, `role: `, `release: `, `layout: `). Matching is by that exact text, so a line
+  whose wording a release changes is news again, on purpose: the administrator re-reads it.
+  Every kind of line can be acknowledged; none carries a value that changes from one run to
+  the next. A count in a line (a `policy.lock` difference, a policy mode's `manual` count)
+  changes with the model, and the line is news again then. A `model:` line is a load problem,
+  never a line to acknowledge.
+- `reason`: why the line is accepted, required and not empty; that is the point of the file.
+  It is Markdown, one paragraph (line breaks fold into spaces). The handbook renders it; a
+  link written relative to the site directory, as in the example above to a heading of the
+  site's own decisions page (or its by-hand page) under `doc/`, points at the copy
+  `fundament doc` puts under `site/`. The check prints the reason as plain text.
+- `since`: a date (`YYYY-MM-DD`), optional.
+
+`fundament check` prints an acknowledged line as `acknowledged: <line> (reason: <reason>)`,
+the acknowledged lines first and the new ones after them, so the news stands right above the
+summary. An entry no current line matches is stale: one new line `acknowledged.yml: no such
+finding any more: <text>` (something was fixed or reworded). The exit stays 1 while any line
+exists, acknowledged or not. A file that is not a list, an entry without `finding` or `reason`,
+an empty reason, an unknown key, a `since` that is no date or a `finding` written twice
+refuses the check: exit 2, one line each on stderr; `fundament doc` refuses the same file.
+
+`fundament check SITE --acknowledge-template` prints the new lines (not the stale ones) as
+entries with an empty reason and today's date on stdout, and writes no file. The output is a
+start to copy from: the check refuses an entry until its reason is filled in.
+
+The handbook's `findings.md` lists within each source group the new lines first, then the
+acknowledged ones with their reasons; stale entries form a group of their own. The start
+page counts `N new, M acknowledged`.
 
 ## Exit codes by outcome
 
@@ -275,5 +322,6 @@ findings.
 | missing `stop` value | not checked | 3, the gate |
 | OS gate | not checked | 1, that host fails |
 
-`fundament check` exits 2 also on a usage error or a missing directory. The converge's
+`fundament check` exits 2 also on a usage error, a missing directory or a malformed
+`acknowledged.yml`; an acknowledged line counts as any other. The converge's
 full table: [../converge/index.md#exit-codes](../converge/index.md#exit-codes).

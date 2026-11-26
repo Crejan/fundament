@@ -254,6 +254,7 @@ dns-records.yml            declared public records and the withdrawn ones
 names.yml                  the name pools new machines draw from, retired names
 policy.lock                the applied rule set, as `fundament flows` writes it (never read)
 policy.proposed.yml        rows that would admit what a check or manual kind leaves out (never read)
+acknowledged.yml           the check lines the site accepts, each with its reason (never read)
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
 
@@ -269,7 +270,9 @@ the secret store writes the public halves there
 (`doc/secret-store/index.md`). `policy.lock` belongs to the layout and is never read
 either: `fundament flows` writes it, `fundament check` compares it
 (`doc/model/policy.md#policylock`). So does `policy.proposed.yml`, which `fundament flows
---apply` writes and `--accept` moves rows out of (`doc/model/policy.md#proposed-rows`). Dot files are ignored. Every name is a slug (lower
+--apply` writes and `--accept` moves rows out of (`doc/model/policy.md#proposed-rows`), and
+`acknowledged.yml`, which an administrator writes and `fundament check` reads
+(`doc/model/findings.md#acknowledged-findings`). Dot files are ignored. Every name is a slug (lower
 case, digits, hyphens).
 
 ### site.yml

@@ -12,7 +12,8 @@ host; this page says what it stops and where to look.
 | Run refusal | one run, before the play or in phase 0 | stderr of `converge` or `play`, `report.txt` and `report.json` | 2, 3 or 4 ([failed-converge.md](failed-converge.md)) |
 
 `fundament check` prints three kinds of lines on stdout, then `check <site>: ok`, `N finding(s)`
-or `refused (N problem(s))` on stderr:
+(`N new, M acknowledged` where the site acknowledges lines, [below](#acknowledge-a-finding)) or
+`refused (N problem(s))` on stderr:
 
 - `finding:` the load's findings: a host no connection derives for
   ([../model/inventory.md#unreachable-hosts](../model/inventory.md#unreachable-hosts)), an input a
@@ -32,6 +33,23 @@ or `refused (N problem(s))` on stderr:
 A finding names its own repair where one exists; the automation key's, for example, names the
 `fundament secret` commands. An agent fixes what is in the site files and hands the rest to the
 operator as commands.
+
+## Acknowledge a finding
+
+A line the site accepts goes into `acknowledged.yml` with the reason, so the next check shows
+what is news. It still counts: `check` exits 1 and the pre-flight refuses what it refuses. The
+format and the rules: [../model/findings.md#acknowledged-findings](../model/findings.md#acknowledged-findings).
+
+1. `fundament check SITE --acknowledge-template` prints the new lines as entries with an empty
+   reason and today's date; it writes no file.
+2. Copy the entries you accept into `SITE/acknowledged.yml` and write each `reason`; a reason may
+   link the site's own hand step, `[restart by hand](doc/by-hand.md#restart-by-hand)`.
+3. `fundament check SITE`: the accepted lines print as `acknowledged: ... (reason: ...)` above
+   the new ones, the summary reads `check SITE: N new, M acknowledged`; an entry without a reason
+   is exit 2.
+4. Commit `acknowledged.yml` with the change it belongs to. A line
+   `acknowledged.yml: no such finding any more: ...` means the finding is fixed or reworded:
+   remove the entry, or re-read the new wording and update it.
 
 ## Who does what
 

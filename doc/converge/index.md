@@ -9,7 +9,7 @@ first positional argument, four subcommands of one shape. A site has no make tar
 what its Makefile used to glue together is `fundament check`.
 
 ```
-fundament check [SITE_DIR] [--roles-out FILE]
+fundament check [SITE_DIR] [--roles-out FILE] [--acknowledge-template]
 fundament secret [SITE_DIR] <op> ...
 fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
                    [--rekey HOST]
@@ -55,8 +55,14 @@ converge checks the commit). Code: `fundament_cli.check`. In order:
    does ([../model/policy.md#proposed-rows](../model/policy.md#proposed-rows)). No
    converge refuses on them; the load reads neither file.
 
-The last line, on stderr, is `check <site>: ok`, `N finding(s)` or `refused`. Exit 0 with
-nothing to report, 1 with findings, 2 refused (the model, usage, no such directory). A
+A line the site's `acknowledged.yml` names prints as `acknowledged: <line> (reason: ...)`,
+before the new lines; an entry no line matches is a new line; `--acknowledge-template` prints
+the new lines as entries to fill in instead
+([../model/findings.md#acknowledged-findings](../model/findings.md#acknowledged-findings)).
+The last line, on stderr, is `check <site>: ok`, `N finding(s)` (`N new, M acknowledged`
+where lines are acknowledged) or `refused`. Exit 0 with nothing to report, 1 with findings,
+acknowledged or not, 2 refused (the model, usage, no such directory, a malformed
+`acknowledged.yml`). A
 finding is not a refusal of the check: the site loads, and the converge or the play
 would refuse what the line names.
 
