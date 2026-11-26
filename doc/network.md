@@ -444,7 +444,7 @@ refreshes it, and nothing alerts on the box's copy.
 | `host/<fw>/root-password-hash` | store, gate stop | hash | `openssl passwd -6` |
 | `host/<fw>/firmware-subscription` | store, gate stop, optional | blob | one key, one installation; read when the type is `business` |
 | `opnsense_converge_areas` | host | list | an appliance with hand-made policy: `[host, reservation]` |
-| `opnsense_converge_delegate` | host | str | where the calls run; empty is on the box over loopback |
+| `opnsense_converge_delegate` | host | str | where the calls run; empty is on the box over loopback, else a converged host of the site (the load refuses any other name) |
 | `opnsense_captive_portal_delegate` | host | str | the same for the upload |
 | `opnsense_converge_validate_certs`, `opnsense_captive_portal_validate_certs` | host | bool | false for a self-signed GUI certificate |
 | `opnsense_converge_seed_prefix` | host | str | keeps two sites on one appliance apart |

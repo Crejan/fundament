@@ -29,11 +29,12 @@ is listed and reviewed in one place. For the appliance roles the name is the
 appliance's carrier, `bind_opnsense_bootstrap` binding the host's `reach`,
 which the load checks names a host; or a per-host option the site writes on
 the appliance (`opnsense_converge_delegate`, `opnsense_captive_portal_delegate`),
-which no binding derives and no load check matches against the hosts, while
-the binding points the API calls at the appliance's management address. What
-remains: a wrong `reach` watches the reboot from another host, and a wrong
-delegate option runs the API calls, with the appliance's API key and secret,
-on another host.
+which no binding derives and the load refuses unless it is empty or names a
+converged host of the site, while the binding points the API calls at the
+appliance's management address. What remains: a wrong but existing host, so a
+wrong `reach` watches the reboot from another host, and a wrong delegate option
+runs the API calls, with the appliance's API key and secret, on another
+converged host.
 
 ## Consequences
 

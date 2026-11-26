@@ -320,6 +320,11 @@ def _rows(site: Site, host: str) -> list[ProfileRow]:
 
 
 _APPLIANCE_ROLE = "fundament.network.opnsense_converge"
+# Options naming the host an appliance role's API calls, with the appliance's API key, are
+# delegated to (doc/adr/no-product-role-delegates.md): empty, or a converged host of the site.
+_DELEGATES = frozenset({
+    f"{_APPLIANCE_ROLE}.opnsense_converge_delegate",
+    "fundament.network.opnsense_captive_portal.opnsense_captive_portal_delegate"})
 
 
 def converge_areas(site: Site, box: str) -> list[str] | None:
@@ -409,7 +414,15 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
             # one point every level passes (decision 46 ruling 3, review L3a).
             if not lookup_problem(c, value, f"host {host} {key} ({found.level})"):
                 out[key] = Param(value, found.level)
+            if key in _DELEGATES and value and not _delegate_ok(site, value):
+                c.add(f"host {host}: {key} ({found.level}) is {value!r}, which names no "
+                      "converged host of the site; empty runs the calls on the box")
     return out, problems + c.problems
+
+
+def _delegate_ok(site: Site, name: Any) -> bool:
+    return (isinstance(name, str) and name in site.hosts and not site.hosts[name].parked
+            and converged(site, name))
 
 
 def _control(value: Any) -> bool:

@@ -383,3 +383,14 @@ def test_a_guest_container_has_no_firewall_row_its_node_writes_it(site):
     """lxc_container is the sole writer of a container's rules; a node's are its manager's."""
     assert "fundament.linux.ufw_base" not in [e.role for e in role_list(site, "store")]
     assert "fundament.linux.ufw_base" not in [e.role for e in role_list(site, "hv1")]
+
+
+def test_an_appliance_delegate_option_names_a_converged_host(copy):
+    """The calls carry the appliance's API key: a delegate naming no converged host of the
+    site is refused at load, naming the host, the option and the value."""
+    key = "fundament.network.opnsense_converge.opnsense_converge_delegate"
+    copy.append("hosts/fw.yml", f"params:\n  {key}: nohost\n")
+    with pytest.raises(ModelError, match=re.escape(f"host fw: {key} (host) is 'nohost'")):
+        copy.load()
+    copy.replace("hosts/fw.yml", "nohost", "jump")
+    assert params_for(copy.load(), "fw")[key].value == "jump"
