@@ -10,70 +10,65 @@ status: proposed
 ## Context
 
 A group of tier `entitlement` carried nothing by itself. Its effect lived in whichever role
-took its name as an input: a class value naming the fieldbus capability group, a class value
-naming the seat group, a service param naming the group whose members may reserve a seat.
-The model checked such a name at best for being an identity group, and nothing said what a
-member of the group gets on which host. Resource limits went to every login on a workstation
-(`*` in the limits file), not to the members of a group. The directory holds sudo rules,
-HBAC rules and SELinux user maps centrally and has no object for resource limits (the FreeIPA
-API's `sudorule`, `hbacrule`, `selinuxusermap`; SSSD's responders `nss`, `pam`, `sudo`,
-`autofs`, `ssh`, `pac`, `ifp`). Home text: `doc/model/groups.md`, "Entitlements".
+took its name as an input, the model checked such a name at best for being an identity
+group, and nothing said what a member of the group gets on which host. Resource limits went
+to every login on a workstation (`*` in the limits file), not to the members of a group.
+The directory holds sudo rules, HBAC rules and SELinux user maps centrally and has no object
+for resource limits (the FreeIPA API's `sudorule`, `hbacrule`, `selinuxusermap`; SSSD's
+responders `nss`, `pam`, `sudo`, `autofs`, `ssh`, `pac`, `ifp`). Home text:
+`doc/model/groups.md`, "Entitlements".
 
 ## Decision
 
 An entitlement is a model object: a name, a description, the group that stands for it, and
 `brings`, a list of effects from a fixed product vocabulary. It is declared once and every
 host derives what its holders get there, as a flow is declared once and every firewall
-derives its rules. A role binds from the derived result and never takes a loose group name.
+derives its rules.
 
-- **Product defines, site adds and maps.** The product defines generic entitlements in the
-  catalogue, contributed by the service type or class they belong to and active only where
-  that entry is active on the site, as the `accounts` and `grants` blocks are. A site may
-  declare its own in the same shape in `identity.yml` (with the classes that deliver it), and
-  may map a product entitlement to a group it already has, so a directory with such a group
-  needs no rename. A site never redefines what a product entitlement brings
-  ([site-adds-rows-never-redefines](site-adds-rows-never-redefines.md)): a site row named like
-  one with anything but the mapping is refused.
-- **Generic group.** A product entitlement's group is `ent-<name>`, fixed by the product,
-  unless the site maps it. The group exists among the site's groups, tier `entitlement`, as
-  soon as the entitlement is active; the site states a gid by writing the row itself. A row of
-  another tier, or a mapping to a group that is not an entitlement, is refused.
-- **Effects derived per host.** An effect is delivered on the hosts of the contributing entry
-  (a type's providers, a class's hosts) or, for a site entitlement, of the classes it names.
-  Each effect kind names the role that delivers it; an effect on a host where that role does
-  not run is refused, and so is an effect key outside the vocabulary.
-- **Limits.** Resource limits (`rtprio`, `nice`, `memlock`) are an effect with product
-  defaults and a site override, delivered to the entitlement's group instead of every login.
-- **Delivery per identity system.** An entitlement states the effect; the delivery is chosen
-  per effect kind by what the site's identity system offers:
+- **Product defines, site adds and maps.** A service type or class declares entitlements in
+  the catalogue, in force only where that entry is active on the site. A site declares its
+  own in the same shape in `identity.yml`, with `hosts`, the classes that deliver it, and an
+  optional `group`. A site row of `group` and `limits` alone maps a product entitlement to a
+  group the site already has and states its limits values over the product's; any other row
+  named like a product entitlement is refused
+  ([site-adds-rows-never-redefines](site-adds-rows-never-redefines.md)).
+- **The group.** The group is `ent-<name>` unless mapped or stated. Such a group enters the
+  site's groups, tier `entitlement`, as soon as the entitlement is in force; the site states
+  a gid by writing the row itself. One group stands for one entitlement. A group that is no
+  identity group, or of another tier, is refused.
+- **Effect kinds.** `right` (a right one product role delivers) and `limits` (`rtprio`,
+  `nice`, `memlock`, written for the group instead of every login). Any other key is
+  refused.
+- **An effect lands where its mechanism runs**, on converged hosts only: a product
+  entitlement's right wherever its delivering role runs; its limits wherever its anchor role
+  (`at`) runs, or without one on the contributing entry's hosts; a site entitlement's
+  effects on the hosts of its stated classes. An effect on a host where its delivering role
+  does not run is refused, and so are two entitlements bringing one right to one host.
+- **Delivery per identity system.** The effect is the same on every site; the group
+  resolves through SSSD on a directory or hosted directory site and is a local group on a
+  local site. Limits are a host file on every site, since the directory has no object for
+  them.
+- **A role binds from the derived result.** Its binding reads the group of the entitlement
+  that brings its right on the host. Where none does, the binding passes an empty group
+  where the role's software reads that as nobody, and otherwise refuses the input.
 
-  | Effect | Directory site | Hosted directory site | Local site |
-  |---|---|---|---|
-  | `right` | the product role that delivers it, on the host; the group through SSSD | the same; the group through SSSD over LDAP | the same; a local group |
-  | sudo grant (grants today, not yet attached to an entitlement) | a sudo rule in the directory, read through SSSD; a grant to an account outside the directory, or on a host outside the realm, a drop-in `admin_keys` writes | a sudoers drop-in `ldap_client` writes | a sudoers drop-in `local_accounts` writes |
-  | `limits` | a host file (`group_limits`); the group resolved through NSS | the same | the same |
-  | capability or device access | no effect kind of its own; the fieldbus ports are the right `fieldbus-ports` | the same | the same |
+Decided, not built:
+
+- sudo grants are not attached to an entitlement; they stay the `grants` blocks;
+- a right that a web application checks from a token's group claim has no effect kind;
+- one entitlement with effects on more than one catalogue entry's hosts;
+- roles that still take a group name as an input, stated as a class value or a service
+  param, move to an entitlement and lose that input.
 
 ## Consequences
 
-- `fundament_model.entitlements` holds the vocabulary (`EFFECTS`, `RIGHTS`), the parsing of
-  the catalogue block and the site rows, the queries `entitlements`, `entitlement_effects`,
-  `entitlement_holders`, `group_limits`, the checks and the findings. The effects are `right`
-  and `limits`. The product entitlements are `rt-tuning` of the type `player` (the right,
-  bound into `user_group` of `/etc/p-layer.toml` by `bind_player`, and limits) and `realtime`
-  of the class `workstation` (limits).
-- The limits file for every login is gone: `fundament.linux.group_limits` writes `@<group>`
-  lines where a limits effect lands, and the realtime role removes the old file. A site whose
-  people had the limits by logging in gives them the entitlement's group.
-- Roles that take a group name migrate to an entitlement and bind from it, deleting the old
-  input: the fieldbus capability role (to the right `fieldbus-ports` of the class `realtime`'s
-  entitlement `fieldbus`), the seat and remote desktop groups. Existing `grants` may attach to
-  an entitlement.
-- `fundament check` reports, on a local site, a right in force on a host where no local user
-  holds its group: the right admits nobody there. On a directory or hosted directory site
-  a person's membership is the directory's: no finding, and `entitlement_holders` names the
-  accounts alone. The same finding covers limits, and limits on an unprivileged container are
-  a finding on every site. Load refuses an effect without its role on the host and two
-  entitlements bringing one right to one host; several may bring limits.
-- A site with a directory that already has a group for a product entitlement maps it; a site
-  without one gets `ent-<name>` derived and states members and, on a local site, the gid.
+- A site whose people had the limits by logging in gives them the entitlement's group.
+- `fundament check` reports, on a local site, a right or limits in force on a host where no
+  local user holds the group: the effect admits nobody there. On a directory or hosted
+  directory site membership is the directory's, so no such finding. Limits on an
+  unprivileged container are a finding on every site.
+- On a local site a person who holds a derived `ent-<name>` group needs its gid, so the site
+  writes the row; a directory site needs nothing but the members.
+- Implemented in `fundament_model.entitlements` (`EFFECTS`, `RIGHTS`, `entitlements`,
+  `entitlement_effects`, `right_group`, `group_limits`, `entitlement_holders`,
+  `check_entitlements`, `entitlement_findings`); the limits by `fundament.linux.group_limits`.
