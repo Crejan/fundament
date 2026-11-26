@@ -96,15 +96,23 @@ class Inventory:
     all_vars: dict[str, Any]
     # A managed host or a play target -> why no connection derives (it has no ansible_host).
     unreachable: dict[str, str]
-    # host -> {variable: ref}: the variables the projection itself wrote as a secret lookup
-    # (lookup_expression(ref)); the plugin trusts exactly these as templates, nothing else.
-    lookups: dict[str, dict[str, str]] = field(default_factory=dict)
+    # host -> {variable: ref, or login -> ref}: the variables the projection itself wrote as
+    # a secret lookup (lookup_value(refs)); the plugin trusts exactly these as templates.
+    lookups: dict[str, dict[str, str | dict[str, str]]] = field(default_factory=dict)
 
 
 def lookup_expression(ref: str) -> str:
     """The one formatter of a lazy secret lookup: the projection writes it, the plugin
     compares a recorded lookup's value with it byte for byte."""
     return f"{{{{ lookup('{SECRET_LOOKUP}', '{ref}') }}}}"
+
+
+def lookup_value(refs: str | dict[str, str]) -> str | dict[str, str]:
+    """What the projection writes for a recorded lookup: the expression of one ref, or
+    login -> expression for a per-person map."""
+    if isinstance(refs, str):
+        return lookup_expression(refs)
+    return {login: lookup_expression(ref) for login, ref in refs.items()}
 
 
 def hubs_of(site: Site, host: str) -> tuple[Hub, ...]:
@@ -268,7 +276,7 @@ def _transport(site: Site, host: str
 
 
 def _host_vars(site: Site, host: str
-               ) -> tuple[dict[str, Any], dict[str, str], Finding | None]:
+               ) -> tuple[dict[str, Any], dict[str, Any], Finding | None]:
     h = site.hosts[host]
     out, lookups, unreachable = _transport(site, host)
     if h.kind == "appliance":
@@ -312,8 +320,9 @@ def _host_vars(site: Site, host: str
             # so the inventory carries the ref form of fundament_params and nothing else.
             if site.catalogue.roles[role].site:
                 continue
-            lookups[option] = param.value.ref  # a binding's secret input: a recorded lookup
-            out[option] = lookup_expression(param.value.ref)
+            refs = secret_refs(param.value)  # a binding's secret input: a recorded lookup
+            lookups[option] = refs
+            out[option] = lookup_value(refs)
             continue
         out[option] = param.value  # the role's input, under its own name
     out = dict(sorted(out.items()))
@@ -385,7 +394,7 @@ def inventory(site: Site) -> Inventory:
         raise ModelError(problems)
     hosts: dict[str, dict[str, Any]] = {}
     unreachable: dict[str, str] = {}
-    lookups: dict[str, dict[str, str]] = {}
+    lookups: dict[str, dict[str, Any]] = {}
     for host in sorted(site.hosts):
         h = site.hosts[host]
         if h.kind == "device":

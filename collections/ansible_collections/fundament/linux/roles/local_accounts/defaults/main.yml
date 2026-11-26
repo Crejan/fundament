@@ -3,3 +3,5 @@
 local_accounts_users: []
 local_accounts_groups: {}
 local_accounts_grants: []
+local_accounts_passwords: {}
+local_accounts_locked: []

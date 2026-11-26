@@ -10,6 +10,8 @@ argument_specs:
         only when missing), each user's key file under /etc/ssh/admin_keys exactly, the
         grants as one sudoers drop-in validated by visudo. A user it created that the model
         no longer holds is locked, a group left; both are named.
+      - A person with a password slot gets its SHA-512 crypt hash at every converge, made
+        on the controller; a listed person without one has the password field locked.
     options:
       local_accounts_users:
         type: list
@@ -28,3 +30,16 @@ argument_specs:
         description: The host's sudo grants, {name, group, account, commands, runas,
           options}; one of group and account is set; commands are absolute paths or
           [ALL]. Bound.
+      local_accounts_passwords:
+        type: dict
+        default: {}
+        no_log: true
+        description: Login -> the person's password, a lazy lookup of slot
+          person/<login>/password, for the persons the host admits whose login takes one.
+          Hashed on the controller; the host gets the hash only. Bound.
+      local_accounts_locked:
+        type: list
+        elements: str
+        default: []
+        description: The persons on the host without a password there, whose password field
+          is locked; key login stays. Bound.

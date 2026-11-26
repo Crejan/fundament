@@ -752,11 +752,15 @@ def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
             if isinstance(value, bindings.Refusal):  # a finding, not a load problem
                 out[key] = Param(value, "binding")
                 continue
-            if isinstance(value, bindings.Lookup):
+            # A secret input stands alone, or as login -> `Lookup` (local_accounts_passwords).
+            lookups = [value] if isinstance(value, bindings.Lookup) else list(value.values()) \
+                if isinstance(value, dict) and value and all(
+                    isinstance(v, bindings.Lookup) for v in value.values()) else None
+            if lookups is not None:
                 if scope is None:
                     scope = host_slots(site, host)
-                if value.ref not in scope:
-                    c.add(f"{where}: {option} looks up {value.ref}, which is no slot of host "
+                if outside := [v.ref for v in lookups if v.ref not in scope]:
+                    c.add(f"{where}: {option} looks up {outside[0]}, which is no slot of host "
                           f"{host}")
                     continue
                 out[key] = Param(value, "binding")

@@ -67,7 +67,7 @@ def connection_refusal(key: str, value: object, recorded: dict[str, str]) -> str
         PCT_CONNECTION,
         PCT_VMID,
         address_refusal,
-        lookup_expression,
+        lookup_value,
     )
     from fundament_model.rolespecs import MAGIC
 
@@ -76,7 +76,7 @@ def connection_refusal(key: str, value: object, recorded: dict[str, str]) -> str
     if key in MAGIC:
         return "a magic variable is Ansible's, never the projection's"
     if key in recorded:
-        if value != lookup_expression(recorded[key]):
+        if value != lookup_value(recorded[key]):
             return (f"the projection recorded a lookup of {recorded[key]} but wrote another "
                     "value; a projection defect, nothing is trusted")
         return None
@@ -124,7 +124,14 @@ def host_variables(inv) -> Iterator[tuple[str, str, object]]:
                 raise AnsibleParserError(f"{InventoryModule.NAME}: {host} {key}: {problem}; "
                                          "nothing from site data reaches Ansible's "
                                          "connection unchecked")
-            yield host, key, trust_as_template(value) if key in recorded else value
+            yield host, key, trusted(value) if key in recorded else value
+
+
+def trusted(value):
+    """A recorded lookup trusted as a template: its expression, or each of a per-person map's."""
+    if isinstance(value, dict):
+        return {login: trust_as_template(v) for login, v in value.items()}
+    return trust_as_template(value)
 
 
 def refusal(source: str, site: object) -> str | None:

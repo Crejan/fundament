@@ -42,25 +42,38 @@ def test_a_pointer_is_in_scope_as_derived_and_as_resolved(site):
     assert "site/automation-key" not in scope
 
 
+def _refs(recorded: dict) -> set[str]:
+    """A host's recorded refs, a per-person map's included."""
+    return {r for v in recorded.values() for r in (v.values() if isinstance(v, dict) else (v,))}
+
+
 def test_the_projection_records_its_own_lookups(second):
     inv = inventory(second)
+    # A local person's password, on every host that admits the person.
+    carol = {"local_accounts_passwords": {"carol": "person/carol/password"}}
     assert inv.lookups == {"hv1": {
                                "pxe_server_install_passphrase":
                                    "service/netboot/install-passphrase",
                                "pxe_server_root_password_hash":
                                    "service/netboot/install-root-hash",
                                # home-fix-b: the mesh provider's key
-                               "mesh_peer_setup_key": "site/provider/overlay/setup-key"},
+                               "mesh_peer_setup_key": "site/provider/overlay/setup-key",
+                               **carol},
                            "lab1": {"ansible_become_password": "host/lab1/become-password"},
                            # dns-zone: the cloud source's account token on the zone host
-                           "hv2": {"dns_zone_token": "site/provider/nimbus/lookup/token"},
+                           "hv2": {"dns_zone_token": "site/provider/nimbus/lookup/token",
+                                   **carol},
                            "fw": {"opnsense_converge_api_key": "host/fw/api-key",
-                                  "opnsense_converge_api_secret": "host/fw/api-secret"}}
+                                  "opnsense_converge_api_secret": "host/fw/api-secret"},
+                           "desk1": {"local_accounts_passwords": {
+                               "carol": "person/carol/password",
+                               "dave": "person/dave/password"}},
+                           "jump": carol, "quorum": carol, "store": carol}
     assert inv.hosts["lab1"]["ansible_become_password"] == lookup_expression(
         "host/lab1/become-password") == \
         "{{ lookup('fundament.core.secret', 'host/lab1/become-password') }}"
     for host, recorded in inv.lookups.items():
-        assert set(recorded.values()) <= host_slots(second, host)
+        assert _refs(recorded) <= host_slots(second, host)
 
 
 @pytest.mark.parametrize("value, shaped", [
@@ -119,6 +132,6 @@ def test_no_lookup_returns_a_blob(name, request):
     # which places it with fundament.core.secret_file; the cluster key was a lookup once.
     site = request.getfixturevalue(name)
     kinds = {str(d.ref): d.slot.kind for d in derive(site)[0]}
-    blobs = {host: {opt: ref for opt, ref in refs.items() if kinds.get(ref) == "blob"}
+    blobs = {host: {ref for ref in _refs(refs) if kinds.get(ref) == "blob"}
              for host, refs in inventory(site).lookups.items()}
     assert {host: found for host, found in blobs.items() if found} == {}

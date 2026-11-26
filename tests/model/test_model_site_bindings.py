@@ -16,6 +16,7 @@ from fundament_cli.converge.targets import SITE_PARAMS, secret_refs_path, write_
 from fundament_model import ModelError, names
 from fundament_model.bindings import (
     Lookup,
+    bind_local_accounts,
     bind_nfs_server,
     bind_nginx_reverse_proxy,
     bind_site_names,
@@ -24,6 +25,7 @@ from fundament_model.bindings import (
     bind_site_shares,
 )
 from fundament_model.edge import publications
+from fundament_model.inventory import inventory
 from fundament_model.opnsense import hosts as unbound_hosts
 from fundament_model.profile_table import params_for
 from fundament_model.secret_slots import host_slots
@@ -219,7 +221,28 @@ def _samba_role(copy: Any, target: str, bind: str = "bind: [site_persons]") -> N
 def test_an_smb_service_derives_one_password_per_person_in_its_providers_scope(second):
     assert host_slots(second, "store") >= {"person/carol/smb-password/smbfiles",
                                            "person/dave/smb-password/smbfiles"}
-    assert not [r for r in host_slots(second, "hv1") if r.startswith("person/")]
+    # hv1 admits carol, whose login takes a password: that slot, and no other person's.
+    assert {r for r in host_slots(second, "hv1") if r.startswith("person/")} == {
+        "person/carol/password"}
+
+
+def test_local_person_password_reaches_only_admitting_hosts(second, copy_two):
+    # carol (key+password) is admitted everywhere; dave (password) at the family desk, and
+    # holds an account on the file server only because it serves persons.
+    for host, login, reaches in (("hv1", "carol", True), ("desk1", "dave", True),
+                                 ("store", "dave", False)):
+        bound = bind_local_accounts(second, host)
+        assert (login in bound["local_accounts_passwords"]) is reaches
+        assert (f"person/{login}/password" in host_slots(second, host)) is reaches
+        assert (login in bound["local_accounts_locked"]) is not reaches
+    assert inventory(second).lookups["desk1"]["local_accounts_passwords"] == {
+        "carol": "person/carol/password", "dave": "person/dave/password"}
+    copy_two.replace("persons.yml", "  login: key+password\n", "  login: key\n")
+    site = copy_two.load()
+    bound = bind_local_accounts(site, "hv1")
+    assert "carol" not in bound["local_accounts_passwords"]
+    assert "carol" in bound["local_accounts_locked"]
+    assert "person/carol/password" not in host_slots(site, "hv1")
 
 
 def test_a_persons_secret_is_a_map_of_lookups_over_the_bound_persons(copy_two, tmp_path):

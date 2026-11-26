@@ -100,6 +100,7 @@ from .people import (
     hbac,
     infopipe_readers,
     local_grant,
+    local_passwords,
     local_users,
     persons,
     pubkey_only,
@@ -3094,12 +3095,19 @@ def bind_site_persons(site: Site, host: str) -> dict[str, Any]:
 def bind_local_accounts(site: Site, host: str) -> dict[str, Any]:
     """fix-27: a local site's users on a converged host (`local_users`), the identity groups
     they need with their gids, and the host's sudo grants (`grants_on`). A person with
-    `login: none` carries no key: nothing logs in as that person."""
+    `login: none` carries no key: nothing logs in as that person. A person the host admits
+    whose login takes a password gets the lookup of its slot (`local_passwords`); every
+    other person on the host has the password locked."""
     require_host(site, host)
     nologin = {p.login for p in persons(site) if p.login_method == "none"}
     users = local_users(site, host)
     gids = {g: gid for u in users for g, gid in u.groups}
+    passwords = local_passwords(site, host)
     return {
+        "local_accounts_passwords": {login: Lookup(ref) for login, ref in sorted(
+            passwords.items())},
+        "local_accounts_locked": sorted(u.name for u in users
+                                        if u.kind == "person" and u.name not in passwords),
         "local_accounts_users": [
             {"name": u.name, "kind": u.kind, "uid": u.uid, "groups": [g for g, _ in u.groups],
              "keys": [] if u.kind == "person" and u.name in nologin else list(u.keys),

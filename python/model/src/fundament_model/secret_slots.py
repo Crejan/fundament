@@ -34,6 +34,7 @@ from .people import (
     command_blocks,
     converged,
     directory_services,
+    local_passwords,
     person_profile,
     realm_member,
 )
@@ -617,7 +618,10 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict],
     # model states, never a wildcard.
     from .profile_table import carried_refs, site_role_refs  # profile_table reads this scope
 
-    declared = person_type_refs(site, host) | site_role_refs(site, host)
+    # A local site's person password reaches exactly the hosts that admit the person, by the
+    # query its binding reads (`local_passwords`).
+    declared = (person_type_refs(site, host) | site_role_refs(site, host)
+                | set(local_passwords(site, host).values()))
     if carried:  # a carrier renders what the play targets behind it need, during the play
         declared |= carried_refs(site, host)
     out = set()

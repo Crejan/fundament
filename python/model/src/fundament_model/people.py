@@ -297,7 +297,7 @@ def serves_persons(site: Site, host: str) -> bool:
 def local_users(site: Site, host: str) -> list[LocalUser]:
     """On a site without a directory, the persons and the service and shared accounts the
     host's access rules admit, and every enabled person on a host that serves persons,
-    with uid, groups, keys, shell, home and slot refs (`local-accounts.md` 3.1); on a
+    with uid, groups, keys, shell, home and slot refs (doc/model/people.md, Local users); on a
     directory site, none."""
     _host(site, host)
     if backend(site) != "local" or not converged(site, host):
@@ -327,6 +327,17 @@ def local_users(site: Site, host: str) -> list[LocalUser]:
                                  acct.shell, acct.home,
                                  refs.get(f"account/{ref_entity(acct.name)}", ())))
     return out
+
+
+def local_passwords(site: Site, host: str) -> dict[str, str]:
+    """On a site without a directory, login -> the ref of the person's password slot for
+    every person on the host whose login takes a password and whom the host's access
+    admits. A host that holds the account only because it serves persons sets none: the
+    lookup scope (`secret_slots`) and the binding read this one relation."""
+    allowed = admitted(site, host)
+    return {u.name: ref for u in local_users(site, host) if u.kind == "person"
+            and {g for g, _ in u.groups} & allowed
+            and (ref := f"person/{ref_entity(u.name)}/password") in u.slots}
 
 
 def known_by(site: Site, group: str) -> list[str]:

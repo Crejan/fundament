@@ -138,11 +138,11 @@ relying-party:
      when: {protocol: oidc}}
 
 person:
-  # Without a directory: the password itself, where the login uses one or an SMB passdb
-  # holds the person; the crypt and NT hashes derive at converge, so no stored value can
-  # disagree with another.
+  # Without a directory: the password itself, where the login uses one, typed by hand. Its
+  # SHA-512 crypt hash is made on the controller at every converge of a host that admits
+  # the person (local_accounts) and never stored (doc/model/secrets.md).
   - {ns: person, key: password, kind: text, gate: generate, generator: password,
-     when: {backend: local, password: true}}
+     params: {alphabet: grouped}, when: {backend: local, password: true}}
   # With a directory: the first password a person is told, typed by hand, and the salt
   # that keeps a rebuilt bundle byte-stable (not secret).
   - {ns: person, key: initial-password, kind: text, gate: generate, generator: password,
