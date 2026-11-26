@@ -1,9 +1,19 @@
 # Findings
 
-What loads but a converge refuses, as `fundament check` lists it.
+What loads but a converge refuses, as `fundament check` lists it, by what found it. Reading
+them: {{ guide }}.
+{% for g in groups %}
 
-{% for f in findings %}
+## {{ g.title }}
+{% if g.page %}
+
+Explained in {{ link(g.page) }}.
+{% endif %}
+
+{% for f in g.lines %}
 - {{ f }}
+{% endfor %}
 {% else %}
+
 None.
 {% endfor %}

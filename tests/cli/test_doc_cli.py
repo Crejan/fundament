@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from pathlib import Path
 
 import pytest
 
 from fundament_cli import doc
+from fundament_cli.check import check
 from fundament_cli.doc import reference
 from fundament_cli.doc.mermaid import label
 from fundament_model import load_site
@@ -47,6 +49,35 @@ def test_a_generator_renders_its_snapshot(sites, name, generator):
     snapshot = SNAPSHOTS / name / f"{generator}.md"
     if UPDATE:
         snapshot.parent.mkdir(parents=True, exist_ok=True)
+        snapshot.write_text(text)
+    assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
+
+
+SOURCES = """| Ref | Source |
+|---|---|
+| `host/fw/root-password-hash` | Set at the appliance's console on delivery |
+| `host/retired9/wifi-psk` | The old access point's label |
+"""
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_the_handbook_renders_its_snapshot(sites, name, tmp_path):
+    """The start page, secrets, operations and findings. `example` with the product's docs
+    at hand, so its links are drawn, and two of its hand-written pages, from a copy outside
+    git; the others from their checkout with plain names."""
+    _, findings = check(SITES / name, None)
+    site_dir = SITES / name
+    if name == "example":
+        site_dir = tmp_path / name
+        shutil.copytree(SITES / name, site_dir)
+        (site_dir / "doc").mkdir()
+        (site_dir / "doc" / "handover.md").write_text("# Handover\n")
+        (site_dir / "doc" / "secrets-sources.md").write_text(SOURCES)
+    links = doc.handbook.Links(doc.handbook.product_pages() if name == "example" else None)
+    text = _joined(doc.site_handbook(doc.environment(), sites[name], site_dir, findings,
+                                     ROOT / "collections", links, []))
+    snapshot = SNAPSHOTS / name / "handbook.md"
+    if UPDATE:
         snapshot.write_text(text)
     assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
 
@@ -102,8 +133,9 @@ def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
     assert doc.main([str(site), "--out", str(tmp_path / "out")]) == 0
     out = tmp_path / "out"
     config = (out / "zensical.toml").read_text()
-    for page in ("index.md", "hosts/fw.md", "firewall/fw.md", "findings.md",
-                 "reference/roles/linux/base.md", "reference/drift.md"):
+    assert (out / "docs" / "product" / "converge" / "index.md").is_file()
+    for page in ("index.md", "secrets.md", "operations.md", "hosts/fw.md", "firewall/fw.md",
+                 "findings.md", "reference/roles/linux/base.md", "reference/drift.md"):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page
     assert "None." in (out / "docs" / "reference" / "drift.md").read_text()

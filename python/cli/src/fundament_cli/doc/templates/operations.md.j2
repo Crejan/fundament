@@ -1,0 +1,100 @@
+# Operations
+
+The commands that run this site, from the model. They name the site directory `{{ o.site }}`:
+run them from the directory that holds it, or leave the name out inside it. Every run is
+`--check` first. When one fails: {{ failed }}.
+
+## Converge
+
+The whole site, every tier in order:
+
+```
+fundament converge {{ o.site }} --check
+fundament converge {{ o.site }}
+```
+{% if o.rows %}
+
+One host, with the hubs whose data includes it ("Refreshes": the run converges them too,
+unless `--no-hubs`; "Not refreshed": hubs no converge reaches, which take the change from their
+own play). A `--limit` also takes a class.
+
+{{ o.rows | table([("host", "Host"), ("tier", "Tier"), ("command", "Command"), ("hubs", "Refreshes"), ("left", "Not refreshed")]) }}
+{% endif %}
+{% if o.unreached %}
+
+A run refuses these hosts as targets until the model gives them a connection:
+
+{% for line in o.unreached %}
+- {{ line }}
+{% endfor %}
+{% endif %}
+{% if o.elsewhere %}
+
+No run reaches {{ o.elsewhere | join(", ") }}: parked, a device, or without the `managed` class.
+{% endif %}
+{% if o.appliances or o.carried or o.guests %}
+
+## Plays outside the converge
+{% for a in o.appliances %}
+
+**The appliance {{ a.host }}.** No converge touches it; its policy comes from its own play:
+
+```
+fundament play {{ o.site }} {{ appliance_play }} -e fundament_firewall={{ a.host }} --check
+fundament play {{ o.site }} {{ appliance_play }} -e fundament_firewall={{ a.host }}{% if not a.disposable %} -e opnsense_converge_target_confirmed={{ a.host }}{% endif %}
+
+```
+{% endfor %}
+{% if o.carried %}
+
+**Play targets.** Their site roles run on their carrier, against them over ssh:
+
+| Target | Carrier | Command |
+|---|---|---|
+{% for c in o.carried %}
+| [{{ c.target }}](hosts/{{ c.target }}.md) | [{{ c.carrier }}](hosts/{{ c.carrier }}.md) | `fundament play {{ o.site }} {{ site_roles_play }} -e host={{ c.target }}` |
+{% endfor %}
+{% endif %}
+{% if o.guests %}
+
+**Guests started on demand.** Their node creates them and leaves them stopped; the operator
+starts and stops them:
+
+| Guest | Command |
+|---|---|
+{% for g in o.guests %}
+| [{{ g }}](hosts/{{ g }}.md) | `fundament play {{ o.site }} {{ guest_play }} -e host={{ g }} -e state=started` |
+{% endfor %}
+{% endif %}
+{% endif %}
+{% if o.plays %}
+
+## Lifecycle playbooks
+
+The playbooks of the collections this site runs, as `fundament play --list` names them; each
+runs as `fundament play {{ o.site }} <playbook> -e ...` with what its collection's page names.
+
+{{ o.plays | table([("play", "Playbook"), ("what", "What it does")]) }}
+{% endif %}
+
+## The release pin
+
+The site is written against release {{ o.release }}, stated as `release:` in `site.yml`. Every
+command refuses another major.minor. Moving it: {{ repin }}.
+
+## The rule set and policy.lock
+
+`fundament flows --site {{ o.site }}` compares `{{ o.lock_file }}` with the rules the model
+gives; `fundament flows --site {{ o.site }} --apply` accepts them after review.
+{% if o.lock or o.proposed %}
+Now:
+{% if o.lock %}
+
+- {{ o.lock }}
+{% endif %}
+{% if o.proposed %}
+- {{ o.proposed }}
+{% endif %}
+{% else %}
+Now: equal to the model.
+{% endif %}

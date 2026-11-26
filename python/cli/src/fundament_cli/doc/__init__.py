@@ -4,9 +4,11 @@ Markdown pages with Mermaid diagrams into `DIR/docs`, a `zensical.toml` with the
 beside them, and with `--build` the static site into `DIR/site` (zensical, the `docs` extra
 of fundament-cli). Never into the site's tracked files: the default is `.cache/doc` of the
 working directory. Each generator renders from the loaded site alone, sorted, so a diff of two
-builds is a diff of two models. The site's own pages (every Markdown file beside `site.yml`,
-and `doc/`) are copied as they are and linked from the index. Exit 0, 2 when the site does not
-load or the build fails.
+builds is a diff of two models. The start page is the site's handbook (`handbook`): what the
+site is, its hosts by tier, the secret slots, the operations and the findings by source. The
+site's own pages (every Markdown file beside `site.yml`, and `doc/`) are copied as they are and
+linked from it; so are the product's docs under `product/`, where they are at hand. Exit 0, 2
+when the site does not load or the build fails.
 """
 
 from __future__ import annotations
@@ -30,9 +32,9 @@ from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import site_directory
 
 from ..check import check
-from ..converge import release
+from ..converge import play, release
 from ..converge.errors import OK, USAGE
-from . import reference, views
+from . import handbook, reference, views
 
 # The site's hand-written pages, copied under site/ as they are: every Markdown file beside
 # site.yml (README, RUNBOOK, PRODUCT-GAPS and what they link) and its doc/ tree.
@@ -172,6 +174,44 @@ def handwritten(site_dir: Path) -> dict[str, Path]:
     return out
 
 
+def product_docs(doc: Path | None) -> Pages:
+    """The product's docs under `product/`, so the handbook's links stay inside the tree;
+    none where no product docs are at hand. Their generated home is the reference above."""
+    if doc is None:
+        return {}
+    return {f"{handbook.PRODUCT}{p.relative_to(doc).as_posix()}": p.read_text()
+            for p in sorted(doc.rglob("*.md")) if "generated" not in p.relative_to(doc).parts}
+
+
+def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[str],
+                  collections: Path, links: handbook.Links,
+                  own: list[tuple[str, str]]) -> Pages:
+    """The administrator's pages: the start page, secrets, operations, findings by source.
+    `own` is (title, path) of the site's copied pages."""
+    secrets = handbook.secrets(site, site_dir)
+    layout = {f"{handbook.SITE_PAGES}{name}" for name, _ in handbook.LAYOUT}
+    shared = {"link": links, "failed": links.task("failed-converge.md"),
+              "repin": links.task("repin.md"), "rotate": links.task("rotate-secret.md"),
+              "guide": links.task("read-findings.md")}
+    return {
+        "index.md": _render(
+            env, "handbook.md.j2", s=handbook.start(site, site_dir), tasks=links.tasks(),
+            counts={"hosts": len(site.hosts), "segments": len(site.segments),
+                    "services": len(site.services), "flows": len(views.rendered_flows(site)),
+                    "findings": len(findings), "slots": secrets["count"]},
+            handwritten=[(t, p) for t, p in own if p not in layout]),
+        "secrets.md": _render(env, "secrets.md.j2", sec=secrets, site=site_dir.name,
+                              sources_file=handbook.SOURCES_FILE, **shared),
+        "operations.md": _render(
+            env, "operations.md.j2",
+            o=handbook.operations(site, site_dir, handbook.playbook_lines(
+                play.playbooks(collections), collections)),
+            appliance_play=handbook.APPLIANCE_PLAY, site_roles_play=handbook.SITE_ROLES_PLAY,
+            guest_play=handbook.GUEST_PLAY, **shared),
+        "findings.md": _render(env, "findings.md.j2",
+                               groups=handbook.findings(site, site_dir, findings), **shared)}
+
+
 def pages(site: Site, site_dir: Path, findings: list[str],
           collections: Path, doc: Path | None) -> Pages:
     env = environment()
@@ -179,16 +219,14 @@ def pages(site: Site, site_dir: Path, findings: list[str],
     for generate in GENERATORS.values():
         out.update(generate(env, site))
     out.update(product_reference(env, collections, doc))
+    product = product_docs(doc)
+    out.update(product)
     own = {path: src.read_text() for path, src in handwritten(site_dir).items()}
     out.update(own)
-    out["findings.md"] = _render(env, "findings.md.j2", findings=findings)
-    out["index.md"] = _render(
-        env, "index.md.j2", site=site,
-        counts={"hosts": len(site.hosts), "segments": len(site.segments),
-                "services": len(site.services), "flows": len(views.rendered_flows(site)),
-                "findings": len(findings)},
-        handwritten=[(_title(text, path.rsplit("/", 1)[-1]), path)
-                     for path, text in sorted(own.items())])
+    links = handbook.Links(p.removeprefix(handbook.PRODUCT) for p in product)
+    out.update(site_handbook(env, site, site_dir, findings, collections, links,
+                             [(_title(text, path.rsplit("/", 1)[-1]), path)
+                              for path, text in sorted(own.items())]))
     return out
 
 
@@ -206,7 +244,8 @@ def navigation(all_pages: Pages) -> list[Any]:
     titles = {p: _title(t, p.rsplit("/", 1)[-1].removesuffix(".md"))
               for p, t in all_pages.items()}
     paths = sorted(all_pages)
-    nav: list[Any] = [{"Overview": "index.md"}]
+    nav: list[Any] = [{"Handbook": "index.md"}, {"Operations": "operations.md"},
+                      {"Secrets": "secrets.md"}]
     for title, prefix in (("Network", "network/"), ("Flows", "flows/"), ("Hosts", "hosts/"),
                           ("Firewalls", "firewall/")):
         if section := _section(paths, prefix, titles):
@@ -215,6 +254,8 @@ def navigation(all_pages: Pages) -> list[Any]:
                                 ("People", "people.md"), ("Findings", "findings.md"))]
     if site_pages := _section(paths, "site/", titles):
         nav.append({"Site": site_pages})
+    if guide := _section(paths, f"{handbook.PRODUCT}{handbook.OPERATE}", titles):
+        nav.append({"Operations guide": guide})
     roles = [{c: _section(paths, f"reference/roles/{c}/", titles)} for c in sorted(
         {p.split("/")[2] for p in paths if p.startswith("reference/roles/") and p.count("/") == 3})]
     nav.append({"Product reference": [{"Roles": "reference/roles/index.md"}, *roles,
