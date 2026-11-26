@@ -1,12 +1,9 @@
 ---
-# Rights only; the kernel is fundament.linux.boot's.
-- name: Configure the RT resource limits
-  ansible.builtin.copy:
-    src: limits-99-realtime.conf
-    dest: /etc/security/limits.d/99-realtime.conf
-    owner: root
-    group: root
-    mode: "0644"
+# Rights only; the kernel is fundament.linux.boot's, the limits fundament.linux.group_limits'.
+- name: Remove the RT resource limits for every login
+  ansible.builtin.file:
+    path: /etc/security/limits.d/99-realtime.conf
+    state: absent
 
 - name: Configure the kernel parameters for RT development
   ansible.builtin.copy:
