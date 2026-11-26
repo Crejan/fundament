@@ -216,10 +216,19 @@ service and port, with the hosts and the sources beyond. Listed only.
 | `finding: policy.proposed.yml` | stdout | the proposed rows differ from the model's (`policy_lock.proposed_finding`, [policy.md#proposed-rows](policy.md#proposed-rows)) |
 | `role:` | stdout | a problem of the site's own roles: the tree, declaration and surface check ([site-roles.md](site-roles.md)) |
 | `release:` | stdout | the `release` pin differs from the installed release ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
+| `layout:` | stdout | the site's hand-written pages against their fixed layout ([below](#check-layout)) |
 
 The two `policy` lines carry the `finding:` prefix but are no load findings: the loader
 reads neither file, and no converge refuses on them. A `role:` line is what the converge
-refuses at step 7, a `release:` line what it refuses right after the load. The last line,
+refuses at step 7, a `release:` line what it refuses right after the load.
+
+<a id="check-layout"></a>
+A `layout:` line (`fundament_cli.layout.problems`) names a file of the fixed layout under
+`<site>/doc/` the site lacks, with what the file is for; and, where `secrets-sources.md`
+is there, a `stop` slot without a row in it, by ref, and a row that names no slot of the
+site. No value is read and no store opened; no converge refuses on them. The layout:
+[../operate/site-pages.md#the-fixed-layout](../operate/site-pages.md#the-fixed-layout).
+The last line,
 on stderr: `check <site>: ok`, `N finding(s)` or `refused (N problem(s))`. `fundament doc`
 renders the same lines as its `findings.md`. The converge prints none of the listed-only
 findings.
@@ -234,6 +243,7 @@ findings.
 | unreachable host or refused input of a target | 1 | 2, the pre-flight |
 | `role:` line | 1 | 2 |
 | `release:` line | 1 | 2 |
+| `layout:` line | 1 | runs; not checked |
 | missing `stop` value | not checked | 3, the gate |
 | OS gate | not checked | 1, that host fails |
 

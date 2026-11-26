@@ -456,6 +456,13 @@ external ones `fundament.core`'s `galaxy.yml` depends on, with theirs. A control
 needs nothing from Galaxy itself, which a hermetic run could not read anyway: the release's root is its
 only collection path.
 
+Beside them the wheel carries the product's hand-written docs under `fundament_cli/product/`: `doc/`
+without `generated/`, and `model/README.md`, listed by the build hook `python/cli/hatch_build.py`.
+`release.doc_root()` finds them, or a source checkout's `doc/`, and `fundament doc` copies them under
+`product/` of every site's tree, so the handbook links the pages of the release the site runs. Links into
+`doc/generated/` point at the tree's own `reference/`, `model/README.md` becomes
+`product/site-model.md`, and a link the tree cannot resolve keeps its text, unlinked.
+
 - `galaxy.yml`'s `dependencies` is the one home of the ranges.
 - `collections/requirements.lock.json` is what they resolved to, transitive dependencies included:
   `make collections/lock` rewrites it, with `ansible-galaxy`.
