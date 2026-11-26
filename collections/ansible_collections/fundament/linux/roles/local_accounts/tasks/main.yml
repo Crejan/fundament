@@ -128,6 +128,42 @@
   loop_control:
     label: "{{ item.name }} {{ item.uid }}"
 
+# Templating runs in the controller process: the filter that makes the hash, the lookup that
+# reads the value and this probe never reach the host. Without a crypt backend (libxcrypt,
+# or passlib) the run stops here, by name, before the task whose output no_log hides.
+- name: Refuse a controller that cannot make a SHA-512 crypt hash
+  ansible.builtin.assert:
+    that: >-
+      local_accounts_hash_probe | password_hash('sha512', local_accounts_hash_probe,
+      rounds=local_accounts_hash_rounds) is match('[$]6[$]')
+    quiet: true
+  when: local_accounts_passwords | length > 0
+
+# The module gets the hash, never the value: the expression is templated on the controller.
+# The same value, login and rounds give the same string, so a second run reports no change.
+- name: Set the password of each admitted person from its slot
+  ansible.builtin.user:
+    name: "{{ item }}"
+    password: >-
+      {{ local_accounts_passwords[item] | password_hash('sha512',
+         (item | hash('sha256'))[:16], rounds=local_accounts_hash_rounds) }}
+    update_password: always
+  loop: "{{ local_accounts_passwords.keys() | list }}"
+  loop_control:
+    label: "{{ item }}"
+  when: not (ansible_check_mode and item not in _local_accounts_live_users)
+  no_log: true
+
+# `!` replaces the whole field: a hash set by hand leaves, the password cannot match, and
+# key login stays (sshd checks the field only without PAM).
+- name: Lock the password of each person without one here
+  ansible.builtin.user:
+    name: "{{ item }}"
+    password: "!"
+    update_password: always
+  loop: "{{ local_accounts_locked }}"
+  when: not (ansible_check_mode and item not in _local_accounts_live_users)
+
 # A declared home is made only where nothing is: an existing one, or a mount, is never
 # re-owned. A person's home is none of the role's; the model holds no path for it.
 - name: Look for each declared home

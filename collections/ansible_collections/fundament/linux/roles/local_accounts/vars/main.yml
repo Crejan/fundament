@@ -5,3 +5,9 @@
 local_accounts_key_dir: /etc/ssh/admin_keys
 # One key per line of a key file; a Jinja literal would carry an escaped newline.
 local_accounts_newline: "\n"
+# SHA-512 crypt at the rounds of login.defs and `openssl passwd -6`, pinned: an unpinned
+# count is the backend's default, and the string would change with the controller. The
+# value is generated (about 119 bits), so more rounds would buy nothing.
+local_accounts_hash_rounds: 5000
+# A constant the backend probe hashes; no secret.
+local_accounts_hash_probe: fundamentprobe
