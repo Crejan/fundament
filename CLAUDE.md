@@ -31,6 +31,12 @@ site's inventory needs it, never designed ahead.
   inputs, its traps).
 - `doc/` - `model/` the site file reference, `converge/` the operator's guide,
   `secret-store/`, one page per collection (`core.md`, `linux.md`, `network.md`).
+- `doc/operate/` - the tasks of a site's administrator and of an agent working in a
+  site; `index.md` is the task map, `build-site.md` the guide to which existing thing
+  to use. A site task starts there, not at `doc/model/index.md`.
+- `doc/generated/reference/catalogue/` (`make docs`) - every class, service type,
+  profile, predicate, binding and flow kind with what it is for. Look there before
+  designing; a new one is a question to the operator.
 - `tests/` - contract tests, with fixture sites that name nobody.
 - `tools/` - stdlib-only programs make and the hooks run: `guard.py`, `worktree.py`.
 - `.claude/` - tracked: `skills/fundament/` the repository plugin (the builder, the
