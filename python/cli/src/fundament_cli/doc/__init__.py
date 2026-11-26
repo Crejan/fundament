@@ -27,6 +27,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import yaml
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from fundament_model import ModelError, load_site
@@ -230,9 +231,34 @@ def product_docs(doc: Path | None, available: set[str]) -> Pages:
     if (schema := doc.parent / SCHEMA).is_file():
         sources[SCHEMA] = schema
     tree = {rel: _tree_path(rel) or rel for rel in sources}
-    known = available | set(tree.values())
-    return {tree[rel]: _relink(src.read_text(), rel, tree[rel], known)
-            for rel, src in sources.items()}
+    adrs = [p for rel, p in sources.items() if rel.startswith(ADR_DIR)]
+    index = {ADR_INDEX: adr_index(adrs)} if adrs else {}
+    known = available | set(tree.values()) | set(index)
+    return index | {tree[rel]: _relink(src.read_text(), rel, tree[rel], known)
+                    for rel, src in sources.items()}
+
+
+ADR_DIR = "doc/adr/"
+# `make docs` writes `doc/generated/adr-index.md` with docslint, outside the product; the tree
+# builds its own where the pages' links to it land.
+ADR_INDEX = "adr-index.md"
+
+
+def adr_index(paths: list[Path]) -> str:
+    """The copied ADRs by their front matter, oldest first: what the pages' links to the
+    generated index expect."""
+    rows = []
+    for path in paths:
+        head = path.read_text().split("---", 2)
+        meta = yaml.safe_load(head[1]) if len(head) == 3 and not head[0].strip() else None
+        if isinstance(meta, dict):
+            rows.append((str(meta.get("date", "")), path.stem, _cell(meta.get("title")),
+                         _cell(meta.get("status"))))
+    lines = ["# ADR index", "", "The product's decisions, oldest first; a `proposed` one is a "
+             "draft.", "", "| ADR | Date | Title | Status |", "|---|---|---|---|"]
+    lines += [f"| [`{slug_}`]({handbook.PRODUCT}adr/{slug_}.md) | {date} | {title} | {status} |"
+              for date, slug_, title, status in sorted(rows)]
+    return "\n".join(lines) + "\n"
 
 
 def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[str],
@@ -385,10 +411,17 @@ def reference_tree(collections: Path, doc: Path | None) -> tuple[Pages, str]:
     env = environment()
     all_pages = product_reference(env, collections, doc)
     version = release.installed()
-    all_pages["index.md"] = _render(env, "reference-index.md.j2", version=version)
+    all_pages.update(product_docs(doc, set(all_pages)))
+    all_pages["index.md"] = _render(
+        env, "reference-index.md.j2", version=version,
+        guide=f"{handbook.PRODUCT}{handbook.OPERATE}index.md" in all_pages
+        and ADR_INDEX in all_pages)
     titles = {p: _title(t, p.rsplit("/", 1)[-1].removesuffix(".md"))
               for p, t in all_pages.items()}
-    nav = [{"Start": "index.md"}, *reference_navigation(sorted(all_pages), titles)]
+    paths = sorted(all_pages)
+    guide = _section(paths, f"{handbook.PRODUCT}{handbook.OPERATE}", titles)
+    nav = [{"Start": "index.md"}, *([{"Operations guide": guide}] if guide else []),
+           *reference_navigation(paths, titles)]
     return all_pages, configuration(f"fundament {version}", nav)
 
 

@@ -3,8 +3,8 @@ profiles that run it, every playbook's plays, the catalogue (`catalogue`), and t
 the hand-written "What a site provides" tables.
 
 Read from the release's own collections, so the reference is the release a site converges
-with. The product's `doc/` exists in a source checkout only; elsewhere the drift is not
-checked and the page says so.
+with. The drift reads the release's `doc/` (`release.doc_root()`: the wheel carries it, a
+source checkout has it); where none is at hand the drift is not checked and the page says so.
 """
 
 from __future__ import annotations

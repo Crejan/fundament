@@ -184,7 +184,8 @@ def test_the_reference_needs_no_site(tmp_path, capsys):
     out = tmp_path / "out"
     assert doc.main(["--reference-only", "--out", str(out)]) == 0
     config = (out / "zensical.toml").read_text()
-    for page in ("index.md", "reference/catalogue/index.md", "reference/roles/linux/base.md"):
+    for page in ("index.md", "reference/catalogue/index.md", "reference/roles/linux/base.md",
+                 "product/operate/index.md"):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page
     assert doc.main([str(SITES / "example"), "--reference-only", "--out", str(out)]) == 2

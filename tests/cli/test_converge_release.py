@@ -157,6 +157,8 @@ def test_fundament_doc_links_the_task_pages_of_the_packaged_docs(wheel, tmp_path
     assert "product/site-model.md" in pages
     assert "](../../model/README.md" not in pages["product/model/index.md"]
     assert "](../../reference/roles/index.md)" in pages["product/model/index.md"]
+    assert "](../../adr-index.md)" in pages["product/model/index.md"]
+    assert "(product/adr/release-carries-every-collection.md)" in pages["adr-index.md"]
     assert not [p for p, text in pages.items() if p.startswith("product/")
                 and "generated/" in "".join(re.findall(r"\]\(([^)]*)\)", text))]
 
