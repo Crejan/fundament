@@ -410,9 +410,10 @@ store key, the contacts): [the site's handover page](site/doc/handover.md).
 Every slot of the site, as `fundament secret example slots` lists it; the store was not
 opened and no value is read. A `stop` slot's value comes from outside, by hand, from the
 source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots are filled by
-the store or a play. "Read by" names the hosts whose run renders the slot; "every converge" is
-a site-wide slot each run checks; empty: the model names no reader. Rotating one:
-[Rotate a secret](product/operate/rotate-secret.md).
+the store or a play, unless the site states a source for one there too (a value it imported,
+a host key adopted from a live host): that row names both. "Read by" names the hosts whose
+run renders the slot; "every converge" is a site-wide slot each run checks; empty: the model
+names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.md).
 
 ## stop
 
@@ -440,61 +441,61 @@ a site-wide slot each run checks; empty: the model names no reader. Rotating one
 
 ## generate
 
-| Ref | Kind | Generator | Required | Public half | Read by | Shared by |
-|---|---|---|---|---|---|---|
-| `account/access-exporter/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |
-| `account/anchor-sync/ssh-key` | blob | ssh-key | yes | `public/account/anchor-sync/ssh-key.pub` committed | [anchor1](hosts/anchor1.md), [spoke1](hosts/spoke1.md) |  |
-| `account/cert-push/ssh-key` | blob | ssh-key | yes | `public/account/cert-push/ssh-key.pub` missing | [acme1](hosts/acme1.md), [spoke1](hosts/spoke1.md) |  |
-| `account/diag-agent/ssh-key` | blob | ssh-key | yes | `public/account/diag-agent/ssh-key.pub` missing | 7 hosts |  |
-| `account/idp-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |
-| `account/svc-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |
-| `account/svc-reports/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |
-| `account/wiki-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |
-| `account/wiki-mirror/ssh-key` | blob | ssh-key | yes | `public/account/wiki-mirror/ssh-key.pub` missing | [jump](hosts/jump.md) |  |
-| `host/anchor1/ssh-host-key` | blob | ssh-key | yes | `public/host/anchor1/ssh-host-key.pub` missing | [anchor1](hosts/anchor1.md) |  |
-| `host/anchor1/wireguard-wgn` | text | wireguard | yes | `public/host/anchor1/wireguard-wgn.pub` missing | [anchor1](hosts/anchor1.md) |  |
-| `host/desk1/join-password` | text | password | yes |  | [desk1](hosts/desk1.md), [dir1](hosts/dir1.md) |  |
-| `host/desk1/mok-enroll-password` | text | password | yes |  | [desk1](hosts/desk1.md) |  |
-| `host/desk1/ssh-host-key` | blob | ssh-key | yes | `public/host/desk1/ssh-host-key.pub` missing | [desk1](hosts/desk1.md) |  |
-| `host/dir1/ssh-host-key` | blob | ssh-key | yes | `public/host/dir1/ssh-host-key.pub` missing | [dir1](hosts/dir1.md) |  |
-| `host/fw/api-key` | text | token | yes |  | [fw](hosts/fw.md) |  |
-| `host/fw/api-secret` | text | token | yes |  | [fw](hosts/fw.md) |  |
-| `host/fw/config-push-key` | blob | ssh-key | yes | `public/host/fw/config-push-key.pub` missing | [fw](hosts/fw.md) |  |
-| `host/fw/wireguard-wg0` | text | wireguard | yes | `public/host/fw/wireguard-wg0.pub` missing | [fw](hosts/fw.md) |  |
-| `host/hv1/bmc-admin-password` | text | password | yes |  | [hv1](hosts/hv1.md) |  |
-| `host/hv1/ssh-host-key` | blob | ssh-key | yes | `public/host/hv1/ssh-host-key.pub` missing | [hv1](hosts/hv1.md) |  |
-| `host/hv1/zfs-key-tank` | text | token | yes |  | [hv1](hosts/hv1.md) |  |
-| `host/jump/join-password` | text | password | yes |  | [dir1](hosts/dir1.md), [jump](hosts/jump.md) |  |
-| `host/jump/ssh-host-key` | blob | ssh-key | yes | `public/host/jump/ssh-host-key.pub` missing | [jump](hosts/jump.md) |  |
-| `host/old1/ssh-host-key` | blob | ssh-key | yes | `public/host/old1/ssh-host-key.pub` missing |  |  |
-| `host/spoke1/luks-data` | text | password | yes |  | [spoke1](hosts/spoke1.md) |  |
-| `host/spoke1/ssh-host-key` | blob | ssh-key | yes | `public/host/spoke1/ssh-host-key.pub` missing | [spoke1](hosts/spoke1.md) |  |
-| `host/spoke1/wireguard-wg0` | text | wireguard | yes | `public/host/spoke1/wireguard-wg0.pub` missing | [spoke1](hosts/spoke1.md) |  |
-| `host/spoke1/wireguard-wgb` | text | wireguard | yes | `public/host/spoke1/wireguard-wgb.pub` missing | [spoke1](hosts/spoke1.md) |  |
-| `host/store/join-password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |
-| `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [store](hosts/store.md) |  |
-| `person/alice/bundle-salt` | text | token | yes |  | every converge |  |
-| `person/alice/initial-password` | text | password | yes |  | every converge |  |
-| `service/directory/admin-password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |
-| `service/directory/directory-manager-password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |
-| `service/handbook/cookie-secret` | text | token | yes |  | [store](hosts/store.md) |  |
-| `service/handbook/oidc-client-secret` | text | token | yes |  | [store](hosts/store.md) |  |
-| `service/login/admin-password` | text | password | yes |  | [store](hosts/store.md) |  |
-| `service/login/bootstrap-password` | text | password | yes |  | [store](hosts/store.md) |  |
-| `service/login/db-password` | text | password | yes |  | [store](hosts/store.md) |  |
-| `service/netboot/install-passphrase` | text | password | yes |  | [anchor1](hosts/anchor1.md), [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [robot1](hosts/robot1.md) |  |
-| `service/seats/oidc-client-secret` | text | token | yes |  | [jump](hosts/jump.md), [store](hosts/store.md) |  |
-| `service/seats/secret-key` | text | password | yes |  | [jump](hosts/jump.md) |  |
-| `service/wiki/admin-password` | text | password | yes |  | [jump](hosts/jump.md) |  |
-| `service/wiki/oidc-client-secret` | text | token | yes |  | [jump](hosts/jump.md), [store](hosts/store.md) |  |
-| `site/automation-key` | blob | ssh-key | yes | `public/site/automation-key.pub` missing | every converge |  |
-| `site/backup/offsite/key` | blob | ssh-key | yes | `public/site/backup/offsite/key.pub` missing | every converge |  |
-| `site/backup/offsite/password` | text | password | yes |  | every converge |  |
-| `site/disk-passphrase` | text | password | yes |  | [desk1](hosts/desk1.md) | `host/desk1/disk-passphrase` |
-| `site/estate/lab/node-key` | blob | ssh-key | yes | `public/site/estate/lab/node-key.pub` missing | [spoke1](hosts/spoke1.md) |  |
-| `site/portal/guest/oidc-client-secret` | text | token | yes |  | [store](hosts/store.md) |  |
-| `site/provider/vault-box/probe-key` | blob | ssh-key | yes | `public/site/provider/vault-box/probe-key.pub` missing | every converge |  |
-| `site/provider/webspace/deploy-key` | blob | ssh-key | yes | `public/site/provider/webspace/deploy-key.pub` missing | every converge |  |
+| Ref | Kind | Generator | Required | Public half | Read by | Shared by | Source |
+|---|---|---|---|---|---|---|---|
+| `account/access-exporter/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
+| `account/anchor-sync/ssh-key` | blob | ssh-key | yes | `public/account/anchor-sync/ssh-key.pub` committed | [anchor1](hosts/anchor1.md), [spoke1](hosts/spoke1.md) |  |  |
+| `account/cert-push/ssh-key` | blob | ssh-key | yes | `public/account/cert-push/ssh-key.pub` missing | [acme1](hosts/acme1.md), [spoke1](hosts/spoke1.md) |  |  |
+| `account/diag-agent/ssh-key` | blob | ssh-key | yes | `public/account/diag-agent/ssh-key.pub` missing | 7 hosts |  |  |
+| `account/idp-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |  |
+| `account/svc-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
+| `account/svc-reports/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
+| `account/wiki-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
+| `account/wiki-mirror/ssh-key` | blob | ssh-key | yes | `public/account/wiki-mirror/ssh-key.pub` missing | [jump](hosts/jump.md) |  |  |
+| `host/anchor1/ssh-host-key` | blob | ssh-key | yes | `public/host/anchor1/ssh-host-key.pub` missing | [anchor1](hosts/anchor1.md) |  | [Adopted from the live host before its first converge](site/doc/secrets-sources.md); generated by the product, source stated by the site |
+| `host/anchor1/wireguard-wgn` | text | wireguard | yes | `public/host/anchor1/wireguard-wgn.pub` missing | [anchor1](hosts/anchor1.md) |  |  |
+| `host/desk1/join-password` | text | password | yes |  | [desk1](hosts/desk1.md), [dir1](hosts/dir1.md) |  |  |
+| `host/desk1/mok-enroll-password` | text | password | yes |  | [desk1](hosts/desk1.md) |  |  |
+| `host/desk1/ssh-host-key` | blob | ssh-key | yes | `public/host/desk1/ssh-host-key.pub` missing | [desk1](hosts/desk1.md) |  |  |
+| `host/dir1/ssh-host-key` | blob | ssh-key | yes | `public/host/dir1/ssh-host-key.pub` missing | [dir1](hosts/dir1.md) |  |  |
+| `host/fw/api-key` | text | token | yes |  | [fw](hosts/fw.md) |  |  |
+| `host/fw/api-secret` | text | token | yes |  | [fw](hosts/fw.md) |  |  |
+| `host/fw/config-push-key` | blob | ssh-key | yes | `public/host/fw/config-push-key.pub` missing | [fw](hosts/fw.md) |  |  |
+| `host/fw/wireguard-wg0` | text | wireguard | yes | `public/host/fw/wireguard-wg0.pub` missing | [fw](hosts/fw.md) |  |  |
+| `host/hv1/bmc-admin-password` | text | password | yes |  | [hv1](hosts/hv1.md) |  |  |
+| `host/hv1/ssh-host-key` | blob | ssh-key | yes | `public/host/hv1/ssh-host-key.pub` missing | [hv1](hosts/hv1.md) |  |  |
+| `host/hv1/zfs-key-tank` | text | token | yes |  | [hv1](hosts/hv1.md) |  |  |
+| `host/jump/join-password` | text | password | yes |  | [dir1](hosts/dir1.md), [jump](hosts/jump.md) |  |  |
+| `host/jump/ssh-host-key` | blob | ssh-key | yes | `public/host/jump/ssh-host-key.pub` missing | [jump](hosts/jump.md) |  |  |
+| `host/old1/ssh-host-key` | blob | ssh-key | yes | `public/host/old1/ssh-host-key.pub` missing |  |  |  |
+| `host/spoke1/luks-data` | text | password | yes |  | [spoke1](hosts/spoke1.md) |  |  |
+| `host/spoke1/ssh-host-key` | blob | ssh-key | yes | `public/host/spoke1/ssh-host-key.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
+| `host/spoke1/wireguard-wg0` | text | wireguard | yes | `public/host/spoke1/wireguard-wg0.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
+| `host/spoke1/wireguard-wgb` | text | wireguard | yes | `public/host/spoke1/wireguard-wgb.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
+| `host/store/join-password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |  |
+| `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [store](hosts/store.md) |  |  |
+| `person/alice/bundle-salt` | text | token | yes |  | every converge |  |  |
+| `person/alice/initial-password` | text | password | yes |  | every converge |  |  |
+| `service/directory/admin-password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
+| `service/directory/directory-manager-password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
+| `service/handbook/cookie-secret` | text | token | yes |  | [store](hosts/store.md) |  |  |
+| `service/handbook/oidc-client-secret` | text | token | yes |  | [store](hosts/store.md) |  |  |
+| `service/login/admin-password` | text | password | yes |  | [store](hosts/store.md) |  |  |
+| `service/login/bootstrap-password` | text | password | yes |  | [store](hosts/store.md) |  |  |
+| `service/login/db-password` | text | password | yes |  | [store](hosts/store.md) |  |  |
+| `service/netboot/install-passphrase` | text | password | yes |  | [anchor1](hosts/anchor1.md), [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [robot1](hosts/robot1.md) |  |  |
+| `service/seats/oidc-client-secret` | text | token | yes |  | [jump](hosts/jump.md), [store](hosts/store.md) |  |  |
+| `service/seats/secret-key` | text | password | yes |  | [jump](hosts/jump.md) |  |  |
+| `service/wiki/admin-password` | text | password | yes |  | [jump](hosts/jump.md) |  |  |
+| `service/wiki/oidc-client-secret` | text | token | yes |  | [jump](hosts/jump.md), [store](hosts/store.md) |  |  |
+| `site/automation-key` | blob | ssh-key | yes | `public/site/automation-key.pub` missing | every converge |  |  |
+| `site/backup/offsite/key` | blob | ssh-key | yes | `public/site/backup/offsite/key.pub` missing | every converge |  |  |
+| `site/backup/offsite/password` | text | password | yes |  | every converge |  |  |
+| `site/disk-passphrase` | text | password | yes |  | [desk1](hosts/desk1.md) | `host/desk1/disk-passphrase` |  |
+| `site/estate/lab/node-key` | blob | ssh-key | yes | `public/site/estate/lab/node-key.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
+| `site/portal/guest/oidc-client-secret` | text | token | yes |  | [store](hosts/store.md) |  |  |
+| `site/provider/vault-box/probe-key` | blob | ssh-key | yes | `public/site/provider/vault-box/probe-key.pub` missing | every converge |  |  |
+| `site/provider/webspace/deploy-key` | blob | ssh-key | yes | `public/site/provider/webspace/deploy-key.pub` missing | every converge |  |  |
 
 ## mint
 

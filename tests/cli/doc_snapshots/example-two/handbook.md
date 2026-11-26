@@ -393,9 +393,10 @@ store key, the contacts): the site's `doc/handover.md`, which this site does not
 Every slot of the site, as `fundament secret example-two slots` lists it; the store was not
 opened and no value is read. A `stop` slot's value comes from outside, by hand, from the
 source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots are filled by
-the store or a play. "Read by" names the hosts whose run renders the slot; "every converge" is
-a site-wide slot each run checks; empty: the model names no reader. Rotating one:
-Rotate a secret (`operate/rotate-secret.md`).
+the store or a play, unless the site states a source for one there too (a value it imported,
+a host key adopted from a live host): that row names both. "Read by" names the hosts whose
+run renders the slot; "every converge" is a site-wide slot each run checks; empty: the model
+names no reader. Rotating one: Rotate a secret (`operate/rotate-secret.md`).
 
 The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 
