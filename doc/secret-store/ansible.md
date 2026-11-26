@@ -47,7 +47,10 @@ model, is refused too. So a site-wide slot or another host's slot is
 never looked up. The one exception is a controller play: a task on the
 implicit localhost reads a `site/provider/...` slot and nothing else, for
 the provider's API ([../cloud.md](../cloud.md#controller-plays)). A delegated task looks up for the task's host, not the
-delegate: a delegated become password is refused. A `run_once` task sees
+delegate: a delegated become password is refused. Every action that
+resolves a ref and hands its value to a host is bound by the same check
+and refusal, for the host the bytes land on: [secret_file](#secret_file)
+and `site_params` ([../core.md](../core.md)). A `run_once` task sees
 the first host's name, so a lookup belongs in a per-host task. The site
 loads once per process (`plugin_utils.secret_store._site`); in a converge
 it is the run's read-only snapshot
@@ -75,6 +78,12 @@ Delivers a ref as a file on the target (`ref`, `dest`, `owner`, `group`,
 `mode`, `on_differ`). The value is read on the controller into memory and
 never written to the controller's disk:
 
+- **Host scope.** The ref must be in the scope of the host the file
+  lands on, the lookup's check and refusal
+  ([lookup secret](#lookup-secret)), applied first, before the store is
+  read: `inventory_hostname`, or the delegate where the task has one. A
+  node writes the host keys of the containers it creates
+  ([../model/secrets.md#the-slots-of-a-host](../model/secrets.md#the-slots-of-a-host)).
 - **Pipelining is required**, and the action refuses before any module
   call without it. Without pipelining Ansible writes the module, and with
   it the bytes, to a temporary file; core's `copy` and `template` write a

@@ -38,6 +38,8 @@ class ActionModule(SecretAction):
     NO_LOG = True
 
     def act(self, store, args, task_vars):
+        if args.get("with_key") and (problem := self.signer_refusal(task_vars)):
+            return {"failed": True, "msg": f"site_ca_sign: {problem}"}
         now = datetime.datetime.now(datetime.UTC)
         if args["kind"] in ("intermediate", "root"):
             store.derived(X509_REF)
@@ -68,6 +70,19 @@ class ActionModule(SecretAction):
         line = key.public_key().public_bytes(serialization.Encoding.OpenSSH,
                                              serialization.PublicFormat.OpenSSH).decode()
         return {"changed": changed, "certificate": cert, "ca": line}
+
+    def signer_refusal(self, task_vars) -> str | None:
+        """`with_key` hands the online signer's key to the host the task writes on: the ca
+        service's host only. Its slot is in no host's scope (no lookup renders it), so this
+        relation is its scope check, before the store is read."""
+        from fundament_model.ca import signer
+
+        host = self._task.delegate_to or task_vars.get("inventory_hostname")
+        found = signer(_site(site_dir(task_vars)))
+        if found is None or found.host != host:
+            return (f"{INTERMEDIATE_REF}: not a slot of {host}; the online signer's key goes "
+                    "only to the host of the ca service")
+        return None
 
 
 def _ssh_ca(args: dict) -> str:

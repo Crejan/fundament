@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from ansible.plugins.action import ActionBase
+from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
 from ansible_collections.fundament.core.plugins.plugin_utils.secret_store import (
     argument_spec,
     debug_refusal,
@@ -48,6 +49,16 @@ class SecretAction(ActionBase):
             result.update(failed=True, msg=f"{self._task.action}: {describe(store, ref, exc)}",
                           **exit_code(exc))
         return result
+
+    def scope_refusal(self, task_vars: dict[str, Any], ref: str) -> str | None:
+        """Why `ref` may not reach the host the task writes on, or None: the lookup's check
+        (`secret_store.scope_refusal`), for the delegate where the task has one, since the
+        bytes land there. Called before the value is read."""
+        from fundament_secrets import parse_ref
+
+        target = self._task.delegate_to
+        variables = {**task_vars, "inventory_hostname": target} if target else task_vars
+        return secret_store.scope_refusal(variables, str(parse_ref(ref)))
 
     def public_root(self, args: dict[str, Any]) -> str | None:
         """Where the store writes public halves; None is the site directory's `public/`."""

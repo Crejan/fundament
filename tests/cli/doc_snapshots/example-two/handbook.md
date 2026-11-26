@@ -452,8 +452,8 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `person/dave/smb-password/smbfiles` | text | password | yes |  | [store](hosts/store.md) |
 | `service/netboot/install-passphrase` | text | password | yes |  | [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [lab1](hosts/lab1.md), [probe](hosts/probe.md) |
 | `site/automation-key` | blob | ssh-key | yes | `public/site/automation-key.pub` missing | every converge |
-| `site/backup/far/key` | blob | ssh-key | yes | `public/site/backup/far/key.pub` missing | every converge |
-| `site/backup/far/password` | text | password | yes |  | every converge |
+| `site/backup/far/key` | blob | ssh-key | yes | `public/site/backup/far/key.pub` missing | [hv1](hosts/hv1.md) |
+| `site/backup/far/password` | text | password | yes |  | [hv1](hosts/hv1.md) |
 | `site/ca/ssh` | blob | ssh-ca | yes | `public/site/ca/ssh.pub` committed | every converge |
 | `site/ca/x509` | record | x509-ca | yes | `public/site/ca/x509.pub` committed | every converge |
 | `site/provider/far-box/probe-key` | blob | ssh-key | yes | `public/site/provider/far-box/probe-key.pub` missing | every converge |

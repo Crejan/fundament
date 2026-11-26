@@ -8,6 +8,8 @@ description:
   - Reads the plain params the runner wrote and the refs of the role's secret options beside
     them, resolves each ref for the task's host and writes the whole to O(dest), mode 0600,
     every string under C(!unsafe).
+  - A ref outside the scope of the host the file lands on (the delegate where the task has
+    one) is refused, the lookup's check, before the store is read.
   - Sends the content through the module's argument over pipelining; nothing is written on the
     controller.
   - An action plugin; this module only documents it.

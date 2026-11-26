@@ -636,7 +636,11 @@ the value equals `lookup_expression(ref)` byte for byte. A site role's secret is
 them: it reaches the inventory as its ref under `fundament_params`, flat or login -> ref,
 and is resolved on the host by `fundament.core.site_params` from the refs file the runner
 writes ([Site roles](#site-roles)); the projection refuses any value that is not plain
-data before the plugin sees it.
+data before the plugin sees it. Whatever resolves a ref at run time, the lookup, a
+`secret_file` or `site_params` task, reads it only from the scope of the host the value
+reaches, `host_slots` of the site the play variable `fundament_site_dir` names, before the
+store is read ([../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret)),
+so a site role or a binding defect cannot place another host's secret.
 
 `site.connection_refusal` re-checks each connection variable before Ansible sees it,
 since the ssh plugin puts `ansible_user` into its command line unescaped. Refused too:

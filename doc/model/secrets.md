@@ -337,7 +337,9 @@ secrets ([site-roles.md#values-from-the-model](site-roles.md#values-from-the-mod
 No other `site/`, `person/` or identity account ref.
 
 The secret lookup reads a ref for a task's host only from this set
-([../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret)).
+([../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret)),
+and every action that hands a ref's value to a host (`secret_file`,
+`site_params`) only from the set of the host the bytes land on.
 A role that reads another entity's slot (a consumer of a service
 credential, a directory server writing `person/` refs) widens it by that
 relation in the model (`secret_slots._host_scope`) with the first such
@@ -347,9 +349,12 @@ decision then, not a widening of the lookup.
 The relations so far: the directory server's, the IdP's, the alerting
 provider's receivers, and a mesh peer's provider: a host that
 provides a `mesh-peer` service reads `site/provider/<its provider>/` refs,
-the setup key it enrols with, and no other provider's; and a
+the setup key it enrols with, and no other provider's; a
 zone's host: the one account token
-`site/provider/<source>/<account>/token` its cloud source reads.
+`site/provider/<source>/<account>/token` its cloud source reads; and a
+backup host: the key and password `site/backup/<repository>/` of each
+restic repository it writes, and its offsite provider's probe key where
+its binding probes the quota (`bindings.backup_reads`).
 
 ## The slots of a run
 

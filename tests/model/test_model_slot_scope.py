@@ -21,9 +21,12 @@ def test_host_slots_are_the_hosts_own_its_services_and_its_carried_accounts(site
         "service/wiki/admin-password", "service/wiki/oidc-client-secret",
         # the seat manager: its secrets and its account's keytab
         "service/seats/secret-key", "service/seats/oidc-client-secret",
-        "account/svc-desktops/keytab"}
-    assert not any(ref.startswith(("site/", "person/", "host/hv1/"))
-                   for ref in host_slots(site, "jump"))
+        "account/svc-desktops/keytab",
+        # the restic repository it backs up to, which its backup binding hands it
+        "site/backup/offsite/key", "site/backup/offsite/password"}
+    assert not any(ref.startswith(("person/", "host/hv1/")) or (
+        ref.startswith("site/") and not ref.startswith("site/backup/offsite/"))
+        for ref in host_slots(site, "jump"))
 
 
 @pytest.mark.parametrize("fixture", ["site", "second"])

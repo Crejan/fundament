@@ -21,6 +21,8 @@ class ActionModule(SecretAction):
     NO_LOG = True
 
     def act(self, store, args, task_vars):
+        if problem := self.scope_refusal(task_vars, args["ref"]):
+            return {"failed": True, "msg": f"secret_file: {problem}"}
         # The get --mode rule (decision 15), here, before any byte or nonce leaves.
         try:
             mode, warning = secret_mode(args["mode"])

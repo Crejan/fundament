@@ -15,6 +15,9 @@ description:
     The action refuses rather than leave the secret on a disk.
   - Always no_log; diff is never shown.
   - Only a ref a slot derives is delivered; any other is refused, like the lookup.
+  - Only a ref in the scope of the host the file lands on (C(inventory_hostname), the
+    delegate where the task has one) is delivered, the lookup's check, before the store is
+    read.
 options:
   ref:
     description: The ref; its slot's kind decides the bytes (a blob as is).

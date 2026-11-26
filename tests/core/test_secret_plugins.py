@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import stat
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -88,6 +89,7 @@ def action(name: str, args: dict, pipelining=True, check_mode=False):
     task.async_val = 0
     task.diff = False
     task.no_log = False  # the task does not ask for no_log; the action must force it
+    task.delegate_to = None
     connection = MagicMock()
     connection.is_pipelining_enabled.return_value = pipelining
     connection._shell.tmpdir = None
@@ -316,6 +318,63 @@ def test_secret_file_refuses_a_permissive_mode_before_any_module_call(store, mon
     assert result["failed"] and problem in result["msg"] and plugin.calls == []
 
 
+# -- the host's scope, on the fixture site: the lookup's check, before any read -------------
+
+SITES = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites"
+
+
+def scoped_store(tmp_path, monkeypatch, ref: str, readable: bool) -> tuple[object, list[str]]:
+    """A store deriving `ref` alone, with no scope patch; the second item lists every read,
+    and a read of a store that is not `readable` raises."""
+    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
+
+    s = build_store(tmp_path / "site", slots=(derived(ref, "blob", "stop"),),
+                    entities={"host": None, "service": None, "account": None, "person": None})
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
+    reads: list[str] = []
+    get = mem(s).get
+
+    def read(r):
+        reads.append(str(r))
+        if not readable:
+            raise AssertionError(f"{r} was read")
+        return get(r)
+
+    monkeypatch.setattr(mem(s), "get", read)
+    return s, reads
+
+
+@pytest.mark.parametrize("ref, host, delegate", [
+    ("host/hv1/ssh-host-key", "jump", None),
+    # a delegated write lands on the delegate: its scope, not the task host's
+    ("host/store/ssh-host-key", "hv1", "jump"),
+])
+def test_secret_file_refuses_a_ref_outside_the_hosts_scope(tmp_path, monkeypatch, ref, host,
+                                                           delegate):
+    _s, reads = scoped_store(tmp_path, monkeypatch, ref, readable=False)
+    plugin = action("secret_file", {"ref": ref, "dest": str(tmp_path / "k")})
+    plugin._task.delegate_to = delegate
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars={"fundament_site_dir": str(SITES / "example"),
+                                   "inventory_hostname": host})
+    assert result["failed"] and result["msg"] == (
+        f"secret_file: {ref}: not a slot of jump; a slot is looked up only for the host it "
+        "derives for (its own, its services', its command accounts')")
+    assert reads == [] and plugin.calls == []
+
+
+def test_secret_file_delivers_a_containers_host_key_on_its_node(tmp_path, monkeypatch):
+    """The node places the slot key of a container it creates: a ref of its scope."""
+    s, reads = scoped_store(tmp_path, monkeypatch, "host/store/ssh-host-key", readable=True)
+    s.put("host/store/ssh-host-key", b"GUEST-KEY", "blob")
+    dest = tmp_path / "ssh_host_ed25519_key"
+    plugin = action("secret_file", {"ref": "host/store/ssh-host-key", "dest": str(dest),
+                                    "mode": "0600"})
+    run_modules(plugin, monkeypatch)
+    result = plugin.run(task_vars={"fundament_site_dir": str(SITES / "example"),
+                                   "inventory_hostname": "hv1"})
+    assert not result.get("failed"), result
+    assert dest.read_bytes() == b"GUEST-KEY" and reads == ["host/store/ssh-host-key"]
 
 
 # -- site_params: a site role's secrets in its params ---------------------------------------

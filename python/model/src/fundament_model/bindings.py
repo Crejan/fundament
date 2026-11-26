@@ -2042,20 +2042,49 @@ def bind_nfs_client(site: Site, host: str) -> dict[str, Any]:
     }
 
 
-def _quota_probe(site: Site, host: str) -> dict[str, Any]:
-    """The offsite provider this host's repositories sit on, where it answers a telemetry
-    probe: a ZFS host with a forced command. Without one there is no quota metric."""
-    names = {site.backups.repositories[e.target[1]].provider for e in backups_on(site, host)
-             if e.target[0] == "restic"}
+def _probe_provider(site: Site, host: str) -> str | None:
+    """For a host with a ZFS source, the offsite provider its repositories sit on that answers
+    a telemetry probe: a ZFS host with a forced command. Without one there is no quota metric.
+    Reads no field it does not test: `host_slots` asks during the load's check."""
+    entries = backups_on(site, host)
+    if not any(e.source[0] == "zfs" for e in entries):
+        return None
+    repos = site.backups.repositories
+    names = {repos[e.target[1]].provider for e in entries
+             if e.target[0] == "restic" and e.target[1] in repos}
     for name in sorted(names):
-        spec = site.info.providers[name]
+        spec = site.info.providers.get(name, {})
         if spec.get("kind") == "zfs-host" and spec.get("telemetry_command"):
-            dataset = spec["dataset"]
-            return {"key_ref": f"site/provider/{name}/probe-key",
-                    "target": f"{spec['admin_login']}@{spec['host']}",
-                    "dataset": dataset, "root": dataset.split("/")[0],
-                    "accounts": sorted(spec.get("accounts") or {})}
-    return {}
+            return name
+    return None
+
+
+def _probe_key(provider: str) -> str:
+    return f"site/provider/{provider}/probe-key"
+
+
+def _quota_probe(site: Site, host: str) -> dict[str, Any]:
+    name = _probe_provider(site, host)
+    if name is None:
+        return {}
+    spec = site.info.providers[name]
+    dataset = spec["dataset"]
+    return {"key_ref": _probe_key(name), "target": f"{spec['admin_login']}@{spec['host']}",
+            "dataset": dataset, "root": dataset.split("/")[0],
+            "accounts": sorted(spec.get("accounts") or {})}
+
+
+def _repo_refs(repo: str) -> dict[str, str]:
+    return {"key_ref": f"site/backup/{repo}/key", "password_ref": f"site/backup/{repo}/password"}
+
+
+def backup_reads(site: Site, host: str) -> frozenset[str]:
+    """The site slots `bind_backup` hands the host to deliver, which `secret_slots.host_slots`
+    admits: the key and password of each restic repository it writes, the quota probe's key."""
+    refs = {ref for e in backups_on(site, host) if e.target[0] == "restic"
+            for ref in _repo_refs(e.target[1]).values()}
+    probe = _probe_provider(site, host)
+    return frozenset(refs | {_probe_key(probe)} if probe else refs)
 
 
 def bind_backup(site: Site, host: str) -> dict[str, Any]:
@@ -2076,10 +2105,8 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
             continue
         repo = site.backups.repositories[entry.target[1]]
         files = backup_plan.repo_files(repo.name)
-        repos[repo.name] = {"key_ref": f"site/backup/{repo.name}/key",
-                            "password_ref": f"site/backup/{repo.name}/password",
-                            "key_file": files.key, "password_file": files.password,
-                            }
+        repos[repo.name] = {**_repo_refs(repo.name),
+                            "key_file": files.key, "password_file": files.password}
         for line in repo.known_hosts:
             if line not in known_hosts:
                 known_hosts.append(line)
@@ -2098,7 +2125,7 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
         "backup_key_files": [f"{key_dir}/{p}.key" for p in backup_plan.key_pools(site, host)],
         "backup_sanoid": backup_plan.sanoid(site, host) if has_zfs else {},
         "backup_status": backup_plan.status_inputs(site, host) if has_zfs else {},
-        "backup_quota": _quota_probe(site, host) if has_zfs else {},
+        "backup_quota": _quota_probe(site, host),
         "backup_metrics_dir": metrics,
         "backup_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
         "backup_verify_log": backup_plan.VERIFY_LOG,

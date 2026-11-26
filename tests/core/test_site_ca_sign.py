@@ -5,6 +5,8 @@ from __future__ import annotations
 import datetime
 import shutil
 import subprocess
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from cryptography import x509
@@ -27,6 +29,7 @@ def sign():
 
 
 NOW = datetime.datetime.now(datetime.UTC)
+SITES = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites"
 
 
 def test_x509_kept_until_due(sign):
@@ -112,6 +115,21 @@ def test_the_intermediate_is_path_length_0_under_the_root_and_kept(sign):
     later = sign._intermediate(store, ca, _intermediate_args(renew_days=4000), NOW, False)
     renewed = x509.load_pem_x509_certificate(later["certificate"].encode())
     assert later["changed"] and renewed.public_key() == cert.public_key()
+
+
+def test_the_signers_key_goes_only_to_the_ca_host(sign):
+    """with_key hands the online signer's key to the task's host: on any host but the ca
+    service's (hv2 in the second fixture) it is refused before the store is read."""
+    plugin = SimpleNamespace(_task=SimpleNamespace(delegate_to=None))
+    plugin.signer_refusal = lambda tv: sign.ActionModule.signer_refusal(plugin, tv)
+    site_dir = str(SITES / "example-two")
+    store = _Store(slots=set())  # any read raises
+    refused = sign.ActionModule.act(plugin, store, {"kind": "intermediate", "with_key": True},
+                                    {"fundament_site_dir": site_dir, "inventory_hostname": "hv1"})
+    assert refused == {"failed": True, "msg": "site_ca_sign: site/ca/intermediate: not a slot "
+                       "of hv1; the online signer's key goes only to the host of the ca service"}
+    assert plugin.signer_refusal({"fundament_site_dir": site_dir,
+                                  "inventory_hostname": "hv2"}) is None
 
 
 def test_a_path_length_0_root_is_reissued_first(sign):

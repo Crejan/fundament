@@ -41,7 +41,7 @@ options:
     default: ""
   with_key:
     description: intermediate only, also return the signer's private key (the CA host's
-      role installs it).
+      role installs it); refused on any host but the ca service's.
     type: bool
     default: false
   csr:

@@ -630,12 +630,14 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict],
     # home-fix-a: the per-person slots of the host's services, and what its site roles declare
     # beyond its own scope (`provider:`, `persons:` in meta/fundament.yml), each a relation the
     # model states, never a wildcard.
+    from .bindings import backup_reads  # bindings reads this module
     from .profile_table import carried_refs, site_role_refs  # profile_table reads this scope
 
     # A local site's person password reaches exactly the hosts that admit the person, by the
-    # query its binding reads (`local_passwords`).
+    # query its binding reads (`local_passwords`); a backup host's repository secrets by its
+    # binding's (`backup_reads`).
     declared = (person_type_refs(site, host) | site_role_refs(site, host)
-                | set(local_passwords(site, host).values()))
+                | set(local_passwords(site, host).values()) | backup_reads(site, host))
     # Read during the play for other hosts, never gated by this host's run: what a carrier
     # renders for the play targets behind it, the host keys a node gives its containers.
     if carried:

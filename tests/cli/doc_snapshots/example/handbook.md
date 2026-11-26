@@ -498,8 +498,8 @@ names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.m
 | `service/wiki/admin-password` | text | password | yes |  | [jump](hosts/jump.md) |  |  |
 | `service/wiki/oidc-client-secret` | text | token | yes |  | [jump](hosts/jump.md), [store](hosts/store.md) |  |  |
 | `site/automation-key` | blob | ssh-key | yes | `public/site/automation-key.pub` missing | every converge |  |  |
-| `site/backup/offsite/key` | blob | ssh-key | yes | `public/site/backup/offsite/key.pub` missing | every converge |  |  |
-| `site/backup/offsite/password` | text | password | yes |  | every converge |  |  |
+| `site/backup/offsite/key` | blob | ssh-key | yes | `public/site/backup/offsite/key.pub` missing | [hv1](hosts/hv1.md), [jump](hosts/jump.md) |  |  |
+| `site/backup/offsite/password` | text | password | yes |  | [hv1](hosts/hv1.md), [jump](hosts/jump.md) |  |  |
 | `site/disk-passphrase` | text | password | yes |  | [desk1](hosts/desk1.md) | `host/desk1/disk-passphrase` |  |
 | `site/estate/lab/node-key` | blob | ssh-key | yes | `public/site/estate/lab/node-key.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
 | `site/portal/guest/oidc-client-secret` | text | token | yes |  | [store](hosts/store.md) |  |  |

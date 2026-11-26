@@ -22,6 +22,14 @@ collection. Options of each plugin: `ansible-doc`.
 | `report` | callback | [converge/index.md#the-report](converge/index.md#the-report) |
 | `converge` | playbook | [converge/index.md#convergeyml](converge/index.md#convergeyml) |
 
+Every plugin that resolves a ref and hands its value to a host is bound by that host's scope,
+the lookup's check and refusal (`host_slots`,
+[secret-store/ansible.md#lookup-secret](secret-store/ansible.md#lookup-secret)), before the
+store is read: `secret` for the task's host, `secret_file` and `site_params` for the host the
+bytes land on, the delegate where the task has one. `site_ca_sign` hands out one key, the
+online signer's with `with_key`, and only to the ca service's host ([below](#site_ca_sign)).
+`secret_put`, `secret_init` and `secret_gate` hand no value to a host.
+
 All collections ship in the CLI wheel, the runner's release: a site never installs
 a collection of the product itself
 ([converge/index.md#roles-from-the-release](converge/index.md#roles-from-the-release)).
@@ -89,8 +97,10 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
 - `kind: intermediate` (a `ca` service): mints or renews the online signer in
   `site/ca/intermediate` (a mint slot), path length 0, signed by the root, its key made once and
   re-signed on renewal (`days`, `renew_days`); writes `public/site/ca/intermediate.pub`;
-  `with_key: true` also returns the key, for `step_ca` alone. Refused while the root has path
-  length 0 ([identity.md](identity.md#the-online-signer-step_ca)).
+  `with_key: true` also returns the key, for `step_ca` alone: on any host but the ca service's
+  (`ca.signer`; the delegate where the task has one) it is refused before the store is read,
+  since the slot is in no host's scope. Refused while the root has path length 0
+  ([identity.md](identity.md#the-online-signer-step_ca)).
 - `kind: root`: re-issues a root made with path length 0 with its key, subject and expiry and
   path length 1 (`identity.ca_root`); a root that already allows an intermediate is left alone.
 - Refused when no slot derives the CA's ref: on a site without `site_ca` for `x509`, `ssh`,

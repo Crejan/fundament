@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 
 from ansible_collections.fundament.core.plugins.modules.site_params import DOCUMENTATION
-from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
 from ansible_collections.fundament.core.plugins.plugin_utils.secret_action import SecretAction
 
 from fundament_cli.converge.targets import params_yaml, secret_refs_path
@@ -30,7 +29,7 @@ class ActionModule(SecretAction):
             # One ref, or login -> ref for a `persons:` option (home-fix-a).
             nested = isinstance(refs, dict)
             for name, ref in (refs.items() if nested else ((option, refs),)):
-                if problem := secret_store.scope_refusal(task_vars, str(parse_ref(ref))):
+                if problem := self.scope_refusal(task_vars, ref):
                     return {"failed": True, "msg": f"site_params: {option}: {problem}"}
                 value = store.get(ref, store.derived(parse_ref(ref)).kind)
                 value = value.decode() if isinstance(value, bytes) else value
