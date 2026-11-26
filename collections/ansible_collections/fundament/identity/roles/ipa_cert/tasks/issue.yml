@@ -12,7 +12,7 @@
     ipa_cert_workdir: "/root/.fundament-ipa-cert/{{ ipa_cert_cn }}"
     ipa_cert_profile: "{{ ipa_cert_server_profile if ipa_cert_type == 'server' else ipa_cert_user_profile }}"
     ipa_cert_principal: "{{ 'host/' ~ ipa_cert_cn if ipa_cert_type == 'server' else ipa_cert_cn }}"
-    ipa_cert_stored: "{{ lookup('fundament.core.secret', ipa_cert_ref, exists=true) }}"
+    ipa_cert_stored: "{{ lookup('fundament.core.secret', ipa_cert_ref, exists=true) | bool }}"
   block:
     - name: Refuse a certificate type the role does not know
       ansible.builtin.assert:
