@@ -18,9 +18,10 @@ from fundament_model import (
     services_on,
 )
 from fundament_model.derived import COMMAND_ORIGIN
+from fundament_model.destinations import forward_prefixes
 from fundament_model.entities import Endpoint, Forward, Ref, Site
 from fundament_model.inventory import unreachable_targets
-from fundament_model.masquerade import forwarded_as
+from fundament_model.masquerade import forward_arrivals, forwarded_as
 from fundament_model.opnsense import public_names
 from fundament_model.people import converged, vpn_identities
 from fundament_model.query import endpoint_segments
@@ -53,6 +54,22 @@ def _arrives_as(site: Site, service: str, fwd: Forward, ep: Endpoint | None) -> 
     target = next((a.address for a in host_addresses(addrs, provider) if a.segment in segs),
                   None)
     return forwarded_as(site, fwd.via, target) if target else None
+
+
+def _translated_on_the_way(site: Site, fwd: Forward) -> list[tuple[Ref, list[Any]]]:
+    """Each entry of the forward's `from` that a NAT on the way to the forwarding host
+    translates, with what it arrives there as beside its own prefixes
+    (`masquerade.forward_arrivals`, what the DNAT rows take)."""
+    out = []
+    for ref, nets in forward_arrivals(site, fwd):
+        own = set(forward_prefixes(site, (ref,)))
+        if extra := [n for n in nets if n not in own]:
+            out.append((ref, extra))
+    return out
+
+
+def _address(net: Any) -> str:
+    return str(net.network_address) if net.num_addresses == 1 else str(net)
 
 
 def ref_text(site: Site, ref: Ref) -> str:
@@ -220,6 +237,9 @@ def entries(site: Site) -> list[dict[str, Any]]:
             ep = eps.get(fwd.endpoint)
             proto = ep.proto if ep is not None else ""
             who = ", ".join(ref_text(site, r) for r in forward_sources(fwd))
+            who += "".join(f"; {ref.kind} {ref.name} arrives at {fwd.via} translated, as "
+                           f"{', '.join(_address(n) for n in nets)}"
+                           for ref, nets in _translated_on_the_way(site, fwd))
             if (arrives := _arrives_as(site, svc.name, fwd, ep)) is not None:
                 who += f"; arrives as {arrives.network_address}, {fwd.via} translates it"
             out.append({"service": svc.name, "endpoint": fwd.endpoint,

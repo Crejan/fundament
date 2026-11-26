@@ -24,6 +24,7 @@ from .destinations import (
     class_interfaces,
     destinations,
     flow_sources,
+    forward_prefixes,
     interface_dests,
     segment_dests,
 )
@@ -479,31 +480,37 @@ def egress(site: Site, segment: str) -> str | None:
     return site.segments[segment].egress
 
 
-def nat(site: Site, host: str) -> list[Nat]:
-    """The NAT the host performs: every backend segment it gateways with
-    `masquerade`, out of its default route; every forward that names it, the
-    appliance's own port remap included, once per segment it is taken on, with the address
-    the forward arrives at its target as where the host translates it."""
-    from .masquerade import forwarded_as  # masquerade reads the rule layer
-
-    if host not in site.hosts:
-        raise ModelError([f"no host {host} in site {site.info.name}"])
+def _masquerades(site: Site, host: str) -> list[Nat]:
+    """Every backend segment the host gateways with `masquerade`, out of its default route."""
     addrs = site_addresses(site)
-    out: list[Nat] = []
     out_rec = default_of(site, site.hosts[host], addrs)
+    out = []
     for seg in site.segments.values():
         rec = router(site, addrs, seg.name)
         if seg.masquerade and rec is not None and rec.owner == host:
             out.append(Nat("masquerade", seg.name, str(seg.prefix),
                            out_rec.interface if out_rec else None,
                            None, None, None, None, None, None))
+    return out
+
+
+def nat(site: Site, host: str) -> list[Nat]:
+    """The NAT the host performs: every backend segment it gateways with
+    `masquerade`, out of its default route; every forward that names it, the
+    appliance's own port remap included, once per segment it is taken on, from its sources
+    as they arrive at the host (`masquerade.forward_sources`), with the address the forward
+    arrives at its target as where the host translates it."""
+    from .masquerade import forward_sources, forwarded_as  # masquerade reads the rule layer
+
+    if host not in site.hosts:
+        raise ModelError([f"no host {host} in site {site.info.name}"])
+    out = _masquerades(site, host)
     for svc in site.services.values():
         for fwd in svc.forwards:
             if fwd.via != host:
                 continue
             ep, own, _, target = _forward_ends(site, svc, fwd)
-            sources = () if Ref("group", ANY) in fwd.sources else _sorted(
-                _forward_sources(site, fwd))
+            sources = tuple(str(n) for n in forward_sources(site, fwd))
             translated = forwarded_as(site, host, target.address)
             # net-rest: on each further segment the appliance takes the same address, on that
             # segment's interface, so its clients reach the listener as the first segment's do.
@@ -534,8 +541,8 @@ def gateway_nat(site: Site, host: str, source: Network, dest: Network) -> Networ
     leaving = next((a for a in own if a.address
                     and dest.subnet_of(site.segments[a.segment].prefix)), None) \
         or default_of(site, site.hosts[gate], addrs)
-    outs = [n.out_interface for n in nat(site, gate)
-            if n.kind == "masquerade" and n.segment == seg.name]
+    # The masquerades alone: a forward's sources are read through this function.
+    outs = [n.out_interface for n in _masquerades(site, gate) if n.segment == seg.name]
     if leaving is None or not leaving.address or not any(
             o in (None, leaving.interface) for o in outs):
         return source
@@ -554,11 +561,6 @@ def _forward_ends(site: Site, svc: Service, fwd: Forward):
     target = own if provider == fwd.via else next(
         a for a in host_addresses(addrs, provider) if a.segment in segs)
     return ep, own, provider, target
-
-
-def _forward_sources(site: Site, fwd: Forward) -> list[Network]:
-    return [s.network for ref in fwd.sources for s in ref_sources(site, ref)
-            if s.network.version == 4]
 
 
 def _sources_text(fwd: Forward) -> str:
@@ -593,7 +595,7 @@ def unadmitted_forwards(site: Site) -> list[str]:
                                f"{provider}; the forward publishes a port its source is not "
                                "admitted to")
                 continue
-            missing = [str(p) for p in sorted(set(_forward_sources(site, fwd)))
+            missing = [str(p) for p in sorted(set(forward_prefixes(site, fwd.sources)))
                        if not within((p, to, ep.proto, port, ()), admitting)]
             if missing:
                 out.append(f"service {svc.name}: forward {fwd.endpoint} via {fwd.via} port "

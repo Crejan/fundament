@@ -557,6 +557,40 @@ def test_a_forward_through_an_incus_host_keeps_the_source(copy):
     assert [n.translated for n in nat(site, "anchor1") if n.kind == "dnat"] == [None]
 
 
+def test_forward_admits_its_sources_as_they_arrive_at_the_forwarding_host(copy_two):
+    """The licence forward on an Incus spoke's tunnel address, from a group of desks and the
+    management segment. The appliance passes the desks into the tunnel and translates them to
+    its tunnel address; the spoke routes the management segment back, so that arrives as
+    itself. The spoke's DNAT rows, its limit chain and the lock's dnat line take what arrives
+    there, the desks before the tunnel NAT beside their tunnel address as every host rule does
+    (host-admits-source-and-tunnel-address); the appliance's pass admits the desks alone."""
+    from fundament_model.bindings import bind_incus_host
+    from fundament_model.masquerade import forward_arrivals
+    from fundament_model.policy_lock import lock_lines
+
+    copy_two.replace("policy.yml", "  roamers: {segments: [roam]}\n",
+                     "  roamers: {segments: [roam]}\n  desks: {hosts: [desk1, lab1]}\n")
+    for endpoint in ("rlm", "isv"):
+        copy_two.replace("services.yml", f"{{endpoint: {endpoint}, via: probe, segment: remote, "
+                         "from: any}", f"{{endpoint: {endpoint}, via: probe, segment: remote, "
+                         "from: [desks, {segment: admin}]}")
+    copy_two.replace("hosts/probe.yml", "hardware: generic-server",
+                     "hardware: generic-server\nclasses: [incus-host]")
+    site = copy_two.load()
+    desks = ("198.51.100.84/32", "198.51.100.94/32", "198.51.100.158/32")
+    tunnel = "192.0.2.65/32"
+    fwd = site.services["cloud-license"].forwards[0]
+    assert {ref.name: [str(n) for n in nets] for ref, nets in forward_arrivals(site, fwd)} == {
+        "desks": [tunnel, *desks], "admin": ["198.51.100.0/26"]}
+    assert {s for r in flows_between_segments(site, own="fw")
+            if r.flow == "forward-cloud-license-desks" for s in r.sources} == set(desks)
+    limits = bind_incus_host(site, "probe")["incus_host_forward_limits"]
+    assert [row["sources"] for row in limits] == [[tunnel, "198.51.100.0/26", *desks]] * 2
+    assert [line.split(" to ")[0] for line in lock_lines(site) if line.startswith("dnat probe")] \
+        == [f"dnat probe on remote tcp/{port} from {tunnel},198.51.100.0/26,{','.join(desks)}"
+            for port in (5053, 5054)]
+
+
 def test_a_forward_admitted_as_translated_is_no_finding(copy):
     """Through the node every source arrives as hv1's address, so the check tests that one
     address: with no flow from the office to the sink (office-logs gone, the forward's kind in

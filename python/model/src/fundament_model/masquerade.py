@@ -13,8 +13,8 @@ from dataclasses import replace
 from typing import Any
 
 from .derived import rendered_flows
-from .destinations import forward_paths
-from .entities import TUNNEL_TYPES, Site
+from .destinations import forward_paths, forward_prefixes
+from .entities import ANY, TUNNEL_TYPES, Forward, Ref, Site
 from .hostnet import default_of
 from .memo import per_site
 from .policy import Rule, flows_between_segments, flows_to, gateway_nat
@@ -202,6 +202,28 @@ def _arrives(site: Site, host: str, source: Any, dest: Any,
                               for t in taken):
             through.add(translated)  # only a source the DNAT rows take is translated
     return hits | {at} | through
+
+
+@per_site
+def forward_arrivals(site: Site, fwd: Forward) -> tuple[tuple[Ref, tuple[Any, ...]], ...]:
+    """Per entry of a forward's `from`, the IPv4 addresses it arrives at the via host's
+    published address as (`_arrives`, what `host_rules` admits a source as): its own prefixes
+    after a gateway host's masquerade, and the appliance's tunnel address where its NAT into a
+    tunnel translates it on the way there; none for `any`."""
+    if Ref("group", ANY) in fwd.sources:
+        return ()
+    published = next(ipaddress.ip_network(a.address) for a in host_addresses(
+        site_addresses(site), fwd.via) if a.segment == fwd.segment and a.address)
+    return tuple((ref, tuple(sorted({n for p in forward_prefixes(site, (ref,))
+                                     for n in _arrives(site, fwd.via, p, published)})))
+                 for ref in fwd.sources)
+
+
+def forward_sources(site: Site, fwd: Forward) -> tuple[Any, ...]:
+    """The IPv4 prefixes a forward is taken from at its via host, every entry of its `from` as
+    it arrives there (`forward_arrivals`): the DNAT rows, an Incus host's limit chain and the
+    lock's `dnat` line read this. Empty: from anywhere."""
+    return tuple(sorted({n for _, nets in forward_arrivals(site, fwd) for n in nets}))
 
 
 def _forward_arrivals(site: Site, rule: Rule, dest: Any) -> set[Any] | None:

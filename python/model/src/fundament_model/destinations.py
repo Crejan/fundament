@@ -99,12 +99,13 @@ class ForwardPath:
     via: str
     target: Network | None  # the provider's address the DNAT sends it to
     port: int | None  # the endpoint's port there
-    # The IPv4 prefixes the forward's DNAT takes; empty: from anywhere.
+    # The IPv4 prefixes the forward's `from` states (`forward_prefixes`); empty: from anywhere.
     sources: tuple[Network, ...] = ()
 
 
-def _taken(site: Site, refs: tuple[Ref, ...]) -> tuple[Network, ...]:
-    """The IPv4 prefixes a forward's DNAT rows take; none for `any`."""
+def forward_prefixes(site: Site, refs: tuple[Ref, ...]) -> tuple[Network, ...]:
+    """The IPv4 prefixes a forward's `from` states, before any NAT on the way (what the DNAT
+    rows take is `masquerade.forward_sources`); none for `any`."""
     if any(r.kind == "group" and r.name == ANY for r in refs):
         return ()
     return tuple(dict.fromkeys(s.network for r in refs for s in ref_sources(site, r)
@@ -133,7 +134,7 @@ def forward_paths(site: Site, flow: Flow) -> list[ForwardPath]:
         out += [ForwardPath(Dest(fwd.segment, ipaddress.ip_network(rec.address),
                                  PortRange(fwd.port, fwd.port), ep.proto, None),
                             fwd.via, target, ep.ports.first if ep.ports else None,
-                            _taken(site, fwd.sources))
+                            forward_prefixes(site, fwd.sources))
                 for rec in host_addresses(addrs, fwd.via)
                 if rec.segment == fwd.segment and rec.address]
     return out

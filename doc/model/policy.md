@@ -782,6 +782,18 @@ never arrives there. The model's NAT row carries it (`Nat.translated`) and the l
 unadmitted-forward finding then tests that one address against the provider's rules as
 they arrive, else each source prefix. The surplus finding below does not follow a forward.
 
+A forward is taken from its sources as they arrive at the forwarding host, not as they
+are written: a source that crosses a translating hop on the way there (the appliance's
+NAT into a tunnel, a gateway host's masquerade) arrives translated, so the DNAT rows,
+an Incus host's limit chain and the lock's `dnat` line take what it arrives as
+(`masquerade.forward_sources`, through the same `_arrives` that `host_rules` reads). A
+forward on a spoke's tunnel address from a group of desktops the appliance passes into the
+tunnel takes the appliance's tunnel address, and, as every host rule does, the desktops'
+own addresses beside it; a source the spoke routes back keeps its own prefix. The
+appliance's pass still admits the desktops alone: it sees them before its NAT. The
+handbook's reach page names each entry that arrives translated and as what
+(`masquerade.forward_arrivals`). The Aerleon export renders no forward.
+
 **Trap, unchanged in code:** the node's masquerade matches every packet it routes to the
 target's address and port, whoever sent it, so on such a forward the per-source DNAT rows
 are the only admission: the provider sees the node's address for every sender and cannot

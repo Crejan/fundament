@@ -290,7 +290,8 @@ the source limit of each forward through the host.
 
 Inputs, bound: `incus_host_bridge` (the bridge on the host's `backend` segment; none refuses the host),
 `incus_host_volumes`, `incus_host_forward_limits` (each forward through the host whose `from` is not `any`:
-its listen address, protocol, port and IPv4 source prefixes).
+its listen address, protocol, port and IPv4 source prefixes as they arrive at the host: a source the
+appliance translates into a tunnel on the way is its tunnel address too, `masquerade.forward_sources`).
 
 A forward's limit. Incus implements a `nat=true` proxy device as a DNAT in its own nftables table, at the
 prerouting hook with priority -100 (the xtables driver of Incus 6.0, chosen only on a host whose `iptables`

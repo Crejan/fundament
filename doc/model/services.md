@@ -191,7 +191,9 @@ a segment, a foreign row, a source group of `policy.yml` by name, a list of thes
 or `any`, which stands alone. A list publishes one port to several sources, which
 two forwards could not (the free-port rule refuses the second on the same address
 and port); a group says the same where the site names the set once for its flows
-too. The DNAT admits the union of their IPv4 prefixes. Each entry has its implicit
+too. The DNAT admits the union of their IPv4 prefixes as they arrive at the `via` host:
+a source the appliance translates into a tunnel on the way there arrives as its tunnel
+address too ([policy.md#nat](policy.md#nat)). Each entry has its implicit
 flow (`forward-<service>-<source>`), and a list holding a foreign row is
 internet-facing as a whole: every entry's flow is of kind `forward-internet`, so
 the site's mode for that kind decides for the published port as one
