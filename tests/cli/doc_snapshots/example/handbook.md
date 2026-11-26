@@ -64,6 +64,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Storage](storage.md) | |
 | [People](people.md) | 1 person |
 | [Findings](findings.md) | 13 |
+| [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
 
@@ -188,7 +189,7 @@ task:
 - [A failed converge](product/operate/failed-converge.md)
 - [Replace a host](product/operate/replace-host.md)
 - [A new controller](product/operate/new-controller.md)
-- [Build or change a site: which existing thing to use](product/operate/build-site.md)
+- [Build or change a site: which existing thing to use](product/operate/build-site.md); look in [the catalogue](reference/catalogue/index.md) first
 - [The site's hand-written pages](product/operate/site-pages.md)
 <!-- operations.md -->
 # Operations

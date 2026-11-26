@@ -61,6 +61,8 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("build-site.md", "Build or change a site: which existing thing to use"),
          ("site-pages.md", "The site's hand-written pages"))
 OPERATE = "operate/"
+# The catalogue reference, in every tree: what the build-site guide looks things up in.
+CATALOGUE = "reference/catalogue/index.md"
 # Where `fundament doc` puts the product's docs in the tree.
 PRODUCT = "product/"
 
@@ -83,7 +85,9 @@ class Links:
 
     def tasks(self) -> list[str]:
         """The task pages after the entry, `index.md`."""
-        return [self.task(page) for page, _ in TASKS[1:]]
+        return [self.task(page) + (f"; look in [the catalogue]({CATALOGUE}) first"
+                                   if page == "build-site.md" else "")
+                for page, _ in TASKS[1:]]
 
 
 # --- the start page ----------------------------------------------------------------------

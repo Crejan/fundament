@@ -177,3 +177,14 @@ def test_every_product_profile_and_predicate_says_what_it_is_for():
     cat = product_catalogue()
     assert sorted(cat.profile_descriptions) == sorted(cat.profiles)
     assert [n for n, p in PREDICATES.items() if not p.description] == []
+
+
+def test_the_reference_needs_no_site(tmp_path, capsys):
+    """A reader whose site does not load still gets the release's reference."""
+    out = tmp_path / "out"
+    assert doc.main(["--reference-only", "--out", str(out)]) == 0
+    config = (out / "zensical.toml").read_text()
+    for page in ("index.md", "reference/catalogue/index.md", "reference/roles/linux/base.md"):
+        assert (out / "docs" / page).is_file(), page
+        assert f'"{page}"' in config, page
+    assert doc.main([str(SITES / "example"), "--reference-only", "--out", str(out)]) == 2
