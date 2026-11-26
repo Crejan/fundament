@@ -14,7 +14,7 @@ Paths under the real passwd home, per site:
 |---|---|---|
 | The store's settings | `~/.config/fundament/secrets/<site>.toml` (optional) | [../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings) |
 | The git-crypt store checkout | `~/.config/fundament/secrets/<site>`, or the settings' `[git-crypt] checkout` | [../secret-store/providers.md#git-crypt](../secret-store/providers.md#git-crypt) |
-| The converge's settings | `~/.config/fundament/secrets/converge/<site>.toml` (optional): `state`, `output`, `agent_key_lifetime` | [../converge/index.md#controller-settings](../converge/index.md#controller-settings) |
+| The converge's settings | `~/.config/fundament/secrets/converge/<site>.toml` (optional): `state`, `output`, `agent_key_lifetime`, `store_refresh` | [../converge/index.md#controller-settings](../converge/index.md#controller-settings) |
 | Run lock, carried `known_hosts`, run directories | `state`, default `~/.local/state/fundament/<site>` | the converge settings |
 | Kept run outputs | `output`, default `<state>/out` | the converge settings |
 | The ssh agent's socket | `~/.local/state/fundament/secrets/.s/` | fixed |
@@ -40,30 +40,61 @@ backed-up directory ([../secret-store/providers.md#creating-a-store](../secret-s
 
 ## A second controller
 
-1. Install the release the site pins ([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli));
+The controller holds two clones of two remotes, which the operator keeps apart: the store's
+clone from the store's remote, and the site checkout from the site repository's remote. Neither is
+derived from the other; `fundament controller SITE check` reports each from its own
+configuration.
+
+1. Install the release the site pins ([install-release.md](install-release.md));
    `fundament --version` names it. On the path: `ssh`, `ssh-agent`, `ssh-add`, `git`, `git-crypt`.
 2. Clone the store's remote with git into the checkout path (a clone, not a worktree), unlock it
-   with the exported key, and set the checkout root to mode 0700. A checkout at another path
-   goes into the store's settings file as `[git-crypt] checkout`.
-3. `fundament secret SITE status` answers `usable`; `fundament secret SITE check` passes.
-4. Clone the site repository on `main`.
-5. Copy the carried `<state>/known_hosts` from the first controller (it holds no secret). Without
-   it, every managed host that still presents its own key rather than its committed half is
-   refused by the probe with exit 3: the first controller accepted those keys on first use.
-6. `fundament converge SITE --check`.
+   with the exported key, and set the checkout root to mode 0700:
+   ```
+   git clone <store remote> ~/.config/fundament/secrets/<site>
+   cd ~/.config/fundament/secrets/<site> && git-crypt unlock <exported key file>
+   chmod 700 ~/.config/fundament/secrets/<site>
+   ```
+   A clone at another path goes into the store's settings file as `[git-crypt] checkout`.
+3. Clone the site repository's remote (`git clone <site remote>`) and stay on `main`; `SITE` below
+   is the site directory in that clone.
+4. `fundament controller SITE check`: one line per prerequisite, `ok:` or `finding:` with its fix.
+   Exit 0 ready, 1 findings, 2 the site does not load.
+5. Import the carried `known_hosts` of the first controller (its `<state>/known_hosts`, by default
+   `~/.local/state/fundament/<site>/known_hosts`, which holds no secret), copied over as a file:
+   ```
+   fundament controller SITE import-known-hosts <copy of the first controller's known_hosts>
+   ```
+   It prints alias and fingerprint of each key it merges; a line that contradicts one carried here
+   is refused, naming both fingerprints, and nothing is written. Without the import every managed
+   host that still presents its own key rather than its committed half is refused by the probe
+   with exit 3, and a host without a half is trusted on first use again.
+6. `fundament controller SITE check` again; then `fundament converge SITE --check`.
 
 On a controller that also runs agents: the deny fragment in the site repository's
 `.claude/settings.json`, and agents only in worktrees
 ([../secret-store/index.md#obligation-1-the-deny-fragment](../secret-store/index.md#obligation-1-the-deny-fragment)).
 
-Not in the product: a command that sets up a second controller or moves the carried
-`known_hosts`; two controllers converging one site at once are kept apart by nothing (the run
-lock is per controller).
+## Two controllers, one site
+
+**Rule for the operator: two controllers never converge one site at the same time.** The run lock
+is per controller, and nothing in the product keeps two controllers apart yet: two runs at once
+write the same files, units and firewall rules interleaved, and with two commits a host ends up a
+mix of two models. Finish the run on one controller, then start on the other. This holds for
+`converge`, `play` and `ca revoke`, `--check` included (the secret gate writes in check mode).
+
+What the product does between runs on two controllers:
+
+- The store: every run brings the store's clone to its remote's tip before the secret gate, or is
+  refused with exit 4 ([../converge/index.md#the-store-refresh](../converge/index.md#the-store-refresh)).
+- The site checkout: a run converges the commit on `main` here. Pull before every run on a
+  controller that was idle; `fundament controller SITE check` says whether `main` is behind its
+  upstream.
 
 ## Who does what
 
-The operator does all of it. An agent may write the list of commands; it never reads the store's
-paths.
+The operator does all of it, `fundament controller` included: `check` opens the store and
+`import-known-hosts` writes the run state. An agent may write the list of commands; it never reads
+the store's paths.
 
 ## Concept page
 

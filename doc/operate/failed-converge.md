@@ -25,14 +25,39 @@ to do.
 | 1 | a host failed or was unreachable, the play failed, the model does not load, the agent holds another key, a signal, the merge-back failed | read the failed host's task in `ansible.log`. The model: `fundament check SITE`. An OS gate failure: the host's `os` differs from its facts ([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)). An on-demand guest stopped: the run names `fundament play SITE virt.guest_state ...` |
 | 2 | usage or refused before the play: the site path, the boundary, the snapshot, the settings, the release pin, a role outside the release, a tag, a site word ssh cannot carry, an unreadable public half, the pre-flight | the line names the rule. Boundary: the site checkout must be on `main`, clean, with nothing untracked; commit the public halves the last run wrote ([../converge/index.md#the-boundary](../converge/index.md#the-boundary)). Pin: [repin.md](repin.md). Pre-flight: a target with a finding ([read-findings.md](read-findings.md)) |
 | 3 | missing: the automation key, a `stop` slot, a play target's host key; or a probe refused a host key | a missing slot: the line names every ref; `fundament secret SITE put <ref> --from-file <file>`. A refused host key: the report names both fingerprints; check the host out of band ([replace-host.md](replace-host.md)) |
-| 4 | the store is locked, denied or unreachable, or another run holds the site's run lock | `fundament secret SITE status` names the provider's state. `locked`: the git-crypt checkout lacks its key. `denied`: the path rule, the checkout's mode or state ([../secret-store/providers.md#the-checkout](../secret-store/providers.md#the-checkout)). The run lock: another run of this site on this controller is still running; a dead runner's run directory is cleared by the next run |
+| 4 | the store is locked, denied or unreachable, its refresh was refused, or another run holds the site's run lock | [Exit 4](#exit-4) |
+
+## Exit 4
+
+`fundament secret SITE status` names the store provider's state.
+
+- **`locked`:** the git-crypt clone lacks its key. In the clone, with the exported key file:
+  ```
+  git-crypt unlock <exported key file>
+  ```
+- **`denied`:** the path rule, the clone's mode or state
+  ([../secret-store/providers.md#the-checkout](../secret-store/providers.md#the-checkout)); the line
+  names the repair, for the mode `chmod 700 <clone>`.
+- **`store refresh: the store's remote ... git fetch failed`:** the run brings the store's clone to
+  its remote's tip before the secret gate and could not reach the remote. Restore the network or the
+  remote. A controller that works alone and offline sets `store_refresh = false` in
+  `~/.config/fundament/secrets/converge/SITE.toml`; every report then says the refresh was skipped
+  ([../converge/index.md#the-store-refresh](../converge/index.md#the-store-refresh)).
+- **`store refresh: ... holds commits that origin/main ... lacks`:** the clone has commits its
+  remote lacks, and the refresh fast-forwards only. In the clone: `git pull --rebase` if the remote
+  moved, then `git push`; nothing was changed.
+- **`another run of this site holds the run lock on this controller (pid ... on ..., user ...:
+  converge run ... since ...)`:** the line names the holder, and the `ansible-playbook` pid once the
+  play runs. The lock is never stale: it goes with the last process holding it, the runner or, when
+  the runner was killed alone, its `ansible-playbook`. Wait for that run, or stop it (`kill <pid>`
+  of the runner, else of the `ansible-playbook`). The next run then clears the dead run's directory.
 
 ## By stage
 
 ```mermaid
 flowchart LR
   A[path, ansible-core] --> B[boundary] --> C[settings, lock] --> D[snapshot] --> E[load, pin, tiers]
-  E --> F[roles, tags, slots] --> G[store, host keys, probe] --> H[phase 0: pre-flight, secret gate] --> I[tier plays]
+  E --> F[roles, tags, slots] --> G[store refresh, host keys, probe] --> H[phase 0: pre-flight, secret gate] --> I[tier plays]
 ```
 
 - Up to the probe: nothing has reached a host. Fix and run again.

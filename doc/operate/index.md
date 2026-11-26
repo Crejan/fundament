@@ -45,9 +45,9 @@ sequenceDiagram
 | Converge | operator | `fundament converge SITE --check`, then without `--check` | exit codes: [failed-converge.md](failed-converge.md) |
 | Commit halves | operator | `git commit public/` | the report lists the public halves the gate wrote; the next run is refused until they are committed |
 
-The agent never runs `fundament secret` other than `slots`, `converge`, `play`, `adopt`,
-`discover`, `boot`, `iso` or `ca revoke`: they open the store, reach hosts or write outside the
-site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
+The agent never runs `fundament secret` other than `slots`, `converge`, `play`, `controller`,
+`adopt`, `discover`, `boot`, `iso` or `ca revoke`: they open the store, reach hosts or write
+outside the site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
 It writes the operator each command complete: the directory, the command, what to expect.
 
 ## Tasks
@@ -65,6 +65,9 @@ It writes the operator each command complete: the directory, the command, what t
 | A converge failed | depends on the cause | [failed-converge.md](failed-converge.md) | [../converge/index.md](../converge/index.md) | |
 | Replace or reinstall a host | `hosts/<host>.yml`, `attachments/`, `names.yml` | [replace-host.md](replace-host.md) | [../enroll.md#the-chain](../enroll.md#the-chain) | |
 | Set up a controller | none in the site | [new-controller.md](new-controller.md) | [../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings) | |
+| Check a controller before a converge | none in the site | [new-controller.md#a-second-controller](new-controller.md#a-second-controller), step 4 | [../converge/index.md#fundament-controller](../converge/index.md#fundament-controller) | |
+| Bring the carried `known_hosts` to another controller | none in the site | [new-controller.md#a-second-controller](new-controller.md#a-second-controller), step 5 | [../converge/index.md#host-keys](../converge/index.md#host-keys) | |
+| Converge one site from two controllers | none in the site | [new-controller.md#two-controllers-one-site](new-controller.md#two-controllers-one-site) | [../converge/index.md#the-run-lock](../converge/index.md#the-run-lock) | |
 | Install the pinned release | none in the site | [install-release.md](install-release.md) | [../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli) | |
 | First install of a site | the whole site, then `public/` | [first-install.md](first-install.md) | [../converge/index.md](../converge/index.md) | the boundary, the hermetic Ansible settings |
 | Take over a hand-made appliance | `hosts/<fw>.yml` | [appliance-takeover.md](appliance-takeover.md) | [../network.md#the-appliance](../network.md#the-appliance) | |
@@ -100,7 +103,7 @@ It writes the operator each command complete: the directory, the command, what t
 
 `fundament --help` lists the installed commands; each takes `--help`. The site directory defaults
 to the nearest `site.yml` at or above the working directory. `check`, `converge`, `play`, `doc`,
-`clients`, `ca` and `secret` take it as the first positional; `names`, `discover`, `adopt`, `flows`,
+`clients`, `ca`, `controller` and `secret` take it as the first positional; `names`, `discover`, `adopt`, `flows`,
 `boot` and `iso build` take `--site DIR`.
 
 | Command | Does | Who |
@@ -114,10 +117,11 @@ to the nearest `site.yml` at or above the working directory. `check`, `converge`
 | `fundament secret [SITE] <op>` | every other store operation ([../secret-store/cli.md#subcommands](../secret-store/cli.md#subcommands)) | operator |
 | `fundament converge [SITE] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]` | converge the site from its model | operator |
 | `fundament play [SITE] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff]`, `fundament play --list` | a lifecycle playbook | operator |
+| `fundament controller [SITE] check`, `fundament controller [SITE] import-known-hosts FILE` | whether this controller can converge the site, one line per prerequisite; another controller's carried `known_hosts` merged in | operator |
 | `fundament discover [--site SITE]` | unreserved leases on the segments a new machine lands on, over SSH to the DHCP provider | operator |
 | `fundament adopt [--site SITE] --class CLASS [--apply]` | a new BMC machine into the model; reads the store | operator |
 | `fundament boot [--site SITE] HOST [--to pxe\|bios\|shell] [--list]` | one boot of a host through its BMC | operator |
 | `fundament ca client-config [SITE]`, `fundament ca revoke [SITE] <serial\|person>` | the online signer's enrolment contract (JSON); a revocation through `identity.ca_revoke` | agent; operator |
 | `fundament iso build [--site SITE]`, `fundament iso usb [ISO]` | the site's autoinstall ISO; writing it to a stick | operator |
 
-Thirteen commands in the entry-point group `fundament.commands`, plus `--version`.
+Fourteen commands in the entry-point group `fundament.commands`, plus `--version`.

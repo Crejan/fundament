@@ -16,6 +16,8 @@ fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff
 fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
 fundament doc [SITE_DIR] [--out DIR] [--build]
 fundament doc --reference-only [--out DIR] [--build]
+fundament controller [SITE_DIR] check
+fundament controller [SITE_DIR] import-known-hosts FILE
 ```
 
 The site is optional, the same way for every verb and for `fundament iso build --site`
@@ -251,22 +253,25 @@ In order, each step refusing before the next:
 2. The installed `ansible-core` at least `release.ANSIBLE_MIN`.
 3. [The boundary](#the-boundary) on the site checkout, which pins the commit; on
    the [product checkout](#the-product-checkout) when running from source.
-4. [Settings](#controller-settings), the ssh programs, the run lock, stale runs
-   cleared, the [run directory](#the-run-directory).
+4. [Settings](#controller-settings), the ssh programs, the [run lock](#the-run-lock),
+   stale runs cleared, the [run directory](#the-run-directory).
 5. [The snapshot](#the-snapshot) of the pinned commit; every reader reads it.
 6. `load_site`; the [release pin](#the-release-pin); targets, tier role orders, the
    tier plan.
 7. Every role of every tier resolved in the release, the site's own roles checked
    ([Roles from the release](#roles-from-the-release)), `--tags` against the site,
    the run's slots.
-8. The [configuration](#hermetic-ansible), the run files, the store, the host-key
-   files and `ssh_config`, the agent, the scan and probe of hosts.
+8. The [configuration](#hermetic-ansible), the run files, the store and
+   [its refresh](#the-store-refresh), the host-key files and `ssh_config`, the agent,
+   the scan and probe of hosts.
 9. `ansible-playbook`, then the [report](#the-report).
 
 Teardown runs on every exit path, signals included: it stops the child (TERM, then
 KILL), merges first contacts back into the carried known-hosts file, stops the
 agent and removes the run directory. A runner killed with SIGKILL leaves its run
-directory; the next run treats it as stale, and the key lifetime bounds the agent.
+directory and, once the play started, its `ansible-playbook`, which keeps the run lock
+until it ends; the next run is refused until then, then treats the directory as stale,
+and the key lifetime bounds the agent.
 
 [`fundament play`](#fundament-play) shares all of this but the plan.
 
@@ -278,7 +283,7 @@ directory; the next run treats it as stale, and the key lifetime bounds the agen
 | 1 | a host failed or was unreachable, the play failed, the model does not load, the agent holds another key, a signal ended the run, the merge-back failed, an unexpected error |
 | 2 | usage, or refused: a path, the boundary, the snapshot, the settings, the site's release pin, a role outside the release, a tag, a site word the writer refuses, an unreadable public half, the pre-flight |
 | 3 | missing: the automation key, a `stop` slot, a play target's host key; or a host key the probe refused |
-| 4 | the store is locked, denied or unreachable, or another run holds the site's run lock |
+| 4 | the store is locked, denied or unreachable, its [refresh](#the-store-refresh) was refused, or another run holds the site's [run lock](#the-run-lock) |
 
 The code comes first from phase 0, else from `ansible-playbook`.
 
@@ -321,6 +326,40 @@ What it does not do:
 `-e` outranks every projected variable, so a key is a lower-case name and refused when it is
 Ansible's (`ansible_*`, reserved and magic names) or written by the projection on any host: exit 2.
 Every value is a string under `!unsafe`, in `<run>/play.yml`, so it never renders.
+
+## fundament controller
+
+```
+fundament controller [SITE_DIR] check
+fundament controller [SITE_DIR] import-known-hosts FILE
+```
+
+Code: `fundament_cli.controller`. The operator's verbs for a controller, a second one above all
+([../operate/new-controller.md](../operate/new-controller.md)).
+
+`check` is read-only: one line per prerequisite of a converge here, `ok:` or `finding:` with its
+fix. The release against the site's pin; `ssh`, `ssh-agent`, `ssh-add`, `git` against the store's
+`MIN_GIT`, `git-crypt` where the store is one; the [controller settings](#controller-settings),
+the store refresh setting and the run's socket path lengths; the store's clone (path, remote,
+upstream, behind, ahead or fresh against the remote's tip, unlocked, mode) and every other
+provider's status; the automation key by `exists` only, never its value; the site checkout's
+[boundary](#the-boundary) and its freshness against its upstream; the product checkout when run
+from source; and per trust word the hosts whose key a converge would accept now
+([Host keys](#host-keys): `ssh.trust` over the committed halves and the carried file, no probe).
+The store's clone and the site checkout are two clones of two remotes, each reported from its own
+configuration. Each freshness is one `ls-remote`, no fetch: the line says `(ls-remote)`. The
+site's remote is read from a configuration its worktrees share with agents, so only ssh and a
+local path are contacted, and a configuration that rewrites URLs or allows a protocol is not
+contacted at all. A site checkout without an upstream is stated, not checked. Exit 0 ready, 1
+findings, 2 refused (usage, the site path, the site does not load).
+
+`import-known-hosts` merges the carried file of another controller (its `<state>/known_hosts`,
+copied over) into this one's, under the [run lock](#the-run-lock): only plain lines whose host
+field is a model host, written as `<alias> <type> <key>`; every line carried here stays. It
+prints `merged: <alias> <fingerprint>` per key and counts what it skipped: hashed lines, markers,
+patterns, other names, lines without a key. A line whose key type is carried here, or earlier in
+the file, for the same alias with another key refuses the whole import, naming both
+fingerprints, and nothing is written. Exit 0 merged, 2 refused, 4 a run holds the lock.
 
 ## A pct guest
 
@@ -409,6 +448,9 @@ configuration and the carried `known_hosts` live. Keys and defaults:
   `~/.local/state/fundament/<site>`.
 - `output` - the kept outputs of each run; default `<state>/out`.
 - `agent_key_lifetime` - how long the agent holds the key: a run's bound.
+- `store_refresh` - default `true`: every run brings the store's clone to its remote's tip
+  before it reads the store ([The store refresh](#the-store-refresh)). `false` for a controller
+  that works alone offline; every report then says the refresh was skipped.
 
 Both directories are absolute, their own real path, under the caller's home and outside
 the site and product checkouts. They hold no secret, so they lie outside the store's
@@ -429,11 +471,59 @@ configuration, the inventory source, `run.yml`, `limit`, `ssh_config`, the run's
 and control paths live apart under `~/.local/state/fundament/secrets/.s/`, under the
 store's path rule since the agent is root on every host, short enough for `sun_path`; a home too long is refused.
 
-`settings.RunLock` is a flock on `<state>/lock`: one run per site and controller.
-With the lock held, every other run directory is a dead runner's and is removed.
-
 Outputs go to `<output>/<run-id>/` and are kept: `ansible.log`, `play.json`,
 `report.json`, `report.txt`. Nothing removes them.
+
+### The run lock
+
+`settings.RunLock` is a flock on `<state>/lock`: one run per site and controller, for
+`converge`, `play` and `ca revoke` alike. Once the lock is taken the runner writes its
+holder into the file, and adds the child's pid when `ansible-playbook` starts:
+
+```
+pid 4711 on ctl1, user op: converge run 20261126T143300Z-1a2b since 2026-11-26T14:33:00Z, ansible-playbook pid 4730
+```
+
+A second run on this controller is refused with exit 4 and names that line:
+`<state>/lock: another run of this site holds the run lock on this controller (...); the lock
+goes with the last process holding it, the runner or its ansible-playbook, so it is never
+stale: wait for that run, or stop it`.
+
+The lock's descriptor goes to `ansible-playbook` (`pass_fds`), so a runner killed alone
+with SIGKILL leaves the lock with its still running child: the next run is refused before it
+clears the dead run's directory and empties its agent. The runner never unlocks: the flock
+belongs to the open file description, so unlocking the runner's descriptor would free it
+under a living child; closing it frees the lock once the last holder is gone. With the lock
+held, every other run directory is a dead runner's and is removed.
+
+The lock does not cross controllers: two controllers never converge one site at the same
+time, by the operator's rule ([../operate/new-controller.md#two-controllers-one-site](../operate/new-controller.md#two-controllers-one-site)).
+`fundament controller SITE import-known-hosts FILE` takes the same lock.
+
+## The store refresh
+
+Every run (`converge`, `play`, `ca revoke`, `--check` included, since the secret gate writes
+there) brings the store's clones to their remotes' tips right after it opens the store, before
+the host-key slots, the automation key and the secret gate read it (`cli.refresh_store`,
+`Store.refresh`). Without it a controller that last pulled before another wrote would deploy an
+old value, or mint a credential a second time. The git-crypt provider takes the store's lock,
+requires a clean tree, fetches and rebases under the store's marker: the transaction's own pull
+([../secret-store/providers.md#the-transaction](../secret-store/providers.md#the-transaction)),
+which on a clone without commits of its own is a fast-forward. The report says what was done
+(`store refresh: git-crypt: origin/main fast-forwarded from ... to ...`). A provider without a
+copy of its own (the keychain) does nothing.
+
+Refused with exit 4, nothing changed:
+
+- a remote out of reach: `store refresh: the store's remote origin (<url>): git fetch failed:
+  <git's error>; the run is refused before the secret gate, which would read a clone that may lag
+  its remote. A controller that works alone offline sets store_refresh = false in <settings file>`;
+- a clone with commits its remote lacks, never merged or reset: `store refresh: <clone>: HEAD
+  <commit> holds commits that origin/main <commit> lacks; ...`, resolved by hand in the clone
+  (`git pull --rebase` if the remote moved, then `git push`).
+
+`store_refresh = false` in the [controller settings](#controller-settings) skips the refresh;
+every report then has the line `store refresh: skipped: store_refresh = false in <file>`.
 
 ## Hermetic Ansible
 
@@ -590,6 +680,8 @@ files:
   counts only for its own alias. Model hosts' lines are merged back on every exit. A
   marker, pattern or host-list line is the operator's, carried untouched. A hashed line
   names no alias: while one exists, a host with nothing else reads `hashed-line-present`.
+  The file is per controller; another controller's comes over with
+  `fundament controller SITE import-known-hosts FILE` ([fundament controller](#fundament-controller)).
 
 | Host | Block | Accepted | Trust word |
 |---|---|---|---|
@@ -743,5 +835,8 @@ path rule: [../secret-store/index.md](../secret-store/index.md).
 - `site/automation-key` in the store and its public half in `public/`.
 - Every play target's host key imported; every managed host's public half committed.
 - `os` on every managed host, and an image of that `os` for every managed guest.
-- On the controller: `ssh`, `ssh-agent`, `ssh-add`, `git` (and `git-crypt`) on `PATH`.
+- On the controller: `ssh`, `ssh-agent`, `ssh-add`, `git` (and `git-crypt`) on `PATH`;
+  `fundament controller SITE check` lists what is missing.
+- A site checkout pulled before a run on a controller that was idle: the run converges the
+  commit on `main` here, and `fundament controller SITE check` names a `main` behind its upstream.
 - No commit while a run checks; commit the gate's public halves after a run.

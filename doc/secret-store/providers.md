@@ -323,6 +323,17 @@ call's value is committed in the checkout and only the push is owed,
 `False` when nothing of this call changed. `secret_put` decides on it
 ([ansible.md#secret_put](ansible.md#secret_put)).
 
+### The refresh before a run
+
+Reads never fetch; a converge, a play and `ca revoke` call `refresh` before anything of the run
+reads the store ([../converge/index.md#the-store-refresh](../converge/index.md#the-store-refresh)).
+It is steps 1, 2 and 4 of the transaction: the lock (operation `refresh`), the clean tree, the
+fetch, then the rebase under the marker, which on a clone without commits of its own is a
+fast-forward. A fetch that fails is `StoreUnreachable` naming the remote and its URL. A clone with
+commits its remote lacks is refused with `TransactionConflict`, naming both commits; nothing is
+pushed, merged or reset, since such a commit may hold a minted value
+([A conflicting pending commit](#a-conflicting-pending-commit)).
+
 ### A conflicting pending commit
 
 A commit left unpushed by an earlier call may conflict with the remote (the
