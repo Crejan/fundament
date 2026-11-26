@@ -229,7 +229,7 @@
     msg: >-
       no longer in the model: users {{ _local_accounts_gone_users | join(', ') or 'none' }}
       (locked), groups {{ _local_accounts_gone_groups | join(', ') or 'none' }} (left in place)
-  when: _local_accounts_gone_users or _local_accounts_gone_groups
+  when: (_local_accounts_gone_users | length > 0) or (_local_accounts_gone_groups | length > 0)
 
 - name: Install sudo for the grants
   ansible.builtin.package:
