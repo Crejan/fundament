@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import re
+import signal
+import subprocess
+import sys
+import textwrap
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -13,6 +19,7 @@ from fundament_cli.converge.errors import Refused, Unavailable
 from fundament_cli.converge.settings import (
     AGENT_KEY_LIFETIME,
     RunLock,
+    holder,
     load_run_settings,
     remove_run_dir,
     run_dir,
@@ -139,10 +146,63 @@ def test_stale_runs_are_every_other_run_directory(home, long_sockets):
 
 def test_one_run_per_site_and_controller(home):
     state = load_run_settings("example").state
-    with RunLock(state):
-        with pytest.raises(Unavailable, match="another converge of this site"):
+    with RunLock(state, holder("converge", "r1")):
+        with pytest.raises(Unavailable, match=r"another run of this site holds the run lock "
+                                              r"on this controller \(pid \d+ on .*, user .*: "
+                                              r"converge run r1 since .*Z\)"):
             RunLock(state).__enter__()
     with RunLock(state):
         pass
+
+
+# A killed runner's ansible-playbook: it holds the descriptor the runner passed and plays on.
+RUNNER = textwrap.dedent("""
+    import os, signal, subprocess, sys
+    from pathlib import Path
+    from fundament_cli.converge.settings import RunLock, holder
+    with RunLock(Path(sys.argv[1]), holder("converge", "r1")) as lock:
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                 pass_fds=lock.fds, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+        print(child.pid, flush=True)
+        os.kill(os.getpid(), signal.SIGKILL)
+""")
+
+
+def _freed(state: Path) -> bool:
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            with RunLock(state):
+                return True
+        except Unavailable:
+            time.sleep(0.1)
+    return False
+
+
+def test_run_lock_outlives_a_killed_runner_while_its_child_runs(home):
+    """The child keeps the lock after a SIGKILL of its runner, so the next run is refused
+    before it clears that run's directory; and the runner's own exit never unlocks it."""
+    state = load_run_settings("example").state
+    runner = subprocess.run([sys.executable, "-c", RUNNER, str(state)], capture_output=True,
+                            text=True, timeout=60)
+    assert runner.returncode == -signal.SIGKILL, runner.stderr
+    orphan = int(runner.stdout)
+    try:
+        with pytest.raises(Unavailable, match=r"converge run r1 since"):
+            RunLock(state).__enter__()
+    finally:
+        os.kill(orphan, signal.SIGKILL)
+    assert _freed(state)
+    with RunLock(state) as lock:
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                 pass_fds=lock.fds)
+    try:
+        with pytest.raises(Unavailable):
+            RunLock(state).__enter__()
+    finally:
+        child.kill()
+        child.wait()
+    assert _freed(state)
 
 

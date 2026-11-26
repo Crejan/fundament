@@ -45,6 +45,7 @@ from .errors import (
 )
 from .settings import (
     RunLock,
+    holder,
     load_run_settings,
     old_state,
     path_refusal,
@@ -354,10 +355,14 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     carry_old_state(site_dir.name, settings.state, facts)
     tools = ssh.resolve_tools()
     facts["executables"] = {"python": sys.executable, **tools}
-    with RunLock(settings.state):
+    rid = run_id()
+    verb = " ".join(filter(None, (facts.get("verb"), facts.get("playbook"))))
+    line = holder(verb or "run", rid)
+    # A child that outlived its killed runner holds the lock: refused here, before
+    # clear_stale could take its run directory and empty its agent.
+    with RunLock(settings.state, line) as lock:
         for stale in stale_runs(settings.state):
             ssh.clear_stale(stale, tools)
-        rid = run_id()
         run = run_dir(settings.state, rid)
         out = settings.output / rid
         child: subprocess.Popen | None = None
@@ -428,7 +433,11 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             if refused:
                 raise HostKeyRefused(
                     "host key(s) refused before the play (exit 3): " + "; ".join(refused))
-            child = subprocess.Popen(plan.argv(run), env=child_env(os.environ, run), cwd=run)
+            # The lock's descriptor goes along: a runner killed alone leaves the lock with
+            # its child (RunLock).
+            child = subprocess.Popen(plan.argv(run), env=child_env(os.environ, run), cwd=run,
+                                     pass_fds=lock.fds)
+            lock.write(f"{line}, ansible-playbook pid {child.pid}")
             returncode = child.wait()
             play = report.read_play(out / PLAY_REPORT)
             facts["play"] = play

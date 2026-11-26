@@ -18,8 +18,10 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import os
+import pwd
 import secrets
 import shutil
+import socket
 import tomllib
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -232,11 +234,25 @@ def remove_run_dir(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
-class RunLock:
-    """One run per site and controller: runs share the carried known_hosts."""
+def holder(verb: str, rid: str, now: datetime | None = None) -> str:
+    """Who takes the run lock, as its file and a refusal name it."""
+    now = now or datetime.now(UTC)
+    return (f"pid {os.getpid()} on {socket.gethostname()}, user "
+            f"{pwd.getpwuid(os.getuid()).pw_name}: {verb} run {rid} since "
+            f"{now.strftime('%Y-%m-%dT%H:%M:%SZ')}")
 
-    def __init__(self, state: Path) -> None:
+
+class RunLock:
+    """One run per site and controller: runs share the carried known_hosts. The holder's
+    line is written into the file once the flock is taken. The descriptor goes to the
+    ansible-playbook child (`fds`), so a runner killed alone leaves the lock held by its
+    child. Nothing unlocks: the flock belongs to the open file description, and LOCK_UN on
+    the runner's descriptor would free it under a child still playing; closing it frees it
+    once the last holder is gone."""
+
+    def __init__(self, state: Path, line: str = "") -> None:
         self.path = state / "lock"
+        self.line = line
         self._fd: int | None = None
 
     def __enter__(self) -> RunLock:
@@ -244,14 +260,31 @@ class RunLock:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            os.close(fd)
-            raise Unavailable(f"{self.path}: another converge of this site runs on this "
-                              "controller") from None
+            try:
+                held = os.read(fd, 4096).decode(errors="replace").strip()
+            finally:
+                os.close(fd)
+            raise Unavailable(
+                f"{self.path}: another run of this site holds the run lock on this controller "
+                f"({held or 'its holder line is not written yet'}); the lock goes with the "
+                "last process holding it, the runner or its ansible-playbook, so it is never "
+                "stale: wait for that run, or stop it") from None
         self._fd = fd
+        self.write(self.line)
         return self
+
+    @property
+    def fds(self) -> tuple[int, ...]:
+        """The descriptor a child takes along (`subprocess.Popen(pass_fds=...)`)."""
+        return () if self._fd is None else (self._fd,)
+
+    def write(self, line: str) -> None:
+        """The holder's line, replacing the one before."""
+        if self._fd is not None:
+            os.ftruncate(self._fd, 0)
+            os.pwrite(self._fd, f"{line}\n".encode(), 0)
 
     def __exit__(self, *exc) -> None:
         if self._fd is not None:
-            fcntl.flock(self._fd, fcntl.LOCK_UN)
             os.close(self._fd)
             self._fd = None
