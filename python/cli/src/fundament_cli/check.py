@@ -5,7 +5,8 @@ once (exit 2, one `model:` line each on stderr); then, one line each on stdout, 
 findings (what loads but a converge refuses, `finding:`; and a `policy.lock` that is missing
 or differs from the model's rule set, which no converge refuses), the problems of the site's own
 roles (the tree and surface check the converge runs, over `<site>/collections` or the shared
-`site_roles` directory, `role:`) and the release pin (`release:`). Exit 0 with no finding, 1
+`site_roles` directory, `role:`), the release pin (`release:`) and the site's hand-written
+pages against their fixed layout (`layout:`, `fundament_cli.layout`). Exit 0 with no finding, 1
 with findings, 2 refused. `--roles-out` writes the site's role catalogue, as
 `fundament-catalogue-roles --site --out` does, when the roles pass.
 
@@ -27,6 +28,7 @@ from fundament_model.site_roles import tree_problems
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import site_directory
 
+from . import layout
 from .converge import release
 from .converge.errors import FAILED, OK, USAGE
 
@@ -79,6 +81,7 @@ def check(site_dir: Path, roles_out: Path | None) -> tuple[list[str], list[str]]
         findings += [f"role: {p}" for p in exc.problems]
     if refusal := release.pin_refusal(site.info.release):
         findings.append(f"release: {refusal}")
+    findings += [f"layout: {p}" for p in layout.problems(site, site_dir)]
     return [], findings
 
 

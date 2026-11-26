@@ -1,0 +1,72 @@
+"""The fixed layout of a site's hand-written pages under `<site>/doc/`: what only a human
+knows. `fundament check` lists a file the site lacks, a `stop` slot `secrets-sources.md`
+gives no source and a row there that names no slot; never a refusal. The definition:
+`doc/operate/site-pages.md`. No value is read and no store opened.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from fundament_model import ModelError
+from fundament_model.entities import Site
+from fundament_model.secret_site import view
+
+DIR = "doc"
+LAYOUT = (("handover.md", "Contacts, contracts, physical facts, where controller state and "
+           "the store key live"),
+          ("by-hand.md", "What is done by hand, outside any run"),
+          ("decisions.md", "The site's dated decisions"),
+          ("secrets-sources.md", "Per slot where its value comes from, no values"))
+SOURCES_FILE = "secrets-sources.md"
+# The definition, in the release's docs.
+PAGE = "operate/site-pages.md#the-fixed-layout"
+
+
+def layout(site_dir: Path) -> list[dict[str, Any]]:
+    """Each file of the layout, whether the site has it; `path` is its page in the tree."""
+    own = site_dir / DIR
+    return [{"name": name, "what": what, "path": f"site/{DIR}/{name}",
+             "present": (own / name).is_file()} for name, what in LAYOUT]
+
+
+def sources(site_dir: Path) -> dict[str, str] | None:
+    """`secrets-sources.md`: ref -> source, from the first two cells of each table row; None
+    where the site has no such file. A header row (`Ref`) and the separator are skipped."""
+    path = site_dir / DIR / SOURCES_FILE
+    if not path.is_file():
+        return None
+    out: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.lstrip().startswith("|") or len(cells) < 2:
+            continue
+        ref = cells[0].strip("`").strip()
+        if not ref or ref.lower() == "ref" or set(ref) <= set("-: "):
+            continue
+        out[ref] = cells[1]
+    return out
+
+
+def problems(site: Site, site_dir: Path) -> list[str]:
+    """One line per missing file, per `stop` slot without a source row and per row that
+    names no slot; the rows are compared only where the file is there."""
+    out = [f"{DIR}/{f['name']} is missing: {f['what'][0].lower()}{f['what'][1:]} ({PAGE})"
+           for f in layout(site_dir) if not f["present"]]
+    stated = sources(site_dir)
+    if stated is None:
+        return out
+    where = f"{DIR}/{SOURCES_FILE}"
+    try:
+        slots = view(site, site_dir).slots
+    except ModelError as exc:
+        return out + [f"{where} not compared, the slots do not derive: {p}"
+                      for p in exc.problems]
+    out += [f"{where} has no row for slot {d.ref} (gate stop): where its value comes from "
+            f"({PAGE})" for d in sorted(slots, key=lambda d: d.ref)
+            if d.slot.gate == "stop" and d.ref not in stated]
+    refs = {d.ref for d in slots}
+    out += [f"{where} row {ref} names no slot of the site" for ref in sorted(stated)
+            if ref not in refs]
+    return out

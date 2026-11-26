@@ -34,15 +34,10 @@ from fundament_secrets.generators import generator
 from fundament_secrets.slots import GATES
 from fundament_secrets.store import PUBLIC_DIR
 
+from ..layout import PAGE as LAYOUT_PAGE
+from ..layout import SOURCES_FILE, layout, sources
 from . import reference, views
 
-# The hand-written files every site keeps under `<site>/doc/`: what only a human knows.
-LAYOUT = (("handover.md", "Contacts, contracts, physical facts, where controller state and "
-           "the store key live"),
-          ("by-hand.md", "What is done by hand, outside any run"),
-          ("decisions.md", "The site's dated decisions"),
-          ("secrets-sources.md", "Per slot where its value comes from, no values"))
-SOURCES_FILE = "secrets-sources.md"
 SITE_PAGES = "site/doc/"
 
 # The product's operations guide, one page per task; linked where the tree carries the
@@ -127,12 +122,6 @@ def host_groups(site: Site) -> list[dict[str, Any]]:
             for t in TIER_ORDER if t in groups]
 
 
-def layout(site_dir: Path) -> list[dict[str, Any]]:
-    own = site_dir / "doc"
-    return [{"name": name, "what": what, "path": f"{SITE_PAGES}{name}",
-             "present": (own / name).is_file()} for name, what in LAYOUT]
-
-
 def _effect(effect: Any) -> str:
     if effect.kind == "limits":
         return "limits " + ", ".join(f"{k} {v}" for k, v in effect.value.stated().items())
@@ -162,24 +151,6 @@ def start(site: Site, site_dir: Path) -> dict[str, Any]:
 
 
 # --- secrets -------------------------------------------------------------------------------
-
-def sources(site_dir: Path) -> dict[str, str] | None:
-    """`secrets-sources.md`: ref -> source, from the first two cells of each table row; None
-    where the site has no such file. A header row (`Ref`) and the separator are skipped."""
-    path = site_dir / "doc" / SOURCES_FILE
-    if not path.is_file():
-        return None
-    out: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if not line.lstrip().startswith("|") or len(cells) < 2:
-            continue
-        ref = cells[0].strip("`").strip()
-        if not ref or ref.lower() == "ref" or set(ref) <= set("-: "):
-            continue
-        out[ref] = cells[1]
-    return out
-
 
 def _committed(site_dir: Path) -> set[str] | None:
     """The public halves git tracks in the site's checkout; None outside a checkout."""
@@ -347,6 +318,7 @@ def _kind(source: str, line: str) -> Kind:
 LOCK_SOURCE = ("policy.lock and proposed rows", "model/policy.md#policylock")
 ROLE_SOURCE = ("The site's own roles", "model/site-roles.md#check-before-merging")
 RELEASE_SOURCE = ("The release pin", "converge/index.md#the-release-pin")
+LAYOUT_SOURCE = ("The site's hand-written pages", LAYOUT_PAGE)
 OTHER = ("Other", "")
 
 
@@ -363,13 +335,14 @@ def findings(site: Site, site_dir: Path, lines: list[str]) -> list[dict[str, Any
     groups: dict[str, list[str]] = {}
     for line in lines:
         kind, _, text = line.partition(": ")
-        key = kind if kind in ("role", "release") else by_line.get(text, "other")
+        key = kind if kind in ("role", "release", "layout") else by_line.get(text, "other")
         groups.setdefault(key, []).append(text)
     order = [(anchor, title, f"{FINDINGS_PAGE}#finding-{anchor}", "")
              for kinds in SOURCES.values() for title, anchor, _ in kinds]
     order += [(key, title, PRINTS if key != "other" else "", more)
               for key, (title, more) in (("lock", LOCK_SOURCE), ("role", ROLE_SOURCE),
-                                         ("release", RELEASE_SOURCE), ("other", OTHER))]
+                                         ("release", RELEASE_SOURCE),
+                                         ("layout", LAYOUT_SOURCE), ("other", OTHER))]
     return [{"title": title, "page": page, "more": more, "lines": groups[key]}
             for key, title, page, more in order if key in groups]
 
@@ -377,5 +350,6 @@ def findings(site: Site, site_dir: Path, lines: list[str]) -> list[dict[str, Any
 def product_pages() -> list[str]:
     """Every product page the handbook links, for a caller that wants them all linked."""
     pages = {f"{OPERATE}{p}" for p, _ in TASKS} | {FINDINGS_PAGE}
-    pages |= {s[1].partition("#")[0] for s in (LOCK_SOURCE, ROLE_SOURCE, RELEASE_SOURCE)}
+    pages |= {s[1].partition("#")[0]
+              for s in (LOCK_SOURCE, ROLE_SOURCE, RELEASE_SOURCE, LAYOUT_SOURCE)}
     return sorted(pages)

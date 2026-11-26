@@ -36,6 +36,29 @@ Explained in [`model/findings.md#finding-no-firewall-role`](product/model/findin
 Explained in [`model/findings.md#what-fundament-check-prints`](product/model/findings.md#what-fundament-check-prints); in depth: [`model/policy.md#policylock`](product/model/policy.md#policylock).
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
+
+## The site's hand-written pages
+
+Explained in [`model/findings.md#what-fundament-check-prints`](product/model/findings.md#what-fundament-check-prints); in depth: [`operate/site-pages.md#the-fixed-layout`](product/operate/site-pages.md#the-fixed-layout).
+
+- doc/secrets-sources.md has no row for slot host/desk1/dkms-mok-cert (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot host/desk1/dkms-mok-key (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot host/desk1/wifi-wl0 (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot host/fw/firmware-subscription (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot host/hv1/bmc-login (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot host/robot1/ssh-host-key (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot service/netboot/install-root-hash (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/alerting/mail/smtp (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/alerting/ops/bot (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/bmc/factory (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/estate/lab/notifier (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/provider/cloudy/bake/token (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/provider/cloudy/booking/token (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/provider/cloudy/svc/token (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/provider/dns-host/token (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/provider/vault-box/admin-key (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md has no row for slot site/relying-party/partner/client-secret (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md row host/retired9/wifi-psk names no slot of the site
 <!-- index.md -->
 # example
 
@@ -63,7 +86,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 13 |
+| [Findings](findings.md) | 31 |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -161,7 +184,7 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-13 findings, as `fundament check` lists them: [findings](findings.md).
+31 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

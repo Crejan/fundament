@@ -41,6 +41,15 @@ Explained in `model/findings.md#finding-no-firewall-role`.
 Explained in `model/findings.md#what-fundament-check-prints`; in depth: `model/policy.md#policylock`.
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
+
+## The site's hand-written pages
+
+Explained in `model/findings.md#what-fundament-check-prints`; in depth: `operate/site-pages.md#the-fixed-layout`.
+
+- doc/handover.md is missing: contacts, contracts, physical facts, where controller state and the store key live (operate/site-pages.md#the-fixed-layout)
+- doc/by-hand.md is missing: what is done by hand, outside any run (operate/site-pages.md#the-fixed-layout)
+- doc/decisions.md is missing: the site's dated decisions (operate/site-pages.md#the-fixed-layout)
+- doc/secrets-sources.md is missing: per slot where its value comes from, no values (operate/site-pages.md#the-fixed-layout)
 <!-- index.md -->
 # example-two
 
@@ -67,7 +76,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 2 persons |
-| [Findings](findings.md) | 13 |
+| [Findings](findings.md) | 17 |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -156,7 +165,7 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-13 findings, as `fundament check` lists them: [findings](findings.md).
+17 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

@@ -10,9 +10,11 @@ from pathlib import Path
 import pytest
 
 from fundament_cli import check as check_cmd
+from fundament_cli import layout
 from fundament_cli.converge import release
 from fundament_model import load_site
 from fundament_model.policy_lock import LOCK_FILE, lock_text
+from fundament_model.secret_site import view
 from fundament_secrets.generators import SshKey
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,7 +42,12 @@ def site(tmp_path: Path, monkeypatch) -> Path:
     half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
     with (tmp_path / "example" / "hosts" / "desk1.yml").open("a") as handle:
         handle.write("parked: true\n")
-    (tmp_path / "example" / LOCK_FILE).write_text(lock_text(load_site(tmp_path / "example")))
+    loaded = load_site(tmp_path / "example")
+    (tmp_path / "example" / LOCK_FILE).write_text(lock_text(loaded))
+    (tmp_path / "example" / "doc" / layout.SOURCES_FILE).write_text(
+        "| Ref | Source |\n|---|---|\n" + "".join(
+            f"| `{d.ref}` | a vendor |\n" for d in view(loaded, tmp_path / "example").slots
+            if d.slot.gate == "stop"))
     return tmp_path / "example"
 
 
@@ -56,7 +63,7 @@ def test_the_loads_findings_are_listed_and_exit_1(capsys):
     assert check_cmd.main([str(EXAMPLE)]) == 1
     out, err = capsys.readouterr()
     lines = out.splitlines()
-    assert lines and all(line.startswith("finding: ") for line in lines)
+    assert lines and all(line.startswith(("finding: ", "layout: ")) for line in lines)
     assert any("automation-key.pub is missing" in line for line in lines)
     assert err.strip() == f"check example: {len(lines)} finding(s)"
 
@@ -112,6 +119,30 @@ def test_another_release_is_a_finding_naming_both(site, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert out.startswith('release: site.yml release "0.6"')
     assert "fundament-cli 0.7.1 (release 0.7)" in out and 'set release: "0.7"' in out
+
+
+def test_the_hand_written_layout_is_listed_never_refused(site, capsys):
+    """A site without the four files gets one line each and exit 1; in secrets-sources.md a
+    stop slot without a row and a row without a slot get one line each."""
+    sources = site / "doc" / layout.SOURCES_FILE
+    rows = sources.read_text()
+    shutil.rmtree(site / "doc")
+    assert check_cmd.main([str(site)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split(" is missing: ")[0] for line in lines] == [
+        f"layout: doc/{name}" for name, _ in layout.LAYOUT]
+    assert all("operate/site-pages.md" in line for line in lines)
+    (site / "doc").mkdir()
+    for name, _ in layout.LAYOUT:
+        (site / "doc" / name).write_text("# x\n")
+    first = rows.splitlines()[2]
+    sources.write_text(rows.replace(first + "\n", "") + "| `site/nowhere` | a carton |\n")
+    assert check_cmd.main([str(site)]) == 1
+    ref = first.split("`")[1]
+    assert capsys.readouterr().out.splitlines() == [
+        f"layout: doc/secrets-sources.md has no row for slot {ref} (gate stop): where its "
+        f"value comes from ({layout.PAGE})",
+        "layout: doc/secrets-sources.md row site/nowhere names no slot of the site"]
 
 
 def test_a_patch_within_the_minor_passes(site, monkeypatch):
