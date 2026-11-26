@@ -2373,16 +2373,19 @@ def bind_gige_camera(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_dcv_exporter(site: Site, host: str) -> dict[str, Any]:
+    """The kit's textfile directory, where the seat metrics land."""
     require_host(site, host)
     return {"dcv_exporter_textfile_dir": _textfile_dir(site, host)}
 
 
 def bind_user_proxy(site: Site, host: str) -> dict[str, Any]:
+    """The kit's textfile directory, where the proxy metrics land."""
     require_host(site, host)
     return {"user_proxy_textfile_dir": _textfile_dir(site, host)}
 
 
 def bind_realtime_tuning(site: Site, host: str) -> dict[str, Any]:
+    """The host's isolated CPU set, from its kernel flavour, CPU row and own statement."""
     return {"realtime_tuning_isolated_cpus": [str(c) for c in isolated_cpus(site, host)]}
 
 
@@ -2506,11 +2509,13 @@ def bind_lldp(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_wireguard_spoke(site: Site, host: str) -> dict[str, Any]:
+    """The host's WireGuard configuration slot, which the operator imports."""
     require_host(site, host)
     return {"wireguard_spoke_config": Lookup(f"host/{host}/wireguard-config")}
 
 
 def bind_wg_fallback_ssh(site: Site, host: str) -> dict[str, Any]:
+    """The kit's prefix and textfile directory, for the watchdog and its metric."""
     require_host(site, host)
     return {"wg_fallback_ssh_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
             "wg_fallback_ssh_textfile_dir": _level_value(
@@ -2640,6 +2645,7 @@ def _portal_rows(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_opnsense_captive_portal(site: Site, host: str) -> dict[str, Any]:
+    """The appliance's API URL and key pair, and the portals of the segments it gateways."""
     require_host(site, host)
     delegate = _level_value(
         site, host, "fundament.network.opnsense_captive_portal.opnsense_captive_portal_delegate")
@@ -2897,6 +2903,7 @@ def bind_grafana(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_loki(site: Site, host: str) -> dict[str, Any]:
+    """The log retention days from observability.yml and the alerting service's URL."""
     require_host(site, host)
     days = int(site.observability.retention.get("logs_days", 30))
     return {"loki_retention_period": f"{days * 24}h",
@@ -2904,26 +2911,32 @@ def bind_loki(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_promtail(site: Site, host: str) -> dict[str, Any]:
+    """The push URL of the site's log-store service."""
     require_host(site, host)
     return {"promtail_loki_url": _url(site, host, "log-store", "http", "/loki/api/v1/push")}
 
 
 def bind_smart_exporter(site: Site, host: str) -> dict[str, Any]:
+    """The kit's textfile directory, where the disk health metrics land."""
     require_host(site, host)
     return {"smart_exporter_textfile_dir": _level_value(site, host, TEXTFILE_DIR)}
 
 
 def bind_psu_exporter(site: Site, host: str) -> dict[str, Any]:
+    """The kit's textfile directory, where the PSU metrics land."""
     require_host(site, host)
     return {"psu_exporter_textfile_dir": _level_value(site, host, TEXTFILE_DIR)}
 
 
 def bind_nvidia_gpu_exporter(site: Site, host: str) -> dict[str, Any]:
+    """The metrics port of the host's gpu-exporter service."""
     require_host(site, host)
     return {"nvidia_gpu_exporter_port": _port(_service_on(site, host, "gpu-exporter"), "metrics")}
 
 
 def bind_topology_exporter(site: Site, host: str) -> dict[str, Any]:
+    """The kit's prefix, the metrics server's URL and the topology-exporter service's
+    port."""
     require_host(site, host)
     return {
         "topology_exporter_kit_prefix": _level_value(site, host, KIT_PREFIX),
@@ -2934,6 +2947,8 @@ def bind_topology_exporter(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_nut(site: Site, host: str) -> dict[str, Any]:
+    """The ups service's SNMP params and password slots, its mains supply and halt command,
+    the kit's prefix and textfile directory."""
     require_host(site, host)
     svc = _service_on(site, host, "ups")
     return {
@@ -2957,6 +2972,7 @@ def log_forwarder(site: Site, host: str) -> bool:
 
 
 def bind_syslog_client(site: Site, host: str) -> dict[str, Any]:
+    """The site's syslog sink: its provider's address, its plain port and its transport."""
     require_host(site, host)
     svc = next(s for s in site.services.values() if s.type == "syslog" and providers(site, s.name))
     return {
@@ -2967,6 +2983,8 @@ def bind_syslog_client(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_log_aggregator(site: Site, host: str) -> dict[str, Any]:
+    """The plain port of the host's syslog service and the archive's retention days from
+    observability.yml."""
     require_host(site, host)
     return {
         "log_aggregator_tcp_port": _port(_service_on(site, host, "syslog"), "plain"),
@@ -3001,6 +3019,8 @@ def _account_on(site: Site, host: str, name: str) -> Any:
 
 
 def bind_log_pull_source(site: Site, host: str) -> dict[str, Any]:
+    """The log-source service's directory, and the log-pull account's key line, callers and
+    expiry."""
     require_host(site, host)
     svc = _service_on(site, host, "log-source")
     acct = _account_on(site, host, LOG_PULL_ACCOUNT)
