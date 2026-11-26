@@ -77,6 +77,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | Page | |
 |---|---|
 | [Where is what](where.md) | every web address, entry point and host name, with who may pass |
+| [Reaching the site](reach.md) | how an administrator gets in, and what the model does not show |
 | [Hosts](hosts/index.md) | 12 |
 | [Network](network/index.md) | 8 segments |
 | [Services](services.md) | 19 |
@@ -209,7 +210,8 @@ task:
 
 The commands that run this site, from the model. They name the site directory `example-two`:
 run them from the directory that holds it, or leave the name out inside it. Every run is
-`--check` first. When one fails: A failed converge (`operate/failed-converge.md`).
+`--check` first. When one fails: A failed converge (`operate/failed-converge.md`). How an administrator gets in at all:
+[reaching the site](reach.md).
 
 ## Converge
 
@@ -293,6 +295,98 @@ gives; `fundament flows --site example-two --apply` accepts them after review.
 Now:
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
+<!-- reach.md -->
+# Reaching the site
+
+How an administrator gets in, from the model: where the controller sits and what the rules
+admit it to, the VPNs, the entries from outside and the appliance's console. Then, plainly,
+what the model does not show. The names to type: [where is what](where.md).
+
+## The controller
+
+The converge runs from segment admin (`site.yml` `controller`), prefixes
+198.51.100.0/26, 2001:db8:1:10::/64. Each run reaches its hosts this way:
+
+| How | Hosts | Which |
+|---|---|---|
+| ssh, directly | 4 | hv1, hv2, lab1, quorum |
+| `pct` on node hv1 | 2 | jump, store |
+| refused, see the finding | 1 | desk1 |
+
+What the rules admit from there, by the hosts' classes and the ports their services answer
+on:
+
+| Classes | Hosts | Ports |
+|---|---|---|
+| firewall | fw | udp/67 |
+| hypervisor | hv2 | tcp/22, tcp/53, udp/53, tcp/443 |
+| hypervisor | hv1 | tcp/22, tcp/53, udp/53, udp/67, udp/69, udp/123, tcp/514, udp/4011, tcp/6514, tcp/8080, udp/50000-50100, udp/51820 |
+| machine | probe | tcp/9100 |
+| managed | quorum | tcp/22, tcp/5403 |
+
+## VPN
+
+### remote
+
+| | |
+|---|---|
+| Terminated on | [fw](hosts/fw.md), wireguard |
+| A client dials | vpn.example.net, udp, port not stated |
+| Who may connect | group family: carol, dave |
+
+What its clients may reach:
+
+| Classes | Hosts | Ports |
+|---|---|---|
+| hypervisor | hv2 | tcp/443 |
+
+### roam
+
+| | |
+|---|---|
+| Terminated on | [fw](hosts/fw.md), ipsec |
+| A client dials | vpn.example.net, udp/500, udp/4500 |
+| Who may connect | group family: carol, dave |
+
+What its clients may reach:
+
+| Classes | Hosts | Ports |
+|---|---|---|
+| file-server | store | tcp/445 |
+| hypervisor | hv2 | tcp/443 |
+| hypervisor | hv1 | tcp/53, udp/53 |
+
+### Mesh overlay
+
+The hosts that are peers of a mesh the provider runs; a peer that routes for segments carries
+the mesh's clients onto them.
+
+| Host | Service | Provider | Routes for |
+|---|---|---|---|
+| hv1 | mesh | overlay | admin |
+
+## Entries from outside a service's segment
+
+Forwards (a port on another host's address) and exposures (an address of the service's own on
+a public segment).
+
+| Service | Endpoint | Port | Entered at | Segment | Who may come | Provider |
+|---|---|---|---|---|---|---|
+| cloud-license | rlm | tcp/5053 | probe: 192.0.2.74 | remote (vpn) | anyone | rlm |
+| cloud-license | isv | tcp/5054 | probe: 192.0.2.74 | remote (vpn) | anyone | rlm |
+| portal-login | https | tcp/443 | fw: 198.51.100.129 | guest (guest) | anyone | fw |
+
+## What the model does not show
+
+- One controller location is modelled, not a machine: which machine it is, where its state and the store key live, and a second administrator's controller are not in the model.
+- No path from the controller to desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (198.51.100.84: no rule on desk1 admits it; 2001:db8:1:20::84: no rule on desk1 admits it) (the finding kind unreachable-host).
+- Who joins the mesh overlay, and with which address, is decided in the mesh provider's own management, not in the model.
+- No ssh entry from outside is modelled (no forward or exposure of an ssh endpoint): from outside, an administrator comes in over a VPN or not at all.
+- The appliance core has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
+- The appliance fw has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
+
+What only a person knows (where the controller's state and the store key live, who holds the
+store key, the contacts): the site's `doc/handover.md`, which this site does not have yet; see The site's hand-written pages (`operate/site-pages.md`).
 <!-- secrets.md -->
 # Secrets
 
@@ -369,7 +463,8 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 # Where is what
 
 Every name of the site a person types, from the model: the web addresses first, then the
-services addressed by name and port, then each host's names.
+services addressed by name and port, then each host's names. How an administrator gets in:
+[reaching the site](reach.md).
 
 ## Web addresses
 

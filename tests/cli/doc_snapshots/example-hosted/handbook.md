@@ -68,6 +68,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | Page | |
 |---|---|
 | [Where is what](where.md) | every web address, entry point and host name, with who may pass |
+| [Reaching the site](reach.md) | how an administrator gets in, and what the model does not show |
 | [Hosts](hosts/index.md) | 2 |
 | [Network](network/index.md) | 2 segments |
 | [Services](services.md) | 5 |
@@ -151,7 +152,8 @@ task:
 
 The commands that run this site, from the model. They name the site directory `example-hosted`:
 run them from the directory that holds it, or leave the name out inside it. Every run is
-`--check` first. When one fails: A failed converge (`operate/failed-converge.md`).
+`--check` first. When one fails: A failed converge (`operate/failed-converge.md`). How an administrator gets in at all:
+[reaching the site](reach.md).
 
 ## Converge
 
@@ -201,6 +203,46 @@ gives; `fundament flows --site example-hosted --apply` accepts them after review
 Now:
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
+<!-- reach.md -->
+# Reaching the site
+
+How an administrator gets in, from the model: where the controller sits and what the rules
+admit it to, the VPNs, the entries from outside and the appliance's console. Then, plainly,
+what the model does not show. The names to type: [where is what](where.md).
+
+## The controller
+
+The converge runs from segment office (`site.yml` `controller`), prefixes
+192.0.2.0/26, 2001:db8:3:10::/64. Each run reaches its hosts this way:
+
+| How | Hosts | Which |
+|---|---|---|
+| ssh, directly | 2 | desk1, docs |
+
+What the rules admit from there, by the hosts' classes and the ports their services answer
+on:
+
+| Classes | Hosts | Ports |
+|---|---|---|
+| camera-host, workstation | desk1 | tcp/22 |
+| managed | docs | tcp/22, tcp/443, tcp/2049, tcp/3000, tcp/8445 |
+
+## VPN
+
+The model holds no VPN.
+
+## Entries from outside a service's segment
+
+None: every service is reached on its own segments only.
+
+## What the model does not show
+
+- One controller location is modelled, not a machine: which machine it is, where its state and the store key live, and a second administrator's controller are not in the model.
+- No VPN is modelled: remote access to the site depends on something outside the model.
+- No ssh entry from outside is modelled (no forward or exposure of an ssh endpoint): from outside, an administrator comes in over a VPN or not at all.
+
+What only a person knows (where the controller's state and the store key live, who holds the
+store key, the contacts): the site's `doc/handover.md`, which this site does not have yet; see The site's hand-written pages (`operate/site-pages.md`).
 <!-- secrets.md -->
 # Secrets
 
@@ -246,7 +288,8 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 # Where is what
 
 Every name of the site a person types, from the model: the web addresses first, then the
-services addressed by name and port, then each host's names.
+services addressed by name and port, then each host's names. How an administrator gets in:
+[reaching the site](reach.md).
 
 ## Web addresses
 

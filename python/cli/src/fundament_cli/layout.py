@@ -14,7 +14,8 @@ from fundament_model.entities import Site
 from fundament_model.secret_site import view
 
 DIR = "doc"
-LAYOUT = (("handover.md", "Contacts, contracts, physical facts, where controller state and "
+HANDOVER_FILE = "handover.md"
+LAYOUT = ((HANDOVER_FILE, "Contacts, contracts, physical facts, where controller state and "
            "the store key live"),
           ("by-hand.md", "What is done by hand, outside any run"),
           ("decisions.md", "The site's dated decisions"),

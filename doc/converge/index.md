@@ -78,6 +78,14 @@ DIR/zensical.toml         the navigation, generated
 DIR/docs/index.md         the handbook: what the site is (realm, domain, account backend,
                           pin), hosts by converge tier, services, people, findings, the
                           site's hand-written pages (missing ones named), the task pages
+DIR/docs/where.md         every published name as the URL a client types, the service, its
+                          provider and who may pass; the services addressed by name and
+                          port (ssh entry, VPN, consoles, directory) and the shares; each
+                          host's names
+DIR/docs/reach.md         how an administrator gets in: the controller's place and how each
+                          run reaches its hosts, what the rules admit from there and from
+                          each VPN pool (by class and port), forwards and exposures, the
+                          appliance's console, and a line for each path the model lacks
 DIR/docs/secrets.md       every slot by gate: kind, generator, required, the public half
                           and whether git tracks it, the hosts that read it, a stop slot's
                           source from the site's secrets-sources.md; the store is not

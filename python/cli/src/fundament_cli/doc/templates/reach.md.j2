@@ -1,0 +1,83 @@
+# Reaching the site
+
+How an administrator gets in, from the model: where the controller sits and what the rules
+admit it to, the VPNs, the entries from outside and the appliance's console. Then, plainly,
+what the model does not show. The names to type: [where is what](where.md).
+
+## The controller
+
+{% if r.controller %}
+The converge runs from {{ r.controller.where }} (`site.yml` `controller`), prefixes
+{{ r.controller.prefixes }}. Each run reaches its hosts this way:
+
+{{ r.connections | table([("how", "How"), ("count", "Hosts"), ("hosts", "Which")]) }}
+
+What the rules admit from there, by the hosts' classes and the ports their services answer
+on:
+
+{{ r.controller.reach | table([("classes", "Classes"), ("hosts", "Hosts"), ("ports", "Ports")]) }}
+{% else %}
+The model names no controller: no run reaches any host.
+{% endif %}
+
+## VPN
+
+{% for v in r.vpns %}
+### {{ v.segment }}
+
+| | |
+|---|---|
+| Terminated on | {% if v.gateway %}[{{ v.gateway }}](hosts/{{ v.gateway }}.md), {{ v.tunnel }}{% else %}no host{% endif %} |
+| A client dials | {{ v.dial or "not stated" }}{% if v.port %}, {{ v.port }}{% endif %} |
+| Who may connect | {% if v.members %}group {{ v.members }}: {{ v.persons or "nobody yet" }}{% elif v.peers %}the peers {{ v.peers }}{% else %}not stated{% endif %} |
+
+{% if v.controller %}
+The controller's own segment: what its clients may reach is the controller's, above.
+{% elif v.reach %}
+What its clients may reach:
+
+{{ v.reach | table([("classes", "Classes"), ("hosts", "Hosts"), ("ports", "Ports")]) }}
+{% else %}
+No flow admits its clients to any service.
+{% endif %}
+
+{% else %}
+{% if not r.meshes %}
+The model holds no VPN.
+
+{% endif %}
+{% endfor %}
+{% if r.meshes %}
+### Mesh overlay
+
+The hosts that are peers of a mesh the provider runs; a peer that routes for segments carries
+the mesh's clients onto them.
+
+{{ r.meshes | table([("host", "Host"), ("service", "Service"), ("provider", "Provider"), ("routes", "Routes for"), ("exit", "Exit to the internet")]) }}
+
+{% endif %}
+## Entries from outside a service's segment
+
+{% if r.entries %}
+Forwards (a port on another host's address) and exposures (an address of the service's own on
+a public segment).
+
+{{ r.entries | table([("service", "Service"), ("endpoint", "Endpoint"), ("port", "Port"), ("at", "Entered at"), ("segment", "Segment"), ("who", "Who may come"), ("to", "Provider")]) }}
+{% else %}
+None: every service is reached on its own segments only.
+{% endif %}
+{% if r.consoles %}
+
+## The appliance's console
+
+{{ r.consoles | table([("host", "Appliance"), ("url", "URL"), ("from", "Admitted from the segments")]) }}
+{% endif %}
+
+## What the model does not show
+
+{% for line in r.gaps %}
+- {{ line }}
+{% endfor %}
+
+What only a person knows (where the controller's state and the store key live, who holds the
+store key, the contacts): {% if handover.present %}[the site's handover page]({{ handover.path }}){% else %}the site's `doc/handover.md`, which this site does not have yet; see {{ pages }}{% endif %}.
