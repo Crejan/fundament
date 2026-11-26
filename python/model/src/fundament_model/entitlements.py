@@ -23,6 +23,8 @@ TIER = "entitlement"
 RIGHTS = {
     # The root daemon changes the scheduling of a holder's own threads (`user_group`).
     "thread-scheduling": "fundament.workstation.player",
+    # CAP_NET_RAW through the wrappers, and the link and ethtool setters on the fieldbus ports.
+    "fieldbus-ports": "fundament.workstation.ethercat_cap",
 }
 
 

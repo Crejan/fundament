@@ -126,6 +126,11 @@ realtime:
   kinds: [machine]
   implies: [workstation]
   profiles: [realtime]
+  entitlements:
+    fieldbus:
+      description: Use the fieldbus ports with raw sockets and set their link.
+      brings:
+        - right: fieldbus-ports
   # The boot line every such machine shares; the isolated set and the pstate token follow the CPU.
   kernel:
     flavour: realtime

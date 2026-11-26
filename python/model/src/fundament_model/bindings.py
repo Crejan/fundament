@@ -2386,6 +2386,16 @@ def bind_realtime_tuning(site: Site, host: str) -> dict[str, Any]:
     return {"realtime_tuning_isolated_cpus": [str(c) for c in isolated_cpus(site, host)]}
 
 
+def bind_ethercat_cap(site: Site, host: str) -> dict[str, Any]:
+    """The group whose entitlement brings the fieldbus ports on the host."""
+    require_host(site, host)
+    group = right_group(site, host, "fieldbus-ports")
+    if group is None:
+        return {"ethercat_cap_group": Refusal(
+            f"host {host}: no entitlement brings right fieldbus-ports here")}
+    return {"ethercat_cap_group": group}
+
+
 def bind_dcv_license_server(site: Site, host: str) -> dict[str, Any]:
     """The service's two slots, which a second instance points at one license with shared_slots."""
     serving = [s for s in site.services.values()

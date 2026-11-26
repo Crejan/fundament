@@ -271,7 +271,8 @@ profiles:
   realtime:
     - {role: fundament.workstation.realtime_tuning, phase: os, os: [debian, ubuntu],
        bind: realtime_tuning, after: [fundament.linux.boot], why: "the set is the kernel's"}
-    - {role: fundament.workstation.ethercat_cap, phase: service, os: [debian, ubuntu]}
+    - {role: fundament.workstation.ethercat_cap, phase: service, os: [debian, ubuntu],
+       bind: ethercat_cap}
   # fundament.workstation, site-roles: a GigE Vision camera rig's SDK and port tuning.
   camera-host:
     - {role: fundament.workstation.gige_camera, phase: service, os: [debian, ubuntu],

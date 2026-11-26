@@ -9,7 +9,7 @@ argument_specs:
       ethercat_cap_group:
         type: str
         required: true
-        description: The group whose members get the wrappers; its members are the directory's or the host's. A class value.
+        description: The group whose members get the wrappers, that of the entitlement bringing the right fieldbus-ports; its members are the directory's or the host's. Bound.
       ethercat_cap_port_glob:
         type: str
         required: true
