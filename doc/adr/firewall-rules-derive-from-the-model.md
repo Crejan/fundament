@@ -1,32 +1,61 @@
 ---
 id: firewall-rules-derive-from-the-model
-title: Firewall rules combine the declared policy with flows derived from the model; declared rows win
-date: 2026-11-24
+title: Implicit flows derive from the model per kind; a site sets each kind to auto, check or manual, and the applied rules are pinned in policy.lock
+date: 2026-11-26
 status: proposed
 ---
 
-# Firewall rules combine the declared policy with flows derived from the model; declared rows win
+# Implicit flows derive from the model per kind; a site sets each kind to auto, check or manual, and the applied rules are pinned in policy.lock
 
 ## Context
 
-The idea of fundament is that everything follows from the model once, so a
-site should not restate a flow a mechanism implies. Home text:
-`doc/model/policy.md`, "Derived flows" and "Duplicates and coverage". This
-draft covers what is in force in the code today; a mode switch between
-derived, check-only and manual policy is not built.
+A mechanism implies reachability: a pool's clients need their DHCP server, the metrics
+server its targets, a proxy its upstreams. A site that writes each such flow by hand can
+forget one a mechanism needs. Rules the product derives, in turn, change with a release,
+and a repin must show the site what it changes in the applied rules before any converge.
+Home text: `doc/model/policy.md`, "Derived flows", "Policy modes" and "policy.lock".
 
 ## Decision
 
-The rules are made from the declared flows plus flows the model derives
-(clients to their servers, scrapes, proxies, command callers, the IdP,
-gateway echo, egress). A derived flow is an `allow` in the `normal` class,
-sorted after the declared flows. A declared flow named like a derived one,
-or saying the same, is refused; a broader declared allow covers it and
-renders alone.
+- The model derives implicit flows by kind (`derived.KINDS`; the target forms are the
+  policy page's "Targets"). Each is an `allow` of order class `normal`, carries its kind as
+  its origin and is narrowed to the providers, endpoints and segments it needs.
+- A kind's mode is `auto` (rendered), `check` (not rendered; one finding per flow, naming
+  the row that would admit it) or `manual` (not rendered; one finding per kind). The
+  product default for every kind is `auto`; site.yml `policy` sets a mode for all kinds or
+  per kind. The kinds whose rules no declared flow can state, or that the site already
+  states, are always `auto` (`derived.FIXED_KINDS`).
+- A declared allow that holds an implicit flow takes its place; a declared deny is matched
+  before any implicit allow; policy.yml `implicit_off` removes one implicit flow by name.
+  Nothing else changes an implicit flow.
+- Load refuses only a declared flow that carries a derived flow's name (and, in site.yml,
+  an unknown kind or mode or a fixed kind set otherwise). A declared flow equal to or
+  within an implicit one, a deny that blocks all of an applied one, an `implicit_off` name
+  no flow carries and an accepted row whose implicit flow is gone are check findings.
+- For a kind in `check` or `manual` the model proposes, per flow not applied, the
+  policy.yml row `explicit-<flow>` that admits it; `fundament flows` writes these to
+  `policy.proposed.yml`, which the loader never reads, and `fundament flows --accept`
+  moves chosen rows into policy.yml as hand rows.
+- `policy.lock` is the applied rule set as sorted lines, generated and tracked in the
+  site. A lock that differs from the model, or none, is a `fundament check` finding, never
+  a converge refusal. It holds host lines only for hosts on which a role writes the
+  firewall; a converged host that flows reach and no role firewalls is a finding.
 
 ## Consequences
 
-- A site cannot forget or contradict a flow a mechanism needs.
-- A declared deny or an early flow takes effect ahead of every derived flow.
-- Implemented in `fundament_model.derived` (`derive_flows`, `covered`,
-  `check_derived`, `all_flows`, `rendered_flows`).
+- At a repin, `fundament flows` shows per host what the release adds, removes or widens
+  in the applied rules; the site reviews it, runs `fundament flows --apply` and commits
+  the lock with the pin.
+- A site can still leave a needed flow out (a mode, `implicit_off`, a deny), but never
+  silently: each shows as a finding.
+- `derived.all_flows` is the model's statement of what reaches what, every implicit flow
+  kept whatever its state. `derived.rendered_flows` leaves out those not applied; the
+  host and appliance rule sets, `connection`, the Aerleon export, the lock and
+  `fundament doc` read it.
+- Open: a class as a flow source admits every address of its hosts, including one on a
+  segment that does not reach the target. The implicit flows with a class source carry
+  the same width.
+- Implemented in `fundament_model.derived` (`implicit_flows`, `kind_mode`,
+  `implicit_findings`, `proposed`), `fundament_model.relations` (`holds`, `proposal`),
+  `fundament_model.policy_lock` (`lock_lines`, `lock_finding`) and
+  `fundament_model.firewalls` (`firewall_role`, `firewall_findings`).
