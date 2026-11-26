@@ -148,7 +148,10 @@ and carries it.
    - the policy modes' findings
      ([policy.md#policy-modes](policy.md#policy-modes));
    - an agent's host without its host key's public half
-     ([approvals.md#findings](approvals.md#findings)).
+     ([approvals.md#findings](approvals.md#findings));
+   - a host whose rendered rules no firewall enforces, and a flow to a class
+     whose ports open a service port wider than the service's own flows
+     ([policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints)).
 
 Every problem is collected and raised together as one `ModelError`, each line
 naming its file and entity. `load_site_info(site_dir)` reads and validates
