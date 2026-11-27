@@ -166,7 +166,7 @@ def test_fundament_doc_links_the_task_pages_of_the_packaged_docs(wheel, tmp_path
     assert root == site_packages / "fundament_cli" / "product" / "doc"
     site_dir = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
     pages = doc.pages(load_site(site_dir), site_dir, [], ROOT / "collections", root)
-    assert "[Add a host](product/operate/add-host.md)" in pages["index.md"]
+    assert "[Add a host of an existing class](product/operate/add-host.md)" in pages["index.md"]
     assert "product/site-model.md" in pages
     assert "](../../model/README.md" not in pages["product/model/index.md"]
     assert "](../../reference/roles/index.md)" in pages["product/model/index.md"]
