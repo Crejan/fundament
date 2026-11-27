@@ -234,8 +234,10 @@ the first level that sets it (`profile_table.LEVELS`):
 2. `hardware`: the host's hardware row;
 3. `cpu`: that row's CPU row;
 4. `site-class`: the site layer's class values;
-5. `product-class`: the product layer's class values;
-6. `default`: the role's.
+5. `origin-class`: the class values of the site's origin, where it has one
+   ([origin.md#the-catalogue](origin.md#the-catalogue));
+6. `product-class`: the product layer's class values;
+7. `default`: the role's.
 
 Values are keyed `<role>.<option>` on every level. The hardware levels sit
 above the classes because a board's need (a driver, a console) is a fact a

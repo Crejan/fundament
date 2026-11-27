@@ -49,6 +49,9 @@ file optional: the site's own types and classes and every hardware profile
 it uses. `load_site` merges the product first and the site on top; a site
 row named like a product row is refused (a site adds rows under its own
 names, never redefines one), and a site class may imply product classes.
+A site with an origin has the origin's merged catalogue between the two, its
+rows refused under the site's names as the product's are and its class values
+the level `origin-class` ([A second site](#a-second-site)).
 `load_catalogue(*dirs)` gives the product with site directories merged;
 `load_site(site_dir, product=...)` takes a loaded product catalogue for
 tests.
@@ -203,8 +206,8 @@ included; `profiles(site, host)` in table order), their rows whose
 predicate holds, sorted, each role once at its earliest row, as `(role,
 phase, tags)`. `params_for(site, host)`: every option of every role in the
 list as `Param(value, level)`, first match from the top: `host` (per-host
-options only), `hardware` row, its `cpu` row, `site-class`,
-`product-class`, the role `default`. Two classes giving different values at
+options only), `hardware` row, its `cpu` row, `site-class`, `origin-class`
+(a site with an origin), `product-class`, the role `default`. Two classes giving different values at
 one level with nothing above are refused, so is a required option no level
 sets; a value for a role the host does not run is inert. The loader
 resolves every host once. `params_redundant(site)` reports values equal to
@@ -255,7 +258,7 @@ names.yml                  the name pools new machines draw from, retired names
 policy.lock                the applied rule set, as `fundament flows` writes it (never read)
 policy.proposed.yml        rows that would admit what a check or manual kind leaves out (never read)
 vulnerabilities.yml        known vulnerabilities the site accepts, each with a reason and an until
-origin.yml                 what the site takes from its origin site (site.yml origin): visitors, identity
+origin.yml                 what the site takes from its origin site (site.yml origin): visitors, stand-ins, identity
 acknowledged.yml           the check lines the site accepts, each with its reason (never read)
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
@@ -331,9 +334,10 @@ has members and lying inside them; `connection` checks the rules from it) and
 the base domain, for a domain that is no segment's zone) and `site_roles` (a relative path
 to the collections directory the sites of one repository share, in place of the site's own
 `collections/`; `doc/model/site-roles.md`) and `origin` (a relative path to another site of
-the repository, under the rules of `site_roles`, that the site takes visitors and identity from
-as `origin.yml` says: `{identity?: origin, visitors?: {classes, segments: {<segment>:
-{offset?}}}}`; `doc/model/origin.md`) and `policy` (`{mode?, kinds?}`: how the
+the repository, under the rules of `site_roles`, whose catalogue lies beneath the site's and
+that the site takes visitors, stand-ins and identity from as `origin.yml` says:
+`{identity?: origin, visitors?: {classes, segments: {<segment>: {offset?}}}, stand_ins?:
+{placement: {parent, storage?}, hosts}}`; `doc/model/origin.md`) and `policy` (`{mode?, kinds?}`: how the
 implicit (derived) flows of a kind apply; `mode` `auto`, `check` or `manual`, absent:
 each kind's product default, `derived.DEFAULT_MODES`; `kinds` a kind (a derived flow's origin, `derived.KINDS`) -> its mode where it differs;
 `dhcp` and `egress` are always auto; an unknown kind or mode is refused;
@@ -1486,9 +1490,13 @@ A second site is a directory of its own, written like the first: there is
 no inheritance between sites, except from an origin. A site may name another
 site of its repository as its origin (`site.yml origin`) and take from it,
 as `origin.yml` says, the machines of listed classes that visit it (devices
-here, at their origin index plus an offset, under their origin FQDN) and the
-origin's identity. The origin is read at load and composed before validation,
-one level deep; nothing else is shared, and nothing is written to the origin
+here, at their origin index plus an offset, under their origin FQDN), the
+guests it runs a copy of (stand-ins: the origin host whole, on this site's
+parent and storage, under its origin FQDN, with slots of this site's own) and
+the origin's identity; the origin's catalogue lies between the product's and
+the site's, its class values the level `origin-class`. The origin is read at
+load and composed before validation, one level deep; nothing else is shared,
+and nothing is written to the origin
 ([../doc/model/origin.md](../doc/model/origin.md)). A portable part of a site
 is otherwise more segments, routed somehow, with hosts and services declared
 like anywhere else.

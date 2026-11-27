@@ -101,10 +101,12 @@ and carries it.
      and report lines as it stands.
 
    A site with an origin (`site.yml origin`) loads the origin first, whole and
-   as itself, with its own budget; a problem of that load stops the site's,
-   each line naming the origin. After parsing, the origin's visitors and,
-   where `origin.yml` says, its identity are composed into the site, and
-   everything after validates the composed site
+   as itself, with its own budget, before its own catalogue, which merges on the
+   origin's; a problem of that load stops the site's, each line naming the
+   origin. After parsing, the origin's visitors, stand-ins and, where
+   `origin.yml` says, its identity are composed into the site, and everything
+   after validates the composed site. Once it validates, each stand-in's origin
+   values for roles it does not run here are dropped (`origin.settle`)
    ([origin.md](origin.md)).
 4. **Resolution.** Hosts and consoles are validated, addresses and names
    resolve, then the network, guest, mount, cloud, service, DHCP and policy

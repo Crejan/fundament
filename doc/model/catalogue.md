@@ -78,6 +78,12 @@ top:
 always starts from it and merges the given site directories in order;
 `load_site` does the same for its own site.
 
+A site with an origin (`site.yml origin`) has the origin's merged catalogue between the two
+(`catalogue.OriginLayer`, [origin.md#the-catalogue](origin.md#the-catalogue)): a site row named
+like an origin row is refused as one named like a product row is, the origin's class values are
+the level `origin-class` under the site's, and the origin's site roles run from its roles
+directory (`RoleSpec.origin`) unless both sites share one.
+
 ## Classes
 
 A host class is a named catalogue row in `classes.yml`, product or site layer, that a
@@ -129,7 +135,8 @@ Every block is active only while the class has a host
   role list ([roles.md#the-role-list](roles.md#the-role-list)).
 - **Class values.** `profiles.yml` `classes: <class>: {params: {<role>.<option>: value}}`.
   The product layer gives values for product classes (level `product-class`), a site
-  layer for any class (level `site-class`, above it). Two classes of one host giving
+  layer for any class (level `site-class`, above it), and a site's origin for any class (level
+  `origin-class`, between the two). Two classes of one host giving
   different values at one level with nothing above them are refused at load
   ([roles.md#parameter-values](roles.md#parameter-values)).
 - **Blocks.** The class's slots, grants, command accounts, accounts, observability and

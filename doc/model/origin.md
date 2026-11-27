@@ -2,13 +2,15 @@
 
 *Explanation.*
 
-A site may take hosts and identity from another site of its own repository, its origin: the
-machines that travel to it from there, and the origin's realm, groups, accounts, access and
-grants. The origin is read at load and composed into the site before validation; nothing is
-generated, and nothing of the site writes to the origin. The decision draft:
+A site may take hosts, catalogue and identity from another site of its own repository, its
+origin: the machines that travel to it from there, the origin hosts it runs a copy of, the
+origin's catalogue, and the origin's realm, groups, accounts, access and grants. The origin is
+read at load and composed into the site before validation; nothing is generated, and nothing of
+the site writes to the origin. The decision draft:
 [../adr/site-takes-hosts-and-identity-from-an-origin.md](../adr/site-takes-hosts-and-identity-from-an-origin.md).
-Code: `fundament_model.origin` (the mapping, the composition, the finding),
-`loader._origin` (the load), `loader.origin_root` (the path, for the converge).
+Code: `fundament_model.origin` (the mapping, the composition, the findings),
+`catalogue.OriginLayer` (the catalogue layer), `loader._origin` (the load),
+`loader.origin_root` (the path, for the converge).
 
 ## The origin
 
@@ -40,11 +42,16 @@ visitors:
   classes: [<class of the origin>, ...]
   segments:
     <segment>: {offset: <n>}
+stand_ins:
+  placement: {parent: <host of this site>, storage: <storage of virt.yml>}
+  hosts: [<guest of the origin>, ...]
 ```
 
-Both keys are optional. `identity: origin` takes the origin's identity; `visitors` names the
+Every key is optional. `identity: origin` takes the origin's identity; `visitors` names the
 classes whose machines visit and the segments their attachments map to, each with an index
-offset (default 0).
+offset (default 0); `stand_ins` names the origin guests the site runs a copy of, and where it
+places them. The origin's catalogue lies beneath the site's whenever there is an origin
+([The catalogue](#the-catalogue)).
 
 ## Visitors
 
@@ -82,6 +89,64 @@ visits: [findings.md#finding-visitor-ssh-unadmitted](findings.md#finding-visitor
 The fix is a flow in the origin (a foreign row of the visited site's prefixes to the visitor's
 sshd), since the origin converges the machine.
 
+## Stand-ins
+
+A stand-in is an origin guest (a container, a VM or a router VM: a host with a placement) that
+the site runs a copy of: the origin host whole, kind, OS, classes, interfaces with their MACs,
+names, values, chassis, vmid and features, with this site's `placement.parent` and `storage`
+(none: the parent's default; a VM's EFI disk follows it). `Host.stand_in` names the origin.
+Its attachments are the origin's on every segment this site holds by the same name, each with
+its index, `static`, `plain`, `ipv6` and MAC; one on a segment the site lacks stays home.
+
+A stand-in is a host of the site in every other respect: an inventory host and a converge
+target, a `--limit` names it, its slots are the site's own (its own host key in the site's
+store, never the origin's), and its classes and values resolve against the site's catalogue,
+the origin's lying beneath it. Its host page names its origin.
+
+**What it leaves behind.** Its values (`params`) for a role it does not run here, the booking
+values of a service the site does not provide, say, are dropped once the site validates
+(`origin.settle`): the load decides from the site's own role list. An attachment on a segment
+the site lacks stays home. Both are a finding, one line per stand-in, never silent:
+[findings.md#finding-stand-in-left-behind](findings.md#finding-stand-in-left-behind).
+
+What the load refuses:
+
+| Refused | Why |
+|---|---|
+| a name in `stand_ins.hosts` that is no host of the origin | a typo would take nothing |
+| an origin host without a placement (a machine, a device) | a stand-in is a guest the site places |
+| a `placement.parent` that is no host of the site | the site places it |
+| a stand-in whose FQDN would differ: its first zoned attachment is on a segment the site lacks, or under another zone or base domain | it keeps its origin FQDN |
+| a site host file named like a stand-in, a site attachment it owns, a site attachment at an index it takes, a name both a visitor and a stand-in | one home per host |
+
+The rest the site's own checks hold: the parent carries guests, the storage is one of its
+`virt.yml` on that parent, the vmid is free, the site has an image of the stand-in's OS.
+
+## The catalogue
+
+A site with an origin has three catalogue layers: the product's, the origin's (`catalogue`
+and roles, merged as the origin loads them, `catalogue.OriginLayer`), and its own on top. The
+origin's classes, service types, profiles, hardware and CPU rows, OS rows and site roles serve
+the site as they serve the origin; the site does not restate them.
+
+- A site row named like an origin row is refused, as one named like a product row is: a site
+  adds rows under its own names ([catalogue.md#two-layers](catalogue.md#two-layers)).
+- The origin's class values are the level `origin-class`, between `product-class` and
+  `site-class` ([roles.md#parameter-values](roles.md#parameter-values)): on every host of the
+  site of that class, the site's own included, product classes such as `managed` too. A site
+  value for the same class and key wins; the site catalogue page of the handbook lists it with
+  the origin value it replaces.
+- The origin's site roles resolve from the origin's roles directory (`site.yml site_roles` of
+  the origin, else its `collections/`, `RoleSpec.origin` naming the origin); where both sites
+  share one directory, its roles are both sites' and are read once. The converge checks the
+  origin's directory's tree too and the snapshot carries it ([The converge](#the-converge)).
+
+## A travelling node
+
+A roaming uplink on a site with an origin never sends traffic for the origin's segments
+out of the venue's uplink: the never-set holds the origin's segment prefixes beside the site's
+own ([../network.md#roaming_uplink](../network.md#roaming_uplink)).
+
 ## Identity
 
 `identity: origin` takes the origin's `identity.yml` whole: realm, groups, access, grants,
@@ -98,10 +163,13 @@ reads, no link, no converting attribute), and the snapshot carries it beside the
 path in the checkout, with the roles directory it shares
 ([../converge/index.md#the-snapshot](../converge/index.md#the-snapshot)). The load of a run
 reads the origin from the snapshot, read-only. An origin's checkout is the site's: a controller
-of the site holds a checkout of the whole repository.
+of the site holds a checkout of the whole repository. A stand-in that runs a site role of the
+origin's layer stages it from the origin's roles directory in the snapshot
+(`targets.site_role_sources`); the run checks that directory's tree as it checks the site's.
 
 ## What is not composed
 
-Segments, services, storage, flows, persons and people, jobs and the catalogue stay the site's.
-A host the origin runs that the site runs too, with its own placement (a stand-in), is written
-by the site in full today.
+Segments, services, storage, flows, persons and people, jobs, backups and the virt rows
+(storages, images, clusters) stay the site's. A stand-in's services are the site's to bind:
+a service the origin's `services.yml` provides on it is not one here until the site's
+`services.yml` says so.
