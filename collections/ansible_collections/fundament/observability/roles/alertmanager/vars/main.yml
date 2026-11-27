@@ -1,9 +1,4 @@
 ---
-# The release pin: a version lands with its checksum.
-alertmanager_release:
-  version: "0.28.1"
-  url: https://github.com/prometheus/alertmanager/releases/download/v0.28.1/alertmanager-0.28.1.linux-amd64.tar.gz
-  sha256: 5ac7ab5e4b8ee5ce4d8fb0988f9cb275efcc3f181b4b408179fafee121693311
 alertmanager_chat: "{{ alertmanager_zulip_stream | length > 0 }}"
 alertmanager_issues: "{{ alertmanager_github_repo | length > 0 }}"
 alertmanager_mail: "{{ alertmanager_smtp_smarthost | length > 0 }}"

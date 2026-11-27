@@ -166,8 +166,12 @@ Inputs: all optional, by level (class, hardware row or host): `host_kit_prefix`,
 `host_kit_textfile_dir` (canonical paths), `host_kit_uv_mirror`,
 `host_kit_python_mirror` (https; a uv mirror reproduces upstream's layout
 `<base>/<version>/uv-<triple>.tar.gz`), `host_kit_uv_extra_args` (an argv, never a
-shell), `host_kit_keep_builds`. The release pins are role vars: they build paths,
-the URL and the build id. A host needs egress to the uv release host and the
+shell), `host_kit_keep_builds`, and the release pins `host_kit_uv_version`,
+`host_kit_uv_sha256` (triple -> digest), `host_kit_uv_upstream` and
+`host_kit_python_version`: params, so the vulnerability scan's binding reads them
+([observability.md#vuln_scan](observability.md#vuln_scan)); they build paths, the URL and the
+build id, and the role refuses a version that is not digits and dots or a digest that is not
+64 hex digits. A host needs egress to the uv release host and the
 managed-interpreter host unless mirrors name copies, and must be Linux on glibc on
 an architecture of `host_kit_architectures`.
 

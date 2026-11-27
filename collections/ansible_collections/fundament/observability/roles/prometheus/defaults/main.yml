@@ -14,3 +14,7 @@ prometheus_watched_units: ''
 prometheus_jobs: {}
 prometheus_backups: {}
 prometheus_runbook_base: doc
+prometheus_release:
+  version: "3.2.1"
+  url: https://github.com/prometheus/prometheus/releases/download/v3.2.1/prometheus-3.2.1.linux-amd64.tar.gz
+  sha256: a622e3007c9109a7f470e1433cbd29bf392596715cf7eea8b81b37fa9d26b7be

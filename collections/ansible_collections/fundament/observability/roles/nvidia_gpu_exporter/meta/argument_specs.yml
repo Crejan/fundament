@@ -7,3 +7,24 @@ argument_specs:
         type: int
         description: The service endpoint's port. Bound.
         default: 9835
+      nvidia_gpu_exporter_release:
+        type: dict
+        description: The release pin; version, url and sha256 land together, so a raised
+          version lands on a host that already has the program.
+        default:
+          version: "1.4.1"
+          url: https://github.com/utkuozdemir/nvidia_gpu_exporter/releases/download/v1.4.1/nvidia-gpu-exporter_1.4.1_linux_amd64.deb
+          sha256: c3624cecd4157082cee7480aaf5586134b727ce82d7e08ab85f48bd27ba46f81
+        options:
+          version:
+            type: str
+            required: true
+            description: The upstream version.
+          url:
+            type: str
+            required: true
+            description: The release asset's https address.
+          sha256:
+            type: str
+            required: true
+            description: The asset's digest, as upstream publishes it.

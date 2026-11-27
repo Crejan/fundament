@@ -7,8 +7,8 @@ optional per site: a role runs where the model declares its service, and a site 
 none has no monitoring stack and loses nothing else. Rows, phases, predicates and `after`
 reasons live in `python/model/src/fundament_model/catalogue/profiles.yml` under the profile
 `observability`, which every `managed` host carries. Options of each role:
-`meta/argument_specs.yml`; bound options: `meta/fundament.yml`; release pins and
-fixed paths: `vars/main.yml`.
+`meta/argument_specs.yml`, release pins (`<role>_release`) included; bound options:
+`meta/fundament.yml`; fixed paths: `vars/main.yml`.
 
 | Role | Runs where (predicate) | Phase | OS |
 |---|---|---|---|
@@ -97,7 +97,8 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 
 - **`delivery` label.** Routing reads a label the pack sets, not alert names, so the routing
   template knows no domain.
-- **Release binaries.** Version, URL and sha256 per role in `vars/main.yml`, amd64; installed when
+- **Release binaries.** Version, URL and sha256 per role in the param `<role>_release`, amd64,
+  which the vulnerability scan's binding reads ([vuln_scan](#vuln_scan)); installed when
   the installed version differs. The source fetched without a checksum and only when the binary
   was absent, so a raised version never landed. The Grafana and Loki apt packages stay unpinned.
 - **Bridge restart by build id.** The bridges and `topology_exporter` carry the kit's live build

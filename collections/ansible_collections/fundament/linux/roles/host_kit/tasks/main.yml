@@ -26,11 +26,17 @@
       - host_kit_textfile_dir is match(host_kit_canonical_path)
       - host_kit_uv_extra_args | reject('match', '^[!-~]+\\Z') | list | length == 0
       - (host_kit_keep_builds | string) is match('^[0-9]+\\Z') and host_kit_keep_builds | int >= 1
+      # The pins build the URL, the paths and the build id: a version is digits and dots.
+      - host_kit_uv_version is match('^[0-9]+([.][0-9]+)*\\Z')
+      - host_kit_python_version is match('^[0-9]+([.][0-9]+)*\\Z')
+      - host_kit_uv_sha256.values() | reject('match', '^[0-9a-f]{64}\\Z') | list | length == 0
     fail_msg: >-
       host_kit_prefix, host_kit_uv_bin and host_kit_textfile_dir must be canonical absolute
-      paths, host_kit_uv_extra_args single printable words and host_kit_keep_builds at
-      least 1; got {{ host_kit_prefix }}, {{ host_kit_uv_bin }}, {{ host_kit_textfile_dir }},
-      {{ host_kit_uv_extra_args }} and {{ host_kit_keep_builds }}
+      paths, host_kit_uv_extra_args single printable words, host_kit_keep_builds at
+      least 1, the two versions digits and dots and every uv digest 64 hex digits; got
+      {{ host_kit_prefix }}, {{ host_kit_uv_bin }}, {{ host_kit_textfile_dir }},
+      {{ host_kit_uv_extra_args }}, {{ host_kit_keep_builds }}, {{ host_kit_uv_version }},
+      {{ host_kit_python_version }} and {{ host_kit_uv_sha256 }}
   vars:
     host_kit_canonical_path: '^(/(?![.]{1,2}(/|\Z))[A-Za-z0-9._+-]+)+\Z'
 

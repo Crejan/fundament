@@ -1,3 +1,7 @@
 # Mechanism defaults only; meta/argument_specs.yml describes each input.
 ---
 nvidia_gpu_exporter_port: 9835
+nvidia_gpu_exporter_release:
+  version: "1.4.1"
+  url: https://github.com/utkuozdemir/nvidia_gpu_exporter/releases/download/v1.4.1/nvidia-gpu-exporter_1.4.1_linux_amd64.deb
+  sha256: c3624cecd4157082cee7480aaf5586134b727ce82d7e08ab85f48bd27ba46f81

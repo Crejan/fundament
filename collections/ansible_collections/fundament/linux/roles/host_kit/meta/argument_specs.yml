@@ -52,3 +52,24 @@ argument_specs:
           by the profile layer for a host where a program speaks HTTPS. A host-level value,
           never a dependency parameter - the role runs once per host and play, so a second
           instance's value is ignored.
+      host_kit_uv_version:
+        type: str
+        default: "0.13.5"
+        description: The pinned uv release; it lands with its digests in host_kit_uv_sha256 and
+          names the build id, so a raised version rebuilds every environment.
+      host_kit_uv_sha256:
+        type: dict
+        default:
+          x86_64-unknown-linux-gnu: f68d291c75783122dad58ab77def0e13f3233f358731db5d6d7e8715603b928f
+          aarch64-unknown-linux-gnu: 4bb69cf95ed13f23713bb7bc09f241896ea0c75b7c557e615a20604b82f9c403
+        description: Target triple -> the sha256 of C(uv-<triple>.tar.gz), the release's own
+          C(.sha256) assets.
+      host_kit_uv_upstream:
+        type: str
+        default: https://github.com/astral-sh/uv/releases/download
+        description: Upstream's release layout C(<base>/<version>/uv-<triple>.tar.gz), which a
+          mirror reproduces. An https URL without query, checked at load.
+      host_kit_python_version:
+        type: str
+        default: "3.14.9"
+        description: The managed interpreter's exact patch the environments are built on.

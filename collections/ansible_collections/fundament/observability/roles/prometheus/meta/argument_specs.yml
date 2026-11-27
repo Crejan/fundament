@@ -63,3 +63,24 @@ argument_specs:
         type: str
         description: The site's runbook location; packs carry relative paths. Bound.
         default: doc
+      prometheus_release:
+        type: dict
+        description: The release pin; version, url and sha256 land together, so a raised
+          version lands on a host that already has the program.
+        default:
+          version: "3.2.1"
+          url: https://github.com/prometheus/prometheus/releases/download/v3.2.1/prometheus-3.2.1.linux-amd64.tar.gz
+          sha256: a622e3007c9109a7f470e1433cbd29bf392596715cf7eea8b81b37fa9d26b7be
+        options:
+          version:
+            type: str
+            required: true
+            description: The upstream version.
+          url:
+            type: str
+            required: true
+            description: The release asset's https address.
+          sha256:
+            type: str
+            required: true
+            description: The asset's digest, as upstream publishes it.

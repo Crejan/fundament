@@ -24,6 +24,10 @@ INPUTS = {
     "host_kit_textfile_dir": "path",
     "host_kit_keep_builds": "int",
     "host_kit_require_tls_trust": "bool",
+    "host_kit_uv_version": "str",
+    "host_kit_uv_sha256": "dict",
+    "host_kit_uv_upstream": "str",
+    "host_kit_python_version": "str",
 }
 TRIPLES = {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"}
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,10 +59,10 @@ def test_role_constants_match_the_library(role_vars, tasks):
     assert metric["ansible.builtin.command"]["argv"][0].endswith(f"/current/venv/bin/{entry}")
 
 
-def test_pins_hold_against_the_floor_and_the_lock(defaults, role_vars, role):
+def test_pins_hold_against_the_floor_and_the_lock(defaults, role):
     floor = tomllib.loads((ROOT / "python" / "host" / "pyproject.toml").read_text())
     floor = tuple(int(p) for p in floor["project"]["requires-python"].removeprefix(">=").split("."))
-    pin = tuple(int(p) for p in role_vars["host_kit_python_version"].split("."))
+    pin = tuple(int(p) for p in defaults["host_kit_python_version"].split("."))
     assert len(pin) == 3 and pin >= floor
     manifest = tomllib.loads((role / "files" / "envs" / "core" / "pyproject.toml").read_text())
     assert manifest["project"]["dependencies"] == []
@@ -68,11 +72,11 @@ def test_pins_hold_against_the_floor_and_the_lock(defaults, role_vars, role):
     lock = (role / "files" / "envs" / "core" / "uv.lock").read_text()
     assert f'requires-python = "{env_floor}"' in lock
     assert lock.count("[[package]]") == 1
-    assert set(role_vars["host_kit_uv_sha256"]) == TRIPLES
+    assert set(defaults["host_kit_uv_sha256"]) == TRIPLES
     assert all(re.fullmatch(r"[0-9a-f]{64}", digest)
-               for digest in role_vars["host_kit_uv_sha256"].values())
-    assert re.fullmatch(r"\d+\.\d+\.\d+", role_vars["host_kit_uv_version"])
-    assert role_vars["host_kit_uv_upstream"] == "https://github.com/astral-sh/uv/releases/download"
+               for digest in defaults["host_kit_uv_sha256"].values())
+    assert re.fullmatch(r"\d+\.\d+\.\d+", defaults["host_kit_uv_version"])
+    assert defaults["host_kit_uv_upstream"] == "https://github.com/astral-sh/uv/releases/download"
     assert defaults["host_kit_keep_builds"] >= 1
 
 

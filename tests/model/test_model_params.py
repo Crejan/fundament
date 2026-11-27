@@ -17,7 +17,8 @@ def test_the_host_kit_role_in_the_catalogue(site):
     role = site.catalogue.roles["fundament.linux.host_kit"]
     assert role.params["host_kit_prefix"].default == "/opt/fundament"
     assert role.params["host_kit_uv_mirror"].type == "url"  # meta/fundament.yml url
-    assert "host_kit_uv_sha256" not in role.params  # a release pin, vars/main.yml
+    assert role.params["host_kit_uv_sha256"].type == "map"  # a release pin the scan reads
+    assert role.params["host_kit_uv_upstream"].type == "url"
     assert role.params["host_kit_uv_extra_args"].type == "list"
     assert role.params["host_kit_python_mirror"].default == ""  # an empty str is a value
     assert role.params["host_kit_keep_builds"].type == "int"

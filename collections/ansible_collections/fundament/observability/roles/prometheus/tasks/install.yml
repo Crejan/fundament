@@ -1,6 +1,7 @@
 ---
-# The release pin is vars/main.yml: version, url and sha256 land together, so a raised
-# version lands on a host that already has a binary.
+# The release pin is prometheus_release, a param the vulnerability scan's binding reads too:
+# version, url and sha256 land together, so a raised version lands on a host that
+# already has a binary.
 - name: Download prometheus
   ansible.builtin.get_url:
     url: "{{ prometheus_release.url }}"

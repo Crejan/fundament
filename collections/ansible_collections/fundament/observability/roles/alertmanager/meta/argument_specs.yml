@@ -154,3 +154,24 @@ argument_specs:
         elements: str
         default:
         - Watchdog
+      alertmanager_release:
+        type: dict
+        description: The release pin; version, url and sha256 land together, so a raised
+          version lands on a host that already has the program.
+        default:
+          version: "0.28.1"
+          url: https://github.com/prometheus/alertmanager/releases/download/v0.28.1/alertmanager-0.28.1.linux-amd64.tar.gz
+          sha256: 5ac7ab5e4b8ee5ce4d8fb0988f9cb275efcc3f181b4b408179fafee121693311
+        options:
+          version:
+            type: str
+            required: true
+            description: The upstream version.
+          url:
+            type: str
+            required: true
+            description: The release asset's https address.
+          sha256:
+            type: str
+            required: true
+            description: The asset's digest, as upstream publishes it.

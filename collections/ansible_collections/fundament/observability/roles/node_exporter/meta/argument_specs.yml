@@ -85,3 +85,24 @@ argument_specs:
         type: str
         description: Idle IO, for the same reason.
         default: idle
+      node_exporter_release:
+        type: dict
+        description: The release pin; version, url and sha256 land together, so a raised
+          version lands on a host that already has the program.
+        default:
+          version: "1.9.0"
+          url: https://github.com/prometheus/node_exporter/releases/download/v1.9.0/node_exporter-1.9.0.linux-amd64.tar.gz
+          sha256: e7b65ea30eec77180487d518081d3dcb121b975f6d95f1866dfb9156c5b24075
+        options:
+          version:
+            type: str
+            required: true
+            description: The upstream version.
+          url:
+            type: str
+            required: true
+            description: The release asset's https address.
+          sha256:
+            type: str
+            required: true
+            description: The asset's digest, as upstream publishes it.
