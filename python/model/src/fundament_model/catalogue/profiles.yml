@@ -200,8 +200,9 @@ profiles:
   # fundament.virt: a Proxmox node, then what it carries; the guests converge themselves in
   # their own tier after this one.
   hypervisor:
-    description: "A Proxmox node: interface pinning, Proxmox, cluster membership, its datasets and
-      storages, its containers, VMs and guest backup jobs, its firewall."
+    description: "A Proxmox node: interface pinning, Proxmox, a travelling node's roaming uplink,
+      cluster membership, its datasets and storages, its containers, VMs and guest backup jobs, its
+      firewall."
     rows:
       # network collection: the pins before the interfaces file that names them.
       - {role: fundament.network.interface_pinning, phase: os, when: network_managed, os: [debian],
@@ -209,6 +210,10 @@ profiles:
       - {role: fundament.virt.proxmox, phase: os, os: [debian], bind: proxmox,
          after: [fundament.linux.base, fundament.linux.host_kit],
          why: "the command line editor runs on the kit's interpreter"}
+      # A travelling node's egress uplink, whatever appears: networkd, iwd and an nft fence.
+      - {role: fundament.network.roaming_uplink, phase: os, when: roaming_uplink, os: [debian],
+         bind: roaming_uplink, after: [fundament.virt.proxmox],
+         why: "the home bridge ignores its routes without carrier before a second default route exists"}
       # Membership before the storages, which a join replaces with the cluster's;
       # after root's key file, which holds the members' cluster keys the join logs in with.
       - {role: fundament.virt.proxmox_cluster, phase: storage, when: cluster_member, os: [debian],

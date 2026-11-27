@@ -1,0 +1,26 @@
+---
+# The table replaces itself in one transaction (nft -f); the rest of the ruleset stays.
+- name: Reload the uplink fence
+  ansible.builtin.systemd:
+    name: fundament-uplink-fence.service
+    state: reloaded
+  when: not (ansible_check_mode and ((roaming_uplink_install | default({})) is changed or (roaming_uplink_unit | default({})) is changed))
+
+# networkd.conf is read at start only; an uplink lease is taken again.
+- name: Restart systemd-networkd
+  ansible.builtin.systemd:
+    name: systemd-networkd.service
+    state: restarted
+  when: not (ansible_check_mode and (roaming_uplink_install | default({})) is changed)
+
+- name: Reload systemd-networkd
+  ansible.builtin.systemd:
+    name: systemd-networkd.service
+    state: reloaded
+  when: not (ansible_check_mode and (roaming_uplink_install | default({})) is changed)
+
+- name: Restart iwd
+  ansible.builtin.systemd:
+    name: iwd.service
+    state: restarted
+  when: not (ansible_check_mode and (roaming_uplink_install | default({})) is changed)

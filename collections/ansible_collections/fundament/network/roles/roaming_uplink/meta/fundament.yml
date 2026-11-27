@@ -1,0 +1,8 @@
+---
+# Options the profile row's binding (bind_roaming_uplink) alone sets; no level may.
+bound:
+  - roaming_uplink_wired
+  - roaming_uplink_wireless
+  - roaming_uplink_ports
+  - roaming_uplink_never
+  - roaming_uplink_sources

@@ -1,0 +1,7 @@
+---
+# networkd ships in Debian's systemd package (bookworm, trixie); no package of its own.
+_roaming_uplink_packages: "{{ ['nftables'] + (['iwd'] if roaming_uplink_wireless else []) }}"
+# One .network per kind; the one switched off is removed.
+_roaming_uplink_networks:
+  - {kind: wired, metric: "{{ roaming_uplink_wired_metric }}", wanted: "{{ roaming_uplink_wired }}"}
+  - {kind: wireless, metric: "{{ roaming_uplink_wireless_metric }}", wanted: "{{ roaming_uplink_wireless }}"}

@@ -1,0 +1,18 @@
+# Managed by fundament.network.roaming_uplink: loads the table inet fundament_uplink before any
+# link is configured. No ExecStop: a stopped unit keeps the fence.
+[Unit]
+Description=fundament roaming uplink fence (nft table inet fundament_uplink)
+DefaultDependencies=no
+Wants=network-pre.target
+After=nftables.service
+Before=network-pre.target systemd-networkd.service iwd.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/fundament/uplink-fence.nft
+ExecReload=/usr/sbin/nft -f /etc/fundament/uplink-fence.nft
+
+[Install]
+WantedBy=sysinit.target

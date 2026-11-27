@@ -67,6 +67,9 @@ iface {{ bridge.name }} inet manual
 {% if bridge.ports and not bridge.accept_ra %}
     post-up sysctl -q -w net.ipv6.conf.{{ bridge.name }}.accept_ra=0 net.ipv6.conf.{{ bridge.name }}.autoconf=0
 {% endif %}
+{% if bridge.linkdown | default(false) %}
+    post-up sysctl -q -w net.ipv4.conf.{{ bridge.name }}.ignore_routes_with_linkdown=1 net.ipv6.conf.{{ bridge.name }}.ignore_routes_with_linkdown=1
+{% endif %}
 
 {% if bridge.cidr6 %}
 iface {{ bridge.name }} inet6 static

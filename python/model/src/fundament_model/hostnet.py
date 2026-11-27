@@ -1,4 +1,5 @@
-"""A host's own network: uplink, routes, default route, unattached ports, WireGuard peers.
+"""A host's own network: uplink, routes, default route, unattached ports, WireGuard peers,
+a travelling node's roaming uplink.
 
 Each query takes the site and a host. The loader runs the same checks on the
 addresses it resolves, so a loaded site answers every query.
@@ -21,6 +22,16 @@ from .sources import peer_networks
 class Route:
     prefix: str
     gateway: str
+
+
+@dataclass(frozen=True)
+class Roaming:
+    """What a travelling node's roaming uplink takes and fences (`roaming_uplink`)."""
+    wired: bool
+    wireless: bool
+    ports: tuple[str, ...]  # the table's physical ports: never an uplink, lldp's only ports
+    never: tuple[str, ...]  # IPv4 prefixes nothing leaves for through the uplink, collapsed
+    sources: tuple[str, ...]  # IPv4 prefixes the node masquerades out of it, collapsed
 
 
 @dataclass(frozen=True)
@@ -165,7 +176,50 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
             problems.append(f"{where}: leases on two segments; mark the uplink interface")
         if len(set(host.passthrough)) != len(host.passthrough):
             problems.append(f"{where}: passthrough lists an address twice")
+        if host.roaming_uplink is not None:
+            problems += _roaming_problems(site, host, addrs)
     return problems
+
+
+PROXMOX = "fundament.virt.proxmox"
+
+
+def physical_ports(host: Host) -> list[str]:
+    """The table's Ethernet ports, the BMC's and a matched radio aside."""
+    return [i.name for i in host.interfaces or () if i.type == "ethernet"
+            and i.name != BMC_INTERFACE and not (i.match or {}).get("wireless")]
+
+
+def guest_bridges(site: Site, node: Host, addrs: list[Address]) -> set[str]:
+    """The node's bridges a guest NIC sits on, as `guests.guest` places them."""
+    bridges = {**carried_by(node), **{a.segment: a.interface
+                                      for a in host_addresses(addrs, node.name)}}
+    out: set[str] = set()
+    for guest in site.hosts.values():
+        if guest.placement is None or guest.placement.parent != node.name:
+            continue
+        tunnels = tunnel_interfaces(guest)
+        out |= {bridges[a.segment] for a in host_addresses(addrs, guest.name)
+                if a.interface not in tunnels and a.segment in bridges}
+    return out
+
+
+def _roaming_problems(site: Site, host: Host, addrs: list[Address]) -> list[str]:
+    from .profile_table import runs_row  # profile_table imports the bindings, which import us
+
+    where = f"{host.kind} {host.name}: roaming_uplink"
+    out = [f"{where}: never names {name}, which is no foreign row of policy.yml"
+           for name in host.roaming_uplink.never if name not in site.foreign]
+    if not (host.network_managed and runs_row(site, host.name, PROXMOX)):
+        out.append(f"{where}: only on a node whose /etc/network/interfaces {PROXMOX} writes "
+                   "(a hypervisor whose network is managed); networkd beside another writer "
+                   "is untried")
+    default = default_of(site, host, addrs)
+    if default is not None and default.interface in guest_bridges(site, host, addrs):
+        out.append(f"{where}: the default route's bridge {default.interface} carries a guest "
+                   "port, so it never loses carrier and the home route never yields to the "
+                   "uplink; put the guests on another bridge")
+    return out
 
 
 def uplink(site: Site, host: str) -> str:
@@ -174,6 +228,29 @@ def uplink(site: Site, host: str) -> str:
     if found is None:
         raise ModelError([f"{host}: no uplink (no lease and no interface marked uplink)"])
     return found
+
+
+def _v4(nets: list) -> tuple[str, ...]:
+    """The IPv4 ones, collapsed: an nft interval set refuses overlapping elements."""
+    found = [ipaddress.ip_network(str(n)) for n in nets]
+    return tuple(str(n) for n in ipaddress.collapse_addresses(n for n in found
+                                                              if n.version == 4))
+
+
+def roaming_uplink(site: Site, host: str) -> Roaming:
+    """A travelling node's roaming uplink: the table's physical ports (the wired match leaves
+    them out), the never-set (every segment's prefix and the named foreign rows', IPv4) and
+    the masquerade sources (the segments the node masquerades). IPv6 never leaves by it."""
+    from .policy import nat  # the policy layer reads this module
+
+    h = _host(site, host)
+    if h.roaming_uplink is None:
+        raise ModelError([f"host {host}: no roaming_uplink"])
+    never = [s.prefix for s in site.segments.values()]
+    never += [p for name in h.roaming_uplink.never for p in site.foreign[name].prefixes]
+    sources = [n.source for n in nat(site, host) if n.kind == "masquerade"]
+    return Roaming(h.roaming_uplink.wired, h.roaming_uplink.wireless,
+                   tuple(physical_ports(h)), _v4(never), _v4(sources))
 
 
 def routes(site: Site, host: str) -> tuple[Route, ...]:

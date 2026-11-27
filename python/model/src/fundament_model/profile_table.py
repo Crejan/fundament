@@ -359,6 +359,10 @@ PREDICATES: dict[str, Predicate] = {
     "network_managed": Predicate(
         "The model owns the host's network configuration; a cold spare keeps its installer's.",
         lambda site, host: site.hosts[host].network_managed),
+    "roaming_uplink": Predicate(
+        "The host's file states a roaming_uplink: a travelling node takes whatever egress "
+        "uplink appears.",
+        lambda site, host: site.hosts[host].roaming_uplink is not None),
     "router_vm": Predicate(
         "The host has a placement: the appliance runs as a VM on a node.",
         lambda site, host: site.hosts[host].placement is not None),

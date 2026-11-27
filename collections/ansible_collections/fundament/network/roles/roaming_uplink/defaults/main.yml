@@ -1,0 +1,11 @@
+---
+roaming_uplink_wired: false
+roaming_uplink_wireless: false
+roaming_uplink_ports: []
+roaming_uplink_sources: []
+roaming_uplink_group: 77
+roaming_uplink_wired_metric: 200
+roaming_uplink_wireless_metric: 600
+roaming_uplink_firmware_packages:
+  - pve-firmware
+roaming_uplink_firmware_release: ""

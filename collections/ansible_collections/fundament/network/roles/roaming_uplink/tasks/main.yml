@@ -1,0 +1,140 @@
+---
+# Established tools only: networkd leases any uplink the interfaces table does not name, iwd joins
+# a radio on site, one nft table fences and masquerades. Nothing here is per venue, and the
+# interfaces file stays fundament.virt.proxmox's.
+
+- name: Install nftables and, for a radio, iwd
+  ansible.builtin.apt:
+    name: "{{ _roaming_uplink_packages }}"
+    state: present
+    fail_on_autoremove: true
+  register: roaming_uplink_install
+
+# pve-firmware conflicts with Debian's firmware-* packages: the install fails rather than remove it.
+- name: Install the radio's firmware
+  ansible.builtin.apt:
+    name: "{{ roaming_uplink_firmware_packages }}"
+    default_release: "{{ roaming_uplink_firmware_release | default(omit, true) }}"
+    state: present
+    fail_on_autoremove: true
+  when: roaming_uplink_wireless and roaming_uplink_firmware_packages | length > 0
+
+# The fence stands before networkd takes the first uplink.
+- name: Ensure the directory of the fence
+  ansible.builtin.file:
+    path: /etc/fundament
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Write the fence and the roaming masquerade
+  ansible.builtin.template:
+    src: uplink-fence.nft.j2
+    dest: /etc/fundament/uplink-fence.nft
+    owner: root
+    group: root
+    mode: '0644'
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload the uplink fence
+
+- name: Write the unit that loads the fence
+  ansible.builtin.copy:
+    src: fundament-uplink-fence.service
+    dest: /etc/systemd/system/fundament-uplink-fence.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: roaming_uplink_unit
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: nftables, iwd or the fence unit are not on the host yet; the real run loads the fence, then starts networkd and iwd"
+  when: ansible_check_mode and (roaming_uplink_install is changed or roaming_uplink_unit is changed)
+
+- name: Enable and start the fence
+  ansible.builtin.systemd:
+    name: fundament-uplink-fence.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and (roaming_uplink_install is changed or roaming_uplink_unit is changed))
+
+- name: Ensure networkd's drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/networkd.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Keep networkd off the routes, rules and next hops it did not make
+  ansible.builtin.copy:
+    src: fundament-roaming-uplink.conf
+    dest: /etc/systemd/networkd.conf.d/fundament-roaming-uplink.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart systemd-networkd
+
+- name: Write the uplink networks
+  ansible.builtin.template:
+    src: uplink.network.j2
+    dest: "/etc/systemd/network/20-fundament-uplink-{{ item.kind }}.network"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: "{{ _roaming_uplink_networks | selectattr('wanted') | list }}"
+  loop_control:
+    label: "{{ item.kind }}"
+  notify: Reload systemd-networkd
+
+- name: Remove the network of a kind the node does not take
+  ansible.builtin.file:
+    path: "/etc/systemd/network/20-fundament-uplink-{{ item.kind }}.network"
+    state: absent
+  loop: "{{ _roaming_uplink_networks | rejectattr('wanted') | list }}"
+  loop_control:
+    label: "{{ item.kind }}"
+  notify: Reload systemd-networkd
+
+# An absent uplink is the usual state: boot never waits for one.
+- name: Mask networkd's wait-online
+  ansible.builtin.systemd:
+    name: systemd-networkd-wait-online.service
+    masked: true
+
+- name: Enable and start networkd
+  ansible.builtin.systemd:
+    name: systemd-networkd.service
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and roaming_uplink_install is changed)
+
+- name: Ensure iwd's configuration directory
+  ansible.builtin.file:
+    path: /etc/iwd
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: roaming_uplink_wireless
+
+- name: Let iwd associate and networkd address
+  ansible.builtin.copy:
+    src: iwd-main.conf
+    dest: /etc/iwd/main.conf
+    owner: root
+    group: root
+    mode: '0644'
+  when: roaming_uplink_wireless
+  notify: Restart iwd
+
+- name: Enable and start iwd
+  ansible.builtin.systemd:
+    name: iwd.service
+    enabled: true
+    state: started
+  when:
+    - roaming_uplink_wireless
+    - not (ansible_check_mode and roaming_uplink_install is changed)

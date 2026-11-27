@@ -1,0 +1,12 @@
+---
+# Ordering lives in the profile table, never here: include_role runs meta dependencies.
+dependencies: []
+galaxy_info:
+  author: fundament
+  description: "A travelling node's egress uplink, whatever appears: networkd, iwd and an nft fence"
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: Debian
+      versions:
+        - all

@@ -650,6 +650,15 @@ class CloudPlacement:
 
 
 @dataclass(frozen=True)
+class RoamingUplink:
+    """A travelling node's egress uplink: whatever appears, taken on site, never a model value
+    per venue. `never` names foreign rows no traffic leaves for through it."""
+    wired: bool  # any USB Ethernet port or tether the interfaces table does not name
+    wireless: bool  # any radio, its network joined on site
+    never: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class Host:
     name: str
     kind: str
@@ -693,6 +702,7 @@ class Host:
     board_serial: str | None = None
     note: str | None = None  # `notes`
     origin: str | None = None  # a visitor's origin site: a device here, converged there
+    roaming_uplink: RoamingUplink | None = None
 
 
 @dataclass(frozen=True)

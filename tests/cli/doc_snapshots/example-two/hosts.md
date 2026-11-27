@@ -235,6 +235,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Classes | hypervisor (implies managed) |
 | OS | debian-12 |
 | Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
+| Roaming uplink | wired, wireless; never home-ranges and the site's segments |
 | Provides | [cloud-names](../services.md#service-cloud-names), [lab-names](../services.md#service-lab-names), [signer](../services.md#service-signer), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/hv2.md), not enforced: the firewall is off |
 
@@ -267,6 +268,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
 | [fundament.network.interface_pinning](../reference/roles/network/interface_pinning.md) | os |
 | [fundament.virt.proxmox](../reference/roles/virt/proxmox.md) | os |
+| [fundament.network.roaming_uplink](../reference/roles/network/roaming_uplink.md) | os |
 | [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
 | [fundament.linux.ssh_host_key](../reference/roles/linux/ssh_host_key.md) | access |
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |

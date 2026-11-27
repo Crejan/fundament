@@ -1,0 +1,56 @@
+#!/usr/sbin/nft -f
+# Managed by fundament.network.roaming_uplink: the fence and the masquerade of the roaming uplink,
+# link group {{ roaming_uplink_group }}. Replaces its own table alone; never a flush ruleset, so
+# pve-firewall's and the NAT rules of fundament.virt.proxmox stay.
+
+table inet fundament_uplink
+delete table inet fundament_uplink
+
+table inet fundament_uplink {
+	# Every segment of the site and the home ranges: nothing leaves for them through the uplink.
+	set never {
+		type ipv4_addr
+		flags interval
+{% if roaming_uplink_never %}
+		elements = { {{ roaming_uplink_never | join(', ') }} }
+{% endif %}
+	}
+
+	# The segments the node masquerades; nothing else is forwarded out.
+	set sources {
+		type ipv4_addr
+		flags interval
+{% if roaming_uplink_sources %}
+		elements = { {{ roaming_uplink_sources | join(', ') }} }
+{% endif %}
+	}
+
+	chain input {
+		type filter hook input priority filter; policy accept;
+		iifgroup {{ roaming_uplink_group }} ct state established,related accept
+		iifgroup {{ roaming_uplink_group }} meta nfproto ipv4 udp sport 67 udp dport 68 accept
+		iifgroup {{ roaming_uplink_group }} drop
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		iifgroup {{ roaming_uplink_group }} ct state established,related accept
+		iifgroup {{ roaming_uplink_group }} drop
+		oifgroup {{ roaming_uplink_group }} meta nfproto ipv6 drop
+		oifgroup {{ roaming_uplink_group }} ip daddr @never limit rate 10/minute log prefix "fundament-uplink never: "
+		oifgroup {{ roaming_uplink_group }} ip daddr @never drop
+		oifgroup {{ roaming_uplink_group }} ip saddr != @sources drop
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+		oifgroup {{ roaming_uplink_group }} meta nfproto ipv6 drop
+		oifgroup {{ roaming_uplink_group }} ip daddr @never limit rate 10/minute log prefix "fundament-uplink never: "
+		oifgroup {{ roaming_uplink_group }} ip daddr @never drop
+	}
+
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifgroup {{ roaming_uplink_group }} ip saddr @sources masquerade
+	}
+}

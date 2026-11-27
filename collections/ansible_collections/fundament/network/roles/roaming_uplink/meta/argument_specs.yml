@@ -1,0 +1,65 @@
+---
+# Every input of roaming_uplink; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A travelling node's egress uplink, whatever appears
+    description:
+      - systemd-networkd leases IPv4 on any USB Ethernet port or tether the interfaces table does
+        not name and on any radio iwd joins on site; one nft table, loaded by its own oneshot
+        unit, admits nothing new from the uplink, drops the never-set toward it and masquerades
+        the node's NAT sources out of it. No converge per venue; the interfaces file stays
+        fundament.virt.proxmox's.
+    options:
+      roaming_uplink_wired:
+        type: bool
+        default: false
+        description: Take any USB Ethernet port or tether the table does not name. Bound.
+      roaming_uplink_wireless:
+        type: bool
+        default: false
+        description: Take any radio, its network joined on site with iwctl; installs iwd and the
+          radio's firmware packages. Bound.
+      roaming_uplink_ports:
+        type: list
+        elements: str
+        default: []
+        description: The table's physical ports, which the wired match leaves out (the home
+          dongle among them). Bound.
+      roaming_uplink_never:
+        type: list
+        elements: str
+        required: true
+        description: IPv4 prefixes nothing leaves for through the uplink, and whose DHCP servers
+          it refuses (DenyList); every segment's prefix and the named foreign rows'. Bound.
+      roaming_uplink_sources:
+        type: list
+        elements: str
+        default: []
+        description: IPv4 prefixes the node masquerades out of the uplink, its masqueraded
+          segments; anything else forwarded toward it is dropped. Bound.
+      roaming_uplink_group:
+        type: int
+        default: 77
+        description: The link group networkd puts an uplink in and the fence matches on; one no
+          other tool on the node uses.
+      roaming_uplink_wired_metric:
+        type: int
+        default: 200
+        description: The wired uplink's route metric, behind the home default route (0).
+      roaming_uplink_wireless_metric:
+        type: int
+        default: 600
+        description: The radio's route metric, behind a wired uplink.
+      roaming_uplink_firmware_packages:
+        type: list
+        elements: str
+        default:
+          - pve-firmware
+        description: The packages carrying the radio's firmware, installed with wireless. On a
+          Proxmox node pve-firmware, which conflicts with Debian's firmware-* packages; the
+          install fails rather than remove a package.
+      roaming_uplink_firmware_release:
+        type: str
+        default: ""
+        description: The archive the firmware packages come from (apt -t), like a backports
+          pocket among the node's sources; empty is the node's own release.

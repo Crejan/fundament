@@ -84,7 +84,15 @@ from .guests import (
     reach_hop,
 )
 from .hosted import external_issuer, hosted_ldap
-from .hostnet import accept_ra, default_of, default_route, routes, uplink_of
+from .hostnet import (
+    accept_ra,
+    default_of,
+    default_route,
+    physical_ports,
+    roaming_uplink,
+    routes,
+    uplink_of,
+)
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
 from .masquerade import host_rules
@@ -720,16 +728,19 @@ def guests_on(site: Site, node: str, kind: str) -> list[str]:
 
 def _bridge_row(iface: Any, ports: list[str], mac: str | None, rec: Any,
                 gw: tuple[str | None, str | None], extra_routes: list[dict[str, str]],
-                ra: bool) -> dict[str, Any]:
+                ra: bool, linkdown: bool) -> dict[str, Any]:
     return {"name": iface.name, "ports": ports, "mac": (mac or "").lower(),
             "mtu": iface.mtu or 0, "cidr": rec.cidr if rec else "",
             "cidr6": (rec.cidr6 or "") if rec else "", "gateway": gw[0] or "",
-            "gateway6": gw[1] or "", "routes": extra_routes, "accept_ra": ra}
+            "gateway6": gw[1] or "", "routes": extra_routes, "accept_ra": ra,
+            "linkdown": linkdown}
 
 
 def proxmox_network(site: Site, host: str) -> dict[str, Any]:
     """The rows /etc/network/interfaces is rendered from: ports, bonds, vlans, bridges and
-    the leasing ports, each in declared order. A radio is its supplicant's and gets none."""
+    the leasing ports, each in declared order. A radio gets none: on a node with a roaming
+    uplink iwd joins it. There the default route's bridge is `linkdown`: its routes are
+    ignored without carrier, so the uplink's default route takes over."""
     h = require_host(site, host)
     addrs = {a.interface: a for a in reversed(host_addresses(site_addresses(site), host))}
     default = default_route(site, host)
@@ -767,7 +778,9 @@ def proxmox_network(site: Site, host: str) -> dict[str, Any]:
         "vlans": [{"name": i.name, "raw": i.parent or ""} for i in ifaces if i.type == "vlan"],
         "bridges": [_bridge_row(i, [p.name for p in ifaces if p.bridge == i.name],
                                 bridge_mac(i), addrs.get(i.name), gw(i.name),
-                                routed(addrs.get(i.name)), i.name in ra)
+                                routed(addrs.get(i.name)), i.name in ra,
+                                h.roaming_uplink is not None and default is not None
+                                and default.interface == i.name)
                     for i in ifaces if i.type == "bridge"],
     }
 
@@ -2668,12 +2681,27 @@ def bind_interface_pinning(site: Site, host: str) -> dict[str, Any]:
 
 def bind_lldp(site: Site, host: str) -> dict[str, Any]:
     """The advertised description, the kit's textfile directory, and the pattern leaving out the
-    ports the model gives a role: a mis-patched fieldbus link stays invisible by design."""
+    ports the model gives a role: a mis-patched fieldbus link stays invisible by design. On a
+    node with a roaming uplink the pattern lists the table's physical ports instead, so a port
+    the table does not know (a venue's) never speaks LLDP."""
     h = require_host(site, host)
     left_out = [i.name for i in h.interfaces or () if i.role]
+    pattern = ["*", *(f"!{n}" for n in left_out)]
+    if h.roaming_uplink is not None:
+        pattern = [n for n in physical_ports(h) if n not in left_out] or ["!*"]
     return {"lldp_system_description": f"{site.info.name} {host}",
             "lldp_textfile_dir": _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir"),
-            "lldp_interface_pattern": ",".join(["*", *(f"!{n}" for n in left_out)])}
+            "lldp_interface_pattern": ",".join(pattern)}
+
+
+def bind_roaming_uplink(site: Site, host: str) -> dict[str, Any]:
+    """A travelling node's roaming uplink (`hostnet.roaming_uplink`): which kinds it takes,
+    the table's physical ports the wired match leaves out, the never-set the fence drops and
+    DHCP refuses servers in, and the sources it masquerades."""
+    found = roaming_uplink(site, host)
+    return {"roaming_uplink_wired": found.wired, "roaming_uplink_wireless": found.wireless,
+            "roaming_uplink_ports": list(found.ports), "roaming_uplink_never": list(found.never),
+            "roaming_uplink_sources": list(found.sources)}
 
 
 def bind_wireguard_spoke(site: Site, host: str) -> dict[str, Any]:

@@ -21,6 +21,9 @@
 {% if h.cloud %}
 | Cloud | {{ h.cloud.provider }}, {{ h.cloud.type }}, {{ h.cloud.location }} |
 {% endif %}
+{% if h.roaming %}
+| Roaming uplink | {{ h.roaming.kinds | join(", ") }}; never {{ h.roaming.never | join(", ") or "-" }} and the site's segments |
+{% endif %}
 {% if h.guests %}
 | Guests | {{ link.many("host", h.guests) }} |
 {% endif %}

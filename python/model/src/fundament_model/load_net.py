@@ -28,6 +28,7 @@ from .entities import (
     FarEnd,
     Host,
     Interface,
+    RoamingUplink,
     Row,
     Segment,
     Site,
@@ -535,10 +536,22 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
     return c.text(raw, "via", f"{where} reach", pattern=NAME)
 
 
+def _roaming(c: Check, raw: Any, where: str) -> RoamingUplink | None:
+    here = f"{where} roaming_uplink"
+    if raw is None or not c.mapping(raw, here, (), ("wired", "wireless", "never")):
+        return None
+    found = RoamingUplink(c.flag(raw, "wired", here), c.flag(raw, "wireless", here),
+                          c.names(raw, "never", here, pattern=NAME))
+    if not (found.wired or found.wireless):
+        c.add(f"{here}: says neither wired nor wireless; an uplink of neither kind takes nothing")
+    return found
+
+
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
-             "os", "kernel", "console", "resolver", "realm", "serial", "board_serial", "note")
+             "os", "kernel", "console", "resolver", "realm", "serial", "board_serial", "note",
+             "roaming_uplink")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -616,7 +629,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         realm_name=realm_name, reenrol=reenrol,
         serial=_serial(c, data, "serial", where),
         board_serial=_serial(c, data, "board_serial", where),
-        note=c.text(data, "note", where, default=None))
+        note=c.text(data, "note", where, default=None),
+        roaming_uplink=_roaming(c, data.get("roaming_uplink"), where))
 
 
 def _serial(c: Check, data: dict, key: str, where: str) -> str | None:
