@@ -58,6 +58,50 @@
       {{ _proxmox_firewall_want_dc and _proxmox_firewall_want_node
          and not (_proxmox_firewall_live_dc and _proxmox_firewall_live_host) }}
 
+- name: Read this node's name
+  ansible.builtin.stat:
+    path: /etc/pve/local
+  register: _proxmox_firewall_local
+
+# A file the product wrote starts with the line naming the role and is off or at the switch's
+# level. Any other (a level switched on by hand, a group or alias a guest file uses) stays as
+# it is until the site takes it over: a converge at none would switch it off or drop it.
+- name: Read which firewall files are not the product's
+  ansible.builtin.set_fact:
+    _proxmox_firewall_foreign: >-
+      {{ (['/etc/pve/firewall/cluster.fw']
+          if '/etc/pve/firewall/cluster.fw' in _proxmox_firewall_held and not (
+            _proxmox_firewall_text[0] is search('^# fundament[.]virt[.]proxmox_firewall ', multiline=True)
+            and (not _proxmox_firewall_live_dc or _proxmox_firewall_want_dc)) else [])
+         + ([_proxmox_firewall_host_fw]
+            if '/etc/pve/local/host.fw' in _proxmox_firewall_held and not (
+              _proxmox_firewall_text[1] is search('^# fundament[.]virt[.]proxmox_firewall ', multiline=True)
+              and (not _proxmox_firewall_live_host or _proxmox_firewall_want_node)) else []) }}
+  vars:
+    _proxmox_firewall_held: >-
+      {{ _proxmox_firewall_live.results | selectattr('content', 'defined')
+         | map(attribute='item') | list }}
+    _proxmox_firewall_text: >-
+      {{ _proxmox_firewall_live.results | map(attribute='content', default='')
+         | map('b64decode') | list }}
+    _proxmox_firewall_host_fw: >-
+      {{ '/etc/pve/nodes/' ~ (_proxmox_firewall_local.stat.lnk_target | basename) ~ '/host.fw'
+         if _proxmox_firewall_local.stat.lnk_target is defined else '/etc/pve/local/host.fw' }}
+
+# Before any write, so the dry run refuses as the real run would.
+- name: Refuse to replace a firewall file the product did not write
+  ansible.builtin.assert:
+    that: >-
+      _proxmox_firewall_foreign | length == 0
+      or proxmox_firewall_take_over is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}\\Z')
+    fail_msg: >-
+      {{ _proxmox_firewall_foreign | join(' and ') }}: not written by the product (no first line
+      naming fundament.virt.proxmox_firewall) or switched on beyond the switch, and the role
+      replaces the whole file. Shown by: {{ _proxmox_firewall_foreign
+      | map('regex_replace', '^', 'cat ') | join('; ') }}. Read it; to let the product replace
+      it, state proxmox_firewall_take_over: "YYYY-MM-DD" (the date you read it and accepted the
+      replacement) beside the switch, then run again.
+
 # Read-only, so the dry run refuses as the real run would.
 - name: Check the node before switching a level on
   when: _proxmox_firewall_dc_on or _proxmox_firewall_input_on
@@ -113,12 +157,6 @@
         paths: /etc/pve/nodes
         file_type: directory
       register: _proxmox_firewall_nodes
-      when: _proxmox_firewall_dc_on
-
-    - name: Read this node's name
-      ansible.builtin.stat:
-        path: /etc/pve/local
-      register: _proxmox_firewall_local
       when: _proxmox_firewall_dc_on
 
     # The datacenter's switch turns on the input of every node whose host.fw does not say
@@ -208,7 +246,8 @@
   changed_when: true
 
 # Whatever stops the run from here on, the timer switches the level off again: the datacenter
-# where it went on, else the node's input.
+# where it went on, else the node's input. It copies the product's own file with enable 0 back,
+# so the file keeps the line that marks it the product's.
 - name: Arm the revert
   when: &proxmox_firewall_switching not ansible_check_mode and (_proxmox_firewall_dc_on or _proxmox_firewall_input_on)
   block:
@@ -218,17 +257,42 @@
       changed_when: false
       failed_when: false
 
+    - name: Make the directory of the files the revert copies back
+      ansible.builtin.file:
+        path: /var/lib/fundament-proxmox-firewall
+        state: directory
+        mode: "0700"
+
+    - name: Hold cluster.fw with enable 0 for the revert
+      ansible.builtin.template:
+        src: cluster.fw.j2
+        dest: /var/lib/fundament-proxmox-firewall/cluster.fw
+        mode: "0600"
+      vars:
+        _proxmox_firewall_on: false
+      when: _proxmox_firewall_dc_on
+
+    - name: Hold host.fw with enable 0 for the revert
+      ansible.builtin.template:
+        src: host.fw.j2
+        dest: /var/lib/fundament-proxmox-firewall/host.fw
+        mode: "0600"
+      vars:
+        _proxmox_firewall_on: false
+      when: not _proxmox_firewall_dc_on
+
     - name: Start the revert timer of the datacenter
       ansible.builtin.command:
         argv: [systemd-run, --collect, --unit=fundament-node-firewall-revert, --on-active=300s,
-               /usr/bin/pvesh, set, /cluster/firewall/options, --enable, "0"]
+               /usr/bin/cp, /var/lib/fundament-proxmox-firewall/cluster.fw,
+               /etc/pve/firewall/cluster.fw]
       changed_when: true
       when: _proxmox_firewall_dc_on
 
     - name: Start the revert timer of the node's input
       ansible.builtin.command:
         argv: [systemd-run, --collect, --unit=fundament-node-firewall-revert, --on-active=300s,
-               /usr/bin/pvesh, set, /nodes/localhost/firewall/options, --enable, "0"]
+               /usr/bin/cp, /var/lib/fundament-proxmox-firewall/host.fw, /etc/pve/local/host.fw]
       changed_when: true
       when: not _proxmox_firewall_dc_on
 

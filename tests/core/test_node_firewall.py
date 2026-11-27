@@ -1,7 +1,8 @@
 """A Proxmox node's firewall (proxmox_firewall): host.fw holds the model's rules; the role never
 switches the node level on without a NIC-wide ssh allow or the hand check's date; its preflight
-names a dormant guest firewall and the command that shows it; and the proxmox role's boot
-restore holds the nat table alone. Each task as Ansible's own loader reads it, each condition
+names a dormant guest firewall and the command that shows it; it never overwrites a firewall
+file it did not write without the site's take-over; and the proxmox role's boot restore holds
+the nat table alone. Each task as Ansible's own loader reads it, each condition
 and template through its templar; the node's answers are stand-ins."""
 
 from __future__ import annotations
@@ -161,6 +162,68 @@ def test_a_dormant_guest_firewall_is_refused_by_name(tasks):
     assert "grep -l 'enable: *1' /etc/pve/firewall/*.fw" in message
     assert "grep -l 'firewall=1' /etc/pve/nodes/*/lxc/*.conf /etc/pve/nodes/*/qemu-server/*.conf" \
         in " ".join(message.split())
+
+
+CLUSTER_FW, HOST_FW = "/etc/pve/firewall/cluster.fw", "/etc/pve/local/host.fw"
+FACTS = ("Read which levels are on", "Decide which level the run switches on",
+         "Read which firewall files are not the product's")
+GUARD = "Refuse to replace a firewall file the product did not write"
+OFF = {"proxmox_firewall_enable": "none", "proxmox_firewall_hand_check": "",
+       "proxmox_firewall_datacenter": False, "proxmox_firewall_take_over": ""}
+
+
+def _product(name: str, on: bool) -> str:
+    """The file as the role writes it, with that enable."""
+    from ansible.template import trust_as_template
+
+    return _templar({"proxmox_firewall_rules": [], "proxmox_firewall_management": [],
+                     "_proxmox_firewall_on": on,
+                     "proxmox_firewall_conntrack_allow_invalid": False}).template(
+        trust_as_template((ROLE / "templates" / name).read_text()))
+
+
+def _guarded(tasks: list, files: dict, **switch) -> tuple[bool, str]:
+    """The guard on the node's files as they stand (path -> text; absent: no file): whether it
+    lets the run write, and its message."""
+    import base64
+
+    variables = {**OFF, **switch,
+                 "_proxmox_firewall_local": {"stat": {"exists": True, "lnk_target": "nodes/n1"}},
+                 "_proxmox_firewall_live": {"results": [
+                     {"item": p, **({"content": base64.b64encode(files[p].encode()).decode()}
+                                    if p in files else {})} for p in (CLUSTER_FW, HOST_FW)]}}
+    for name in FACTS:
+        task = _task(tasks, name)
+        templar = _templar(variables)
+        scoped = {**variables, **{k: templar.template(v) for k, v in (task.vars or {}).items()}}
+        variables |= {k: _templar(scoped).template(v) for k, v in task.args.items()}
+    guard = _task(tasks, GUARD)
+    return _holds(guard, variables), _templar(variables).template(guard.args["fail_msg"])
+
+
+def test_hand_made_node_firewall_files_are_never_overwritten(tasks):
+    """A cluster.fw or host.fw without the product's first line, or switched on beyond the
+    switch, is refused before any write, naming it and the command that shows it; the site's
+    take-over date lets the run replace it. The product's own files, or none, pass."""
+    names = [str(t.name) for t in tasks]
+    first_write = min(i for i, t in enumerate(tasks)
+                      if t.action in ("ansible.builtin.template", "ansible.builtin.file"))
+    assert names.index(GUARD) < first_write
+    product = {CLUSTER_FW: _product("cluster.fw.j2", False),
+               HOST_FW: _product("host.fw.j2", False)}
+    assert _guarded(tasks, {})[0]
+    assert _guarded(tasks, product)[0]
+    switched = {CLUSTER_FW: _product("cluster.fw.j2", True), HOST_FW: _product("host.fw.j2", True)}
+    assert _guarded(tasks, switched, **ON)[0]
+    by_hand = "[OPTIONS]\n\nenable: 1\n\n[group fence]\n\nOUT DROP\n"
+    for files, shown in (({**product, CLUSTER_FW: by_hand}, "cat /etc/pve/firewall/cluster.fw"),
+                         ({**product, HOST_FW: "[OPTIONS]\n\nenable: 0\n"},
+                          "cat /etc/pve/nodes/n1/host.fw"),
+                         (switched, "cat /etc/pve/firewall/cluster.fw")):
+        written, message = _guarded(tasks, files)
+        assert not written and shown in message, files
+        assert "proxmox_firewall_take_over" in message
+        assert _guarded(tasks, files, proxmox_firewall_take_over="2026-12-02")[0]
 
 
 def test_node_boot_restore_holds_only_nat():

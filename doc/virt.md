@@ -300,8 +300,9 @@ type, the sources as a comma list, `-i` where a flow names an interface, a comme
 flow), both written whole. `pve-firewall compile` follows the write. The product writes no guest
 `.fw` and no NIC flag; a guest keeps its firewall inside ([lxc_container](#lxc_container)).
 
-Inputs: `proxmox_firewall_enable` and `proxmox_firewall_hand_check`, per node (the host file's
-`params`, or a class); `proxmox_firewall_conntrack_allow_invalid`.
+Inputs: `proxmox_firewall_enable`, `proxmox_firewall_hand_check` and
+`proxmox_firewall_take_over`, per node (the host file's `params`, or a class);
+`proxmox_firewall_conntrack_allow_invalid`.
 Bound by `bind_proxmox_firewall`: `proxmox_firewall_rules` (`bindings.node_firewall_rules`),
 `proxmox_firewall_management`, `proxmox_firewall_local_network` (the prefix of the segment the
 node's names resolve on: its cluster's link, else its FQDN's; `query.names_attachment`) and
@@ -324,6 +325,19 @@ params:
   fundament.virt.proxmox_firewall.proxmox_firewall_hand_check: "2026-12-01"
 ```
 
+**Files it did not write.** Both files start with the line `# fundament.virt.proxmox_firewall
+writes this file whole; ...`. A `cluster.fw` or `host.fw` that exists without it (written by
+hand or through the GUI, which drops comments), or that holds `enable: 1` where the switch does
+not state that level, is never overwritten, at `none` too: before any write, in the dry run as
+in the real run, the role refuses, naming the file and the command that shows it (`cat
+/etc/pve/firewall/cluster.fw`, `cat /etc/pve/nodes/<node>/host.fw`). A datacenter firewall
+switched on by hand, or a group or alias of `cluster.fw` a guest file uses, would otherwise be
+switched off or dropped by a converge. The site takes the files over by stating
+`proxmox_firewall_take_over: "YYYY-MM-DD"` beside the switch: the date the operator read them
+and accepted that the product replaces them. A file the product wrote, off or at the switch's
+level, is rewritten without it. No finding names a node that waits for it: the refusal is the
+signal.
+
 **Before a level goes on**, in the dry run as in the real run, the role refuses, naming what it
 found:
 
@@ -343,9 +357,10 @@ found:
 - a warning of `pve-firewall compile`, which skips a line it cannot parse.
 
 **The revert.** The content is written first with no level raised; then a transient timer
-starts (`systemd-run --unit=fundament-node-firewall-revert --on-active=300s`) that sets the level
-back to `enable: 0` through `pvesh` (`/cluster/firewall/options` where the datacenter went on,
-else `/nodes/localhost/firewall/options`); then the switch is written. The converge's next tasks
+starts (`systemd-run --unit=fundament-node-firewall-revert --on-active=300s`) that copies the
+product's own file with `enable: 0`, held under `/var/lib/fundament-proxmox-firewall/`, back
+over `cluster.fw` where the datacenter went on, else over `host.fw`, so the reverted file still
+carries the product's first line; then the switch is written. The converge's next tasks
 probe: `pve-firewall status` until no change is pending, a fresh connection from the controller
 (`meta: reset_connection`, then `wait_for_connection`, 60 s), and on a cluster member `pvecm
 status` (quorate) and `corosync-cfgtool -s` (no link down). Only then is the timer stopped. A
@@ -363,9 +378,10 @@ Traps:
   rendered rules, are read on a node by the [hand check](#the-hand-check). The model renders
   what the built-ins admit as implicit flows of kind `pve-management` and `cluster`, so
   `host.fw` holds them whichever way the chain runs.
-- **Both files are the role's.** A datacenter firewall switched on by hand, an alias, IP set,
-  group or rule written by hand in either file is replaced, at `none` too; the dry run's diff
-  shows it. A guest `.fw` that names a group of `cluster.fw` then fails the compile.
+- **Both files are the role's once taken over.** After `proxmox_firewall_take_over`, an alias,
+  IP set, group or rule written by hand in either file is replaced, and a guest `.fw` that names
+  a group of `cluster.fw` then fails the compile. An edit through the GUI drops the first line,
+  so the next converge refuses again until the file is read and the date renewed.
 - **Conntrack on the guests' path.** A guest that routes asymmetric paths (a routing appliance
   on the node) may lose packets as INVALID once the datacenter is on;
   `proxmox_firewall_conntrack_allow_invalid: true` is Proxmox's remedy.
@@ -404,9 +420,21 @@ The design's sequence (issue of the node firewall), verbatim:
     - guests and NAT egress work;
     - after a reboot the firewall is on again and the NAT rules are restored from `rules.v4`.
 
-The stage is `proxmox_firewall_enable: datacenter` on every member; one node at a time is
-`node` on that node, and the timer, the probe and the timer's stop are the role's. The steps:
-[operate/switch-node-firewall.md](operate/switch-node-firewall.md).
+How the product carries it:
+
+1. `fundament flows --site SITE`, review, `--apply`, commit the lock.
+2. The read-only [hand check](#the-hand-check) on one node, recorded; its date goes beside the
+   switch.
+3. Converge every node at `none`: each `host.fw` and the `cluster.fw` are written with
+   `enable: 0`, and nothing changes on the node. A refusal here means a file holds hand content
+   or a level switched on by hand: read it (`cat` as the refusal says), then state
+   `proxmox_firewall_take_over` with the date, and converge again.
+4. The stage: `proxmox_firewall_enable: datacenter` on every member; watch the guests for a day.
+5. One node at a time, a non-master first: `node` on that node; the timer, the probe and the
+   timer's stop are the role's.
+6. The hand check per node, recorded with commit and date.
+
+The commands: [operate/switch-node-firewall.md](operate/switch-node-firewall.md).
 
 ### The hand check
 
@@ -536,6 +564,7 @@ Role options a site may set; every other input is bound:
 | `qnetd_packages` | list | `corosync-qnetd` | class | The quorum device's daemon |
 | `proxmox_firewall_enable` | enum | `none` | per host, or class | `none`, `datacenter` or `node`: which firewall levels go on ([proxmox_firewall](#proxmox_firewall)) |
 | `proxmox_firewall_hand_check` | str | empty | beside the switch | The date (`"YYYY-MM-DD"`) of the recorded [hand check](#the-hand-check); no level goes on without it |
+| `proxmox_firewall_take_over` | str | empty | beside the switch | The date (`"YYYY-MM-DD"`) the operator read the node's files and accepted their replacement; without it a file the product did not write is never overwritten |
 | `proxmox_firewall_conntrack_allow_invalid` | bool | `false` | per host | `nf_conntrack_allow_invalid` in `host.fw` |
 | `proxmox_backup_job_nfs_options` | str | `vers=4.2` | class | The mount options of an NFS dump storage |
 | `proxmox_packages` | list | `python3`, `python3-proxmoxer` | class or host | The node's packages; a site lists its tools here (the product installs none of its own choosing) |

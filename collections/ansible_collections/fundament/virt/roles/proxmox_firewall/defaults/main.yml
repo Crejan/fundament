@@ -1,6 +1,7 @@
 ---
 proxmox_firewall_enable: none
 proxmox_firewall_hand_check: ""
+proxmox_firewall_take_over: ""
 proxmox_firewall_conntrack_allow_invalid: false
 proxmox_firewall_rules: []
 proxmox_firewall_management: []
