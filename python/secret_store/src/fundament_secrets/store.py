@@ -584,10 +584,12 @@ def open_dir(path: str | os.PathLike, *, create: bool = False) -> int:
 
 def open_store(site_dir: str | os.PathLike, *, settings_path: str | os.PathLike | None = None,
                env: Mapping[str, str] = os.environ,
-               public_root: str | os.PathLike | None = None) -> Store:
+               public_root: str | os.PathLike | None = None,
+               view: SiteView | None = None) -> Store:
     """The site's store: its view from the model, its providers from this controller's
-    settings; public halves under `public_root` (default `<site_dir>/public`)."""
-    view = load_view(site_dir)
+    settings; public halves under `public_root` (default `<site_dir>/public`). A caller that
+    holds the model loaded passes the `view` it derived, which saves a second load."""
+    view = load_view(site_dir) if view is None else view
     if view.config is None:
         raise SettingsError(f"site {view.name}: site.yml has no secrets: {{type}}")
     classes = {t: provider_class(t) for t in view.config.types}

@@ -204,13 +204,15 @@ def shared_prefix(site_dir: Path, top: str) -> str | None:
     return rel + "/"
 
 
-def _seed(site, site_dir: Path, store, strict, keys, hosts) -> tuple[list[str], dict, list]:
+def _seed(site, site_dir: Path, store, strict, keys, hosts, read=None
+          ) -> tuple[list[str], dict, list]:
     """The seed lines of every key the site holds, the public halves by host, and the run's
-    play targets whose slot is empty."""
+    play targets whose slot is empty. `read` limits the slot reads to those hosts: a store
+    read is a process of git or the keychain each, and a session connects to few."""
     from . import ssh
 
     lines, halves, empty = [], {}, []
-    for host in sorted(strict):
+    for host in sorted(strict if read is None else strict & read):
         ref = keys[host].ref  # every play target has its stop ssh-host-key slot
         if store.exists(ref):  # operator-imported public key lines
             lines += ssh.strict_lines(host, store.get(ref))

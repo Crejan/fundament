@@ -37,7 +37,7 @@ from fundament_model._check import NAME
 from .converge import cli, ssh
 from .converge.errors import OK, Refused
 from .converge.settings import path_refusal
-from .ssh_session import Live, Reach, parse, run_session_verb, session
+from .ssh_session import Live, Reach, parse, run_session_verb, session, timed
 
 # A path on a host: absolute, no whitespace, no shell or rsync syntax; it reaches the host's
 # shell unquoted in rsync's server command.
@@ -252,8 +252,9 @@ def copy_command(args: argparse.Namespace, record: dict[str, Any]) -> int:
     rsync = resolve_rsync()
     record["rsync"] = rsync
     with session(args.site_dir, host, record) as live:
-        probed = live.run(over(live.tools["ssh"], live.config, live.site, live.way,
-                               ["sh", "-c", PROBE, "sh", remote.path]))
+        with timed(record, "probe"):
+            probed = live.run(over(live.tools["ssh"], live.config, live.site, live.way,
+                                   ["sh", "-c", PROBE, "sh", remote.path]))
         if probed not in (10, 11, 12, 13):
             print(f"refused: the probe of {host} failed (exit {probed}); ssh's line above "
                   "names the cause", file=sys.stderr)
@@ -271,12 +272,14 @@ def copy_command(args: argparse.Namespace, record: dict[str, Any]) -> int:
             print(f"note: {note}", file=sys.stderr)
         record["way"] = "rsync" if steps[0].argv[0] == rsync else "stream"
         code = OK
-        for step in steps:
-            code = run_step(live, step)
-            if code != OK:
-                break
+        with timed(record, "transfer"):
+            for step in steps:
+                code = run_step(live, step)
+                if code != OK:
+                    break
         if code == OK:
-            record["files"] = files_of(local_path, remote.path, push)
+            with timed(record, "digest"):
+                record["files"] = files_of(local_path, remote.path, push)
         record["exit"] = code
         return code
 

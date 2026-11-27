@@ -29,6 +29,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -127,6 +128,17 @@ def unpinned_refusal(site_dir: Path, hosts: list[str]) -> str:
             "FILE)")
 
 
+@contextmanager
+def timed(record: dict[str, Any], phase: str) -> Iterator[None]:
+    """The phase's monotonic duration, in seconds, as `record["timing"][phase]`, set also when
+    the phase raises: the record shows where a slow or refused session spent its time."""
+    began = time.monotonic()
+    try:
+        yield
+    finally:
+        record.setdefault("timing", {})[phase] = round(time.monotonic() - began, 3)
+
+
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -171,71 +183,89 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
     from fundament_model import ModelError, host_keys, load_site
     from fundament_model.entities import MANAGED
     from fundament_model.inventory import inventory
+    from fundament_model.secret_site import view
     from fundament_secrets import open_store
 
+    began = time.monotonic()
     site_dir = cli.site_path(site_text)
     record["site"] = str(site_dir)
-    product = release.product_checkout()
-    top, prefix = boundary.toplevel(site_dir), boundary.prefix(site_dir)
-    if top is None or prefix is None:
-        raise Refused(f"{site_dir}: git cannot name its checkout or its path in it")
-    shared = cli.shared_prefix(site_dir, top)
-    commit = boundary.checked_commit(site_dir, "site", shared=shared)
-    record["commit"] = commit
-    if product is not None and (refusal := boundary.checkout_refusal(product, "product")):
-        raise Refused(refusal)
-    outside = tuple(Path(p) for p in (top, product) if p)
-    settings = load_run_settings(site_dir.name, outside=outside)
-    tools = ssh.resolve_tools()
+    with timed(record, "boundary"):
+        product = release.product_checkout()
+        top, prefix = boundary.toplevel(site_dir), boundary.prefix(site_dir)
+        if top is None or prefix is None:
+            raise Refused(f"{site_dir}: git cannot name its checkout or its path in it")
+        shared = cli.shared_prefix(site_dir, top)
+        commit = boundary.checked_commit(site_dir, "site", shared=shared)
+        record["commit"] = commit
+        if product is not None and (refusal := boundary.checkout_refusal(product, "product")):
+            raise Refused(refusal)
+    with timed(record, "settings"):
+        outside = tuple(Path(p) for p in (top, product) if p)
+        settings = load_run_settings(site_dir.name, outside=outside)
+        tools = ssh.resolve_tools()
     sid = run_id()
     out: Path | None = None
     with ExitStack() as held:
-        (settings.state / SESSIONS).mkdir(mode=0o700, exist_ok=True)
-        with SessionLock(settings.state / SESSIONS / "lock"):
-            for stale in stale_sessions(settings.state):
-                ssh.clear_stale(stale, tools)
-            path = session_dir(settings.state, sid)
-            held.enter_context(SessionLock(path / "lock"))
+        with timed(record, "sweep"):
+            (settings.state / SESSIONS).mkdir(mode=0o700, exist_ok=True)
+            with SessionLock(settings.state / SESSIONS / "lock"):
+                for stale in stale_sessions(settings.state):
+                    ssh.clear_stale(stale, tools)
+                path = session_dir(settings.state, sid)
+                held.enter_context(SessionLock(path / "lock"))
         agent = ssh.Agent(path, tools)
         try:
-            snap = snapshot.export_site(top, prefix, shared, commit,
-                                        path / snapshot.SNAPSHOT_DIR, site_dir.name)
-            try:
-                site = load_site(snap)
-            except ModelError as exc:
-                raise Refused(f"{site_dir}: the model does not load: "
-                              + "; ".join(exc.problems)) from None
-            if refusal := release.pin_refusal(site.info.release):
-                raise Refused(refusal)
-            inv = inventory(site)
-            way = reach(site, inv, host)
-            contacted = hops(inv, way)
-            record["via"] = way.host if way.host != host else (contacted[1:] or [None])[0]
-            keys = host_keys(site)
-            store = open_store(snap, public_root=site_dir / "public")
-            strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
-            seed, halves, empty = cli._seed(site, snap, store, strict, keys, contacted)
+            with timed(record, "snapshot"):
+                snap = snapshot.export_site(top, prefix, shared, commit,
+                                            path / snapshot.SNAPSHOT_DIR, site_dir.name)
+            with timed(record, "load"):
+                try:
+                    site = load_site(snap)
+                except ModelError as exc:
+                    raise Refused(f"{site_dir}: the model does not load: "
+                                  + "; ".join(exc.problems)) from None
+                if refusal := release.pin_refusal(site.info.release):
+                    raise Refused(refusal)
+            with timed(record, "inventory"):
+                inv = inventory(site)
+                way = reach(site, inv, host)
+                contacted = hops(inv, way)
+                record["via"] = way.host if way.host != host else (contacted[1:] or [None])[0]
+                keys = host_keys(site)
+                strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
+            with timed(record, "store_open"):
+                # The model is loaded already: the store's view derives from it, not from a
+                # second load of the snapshot.
+                store = open_store(snap, public_root=site_dir / "public", view=view(site, snap))
+            with timed(record, "host_keys"):
+                seed, halves, empty = cli._seed(site, snap, store, strict, keys, contacted,
+                                                read=frozenset(contacted))
             if empty:
                 raise Missing("play target host key(s) not imported: " + ", ".join(
                     f"{h} ({ref}; fundament secret {site_dir} put {ref} --from-file <file>, "
                     "after an out-of-band check)" for h, ref in empty))
-            known = ssh.KnownHosts(path, settings.state)
-            known.prepare(seed, set(site.hosts))
-            modes = ssh.session_modes(inv, strict, halves, known.carried)
-            if unpinned := [h for h in contacted if h not in modes]:
-                raise Refused(unpinned_refusal(site_dir, unpinned))
-            sockets = session_sockets(path)
-            config = path / SSH_CONFIG
-            config.write_text(ssh.session_config(path, inv, snap, site.info.name, tools["ssh"],
-                                                 modes, sockets / AGENT))
-            agent.start()
-            agent.add(store.get(ssh.AUTOMATION_KEY), settings.agent_key_lifetime)
-            agent.verify(snap)
+            with timed(record, "known_hosts"):
+                known = ssh.KnownHosts(path, settings.state)
+                known.prepare(seed, set(site.hosts))
+                modes = ssh.session_modes(inv, strict, halves, known.carried)
+                if unpinned := [h for h in contacted if h not in modes]:
+                    raise Refused(unpinned_refusal(site_dir, unpinned))
+                sockets = session_sockets(path)
+                config = path / SSH_CONFIG
+                config.write_text(ssh.session_config(path, inv, snap, site.info.name,
+                                                     tools["ssh"], modes, sockets / AGENT))
+            with timed(record, "agent_start"):
+                agent.start()
+            with timed(record, "key_load"):
+                agent.add(store.get(ssh.AUTOMATION_KEY), settings.agent_key_lifetime)
+            with timed(record, "agent_verify"):
+                agent.verify(snap)
             out = settings.output / sid
             out.mkdir(mode=0o700)
             public = (snap / "public" / f"{ssh.AUTOMATION_KEY}.pub").read_text()
             record.update(site=site.info.name, id=sid, start=_now(),
                           key=ssh.fingerprint(ssh.key_of(public)), output=str(out))
+            record["timing"]["before_connect"] = round(time.monotonic() - began, 3)
             write_record(out, record)
             yield Live(site.info.name, site_dir, config, tools,
                        tool_env(os.environ, sockets / AGENT), way, record)
@@ -245,8 +275,9 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
         finally:
             for s in (*ENDING, *CHILDS):  # a second signal must not cut the teardown short
                 signal.signal(s, signal.SIG_IGN)
-            agent.stop()
-            remove_run_dir(path)
+            with timed(record, "teardown"):
+                agent.stop()
+                remove_run_dir(path)
             if out is not None:
                 record["end"] = _now()
                 write_record(out, record)
@@ -326,7 +357,8 @@ def ssh_command(args: argparse.Namespace, command: list[str], record: dict[str, 
     host = ssh.alias_word(args.host, "HOST")
     record["host"] = host
     with session(args.site_dir, host, record) as live:
-        code = live.run(live.argv(command, args.tty))
+        with timed(record, "ssh"):
+            code = live.run(live.argv(command, args.tty))
         record["exit"] = code
         return code
 

@@ -17,6 +17,7 @@ import pytest
 from secret_fakes import build_store, derived, home_at
 from stand_in import stand_in
 
+import fundament_secrets
 from fundament_cli import cp, ssh_session
 from fundament_cli.converge import release, ssh
 from fundament_cli.converge.ansible_cfg import SSH_CONFIG
@@ -205,7 +206,8 @@ def world(monkeypatch):
         derived("site/automation-key", "blob", "stop"),),
         entities={"host": None, "service": None, "account": None, "person": None})
     store.put("site/automation-key", private, "blob")
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d, public_root=None: store)
+    monkeypatch.setattr("fundament_secrets.open_store",
+                        lambda d, public_root=None, view=None: store)
     monkeypatch.setattr(release, "product_checkout", lambda: None)
     settings = top / ".config" / "fundament" / "secrets" / "converge"
     settings.mkdir(parents=True)
@@ -253,10 +255,33 @@ def test_the_session_agent_is_gone_when_ssh_exits(world, fake_ssh, capsys):
     record = json.loads((out / "report.json").read_text())
     assert record["exit"] == 7 and record["host"] == "hv1" and record["verb"] == "ssh"
     assert record["key"].startswith("SHA256:") and record["start"] and record["end"]
+    assert {"boundary", "snapshot", "load", "store_open", "host_keys", "key_load", "ssh",
+            "before_connect", "teardown"} <= set(record["timing"])
+    assert all(isinstance(v, float) and v >= 0 for v in record["timing"].values())
     assert f"fundament ssh: hv1 exit 7; record {out}/report.json" in err
     for path in world["state"].rglob("*"):
         if path.is_file():
             assert world["private"] not in path.read_bytes()
+
+
+def test_a_session_with_its_slots_present_does_not_refresh_the_store(world, fake_ssh):
+    store = fundament_secrets.open_store(None)
+    reads = []
+    for name in ("exists", "get"):
+        original = getattr(store, name)
+        setattr(store, name, lambda ref, *a, _o=original, **k: reads.append(ref) or _o(ref,
+                                                                                       *a, **k))
+    store.refresh = lambda: pytest.fail("a session refreshed the store")
+    assert ssh_session.ssh_main([str(world["site"]), "hv1", "--", "true"]) == 7
+    # hv1 pins from its committed half; the play target robot1 is no hop of the session, so
+    # its host-key slot is not read.
+    assert reads == ["site/automation-key"]
+
+
+def test_a_session_to_a_play_target_still_needs_its_slot(world, fake_ssh, capsys):
+    assert ssh_session.ssh_main([str(world["site"]), "robot1"]) == 3
+    assert "play target host key(s) not imported: robot1" in capsys.readouterr().err
+    assert not (fake_ssh / "argv").exists()
 
 
 def test_fundament_ssh_is_refused_in_an_agent_session(world, fake_ssh, monkeypatch, capsys):
