@@ -6,4 +6,5 @@ root with the cluster identity admin_keys authorizes here; the certificates are 
 the tool. The row runs on any managed host that provides a `qnetd` service.
 
 Inputs: `qnetd_packages`. Traps: the device votes from outside the cluster, so it is no
-member; it needs sshd and a flow from the members to its `qnetd` endpoint (policy.yml).
+member; it needs sshd. The members' flow to its `qnetd` endpoint is derived (kind `cluster`),
+so its own firewall admits them; a policy.yml row that says the same is a twin finding.

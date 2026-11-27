@@ -43,7 +43,9 @@ Before writing a row:
 - **Operator,** per kind of `policy.lock` line:
   - `host <name> ...`: the host firewall, the role `fundament.linux.ufw_base` in phase `harden` of
     the `base` profile. `fundament converge SITE --limit <host> --check`, then the real run;
-    `--tags fundament.linux.ufw_base` narrows the run to that role.
+    `--tags fundament.linux.ufw_base` narrows the run to that role. On a Proxmox node it is
+    `fundament.virt.proxmox_firewall` in phase `harden` of the `hypervisor` profile, which
+    applies nothing until the site switches the node on ([switch-node-firewall.md](switch-node-firewall.md)).
   - `router`, `snat`, `dnat <appliance> ...`: the appliance converges only by playbook, never in a
     converge ([../network.md#the-appliance](../network.md#the-appliance)):
     `fundament play SITE network.opnsense_converge -e fundament_firewall=<appliance> --check`,

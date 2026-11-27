@@ -1,7 +1,8 @@
 # ufw_base
 
 Default-deny firewall for a machine or VM reached only over the network. A container's
-firewall is the hypervisor's to set.
+firewall is the hypervisor's to set; a Proxmox node's own is `fundament.virt.proxmox_firewall`'s
+(ufw's forward policy would cut its guests).
 
 Inputs: `ufw_base_enabled` (class or host); `ufw_base_rules`, bound from the host's flows
 (`policy.flows_to`): one row per rule, ICMP left to ufw's own before.rules, the rule's

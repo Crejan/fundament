@@ -19,6 +19,7 @@ mount rows, queries, connection) is [model/virt.md](model/virt.md). Options of e
 | `proxmox_vm` | `hypervisor`, predicate `guest_vms`, `service` | [proxmox_vm](#proxmox_vm) |
 | `cloudinit_seed` | no row; `proxmox_vm` includes it | [cloudinit_seed](#cloudinit_seed) |
 | `proxmox_backup_job` | `hypervisor`, predicate `guest_backup_jobs`, `service` | [proxmox_backup_job](#proxmox_backup_job) |
+| `proxmox_firewall` | `hypervisor`, phase `harden` | [proxmox_firewall](#proxmox_firewall) |
 | `incus_host` | `incus-host`, `service` | [incus_host](#incus_host) |
 | `incus_container` | `incus-host`, predicate `guest_containers`, `service` | [incus_container](#incus_container) |
 
@@ -29,7 +30,8 @@ filters in `plugins/filter` build what the roles hand to `iptables`, `pct`, `qm`
 
 A guest's inbound firewall is written from outside by its node's role and by nothing else, so the
 in-host firewall row does not run on a container. `pct` and `incus exec` serve only what must precede
-the first ssh.
+the first ssh. A Proxmox node's own firewall is Proxmox's, written by `proxmox_firewall`; an Incus
+host's no role writes.
 
 ## proxmox
 
@@ -66,7 +68,9 @@ Traps:
 - **NAT rules are owned narrowly:** a `fundament egress` or `fundament forward` comment, or an uncommented
   masquerade of a network the role manages. Rules are added before old ones are removed; a forward that
   left the model or changed its source or port is retired, and `rules.v4` is rewritten even when it was the
-  last rule, or the next boot would bring it back.
+  last rule, or the next boot would bring it back. It holds the nat table alone (`iptables-save -t nat`):
+  with pve-firewall on, a full save would carry its `PVEFW` chains and IP set references into the boot
+  restore, ahead of the daemon that owns them.
 - **A forward does not keep its source.** The forward's masquerade matches every packet the node routes to
   the target's address and port, so the provider sees the node's address on its segment for every
   sender, and the per-source DNAT rows are the only admission. The model admits that address on the
@@ -127,8 +131,9 @@ Traps:
 
 corosync-qnetd on the host a cluster names as `quorum_device`: the package and the service, on any
 managed host that provides a `qnetd` service. The master enrols it from its side; root's key file
-here holds the members' cluster keys. The device votes from outside the cluster, so it is no member,
-and it needs a flow from the members to its `qnetd` endpoint.
+here holds the members' cluster keys. The device votes from outside the cluster, so it is no member.
+The members reach its `qnetd` endpoint by an implicit flow of kind `cluster`
+([model/policy.md#the-kinds](model/policy.md#the-kinds)); the device's own firewall admits them.
 
 ## container_state_datasets
 
@@ -283,6 +288,142 @@ renumbered in the model is another guest to the job; an excluded id the model la
 is refused at load, so the exclusion is renamed, never lost; the mail goes through the node's own
 mailer.
 
+## proxmox_firewall
+
+Proxmox's own firewall, pve-firewall with its iptables backend, at the datacenter and the node
+level only. On every node, in the harden phase after `proxmox_cluster` (a join replaces the
+joiner's `/etc/pve`): `/etc/pve/firewall/cluster.fw` (its `enable`, the `management` IP set with
+the controller's and the admin sources' prefixes; Proxmox adds the local network itself) and the
+node's `/etc/pve/local/host.fw` (its `enable`, `ndp: 1`, `nf_conntrack_allow_invalid`, and one
+line per rule of `masquerade.host_rules`: deny before allow, one per address family and per ICMP
+type, the sources as a comma list, `-i` where a flow names an interface, a comment naming the
+flow), both written whole. `pve-firewall compile` follows the write. The product writes no guest
+`.fw` and no NIC flag; a guest keeps its firewall inside ([lxc_container](#lxc_container)).
+
+Inputs: `proxmox_firewall_enable` and `proxmox_firewall_hand_check`, per node (the host file's
+`params`, or a class); `proxmox_firewall_conntrack_allow_invalid`.
+Bound by `bind_proxmox_firewall`: `proxmox_firewall_rules` (`bindings.node_firewall_rules`),
+`proxmox_firewall_management`, `proxmox_firewall_local_network` (the prefix of the segment the
+node's names resolve on: its cluster's link, else its FQDN's; `query.names_attachment`) and
+`proxmox_firewall_datacenter`.
+
+**The switch.** `proxmox_firewall_enable` is `none` by default: both files are written with
+`enable: 0`, and nothing changes on the node. `datacenter` switches `cluster.fw` on and writes
+`host.fw` with `enable: 0`: the node's input does not change, the guests' path does. `node`
+switches both on. A cluster has one `cluster.fw`, so its members are all `none` or none is: a
+cluster whose members disagree is refused, the host's binding naming both sides. No level goes
+on unless `proxmox_firewall_hand_check` beside the switch holds the date (`"YYYY-MM-DD"`,
+quoted) of the recorded [hand check](#the-hand-check); the role refuses otherwise, and the load
+reports the node. The first switch on a live node is the operator's
+([operate/switch-node-firewall.md](operate/switch-node-firewall.md)).
+
+```yaml
+# hosts/<node>.yml
+params:
+  fundament.virt.proxmox_firewall.proxmox_firewall_enable: node
+  fundament.virt.proxmox_firewall.proxmox_firewall_hand_check: "2026-12-01"
+```
+
+**Before a level goes on**, in the dry run as in the real run, the role refuses, naming what it
+found:
+
+- a guest firewall file with `enable: 1` (`grep -l 'enable: *1' /etc/pve/firewall/*.fw`) or a
+  guest NIC with `firewall=1` (`grep -l 'firewall=1' /etc/pve/nodes/*/lxc/*.conf
+  /etc/pve/nodes/*/qemu-server/*.conf`), on any node of the cluster: the datacenter's switch
+  brings both to life;
+- before the datacenter goes on, another node whose `host.fw` is missing or not `enable: 0`
+  (`grep -L 'enable: *0' /etc/pve/nodes/*/host.fw`): Proxmox's default is on, so the datacenter's
+  switch would switch that node's input on unprepared; its own converge at `none` writes
+  `enable: 0`;
+- a `local_network` from `pve-firewall localnet` other than the model's, naming both: Proxmox
+  admits its local network to corosync and its management ports by itself;
+- at the node level, rules without a NIC-wide allow of tcp 22 (ufw_base's refusal); the load
+  has refused a node whose rules do not admit the controller to ssh already
+  ([model/virt.md#connection](model/virt.md#connection));
+- a warning of `pve-firewall compile`, which skips a line it cannot parse.
+
+**The revert.** The content is written first with no level raised; then a transient timer
+starts (`systemd-run --unit=fundament-node-firewall-revert --on-active=300s`) that sets the level
+back to `enable: 0` through `pvesh` (`/cluster/firewall/options` where the datacenter went on,
+else `/nodes/localhost/firewall/options`); then the switch is written. The converge's next tasks
+probe: `pve-firewall status` until no change is pending, a fresh connection from the controller
+(`meta: reset_connection`, then `wait_for_connection`, 60 s), and on a cluster member `pvecm
+status` (quorate) and `corosync-cfgtool -s` (no link down). Only then is the timer stopped. A
+run that dies, a probe that fails or a lost session leaves the timer, and the level goes off by
+itself. The probe is the converge's own fresh ssh, the path the switch could cut; a timer left
+for a hand to stop would turn a forgotten step into a silent revert after a green run. To keep a
+level after a failed probe, checked by hand: `systemctl stop fundament-node-firewall-revert.timer`
+on the node.
+
+Traps:
+
+- **Nothing rests on the two open points.** Whether switching the datacenter on sets
+  `bridge-nf-call-iptables` (every bridged guest frame then passes `PVEFW-FORWARD` and conntrack,
+  which drops INVALID), and where Proxmox's built-in allows sit in `PVEFW-HOST-IN` against the
+  rendered rules, are read on a node by the [hand check](#the-hand-check). The model renders
+  what the built-ins admit as implicit flows of kind `pve-management` and `cluster`, so
+  `host.fw` holds them whichever way the chain runs.
+- **Both files are the role's.** A datacenter firewall switched on by hand, an alias, IP set,
+  group or rule written by hand in either file is replaced, at `none` too; the dry run's diff
+  shows it. A guest `.fw` that names a group of `cluster.fw` then fails the compile.
+- **Conntrack on the guests' path.** A guest that routes asymmetric paths (a routing appliance
+  on the node) may lose packets as INVALID once the datacenter is on;
+  `proxmox_firewall_conntrack_allow_invalid: true` is Proxmox's remedy.
+- **ICMP is the model's.** pve-firewall admits no echo by itself, unlike ufw: a node no flow
+  pings stops answering ping.
+- **The boot restore holds NAT only.** `rules.v4` is the nat table ([proxmox](#proxmox)); the
+  filter rules are pve-firewall's at boot.
+- **Not the nftables backend.** `nftables: 1` in `host.fw` takes the same files; the admin guide
+  still calls it a preview.
+
+### The first run on a live node
+
+The design's sequence (issue of the node firewall), verbatim:
+
+- `fundament flows` shows the returning lines and the new kinds. The site reviews them, runs
+  `--apply` and commits the lock.
+- Check mode on one node: the `.fw` diffs, `pve-firewall compile`, and `pve-firewall simulate`
+  for three paths: controller to node:22, an admin source to 8006, member to member udp 5405.
+- Stage: write every node's `host.fw` with enable 0, then set `cluster.fw` enable 1. Host input
+  does not change; only the guest path does. Watch the guests for a day.
+- Then one node at a time, a non-master first:
+    - start a transient systemd timer (`systemd-run`, 5 min) that sets `host.fw` back to enable 0;
+    - set enable 1;
+    - probe a fresh controller ssh, `pvecm status` (quorate, expected votes) and
+      `corosync-cfgtool -s` (links connected);
+    - stop the timer.
+
+  pve-firewall has no rollback of its own but rereads the file within seconds, so a converge
+  that dies or a session that is lost reverts by itself. Operator watches: a second open ssh
+  session (Proxmox's own advice), the GUI, `pvecm status`, `journalctl -u pve-firewall`, one
+  guest per bridge, and the NAT guests' egress. Hand check, per node, recorded with commit and
+  date:
+    - from a source outside the admitted set, 8006 and 22 do not answer; from an admin source
+      they do;
+    - the cluster is quorate;
+    - guests and NAT egress work;
+    - after a reboot the firewall is on again and the NAT rules are restored from `rules.v4`.
+
+The stage is `proxmox_firewall_enable: datacenter` on every member; one node at a time is
+`node` on that node, and the timer, the probe and the timer's stop are the role's. The steps:
+[operate/switch-node-firewall.md](operate/switch-node-firewall.md).
+
+### The hand check
+
+Read-only, on one node of the site, before any switch: it settles the two open points. As root:
+
+| Command | Look for |
+|---|---|
+| `pve-firewall status` | `disabled/running`: the daemon runs, the datacenter firewall is off |
+| `sysctl net.bridge.bridge-nf-call-iptables` | its value now, with the firewall off |
+| `grep -n 'bridge-nf-call' /usr/share/perl5/PVE/Firewall.pm` | whether the daemon sets it, and on what condition: open point one |
+| `pve-firewall compile \| grep -n -A60 PVEFW-HOST-IN` | in `PVEFW-HOST-IN`, whether the `management` and corosync allows come before or after the rules of `host.fw`: open point two (with the datacenter off the compile may print nothing; then the order is in `Firewall.pm` beside `PVEFW-HOST-IN`) |
+| `pve-firewall localnet` | the local network it detects, against the model's (the node's cluster link, else its FQDN's segment) |
+
+Record the property, the date, the product commit, the node and the outputs with the site (its
+own pages or the tracker), then state the date in `proxmox_firewall_hand_check`. The outputs are
+pending; until they are recorded no default switches anything on.
+
 ## incus_host
 
 The runtime, one pool, one managed NAT bridge re-applied every run, the host side of each LUKS volume, and
@@ -361,8 +502,8 @@ of `presence: always` keeps the old contract (started on every run).
   names, and ids for guests the model does not hold). `storage.yml`: `pools`
   with `key`, `datasets` and `mounts`, `shares[].binds`, `volumes` and their `mounts`; an NFS share a
   guest backup dumps to, its `clients` admitting the nodes. `services.yml`: `forwards`; a `qnetd`
-  service on the quorum device. `policy.yml`: the flows that become a guest's firewall; a flow from the
-  members to the `qnetd` service. A `backend` segment with `masquerade` for host-only guests, and a flow
+  service on the quorum device. `policy.yml`: the flows that become a guest's or a node's firewall
+  (the members' flows to each other and to the `qnetd` service are derived, kind `cluster`). A `backend` segment with `masquerade` for host-only guests, and a flow
   from the parent to the `ssh` service of a guest that sits on host-only segments alone: the controller
   reaches it with its parent as the jump; without that flow a container is reached by `pct` and a VM
   not at all ([model/virt.md](model/virt.md#connection)).
@@ -393,6 +534,9 @@ Role options a site may set; every other input is bound:
 | `proxmox_cluster_packages` | list | `corosync-qdevice` | class | What a member installs where the cluster has a quorum device |
 | `proxmox_cluster_join_retries`, `_join_delay` | int | `30`, `10` | class | How long a joiner waits for the master's create |
 | `qnetd_packages` | list | `corosync-qnetd` | class | The quorum device's daemon |
+| `proxmox_firewall_enable` | enum | `none` | per host, or class | `none`, `datacenter` or `node`: which firewall levels go on ([proxmox_firewall](#proxmox_firewall)) |
+| `proxmox_firewall_hand_check` | str | empty | beside the switch | The date (`"YYYY-MM-DD"`) of the recorded [hand check](#the-hand-check); no level goes on without it |
+| `proxmox_firewall_conntrack_allow_invalid` | bool | `false` | per host | `nf_conntrack_allow_invalid` in `host.fw` |
 | `proxmox_backup_job_nfs_options` | str | `vers=4.2` | class | The mount options of an NFS dump storage |
 | `proxmox_packages` | list | `python3`, `python3-proxmoxer` | class or host | The node's packages; a site lists its tools here (the product installs none of its own choosing) |
 | `proxmox_zfs_expire_snapshot` | int | `0`, never | class | Snapshot automount expiry, seconds |

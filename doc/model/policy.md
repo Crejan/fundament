@@ -115,13 +115,14 @@ A flow becomes rules in up to two places; each place has its own writer and its 
 |---|---|---|
 | a host's inbound firewall: a machine, VM or cloud VM of the apt family that carries no guests | `fundament.linux.ufw_base`, profile `base`, phase `harden` | the host's converge, `fundament converge SITE --limit <host>` |
 | a tunnel hub (class `cloud-hub`) | `fundament.cloud.cloud_hub_firewall`, profile `cloud-hub`, phase `access` | the hub's converge |
+| a Proxmox node: its `host.fw`, and the datacenter's `cluster.fw` | `fundament.virt.proxmox_firewall`, profile `hypervisor`, phase `harden`; on only where the site switches it on ([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)) | the node's converge |
 | a container | `fundament.virt.lxc_container` or `fundament.virt.incus_container` on its node, phase `service` | the node's converge, not the container's ([../virt.md](../virt.md)) |
 | the appliance: its rule set, outbound NAT and forwards | `fundament.network.opnsense_converge`, profile `firewall` | its play only, never a converge: `fundament play SITE network.opnsense_converge -e fundament_firewall=<appliance>` ([../network.md#the-appliance](../network.md#the-appliance)) |
 | a host's source NAT of a backend segment (`masquerade`) and its forwards | `fundament.virt.proxmox` (its NAT tasks) on a gateway host that is a Proxmox node | the node's converge |
 
-No role writes the firewall of a hypervisor (its cluster manager's), an appliance's own host
-firewall, a device, a parked host, or a cloud provider's firewall in front of a cloud VM (no
-driver reads `provider_ingress`). A converged host flows reach that no role firewalls is a
+No role writes the firewall of an Incus host, an appliance's own host firewall, a device, a
+parked host, or a cloud provider's firewall in front of a cloud VM (no driver reads
+`provider_ingress`). A converged host flows reach that no role firewalls is a
 load finding, and `policy.lock` leaves its rules out
 ([The firewall on the endpoints](#the-firewall-on-the-endpoints)). Which role writes a
 host's firewall: `firewalls.firewall_role`.
@@ -179,6 +180,8 @@ the flow name and how the target is narrowed.
 | `forward-internet` | `forward-<service>-<source>` | the same, where the forward's `from` holds `any` or a foreign row; a list that holds one is internet-facing as a whole, every entry's flow of this kind |
 | `publication` | `publication-<service>`; `publication-<service>-<name>-<source>` | `any` to a service published `via: self` without `listen` under a public name of its provider, at `host` only; each source of a publication on its own port (its `auth: network` segments and foreign rows) to the proxy's `listen` address on that port ([edge.md#a-publication-on-its-own-port](edge.md#a-publication-on-its-own-port)) |
 | `listener` | `listener-<service>` | `any` to an appliance's `wireguard` or `ikev2` listener service |
+| `cluster` | `cluster-<cluster>-<source>-<target>` | each member of a `virt.yml` cluster from each other member's link address to its own, on corosync (udp 5405-5412), ssh (tcp 22) and the API (tcp 8006); each member's link address to the quorum device's `qnetd` endpoint ([../virt.md#proxmox_cluster](../virt.md#proxmox_cluster)) |
+| `pve-management` | `pve-management-<node>-<source>` | on every node `proxmox_firewall` runs on, its local network (the segment its names resolve on), the `admin-sources` group and the controller to tcp 3128, 5900-5999 and 60000-60050 at its address there, `at: [host]`: what pve-firewall admits from them by itself, so the lock says so and `host.fw` holds it ([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)) |
 | `egress` | `egress-<segment>` | a routed segment with `egress: allow` to `internet`, last ([Egress](#egress)) |
 
 A flow name gains a suffix where two would collide: a client flow the service where one host
@@ -877,12 +880,25 @@ the masquerade segments a host gateways and the forwards that name it as
 
 Which role writes a host's inbound firewall (`firewalls.firewall_role`): `ufw_base` on a
 machine, VM or cloud VM of the apt family that carries no guests; `cloud_hub_firewall` on a
-tunnel hub; for a container, `lxc_container` or `incus_container` on its node. A
-hypervisor's firewall is its cluster manager's, so no role writes it. A host without one
-has no `host` lines in `policy.lock`, and the load reports it while flows reach it:
+tunnel hub; `proxmox_firewall` on a Proxmox node, Proxmox's own firewall
+([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)); for a container,
+`lxc_container` or `incus_container` on its node. An Incus host's no role writes. A host
+without one has no `host` lines in `policy.lock`, and the load reports it while flows reach
+it:
 
 ```
-host hv1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
+host ih1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
+```
+
+A node's firewall is off until the site switches its node level on
+(`proxmox_firewall_enable: node`) with the date of the recorded hand check beside it: the
+lock keeps the node's lines and adds `host <name> firewall off`, and the load reports one line
+per setter, the product's default included, and one per node whose switch is on without the
+date:
+
+```
+the default of fundament.virt.proxmox_firewall sets the firewall off (fundament.virt.proxmox_firewall.proxmox_firewall_enable none): 1 hosts (hv1), the rules the model renders for them are not enforced
+host hv1: fundament.virt.proxmox_firewall.proxmox_firewall_enable is node and fundament.virt.proxmox_firewall.proxmox_firewall_hand_check states no date (YYYY-MM-DD) of the recorded hand check; the role refuses to switch the firewall on, the rules the model renders for it are not enforced
 ```
 
 `ufw_base_enabled: false` applies the rules and leaves the firewall off: the lock keeps

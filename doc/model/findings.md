@@ -197,16 +197,18 @@ Listed only. [../linux.md#group_limits](../linux.md#group_limits).
 ### Firewall set off
 
 `firewalls.firewall_findings`: a class or host that sets the firewall off on hosts flows
-reach, one line per setter with its hosts; the rules the model renders for them are not
-enforced. Listed only.
+reach, one line per setter with its hosts, the default of `proxmox_firewall` included (a node
+is off until the site switches its node level on); and one line per node whose switch is on
+without the date of the recorded hand check, which the role refuses. The rules the model
+renders for them are not enforced. Listed only.
 [policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints).
 
 <a id="finding-no-firewall-role"></a>
 ### No role writes the firewall
 
 `firewalls.firewall_findings`: a converged host flows reach on which no role writes a
-firewall (a hypervisor, whose firewall the product leaves to its cluster manager); its
-rendered rules are not enforced, and `policy.lock` leaves them out. Listed only.
+firewall (an Incus host); its rendered rules are not enforced, and `policy.lock` leaves them
+out. Listed only.
 [policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints).
 
 <a id="finding-class-port-surplus"></a>
