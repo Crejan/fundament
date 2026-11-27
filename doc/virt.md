@@ -350,7 +350,8 @@ found:
   switch would switch that node's input on unprepared; its own converge at `none` writes
   `enable: 0`;
 - a `local_network` from `pve-firewall localnet` other than the model's, naming both: Proxmox
-  admits its local network to corosync and its management ports by itself;
+  admits its local network to its management ports by itself (corosync it admits per peer ring
+  address, not from the local network);
 - at the node level, rules without a NIC-wide allow of tcp 22 (ufw_base's refusal); the load
   has refused a node whose rules do not admit the controller to ssh already
   ([model/virt.md#connection](model/virt.md#connection));
@@ -365,19 +366,29 @@ probe: `pve-firewall status` until no change is pending, a fresh connection from
 (`meta: reset_connection`, then `wait_for_connection`, 60 s), and on a cluster member `pvecm
 status` (quorate) and `corosync-cfgtool -s` (no link down). Only then is the timer stopped. A
 run that dies, a probe that fails or a lost session leaves the timer, and the level goes off by
-itself. The probe is the converge's own fresh ssh, the path the switch could cut; a timer left
+itself. The revert undoes the switch, not `bridge-nf-call`: switching off, the timer or
+stopping the daemon leave both values at 1 until a reboot or `sysctl -p
+/usr/lib/sysctl.d/10-pve.conf` (pve-cluster's file, which sets them to 0). The probe is the converge's own fresh ssh, the path the switch could cut; a timer left
 for a hand to stop would turn a forgotten step into a silent revert after a green run. To keep a
 level after a failed probe, checked by hand: `systemctl stop fundament-node-firewall-revert.timer`
 on the node.
 
 Traps:
 
-- **Nothing rests on the two open points.** Whether switching the datacenter on sets
-  `bridge-nf-call-iptables` (every bridged guest frame then passes `PVEFW-FORWARD` and conntrack,
-  which drops INVALID), and where Proxmox's built-in allows sit in `PVEFW-HOST-IN` against the
-  rendered rules, are read on a node by the [hand check](#the-hand-check). The model renders
-  what the built-ins admit as implicit flows of kind `pve-management` and `cluster`, so
-  `host.fw` holds them whichever way the chain runs.
+- **The chain order.** In the classic backend `PVEFW-HOST-IN` holds, in this order: the rules of
+  `host.fw`, then those of `cluster.fw`, then the built-in management allows (the `management`
+  IP set and `local_network` to tcp 8006, 22, 5900-5999, 3128 and 60000-60050), then corosync,
+  then the policy. A matching deny among the product's rules beats the built-ins, so the model's
+  rules alone decide reachability. The built-in corosync allow is per peer ring address from
+  `corosync.conf`, udp 5404:5405, not from `local_network`. The model renders what the built-ins
+  admit as implicit flows of kind `pve-management` and `cluster` all the same. Read from the
+  source of pve-firewall 6.0.4 and proxmox-firewall 1.2.1 (PVE 9.1); the
+  [hand check](#the-hand-check) confirms it on a node.
+- **The datacenter switch sets `bridge-nf-call`.** Within one daemon cycle (10 s) it sets
+  `net.bridge.bridge-nf-call-iptables` and `-ip6tables` to 1, whatever `host.fw`, the guest
+  files or the NIC flags say: every bridged guest frame then passes `PVEFW-FORWARD`, conntrack
+  (which drops INVALID) and the nat table, so the `datacenter` stage is where it begins. Nothing
+  in pve-firewall sets the values back.
 - **Both files are the role's once taken over.** After `proxmox_firewall_take_over`, an alias,
   IP set, group or rule written by hand in either file is replaced, and a guest `.fw` that names
   a group of `cluster.fw` then fails the compile. An edit through the GUI drops the first line,
@@ -389,8 +400,11 @@ Traps:
   pings stops answering ping.
 - **The boot restore holds NAT only.** `rules.v4` is the nat table ([proxmox](#proxmox)); the
   filter rules are pve-firewall's at boot.
-- **Not the nftables backend.** `nftables: 1` in `host.fw` takes the same files; the admin guide
-  still calls it a preview.
+- **Not the nftables backend.** It is off by default in every 9.x: the 9.1 admin guide calls it
+  a tech preview, and PVE 9.3 graduated it but kept it opt-in. The product states the classic
+  backend with `nftables: 0` in `host.fw` and writes `policy_in: DROP`, `policy_out: ACCEPT` in
+  `cluster.fw` (the defaults of both backends, stated). The status probe, the compile check, the
+  localnet check and the chain order above are correct for the classic backend only.
 
 ### The first run on a live node
 
@@ -401,7 +415,9 @@ The design's sequence (issue of the node firewall), verbatim:
 - Check mode on one node: the `.fw` diffs, `pve-firewall compile`, and `pve-firewall simulate`
   for three paths: controller to node:22, an admin source to 8006, member to member udp 5405.
 - Stage: write every node's `host.fw` with enable 0, then set `cluster.fw` enable 1. Host input
-  does not change; only the guest path does. Watch the guests for a day.
+  does not change; only the guest path does, and `bridge-nf-call-iptables` and `-ip6tables` are 1
+  within 10 s and stay 1 until a reboot or `sysctl -p /usr/lib/sysctl.d/10-pve.conf`, a revert
+  included. Watch the guests for a day.
 - Then one node at a time, a non-master first:
     - start a transient systemd timer (`systemd-run`, 5 min) that sets `host.fw` back to enable 0;
     - set enable 1;
@@ -418,6 +434,9 @@ The design's sequence (issue of the node firewall), verbatim:
       they do;
     - the cluster is quorate;
     - guests and NAT egress work;
+    - on a node with masquerade rules, after the datacenter stage, a guest on the same bridge as
+      the uplink still reaches its peers on that bridge (bridged frames pass the nat table once
+      `bridge-nf-call` is 1);
     - after a reboot the firewall is on again and the NAT rules are restored from `rules.v4`.
 
 How the product carries it:
@@ -441,14 +460,23 @@ The commands: [operate/switch-node-firewall.md](operate/switch-node-firewall.md)
 Two read-only checks, both before any switch; the date in `proxmox_firewall_hand_check` is the
 node's. As root.
 
-The product-wide reading, once, on one node of the site: it settles the two open points.
+The product-wide reading, once, on one node of the site. Its two open points (whether the
+datacenter switch sets `bridge-nf-call`, and where the built-ins sit in `PVEFW-HOST-IN`) are
+answered from the source of pve-firewall 6.0.4 and proxmox-firewall 1.2.1; the reads confirm
+them on the node.
 
 | Command | Look for |
 |---|---|
 | `pve-firewall status` | `disabled/running`: the daemon runs, the datacenter firewall is off |
-| `sysctl net.bridge.bridge-nf-call-iptables` | its value now, with the firewall off |
-| `grep -n 'bridge-nf-call' /usr/share/perl5/PVE/Firewall.pm` | whether the daemon sets it, and on what condition: open point one |
-| `pve-firewall compile \| grep -n -A60 PVEFW-HOST-IN` | in `PVEFW-HOST-IN`, whether the `management` and corosync allows come before or after the rules of `host.fw`: open point two (with the datacenter off the compile may print nothing; then the order is in `Firewall.pm` beside `PVEFW-HOST-IN`) |
+| `sysctl net.bridge.bridge-nf-call-iptables` | its value now, with the firewall off: 0 |
+| `grep -n 'bridge-nf-call' /usr/share/perl5/PVE/Firewall.pm` | the daemon sets it unconditionally with the datacenter switch: open point one |
+| `pve-firewall compile \| grep -n -A60 PVEFW-HOST-IN` | in `PVEFW-HOST-IN`, the rules of `host.fw` before the `management` and corosync allows (with the datacenter off the compile may print nothing; then the order is in `Firewall.pm`, next rows): open point two |
+| `dpkg-query -W -f='${Package} ${Version}\n' pve-firewall proxmox-firewall pve-cluster` | pve-firewall 6.0.4 and proxmox-firewall 1.2.0 or 1.2.1; with other versions the source reading does not apply |
+| `sed -n '2008,2016p;5303,5340p' /usr/share/perl5/PVE/Firewall.pm` | the bridge-nf-call setting without a condition, and the `nftables` option read from `host.fw` |
+| `grep -n -e 'add host rules first' -e 'allow standard traffic for management ipset' -e 'corosync inbound rules' -e 'implement input policy' /usr/share/perl5/PVE/Firewall.pm` | rising line numbers in this order: the user rules, the management allows, corosync, the policy |
+| `grep -rn 'bridge-nf' /usr/lib/sysctl.d /etc/sysctl.d` | `10-pve.conf` of pve-cluster setting both to 0, and no site file setting them |
+| `ls -l /run/proxmox-nftables-firewall-force-disable` | the file present: the nftables daemon is dormant |
+| `iptables -S FORWARD; iptables -t nat -S` | the FORWARD rules and the nat rules a bridged frame meets once the value is 1 |
 
 The node's check, on each node, after the product-wide reading:
 
@@ -462,7 +490,7 @@ The node's check, on each node, after the product-wide reading:
 
 Record the property, the date, the product commit, the node and the outputs with the site (its
 own pages or the tracker), then state the node's date in `proxmox_firewall_hand_check`. The
-product-wide outputs are pending; until they are recorded no default switches anything on.
+product-wide outputs are recorded once; until they are, no default switches anything on.
 
 ## incus_host
 

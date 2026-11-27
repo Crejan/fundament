@@ -2,6 +2,8 @@
 [OPTIONS]
 
 enable: {{ 1 if _proxmox_firewall_on | bool else 0 }}
+policy_in: DROP
+policy_out: ACCEPT
 
 {% if proxmox_firewall_management %}
 [IPSET management]

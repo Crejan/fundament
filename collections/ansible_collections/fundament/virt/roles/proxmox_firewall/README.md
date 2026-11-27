@@ -20,3 +20,4 @@ refuses a guest `.fw` with enable 1 or a NIC with `firewall=1`, a `pve-firewall 
 than the model's network, rules without a NIC-wide ssh allow, and a compile warning; then a
 transient timer copies the product's file with enable 0 back unless a fresh ssh connection (and
 on a cluster member the quorum and the corosync links) proves the node reachable.
+The status probe, the compile check, the localnet check and the rule order the model relies on hold for the classic backend only; `host.fw` states `nftables: 0`.

@@ -2,6 +2,7 @@
 [OPTIONS]
 
 enable: {{ 1 if _proxmox_firewall_on | bool else 0 }}
+nftables: 0
 ndp: 1
 nf_conntrack_allow_invalid: {{ 1 if proxmox_firewall_conntrack_allow_invalid else 0 }}
 
