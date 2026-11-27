@@ -33,6 +33,10 @@
 {% if h.services %}
 | Provides | {{ link.many("service", h.services) }} |
 {% endif %}
+{% if h.logins %}
+| Who logs in | members of {{ link.many("identity", h.logins) }}, by the access entries of its classes ([people](../people.md)) |
+{% endif %}
+| Commands | {{ h.commands | join("; ") }} |
 {% for v in h.vulnerabilities %}
 | Vulnerabilities | scanned daily on {{ link("host", v.scanner) }}, which lists every finding in `{{ v.file }}` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="{{ h.name }}"}` |
 {% endfor %}
@@ -92,4 +96,20 @@ No converge runs them; [operations](../operations.md) names the play that does.
 ## Backups
 
 {{ h.backups | table([("name", "Entry"), ("source", "Saves"), ("target", "Target"), ("schedule", "Schedule")]) }}
+{% endif %}
+{% if h.serves.exports %}
+
+## Exports
+
+Served by this host; [storage](../storage.md) lists every share.
+
+{{ h.serves.exports | table([("share", "Share"), ("protocol", "Protocol"), ("export", "Export"), ("admits", "Admits"), ("mount", "Mounted at"), ("kept", "Kept")]) }}
+{% endif %}
+{% if h.serves.datasets %}
+
+## Datasets
+
+On this host's pools; [storage](../storage.md) lists every pool and dataset.
+
+{{ h.serves.datasets | table([("name", "Dataset"), ("quota", "Quota"), ("kept", "Kept")]) }}
 {% endif %}

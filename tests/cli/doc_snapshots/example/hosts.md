@@ -8,6 +8,7 @@
 | OS | - |
 | Placement | on [hv1](hv1.md), id 204; disk 2 GiB, memory 256 MiB, 1 vcpu; storage guests |
 | Provides | [issuer](../services.md#service-issuer) |
+| Commands | not converged here: a device, or a host without the `managed` class |
 
 ## Interfaces
 
@@ -40,6 +41,8 @@
 | Classes | managed |
 | OS | debian-12 |
 | Provides | [anchor](../services.md#service-anchor), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit anchor1`; `fundament ssh <site-dir> anchor1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/anchor1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="anchor1"}` |
 | Firewall | [rule set](../firewall/anchor1.md) |
 
@@ -101,6 +104,8 @@
 | OS | debian-12 |
 | Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Example Systems ED-200, 16384 MiB |
 | Provides | [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [admins](../people.md#identity-admins), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit desk1`; `fundament ssh <site-dir> desk1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/desk1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="desk1"}` |
 | Firewall | [rule set](../firewall/desk1.md) |
 
@@ -193,6 +198,8 @@
 | OS | rhel-9 |
 | Placement | on [hv1](hv1.md), id 203; disk 16 GiB, memory 4096 MiB, 2 vcpus; storage guests |
 | Provides | [directory](../services.md#service-directory), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit dir1`; `fundament ssh <site-dir> dir1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/dir1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="dir1"}` |
 | Firewall | [rule set](../firewall/dir1.md) |
 
@@ -252,6 +259,7 @@
 | Classes | firewall |
 | OS | - |
 | Provides | [dhcp](../services.md#service-dhcp), [resolver](../services.md#service-resolver), [time](../services.md#service-time), [wg-listen](../services.md#service-wg-listen) |
+| Commands | not converged: its policy comes from its own play, which [operations](../operations.md) names |
 | Firewall | [rule set](../firewall/fw.md) |
 
 ## Interfaces
@@ -313,6 +321,8 @@ The one hypervisor; its guests stop with it.
 | Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Example Systems ES-1100, example-cpu16, 65536 MiB |
 | Guests | [store](store.md), [jump](jump.md), [dir1](dir1.md), [acme1](acme1.md), [vm1](vm1.md) |
 | Provides | [netboot](../services.md#service-netboot), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit hv1`; `fundament ssh <site-dir> hv1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/hv1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="hv1"}` |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
@@ -405,6 +415,19 @@ The one hypervisor; its guests stop with it.
 |---|---|---|---|
 | homes | ZFS datasets tank/homes | restic repository offsite | daily |
 | replica | ZFS datasets tank | pool class rotation | hourly |
+
+## Datasets
+
+On this host's pools; [storage](../storage.md) lists every pool and dataset.
+
+| Dataset | Quota | Kept |
+|---|---|---|
+| nas/scratch |  | no snapshots and no backup |
+| tank/certs |  | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up hourly to rotating backup disks |
+| tank/guests |  | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up hourly to rotating backup disks |
+| tank/homes | 200G | snapshots kept: 48 hourly, 14 daily; backed up daily to an off-site repository; backed up hourly to rotating backup disks |
+| tank/received |  | backed up hourly to rotating backup disks |
+| vault/vms |  | no snapshots and no backup |
 <!-- hosts/index.md -->
 # Hosts
 
@@ -434,6 +457,8 @@ The one hypervisor; its guests stop with it.
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 202; disk 4 GiB, memory 512 MiB, 1 vcpu; storage guests |
 | Provides | [bastion](../services.md#service-bastion), [node-metrics](../services.md#service-node-metrics), [proxy](../services.md#service-proxy), [seats](../services.md#service-seats), [sshd](../services.md#service-sshd), [wiki](../services.md#service-wiki) |
+| Who logs in | members of [admins](../people.md#identity-admins), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit jump`; `fundament ssh <site-dir> jump` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/jump.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="jump"}` |
 | Firewall | [rule set](../firewall/jump.md) |
 
@@ -514,6 +539,7 @@ The one hypervisor; its guests stop with it.
 | Kind | machine (parked) |
 | Classes | workstation (implies directory-client, managed) |
 | OS | debian-12 |
+| Commands | parked: kept in the model, never converged or logged in to by the product |
 
 ## Mounts
 
@@ -529,6 +555,7 @@ The one hypervisor; its guests stop with it.
 | Kind | machine |
 | Classes | - |
 | OS | - |
+| Commands | not converged here: a play reaches it as its own user; `fundament ssh <site-dir> robot1` |
 
 ## Addresses
 
@@ -545,6 +572,8 @@ The one hypervisor; its guests stop with it.
 | OS | debian-12 |
 | Cloud | cloudy, small-2, eu-1 |
 | Provides | [booking](../services.md#service-booking), [node-metrics](../services.md#service-node-metrics), [pages](../services.md#service-pages), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit spoke1`; `fundament ssh <site-dir> spoke1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/spoke1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="spoke1"}` |
 | Firewall | [rule set](../firewall/spoke1.md) |
 
@@ -608,6 +637,8 @@ The one hypervisor; its guests stop with it.
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 201; disk 8 GiB, memory 2048 MiB, start order 1, up 30 s, swap 512 MiB, 2 vcpus; storage guests; image debian-ct |
 | Provides | [files](../services.md#service-files), [handbook](../services.md#service-handbook), [login](../services.md#service-login), [logs](../services.md#service-logs), [metrics](../services.md#service-metrics), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit store`; `fundament ssh <site-dir> store` |
 | Vulnerabilities | scanned daily on store, which lists every finding in `/var/lib/fundament-vuln-scan/findings/store.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="store"}` |
 | Firewall | [rule set](../firewall/store.md) |
 
@@ -666,6 +697,16 @@ The one hypervisor; its guests stop with it.
 
 - In: [command-diag-agent-store](../flows/command-account.md#flow-command-diag-agent-store), [command-inventory-pull-store-store](../flows/command-account.md#flow-command-inventory-pull-store-store), [office-logs](../flows/general.md#flow-office-logs), [proxy-proxy-handbook](../flows/proxy.md#flow-proxy-proxy-handbook), [proxy-proxy-login](../flows/proxy.md#flow-proxy-proxy-login), [scrape](../flows/general.md#flow-scrape), [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [staff-to-files](../flows/general.md#flow-staff-to-files), [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed), [visitors-demo](../flows/general.md#flow-visitors-demo)
 - Out: [command-inventory-pull-anchor1-store](../flows/command-account.md#flow-command-inventory-pull-anchor1-store), [command-inventory-pull-desk1-store](../flows/command-account.md#flow-command-inventory-pull-desk1-store), [command-inventory-pull-dir1-store](../flows/command-account.md#flow-command-inventory-pull-dir1-store), [command-inventory-pull-hv1-store](../flows/command-account.md#flow-command-inventory-pull-hv1-store), [command-inventory-pull-jump-store](../flows/command-account.md#flow-command-inventory-pull-jump-store), [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store), [command-inventory-pull-store-store](../flows/command-account.md#flow-command-inventory-pull-store-store), [idp-federation](../flows/idp-federation.md#flow-idp-federation), [oidc-handbook](../flows/oidc.md#flow-oidc-handbook), [scrape-store-directory](../flows/scrape.md#flow-scrape-store-directory), [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics)
+
+## Exports
+
+Served by this host; [storage](../storage.md) lists every share.
+
+| Share | Protocol | Export | Admits | Mounted at | Kept |
+|---|---|---|---|---|---|
+| homes | nfs | /srv/homes | group [staff](../flows/index.md#group-staff) | /home | snapshots kept: 48 hourly, 14 daily; backed up daily to an off-site repository; backed up hourly to rotating backup disks |
+| scratch | nfs | /srv/scratch | segment [office](../network/office.md) | /scratch |  |
+| user-scratch | nfs | /srv/user-scratch | group [staff](../flows/index.md#group-staff) | /scratch | no snapshots and no backup |
 <!-- hosts/sw1.md -->
 # sw1
 
@@ -674,6 +715,7 @@ The one hypervisor; its guests stop with it.
 | Kind | device |
 | Classes | - |
 | OS | - |
+| Commands | not converged here: a device, or a host without the `managed` class |
 <!-- hosts/ups1.md -->
 # ups1
 
@@ -682,6 +724,7 @@ The one hypervisor; its guests stop with it.
 | Kind | device |
 | Classes | - |
 | OS | - |
+| Commands | not converged here: a device, or a host without the `managed` class |
 
 ## Addresses
 
@@ -704,6 +747,7 @@ The one hypervisor; its guests stop with it.
 | Classes | - |
 | OS | - |
 | Placement | on [hv1](hv1.md), id 301; disk 64 GiB, memory 8192 MiB, onboot False, 4 vcpus; storage secure; image debian-cloud |
+| Commands | not converged here: a device, or a host without the `managed` class |
 
 ## Interfaces
 

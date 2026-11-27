@@ -19,6 +19,7 @@ from fundament_model import (
     backups_on,
     classes_of,
     containers,
+    datasets_on,
     flows_to,
     gateway,
     grants_on,
@@ -41,7 +42,7 @@ from fundament_model.firewalls import firewall_off, firewall_role
 from fundament_model.holders import NARROWS, WIDENS, held_rows
 from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
-from fundament_model.people import active_grants, converged
+from fundament_model.people import active_grants, admitted, converged
 from fundament_model.policy import routed_segments
 from fundament_model.policy_lock import enforced_at
 from fundament_model.query import share_clients
@@ -51,6 +52,7 @@ from fundament_model.vulns import findings_files
 from .links import FLOWS, Linker, category, slug
 from .mermaid import Diagram
 from .reach import entries
+from .users import kept
 
 APPLIANCE_ROLE = "fundament.network.opnsense_converge"
 
@@ -435,6 +437,47 @@ def chassis_text(chassis: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
+def host_commands(site: Site, name: str) -> list[str]:
+    """How an administrator reaches the host with the product's commands, or why no converge
+    does; `<site-dir>` is the site directory (the operations page states the form)."""
+    h = site.hosts[name]
+    ssh = f"`fundament ssh <site-dir> {name}`"
+    if h.parked:
+        return ["parked: kept in the model, never converged or logged in to by the product"]
+    if h.origin:
+        return [f"a visitor from site {h.origin}: not converged here; that site converges it"]
+    if h.kind == "appliance":
+        return ["not converged: its policy comes from its own play, which "
+                "[operations](../operations.md) names"]
+    if converged(site, name):
+        return [f"`fundament converge <site-dir> --limit {name}`", ssh]
+    if h.login is not None:
+        return ["not converged here: a play reaches it as its own user", ssh]
+    return ["not converged here: a device, or a host without the `managed` class"]
+
+
+def host_logins(site: Site, name: str) -> list[str]:
+    """The identity groups whose members log in on the host: those the access entries admit
+    on its classes; none on a host no converge sets up."""
+    h = site.hosts[name]
+    if h.parked or h.origin or not converged(site, name):
+        return []
+    return sorted(admitted(site, name))
+
+
+def host_serves(site: Site, name: str, link: Linker) -> dict[str, list[dict[str, Any]]]:
+    """The exports the host serves (shares of its services) and the datasets on its pools,
+    each with how it is kept; both are listed on the storage page."""
+    exports = [{"share": s.name, "protocol": site.services[s.service].type, "export": s.export,
+                "admits": link.ref(s.clients), "mount": s.mount_path or "",
+                "kept": kept(site, s.dataset)}
+               for s in sorted(site.storage.shares.values(), key=lambda s: s.name)
+               if s.service in site.services and name in providers(site, s.service)]
+    datasets = [{"name": d.name, "quota": d.quota or "", "kept": kept(site, d.name)}
+                for d in datasets_on(site, name)]
+    return {"exports": exports, "datasets": datasets}
+
+
 def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
     h = site.hosts[name]
     hw = site.catalogue.hardware.get(h.hardware or "")
@@ -487,6 +530,8 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "firewall": name in (pages := firewall_hosts(site))[0] or name in pages[1],
         "unenforced": firewall_state(site, name),
         "vulnerabilities": [{"scanner": s, "file": f} for s, f in findings_files(site, name)],
+        "logins": host_logins(site, name), "commands": host_commands(site, name),
+        "serves": host_serves(site, name, link),
     }
 
 

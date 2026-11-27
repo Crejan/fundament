@@ -6,6 +6,7 @@
 | Kind | appliance |
 | Classes | - |
 | OS | - |
+| Commands | not converged: its policy comes from its own play, which [operations](../operations.md) names |
 <!-- hosts/desk1.md -->
 # desk1
 
@@ -16,6 +17,8 @@
 | OS | debian-12 |
 | Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Sample Works SW-D3 |
 | Provides | [sshd](../services.md#service-sshd) |
+| Who logs in | members of [family](../people.md#identity-family), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit desk1`; `fundament ssh <site-dir> desk1` |
 | Firewall | [rule set](../firewall/desk1.md) |
 
 ## Interfaces
@@ -91,6 +94,7 @@
 | Classes | firewall |
 | OS | - |
 | Provides | [dhcp](../services.md#service-dhcp), [ike](../services.md#service-ike), [portal-login](../services.md#service-portal-login) |
+| Commands | not converged: its policy comes from its own play, which [operations](../operations.md) names |
 | Firewall | [rule set](../firewall/fw.md) |
 
 ## Interfaces
@@ -151,6 +155,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Sample Works SW-R7, 131072 MiB |
 | Guests | [store](store.md), [jump](jump.md), [quorum](quorum.md) |
 | Provides | [logs](../services.md#service-logs), [mesh](../services.md#service-mesh), [netboot](../services.md#service-netboot), [resolver](../services.md#service-resolver), [sshd](../services.md#service-sshd), [time](../services.md#service-time) |
+| Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit hv1`; `fundament ssh <site-dir> hv1` |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
 ## Interfaces
@@ -226,6 +232,15 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Entry | Saves | Target | Schedule |
 |---|---|---|---|
 | family | ZFS datasets tank/family | restic repository far | daily |
+
+## Datasets
+
+On this host's pools; [storage](../storage.md) lists every pool and dataset.
+
+| Dataset | Kept |
+|---|---|
+| tank/family | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up daily to an off-site repository |
+| tank/scratch | snapshots kept: 24 hourly, 30 daily, 3 monthly |
 <!-- hosts/hv2.md -->
 # hv2
 
@@ -237,6 +252,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Sample Works SW-R7, 131072 MiB |
 | Roaming uplink | wired, wireless; never home-ranges and the site's segments |
 | Provides | [cloud-names](../services.md#service-cloud-names), [lab-names](../services.md#service-lab-names), [signer](../services.md#service-signer), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit hv2`; `fundament ssh <site-dir> hv2` |
 | Firewall | [rule set](../firewall/hv2.md), not enforced: the firewall is off |
 
 ## Interfaces
@@ -291,6 +308,14 @@ No converge runs them; [operations](../operations.md) names the play that does.
 ## Flows
 
 - In: [admin-ssh](../flows/general.md#flow-admin-ssh), [ca-signer-desk1](../flows/ca.md#flow-ca-signer-desk1), [ca-signer-remote](../flows/ca.md#flow-ca-signer-remote), [ca-signer-roam](../flows/ca.md#flow-ca-signer-roam), [ca-signer-store](../flows/ca.md#flow-ca-signer-store), [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1), [dns-zone-lab-names-hv1](../flows/dns-zone.md#flow-dns-zone-lab-names-hv1), [mesh-ssh](../flows/general.md#flow-mesh-ssh)
+
+## Datasets
+
+On this host's pools; [storage](../storage.md) lists every pool and dataset.
+
+| Dataset | Kept |
+|---|---|
+| tank-hv2/vms | no snapshots and no backup |
 <!-- hosts/index.md -->
 # Hosts
 
@@ -318,6 +343,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 202; disk 4 GiB, memory 512 MiB, 1 vcpu |
 | Provides | [jump-seat](../services.md#service-jump-seat), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit jump`; `fundament ssh <site-dir> jump` |
 | Firewall | [rule set](../firewall/jump.md) |
 
 ## Interfaces
@@ -368,6 +395,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Kind | machine |
 | Classes | - |
 | OS | - |
+| Commands | not converged here: a play reaches it as its own user; `fundament ssh <site-dir> lab1` |
 
 ## Interfaces
 
@@ -401,6 +429,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | OS | debian-12 |
 | Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Sample Works SW-R7, 131072 MiB |
 | Provides | [spoke-metrics](../services.md#service-spoke-metrics) |
+| Commands | not converged here: a device, or a host without the `managed` class |
 
 ## Interfaces
 
@@ -426,6 +455,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 250; disk 2 GiB, memory 256 MiB, 1 vcpu; storage local |
 | Provides | [quorum](../services.md#service-quorum), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit quorum`; `fundament ssh <site-dir> quorum` |
 | Firewall | [rule set](../firewall/quorum.md) |
 
 ## Interfaces
@@ -477,6 +508,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Classes | - |
 | OS | - |
 | Provides | [cloud-license](../services.md#service-cloud-license) |
+| Commands | not converged here: a device, or a host without the `managed` class |
 
 ## Addresses
 
@@ -493,6 +525,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 201; disk 8 GiB, memory 2048 MiB, 2 vcpus |
 | Provides | [chat](../services.md#service-chat), [nfsfiles](../services.md#service-nfsfiles), [smbfiles](../services.md#service-smbfiles), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit store`; `fundament ssh <site-dir> store` |
 | Firewall | [rule set](../firewall/store.md) |
 
 ## Interfaces
@@ -541,6 +575,16 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 - In: [roam-files](../flows/general.md#flow-roam-files), [share-family](../flows/share.md#flow-share-family), [share-family-nfs](../flows/share.md#flow-share-family-nfs)
 - Out: [ca-signer-store](../flows/ca.md#flow-ca-signer-store)
+
+## Exports
+
+Served by this host; [storage](../storage.md) lists every share.
+
+| Share | Protocol | Export | Admits | Mounted at | Kept |
+|---|---|---|---|---|---|
+| family | smb | /srv/family | segment [office](../network/office.md) |  | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up daily to an off-site repository |
+| family-nfs | nfs | /srv/family | segment [office](../network/office.md) | /srv/family | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up daily to an off-site repository |
+| scratch | nfs | /srv/scratch | segment [office](../network/office.md) | /scratch | snapshots kept: 24 hourly, 30 daily, 3 monthly |
 <!-- hosts/ups1.md -->
 # ups1
 
@@ -549,6 +593,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Kind | device |
 | Classes | - |
 | OS | - |
+| Commands | not converged here: a device, or a host without the `managed` class |
 
 ## Addresses
 

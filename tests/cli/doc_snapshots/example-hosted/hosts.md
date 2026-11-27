@@ -8,6 +8,8 @@
 | OS | debian-12 |
 | Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Sample Works SW-D3 |
 | Provides | [sshd](../services.md#service-sshd) |
+| Who logs in | members of [admins-it](../people.md#identity-admins-it), [engineers](../people.md#identity-engineers), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit desk1`; `fundament ssh <site-dir> desk1` |
 | Firewall | [rule set](../firewall/desk1.md) |
 
 ## Interfaces
@@ -77,6 +79,8 @@
 | OS | debian-12 |
 | Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Sample Works SW-D3 |
 | Provides | [chat](../services.md#service-chat), [dashboards](../services.md#service-dashboards), [handbook](../services.md#service-handbook), [nfsfiles](../services.md#service-nfsfiles), [sshd](../services.md#service-sshd) |
+| Who logs in | members of [admins-it](../people.md#identity-admins-it), by the access entries of its classes ([people](../people.md)) |
+| Commands | `fundament converge <site-dir> --limit docs`; `fundament ssh <site-dir> docs` |
 | Firewall | [rule set](../firewall/docs.md) |
 
 ## Interfaces
@@ -129,6 +133,24 @@
 ## Flows
 
 - In: [admin-ssh](../flows/general.md#flow-admin-ssh)
+
+## Exports
+
+Served by this host; [storage](../storage.md) lists every share.
+
+| Share | Protocol | Export | Admits | Mounted at | Kept |
+|---|---|---|---|---|---|
+| scratch | nfs | /data/scratch | segment [office](../network/office.md) | /scratch | no snapshots and no backup |
+| shared-nfs | nfs | /data/shared | segment [office](../network/office.md) | /srv/shared | no snapshots and no backup |
+
+## Datasets
+
+On this host's pools; [storage](../storage.md) lists every pool and dataset.
+
+| Dataset | Kept |
+|---|---|
+| data/scratch | no snapshots and no backup |
+| data/shared | no snapshots and no backup |
 <!-- hosts/index.md -->
 # Hosts
 
