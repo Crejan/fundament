@@ -11,3 +11,4 @@ bound:
   - opnsense_converge_inactive
   - opnsense_converge_owned
   - opnsense_converge_crl
+  - opnsense_converge_timezone

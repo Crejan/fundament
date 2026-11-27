@@ -2749,7 +2749,8 @@ def _api_url(site: Site, host: str, delegate: str) -> str | Refusal:
 
 
 def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
-    """The items, roots and patches of the areas the model owns on this box, its URL and pair."""
+    """The items, roots and patches of the areas the model owns on this box, its URL and pair,
+    and the site's time zone, which dates its firmware check."""
     h = require_host(site, host)
     def value(option: str) -> Any:
         return _level_value(site, host, f"{_CONVERGE}.opnsense_converge_{option}")
@@ -2781,6 +2782,7 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         "opnsense_converge_inactive": opnsense.inactive(site, areas),
         "opnsense_converge_owned": opnsense.owned(site, host, prefix),
         "opnsense_converge_crl": opnsense.signer_crl(site, tag, prefix, areas),
+        "opnsense_converge_timezone": site.info.timezone,
     }
 
 

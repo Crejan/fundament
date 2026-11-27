@@ -1,11 +1,14 @@
 ---
-# One appliance's whole run: refuse an unconfirmed target, read what stands, resolve the
-# hand-made subnets the model's reservations point at and adopt the ones the model owns, say
-# what the repo did not derive, stop at a hand-made item that holds a row (unless this run
-# takes them over), converge.
+# One appliance's whole run: refuse an unconfirmed target, report its firmware status, read what
+# stands, resolve the hand-made subnets the model's reservations point at and adopt the ones the
+# model owns, say what the repo did not derive, stop at a hand-made item that holds a row
+# (unless this run takes them over), converge.
 
 - name: Check who this run is allowed to write to
   ansible.builtin.import_tasks: guard.yml
+
+- name: Report the appliance's firmware status
+  ansible.builtin.import_tasks: firmware.yml
 
 # intake: one new host's items alone, so its reservations land without a full run's writes.
 - name: Narrow the run to one host's reservations and names

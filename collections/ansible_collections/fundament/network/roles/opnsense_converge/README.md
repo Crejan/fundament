@@ -3,8 +3,14 @@
 Writes an OPNsense appliance over its MVC API from the model. Runs in
 `playbooks/opnsense_converge.yml`, `--check` first; the run reports a plan for every area.
 
+Every run, `--check` included, first reports the appliance's firmware status in one line
+(`tasks/firmware.yml`): `GET /api/core/firmware/status`, which reads the appliance's last check
+and starts none; current, update or upgrade pending, or unknown with the reason
+(`plugins/filter/opnsense_firmware.py`). A failed, refused or stale read never reads as current;
+the check runs on the appliance's own cron job "Firmware update check", set by hand.
+
 Inputs: bound items, settings, patches, subnets and the inactive areas (`fundament_model.opnsense`), the URL, the API
-pair, `disposable`; per host `opnsense_converge_areas`, `_delegate`, `_validate_certs`,
+pair, `disposable`, the site's time zone; per host `opnsense_converge_areas`, `_delegate`, `_validate_certs`,
 `_seed_prefix`, `_sequence_base`; by level `_cert_days`, `_cert_renew_days`; given with `-e`:
 `_target_confirmed`, `_takeover`, `_owner` (one host's reservations and names alone, the
 intake's DHCP step; settings and patches stay untouched).

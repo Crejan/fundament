@@ -184,3 +184,6 @@ opnsense_converge_ipsec:
 opnsense_converge_nat:
   probe_path: /api/firewall/source_nat/get
   minimum: "26.1"
+
+# The firmware status: a GET returns the last check and starts none (a POST runs one first).
+opnsense_converge_firmware_path: /api/core/firmware/status

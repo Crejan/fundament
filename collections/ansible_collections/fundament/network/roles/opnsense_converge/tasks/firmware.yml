@@ -1,0 +1,27 @@
+---
+# The appliance's firmware status, one line of the run, in --check too. A GET only: it reads
+# what the appliance's own last check found and starts none. No alert: OPNsense has no read-only
+# privilege for it, so only the controller's key, which may write anyway, reads it.
+
+- name: Read the appliance's firmware status
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ opnsense_converge_firmware_path }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_firmware_read
+
+- name: Report the appliance's firmware status
+  ansible.builtin.debug:
+    msg: >-
+      {{ (opnsense_converge_firmware_read | fundament.network.opnsense_firmware_reading(
+            opnsense_converge_timezone, max_age=opnsense_converge_firmware_max_age)).line }}
