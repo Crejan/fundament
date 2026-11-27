@@ -473,3 +473,13 @@ def test_a_role_page_links_its_section_on_the_collection_page(sites):
     assert found
     checkout = doc.checkout_reference(ROOT)
     assert "(../../../../linux.md#base)" in checkout["reference/roles/linux/base.md"]
+
+
+def test_a_checkout_path_in_code_that_is_a_page_of_the_tree_is_a_link():
+    """The copied product pages name sibling pages as `doc/<path>.md`; the tree links the ones
+    it carries and leaves a path it does not carry as it is."""
+    copied = doc.product_docs(ROOT / "doc", set())
+    assert re.search(r"\[`doc/model/roles.md`\]\([^)]*roles\.md\)", "".join(copied.values()))
+    bare = re.compile(r"(?<!\[)`(doc/[\w./-]+\.md)`")
+    carried = {f"doc/{path.removeprefix('product/')}" for path in copied}
+    assert [m for text in copied.values() for m in bare.findall(text) if m in carried] == []

@@ -256,6 +256,9 @@ SCHEMA = "model/README.md"
 SCHEMA_PAGE = f"{handbook.PRODUCT}site-model.md"
 GENERATED = "doc/generated/"
 _LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
+# A checkout path of a page, written in code (`doc/model/roles.md`), which the tree can link.
+_PATH_SPAN = re.compile(r"`((?:doc/|model/README)[\w./-]*\.md)(#[\w-]+)?`")
+_LINK_OR_PATH = re.compile(f"{_LINK.pattern}|{_PATH_SPAN.pattern}")
 _FENCE = re.compile(r"(^```.*?^```[^\n]*$)", re.M | re.S)
 
 
@@ -283,10 +286,16 @@ def _relink(text: str, source: str, page: str, available: set[str],
     the tree's page of their target: `doc/generated/` is the tree's own pages, the schema
     file is `product/site-model.md`. A target the tree lacks keeps its label, unlinked; a
     label that is the target's file name becomes its title; the kind mark under the title is
-    dropped."""
+    dropped; a checkout path in code that is a page of the tree is a link to it."""
     text = _KIND_MARK.sub("", text, count=1)
     def one(m: re.Match[str]) -> str:
-        label, target = m.groups()
+        if m.group(3):
+            tree = _tree_path(m.group(3))
+            if tree is None or tree not in available or tree == page:
+                return m.group(0)
+            here = posixpath.dirname(page) or "."
+            return f"[`{m.group(3)}`]({posixpath.relpath(tree, here)}{m.group(4) or ''})"
+        label, target = m.group(1), m.group(2)
         if target.startswith("#") or re.match(r"[a-z][a-z0-9+.-]*:", target):
             return m.group(0)
         path, sep, fragment = target.partition("#")
@@ -300,7 +309,7 @@ def _relink(text: str, source: str, page: str, available: set[str],
             return f"[{label}]({target})"
         return f"[{label}]({posixpath.relpath(tree, here or '.')}{sep}{fragment})"
     parts = _FENCE.split(text)
-    return "".join(p if i % 2 else _LINK.sub(one, p) for i, p in enumerate(parts))
+    return "".join(p if i % 2 else _LINK_OR_PATH.sub(one, p) for i, p in enumerate(parts))
 
 
 def site_page(source: Path, site_dir: Path) -> str:
