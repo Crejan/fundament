@@ -202,14 +202,15 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## The site's own pages
 
-Kept by hand under the site's `doc/`; a missing one is a gap in the handover.
+Kept by hand in the site directory; a missing one is a gap in the handover.
 
 | Page | What |
 |---|---|
-| [handover.md](site/doc/handover.md) | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
-| [by-hand.md](site/doc/by-hand.md) | What is done by hand, outside any run |
-| [decisions.md](site/doc/decisions.md) | The site's dated decisions |
-| [secrets-sources.md](site/doc/secrets-sources.md) | Per slot where its value comes from, no values |
+| [README.md](site/README.md) | What the site is, its basic commands, where things are and where state lives instead |
+| [doc/handover.md](site/doc/handover.md) | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
+| [doc/by-hand.md](site/doc/by-hand.md) | What is done by hand, outside any run |
+| [doc/decisions.md](site/doc/decisions.md) | The site's dated decisions |
+| [doc/secrets-sources.md](site/doc/secrets-sources.md) | Per slot where its value comes from, no values |
 
 ## The operations guide
 

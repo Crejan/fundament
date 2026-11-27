@@ -127,19 +127,24 @@ def test_another_release_is_a_finding_naming_both(site, monkeypatch, capsys):
 
 
 def test_the_hand_written_layout_is_listed_never_refused(site, capsys):
-    """A site without the four files gets one line each and exit 1; in secrets-sources.md a
-    stop slot without a row and a row without a slot get one line each."""
+    """A site without the README and the four pages under doc/ gets one line each and exit 1;
+    in secrets-sources.md a stop slot without a row and a row without a slot get one line
+    each."""
     sources = site / "doc" / layout.SOURCES_FILE
     rows = sources.read_text()
     shutil.rmtree(site / "doc")
+    (site / "README.md").unlink()
     assert check_cmd.main([str(site)]) == 1
     lines = capsys.readouterr().out.splitlines()
     assert [line.split(" is missing: ")[0] for line in lines] == [
-        f"layout: doc/{name}" for name, _ in layout.LAYOUT]
+        f"layout: {name}" for name, _ in layout.LAYOUT]
+    assert lines[0] == (
+        "layout: README.md is missing: what the site is, its basic commands, where things are "
+        f"and where state lives instead ({layout.PAGE})")
     assert all("operate/site-pages.md" in line for line in lines)
     (site / "doc").mkdir()
     for name, _ in layout.LAYOUT:
-        (site / "doc" / name).write_text("# x\n")
+        (site / name).write_text("# x\n")
     first = rows.splitlines()[2]
     sources.write_text(rows.replace(first + "\n", "") + "| `site/nowhere` | a carton |\n")
     assert check_cmd.main([str(site)]) == 1

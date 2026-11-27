@@ -30,20 +30,80 @@ by-hand.md, decisions.md, secrets-sources.md).
 `fundament check` does not look for the file. How the installed release gets onto the machine:
 [install-release.md](install-release.md).
 
+## README.md
+
+Every site directory carries a `README.md` beside `site.yml`: the first page a newcomer, human
+or agent, reads. It says what the site is and how to start, and points to where everything else
+lives. The site fills this form; `<SITE NAME>` is `name` in `site.yml`, `<SITE DIR>` the site
+directory's path from the repository's root, as in the CLAUDE.md text:
+
+```
+# <SITE NAME>
+
+## What this site is
+
+<A few sentences: who runs the site and for whom, where it stands (rooms, providers, clouds),
+what runs there. No counts and no states.>
+
+## Basics
+
+Run from the repository's root; `<SITE DIR>` is this directory.
+
+- Read the docs: `fundament doc <SITE DIR> --serve`, then open the address it prints; Ctrl-C
+  ends it.
+- After every edit: `fundament check <SITE DIR>`, then `fundament flows --site <SITE DIR>`.
+- The secret slots the model derives: `fundament secret <SITE DIR> slots`.
+- `fundament converge`, `fundament play` and `fundament secret` (other than `slots`) are the
+  operator's: an agent writes the operator the exact commands and runs none of them.
+
+## Where things are
+
+- The model: `site.yml` and the files beside it (`segments.yml`, `hosts/`, `attachments/`,
+  `services.yml`, `policy.yml`, `identity.yml` and the others); the site's own catalogue rows
+  in `catalogue/`.
+- `doc/`: `handover.md`, `by-hand.md`, `decisions.md`, `secrets-sources.md`.
+- `acknowledged.yml`: the check lines the site has read and accepts, each with its reason.
+- `policy.lock`: the applied rule set, as `fundament flows --apply` writes it.
+- <The site's own roles, where it has any: `collections/`, or the shared directory `site_roles`
+  in `site.yml` names.>
+
+## Where state lives instead
+
+- The generated handbook (`fundament doc`): hosts, services, flows, secrets, findings, the
+  release pin.
+- `fundament check <SITE DIR>`: the findings as they are now.
+- `doc/handover.md`: contacts, contracts, custodians, where the controller's state lives.
+```
+
+**No changing state in the README.** No load numbers, finding counts, host or slot counts,
+roll-out notes, open work or product commits: they are stale the day after they are written.
+The handbook and `fundament check` state them from the model each time; open work is the
+tracker's; the product commit a site is read against is the repin's
+([repin.md](repin.md)). A paragraph the form has no place for goes into one of the `doc/` pages,
+or is a question whether it belongs to the site at all.
+
+### A repository with several sites
+
+A repository that holds several site directories (and perhaps a shared `site_roles` directory)
+gets a root `README.md` of a few lines: one line per site directory, what it is, linking its
+`README.md`; one for the shared directory. Nothing else: the sites' READMEs hold the rest.
+`fundament check` does not look at the root.
+
 ## The fixed layout
 
-Four files under `<site>/doc/`, by these names. `fundament check` prints a `layout:` line for
-each one the site lacks, and for each gap in `secrets-sources.md` below; a line counts as a
-finding (exit 1) and never refuses
-([../model/findings.md#check-layout](../model/findings.md#check-layout)). The handbook of
-`fundament doc` links them from its start page.
+Five files, by these names: `README.md` beside `site.yml`, four under `<site>/doc/`.
+`fundament check` prints a `layout:` line for each one the site lacks (presence only, not the
+content), and for each gap in `secrets-sources.md` below; a line counts as a finding (exit 1)
+and never refuses ([../model/findings.md#check-layout](../model/findings.md#check-layout)). The
+handbook of `fundament doc` links them from its start page.
 
 | File | Holds |
 |---|---|
-| `handover.md` | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
-| `by-hand.md` | What is done by hand, outside any run |
-| `decisions.md` | The site's dated decisions |
-| `secrets-sources.md` | Per slot where its value comes from, no values |
+| `README.md` | What the site is, its basic commands, where things are and where state lives instead ([above](#readmemd)) |
+| `doc/handover.md` | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
+| `doc/by-hand.md` | What is done by hand, outside any run |
+| `doc/decisions.md` | The site's dated decisions |
+| `doc/secrets-sources.md` | Per slot where its value comes from, no values |
 
 - **handover.md.** Who operates the site, who decides, who to call for each provider and each
   piece of hardware (`site.yml` `contact` is one role address only). Providers, accounts,

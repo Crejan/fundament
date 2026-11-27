@@ -73,13 +73,15 @@ It writes the operator each command complete: the directory, the command, what t
 | Take over a hand-made appliance | `hosts/<fw>.yml` | [appliance-takeover.md](appliance-takeover.md) | [../network.md#the-appliance](../network.md#the-appliance) | |
 | Restore from a backup | none, or a service's `restored_copy` | [restore.md](restore.md) | [../model/storage.md#backups](../model/storage.md#backups) | |
 | Build or change a site's structure | `catalogue/`, `services.yml`, `identity.yml`, `collections/` | [build-site.md](build-site.md) | [../model/catalogue.md](../model/catalogue.md) | |
+| Write the site's README | `<site>/README.md`; with several sites, the repository's root `README.md` | [site-pages.md#readmemd](site-pages.md#readmemd) | | |
 | Write the site's own pages | `<site>/doc/`, Markdown beside `site.yml` | [site-pages.md](site-pages.md) | | |
 
 ## Reading order for a newcomer
 
 1. This page, then [site-pages.md](site-pages.md) to know what the site's own pages should hold.
-2. The site's own pages, then `fundament doc SITE` and its `index.md`, `hosts/`, `people.md`,
-   `findings.md` in `.cache/doc/docs/` ([../converge/index.md#fundament-doc](../converge/index.md#fundament-doc)).
+2. The site's `README.md`, its own pages, then `fundament doc SITE --serve` (or `--out DIR`) and
+   its `index.md`, `hosts/`, `people.md`, `findings.md`
+   ([../converge/index.md#fundament-doc](../converge/index.md#fundament-doc)).
 3. The site directory's files: [../../model/README.md#a-site-directory-sitessite](../../model/README.md#a-site-directory-sitessite),
    and the table of what is declared and what derived:
    [../../model/README.md#declared-and-derived](../../model/README.md#declared-and-derived).

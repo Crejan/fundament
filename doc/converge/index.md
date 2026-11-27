@@ -129,9 +129,10 @@ and roles to look things up in. A `SITE_DIR` beside it is a usage error (exit 2)
 - **Drift.** Only from a product checkout: a backticked word in a "What a site provides" row
   that starts with a role's name and is neither an input of a role, a model field nor an
   alert rule parameter. Reported, never rewritten.
-- **The site's hand-written pages.** The handbook names four files under the site's `doc/`:
-  `handover.md`, `by-hand.md`, `decisions.md` and `secrets-sources.md`, each marked missing
-  where it is absent. `secrets-sources.md` holds one Markdown table, its first two columns the
+- **The site's hand-written pages.** The handbook names the site's `README.md` and four files
+  under its `doc/`: `handover.md`, `by-hand.md`, `decisions.md` and `secrets-sources.md`, each
+  marked missing where it is absent
+  ([../operate/site-pages.md#the-fixed-layout](../operate/site-pages.md#the-fixed-layout)). `secrets-sources.md` holds one Markdown table, its first two columns the
   ref and where the value comes from, never a value; further columns are free:
 
   ```

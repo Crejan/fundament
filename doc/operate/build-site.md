@@ -89,6 +89,10 @@ So is a product row that would have to change.
 | `fundament check SITE --roles-out <file>` | the site roles' catalogue, written when they pass |
 | `fundament doc SITE` | each host's roles in converge order with their phase; no page shows the level a value comes from |
 
+A new site starts with its `README.md` in the form [site-pages.md#readmemd](site-pages.md#readmemd)
+gives: what the site is, the basic commands above, where things are; and the four pages under
+`doc/` ([site-pages.md#the-fixed-layout](site-pages.md#the-fixed-layout)).
+
 ## Who does what
 
 - **Agent:** looks up, then writes or asks; never a new mechanism without the operator's answer.

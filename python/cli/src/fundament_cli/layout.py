@@ -1,7 +1,7 @@
-"""The fixed layout of a site's hand-written pages under `<site>/doc/`: what only a human
-knows. `fundament check` lists a file the site lacks, a `stop` slot `secrets-sources.md`
-gives no source and a row there that names no slot; never a refusal. The definition:
-`doc/operate/site-pages.md`. No value is read and no store opened.
+"""The fixed layout of a site's hand-written pages: its `README.md` and the pages under
+`<site>/doc/`, what only a human knows. `fundament check` lists a file the site lacks, a
+`stop` slot `secrets-sources.md` gives no source and a row there that names no slot; never a
+refusal. The definition: `doc/operate/site-pages.md`. No value is read and no store opened.
 """
 
 from __future__ import annotations
@@ -14,22 +14,24 @@ from fundament_model.entities import Site
 from fundament_model.secret_site import view
 
 DIR = "doc"
-HANDOVER_FILE = "handover.md"
-LAYOUT = ((HANDOVER_FILE, "Contacts, contracts, costs, the store custodian, physical facts, "
-           "where controller state and the store key live"),
-          ("by-hand.md", "What is done by hand, outside any run"),
-          ("decisions.md", "The site's dated decisions"),
-          ("secrets-sources.md", "Per slot where its value comes from, no values"))
 SOURCES_FILE = "secrets-sources.md"
+HANDOVER_FILE = f"{DIR}/handover.md"
+# Each file by its path in the site directory.
+LAYOUT = (("README.md", "What the site is, its basic commands, where things are and where "
+           "state lives instead"),
+          (HANDOVER_FILE, "Contacts, contracts, costs, the store custodian, physical facts, "
+           "where controller state and the store key live"),
+          (f"{DIR}/by-hand.md", "What is done by hand, outside any run"),
+          (f"{DIR}/decisions.md", "The site's dated decisions"),
+          (f"{DIR}/{SOURCES_FILE}", "Per slot where its value comes from, no values"))
 # The definition, in the release's docs.
 PAGE = "operate/site-pages.md#the-fixed-layout"
 
 
 def layout(site_dir: Path) -> list[dict[str, Any]]:
     """Each file of the layout, whether the site has it; `path` is its page in the tree."""
-    own = site_dir / DIR
-    return [{"name": name, "what": what, "path": f"site/{DIR}/{name}",
-             "present": (own / name).is_file()} for name, what in LAYOUT]
+    return [{"name": name, "what": what, "path": f"site/{name}",
+             "present": (site_dir / name).is_file()} for name, what in LAYOUT]
 
 
 def sources(site_dir: Path) -> dict[str, str] | None:
@@ -53,7 +55,7 @@ def sources(site_dir: Path) -> dict[str, str] | None:
 def problems(site: Site, site_dir: Path) -> list[str]:
     """One line per missing file, per `stop` slot without a source row and per row that
     names no slot; the rows are compared only where the file is there."""
-    out = [f"{DIR}/{f['name']} is missing: {f['what'][0].lower()}{f['what'][1:]} ({PAGE})"
+    out = [f"{f['name']} is missing: {f['what'][0].lower()}{f['what'][1:]} ({PAGE})"
            for f in layout(site_dir) if not f["present"]]
     stated = sources(site_dir)
     if stated is None:
