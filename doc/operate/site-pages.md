@@ -75,7 +75,7 @@ Run from the repository's root; `<SITE DIR>` is this directory.
 - The generated handbook (`fundament doc`): hosts, services, flows, secrets, findings, the
   release pin.
 - `fundament check <SITE DIR>`: the findings as they are now.
-- `doc/handover.md`: contacts, contracts, custodians, where the controller's state lives.
+- `handover.md` in `doc/`: contacts, contracts, custodians, where the controller's state lives.
 ```
 
 **No changing state in the README.** No load numbers, finding counts, host or slot counts,
@@ -148,13 +148,13 @@ and for each gap in `secrets-sources.md` below; a line counts as a finding (exit
 refuses ([../model/findings.md#check-layout](../model/findings.md#check-layout)). The handbook
 of `fundament doc` links the five from its start page.
 
-| File | Holds |
-|---|---|
-| `README.md` | What the site is, its basic commands, where things are and where state lives instead ([above](#readmemd)) |
-| `doc/handover.md` | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
-| `doc/by-hand.md` | What is done by hand, outside any run |
-| `doc/decisions.md` | The site's dated decisions |
-| `doc/secrets-sources.md` | Per slot where its value comes from, no values |
+| File | Where | Holds |
+|---|---|---|
+| `README.md` | beside `site.yml` | What the site is, its basic commands, where things are and where state lives instead ([above](#readmemd)) |
+| `handover.md` | `<site>/doc/` | Contacts, contracts, costs, the store custodian, physical facts, where controller state and the store key live |
+| `by-hand.md` | `<site>/doc/` | What is done by hand, outside any run |
+| `decisions.md` | `<site>/doc/` | The site's dated decisions |
+| `secrets-sources.md` | `<site>/doc/` | Per slot where its value comes from, no values |
 
 - **handover.md.** Who operates the site, who decides, who to call for each provider and each
   piece of hardware (`site.yml` `contact` is one role address only). Providers, accounts,

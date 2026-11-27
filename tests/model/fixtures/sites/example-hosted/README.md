@@ -36,4 +36,4 @@ Run from the repository's root; `example-hosted` is this directory.
 - The generated handbook (`fundament doc`): hosts, services, flows, secrets, findings, the
   release pin.
 - `fundament check example-hosted`: the findings as they are now.
-- `doc/handover.md`: contacts, contracts, custodians, where the controller's state lives.
+- `handover.md` in `doc/`: contacts, contracts, custodians, where the controller's state lives.
