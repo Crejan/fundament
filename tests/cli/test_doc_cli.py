@@ -454,3 +454,22 @@ def test_a_site_without_a_catalogue_says_so_in_one_line(sites):
                              [])["site-catalogue.md"]
     assert "has no catalogue of its own" in page
     assert "##" not in page
+
+
+def test_a_role_page_links_its_section_on_the_collection_page(sites):
+    """Every link from a role's reference page ends at a page the tree has, on a heading of
+    the role's name; the checkout's reference points at the docs beside it."""
+    site_dir = SITES / "example"
+    _, findings = check(site_dir, None)
+    pages = doc.pages(sites["example"], site_dir, findings, ROOT / "collections", ROOT / "doc")
+    link = re.compile(r"\[its section\]\(([^)#]+)#([^)]+)\)")
+    found = 0
+    for path, text in pages.items():
+        if not (m := link.search(text)) or not path.startswith("reference/roles/"):
+            continue
+        target = os.path.normpath(os.path.join(os.path.dirname(path), m.group(1)))
+        assert f"\n## {m.group(2)}\n" in pages[target], path
+        found += 1
+    assert found
+    checkout = doc.checkout_reference(ROOT)
+    assert "(../../../../linux.md#base)" in checkout["reference/roles/linux/base.md"]

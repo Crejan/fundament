@@ -1,4 +1,8 @@
 # {{ r.fqcn }}
+{% if contract %}
+
+How the role works, its traps and hand checks: [its section]({{ contract }}) of the {{ r.collection }} page.
+{% endif %}
 {% for e in r.entries %}
 {% if r.entries | length > 1 %}
 

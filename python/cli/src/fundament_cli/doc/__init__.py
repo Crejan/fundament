@@ -208,10 +208,12 @@ GENERATORS: dict[str, Callable[[Environment, Site], Pages]] = {
 
 
 def product_reference(env: Environment, collections: Path, doc: Path | None,
-                      site_page: bool = False) -> Pages:
+                      site_page: bool = False, doc_at: str = handbook.PRODUCT) -> Pages:
+    """`doc_at`: where the product docs lie from the tree's root, which the role pages link."""
     roles = reference.roles(collections)
-    pages = {f"reference/roles/{r['collection']}/{r['name']}.md": _render(env, "role.md.j2", r=r)
-             for r in roles}
+    contract = reference.contracts(doc, doc_at)
+    pages = {f"reference/roles/{r['collection']}/{r['name']}.md": _render(
+        env, "role.md.j2", r=r, contract=contract.get(r["fqcn"])) for r in roles}
     by_collection: dict[str, list[dict[str, Any]]] = {}
     for r in roles:
         by_collection.setdefault(r["collection"], []).append(r)
@@ -230,7 +232,7 @@ def checkout_reference(checkout: Path) -> Pages:
     pages docslint's generated home holds."""
     doc = checkout / "doc"
     return product_reference(environment(), checkout / "collections",
-                             doc if doc.is_dir() else None)
+                             doc if doc.is_dir() else None, doc_at="../")
 
 
 def _title(text: str, fallback: str) -> str:

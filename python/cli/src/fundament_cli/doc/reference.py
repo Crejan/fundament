@@ -27,6 +27,7 @@ from . import catalogue
 NAMESPACE = "fundament"
 PROVIDES = "## What a site provides"
 _TOKEN = re.compile(r"`([a-z][a-z0-9_]*)`")
+_SECTION = re.compile(r"^## ([a-z][a-z0-9_]*)$", re.M)
 _SPAN_OR_LT = re.compile(r"(`+).+?\1|<", re.S)
 
 
@@ -80,6 +81,19 @@ def roles(collections: Path) -> list[dict[str, Any]]:
         fqcn = f"{NAMESPACE}.{collection}.{role_dir.name}"
         out.append({"collection": collection, "name": role_dir.name, "fqcn": fqcn,
                     "entries": entries, "run_by": run_by.get(fqcn, [])})
+    return out
+
+
+def contracts(doc: Path | None, at: str) -> dict[str, str]:
+    """Role FQCN -> the link, from a role's reference page, to its section on its collection's
+    page of the product docs (`## <role>` in `doc/<collection>.md`); `at` is where `doc/` lies
+    from the reference's root. Empty where no docs are at hand."""
+    out: dict[str, str] = {}
+    if doc is None:
+        return out
+    for page in sorted(doc.glob("*.md")):
+        for name in _SECTION.findall(page.read_text()):
+            out[f"{NAMESPACE}.{page.stem}.{name}"] = f"../../../{at}{page.name}#{name}"
     return out
 
 
