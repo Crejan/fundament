@@ -1,0 +1,43 @@
+---
+# The host's package database as plain files for the scanner's read-only pull. A kit program in
+# the slow collector tier copies them; the scanner reads their age as the inventory's.
+- name: Create the inventory directory
+  ansible.builtin.file:
+    path: "{{ package_inventory_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The role runs before node_exporter on a first converge: it cannot assume the registry.
+- name: Ensure the slow collector registry exists
+  ansible.builtin.file:
+    path: /etc/node_exporter/collectors/slow
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Register the collector in the slow tier
+  ansible.builtin.template:
+    src: package-inventory.sh.j2
+    dest: /etc/node_exporter/collectors/slow/package-inventory
+    owner: root
+    group: root
+    mode: "0755"
+
+# So the first scan finds an inventory before the first slow-tier run: the registered
+# wrapper, as the tier runs it. The program says `published` when it changed a file; it
+# refreshes the files' times on every run.
+- name: Say what the real run publishes
+  ansible.builtin.debug:
+    msg: "check mode: the real run copies os-release and the package database under {{ package_inventory_dir }} where they differ"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Publish the inventory once
+  ansible.builtin.command:
+    argv: [/etc/node_exporter/collectors/slow/package-inventory]
+  register: package_inventory_first
+  changed_when: "'published' in package_inventory_first.stdout"
+  when: not ansible_check_mode

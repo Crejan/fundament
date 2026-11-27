@@ -32,6 +32,8 @@ EXAMPLE_REFS = {
     # revision 3 fixes: diag agent, appliance, BMC, directory, alerting, install,
     # the controller's automation key, the offsite quota probe
     "account/diag-agent/ssh-key",
+    # the scanner's inventory pull
+    "account/inventory-pull/ssh-key",
     # the class workstation's MOK pair and enrolment password
     "host/desk1/dkms-mok-key", "host/desk1/dkms-mok-cert", "host/desk1/mok-enroll-password",
     # The realm members' join passwords.
@@ -89,7 +91,8 @@ def test_the_registered_site_view(copy):
     assert all(names is not None for names in view.entities.values())
     assert view.entities["account"] == {"svc-bind", "svc-desktops", "demo", "wiki-mirror",
                                         "cert-push", "diag-agent", "anchor-sync", "wiki-bind",
-                                        "idp-bind", "access-exporter", "svc-reports"}
+                                        "idp-bind", "access-exporter", "svc-reports",
+                                        "inventory-pull"}
     assert view.entities["person"] == {"alice", "bob"}
     refs = {d.ref: d.slot for d in view.slots}
     assert set(refs) == EXAMPLE_REFS

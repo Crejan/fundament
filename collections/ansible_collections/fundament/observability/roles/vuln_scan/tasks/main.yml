@@ -1,6 +1,7 @@
 ---
-# The scanner: the pinned Grype, its database by one timer, the product's pins taken and
-# scanned by a second. Grype matches; the kit program only runs it and writes the metrics.
+# The scanner: the pinned Grype, its database by one timer, the hosts' package inventories
+# pulled by a second, the product's pins taken and pins and inventories scanned by a third.
+# Grype matches; the kit program only pulls, runs it and writes the metrics.
 - name: Refuse inputs the role cannot honour
   ansible.builtin.assert:
     that:
@@ -11,10 +12,12 @@
       - vuln_scan_targets | map(attribute='form') | difference(['tar.gz', 'bz2', 'deb']) | length == 0
       - vuln_scan_targets | map(attribute='sha256') | reject('match', '^[0-9a-f]{64}\\Z') | list | length == 0
       - vuln_scan_kept | reject('match', '^[A-Za-z0-9][A-Za-z0-9._-]*\\Z') | list | length == 0
+      - vuln_scan_hosts | map(attribute='name') | reject('match', '^[A-Za-z0-9][A-Za-z0-9._-]*\\Z') | list | length == 0
+      - vuln_scan_hosts | length == 0 or vuln_scan_inventory_key_ref | length > 0
     fail_msg: >-
       The Grype pin is amd64: a version of digits and dots, an https .tar.gz and a sha256 of
       64 hex digits; every target is a tar.gz, bz2 or deb with such a digest, named by a plain
-      file name.
+      file name; every host is named by one, and hosts come with the inventory key.
 
 - name: Create the program, state and settings directories
   ansible.builtin.file:
@@ -29,8 +32,57 @@
     - "{{ vuln_scan_state_dir }}"
     - "{{ vuln_scan_artifact_dir }}"
     - "{{ vuln_scan_db_dir }}"
+    - "{{ vuln_scan_inventory_dir }}"
+    - "{{ vuln_scan_findings_dir }}"
     - "{{ vuln_scan_settings_file | dirname }}"
     - "{{ vuln_scan_textfile_dir }}"
+
+- name: Install rsync for the inventory pull
+  ansible.builtin.package:
+    name: rsync
+    state: present
+  when: vuln_scan_hosts | length > 0
+
+- name: Ensure root's ssh directory exists
+  ansible.builtin.file:
+    path: "{{ vuln_scan_key_dest | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: vuln_scan_hosts | length > 0
+
+# The far side pins this key's public half to a read-only rrsync in its inventory directory.
+# The first pull pins each host's key (accept-new): a host that was off at converge is taken
+# when it is back, and a changed key afterwards fails its pull.
+- name: Place the inventory key
+  fundament.core.secret_file:
+    ref: "{{ vuln_scan_inventory_key_ref }}"
+    dest: /root/.ssh/id_inventory_pull
+    owner: root
+    group: root
+    mode: "0400"
+    on_differ: replace
+  when: vuln_scan_hosts | length > 0
+
+- name: List the pulled inventories
+  ansible.builtin.find:
+    paths: ["{{ vuln_scan_inventory_dir }}"]
+    patterns: ["*"]
+    file_type: directory
+    recurse: false
+  register: vuln_scan_inventories
+
+# A host the site dropped leaves its tree behind.
+- name: Remove the inventories of hosts no longer scanned
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ vuln_scan_inventories.files | map(attribute='path')
+       | reject('in', vuln_scan_hosts | map(attribute='name')
+                | map('regex_replace', '^', vuln_scan_inventory_dir ~ '/') | list)
+       | list }}
 
 - name: Fetch Grype {{ vuln_scan_grype_release.version }}
   ansible.builtin.get_url:
@@ -158,6 +210,8 @@
   loop:
     - fundament-vuln-db-update.service
     - fundament-vuln-db-update.timer
+    - fundament-vuln-pull.service
+    - fundament-vuln-pull.timer
     - fundament-vuln-scan.service
     - fundament-vuln-scan.timer
   notify: "vuln_scan: restart the timers"
@@ -166,8 +220,8 @@
 - name: Say what the real run does after the install
   ansible.builtin.debug:
     msg: >-
-      check mode: the units are not written yet; the real run enables both timers, updates the
-      database where it has none and starts a first scan
+      check mode: the units are not written yet; the real run enables the three timers, updates
+      the database where it has none and starts a first pull and scan
   when: ansible_check_mode and (vuln_scan_units is changed or vuln_scan_grype_fetch is changed)
 
 - name: Enable and start the timers
@@ -176,7 +230,7 @@
     enabled: true
     state: started
     daemon_reload: true
-  loop: [fundament-vuln-db-update.timer, fundament-vuln-scan.timer]
+  loop: [fundament-vuln-db-update.timer, fundament-vuln-pull.timer, fundament-vuln-scan.timer]
   when: not (ansible_check_mode and vuln_scan_units is changed)
 
 - name: Look for a database
@@ -186,15 +240,16 @@
     patterns: ["*.db"]
   register: vuln_scan_db
 
-# So the first scan has a database and metrics exist before the first timer; never blocking:
-# a database host out of reach is the rule pack's to report, not a failed converge. The scan
-# unit is ordered after the update.
-- name: Start the first database update and scan
+# So the first scan has a database and inventories, and metrics exist before the first timer;
+# never blocking: a database host or a host out of reach is the rule pack's to report, not a
+# failed converge. The scan unit is ordered after the update and the pull.
+- name: Start the first database update, pull and scan
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     state: started
     no_block: true
-  loop: [fundament-vuln-db-update.service, fundament-vuln-scan.service]
+  loop: [fundament-vuln-db-update.service, fundament-vuln-pull.service,
+         fundament-vuln-scan.service]
   when:
     - vuln_scan_db.matched == 0
     - not (ansible_check_mode and (vuln_scan_units is changed or vuln_scan_grype_fetch is changed))

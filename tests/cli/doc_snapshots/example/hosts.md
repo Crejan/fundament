@@ -40,6 +40,7 @@
 | Classes | managed |
 | OS | debian-12 |
 | Provides | [anchor](../services.md#service-anchor), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/anchor1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="anchor1"}` |
 | Firewall | [rule set](../firewall/anchor1.md) |
 
 ## Interfaces
@@ -75,6 +76,8 @@
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
 | [fundament.cloud.node_anchor](../reference/roles/cloud/node_anchor.md) | service |
 | [fundament.network.lldp](../reference/roles/network/lldp.md) | observe |
+| [fundament.observability.package_inventory](../reference/roles/observability/package_inventory.md) | observe |
+| [fundament.observability.pull_source](../reference/roles/observability/pull_source.md) | observe |
 | [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.smart_exporter](../reference/roles/observability/smart_exporter.md) | observe |
@@ -87,7 +90,7 @@
 
 ## Flows
 
-- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [command-anchor-sync-anchor1-spoke1](../flows/command-account.md#flow-command-anchor-sync-anchor1-spoke1), [command-diag-agent-anchor1](../flows/command-account.md#flow-command-diag-agent-anchor1), [manage](../flows/general.md#flow-manage), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-not-admin](../flows/general.md#flow-visitors-not-admin)
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [command-anchor-sync-anchor1-spoke1](../flows/command-account.md#flow-command-anchor-sync-anchor1-spoke1), [command-diag-agent-anchor1](../flows/command-account.md#flow-command-diag-agent-anchor1), [command-inventory-pull-anchor1-store](../flows/command-account.md#flow-command-inventory-pull-anchor1-store), [manage](../flows/general.md#flow-manage), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-not-admin](../flows/general.md#flow-visitors-not-admin)
 <!-- hosts/desk1.md -->
 # desk1
 
@@ -98,6 +101,7 @@
 | OS | debian-12 |
 | Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Example Systems ED-200, 16384 MiB |
 | Provides | [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/desk1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="desk1"}` |
 | Firewall | [rule set](../firewall/desk1.md) |
 
 ## Interfaces
@@ -156,6 +160,8 @@
 | [fundament.network.workstation_network](../reference/roles/network/workstation_network.md) | service |
 | [fundament.network.ptp](../reference/roles/network/ptp.md) | service |
 | [fundament.network.lldp](../reference/roles/network/lldp.md) | observe |
+| [fundament.observability.package_inventory](../reference/roles/observability/package_inventory.md) | observe |
+| [fundament.observability.pull_source](../reference/roles/observability/pull_source.md) | observe |
 | [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.smart_exporter](../reference/roles/observability/smart_exporter.md) | observe |
@@ -169,7 +175,7 @@
 
 ## Flows
 
-- In: [command-diag-agent-desk1](../flows/command-account.md#flow-command-diag-agent-desk1), [fieldbus](../flows/field.md#flow-fieldbus), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo)
+- In: [command-diag-agent-desk1](../flows/command-account.md#flow-command-diag-agent-desk1), [command-inventory-pull-desk1-store](../flows/command-account.md#flow-command-inventory-pull-desk1-store), [fieldbus](../flows/field.md#flow-fieldbus), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo)
 
 ## Mounts
 
@@ -187,6 +193,7 @@
 | OS | rhel-9 |
 | Placement | on [hv1](hv1.md), id 203; disk 16 GiB, memory 4096 MiB, 2 vcpus; storage guests |
 | Provides | [directory](../services.md#service-directory), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/dir1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="dir1"}` |
 | Firewall | [rule set](../firewall/dir1.md) |
 
 ## Interfaces
@@ -224,6 +231,8 @@
 | [fundament.identity.ipa_cert](../reference/roles/identity/ipa_cert.md) | identity |
 | [fundament.linux.monitored_job](../reference/roles/linux/monitored_job.md) | observe |
 | [fundament.identity.ipa_access_exporter](../reference/roles/identity/ipa_access_exporter.md) | observe |
+| [fundament.observability.package_inventory](../reference/roles/observability/package_inventory.md) | observe |
+| [fundament.observability.pull_source](../reference/roles/observability/pull_source.md) | observe |
 | [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
@@ -233,7 +242,7 @@
 
 ## Flows
 
-- In: [command-diag-agent-dir1](../flows/command-account.md#flow-command-diag-agent-dir1), [directory-directory-directory-client](../flows/directory.md#flow-directory-directory-directory-client), [idp-federation](../flows/idp-federation.md#flow-idp-federation), [scrape](../flows/general.md#flow-scrape), [scrape-store-directory](../flows/scrape.md#flow-scrape-store-directory), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo)
+- In: [command-diag-agent-dir1](../flows/command-account.md#flow-command-diag-agent-dir1), [command-inventory-pull-dir1-store](../flows/command-account.md#flow-command-inventory-pull-dir1-store), [directory-directory-directory-client](../flows/directory.md#flow-directory-directory-directory-client), [idp-federation](../flows/idp-federation.md#flow-idp-federation), [scrape](../flows/general.md#flow-scrape), [scrape-store-directory](../flows/scrape.md#flow-scrape-store-directory), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo)
 <!-- hosts/fw.md -->
 # fw
 
@@ -304,6 +313,7 @@ The one hypervisor; its guests stop with it.
 | Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Example Systems ES-1100, example-cpu16, 65536 MiB |
 | Guests | [store](store.md), [jump](jump.md), [dir1](dir1.md), [acme1](acme1.md), [vm1](vm1.md) |
 | Provides | [netboot](../services.md#service-netboot), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/hv1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="hv1"}` |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
 ## Interfaces
@@ -365,6 +375,8 @@ The one hypervisor; its guests stop with it.
 | [fundament.virt.proxmox_backup_job](../reference/roles/virt/proxmox_backup_job.md) | service |
 | [fundament.linux.monitored_job](../reference/roles/linux/monitored_job.md) | observe |
 | [fundament.network.lldp](../reference/roles/network/lldp.md) | observe |
+| [fundament.observability.package_inventory](../reference/roles/observability/package_inventory.md) | observe |
+| [fundament.observability.pull_source](../reference/roles/observability/pull_source.md) | observe |
 | [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.smart_exporter](../reference/roles/observability/smart_exporter.md) | observe |
@@ -378,7 +390,7 @@ The one hypervisor; its guests stop with it.
 
 ## Flows
 
-- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [command-diag-agent-hv1](../flows/command-account.md#flow-command-diag-agent-hv1), [manage](../flows/general.md#flow-manage), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo), [visitors-not-admin](../flows/general.md#flow-visitors-not-admin)
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [command-diag-agent-hv1](../flows/command-account.md#flow-command-diag-agent-hv1), [command-inventory-pull-hv1-store](../flows/command-account.md#flow-command-inventory-pull-hv1-store), [manage](../flows/general.md#flow-manage), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo), [visitors-not-admin](../flows/general.md#flow-visitors-not-admin)
 - Out: [fieldbus](../flows/field.md#flow-fieldbus)
 
 ## Mounts
@@ -422,6 +434,7 @@ The one hypervisor; its guests stop with it.
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 202; disk 4 GiB, memory 512 MiB, 1 vcpu; storage guests |
 | Provides | [bastion](../services.md#service-bastion), [node-metrics](../services.md#service-node-metrics), [proxy](../services.md#service-proxy), [seats](../services.md#service-seats), [sshd](../services.md#service-sshd), [wiki](../services.md#service-wiki) |
+| Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/jump.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="jump"}` |
 | Firewall | [rule set](../firewall/jump.md) |
 
 ## Interfaces
@@ -474,6 +487,8 @@ The one hypervisor; its guests stop with it.
 | [fundament.edge.nginx_reverse_proxy](../reference/roles/edge/nginx_reverse_proxy.md) | service |
 | [fundament.workstation.seat_manager](../reference/roles/workstation/seat_manager.md) | service |
 | [fundament.linux.ticket_sync](../reference/roles/linux/ticket_sync.md) | service |
+| [fundament.observability.package_inventory](../reference/roles/observability/package_inventory.md) | observe |
+| [fundament.observability.pull_source](../reference/roles/observability/pull_source.md) | observe |
 | [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
@@ -483,7 +498,7 @@ The one hypervisor; its guests stop with it.
 
 ## Flows
 
-- In: [admin-bastion](../flows/general.md#flow-admin-bastion), [forward-proxy-any](../flows/forward-internet.md#flow-forward-proxy-any), [nodes-to-wiki](../flows/general.md#flow-nodes-to-wiki), [oidc-handbook](../flows/oidc.md#flow-oidc-handbook), [ping-wiki](../flows/general.md#flow-ping-wiki), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo), [visitors-to-bastion](../flows/general.md#flow-visitors-to-bastion)
+- In: [admin-bastion](../flows/general.md#flow-admin-bastion), [command-inventory-pull-jump-store](../flows/command-account.md#flow-command-inventory-pull-jump-store), [forward-proxy-any](../flows/forward-internet.md#flow-forward-proxy-any), [nodes-to-wiki](../flows/general.md#flow-nodes-to-wiki), [oidc-handbook](../flows/oidc.md#flow-oidc-handbook), [ping-wiki](../flows/general.md#flow-ping-wiki), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo), [visitors-to-bastion](../flows/general.md#flow-visitors-to-bastion)
 - Out: [proxy-proxy-handbook](../flows/proxy.md#flow-proxy-proxy-handbook), [proxy-proxy-login](../flows/proxy.md#flow-proxy-proxy-login)
 
 ## Backups
@@ -530,6 +545,7 @@ The one hypervisor; its guests stop with it.
 | OS | debian-12 |
 | Cloud | cloudy, small-2, eu-1 |
 | Provides | [booking](../services.md#service-booking), [node-metrics](../services.md#service-node-metrics), [pages](../services.md#service-pages), [sshd](../services.md#service-sshd) |
+| Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/spoke1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="spoke1"}` |
 | Firewall | [rule set](../firewall/spoke1.md) |
 
 ## Interfaces
@@ -567,6 +583,8 @@ The one hypervisor; its guests stop with it.
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
 | [fundament.cloud.booking](../reference/roles/cloud/booking.md) | service |
 | [example.site.edge_agent](../site-catalogue.md#role-example-site-edge-agent) | service |
+| [fundament.observability.package_inventory](../reference/roles/observability/package_inventory.md) | observe |
+| [fundament.observability.pull_source](../reference/roles/observability/pull_source.md) | observe |
 | [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
@@ -578,7 +596,7 @@ The one hypervisor; its guests stop with it.
 
 ## Flows
 
-- In: [command-cert-push-spoke1-acme1](../flows/command-account.md#flow-command-cert-push-spoke1-acme1), [command-diag-agent-spoke1](../flows/command-account.md#flow-command-diag-agent-spoke1), [forward-pages-partner](../flows/forward-internet.md#flow-forward-pages-partner), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics)
+- In: [command-cert-push-spoke1-acme1](../flows/command-account.md#flow-command-cert-push-spoke1-acme1), [command-diag-agent-spoke1](../flows/command-account.md#flow-command-diag-agent-spoke1), [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store), [forward-pages-partner](../flows/forward-internet.md#flow-forward-pages-partner), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics)
 - Out: [command-anchor-sync-anchor1-spoke1](../flows/command-account.md#flow-command-anchor-sync-anchor1-spoke1)
 <!-- hosts/store.md -->
 # store
@@ -590,6 +608,7 @@ The one hypervisor; its guests stop with it.
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 201; disk 8 GiB, memory 2048 MiB, start order 1, up 30 s, swap 512 MiB, 2 vcpus; storage guests; image debian-ct |
 | Provides | [files](../services.md#service-files), [handbook](../services.md#service-handbook), [login](../services.md#service-login), [logs](../services.md#service-logs), [metrics](../services.md#service-metrics), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
+| Vulnerabilities | scanned daily on store, which lists every finding in `/var/lib/fundament-vuln-scan/findings/store.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="store"}` |
 | Firewall | [rule set](../firewall/store.md) |
 
 ## Interfaces
@@ -635,6 +654,8 @@ The one hypervisor; its guests stop with it.
 | [fundament.observability.prometheus](../reference/roles/observability/prometheus.md) | service |
 | [fundament.observability.vuln_scan](../reference/roles/observability/vuln_scan.md) | service |
 | [fundament.observability.log_aggregator](../reference/roles/observability/log_aggregator.md) | service |
+| [fundament.observability.package_inventory](../reference/roles/observability/package_inventory.md) | observe |
+| [fundament.observability.pull_source](../reference/roles/observability/pull_source.md) | observe |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
@@ -643,8 +664,8 @@ The one hypervisor; its guests stop with it.
 
 ## Flows
 
-- In: [command-diag-agent-store](../flows/command-account.md#flow-command-diag-agent-store), [office-logs](../flows/general.md#flow-office-logs), [proxy-proxy-handbook](../flows/proxy.md#flow-proxy-proxy-handbook), [proxy-proxy-login](../flows/proxy.md#flow-proxy-proxy-login), [scrape](../flows/general.md#flow-scrape), [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [staff-to-files](../flows/general.md#flow-staff-to-files), [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed), [visitors-demo](../flows/general.md#flow-visitors-demo)
-- Out: [idp-federation](../flows/idp-federation.md#flow-idp-federation), [oidc-handbook](../flows/oidc.md#flow-oidc-handbook), [scrape-store-directory](../flows/scrape.md#flow-scrape-store-directory), [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics)
+- In: [command-diag-agent-store](../flows/command-account.md#flow-command-diag-agent-store), [command-inventory-pull-store-store](../flows/command-account.md#flow-command-inventory-pull-store-store), [office-logs](../flows/general.md#flow-office-logs), [proxy-proxy-handbook](../flows/proxy.md#flow-proxy-proxy-handbook), [proxy-proxy-login](../flows/proxy.md#flow-proxy-proxy-login), [scrape](../flows/general.md#flow-scrape), [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [staff-to-files](../flows/general.md#flow-staff-to-files), [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed), [visitors-demo](../flows/general.md#flow-visitors-demo)
+- Out: [command-inventory-pull-anchor1-store](../flows/command-account.md#flow-command-inventory-pull-anchor1-store), [command-inventory-pull-desk1-store](../flows/command-account.md#flow-command-inventory-pull-desk1-store), [command-inventory-pull-dir1-store](../flows/command-account.md#flow-command-inventory-pull-dir1-store), [command-inventory-pull-hv1-store](../flows/command-account.md#flow-command-inventory-pull-hv1-store), [command-inventory-pull-jump-store](../flows/command-account.md#flow-command-inventory-pull-jump-store), [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store), [command-inventory-pull-store-store](../flows/command-account.md#flow-command-inventory-pull-store-store), [idp-federation](../flows/idp-federation.md#flow-idp-federation), [oidc-handbook](../flows/oidc.md#flow-oidc-handbook), [scrape-store-directory](../flows/scrape.md#flow-scrape-store-directory), [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics)
 <!-- hosts/sw1.md -->
 # sw1
 

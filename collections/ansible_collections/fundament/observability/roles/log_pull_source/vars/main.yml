@@ -1,3 +1,0 @@
----
-# The model's command account (service type log-source).
-log_pull_source_user: log-pull

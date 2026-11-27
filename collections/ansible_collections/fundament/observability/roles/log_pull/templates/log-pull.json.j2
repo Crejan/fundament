@@ -12,6 +12,7 @@
       "port": {{ source.port | int }},
       "remote": "{{ source.remote }}",
       "include": {{ source.include | to_json }},
+      "inplace": true,
       "key": "{{ log_pull_key_dest }}",
       "known_hosts": "{{ log_pull_known_hosts }}",
       "connect_timeout": {{ log_pull_connect_timeout | int }},

@@ -1,6 +1,0 @@
----
-bound:
-- log_pull_source_dir
-- log_pull_source_key
-- log_pull_source_from
-- log_pull_source_expiry_days

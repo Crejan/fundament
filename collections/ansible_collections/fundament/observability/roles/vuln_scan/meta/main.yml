@@ -2,7 +2,7 @@
 dependencies: []
 galaxy_info:
   author: fundament
-  description: Scans the product's pinned releases for known vulnerabilities with Grype
+  description: Scans the product's pinned releases and the hosts' packages for known vulnerabilities with Grype
   license: MIT
   min_ansible_version: '2.18'
   platforms:

@@ -11,10 +11,19 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 flowchart LR
   host_acme1["acme1<br/>host"]
   host_spoke1["spoke1<br/>host"]
+  host_store["store<br/>host"]
   segment_admin["admin<br/>192.0.2.0/26"]
+  service_bastion["bastion<br/>ssh-bastion on jump"]
   service_sshd["sshd<br/>ssh on 7 hosts"]
   host_acme1 -->|"command-cert-push-spoke1-acme1: tcp/22"| service_sshd
   host_spoke1 -->|"command-anchor-sync-anchor1-spoke1: tcp/22"| service_sshd
+  host_store -->|"command-inventory-pull-jump-store: tcp/22"| service_bastion
+  host_store -->|"command-inventory-pull-anchor1-store: tcp/22"| service_sshd
+  host_store -->|"command-inventory-pull-desk1-store: tcp/22"| service_sshd
+  host_store -->|"command-inventory-pull-dir1-store: tcp/22"| service_sshd
+  host_store -->|"command-inventory-pull-hv1-store: tcp/22"| service_sshd
+  host_store -->|"command-inventory-pull-spoke1-store: tcp/22"| service_sshd
+  host_store -->|"command-inventory-pull-store-store: tcp/22"| service_sshd
   segment_admin -->|"command-diag-agent-anchor1: tcp/22"| service_sshd
   segment_admin -->|"command-diag-agent-desk1: tcp/22"| service_sshd
   segment_admin -->|"command-diag-agent-dir1: tcp/22"| service_sshd
@@ -24,9 +33,9 @@ flowchart LR
   classDef host fill:#f5f5f4,stroke:#57534e
   classDef segment fill:#eef6ff,stroke:#3b82f6
   classDef service fill:#ecfdf5,stroke:#059669
-  class host_acme1,host_spoke1 host
+  class host_acme1,host_spoke1,host_store host
   class segment_admin segment
-  class service_sshd service
+  class service_bastion,service_sshd service
 ```
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
@@ -39,6 +48,13 @@ flowchart LR
 | <a id="flow-command-diag-agent-hv1"></a>command-diag-agent-hv1 | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md) | command-account | Callers of diag-agent reach hv1. |
 | <a id="flow-command-diag-agent-spoke1"></a>command-diag-agent-spoke1 | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) | command-account | Callers of diag-agent reach spoke1. |
 | <a id="flow-command-diag-agent-store"></a>command-diag-agent-store | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [store](../hosts/store.md) | command-account | Callers of diag-agent reach store. |
+| <a id="flow-command-inventory-pull-anchor1-store"></a>command-inventory-pull-anchor1-store | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) | command-account | Callers of inventory-pull reach anchor1. |
+| <a id="flow-command-inventory-pull-desk1-store"></a>command-inventory-pull-desk1-store | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | host [desk1](../hosts/desk1.md) | command-account | Callers of inventory-pull reach desk1. |
+| <a id="flow-command-inventory-pull-dir1-store"></a>command-inventory-pull-dir1-store | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | host [dir1](../hosts/dir1.md) | command-account | Callers of inventory-pull reach dir1. |
+| <a id="flow-command-inventory-pull-hv1-store"></a>command-inventory-pull-hv1-store | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md) | command-account | Callers of inventory-pull reach hv1. |
+| <a id="flow-command-inventory-pull-jump-store"></a>command-inventory-pull-jump-store | host [store](../hosts/store.md) | service [bastion](../services.md#service-bastion) | allow | tcp/22 | host [jump](../hosts/jump.md) | command-account | Callers of inventory-pull reach jump. |
+| <a id="flow-command-inventory-pull-spoke1-store"></a>command-inventory-pull-spoke1-store | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) | command-account | Callers of inventory-pull reach spoke1. |
+| <a id="flow-command-inventory-pull-store-store"></a>command-inventory-pull-store-store | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | host [store](../hosts/store.md) | command-account | Callers of inventory-pull reach store. |
 <!-- flows/dhcp.md -->
 # Flows: DHCP
 
@@ -361,6 +377,13 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | [command-diag-agent-jump](index.md#flow-command-diag-agent-jump) | command-account | segment [admin](../network/admin.md) | service [bastion](../services.md#service-bastion) | tcp/22 | Callers of diag-agent reach jump. | auto | covered by [admin-bastion](general.md#flow-admin-bastion) |
 | [command-diag-agent-spoke1](command-account.md#flow-command-diag-agent-spoke1) | command-account | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of diag-agent reach spoke1. | auto | applied |
 | [command-diag-agent-store](command-account.md#flow-command-diag-agent-store) | command-account | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of diag-agent reach store. | auto | applied |
+| [command-inventory-pull-anchor1-store](command-account.md#flow-command-inventory-pull-anchor1-store) | command-account | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of inventory-pull reach anchor1. | auto | applied |
+| [command-inventory-pull-desk1-store](command-account.md#flow-command-inventory-pull-desk1-store) | command-account | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of inventory-pull reach desk1. | auto | applied |
+| [command-inventory-pull-dir1-store](command-account.md#flow-command-inventory-pull-dir1-store) | command-account | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of inventory-pull reach dir1. | auto | applied |
+| [command-inventory-pull-hv1-store](command-account.md#flow-command-inventory-pull-hv1-store) | command-account | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of inventory-pull reach hv1. | auto | applied |
+| [command-inventory-pull-jump-store](command-account.md#flow-command-inventory-pull-jump-store) | command-account | host [store](../hosts/store.md) | service [bastion](../services.md#service-bastion) | tcp/22 | Callers of inventory-pull reach jump. | auto | applied |
+| [command-inventory-pull-spoke1-store](command-account.md#flow-command-inventory-pull-spoke1-store) | command-account | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of inventory-pull reach spoke1. | auto | applied |
+| [command-inventory-pull-store-store](command-account.md#flow-command-inventory-pull-store-store) | command-account | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of inventory-pull reach store. | auto | applied |
 | [proxy-proxy-handbook](proxy.md#flow-proxy-proxy-handbook) | proxy | host [jump](../hosts/jump.md) | service [handbook](../services.md#service-handbook) | tcp/8445 | The proxy proxy reaches handbook. | auto | applied |
 | [proxy-proxy-login](proxy.md#flow-proxy-proxy-login) | proxy | host [jump](../hosts/jump.md) | service [login](../services.md#service-login) | tcp/8080 | The proxy proxy reaches login. | auto | applied |
 | [idp-federation](idp-federation.md#flow-idp-federation) | idp-federation | host [store](../hosts/store.md) | service [directory](../services.md#service-directory) | tcp/636 | The IdP reads the directory it federates. | auto | applied |
@@ -408,7 +431,7 @@ A flow's ends read as their kind and name: a segment, host, service, class or so
 this site; `internet`, every address outside the site's prefixes; `foreign <name>`, a set of
 prefixes outside the site that `policy.yml` names, another site's network for instance.
 
-- [Command accounts](command-account.md) (8 flows): A command account's callers to the account's host on ssh.
+- [Command accounts](command-account.md) (15 flows): A command account's callers to the account's host on ssh.
 - [DHCP](dhcp.md) (3 flows): A segment's DHCP clients to the provider that leases on it.
 - [Directory clients](directory.md) (1 flow): The realm's members to each directory service's client endpoints.
 - [Name resolution](dns.md) (2 flows): A segment's hosts to the resolver serving on it.
@@ -440,6 +463,13 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 | [command-diag-agent-hv1](command-account.md#flow-command-diag-agent-hv1) | [Command accounts](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md) |
 | [command-diag-agent-spoke1](command-account.md#flow-command-diag-agent-spoke1) | [Command accounts](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) |
 | [command-diag-agent-store](command-account.md#flow-command-diag-agent-store) | [Command accounts](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
+| [command-inventory-pull-anchor1-store](command-account.md#flow-command-inventory-pull-anchor1-store) | [Command accounts](command-account.md) | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) |
+| [command-inventory-pull-desk1-store](command-account.md#flow-command-inventory-pull-desk1-store) | [Command accounts](command-account.md) | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | host [desk1](../hosts/desk1.md) |
+| [command-inventory-pull-dir1-store](command-account.md#flow-command-inventory-pull-dir1-store) | [Command accounts](command-account.md) | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | host [dir1](../hosts/dir1.md) |
+| [command-inventory-pull-hv1-store](command-account.md#flow-command-inventory-pull-hv1-store) | [Command accounts](command-account.md) | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md) |
+| [command-inventory-pull-jump-store](command-account.md#flow-command-inventory-pull-jump-store) | [Command accounts](command-account.md) | host [store](../hosts/store.md) | service [bastion](../services.md#service-bastion) | allow | tcp/22 | normal | host [jump](../hosts/jump.md) |
+| [command-inventory-pull-spoke1-store](command-account.md#flow-command-inventory-pull-spoke1-store) | [Command accounts](command-account.md) | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) |
+| [command-inventory-pull-store-store](command-account.md#flow-command-inventory-pull-store-store) | [Command accounts](command-account.md) | host [store](../hosts/store.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | host [store](../hosts/store.md) |
 | [dhcp-admin-fw](dhcp.md#flow-dhcp-admin-fw) | [DHCP](dhcp.md) | segment [admin](../network/admin.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
 | [dhcp-office-fw](dhcp.md#flow-dhcp-office-fw) | [DHCP](dhcp.md) | segment [office](../network/office.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
 | [dhcp-guest-fw](dhcp.md#flow-dhcp-guest-fw) | [DHCP](dhcp.md) | segment [guest](../network/guest.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |

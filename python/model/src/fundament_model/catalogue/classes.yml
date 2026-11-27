@@ -56,6 +56,14 @@ managed:
       # A year: the key rotates with the yearly maintenance, and a leaked one dies on its own.
       expiry_days: 365
       at: providers
+    # The vulnerability scanner beside the metrics server pulls the package inventory that
+    # fundament.observability.package_inventory publishes, read-only. No metrics server, no
+    # caller: the account is inactive.
+    inventory-pull:
+      command: /usr/bin/rrsync -ro
+      from: {type: prometheus}
+      expiry_days: 365
+      at: providers
 
 directory-client:
   description: Joins the realm of a site with a directory; its hosts are realm members.

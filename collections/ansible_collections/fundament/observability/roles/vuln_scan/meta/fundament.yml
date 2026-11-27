@@ -3,4 +3,6 @@ bound:
 - vuln_scan_kit_prefix
 - vuln_scan_textfile_dir
 - vuln_scan_targets
+- vuln_scan_hosts
+- vuln_scan_inventory_key_ref
 - vuln_scan_acknowledgements

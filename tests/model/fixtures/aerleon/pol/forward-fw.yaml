@@ -243,6 +243,38 @@ filters:
     destination-port: flow-command-diag-agent-store-tcp
     protocol: tcp
     action: accept
+  - name: command-inventory-pull-anchor1-store-office-tcp
+    comment: Callers of inventory-pull reach anchor1.
+    source-interface: vlan20
+    source-address: host-store
+    destination-address: flow-command-inventory-pull-anchor1-store
+    destination-port: flow-command-inventory-pull-anchor1-store-tcp
+    protocol: tcp
+    action: accept
+  - name: command-inventory-pull-hv1-store-office-tcp
+    comment: Callers of inventory-pull reach hv1.
+    source-interface: vlan20
+    source-address: host-store
+    destination-address: flow-command-inventory-pull-hv1-store
+    destination-port: flow-command-inventory-pull-hv1-store-tcp
+    protocol: tcp
+    action: accept
+  - name: command-inventory-pull-spoke1-store-admin-tcp
+    comment: Callers of inventory-pull reach spoke1.
+    source-interface: vlan10
+    source-address: host-hv1
+    destination-address: flow-command-inventory-pull-spoke1-store
+    destination-port: flow-command-inventory-pull-spoke1-store-tcp
+    protocol: tcp
+    action: accept
+  - name: command-inventory-pull-spoke1-store-office-tcp
+    comment: Callers of inventory-pull reach spoke1.
+    source-interface: vlan20
+    source-address: host-store
+    destination-address: flow-command-inventory-pull-spoke1-store
+    destination-port: flow-command-inventory-pull-spoke1-store-tcp
+    protocol: tcp
+    action: accept
   - name: syslog-logs-managed-admin-tcp
     comment: The managed hosts deliver their logs to logs.
     source-interface: vlan10
@@ -452,6 +484,30 @@ filters:
     source-address: segment-admin
     destination-address: flow-command-diag-agent-store
     destination-port: flow-command-diag-agent-store-tcp
+    protocol: tcp
+    action: accept
+  - name: command-inventory-pull-anchor1-store-office-tcp
+    comment: Callers of inventory-pull reach anchor1.
+    source-interface: vlan20
+    source-address: host-store
+    destination-address: flow-command-inventory-pull-anchor1-store
+    destination-port: flow-command-inventory-pull-anchor1-store-tcp
+    protocol: tcp
+    action: accept
+  - name: command-inventory-pull-hv1-store-office-tcp
+    comment: Callers of inventory-pull reach hv1.
+    source-interface: vlan20
+    source-address: host-store
+    destination-address: flow-command-inventory-pull-hv1-store
+    destination-port: flow-command-inventory-pull-hv1-store-tcp
+    protocol: tcp
+    action: accept
+  - name: command-inventory-pull-spoke1-store-office-tcp
+    comment: Callers of inventory-pull reach spoke1.
+    source-interface: vlan20
+    source-address: host-store
+    destination-address: flow-command-inventory-pull-spoke1-store
+    destination-port: flow-command-inventory-pull-spoke1-store-tcp
     protocol: tcp
     action: accept
   - name: syslog-logs-managed-admin-tcp

@@ -415,9 +415,14 @@ profiles:
       - {role: fundament.observability.promtail, phase: service, when: log_shipper,
          os: [debian, ubuntu], bind: promtail, after: [fundament.observability.log_aggregator],
          why: "it tails the archive's tree"}
-      - {role: fundament.observability.log_pull_source, phase: observe, when: log_source,
-         bind: log_pull_source, after: [fundament.linux.admin_keys],
-         why: "sshd must read the path the key line goes in"}
+      # The package inventory the scanner pulls, published by a kit program in the slow tier.
+      - {role: fundament.observability.package_inventory, phase: observe, when: inventory_source,
+         bind: package_inventory, after: [fundament.linux.host_kit],
+         why: "the collector is a kit program"}
+      - {role: fundament.observability.pull_source, phase: observe, when: pull_source,
+         bind: pull_source, after: [fundament.linux.admin_keys,
+                                    fundament.observability.package_inventory],
+         why: "sshd must read the path the key line goes in, and the inventory directory must exist"}
       - {role: fundament.observability.syslog_client, phase: observe, when: log_forwarder,
          bind: syslog_client}
       # First of the collectors: they register into its runner, and nut reads its timer.

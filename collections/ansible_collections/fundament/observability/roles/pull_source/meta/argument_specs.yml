@@ -1,0 +1,24 @@
+---
+argument_specs:
+  main:
+    short_description: 'The serving half of the read-only pulls: one forced-command key per directory'
+    options:
+      pull_source_accounts:
+        type: dict
+        description: >-
+          Account -> {dir, key, from, expiry_days}: the one directory it serves, the caller's
+          public key line (empty leaves no key), from= of the line (comma-separated) and its
+          lifetime in days. Bound.
+        default: {}
+      pull_source_home_root:
+        type: path
+        description: Each account's root-owned home is <root>/<account>.
+        default: /var/lib
+      pull_source_rrsync:
+        type: path
+        description: Ships with rsync from 3.2.4 on.
+        default: /usr/bin/rrsync
+      pull_source_read_groups:
+        type: dict
+        description: Account -> the groups it must join to read its directory.
+        default: {}

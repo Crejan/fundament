@@ -51,6 +51,7 @@ def test_pyproject_contract():
         "fundament-krb-sync": "fundament_host.identity.sync:main",
         "fundament-job-metric": "fundament_host.jobmetric:main",
         "fundament-vuln-scan": "fundament_host.vulns:main",
+        "fundament-package-inventory": "fundament_host.package_inventory:main",
         "fundament-backup": "fundament_host.backup_engines.cli:main",
         "fundament-nfsd-exporter": "fundament_host.nfsd:main",
         "fundament-scratch-quota": "fundament_host.scratch:quota_main",

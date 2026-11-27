@@ -1,6 +1,6 @@
 # fundament vuln_scan. After the database update's window, so a scan reads the new database.
 [Unit]
-Description=Daily scan of the pinned releases for known vulnerabilities
+Description=Daily scan of the pinned releases and the hosts' packages for known vulnerabilities
 
 [Timer]
 OnCalendar={{ vuln_scan_calendar }}

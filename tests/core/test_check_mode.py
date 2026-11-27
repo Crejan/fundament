@@ -128,7 +128,7 @@ EXEMPT: dict[tuple[str, str], str] = {
         "sshd is the base system's, set up by the ssh_server role",
     ("edge.acme_issuer", "Read each consumer's SSH host key"):
         "failed_when false: ssh-keyscan is the base system's openssh client",
-    ("observability.log_pull_source", "Read the effective sshd configuration"):
+    ("observability.pull_source", "Read the effective sshd configuration"):
         "sshd is the base system's, set up by the ssh_server role",
     ("observability.psu_exporter", "Look for an SMBus bridge to the supplies"):
         "find and grep are the base system's",

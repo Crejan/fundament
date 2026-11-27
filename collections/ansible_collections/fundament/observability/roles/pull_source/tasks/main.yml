@@ -1,0 +1,96 @@
+---
+# One serving account per read-only pull, each with one key line bound to a read-only rsync in
+# its one directory.
+
+# First: a host whose sshd does not read the path gets an account with no reachable key.
+- name: Read the effective sshd configuration
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T]
+  register: pull_source_sshd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Require sshd to read the admin keys path
+  ansible.builtin.assert:
+    that: pull_source_sshd.stdout_lines | default([]) | select('match', '^authorizedkeysfile ') | select('search', '/etc/ssh/admin_keys/%u') | list | length > 0
+    fail_msg: sshd does not read /etc/ssh/admin_keys/%u, which fundament.linux.admin_keys sets; converge it first.
+
+- name: Install rsync and sudo
+  ansible.builtin.package:
+    name: [rsync, sudo]
+    state: present
+  register: pull_source_install
+
+- name: Stat rrsync
+  ansible.builtin.stat:
+    path: "{{ pull_source_rrsync }}"
+  register: pull_source_rrsync_stat
+
+# It is the whole access control: without it a key would start an unrestricted rsync.
+- name: Require rrsync
+  ansible.builtin.assert:
+    that:
+      - pull_source_rrsync_stat.stat.exists
+      - pull_source_rrsync_stat.stat.executable | default(false)
+    fail_msg: >-
+      {{ pull_source_rrsync }} is missing. rsync ships it from 3.2.4 on; older releases
+      carry it under /usr/share/doc/rsync/scripts, for the operator to install.
+  when: not (ansible_check_mode and pull_source_install is changed)
+
+- name: Create the serving accounts
+  ansible.builtin.user:
+    name: "{{ item.key }}"
+    system: true
+    shell: /bin/bash  # sshd runs the forced command through the login shell
+    home: "{{ pull_source_home_root }}/{{ item.key }}"
+    create_home: false
+    groups: "{{ pull_source_read_groups[item.key] | default([]) }}"
+    append: false
+    password_lock: true
+  loop: "{{ pull_source_accounts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: pull_source_account
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: rsync, sudo or a serving account are not on the host yet; the real run checks rrsync and proves each account can read its directory"
+  when: ansible_check_mode and (pull_source_install is changed or pull_source_account is changed)
+
+- name: Create the root-owned homes
+  ansible.builtin.file:
+    path: "{{ pull_source_home_root }}/{{ item.key }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ pull_source_accounts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# restrict drops pty, forwarding and rc files; command= replaces whatever the caller asked
+# for. Root-owned: the authorized_key module would put the file under the account.
+- name: Bind each key to a read-only rsync in its directory
+  ansible.builtin.template:
+    src: authorized_keys.j2
+    dest: "/etc/ssh/admin_keys/{{ item.key }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ pull_source_accounts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# Group membership decides whether an account can list its directory at all.
+- name: Prove each account can read its directory
+  ansible.builtin.command:
+    argv: [test, -r, "{{ item.value.dir }}", -a, -x, "{{ item.value.dir }}"]
+  become: true
+  become_user: "{{ item.key }}"
+  changed_when: false
+  check_mode: false
+  loop: "{{ pull_source_accounts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: not (ansible_check_mode and (pull_source_install is changed or pull_source_account is changed))

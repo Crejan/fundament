@@ -19,14 +19,14 @@
     label: "{{ item.path }}"
 
 # The far side pins this key's public half to a read-only rrsync in one directory.
-- name: Deploy the puller key
-  ansible.builtin.copy:
-    content: "{{ log_pull_key }}\n"
+- name: Place the puller key
+  fundament.core.secret_file:
+    ref: "{{ log_pull_key_ref }}"
     dest: /root/.ssh/id_log_pull
     owner: root
     group: root
     mode: "0400"
-  no_log: true
+    on_differ: replace
 
 # Read from THIS host, not the control node: it is the one that has to reach the
 # source, so a keyscan that comes back empty is the first proof the path is not

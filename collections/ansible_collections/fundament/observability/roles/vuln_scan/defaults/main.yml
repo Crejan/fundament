@@ -3,6 +3,8 @@
 vuln_scan_kit_prefix: /opt/fundament
 vuln_scan_textfile_dir: /var/lib/node_exporter/textfile
 vuln_scan_targets: []
+vuln_scan_hosts: []
+vuln_scan_inventory_key_ref: ''
 vuln_scan_acknowledgements: []
 # The checksum is the release's grype_0.122.1_checksums.txt line for the asset.
 vuln_scan_grype_release:
@@ -11,7 +13,14 @@ vuln_scan_grype_release:
   sha256: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
 vuln_scan_program_dir: /usr/local/lib/fundament-vuln-scan
 vuln_scan_state_dir: /var/lib/fundament-vuln-scan
+vuln_scan_findings_dir: /var/lib/fundament-vuln-scan/findings
 vuln_scan_db_calendar: "*-*-* 03:00:00"
 vuln_scan_calendar: "*-*-* 05:00:00"
 vuln_scan_randomized_delay: 1800
+vuln_scan_pull_calendar: hourly
+vuln_scan_pull_randomized_delay: 300
 vuln_scan_target_timeout: 1800
+vuln_scan_connect_timeout: 15
+vuln_scan_io_timeout: 300
+vuln_scan_rsync_command: /usr/bin/rsync
+vuln_scan_ssh_command: /usr/bin/ssh

@@ -155,7 +155,13 @@ from .query import (
 from .resolve import host_addresses, router, site_addresses, site_names
 from .servers import resolvers, search_list, time_servers
 from .sources import ref_sources
-from .vulns import acknowledgement_rows, active_pins
+from .vulns import (
+    INVENTORY_ACCOUNT,
+    INVENTORY_ROLE,
+    acknowledgement_rows,
+    active_pins,
+    inventory_hosts,
+)
 
 
 @dataclass(frozen=True)
@@ -3207,7 +3213,7 @@ def bind_log_pull(site: Site, host: str) -> dict[str, Any]:
         "log_pull_kit_prefix": _level_value(site, host, KIT_PREFIX),
         "log_pull_metrics_dir": _level_value(site, host, TEXTFILE_DIR),
         "log_pull_sources": sources,
-        "log_pull_key": Lookup(f"account/{LOG_PULL_ACCOUNT}/ssh-key"),
+        "log_pull_key_ref": f"account/{LOG_PULL_ACCOUNT}/ssh-key",
     }
 
 
@@ -3217,35 +3223,62 @@ def _account_on(site: Site, host: str, name: str) -> Any:
     return next((a for a in command_accounts(site, host) if a.name == name), None)
 
 
-def bind_log_pull_source(site: Site, host: str) -> dict[str, Any]:
-    """The log-source service's directory, and the log-pull account's key line, callers and
+def pull_accounts(site: Site, host: str) -> list[str]:
+    """The read-only pull accounts the host carries: `log-pull` on a log-source provider,
+    `inventory-pull` on a host whose package inventory the scanner pulls."""
+    from .people import command_accounts
+
+    names = {a.name for a in command_accounts(site, host)}
+    return [n for n in (LOG_PULL_ACCOUNT, INVENTORY_ACCOUNT) if n in names
+            and (n != INVENTORY_ACCOUNT or host in inventory_hosts(site))]
+
+
+def bind_pull_source(site: Site, host: str) -> dict[str, Any]:
+    """Each read-only pull account of the host with the one directory it serves (the
+    log-source service's, the published package inventory), its key line, callers and
     expiry."""
     require_host(site, host)
-    svc = _service_on(site, host, "log-source")
-    acct = _account_on(site, host, LOG_PULL_ACCOUNT)
-    return {
-        "log_pull_source_dir": svc.params["directory"],
-        "log_pull_source_key": site.account_public.get(LOG_PULL_ACCOUNT, ""),
-        "log_pull_source_from": ",".join(acct.sources) if acct else "",
-        "log_pull_source_expiry_days": acct.expiry_days if acct else 365,
-    }
+    accounts = {}
+    for name in pull_accounts(site, host):
+        acct = _account_on(site, host, name)
+        directory = (_service_on(site, host, "log-source").params["directory"]
+                     if name == LOG_PULL_ACCOUNT
+                     else _level_value(site, host, f"{INVENTORY_ROLE}.package_inventory_dir"))
+        accounts[name] = {"dir": directory, "key": site.account_public.get(name, ""),
+                          "from": ",".join(acct.sources), "expiry_days": acct.expiry_days}
+    return {"pull_source_accounts": accounts}
+
+
+def bind_package_inventory(site: Site, host: str) -> dict[str, Any]:
+    """The kit's prefix: the collector is its program."""
+    require_host(site, host)
+    return {"package_inventory_kit_prefix": _level_value(site, host, KIT_PREFIX)}
 
 
 def bind_vuln_scan(site: Site, host: str) -> dict[str, Any]:
-    """Every active product pin with its digest, the site's acknowledgements and the kernel
-    holds as ignore rules, the kit's prefix and textfile directory. A pin the scanner cannot
-    take (a level set it to another archive form) refuses the targets, naming it."""
+    """Every active product pin with its digest, every host whose package inventory it pulls
+    with the inventory account's key, the site's acknowledgements and the kernel holds as
+    ignore rules, the kit's prefix and textfile directory. A pin the scanner cannot take (a
+    level set it to another archive form) refuses the targets, naming it."""
     require_host(site, host)
     pins = active_pins(site)
     problems = [f"pin {p['target']} of {', '.join(p['hosts'])}: {p['problem']}"
                 for p in pins if p["problem"]]
     keys = ("target", "artifact", "version", "url", "sha256", "form", "archive", "unpacked",
             "members")
+    hosts = [{"name": h, "host": _reach(site, h), "port": _SSH_PORT, "user": INVENTORY_ACCOUNT}
+             for h in inventory_hosts(site)]
+    # One `target` label per target: a host named as a pin would merge two scans.
+    clash = sorted({h["name"] for h in hosts} & {p["target"] for p in pins})
     return {
         "vuln_scan_kit_prefix": _level_value(site, host, KIT_PREFIX),
         "vuln_scan_textfile_dir": _level_value(site, host, TEXTFILE_DIR),
         "vuln_scan_targets": Refusal(f"host {host} vuln_scan: " + "; ".join(problems))
         if problems else [{k: p[k] for k in keys} for p in pins],
+        "vuln_scan_hosts": Refusal(f"host {host} vuln_scan: hosts {', '.join(clash)} carry the "
+                                   "name of a pin the scan also scans; rename the host")
+        if clash else hosts,
+        "vuln_scan_inventory_key_ref": f"account/{INVENTORY_ACCOUNT}/ssh-key" if hosts else "",
         "vuln_scan_acknowledgements": acknowledgement_rows(site),
     }
 

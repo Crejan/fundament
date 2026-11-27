@@ -1,0 +1,14 @@
+# fundament vuln_scan: the hosts' package inventories, pulled read-only. A host that is off
+# fails its pull and is taken the next hour it is up; the scan reads the inventories' age.
+[Unit]
+Description=Pull the hosts' package inventories for the vulnerability scan
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec={{ (vuln_scan_hosts | length + 1) * (vuln_scan_connect_timeout | int + vuln_scan_io_timeout | int) + 300 }}s
+SyslogIdentifier=fundament-vuln-pull
+Nice=19
+IOSchedulingClass=idle
+ExecStart={{ vuln_scan_kit_prefix }}/current/venv/bin/fundament-vuln-scan --settings {{ vuln_scan_settings_file }} --pull

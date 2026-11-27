@@ -15,9 +15,9 @@ argument_specs:
         type: dict
         description: Source -> {host, user, port, remote, dir, include}. Bound.
         default: {}
-      log_pull_key:
+      log_pull_key_ref:
         type: str
-        description: The puller's private key, a store lookup. Bound.
+        description: The slot of the puller's private key, a blob placed by fundament.core.secret_file. Bound.
         required: true
       log_pull_cmd:
         type: path

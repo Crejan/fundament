@@ -87,7 +87,11 @@ def test_derived_flows_follow_the_declared_ones(site):
         "command-wiki-mirror-jump", "command-diag-agent-anchor1",
         "command-diag-agent-desk1", "command-diag-agent-dir1", "command-diag-agent-hv1",
         "command-diag-agent-jump",
-        "command-diag-agent-spoke1", "command-diag-agent-store", "proxy-proxy-handbook",
+        "command-diag-agent-spoke1", "command-diag-agent-store",
+        "command-inventory-pull-anchor1-store", "command-inventory-pull-desk1-store",
+        "command-inventory-pull-dir1-store", "command-inventory-pull-hv1-store",
+        "command-inventory-pull-jump-store", "command-inventory-pull-spoke1-store",
+        "command-inventory-pull-store-store", "proxy-proxy-handbook",
         "proxy-proxy-login", "idp-federation", "oidc-handbook", "share-homes", "share-scratch",
         "syslog-logs-managed", "directory-directory-directory-client", "forward-logs-office",
         "forward-proxy-any", "forward-pages-partner", "listener-wg-listen",
@@ -257,7 +261,7 @@ def test_a_masqueraded_source_opens_nothing_in_the_reverse_direction(site):
     toward hv1's admin address from where the scrape goes, or into the backend segment."""
     rules = [r for r in flows_between_segments(site, own="fw") if r.action == "allow"]
     assert {r.flow for r in rules if "192.0.2.10/32" in r.sources} == {
-        "scrape-store-node-metrics", "syslog-logs-managed"}
+        "scrape-store-node-metrics", "syslog-logs-managed", "command-inventory-pull-spoke1-store"}
     backend = ipaddress.ip_network("198.51.100.0/26")
     assert not [r for r in rules if any(
         (n := ipaddress.ip_network(v)).version == 4 and n.subnet_of(backend)

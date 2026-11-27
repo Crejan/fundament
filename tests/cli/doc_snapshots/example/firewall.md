@@ -20,6 +20,8 @@ renderer has them.
 | [command-anchor-sync-anchor1-spoke1](../flows/command-account.md#flow-command-anchor-sync-anchor1-spoke1) | allow | 6 | tcp | 22 | 2001:db8:0:40::138/128 | 2001:db8:0:10::20/128 | normal | implicit command-account |
 | [command-diag-agent-anchor1](../flows/command-account.md#flow-command-diag-agent-anchor1) | allow | 4 | tcp | 22 | 192.0.2.0/26 | 192.0.2.20/32, 198.51.100.65/32 | normal | implicit command-account |
 | [command-diag-agent-anchor1](../flows/command-account.md#flow-command-diag-agent-anchor1) | allow | 6 | tcp | 22 | 2001:db8:0:10::/64 | 2001:db8:0:10::20/128 | normal | implicit command-account |
+| [command-inventory-pull-anchor1-store](../flows/command-account.md#flow-command-inventory-pull-anchor1-store) | allow | 4 | tcp | 22 | 192.0.2.10/32, 192.0.2.66/32 | 192.0.2.20/32, 198.51.100.65/32 | normal | implicit command-account |
+| [command-inventory-pull-anchor1-store](../flows/command-account.md#flow-command-inventory-pull-anchor1-store) | allow | 6 | tcp | 22 | 2001:db8:0:20::66/128 | 2001:db8:0:10::20/128 | normal | implicit command-account |
 <!-- firewall/desk1.md -->
 # Firewall: desk1
 
@@ -38,6 +40,8 @@ renderer has them.
 | [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics) | allow | 6 | tcp | 9100 |  | 2001:db8:0:20::66/128 | 2001:db8:0:20::84/128 | normal | implicit scrape |
 | [command-diag-agent-desk1](../flows/command-account.md#flow-command-diag-agent-desk1) | allow | 4 | tcp | 22 |  | 192.0.2.0/26 | 192.0.2.84/32 | normal | implicit command-account |
 | [command-diag-agent-desk1](../flows/command-account.md#flow-command-diag-agent-desk1) | allow | 6 | tcp | 22 |  | 2001:db8:0:10::/64 | 2001:db8:0:20::84/128 | normal | implicit command-account |
+| [command-inventory-pull-desk1-store](../flows/command-account.md#flow-command-inventory-pull-desk1-store) | allow | 4 | tcp | 22 |  | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.84/32 | normal | implicit command-account |
+| [command-inventory-pull-desk1-store](../flows/command-account.md#flow-command-inventory-pull-desk1-store) | allow | 6 | tcp | 22 |  | 2001:db8:0:20::66/128 | 2001:db8:0:20::84/128 | normal | implicit command-account |
 <!-- firewall/dir1.md -->
 # Firewall: dir1
 
@@ -56,6 +60,8 @@ renderer has them.
 | [scrape-store-directory](../flows/scrape.md#flow-scrape-store-directory) | allow | 6 | tcp | 9105 | 2001:db8:0:20::66/128 | 2001:db8:0:20::68/128 | normal | implicit scrape |
 | [command-diag-agent-dir1](../flows/command-account.md#flow-command-diag-agent-dir1) | allow | 4 | tcp | 22 | 192.0.2.0/26 | 192.0.2.68/32 | normal | implicit command-account |
 | [command-diag-agent-dir1](../flows/command-account.md#flow-command-diag-agent-dir1) | allow | 6 | tcp | 22 | 2001:db8:0:10::/64 | 2001:db8:0:20::68/128 | normal | implicit command-account |
+| [command-inventory-pull-dir1-store](../flows/command-account.md#flow-command-inventory-pull-dir1-store) | allow | 4 | tcp | 22 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.68/32 | normal | implicit command-account |
+| [command-inventory-pull-dir1-store](../flows/command-account.md#flow-command-inventory-pull-dir1-store) | allow | 6 | tcp | 22 | 2001:db8:0:20::66/128 | 2001:db8:0:20::68/128 | normal | implicit command-account |
 | [idp-federation](../flows/idp-federation.md#flow-idp-federation) | allow | 4 | tcp | 636 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.68/32 | normal | implicit idp-federation |
 | [idp-federation](../flows/idp-federation.md#flow-idp-federation) | allow | 6 | tcp | 636 | 2001:db8:0:20::66/128 | 2001:db8:0:20::68/128 | normal | implicit idp-federation |
 | [directory-directory-directory-client](../flows/directory.md#flow-directory-directory-directory-client) | allow | 4 | tcp | 88 | 192.0.2.66/32, 192.0.2.67/32, 192.0.2.84/32, 198.51.100.2/32, 198.51.100.3/32 | 192.0.2.68/32 | normal | implicit directory |
@@ -133,13 +139,17 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | 51 | pass | opt1 ([admin](../network/admin.md)) | inet46 | TCP | command_diag_agent_hv1_6b8e326e | command_diag_agent_hv1_b3795dec | 22 |  |  | [command-diag-agent-hv1](../flows/command-account.md#flow-command-diag-agent-hv1) | implicit command-account | [fundament] command-diag-agent-hv1 admin tcp-22 |
 | 52 | pass | opt1 ([admin](../network/admin.md)) | inet46 | TCP | command_diag_agent_spok_6b8e326e | command_diag_agent_spok_825a8a86 | 22 |  |  | [command-diag-agent-spoke1](../flows/command-account.md#flow-command-diag-agent-spoke1) | implicit command-account | [fundament] command-diag-agent-spoke1 admin tcp-22 |
 | 53 | pass | opt1 ([admin](../network/admin.md)) | inet46 | TCP | command_diag_agent_stor_6b8e326e | command_diag_agent_stor_30869ebe | 22 |  |  | [command-diag-agent-store](../flows/command-account.md#flow-command-diag-agent-store) | implicit command-account | [fundament] command-diag-agent-store admin tcp-22 |
-| 54 | pass | opt1 ([admin](../network/admin.md)) | inet46 | TCP | syslog_logs_managed_cf68e462 | syslog_logs_managed_30869ebe | 6514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed admin tcp-6514 |
-| 55 | pass | opt2 ([office](../network/office.md)) | inet | TCP | syslog_logs_managed_90ece8a9 | 192.0.2.10/32 | 16514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed office tcp-16514 |
-| 56 | pass | opt4 ([remote](../network/remote.md)) | inet46 | TCP | syslog_logs_managed_825a8a86 | syslog_logs_managed_30869ebe | 6514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed remote tcp-6514 |
-| 57 | pass | opt4 ([remote](../network/remote.md)) | inet | TCP | 198.51.100.138/32 | 192.0.2.10/32 | 16514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed remote tcp-16514 |
-| 58 | pass | wan ([uplink](../network/uplink.md)) | inet | UDP | 0.0.0.0/0 | 198.51.100.194/32 | 51820 |  |  | [listener-wg-listen](../flows/listener.md#flow-listener-wg-listen) | implicit listener | [fundament] listener-wg-listen uplink udp-51820 |
-| 59 | pass | opt2 ([office](../network/office.md)) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | [egress-office](../flows/egress.md#flow-egress-office) | implicit egress | [fundament] egress-office office any |
-| 60 | pass | opt3 ([guest](../network/guest.md)) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | [egress-guest](../flows/egress.md#flow-egress-guest) | implicit egress | [fundament] egress-guest guest any |
+| 54 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | command_inventory_pull__30869ebe | command_inventory_pull__a61ba924 | 22 |  |  | [command-inventory-pull-anchor1-store](../flows/command-account.md#flow-command-inventory-pull-anchor1-store) | implicit command-account | [fundament] command-inventory-pull-anchor1-store office tcp-22 |
+| 55 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | command_inventory_pull__30869ebe | command_inventory_pull__904affcc | 22 |  |  | [command-inventory-pull-hv1-store](../flows/command-account.md#flow-command-inventory-pull-hv1-store) | implicit command-account | [fundament] command-inventory-pull-hv1-store office tcp-22 |
+| 56 | pass | opt1 ([admin](../network/admin.md)) | inet | TCP | 192.0.2.10/32 | 198.51.100.138/32 | 22 |  |  | [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store) | implicit command-account | [fundament] command-inventory-pull-spoke1-store admin tcp-22 |
+| 57 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | command_inventory_pull__30869ebe | command_inventory_pull__825a8a86 | 22 |  |  | [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store) | implicit command-account | [fundament] command-inventory-pull-spoke1-store office tcp-22 |
+| 58 | pass | opt1 ([admin](../network/admin.md)) | inet46 | TCP | syslog_logs_managed_cf68e462 | syslog_logs_managed_30869ebe | 6514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed admin tcp-6514 |
+| 59 | pass | opt2 ([office](../network/office.md)) | inet | TCP | syslog_logs_managed_90ece8a9 | 192.0.2.10/32 | 16514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed office tcp-16514 |
+| 60 | pass | opt4 ([remote](../network/remote.md)) | inet46 | TCP | syslog_logs_managed_825a8a86 | syslog_logs_managed_30869ebe | 6514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed remote tcp-6514 |
+| 61 | pass | opt4 ([remote](../network/remote.md)) | inet | TCP | 198.51.100.138/32 | 192.0.2.10/32 | 16514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed remote tcp-16514 |
+| 62 | pass | wan ([uplink](../network/uplink.md)) | inet | UDP | 0.0.0.0/0 | 198.51.100.194/32 | 51820 |  |  | [listener-wg-listen](../flows/listener.md#flow-listener-wg-listen) | implicit listener | [fundament] listener-wg-listen uplink udp-51820 |
+| 63 | pass | opt2 ([office](../network/office.md)) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | [egress-office](../flows/egress.md#flow-egress-office) | implicit egress | [fundament] egress-office office any |
+| 64 | pass | opt3 ([guest](../network/guest.md)) | inet | any | 192.0.2.128/26 | not egress_guest_not_67b5ee58 |  |  |  | [egress-guest](../flows/egress.md#flow-egress-guest) | implicit egress | [fundament] egress-guest guest any |
 
 ## Aliases
 
@@ -167,6 +177,10 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 | command_diag_agent_spok_825a8a86 | network | 198.51.100.138/32, 2001:db8:0:40::138/128 |
 | command_diag_agent_stor_30869ebe | network | 192.0.2.66/32, 2001:db8:0:20::66/128 |
 | command_diag_agent_stor_6b8e326e | network | 192.0.2.0/26, 2001:db8:0:10::/64 |
+| command_inventory_pull__30869ebe | network | 192.0.2.66/32, 2001:db8:0:20::66/128 |
+| command_inventory_pull__825a8a86 | network | 198.51.100.138/32, 2001:db8:0:40::138/128 |
+| command_inventory_pull__904affcc | network | 192.0.2.10/32, 2001:db8:0:10::10/128 |
+| command_inventory_pull__a61ba924 | network | 192.0.2.20/32, 2001:db8:0:10::20/128 |
 | dns_office_fw_001f13e9 | network | 192.0.2.65/32, 2001:db8:0:20::65/128 |
 | dns_office_fw_522db19a | network | 192.0.2.64/26, 2001:db8:0:20::/64 |
 | egress_guest_not_67b5ee58 | network | 192.0.2.0/26, 192.0.2.64/26, 192.0.2.128/26, 198.51.100.0/26, 198.51.100.64/27, 198.51.100.128/26, 198.51.100.192/28 |
@@ -241,6 +255,8 @@ Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewa
 | [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics) | allow | 6 | tcp | 9100 | 2001:db8:0:20::66/128 | 2001:db8:0:10::10/128, 2001:db8:0:20::69/128 | normal | implicit scrape |
 | [command-diag-agent-hv1](../flows/command-account.md#flow-command-diag-agent-hv1) | allow | 4 | tcp | 22 | 192.0.2.0/26 | 192.0.2.10/32, 192.0.2.69/32, 198.51.100.1/32 | normal | implicit command-account |
 | [command-diag-agent-hv1](../flows/command-account.md#flow-command-diag-agent-hv1) | allow | 6 | tcp | 22 | 2001:db8:0:10::/64 | 2001:db8:0:10::10/128, 2001:db8:0:20::69/128 | normal | implicit command-account |
+| [command-inventory-pull-hv1-store](../flows/command-account.md#flow-command-inventory-pull-hv1-store) | allow | 4 | tcp | 22 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.10/32, 192.0.2.69/32, 198.51.100.1/32 | normal | implicit command-account |
+| [command-inventory-pull-hv1-store](../flows/command-account.md#flow-command-inventory-pull-hv1-store) | allow | 6 | tcp | 22 | 2001:db8:0:20::66/128 | 2001:db8:0:10::10/128, 2001:db8:0:20::69/128 | normal | implicit command-account |
 
 ## NAT
 
@@ -273,6 +289,8 @@ renderer has them.
 | [visitors-demo](../flows/general.md#flow-visitors-demo) | allow | 4 | tcp | 8443 | 192.0.2.128/26 | 192.0.2.67/32 | normal | explicit |
 | [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics) | allow | 4 | tcp | 9100 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.67/32 | normal | implicit scrape |
 | [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics) | allow | 6 | tcp | 9100 | 2001:db8:0:20::66/128 | 2001:db8:0:20::a/128 | normal | implicit scrape |
+| [command-inventory-pull-jump-store](../flows/command-account.md#flow-command-inventory-pull-jump-store) | allow | 4 | tcp | 22 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.67/32 | normal | implicit command-account |
+| [command-inventory-pull-jump-store](../flows/command-account.md#flow-command-inventory-pull-jump-store) | allow | 6 | tcp | 22 | 2001:db8:0:20::66/128 | 2001:db8:0:20::a/128 | normal | implicit command-account |
 | [oidc-handbook](../flows/oidc.md#flow-oidc-handbook) | allow | 4 | tcp | 443 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.67/32 | normal | implicit oidc |
 | [oidc-handbook](../flows/oidc.md#flow-oidc-handbook) | allow | 6 | tcp | 443 | 2001:db8:0:20::66/128 | 2001:db8:0:20::a/128 | normal | implicit oidc |
 | [forward-proxy-any](../flows/forward-internet.md#flow-forward-proxy-any) | allow | 4 | tcp | 443 | 0.0.0.0/0 | 192.0.2.67/32 | normal | implicit forward-internet |
@@ -294,6 +312,8 @@ renderer has them.
 | [command-cert-push-spoke1-acme1](../flows/command-account.md#flow-command-cert-push-spoke1-acme1) | allow | 6 | tcp | 22 | 2001:db8:0:10::42/128 | 2001:db8:0:40::138/128 | normal | implicit command-account |
 | [command-diag-agent-spoke1](../flows/command-account.md#flow-command-diag-agent-spoke1) | allow | 4 | tcp | 22 | 192.0.2.0/26 | 198.51.100.66/32, 198.51.100.138/32 | normal | implicit command-account |
 | [command-diag-agent-spoke1](../flows/command-account.md#flow-command-diag-agent-spoke1) | allow | 6 | tcp | 22 | 2001:db8:0:10::/64 | 2001:db8:0:40::138/128 | normal | implicit command-account |
+| [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store) | allow | 4 | tcp | 22 | 192.0.2.10/32, 192.0.2.66/32 | 198.51.100.66/32, 198.51.100.138/32 | normal | implicit command-account |
+| [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store) | allow | 6 | tcp | 22 | 2001:db8:0:20::66/128 | 2001:db8:0:40::138/128 | normal | implicit command-account |
 | [forward-pages-partner](../flows/forward-internet.md#flow-forward-pages-partner) | allow | 4 | tcp | 8080 | 198.51.100.129/32, 203.0.113.128/25 | 198.51.100.138/32 | normal | implicit forward-internet |
 | [forward-pages-partner](../flows/forward-internet.md#flow-forward-pages-partner) | allow | 6 | tcp | 8080 | 2001:db8:ff::/48 | 2001:db8:0:40::138/128 | normal | implicit forward-internet |
 <!-- firewall/store.md -->
@@ -320,6 +340,8 @@ renderer has them.
 | [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics) | allow | 6 | tcp | 9090 | 2001:db8:0:20::66/128 | 2001:db8:0:20::66/128 | normal | implicit scrape |
 | [command-diag-agent-store](../flows/command-account.md#flow-command-diag-agent-store) | allow | 4 | tcp | 22 | 192.0.2.0/26 | 192.0.2.66/32, 198.51.100.2/32 | normal | implicit command-account |
 | [command-diag-agent-store](../flows/command-account.md#flow-command-diag-agent-store) | allow | 6 | tcp | 22 | 2001:db8:0:10::/64 | 2001:db8:0:20::66/128 | normal | implicit command-account |
+| [command-inventory-pull-store-store](../flows/command-account.md#flow-command-inventory-pull-store-store) | allow | 4 | tcp | 22 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.66/32, 198.51.100.2/32 | normal | implicit command-account |
+| [command-inventory-pull-store-store](../flows/command-account.md#flow-command-inventory-pull-store-store) | allow | 6 | tcp | 22 | 2001:db8:0:20::66/128 | 2001:db8:0:20::66/128 | normal | implicit command-account |
 | [proxy-proxy-handbook](../flows/proxy.md#flow-proxy-proxy-handbook) | allow | 4 | tcp | 8445 | 192.0.2.67/32, 198.51.100.3/32 | 198.51.100.2/32 | normal | implicit proxy |
 | [proxy-proxy-login](../flows/proxy.md#flow-proxy-proxy-login) | allow | 4 | tcp | 8080 | 192.0.2.67/32, 198.51.100.3/32 | 198.51.100.2/32 | normal | implicit proxy |
 | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | allow | 4 | tcp | 6514 | 192.0.2.10/32, 192.0.2.20/32, 192.0.2.66/32, 192.0.2.67/32, 192.0.2.68/32, 192.0.2.69/32, 192.0.2.84/32, 198.51.100.1/32, 198.51.100.2/32, 198.51.100.3/32, 198.51.100.65/32, 198.51.100.66/32, 198.51.100.138/32 | 192.0.2.66/32 | normal | implicit syslog |

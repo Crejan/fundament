@@ -1,0 +1,4 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+package_inventory_kit_prefix: /opt/fundament
+package_inventory_dir: /var/lib/fundament-package-inventory

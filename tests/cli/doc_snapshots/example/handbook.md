@@ -105,8 +105,8 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Hosts](hosts/index.md) | 14 hosts |
 | [Network](network/index.md) | 7 segments |
 | [Services](services.md) | 21 services |
-| [Flows](flows/index.md) | 52 flows |
-| [Secrets](secrets.md) | 78 slots |
+| [Flows](flows/index.md) | 59 flows |
+| [Secrets](secrets.md) | 79 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
@@ -517,6 +517,7 @@ Where a run finds no value: the store makes the value.
 | `account/cert-push/ssh-key` | blob | ssh-key | yes | `public/account/cert-push/ssh-key.pub` missing | [acme1](hosts/acme1.md), [spoke1](hosts/spoke1.md) |  |  |
 | `account/diag-agent/ssh-key` | blob | ssh-key | yes | `public/account/diag-agent/ssh-key.pub` missing | 7 hosts |  |  |
 | `account/idp-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |  |
+| `account/inventory-pull/ssh-key` | blob | ssh-key | yes | `public/account/inventory-pull/ssh-key.pub` missing | 7 hosts |  |  |
 | `account/svc-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
 | `account/svc-reports/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
 | `account/wiki-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
@@ -956,7 +957,7 @@ Services addressed by name and port rather than a URL, and the shares by server 
 
 | What | Service | On | Name or address | Ports | Reached from | Web console |
 |---|---|---|---|---|---|---|
-| ssh entry point | [bastion](services.md#service-bastion) | [jump](hosts/jump.md) | jump.example.org, jump.office.example.org, old-wiki.example.org | tcp/22 | group [admin-sources](flows/index.md#group-admin-sources), group [operators](flows/index.md#group-operators), group [visitors](flows/index.md#group-visitors), segment [admin](network/admin.md) |  |
+| ssh entry point | [bastion](services.md#service-bastion) | [jump](hosts/jump.md) | jump.example.org, jump.office.example.org, old-wiki.example.org | tcp/22 | group [admin-sources](flows/index.md#group-admin-sources), group [operators](flows/index.md#group-operators), group [visitors](flows/index.md#group-visitors), host [store](hosts/store.md) and 1 more |  |
 | VPN (WireGuard) | [wg-listen](services.md#service-wg-listen) | [fw](hosts/fw.md) | vpn.example.org | udp/51820 | anyone |  |
 | directory | [directory](services.md#service-directory) | [dir1](hosts/dir1.md) | dir1.office.example.org, ipa-ca.example.org | tcp/88, udp/88, tcp/464, tcp/636, tcp/443 | class directory-client, host [store](hosts/store.md) | https://dir1.office.example.org/ |
 | nfs share homes | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/homes | tcp/2049 | group [staff](flows/index.md#group-staff), segment [office](network/office.md) |  |

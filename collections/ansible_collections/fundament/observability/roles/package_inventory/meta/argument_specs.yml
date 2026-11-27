@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: Publishes the host's package database as plain files for the scanner's pull
+    description:
+      - Registers the kit program fundament-package-inventory in the slow collector tier. It
+        copies os-release and the package database (dpkg's status file, or rpm's
+        rpmdb.sqlite) into one directory, as the host's own tree lays them out; the account
+        inventory-pull serves that directory read-only to the scanner beside the metrics
+        server.
+    options:
+      package_inventory_kit_prefix:
+        type: path
+        description: The host kit's prefix; the collector is its program. Bound.
+        default: /opt/fundament
+      package_inventory_dir:
+        type: path
+        description: >-
+          The published tree, root-owned and world-readable. The binding of pull_source reads
+          it, so the account serves this directory.
+        default: /var/lib/fundament-package-inventory

@@ -1,5 +1,6 @@
-"""Vulnerabilities: the product pins the scanner fetches, the site's acknowledgements
-(vulnerabilities.yml) and the rows the scanner's binding hands it.
+"""Vulnerabilities: the product pins the scanner fetches, the hosts whose package inventory it
+pulls, the site's acknowledgements (vulnerabilities.yml) and the rows the scanner's binding
+hands it.
 
 A pin is read from the resolved params of its role on every host that runs it, so a level
 that sets one is what the scanner fetches. The load reads no clock: `fundament check` names
@@ -24,8 +25,14 @@ ADVISORY = re.compile(r"[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9][A-Za-z0-9._:-]*")
 # The scanner host's architecture: the prometheus role, beside which it runs, refuses others.
 _TRIPLE = "x86_64-unknown-linux-gnu"
 _ARCH = "amd64"
-# What a host's kernel_hold acknowledges: the fixable findings of its kernel packages.
+# What a host's kernel_hold acknowledges: the fixable findings of its kernel packages. Grype
+# takes a package name holding regex characters as a regex anchored at both ends.
 KERNEL_PACKAGES = "(linux-image|linux-headers|linux-modules|proxmox-kernel)-.*"
+# The read-only account (class managed) the scanner pulls a host's package inventory with,
+# and the role that publishes the inventory where the account serves it.
+INVENTORY_ACCOUNT = "inventory-pull"
+INVENTORY_ROLE = "fundament.observability.package_inventory"
+SCAN_ROLE = "fundament.observability.vuln_scan"
 # The archive forms the scanner role takes: release_archive's, and the two other pins'.
 FORMS = {".tar.gz": "tar.gz", ".bz2": "bz2", ".deb": "deb"}
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -131,6 +138,33 @@ def active_pins(site: Site) -> list[dict[str, Any]]:
         if sum(r["version"] == row["version"] for r in same) > 1:
             row["target"] += f"-{row['sha256'][:12]}"
     return rows
+
+
+def inventory_hosts(site: Site) -> list[str]:
+    """The hosts whose package inventory the scanner pulls: every unparked host that carries
+    the inventory account, so none at a site without a metrics server (no caller)."""
+    from .people import account_hosts, command_blocks
+
+    return sorted({h for entry, block in command_blocks(site) for name, acct in block.items()
+                   if name == INVENTORY_ACCOUNT for h in account_hosts(site, entry, acct)
+                   if not site.hosts[h].parked})
+
+
+def findings_files(site: Site, host: str) -> list[tuple[str, str]]:
+    """Where each scanner lists the host's findings, (scanner, file): the scanner's
+    `vuln_scan_findings_dir`, one `<host>.tsv`. None for a host whose inventory no scanner
+    pulls. The controller holds no findings: the generated host page names this file."""
+    from .bindings import providers_of
+    from .profile_table import level_values
+
+    if host not in inventory_hosts(site):
+        return []
+    out = []
+    for scanner in providers_of(site, "prometheus"):
+        found = level_values(site, scanner)[0].get(f"{SCAN_ROLE}.vuln_scan_findings_dir")
+        if found is not None:
+            out.append((scanner, f"{found.value}/{host}.tsv"))
+    return out
 
 
 def _paragraph(text: str) -> str:

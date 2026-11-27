@@ -2,7 +2,7 @@
 dependencies: []
 galaxy_info:
   author: fundament
-  description: 'The serving half of the log mirror: one forced-command key'
+  description: 'The serving half of the read-only pulls: one forced-command key per directory'
   license: MIT
   min_ansible_version: '2.18'
   platforms:

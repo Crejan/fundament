@@ -1,0 +1,11 @@
+# fundament vuln_scan. Hourly, so a host that is up only now and then is pulled while it is.
+[Unit]
+Description=Hourly pull of the hosts' package inventories
+
+[Timer]
+OnCalendar={{ vuln_scan_pull_calendar }}
+RandomizedDelaySec={{ vuln_scan_pull_randomized_delay | int }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

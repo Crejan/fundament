@@ -111,8 +111,9 @@ def test_the_client_binding_on_both_kinds_of_member(site):
 
 
 def test_the_exemption_is_root_then_command_accounts_then_unattended_accounts(site):
-    assert pubkey_only(site, "jump") == ("root", "diag-agent", "wiki-mirror", "svc-desktops")
-    assert pubkey_only(site, "desk1") == ("root", "diag-agent", "svc-desktops")
+    assert pubkey_only(site, "jump") == ("root", "diag-agent", "inventory-pull", "wiki-mirror",
+                                         "svc-desktops")
+    assert pubkey_only(site, "desk1") == ("root", "diag-agent", "inventory-pull", "svc-desktops")
     assert bound(site, "jump", "login_gate")["login_gate_pubkey_only"] == \
         list(pubkey_only(site, "jump"))
 

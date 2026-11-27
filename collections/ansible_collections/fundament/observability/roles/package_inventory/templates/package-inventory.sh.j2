@@ -1,0 +1,3 @@
+#!/bin/sh
+# fundament package_inventory: the slow tier runs it; the kit program publishes the inventory.
+exec {{ package_inventory_kit_prefix }}/current/venv/bin/fundament-package-inventory --dest {{ package_inventory_dir }}

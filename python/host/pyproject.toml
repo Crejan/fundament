@@ -13,8 +13,10 @@ fundament-restart-pass = "fundament_host.updates.restart:main"
 fundament-disk-unseal = "fundament_host.disks:main"
 fundament-krb-sync = "fundament_host.identity.sync:main"
 fundament-job-metric = "fundament_host.jobmetric:main"
-# fundament.observability: the vulnerability scan of the pinned releases
+# fundament.observability: the vulnerability scan of the pinned releases and the hosts'
+# packages, and the inventory each host publishes for it
 fundament-vuln-scan = "fundament_host.vulns:main"
+fundament-package-inventory = "fundament_host.package_inventory:main"
 # fundament.storage
 fundament-backup = "fundament_host.backup_engines.cli:main"
 fundament-nfsd-exporter = "fundament_host.nfsd:main"

@@ -1,14 +1,20 @@
-"""fundament-vuln-scan: an acknowledgement past its until counts open again, and a failed scan
-never reads as clean.
+"""fundament-vuln-scan: an acknowledgement past its until counts open again, a failed scan
+never reads as clean, a fix only Ubuntu Pro carries raises no alert, and a stale or missing
+host inventory never reads as clean.
 
 Grype stands in as a function that applies the ignore rules of the config it is handed the
 way Grype v0.122.1 does (grype/match/ignore.go): every criterion a rule names must hold, the
-id exactly or, with include-aliases, one of the match's related ids.
+id exactly or, with include-aliases, one of the match's related ids; and that answers a run
+with the config's `fix-channel.ubuntu-esm.apply` set as Grype's dpkg matcher does
+(grype/matcher/dpkg/ubuntu_esm.go): `never` gives the archive's view, `always` adds the ESM
+fixes.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -60,7 +66,8 @@ def settings(tmp_path: Path, names: list[str], acknowledgements: list[dict]) -> 
         targets.append({"name": name, "artifact": name, "path": str(tmp_path / name)})
     return {"grype": "/usr/local/lib/fundament-vuln-scan/grype-0.122.1/grype",
             "metrics_file": str(tmp_path / "fundament_vuln.prom"), "target_timeout_sec": 60,
-            "targets": targets, "acknowledgements": acknowledgements}
+            "findings_dir": str(tmp_path / "findings"), "targets": targets, "hosts": [],
+            "pull": {}, "acknowledgements": acknowledgements}
 
 
 def samples(metrics, name: str, **labels: str) -> list:
@@ -107,3 +114,95 @@ def test_failed_scan_never_reads_as_clean(tmp_path):
     assert samples(found, vulns.SUCCESS, target="prometheus")[0].value == 1
     assert samples(found, vulns.INVENTORY, target="prometheus")[0].value == 1764200000
     assert samples(found, vulns.DB_BUILT)[0].value > 0
+
+
+# A host's inventory as fundament-package-inventory publishes it and the pull mirrors it.
+def inventory(root: Path, stamped: float) -> None:
+    for rel, text in (("etc/os-release", "ID=example\n"),
+                      ("var/lib/dpkg/status", "Package: libexample1\n")):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+        os.utime(root / rel, (stamped, stamped))
+
+
+def package(name: str, vuln_id: str, fix: dict) -> dict:
+    return {"vulnerability": {"id": vuln_id, "severity": "High", "fix": fix},
+            "relatedVulnerabilities": [{"id": vuln_id, "knownExploited": [{"cve": vuln_id}]}],
+            "artifact": {"name": name, "version": "1.0-1", "type": "deb"}}
+
+
+def db_status() -> Result:
+    return Result(0, json.dumps({"built": "2026-11-26T03:00:00Z"}), "", False, True)
+
+
+def host_settings(tmp_path: Path, names: list[str]) -> dict:
+    given = settings(tmp_path, [], [])
+    given["hosts"] = [{"name": n, "path": str(tmp_path / "inventories" / n),
+                       "host": f"{n}.example.org", "port": 22, "user": "inventory-pull"}
+                      for n in names]
+    given["pull"] = {"key": "/root/.ssh/id_inventory_pull",
+                     "known_hosts": "/root/.ssh/known_hosts_inventory_pull"}
+    return given
+
+
+def test_esm_only_fix_raises_no_alert(tmp_path):
+    """Q2 a, no Ubuntu Pro: a fix only Grype's ESM channel carries is fix="esm", counted and
+    listed, never a fixable_info row whatever its severity or KEV; a fix the archive carries
+    alerts as before."""
+    archive = package("libmain1", "CVE-2026-2000", {"state": "fixed", "versions": ["1.0-2"]})
+    universe = {"never": package("libuniverse1", "CVE-2026-3000", {"state": "wont-fix"}),
+                "always": package("libuniverse1", "CVE-2026-3000",
+                                  {"state": "fixed", "versions": ["1.0-1+esm1"]})}
+
+    def run(argv: list[str], timeout: float) -> Result:
+        if argv[1:3] == ["db", "status"]:
+            return db_status()
+        config = json.loads(Path(argv[argv.index("--config") + 1]).read_text())
+        channel = config["fix-channel"]["ubuntu-esm"]["apply"]
+        doc = {"distro": {"name": "ubuntu", "version": "24.04"},
+               "matches": [archive, universe[channel]], "ignoredMatches": []}
+        return Result(0, json.dumps(doc), "", False, True)
+
+    given = host_settings(tmp_path, ["web"])
+    inventory(Path(given["hosts"][0]["path"]), 1764200000.0)
+    found, failed = vulns.scan_all(given, TODAY, run)
+    assert failed == []
+    assert samples(found, vulns.OPEN, target="web", fix="esm", kind="deb")[0].value == 1
+    assert samples(found, vulns.OPEN, target="web", fix="available")[0].value == 1
+    assert [r.labels["vuln_id"] for r in samples(found, vulns.FIXABLE)] == ["CVE-2026-2000"]
+    listed = (tmp_path / "findings" / "web.tsv").read_text().splitlines()
+    assert "CVE-2026-3000\thigh\tlibuniverse1\t1.0-1\tesm\t1.0-1+esm1\tfalse" in listed
+
+
+def test_stale_inventory_never_reads_as_clean(tmp_path):
+    """A host's inventory time is when its collector last stamped the files, never when the
+    scan read them: a pull that fails leaves the old tree, which reads as old. A host never
+    pulled fails its scan: no counts, no inventory time, no findings list."""
+    stamped = float(int(time.time()) - 3 * 86400)
+    given = host_settings(tmp_path, ["stale", "never"])
+    inventory(Path(given["hosts"][0]["path"]), stamped)
+    pulls: list[list[str]] = []
+
+    def run(argv: list[str], timeout: float) -> Result:
+        if argv[0] == "/usr/bin/rsync":
+            pulls.append(argv)
+            return Result(255, "", "ssh: connect to host: Connection timed out", False, True)
+        if argv[1:3] == ["db", "status"]:
+            return db_status()
+        doc = {"distro": {"name": "debian", "version": "13"}, "ignoredMatches": [],
+               "matches": [package("libold1", "CVE-2026-4000", {"state": "not-fixed"})]}
+        return Result(0, json.dumps(doc), "", False, True)
+
+    assert vulns.pull_all(given, run) == ["stale", "never"]
+    # Written beside and renamed, so a scan never reads half a file; the collector's own temp
+    # files stay on the host.
+    assert pulls and all("--inplace" not in argv and "--exclude=.fundament-*" in argv
+                         for argv in pulls)
+    found, failed = vulns.scan_all(given, TODAY, run)
+    assert failed == ["never"]
+    assert samples(found, vulns.INVENTORY, target="stale")[0].value == stamped
+    assert samples(found, vulns.OPEN, target="stale", fix="none")[0].value == 1
+    assert samples(found, vulns.SUCCESS, target="never")[0].value == 0
+    for family in (vulns.OPEN, vulns.FIXABLE, vulns.INVENTORY):
+        assert not samples(found, family, target="never"), family
+    assert not (tmp_path / "findings" / "never.tsv").exists()

@@ -30,6 +30,9 @@
 {% if h.services %}
 | Provides | {{ link.many("service", h.services) }} |
 {% endif %}
+{% for v in h.vulnerabilities %}
+| Vulnerabilities | scanned daily on {{ link("host", v.scanner) }}, which lists every finding in `{{ v.file }}` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="{{ h.name }}"}` |
+{% endfor %}
 {% if h.firewall %}
 | Firewall | [rule set](../firewall/{{ h.name }}.md){% if h.unenforced %}, not enforced: {{ h.unenforced }}{% endif %} |
 {% endif %}

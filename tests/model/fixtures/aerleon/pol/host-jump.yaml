@@ -76,6 +76,13 @@ filters:
     destination-port: flow-scrape-store-node-metrics-tcp
     protocol: tcp
     action: accept
+  - name: command-inventory-pull-jump-store-tcp
+    comment: Callers of inventory-pull reach jump.
+    source-address: host-store
+    destination-address: flow-command-inventory-pull-jump-store
+    destination-port: flow-command-inventory-pull-jump-store-tcp
+    protocol: tcp
+    action: accept
   - name: oidc-handbook-tcp
     comment: handbook reaches the IdP's public front.
     source-address: host-store
@@ -121,6 +128,13 @@ filters:
     source-address: host-store
     destination-address: flow-scrape-store-node-metrics
     destination-port: flow-scrape-store-node-metrics-tcp
+    protocol: tcp
+    action: accept
+  - name: command-inventory-pull-jump-store-tcp
+    comment: Callers of inventory-pull reach jump.
+    source-address: host-store
+    destination-address: flow-command-inventory-pull-jump-store
+    destination-port: flow-command-inventory-pull-jump-store-tcp
     protocol: tcp
     action: accept
   - name: oidc-handbook-tcp

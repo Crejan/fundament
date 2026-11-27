@@ -1,9 +1,11 @@
 # Rule pack vulnerabilities. Producer: fundament-vuln-scan (vuln_scan) on the metrics server.
 #
-# The scan's textfile carries the scanner's instance; `target` names the pin (or host) it
+# The scan's textfile carries the scanner's instance; `target` names the pin or the host it
 # scanned. Severity alone routes these: warning rides the digest, critical goes out at once.
 # A finding the site accepts goes into vulnerabilities.yml with a reason and an until; it is
-# counted acknowledged and leaves fundament_vuln_fixable_info until that day has passed.
+# counted acknowledged and leaves fundament_vuln_fixable_info until that day has passed. A fix
+# only Ubuntu Pro carries (fix="esm") and no fix at all (fix="none") are counted in
+# fundament_vuln_open and never in fundament_vuln_fixable_info: neither alerts.
 groups:
   - name: vulnerabilities
     rules:
@@ -43,12 +45,18 @@ groups:
             cause is no path to the database host. Past five days Grype refuses the database and
             every scan fails.
 
-      # A failed scan publishes 0 and no counts, never zero findings; an absent file is a scan
-      # that never ran, gated on the scanner being scraped so a down host reports HostDown.
+      # A failed scan publishes 0 and no counts, never zero findings; an inventory past its
+      # bound is a scanner, a pull or a host's collector that stopped; an absent file is a scan
+      # that never ran, gated on the scanner being scraped so a down host reports HostDown. A
+      # host that is not always up (presence on-demand or ephemeral) is left out of the first
+      # two: its inventory is as old as its last hour up, and it may never have been pulled.
       - alert: VulnerabilityScanFailed
         expr: |
-          fundament_vuln_scan_success{instance="{{ item.value.host }}"} == 0
-          or (time() - fundament_vuln_inventory_timestamp_seconds{instance="{{ item.value.host }}"}) > {{ item.value.vuln_inventory_stale_seconds }}
+          (
+            fundament_vuln_scan_success{instance="{{ item.value.host }}"} == 0
+            or (time() - fundament_vuln_inventory_timestamp_seconds{instance="{{ item.value.host }}"}) > {{ item.value.vuln_inventory_stale_seconds }}
+          )
+          unless on(target) label_replace(up{job="node", instance!~"{{ prometheus_expected_up | join('|') }}"}, "target", "$1", "instance", "(.*)")
           or (absent(fundament_vuln_db_built_timestamp_seconds{instance="{{ item.value.host }}"})
               and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1)
         for: {{ item.value.vuln_scan_failed_for }}
@@ -56,7 +64,8 @@ groups:
           severity: warning
         annotations:
           runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
-          summary: "The vulnerability scan of {{ '{{ $labels.target }}' }} on {{ item.value.host }} failed or has not run"
+          summary: "The vulnerability scan of {{ '{{ $labels.target }}' }} on {{ item.value.host }} failed, has not run or read a stale inventory"
           description: >-
-            Check `journalctl -u fundament-vuln-scan` on {{ item.value.host }}. Until it
-            succeeds, nothing is known about the target's vulnerabilities.
+            Check `journalctl -u fundament-vuln-scan` and, for a host, `journalctl -u
+            fundament-vuln-pull` on {{ item.value.host }} and the slow collector tier on the
+            host. Until it succeeds, nothing is known about the target's vulnerabilities.

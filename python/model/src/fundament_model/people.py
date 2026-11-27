@@ -421,15 +421,19 @@ def catalogue_command_blocks(site: Site) -> list[tuple[str, dict[str, CommandAcc
 def command_blocks(site: Site) -> list[tuple[str, dict[str, CommandAccount]]]:
     """The command accounts in effect: an account `from: site` takes the source policy.yml
     command_callers names for it; one the site names none for is inactive and left out,
-    so it has no caller flow, no slot and no host account."""
+    so it has no caller flow, no slot and no host account. So is an account `from: {type}`
+    whose type no host of the site provides: it has no caller."""
     out = []
     for entry, accounts in catalogue_command_blocks(site):
         block = {}
         for name, acct in accounts.items():
-            if acct.source is not None:
+            if acct.source is None:
+                if name in site.command_callers:
+                    block[name] = replace(acct, source=site.command_callers[name])
+            elif acct.source.kind != "type" or any(
+                    s.type == acct.source.name and providers(site, s.name)
+                    for s in site.services.values()):
                 block[name] = acct
-            elif name in site.command_callers:
-                block[name] = replace(acct, source=site.command_callers[name])
         out.append((entry, block))
     return out
 

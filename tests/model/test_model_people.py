@@ -99,13 +99,18 @@ def test_command_accounts_and_their_flow(site):
     admin = ("192.0.2.0/26", "2001:db8:0:10::/64")
     operators = ("192.0.2.0/26", "198.51.100.128/26", "2001:db8:0:10::/64",
                  "2001:db8:0:40::/64")
+    # inventory-pull's callers are the prometheus provider's addresses.
+    scanner = ("192.0.2.66/32", "198.51.100.2/32", "2001:db8:0:20::66/128")
     assert command_accounts(site, "jump") == [
         CommandAccountOn("diag-agent", "/usr/local/sbin/diag-dispatch agent", admin,
                          365, "class managed"),
+        CommandAccountOn("inventory-pull", "/usr/bin/rrsync -ro", scanner, 365,
+                         "class managed"),
         CommandAccountOn("wiki-mirror", "/usr/local/bin/wiki-export", operators, 90,
                          "service type wiki")]
-    # Every managed host carries the diag agent; nothing else lands on hv1.
-    assert [a.name for a in command_accounts(site, "hv1")] == ["diag-agent"]
+    # Every managed host carries the diag agent and the inventory pull; nothing else lands on
+    # hv1.
+    assert [a.name for a in command_accounts(site, "hv1")] == ["diag-agent", "inventory-pull"]
     # The declared admin-bastion (same sources, every bastion endpoint) covers the derived
     # caller flows to jump, which are dropped; hv1's stays.
     assert not any(f.name in ("command-wiki-mirror-jump", "command-diag-agent-jump")

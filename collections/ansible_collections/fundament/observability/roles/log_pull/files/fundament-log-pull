@@ -6,15 +6,15 @@ fundament.linux.host_kit builds. Every run opens the connection outward and rsyn
 the served directory into the archive tree rsyslog writes, so the mirrored
 files inherit that tree's ownership, snapshots and backups. The far side runs
 no code of ours: its forced command is `rrsync -ro <dir>`
-(roles/log_pull_source).
+(roles/pull_source); the rsync it dials is fundament_host.pull's.
 
 Nothing is remembered between runs but the time of each source's last success,
 read back out of the textfile this program publishes: rsync compares the two
 trees itself, so a run that failed or was killed is corrected by the next one.
 
 `--delete` is deliberately absent: the archive is the copy that is kept.
-`--inplace` keeps the inode promtail tails; rsync's write-and-rename reads as
-a rotation there and ships the whole file to Loki again.
+`inplace` (the settings ask for it) keeps the inode promtail tails; rsync's
+write-and-rename reads as a rotation there and ships the whole file to Loki again.
 
 Settings are the JSON roles/log_pull renders, named by LOG_PULL_SETTINGS in
 the unit. `timeout` is the budget of the whole run: each rsync gets what is
@@ -30,6 +30,7 @@ import time
 
 from fundament_host import (CommandFailed, env, journal, load_settings, metric,
                        parse_metrics, tool, write_metrics)
+from fundament_host.pull import rsync_args
 
 DEFAULT_SETTINGS = "/etc/fundament/log-pull.json"
 
@@ -77,51 +78,6 @@ def previously(path: str) -> dict:
         if m.name in CARRIED and m.value is not None:
             carried.setdefault(m.labels.get("source", ""), {})[CARRIED[m.name]] = int(m.value)
     return carried
-
-
-def ssh_command(job: dict, ssh: str = DEFAULTS["ssh_command"]) -> str:
-    """rsync's `-e`. BatchMode so a prompt is an error, the job's own
-    known_hosts so a changed host key stops the mirror, IdentitiesOnly so no
-    agent or default key is tried instead."""
-    return " ".join([
-        ssh,
-        "-i", job["key"],
-        "-p", str(job.get("port", 22)),
-        "-o", "IdentitiesOnly=yes",
-        "-o", "BatchMode=yes",
-        "-o", "StrictHostKeyChecking=yes",
-        "-o", "UserKnownHostsFile=%s" % job["known_hosts"],
-        "-o", "ConnectTimeout=%d" % int(job.get("connect_timeout", 15)),
-        "-o", "ServerAliveInterval=15",
-        "-o", "ServerAliveCountMax=4",
-    ])
-
-
-def rsync_args(job: dict, ssh: str = DEFAULTS["ssh_command"]) -> list:
-    """The mirror. No -a: the source's uid and modes mean nothing here, so the
-    archive's own are forced. --safe-links refuses a symlink out of the served
-    directory. Never --append beside --inplace: the source truncates its live
-    file on rotation. `include` is an ALLOW-LIST - rsync takes the first rule
-    that matches, so the patterns precede the catch-all exclude."""
-    rules = ["--include=%s" % pattern for pattern in job.get("include") or []]
-    if rules:
-        rules.append("--exclude=*")
-    return [
-        "--recursive",
-        "--times",
-        "--links",
-        "--safe-links",
-        "--inplace",
-        "--perms",
-        "--chmod=D%s,F%s" % (job.get("dir_mode", "0750"), job.get("file_mode", "0640")),
-        "--chown=%s:%s" % (job["owner"], job["group"]),
-        "--timeout=%d" % int(job.get("io_timeout", 300)),
-        "--itemize-changes",
-    ] + rules + [
-        "-e", ssh_command(job, ssh),
-        "%s@%s:%s" % (job["user"], job["host"], job.get("remote", "/")),
-        job["dest"].rstrip("/") + "/",
-    ]
 
 
 def archive_bytes(path: str) -> int:

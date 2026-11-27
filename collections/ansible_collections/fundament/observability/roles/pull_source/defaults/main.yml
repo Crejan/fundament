@@ -1,0 +1,6 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+pull_source_accounts: {}
+pull_source_home_root: /var/lib
+pull_source_rrsync: /usr/bin/rrsync
+pull_source_read_groups: {}

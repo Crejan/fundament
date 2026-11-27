@@ -1,11 +1,25 @@
 {
   "grype": {{ vuln_scan_grype | to_json }},
   "metrics_file": {{ (vuln_scan_textfile_dir ~ '/' ~ vuln_scan_metric_file) | to_json }},
+  "findings_dir": {{ vuln_scan_findings_dir | to_json }},
   "target_timeout_sec": {{ vuln_scan_target_timeout | int }},
   "targets": [
 {% for t in vuln_scan_targets %}
     {"name": {{ t.target | to_json }}, "artifact": {{ t.artifact | to_json }}, "path": {{ (vuln_scan_artifact_dir ~ '/' ~ t.unpacked) | to_json }}}{{ "," if not loop.last else "" }}
 {% endfor %}
   ],
+  "hosts": [
+{% for h in vuln_scan_hosts %}
+    {"name": {{ h.name | to_json }}, "path": {{ (vuln_scan_inventory_dir ~ '/' ~ h.name) | to_json }}, "host": {{ h.host | to_json }}, "port": {{ h.port | int }}, "user": {{ h.user | to_json }}}{{ "," if not loop.last else "" }}
+{% endfor %}
+  ],
+  "pull": {
+    "key": {{ vuln_scan_key_dest | to_json }},
+    "known_hosts": {{ vuln_scan_known_hosts | to_json }},
+    "connect_timeout": {{ vuln_scan_connect_timeout | int }},
+    "io_timeout": {{ vuln_scan_io_timeout | int }},
+    "rsync_command": {{ vuln_scan_rsync_command | to_json }},
+    "ssh_command": {{ vuln_scan_ssh_command | to_json }}
+  },
   "acknowledgements": {{ vuln_scan_acknowledgements | to_json }}
 }

@@ -1,11 +1,24 @@
 """fundament-vuln-scan: Grype over each target, the textfile metrics from its JSON.
 
-Grype matches; this program runs it per target and counts. The site's acknowledgements
-are Grype ignore rules while their `until` holds: one past it is dropped on every run, so
-expiry waits for no converge, and its findings count as open again. A match Grype ignores
-by one of these rules counts as acknowledged; one it ignores on its own counts nowhere. A
-target whose scan fails publishes scan_success 0 and no counts, so a failed scan never
-reads as clean; a database build time it cannot read is -1.
+Grype matches; this program runs it per target and counts. A target is a product pin
+(unpacked by the role) or a host, whose package inventory (os-release and dpkg's status or
+rpm's rpmdb.sqlite, laid out as on the host) `--pull` mirrors read-only over the inventory
+account (`fundament_host.pull`), every hour, so a host that is up only now and then is pulled
+while it is. Grype reads the tree as a root file system and matches the packages against the
+distribution's own tracker. A host's inventory time is the age of those files, which the
+host's collector stamps on every run: a pull or a collector that stopped reads as stale, never
+as clean, and a host never pulled fails its scan.
+
+Ubuntu without Pro: Grype is run twice on an Ubuntu inventory, its ESM channel off (what the
+host can install) and on (what Ubuntu Pro would install). A finding the first run has no fix
+for and the second has is `fix="esm"`: counted, listed, never an alert.
+
+The site's acknowledgements are Grype ignore rules while their `until` holds: one past it is
+dropped on every run, so expiry waits for no converge, and its findings count as open again.
+A match Grype ignores by one of these rules counts as acknowledged; one it ignores on its own
+counts nowhere. A target whose scan fails publishes scan_success 0 and no counts, so a failed
+scan never reads as clean; a database build time it cannot read is -1. Every target's findings
+go to `<findings_dir>/<target>.tsv`, one line each.
 """
 
 from __future__ import annotations
@@ -19,18 +32,25 @@ import tempfile
 import time
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
+from .files import atomic_write
 from .log import journal
 from .metrics import Metric, metric, write_metrics
+from .names import TEMP_PREFIX
 from .process import Result, run
+from .pull import rsync_args
 from .settings import SettingsError, load_settings
 
 SCHEMA: dict[str, Any] = {
     "grype": str,  # the pinned binary, absolute
     "metrics_file": str,
+    "findings_dir": (str, ""),
     "target_timeout_sec": (int, 1800),
     "targets": (list, []),  # {name, artifact, path}
+    "hosts": (list, []),  # {name, path, host, port, user}
+    "pull": (dict, {}),  # {key, known_hosts, connect_timeout, io_timeout, rsync_command, ...}
     "acknowledgements": (list, []),  # {id, targets, package, fix_state, reason, until}
 }
 STATUS_TIMEOUT_SEC = 120.0
@@ -52,6 +72,11 @@ HELP = {
 # acknowledgement of the site's.
 MARK = "fundament: "
 ALERTING = frozenset({"high", "critical"})
+# A host's inventory as the collector lays it out: os-release and one package database.
+OS_RELEASE = "etc/os-release"
+DATABASES = ("var/lib/dpkg/status", "var/lib/rpm/rpmdb.sqlite")
+UBUNTU = "ubuntu"
+COLUMNS = ("vuln_id", "vuln_severity", "package", "installed", "fix", "fixed_in", "acknowledged")
 
 _log = logging.getLogger("fundament-vuln-scan")
 Runner = Callable[[list[str], float], Result]
@@ -95,16 +120,20 @@ def source(path: str) -> str:
 
 
 def scan(grype: str, target: Mapping[str, Any], rules: list[dict[str, Any]], timeout: float,
-         runner: Runner = _run) -> tuple[dict[str, Any] | None, str]:
+         runner: Runner = _run, esm: str | None = None) -> tuple[dict[str, Any] | None, str]:
     """Grype's JSON document for the target, or None and why. The rules go into a config
-    file of their own per run (JSON is YAML), so nothing but this run's rules applies."""
+    file of their own per run (JSON is YAML), so nothing but this run's rules applies; `esm`
+    sets Grype's Ubuntu ESM channel (`never` or `always`) where given."""
     if not os.path.exists(target["path"]):
         return None, f"{target['path']} is not on the host"
+    config: dict[str, Any] = {"ignore": rules}
+    if esm is not None:
+        config["fix-channel"] = {"ubuntu-esm": {"apply": esm}}
     with tempfile.TemporaryDirectory(prefix="fundament-vuln-") as work:
-        config = os.path.join(work, "grype.yaml")
-        with open(config, "w", encoding="utf-8") as handle:
-            json.dump({"ignore": rules}, handle)
-        result = runner([grype, "--config", config, "--output", "json", "--quiet",
+        path = os.path.join(work, "grype.yaml")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(config, handle)
+        result = runner([grype, "--config", path, "--output", "json", "--quiet",
                          source(target["path"])], timeout)
     if not result.ok:
         why = "timed out" if result.timed_out else f"exit {result.returncode}"
@@ -130,36 +159,59 @@ def _kev(match: Mapping[str, Any]) -> bool:
     return any(v.get("knownExploited") for v in vulns)
 
 
-def _fix(vuln: Mapping[str, Any]) -> str:
-    """`available` where Grype names a fixed version, else `none`."""
+def _fixed_in(vuln: Mapping[str, Any]) -> list[str]:
+    """The fixed versions where Grype says the vulnerability is fixed, else none."""
     fix = vuln.get("fix") or {}
-    return "available" if fix.get("state") == "fixed" and fix.get("versions") else "none"
+    return list(fix.get("versions") or []) if fix.get("state") == "fixed" else []
 
 
-def count(doc: Mapping[str, Any]) -> tuple[dict[tuple[str, ...], int], set[tuple[str, ...]]]:
+def _key(match: Mapping[str, Any]) -> tuple[str, str, str]:
+    artifact, vuln = match.get("artifact") or {}, match.get("vulnerability") or {}
+    return (str(artifact.get("name", "")), str(artifact.get("version", "")),
+            str(vuln.get("id", "")))
+
+
+def esm_fixes(doc: Mapping[str, Any] | None) -> dict[tuple[str, str, str], list[str]]:
+    """(package, version, id) -> the fixed versions of a run with the ESM channel on."""
+    if doc is None:
+        return {}
+    every = [*(doc.get("matches") or []), *(doc.get("ignoredMatches") or [])]
+    return {_key(m): versions for m in every
+            if (versions := _fixed_in(m.get("vulnerability") or {}))}
+
+
+def count(doc: Mapping[str, Any], esm: Mapping[tuple[str, str, str], list[str]] | None = None,
+          ) -> tuple[dict[tuple[str, ...], int], set[tuple[str, ...]], list[tuple[str, ...]]]:
     """(open counts by (kind, severity, fix, acknowledged), fixable alert rows by (package,
-    installed, fixed_in, vuln_id, severity, kev)). A finding is one vulnerability of one
-    package version: two files carrying it are one."""
-    seen: set[tuple[str, ...]] = set()
+    installed, fixed_in, vuln_id, severity, kev), every finding as a row of COLUMNS). A
+    finding is one vulnerability of one package version: two files carrying it are one. `fix`
+    is `available` where Grype names a fixed version, `esm` where only the run with Ubuntu's
+    ESM channel does (`esm`), else `none`; only `available` can alert."""
+    seen: set[tuple[str, str, str]] = set()
     counts: dict[tuple[str, ...], int] = {}
     fixable: set[tuple[str, ...]] = set()
+    rows: list[tuple[str, ...]] = []
     entries = [(m, "false") for m in doc.get("matches") or []]
     entries += [(m, "true") for m in doc.get("ignoredMatches") or [] if _ours(m)]
     for match, acknowledged in entries:
-        vuln, artifact = match.get("vulnerability") or {}, match.get("artifact") or {}
-        package, installed = str(artifact.get("name", "")), str(artifact.get("version", ""))
-        ident = str(vuln.get("id", ""))
-        if (package, installed, ident) in seen:
+        key = _key(match)
+        if key in seen:
             continue
-        seen.add((package, installed, ident))
+        seen.add(key)
+        vuln, artifact = match.get("vulnerability") or {}, match.get("artifact") or {}
+        package, installed, ident = key
         severity = str(vuln.get("severity") or "unknown").lower()
-        fix = _fix(vuln)
-        key = (str(artifact.get("type") or "unknown"), severity, fix, acknowledged)
-        counts[key] = counts.get(key, 0) + 1
+        versions, fix = _fixed_in(vuln), "available"
+        if not versions:
+            versions = list((esm or {}).get(key, []))
+            fix = "esm" if versions else "none"
+        group = (str(artifact.get("type") or "unknown"), severity, fix, acknowledged)
+        counts[group] = counts.get(group, 0) + 1
+        rows.append((ident, severity, package, installed, fix, ",".join(versions), acknowledged))
         if fix == "available" and severity in ALERTING and acknowledged == "false":
-            fixable.add((package, installed, ",".join(vuln["fix"]["versions"]), ident, severity,
+            fixable.add((package, installed, ",".join(versions), ident, severity,
                          "true" if _kev(match) else "false"))
-    return counts, fixable
+    return counts, fixable, sorted(rows)
 
 
 def db_built(grype: str, runner: Runner = _run) -> float:
@@ -174,14 +226,83 @@ def db_built(grype: str, runner: Runner = _run) -> float:
         return UNKNOWN
 
 
+def pull(host: Mapping[str, Any], settings: Mapping[str, Any], runner: Runner = _run) -> str:
+    """Mirror the host's published inventory into its path; why it failed, or empty. The
+    first pull pins the host's key; a temp file the collector is writing is never taken."""
+    given = settings["pull"]
+    try:
+        job = {"user": host["user"], "host": host["host"], "port": host.get("port", 22),
+               "remote": "/", "dest": host["path"], "key": given["key"],
+               "known_hosts": given["known_hosts"], "host_key_checking": "accept-new",
+               "connect_timeout": given.get("connect_timeout", 15),
+               "io_timeout": given.get("io_timeout", 300), "exclude": [f"{TEMP_PREFIX}*"]}
+        argv = [given.get("rsync_command", "/usr/bin/rsync"),
+                *rsync_args(job, given.get("ssh_command", "/usr/bin/ssh"))]
+        os.makedirs(host["path"], exist_ok=True)
+    except (KeyError, OSError) as exc:
+        return f"cannot pull: {type(exc).__name__} {exc}"
+    result = runner(argv, settings["target_timeout_sec"])
+    if result.ok:
+        return ""
+    why = "timed out" if result.timed_out else f"exit {result.returncode}"
+    return f"rsync {why}: {result.stderr.strip()[-300:] or 'no message'}"
+
+
+def inventory_time(path: str) -> float | None:
+    """When the host's collector last published what the tree holds: the older of
+    os-release and the package database. None where either is missing."""
+    root = Path(path)
+    database = next((root / d for d in DATABASES if (root / d).is_file()), None)
+    if database is None or not (root / OS_RELEASE).is_file():
+        return None
+    return min((root / OS_RELEASE).stat().st_mtime, database.stat().st_mtime)
+
+
+def pull_all(settings: Mapping[str, Any], runner: Runner = _run) -> list[str]:
+    """Every host's inventory pulled, one after the other; the hosts whose pull failed, each
+    a warning: a host that is off is pulled the next hour it is up."""
+    failed = []
+    for host in settings["hosts"]:
+        if why := pull(host, settings, runner):
+            _log.warning("%s: %s", host["name"], why)
+            failed.append(host["name"])
+    _log.info("%d of %d inventories pulled", len(settings["hosts"]) - len(failed),
+              len(settings["hosts"]))
+    return failed
+
+
+def scan_host(settings: Mapping[str, Any], host: Mapping[str, Any],
+              acks: list[Mapping[str, Any]], runner: Runner = _run) -> tuple[Any, str]:
+    """((counts, fixable, rows, inventory time), "") for one host's last pulled inventory, or
+    (None, why)."""
+    published = inventory_time(host["path"])
+    if published is None:
+        return None, f"no inventory under {host['path']}: never pulled"
+    rules, timeout = ignore_rules(host, acks), settings["target_timeout_sec"]
+    doc, why = scan(settings["grype"], host, rules, timeout, runner, esm="never")
+    if doc is None:
+        return None, why
+    distro = str((doc.get("distro") or {}).get("name") or "")
+    if not distro:
+        return None, "grype identified no distribution in the inventory: nothing to match"
+    esm: dict[tuple[str, str, str], list[str]] = {}
+    if distro == UBUNTU:
+        pro, why = scan(settings["grype"], host, rules, timeout, runner, esm="always")
+        if pro is None:
+            return None, f"the ESM view: {why}"
+        esm = esm_fixes(pro)
+    return (*count(doc, esm), published), ""
+
+
 def metrics(built: float, results: Mapping[str, Any]) -> list[Metric]:
-    """`results` is target -> (counts, fixable, scanned at) or None for a failed scan."""
+    """`results` is target -> (counts, fixable, rows, inventory time) or None for a failed
+    scan."""
     out = [metric(DB_BUILT, HELP[DB_BUILT], built)]
     for name in sorted(results):
         out.append(metric(SUCCESS, HELP[SUCCESS], results[name] is not None, {"target": name}))
     for name in sorted(results):
         if results[name] is not None:
-            out.append(metric(INVENTORY, HELP[INVENTORY], results[name][2], {"target": name}))
+            out.append(metric(INVENTORY, HELP[INVENTORY], results[name][3], {"target": name}))
     out.append(metric(OPEN, HELP[OPEN], None))
     for name in sorted(results):
         if results[name] is None:
@@ -202,30 +323,53 @@ def metrics(built: float, results: Mapping[str, Any]) -> list[Metric]:
     return out
 
 
+def write_findings(directory: str, results: Mapping[str, Any]) -> None:
+    """One tab-separated file per scanned target; a failed target's and a gone target's file
+    is removed, so a list on disk is always its target's last successful scan."""
+    if not directory:
+        return
+    os.makedirs(directory, exist_ok=True)
+    for name, result in results.items():
+        path = os.path.join(directory, f"{name}.tsv")
+        if result is None:
+            Path(path).unlink(missing_ok=True)
+            continue
+        lines = ["\t".join(COLUMNS), *("\t".join(row) for row in result[2])]
+        atomic_write(path, "\n".join(lines) + "\n", mode=0o644)
+    for entry in os.listdir(directory):
+        if entry.endswith(".tsv") and entry.removesuffix(".tsv") not in results:
+            Path(directory, entry).unlink(missing_ok=True)
+
+
 def scan_all(settings: Mapping[str, Any], today: date, runner: Runner = _run,
              clock: Callable[[], float] = time.time) -> tuple[list[Metric], list[str]]:
-    """Every target scanned; the metrics and the targets that failed."""
+    """Every pin and every host scanned; the metrics and the targets that failed."""
     acks = holding(settings["acknowledgements"], today)
     results: dict[str, Any] = {}
-    failed = []
+    whys: dict[str, str] = {}
     for target in settings["targets"]:
-        doc, why = scan(settings["grype"], target, ignore_rules(target, acks),
-                        settings["target_timeout_sec"], runner)
-        if doc is None:
-            _log.error("%s: %s", target["name"], why)
-            results[target["name"]] = None
-            failed.append(target["name"])
-            continue
-        counts, fixable = count(doc)
-        results[target["name"]] = (counts, fixable, clock())
-        _log.info("%s: %d finding(s), %d fixable high or critical", target["name"],
-                  sum(counts.values()), len(fixable))
+        doc, whys[target["name"]] = scan(settings["grype"], target, ignore_rules(target, acks),
+                                         settings["target_timeout_sec"], runner)
+        results[target["name"]] = None if doc is None else (*count(doc), clock())
+    for host in settings["hosts"]:
+        results[host["name"]], whys[host["name"]] = scan_host(settings, host, acks, runner)
+    failed = []
+    for name, result in results.items():
+        if result is None:
+            failed.append(name)
+            _log.error("%s: %s", name, whys[name])
+        else:
+            _log.info("%s: %d finding(s), %d fixable high or critical", name,
+                      sum(result[0].values()), len(result[1]))
+    write_findings(settings["findings_dir"], results)
     return metrics(db_built(settings["grype"], runner), results), failed
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fundament-vuln-scan", description=__doc__)
     parser.add_argument("--settings", required=True, help="the JSON settings file")
+    parser.add_argument("--pull", action="store_true",
+                        help="pull the hosts' inventories only; their age is the scan's to read")
     args = parser.parse_args(argv)
     journal("fundament-vuln-scan")
     try:
@@ -233,6 +377,9 @@ def main(argv: list[str] | None = None) -> int:
     except SettingsError as exc:
         _log.error("%s", exc)
         return 1
+    if args.pull:
+        pull_all(settings)
+        return 0
     found, failed = scan_all(settings, date.today())
     write_metrics(settings["metrics_file"], found)
     return 1 if failed else 0

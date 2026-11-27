@@ -4,5 +4,5 @@
     name: "{{ item }}"
     state: restarted
     daemon_reload: true
-  loop: [fundament-vuln-db-update.timer, fundament-vuln-scan.timer]
+  loop: [fundament-vuln-db-update.timer, fundament-vuln-pull.timer, fundament-vuln-scan.timer]
   when: not (ansible_check_mode and (vuln_scan_units | default({})) is changed)

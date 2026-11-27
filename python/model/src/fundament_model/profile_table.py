@@ -376,7 +376,14 @@ PREDICATES: dict[str, Predicate] = {
     "dashboards": _observed("dashboards"),
     "log_store": _observed("log-store"),
     "log_sink": _observed("syslog"),
-    "log_source": _observed("log-source"),
+    "pull_source": Predicate(
+        "The host carries a read-only pull account: `log-pull` as a `log-source` provider, "
+        "`inventory-pull` as a host whose package inventory the scanner pulls.",
+        lambda site, host: bool(bindings.pull_accounts(site, host))),
+    "inventory_source": Predicate(
+        "The scanner beside the metrics server pulls the host's package inventory: a managed "
+        "host with an `ssh` endpoint at a site with a `prometheus` provider.",
+        lambda site, host: host in bindings.inventory_hosts(site)),
     "node_exporter": _observed("node-exporter"),
     "gpu_exporter": _observed("gpu-exporter"),
     "topology_exporter": _observed("topology-exporter"),

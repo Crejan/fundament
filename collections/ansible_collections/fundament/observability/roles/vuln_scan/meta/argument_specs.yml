@@ -1,13 +1,15 @@
 ---
 argument_specs:
   main:
-    short_description: Scans the product's pinned releases for known vulnerabilities with Grype
+    short_description: Scans the product's pinned releases and the hosts' packages for known vulnerabilities with Grype
     description:
       - Installs the pinned Grype, keeps its database fresh by a timer, takes every active
         product pin (release_archive for a .tar.gz; a .bz2 or .deb unpacked beside it) and
-        runs fundament-vuln-scan by a second timer, which writes the textfile metrics the
-        rule pack vulnerabilities reads. The site's acknowledgements are Grype ignore rules
-        while their until holds.
+        runs fundament-vuln-scan by a second timer. The program pulls each host's package
+        inventory read-only over the account inventory-pull (rsync over ssh into rrsync -ro,
+        as log_pull), scans pins and inventories and writes the textfile metrics the rule
+        pack vulnerabilities reads. The site's acknowledgements are Grype ignore rules while
+        their until holds.
     options:
       vuln_scan_kit_prefix:
         type: path
@@ -25,6 +27,20 @@ argument_specs:
           unpacked, members}; form is tar.gz, bz2 or deb, archive the URL's file name,
           unpacked what it unpacks to, members what a tar.gz must hold. Bound.
         default: []
+      vuln_scan_hosts:
+        type: list
+        elements: dict
+        description: >-
+          Every host whose package inventory the scan pulls, {name, host, port, user}: name
+          the target label, host how the scanner reaches it, user the read-only account that
+          serves the inventory. Bound.
+        default: []
+      vuln_scan_inventory_key_ref:
+        type: str
+        description: >-
+          The slot of the inventory account's private key, a blob placed by
+          fundament.core.secret_file; empty without hosts. Bound.
+        default: ''
       vuln_scan_acknowledgements:
         type: list
         elements: dict
@@ -60,6 +76,12 @@ argument_specs:
         type: path
         description: The database and the taken artifacts, on local disk.
         default: /var/lib/fundament-vuln-scan
+      vuln_scan_findings_dir:
+        type: path
+        description: >-
+          Every target's findings, one tab-separated file each (<target>.tsv); the generated
+          host page names it.
+        default: /var/lib/fundament-vuln-scan/findings
       vuln_scan_db_calendar:
         type: str
         description: OnCalendar of the database update.
@@ -72,7 +94,31 @@ argument_specs:
         type: int
         description: Seconds; the database host serves every site.
         default: 1800
+      vuln_scan_pull_calendar:
+        type: str
+        description: OnCalendar of the inventory pull; often, so a host up now and then is taken.
+        default: hourly
+      vuln_scan_pull_randomized_delay:
+        type: int
+        description: Seconds.
+        default: 300
       vuln_scan_target_timeout:
         type: int
         description: Seconds per target; a hung scan fails that target, not the run.
         default: 1800
+      vuln_scan_connect_timeout:
+        type: int
+        description: Seconds to a host's ssh; a host that is off fails its pull, not the run.
+        default: 15
+      vuln_scan_io_timeout:
+        type: int
+        description: Seconds a pull may stall before rsync gives up.
+        default: 300
+      vuln_scan_rsync_command:
+        type: path
+        description: 'Absolute: a timer''s PATH is not a shell''s.'
+        default: /usr/bin/rsync
+      vuln_scan_ssh_command:
+        type: path
+        description: rsync's -e, absolute too.
+        default: /usr/bin/ssh

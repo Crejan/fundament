@@ -46,6 +46,7 @@ from fundament_model.policy import routed_segments
 from fundament_model.policy_lock import enforced_at
 from fundament_model.query import share_clients
 from fundament_model.sources import ref_sources
+from fundament_model.vulns import findings_files
 
 from .links import FLOWS, Linker, category, slug
 from .mermaid import Diagram
@@ -484,6 +485,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
                      "schedule": b.schedule} for b in backups_on(site, name)],
         "firewall": name in (pages := firewall_hosts(site))[0] or name in pages[1],
         "unenforced": firewall_state(site, name),
+        "vulnerabilities": [{"scanner": s, "file": f} for s, f in findings_files(site, name)],
     }
 
 
