@@ -5,7 +5,8 @@ A host and a segment have a page of their own. A service, a person, a source gro
 identity group and a flow have a row, whose first cell carries the entry's anchor
 (`<a id="flow-<name>"></a>`) on its home page. A flow's home is its category's page, else the
 index's table of the covered flows, else the page of the implicit flows. A product role links
-its reference page; a site role has none. A note's relative links, written from the site
+its reference page; a site role, class, type, profile and hardware row its entry on the
+site catalogue page. A note's relative links, written from the site
 directory, point at the site's pages the tree copies under `site/`.
 """
 
@@ -15,7 +16,7 @@ import posixpath
 import re
 from typing import Any
 
-from fundament_model import all_flows, persons, rendered_flows
+from fundament_model import all_flows, persons, product_catalogue, rendered_flows
 from fundament_model.derived import implicit_flows
 from fundament_model.entities import Ref, Site
 from fundament_model.notes import LINK, URL
@@ -29,6 +30,7 @@ FLOW_INDEX = f"{FLOWS}index.md"
 IMPLICIT = f"{FLOWS}implicit.md"
 # A flow without a `category` is drawn under its derivation's origin, a declared one here.
 UNCATEGORISED = "general"
+CATALOGUE_PAGE = "site-catalogue.md"
 
 
 def slug(name: str) -> str:
@@ -58,6 +60,21 @@ def site_markdown(text: str, page: str) -> str:
     return LINK.sub(one, text)
 
 
+def catalogue_homes(site: Site) -> dict[tuple[str, str], str]:
+    """The site's own class, type, profile, hardware row and site role, on the catalogue
+    page: the entries the merged catalogue holds beyond the product's."""
+    own, base = site.catalogue, product_catalogue()
+    out = {}
+    for kind, mine, product in (("class", own.classes, base.classes),
+                                ("type", own.service_types, base.service_types),
+                                ("profile", own.profiles, base.profiles),
+                                ("hardware", own.hardware, base.hardware)):
+        out |= {(kind, n): f"{CATALOGUE_PAGE}#{anchor(kind, n)}" for n in mine
+                if n not in product}
+    return out | {("role", n): f"{CATALOGUE_PAGE}#{anchor('role', n)}"
+                  for n, r in own.roles.items() if r.site}
+
+
 def homes(site: Site) -> dict[tuple[str, str], str]:
     """(kind, name) -> the page, and the anchor on it, where the entry is shown."""
     out = {("host", h): f"hosts/{h}.md" for h in site.hosts}
@@ -66,6 +83,7 @@ def homes(site: Site) -> dict[tuple[str, str], str]:
     out |= {("person", p.login): f"people.md#{anchor('person', p.login)}" for p in persons(site)}
     out |= {("group", g): f"{FLOW_INDEX}#{anchor('group', g)}" for g in site.groups}
     out |= {("identity", g): f"people.md#{anchor('identity', g)}" for g in site.identity.groups}
+    out |= catalogue_homes(site)
     rendered = rendered_flows(site)
     out |= {("flow", f.name): f"{FLOWS}{slug(category(f))}.md#{anchor('flow', f.name)}"
             for f in rendered}
@@ -99,8 +117,8 @@ class Linker:
     def target(self, kind: str, name: str) -> str | None:
         if kind == "role":
             parts = name.split(".")
-            return f"reference/roles/{parts[1]}/{parts[2]}.md" \
-                if len(parts) == 3 and parts[0] == NAMESPACE else None
+            if len(parts) == 3 and parts[0] == NAMESPACE:
+                return f"reference/roles/{parts[1]}/{parts[2]}.md"
         return self.homes.get((kind, name))
 
     def __call__(self, kind: str, name: str, text: str | None = None) -> str:

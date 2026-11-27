@@ -12,9 +12,9 @@
 | | |
 |---|---|
 | Kind | machine |
-| Classes | family-desk (implies directory-client, managed, workstation) |
+| Classes | [family-desk](../site-catalogue.md#class-family-desk) (implies directory-client, managed, workstation) |
 | OS | debian-12 |
-| Hardware | generic-desktop: Sample Works SW-D3 |
+| Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Sample Works SW-D3 |
 | Provides | [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/desk1.md) |
 
@@ -50,7 +50,7 @@
 | [fundament.workstation.realtime_limits](../reference/roles/workstation/realtime_limits.md) | os |
 | [fundament.workstation.rt_tools](../reference/roles/workstation/rt_tools.md) | os |
 | [fundament.network.network_interfaces](../reference/roles/network/network_interfaces.md) | os |
-| example.site.journal | os |
+| [example.site.journal](../site-catalogue.md#role-example-site-journal) | os |
 | [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
 | [fundament.linux.local_accounts](../reference/roles/linux/local_accounts.md) | identity |
@@ -148,7 +148,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Kind | machine |
 | Classes | hypervisor (implies managed) |
 | OS | debian-12 |
-| Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
+| Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Sample Works SW-R7, 131072 MiB |
 | Guests | [store](store.md), [jump](jump.md), [quorum](quorum.md) |
 | Provides | [logs](../services.md#service-logs), [mesh](../services.md#service-mesh), [netboot](../services.md#service-netboot), [resolver](../services.md#service-resolver), [sshd](../services.md#service-sshd), [time](../services.md#service-time) |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
@@ -234,7 +234,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Kind | machine |
 | Classes | hypervisor (implies managed) |
 | OS | debian-12 |
-| Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
+| Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Sample Works SW-R7, 131072 MiB |
 | Roaming uplink | wired, wireless; never home-ranges and the site's segments |
 | Provides | [cloud-names](../services.md#service-cloud-names), [lab-names](../services.md#service-lab-names), [signer](../services.md#service-signer), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/hv2.md), not enforced: the firewall is off |
@@ -297,7 +297,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Host | Kind | Classes | On | Addresses |
 |---|---|---|---|---|
 | [core](core.md) | appliance |  |  |  |
-| [desk1](desk1.md) | machine | family-desk |  | 198.51.100.84 |
+| [desk1](desk1.md) | machine | [family-desk](../site-catalogue.md#class-family-desk) |  | 198.51.100.84 |
 | [fw](fw.md) | appliance | firewall |  | 198.51.100.1, 198.51.100.65, 198.51.100.129, 192.0.2.65, 192.0.2.129, 192.0.2.194 |
 | [hv1](hv1.md) | machine | hypervisor |  | 198.51.100.10, 198.51.100.11, 198.51.100.69, 192.0.2.1 |
 | [hv2](hv2.md) | machine | hypervisor |  | 198.51.100.12 |
@@ -399,7 +399,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Kind | machine |
 | Classes | - |
 | OS | debian-12 |
-| Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
+| Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Sample Works SW-R7, 131072 MiB |
 | Provides | [spoke-metrics](../services.md#service-spoke-metrics) |
 
 ## Interfaces

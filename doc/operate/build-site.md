@@ -6,6 +6,12 @@
 design.** Its index says how many classes, service types, profiles and roles the release ships;
 a site that writes its own beside one of them converges twice or not at all.
 
+**A site has its own additions too: look at the site's before designing a class, a service type,
+a profile or a site role.** `fundament doc SITE` writes them as the handbook's "Site catalogue"
+page (`site-catalogue.md`): the site's classes, class values, service types, profiles, hardware
+rows, entitlements and site roles, each with the product entry it builds on, its inputs and the
+hosts that carry it. A host page links its classes and roles there.
+
 ## Where what exists is listed
 
 The generated catalogue reference: `fundament doc SITE` writes it from the installed release

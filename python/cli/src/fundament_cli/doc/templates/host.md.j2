@@ -10,10 +10,10 @@
 {% if h.origin %}
 | Origin | a visitor from site {{ h.origin }}, which converges it; this site never does |
 {% endif %}
-| Classes | {{ h.classes | join(", ") or "-" }}{% if h.implied %} (implies {{ h.implied | join(", ") }}){% endif %} |
+| Classes | {{ link.many("class", h.classes) or "-" }}{% if h.implied %} (implies {{ link.many("class", h.implied) }}){% endif %} |
 | OS | {{ h.os or "-" }} |
 {% if h.hardware %}
-| Hardware | {{ h.hardware.name }}: {{ h.hardware.manufacturer }} {{ h.hardware.model }}{% if h.hardware.cpu %}, {{ h.hardware.cpu }}{% endif %}{% if h.hardware.memory %}, {{ h.hardware.memory }} MiB{% endif %} |
+| Hardware | {{ link("hardware", h.hardware.name) }}: {{ h.hardware.manufacturer }} {{ h.hardware.model }}{% if h.hardware.cpu %}, {{ h.hardware.cpu }}{% endif %}{% if h.hardware.memory %}, {{ h.hardware.memory }} MiB{% endif %} |
 {% endif %}
 {% if h.placement %}
 | Placement | on {{ link("host", h.placement.parent) }}, id {{ h.placement.vmid }}; {{ h.placement.chassis }}{% if h.placement.storage %}; storage {{ h.placement.storage }}{% endif %}{% if h.placement.image %}; image {{ h.placement.image }}{% endif %} |

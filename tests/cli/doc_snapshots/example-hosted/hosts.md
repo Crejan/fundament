@@ -6,7 +6,7 @@
 | Kind | machine |
 | Classes | camera-host, workstation (implies directory-client, managed) |
 | OS | debian-12 |
-| Hardware | generic-desktop: Sample Works SW-D3 |
+| Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Sample Works SW-D3 |
 | Provides | [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/desk1.md) |
 
@@ -75,7 +75,7 @@
 | Kind | machine |
 | Classes | managed |
 | OS | debian-12 |
-| Hardware | generic-desktop: Sample Works SW-D3 |
+| Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Sample Works SW-D3 |
 | Provides | [chat](../services.md#service-chat), [dashboards](../services.md#service-dashboards), [handbook](../services.md#service-handbook), [nfsfiles](../services.md#service-nfsfiles), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/docs.md) |
 

@@ -72,7 +72,8 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 - **Using the site:** the user guide is a tree of its own, built with
   `fundament doc example-two --audience users`; Publish the user guide of a site (`operate/publish-user-guide.md`).
 - **Changing the site, as a person or an agent:** start at The change loop and the task map (`operate/index.md`); look in
-  [the catalogue](reference/catalogue/index.md) before designing anything new.
+  [the site's own catalogue](site-catalogue.md) and in
+  [the product's](reference/catalogue/index.md) before designing anything new.
 
 | | |
 |---|---|
@@ -524,6 +525,114 @@ Where a run finds no value: the play that creates the secret on its target write
 | Ref | Kind | Required | Read by |
 |---|---|---|---|
 | `site/ca/intermediate` | record | yes | every converge |
+<!-- site-catalogue.md -->
+# Site catalogue
+
+What this site adds to the product's [catalogue](reference/catalogue/index.md): look here, and
+there, before designing anything. A site row is named differently from every product row and
+never redefines one; each entry says what product entry it builds on. The only thing a site
+sets on a product entry is a class value.
+
+## Classes
+
+<a id="class-family-desk"></a>
+
+### family-desk
+
+Adds a class to the product's; implies the product class [workstation](reference/catalogue/classes.md#workstation).
+
+A shared desktop at home.
+
+- Kinds: machine
+- Implies: [workstation](reference/catalogue/classes.md#workstation)
+- All implied: [managed](reference/catalogue/classes.md#managed), [directory-client](reference/catalogue/classes.md#directory-client), [workstation](reference/catalogue/classes.md#workstation)
+- Profiles: [desk](#profile-desk)
+- Profiles through implied classes: [base](reference/catalogue/profiles.md#base), [storage](reference/catalogue/profiles.md#storage), [network-machine](reference/catalogue/profiles.md#network-machine), [observability](reference/catalogue/profiles.md#observability), [directory-client](reference/catalogue/profiles.md#directory-client), [workstation](reference/catalogue/profiles.md#workstation), [network-endpoint](reference/catalogue/profiles.md#network-endpoint)
+- Roles through its profiles: [example.site.journal](#role-example-site-journal), [example.site.kiosk](#role-example-site-kiosk)
+- Hosts: [desk1](hosts/desk1.md)
+
+## Class values
+
+Values of role options that every host of a class takes, from the site's `catalogue/profiles.yml`.
+
+| Class | Role option | Value | Effect |
+|---|---|---|---|
+| [family-desk](#class-family-desk) | example.site.journal.journal_cap | 8G | adds, on the site's own class |
+| [family-desk](#class-family-desk) | example.site.journal.journal_forward | true | adds, on the site's own class |
+
+## Service types
+
+<a id="type-chat"></a>
+
+### chat
+
+Adds a service type to the product's.
+
+The household chat server.
+
+- Tier: derived
+- Endpoints: https 8448/tcp
+- Units: chat.service
+- Deliveries: chat
+- Services of this type: [chat](services.md#service-chat)
+
+## Profiles
+
+<a id="profile-desk"></a>
+
+### desk
+
+Adds a profile to the product's.
+
+Selected by: [family-desk](#class-family-desk).
+
+| Role | Phase | When |
+|---|---|---|
+| [example.site.journal](#role-example-site-journal) | os |  |
+| [example.site.kiosk](#role-example-site-kiosk) | service | hardware_gpu |
+
+## Hardware
+
+| Hardware | Effect | What | Board | Memory (MiB) | Cores | Hosts |
+|---|---|---|---|---|---|---|
+| <a id="hardware-generic-desktop"></a>generic-desktop | adds | Small desktop without a BMC. | Sample Works SW-D3 |  |  | [desk1](hosts/desk1.md) |
+| <a id="hardware-generic-server"></a>generic-server | adds | Rack server with an IPMI BMC. | Sample Works SW-R7 | 131072 | 32 | [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [probe](hosts/probe.md) |
+
+## Site roles
+
+<a id="role-example-site-journal"></a>
+
+### example.site.journal
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+Journal size and forwarding.
+
+Run by the profile rows of: [desk](#profile-desk).
+
+Carried by: [desk1](hosts/desk1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| journal_cap | str | 1G |
+| journal_forward | bool | false |
+
+<a id="role-example-site-kiosk"></a>
+
+### example.site.kiosk
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+A kiosk session on a shared display.
+
+Run by the profile rows of: [desk](#profile-desk).
+
+No host carries it.
+
+| Input | Type | Default |
+|---|---|---|
+| kiosk_idle_minutes | int | 10 |
+| kiosk_url | str | '' |
 <!-- where.md -->
 # Where is what
 

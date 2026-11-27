@@ -94,9 +94,9 @@
 | | |
 |---|---|
 | Kind | machine |
-| Classes | laptop (implies directory-client, managed, workstation) |
+| Classes | [laptop](../site-catalogue.md#class-laptop) (implies directory-client, managed, workstation) |
 | OS | debian-12 |
-| Hardware | generic-desktop: Example Systems ED-200, 16384 MiB |
+| Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Example Systems ED-200, 16384 MiB |
 | Provides | [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/desk1.md) |
 
@@ -139,14 +139,14 @@
 | [fundament.workstation.realtime_limits](../reference/roles/workstation/realtime_limits.md) | os |
 | [fundament.workstation.rt_tools](../reference/roles/workstation/rt_tools.md) | os |
 | [fundament.network.network_interfaces](../reference/roles/network/network_interfaces.md) | os |
-| example.site.journal | os |
-| example.site.gpu_driver | os |
-| example.site.nic_module | os |
+| [example.site.journal](../site-catalogue.md#role-example-site-journal) | os |
+| [example.site.gpu_driver](../site-catalogue.md#role-example-site-gpu-driver) | os |
+| [example.site.nic_module](../site-catalogue.md#role-example-site-nic-module) | os |
 | [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
 | [fundament.linux.identity_client](../reference/roles/linux/identity_client.md) | identity |
 | [fundament.linux.login_gate](../reference/roles/linux/login_gate.md) | identity |
-| example.site.dir_client | identity |
+| [example.site.dir_client](../site-catalogue.md#role-example-site-dir-client) | identity |
 | [fundament.storage.nfs_client](../reference/roles/storage/nfs_client.md) | storage |
 | [fundament.linux.user_scratch](../reference/roles/linux/user_scratch.md) | storage |
 | [fundament.linux.ticket_sync](../reference/roles/linux/ticket_sync.md) | service |
@@ -299,9 +299,9 @@ The one hypervisor; its guests stop with it.
 | | |
 |---|---|
 | Kind | machine |
-| Classes | hypervisor, rack-server (implies managed) |
+| Classes | hypervisor, [rack-server](../site-catalogue.md#class-rack-server) (implies managed) |
 | OS | debian-12 |
-| Hardware | generic-server: Example Systems ES-1100, example-cpu16, 65536 MiB |
+| Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Example Systems ES-1100, example-cpu16, 65536 MiB |
 | Guests | [store](store.md), [jump](jump.md), [dir1](dir1.md), [acme1](acme1.md), [vm1](vm1.md) |
 | Provides | [netboot](../services.md#service-netboot), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
@@ -348,15 +348,15 @@ The one hypervisor; its guests stop with it.
 | [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
 | [fundament.network.interface_pinning](../reference/roles/network/interface_pinning.md) | os |
 | [fundament.virt.proxmox](../reference/roles/virt/proxmox.md) | os |
-| example.site.realtime | os |
+| [example.site.realtime](../site-catalogue.md#role-example-site-realtime) | os |
 | [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
 | [fundament.storage.zfs_pool](../reference/roles/storage/zfs_pool.md) | storage |
 | [fundament.storage.nfs_client](../reference/roles/storage/nfs_client.md) | storage |
 | [fundament.storage.backup](../reference/roles/storage/backup.md) | storage |
 | [fundament.virt.container_state_datasets](../reference/roles/virt/container_state_datasets.md) | storage |
-| example.site.vault_agent | storage |
-| example.site.site_psu | storage |
+| [example.site.vault_agent](../site-catalogue.md#role-example-site-vault-agent) | storage |
+| [example.site.site_psu](../site-catalogue.md#role-example-site-site-psu) | storage |
 | [fundament.edge.acme_run_timer](../reference/roles/edge/acme_run_timer.md) | service |
 | [fundament.enroll.pxe_server](../reference/roles/enroll/pxe_server.md) | service |
 | [fundament.storage.nfs_scratch](../reference/roles/storage/nfs_scratch.md) | service |
@@ -370,7 +370,7 @@ The one hypervisor; its guests stop with it.
 | [fundament.observability.smart_exporter](../reference/roles/observability/smart_exporter.md) | observe |
 | [fundament.observability.psu_exporter](../reference/roles/observability/psu_exporter.md) | observe |
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
-| example.site.site_diag | observe |
+| [example.site.site_diag](../site-catalogue.md#role-example-site-site-diag) | observe |
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
@@ -400,14 +400,14 @@ The one hypervisor; its guests stop with it.
 |---|---|---|---|---|
 | [acme1](acme1.md) | container |  | [hv1](hv1.md) | 192.0.2.42 |
 | [anchor1](anchor1.md) | machine | managed |  | 192.0.2.20, 198.51.100.65 |
-| [desk1](desk1.md) | machine | laptop |  | 192.0.2.84 |
+| [desk1](desk1.md) | machine | [laptop](../site-catalogue.md#class-laptop) |  | 192.0.2.84 |
 | [dir1](dir1.md) | container | directory-server | [hv1](hv1.md) | 192.0.2.68 |
 | [fw](fw.md) | appliance | firewall |  | 192.0.2.1, 192.0.2.65, 192.0.2.129, 198.51.100.129, 198.51.100.194 |
-| [hv1](hv1.md) | machine | hypervisor, rack-server |  | 192.0.2.10, 192.0.2.11, 192.0.2.69, 198.51.100.1 |
+| [hv1](hv1.md) | machine | hypervisor, [rack-server](../site-catalogue.md#class-rack-server) |  | 192.0.2.10, 192.0.2.11, 192.0.2.69, 198.51.100.1 |
 | [jump](jump.md) | container | bastion | [hv1](hv1.md) | 192.0.2.67, 198.51.100.3 |
 | [old1](old1.md) (parked) | machine | workstation |  |  |
 | [robot1](robot1.md) | machine |  |  | 198.51.100.10 |
-| [spoke1](spoke1.md) | cloud_vm | edge-node |  | 198.51.100.138, 198.51.100.66 |
+| [spoke1](spoke1.md) | cloud_vm | [edge-node](../site-catalogue.md#class-edge-node) |  | 198.51.100.138, 198.51.100.66 |
 | [store](store.md) | container | file-server, idp-server | [hv1](hv1.md) | 192.0.2.66, 198.51.100.2 |
 | [sw1](sw1.md) | device |  |  |  |
 | [ups1](ups1.md) | device |  |  | 192.0.2.40 |
@@ -526,7 +526,7 @@ The one hypervisor; its guests stop with it.
 | | |
 |---|---|
 | Kind | cloud_vm |
-| Classes | edge-node (implies managed) |
+| Classes | [edge-node](../site-catalogue.md#class-edge-node) (implies managed) |
 | OS | debian-12 |
 | Cloud | cloudy, small-2, eu-1 |
 | Provides | [booking](../services.md#service-booking), [node-metrics](../services.md#service-node-metrics), [pages](../services.md#service-pages), [sshd](../services.md#service-sshd) |
@@ -566,7 +566,7 @@ The one hypervisor; its guests stop with it.
 | [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
 | [fundament.cloud.booking](../reference/roles/cloud/booking.md) | service |
-| example.site.edge_agent | service |
+| [example.site.edge_agent](../site-catalogue.md#role-example-site-edge-agent) | service |
 | [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |

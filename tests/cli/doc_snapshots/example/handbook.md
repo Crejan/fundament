@@ -85,7 +85,8 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 - **Using the site:** the user guide is a tree of its own, built with
   `fundament doc example --audience users`; [Publish the user guide of a site](product/operate/publish-user-guide.md).
 - **Changing the site, as a person or an agent:** start at [The change loop and the task map](product/operate/index.md); look in
-  [the catalogue](reference/catalogue/index.md) before designing anything new.
+  [the site's own catalogue](site-catalogue.md) and in
+  [the product's](reference/catalogue/index.md) before designing anything new.
 
 | | |
 |---|---|
@@ -583,6 +584,352 @@ Where a run finds no value: the play that creates the secret on its target write
 
 `doc/secrets-sources.md` states a source for these refs, which the model derives no slot for:
 host/retired9/wifi-psk.
+<!-- site-catalogue.md -->
+# Site catalogue
+
+What this site adds to the product's [catalogue](reference/catalogue/index.md): look here, and
+there, before designing anything. A site row is named differently from every product row and
+never redefines one; each entry says what product entry it builds on. The only thing a site
+sets on a product entry is a class value.
+
+## Classes
+
+<a id="class-kiosk"></a>
+
+### kiosk
+
+Adds a class to the product's; implies the product class [workstation](reference/catalogue/classes.md#workstation).
+
+A shared display terminal in a public room.
+
+- Kinds: machine
+- Implies: [workstation](reference/catalogue/classes.md#workstation)
+- All implied: [managed](reference/catalogue/classes.md#managed), [directory-client](reference/catalogue/classes.md#directory-client), [workstation](reference/catalogue/classes.md#workstation)
+- Profiles: [kiosk](#profile-kiosk)
+- Profiles through implied classes: [base](reference/catalogue/profiles.md#base), [storage](reference/catalogue/profiles.md#storage), [network-machine](reference/catalogue/profiles.md#network-machine), [observability](reference/catalogue/profiles.md#observability), [directory-client](reference/catalogue/profiles.md#directory-client), [workstation](reference/catalogue/profiles.md#workstation), [network-endpoint](reference/catalogue/profiles.md#network-endpoint)
+- Presence: on-demand
+- Secret slots: host kiosk-token (text, generate); host autologin-password (text, generate)
+- Roles through its profiles: [example.site.kiosk](#role-example-site-kiosk)
+
+<a id="class-laptop"></a>
+
+### laptop
+
+Adds a class to the product's; implies the product class [workstation](reference/catalogue/classes.md#workstation).
+
+A workstation that travels; its disk is encrypted.
+
+- Kinds: machine
+- Implies: [workstation](reference/catalogue/classes.md#workstation)
+- All implied: [managed](reference/catalogue/classes.md#managed), [directory-client](reference/catalogue/classes.md#directory-client), [workstation](reference/catalogue/classes.md#workstation)
+- Profiles: [laptop](#profile-laptop)
+- Profiles through implied classes: [base](reference/catalogue/profiles.md#base), [storage](reference/catalogue/profiles.md#storage), [network-machine](reference/catalogue/profiles.md#network-machine), [observability](reference/catalogue/profiles.md#observability), [directory-client](reference/catalogue/profiles.md#directory-client), [workstation](reference/catalogue/profiles.md#workstation), [network-endpoint](reference/catalogue/profiles.md#network-endpoint)
+- Flags: encrypted layout
+- Secret slots: host disk-passphrase (text, generate)
+- Roles through its profiles: [example.site.journal](#role-example-site-journal), [example.site.gpu_driver](#role-example-site-gpu-driver), [example.site.nic_module](#role-example-site-nic-module), [example.site.dir_client](#role-example-site-dir-client)
+- Hosts: [desk1](hosts/desk1.md)
+
+<a id="class-edge-node"></a>
+
+### edge-node
+
+Adds a class to the product's; implies the product class [managed](reference/catalogue/classes.md#managed).
+
+A cloud node at the edge; it receives its certificate by push.
+
+- Kinds: cloud_vm
+- Implies: [managed](reference/catalogue/classes.md#managed)
+- Profiles: [edge](#profile-edge)
+- Profiles through implied classes: [base](reference/catalogue/profiles.md#base), [storage](reference/catalogue/profiles.md#storage), [network-machine](reference/catalogue/profiles.md#network-machine), [observability](reference/catalogue/profiles.md#observability)
+- Roles through its profiles: [example.site.edge_agent](#role-example-site-edge-agent)
+- Hosts: [spoke1](hosts/spoke1.md)
+
+<a id="class-rack-server"></a>
+
+### rack-server
+
+Adds a class to the product's; implies the product class [managed](reference/catalogue/classes.md#managed).
+
+A rack machine with the site's tuning and its hardware's exporters.
+
+- Kinds: machine
+- Implies: [managed](reference/catalogue/classes.md#managed)
+- Profiles: [rack](#profile-rack)
+- Profiles through implied classes: [base](reference/catalogue/profiles.md#base), [storage](reference/catalogue/profiles.md#storage), [network-machine](reference/catalogue/profiles.md#network-machine), [observability](reference/catalogue/profiles.md#observability)
+- Roles through its profiles: [example.site.realtime](#role-example-site-realtime), [example.site.vault_agent](#role-example-site-vault-agent), [example.site.site_diag](#role-example-site-site-diag), [example.site.site_psu](#role-example-site-site-psu)
+- Hosts: [hv1](hosts/hv1.md)
+
+## Class values
+
+Values of role options that every host of a class takes, from the site's `catalogue/profiles.yml`.
+
+| Class | Role option | Value | Effect |
+|---|---|---|---|
+| [laptop](#class-laptop) | example.site.journal.journal_forward | true | adds, on the site's own class |
+| [rack-server](#class-rack-server) | example.site.realtime.realtime_governor | powersave | adds, on the site's own class |
+| [rack-server](#class-rack-server) | example.site.site_diag.site_diag_timeout | 60 | adds, on the site's own class |
+| [workstation](reference/catalogue/classes.md#workstation) | example.site.journal.journal_cap | 2G | adds, on a product class |
+
+## Service types
+
+<a id="type-wiki"></a>
+
+### wiki
+
+Adds a service type to the product's.
+
+The site's wiki, served by one of its containers.
+
+- Tier: derived
+- Endpoints: https 8443/tcp
+- Units: wiki.service
+- Flags: authenticates its own users, trusts the proxy's headers, signs in at the IdP, has a restore
+- Deliveries: wiki-account
+- For its users: The site's wiki; you sign in with your site account.
+- Rights by param: `editors`: You may edit the wiki.
+- Secret slots: service admin-password (text, generate)
+- Grants: wiki-admin
+- Accounts: wiki-bind
+- Command accounts: wiki-mirror
+- Observability: rules wiki; dashboards wiki; diag verbs wiki; units wiki-index.timer
+- Services of this type: [wiki](services.md#service-wiki)
+
+| Param | Type | Default | Required |
+|---|---|---|---|
+| theme | enum light, dark | light |  |
+| editors | list |  | yes |
+| max_upload_mb | int | 20 |  |
+
+## Profiles
+
+<a id="profile-kiosk"></a>
+
+### kiosk
+
+Adds a profile to the product's.
+
+Selected by: [kiosk](#class-kiosk).
+
+| Role | Phase | Binding |
+|---|---|---|
+| [example.site.kiosk](#role-example-site-kiosk) | service | base |
+
+<a id="profile-laptop"></a>
+
+### laptop
+
+Adds a profile to the product's.
+
+Selected by: [laptop](#class-laptop).
+
+| Role | Phase | When |
+|---|---|---|
+| [example.site.journal](#role-example-site-journal) | os |  |
+| [example.site.gpu_driver](#role-example-site-gpu-driver) | os | hardware_gpu |
+| [example.site.nic_module](#role-example-site-nic-module) | os | hardware_module |
+| [example.site.dir_client](#role-example-site-dir-client) | identity | realm_member |
+
+<a id="profile-edge"></a>
+
+### edge
+
+Adds a profile to the product's.
+
+Selected by: [edge-node](#class-edge-node).
+
+| Role | Phase |
+|---|---|
+| [example.site.edge_agent](#role-example-site-edge-agent) | service |
+
+<a id="profile-rack"></a>
+
+### rack
+
+Adds a profile to the product's.
+
+Selected by: [rack-server](#class-rack-server).
+
+| Role | Phase | When | After |
+|---|---|---|---|
+| [example.site.realtime](#role-example-site-realtime) | os |  |  |
+| [example.site.vault_agent](#role-example-site-vault-agent) | storage | backups |  |
+| [example.site.site_psu](#role-example-site-site-psu) | storage | hardware_psu_sensors |  |
+| [example.site.site_diag](#role-example-site-site-diag) | observe | diag | site_psu |
+
+## Hardware
+
+| Hardware | Effect | What | Board | CPU | Memory (MiB) | Cores | Hosts |
+|---|---|---|---|---|---|---|---|
+| <a id="hardware-generic-desktop"></a>generic-desktop | adds | Desktop tower without a BMC. | Example Systems ED-200 |  | 16384 | 8 | [desk1](hosts/desk1.md) |
+| <a id="hardware-generic-server"></a>generic-server | adds | Rack server with a Redfish BMC. | Example Systems ES-1100 | example-cpu16 | 65536 | 16 | [hv1](hosts/hv1.md) |
+
+## Site roles
+
+<a id="role-example-site-dir-client"></a>
+
+### example.site.dir_client
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+The directory client.
+
+Run by the profile rows of: [laptop](#profile-laptop).
+
+Carried by: [desk1](hosts/desk1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| dir_client_mkhomedir | bool | true |
+
+<a id="role-example-site-edge-agent"></a>
+
+### example.site.edge_agent
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+The edge node's agent.
+
+Run by the profile rows of: [edge](#profile-edge).
+
+Carried by: [spoke1](hosts/spoke1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| edge_agent_peers | map | {} |
+
+<a id="role-example-site-gpu-driver"></a>
+
+### example.site.gpu_driver
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+The vendor GPU driver.
+
+Run by the profile rows of: [laptop](#profile-laptop).
+
+Carried by: [desk1](hosts/desk1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| gpu_driver_branch | enum stable, beta | stable |
+
+<a id="role-example-site-journal"></a>
+
+### example.site.journal
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+Journal size and forwarding.
+
+Run by the profile rows of: [laptop](#profile-laptop).
+
+Carried by: [desk1](hosts/desk1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| journal_cap | str | 1G |
+| journal_forward | bool | false |
+
+<a id="role-example-site-kiosk"></a>
+
+### example.site.kiosk
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+A kiosk session on a shared display.
+
+Run by the profile rows of: [kiosk](#profile-kiosk).
+
+No host carries it.
+
+| Input | Type | Required | Default | Set by |
+|---|---|---|---|---|
+| kiosk_idle_minutes | int |  | 10 |  |
+| kiosk_token | str | yes |  | a secret slot of the host's class |
+| kiosk_base_fqdn | str | yes |  | the profile row's binding |
+| kiosk_url | str |  | '' |  |
+
+<a id="role-example-site-nic-module"></a>
+
+### example.site.nic_module
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+Out-of-tree NIC driver modules.
+
+Run by the profile rows of: [laptop](#profile-laptop).
+
+Carried by: [desk1](hosts/desk1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| nic_module_names | list | [] |
+
+<a id="role-example-site-realtime"></a>
+
+### example.site.realtime
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+Real-time tuning.
+
+Run by the profile rows of: [rack](#profile-rack).
+
+Carried by: [hv1](hosts/hv1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| realtime_governor | enum performance, powersave | powersave |
+| realtime_isolcpus | str | '' |
+| realtime_tuning | record {irq_affinity, latency_us} | {irq_affinity: '', latency_us: 50} |
+
+<a id="role-example-site-site-diag"></a>
+
+### example.site.site_diag
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+The diag toolkit.
+
+Run by the profile rows of: [rack](#profile-rack).
+
+Carried by: [hv1](hosts/hv1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| site_diag_timeout | int | 30 |
+
+<a id="role-example-site-site-psu"></a>
+
+### example.site.site_psu
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+PSU telemetry from the BMC.
+
+Run by the profile rows of: [rack](#profile-rack).
+
+Carried by: [hv1](hosts/hv1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| site_psu_interval | int | 60 |
+
+<a id="role-example-site-vault-agent"></a>
+
+### example.site.vault_agent
+
+Adds a site role; it runs on its host through [fundament.linux.site_role](reference/roles/linux/site_role.md).
+
+The backup runner's host side.
+
+Run by the profile rows of: [rack](#profile-rack).
+
+Carried by: [hv1](hosts/hv1.md).
+
+| Input | Type | Default |
+|---|---|---|
+| vault_agent_nice | int | 10 |
 <!-- where.md -->
 # Where is what
 

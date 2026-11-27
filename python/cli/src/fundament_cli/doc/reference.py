@@ -101,9 +101,11 @@ def _run_by(cat: Catalogue) -> dict[str, list[dict[str, Any]]]:
 
 
 def catalogue_pages(env: Environment, cat: Catalogue | None = None,
-                    roles: int | None = None) -> dict[str, str]:
-    """The catalogue reference, of the product's catalogue unless `cat` names another."""
-    return catalogue.pages(env, cat if cat is not None else product_catalogue(), roles)
+                    roles: int | None = None, site_page: bool = False) -> dict[str, str]:
+    """The catalogue reference, of the product's catalogue unless `cat` names another;
+    `site_page`: its index points at the site catalogue page of the tree."""
+    return catalogue.pages(env, cat if cat is not None else product_catalogue(), roles,
+                           site_page)
 
 
 def _leading_comment(text: str) -> str:

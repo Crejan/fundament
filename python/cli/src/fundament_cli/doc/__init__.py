@@ -49,8 +49,8 @@ from ..check import check
 from ..converge import play, release
 from ..converge.errors import OK, USAGE
 from ..layout import HANDOVER_FILE
-from . import handbook, links, places, reach, reference, users, views
-from .links import Entries, Linker, slug
+from . import handbook, links, places, reach, reference, sitecatalogue, users, views
+from .links import CATALOGUE_PAGE, Entries, Linker, slug
 
 # The site's hand-written pages, copied under site/ as they are: every Markdown file beside
 # site.yml (README, RUNBOOK, PRODUCT-GAPS and what they link) and its doc/ tree.
@@ -207,7 +207,8 @@ GENERATORS: dict[str, Callable[[Environment, Site], Pages]] = {
     "firewall": firewall, "services": services}
 
 
-def product_reference(env: Environment, collections: Path, doc: Path | None) -> Pages:
+def product_reference(env: Environment, collections: Path, doc: Path | None,
+                      site_page: bool = False) -> Pages:
     roles = reference.roles(collections)
     pages = {f"reference/roles/{r['collection']}/{r['name']}.md": _render(env, "role.md.j2", r=r)
              for r in roles}
@@ -220,7 +221,7 @@ def product_reference(env: Environment, collections: Path, doc: Path | None) -> 
                                               playbooks=reference.playbooks(collections))
     pages["reference/drift.md"] = _render(
         env, "drift.md.j2", drift=reference.drift(doc, roles) if doc else None)
-    pages.update(reference.catalogue_pages(env, roles=len(roles)))
+    pages.update(reference.catalogue_pages(env, roles=len(roles), site_page=site_page))
     return pages
 
 
@@ -380,7 +381,8 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
         **({"providers.md": _render(env, "providers.md.j2", rows=external)} if external else {}),
         "index.md": _render(
             env, "handbook.md.j2", s=handbook.start(site, site_dir, entries.at("index.md")),
-            link=entries.at("index.md"), tasks=links.tasks(), entry=links.task("index.md"),
+            link=entries.at("index.md"), tasks=links.tasks(),
+            catalogue_page=CATALOGUE_PAGE, entry=links.task("index.md"),
             publish=links.task("publish-user-guide.md"),
             terms=links("model/terms.md", "the terms page"),
             counts={"hosts": handbook.plural(len(site.hosts), "host"),
@@ -393,6 +395,8 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
                     "storage": handbook.storage_count(site),
                     "providers": handbook.plural(len(external), "provider") if external else ""},
             handwritten=[(t, p) for t, p in own if p not in layout]),
+        CATALOGUE_PAGE: sitecatalogue.page(env, site, site_dir,
+                                                 entries.at(CATALOGUE_PAGE)),
         "where.md": _render(env, "where.md.j2", w=places.where(site, entries.at("where.md")),
                             link=entries.at("where.md")),
         "reach.md": _render(env, "reach.md.j2", link=entries.at("reach.md"),
@@ -422,7 +426,7 @@ def pages(site: Site, site_dir: Path, findings: list[str],
     out: Pages = {}
     for generate in GENERATORS.values():
         out.update(generate(env, site))
-    out.update(product_reference(env, collections, doc))
+    out.update(product_reference(env, collections, doc, site_page=True))
     product = product_docs(doc, set(out))
     out.update(product)
     own = {path: site_page(src, site_dir) for path, src in handwritten(site_dir).items()}
@@ -468,7 +472,8 @@ def navigation(all_pages: Pages, tiers: Iterable[tuple[str, list[str]]] = ()) ->
     nav: list[Any] = [{"Handbook": "index.md"}, {"Where is what": "where.md"},
                       {"Reaching the site": "reach.md"},
                       {"Operations": "operations.md"},
-                      {"Secrets": "secrets.md"}]
+                      {"Secrets": "secrets.md"},
+                      {"Site catalogue": CATALOGUE_PAGE}]
     groups = [(tier.capitalize(), hosts) for tier, hosts in tiers]
     model: list[Any] = []
     for title, prefix, by in (("Network", links.NETWORK, []), ("Hosts", "hosts/", groups),

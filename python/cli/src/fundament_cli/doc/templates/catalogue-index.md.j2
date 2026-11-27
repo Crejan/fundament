@@ -10,6 +10,10 @@ The pages: [classes](classes.md), [service types](service-types.md),
 [entitlements](entitlements.md), [grants and accounts](grants.md). The roles are under
 [Roles](../roles/index.md); each role page names the profiles and classes that run it.
 
+{% if site_page %}
+What this site adds to it is on the [site catalogue](../../site-catalogue.md) page.
+
+{% endif %}
 This catalogue holds {{ classes | length }} classes, {{ types | length }} service types and
 {{ profiles | length }} profiles{% if roles is not none %}; the release ships {{ roles }} roles{% endif %}.
 {% if classes %}

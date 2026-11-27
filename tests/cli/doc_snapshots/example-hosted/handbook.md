@@ -64,7 +64,8 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 - **Using the site:** the user guide is a tree of its own, built with
   `fundament doc example-hosted --audience users`; Publish the user guide of a site (`operate/publish-user-guide.md`).
 - **Changing the site, as a person or an agent:** start at The change loop and the task map (`operate/index.md`); look in
-  [the catalogue](reference/catalogue/index.md) before designing anything new.
+  [the site's own catalogue](site-catalogue.md) and in
+  [the product's](reference/catalogue/index.md) before designing anything new.
 
 | | |
 |---|---|
@@ -342,6 +343,19 @@ Where a run finds no value: the store makes the value.
 | `site/automation-key` | blob | ssh-key | yes | `public/site/automation-key.pub` missing | every converge |
 | `site/ca/ssh` | blob | ssh-ca | yes | `public/site/ca/ssh.pub` committed | every converge |
 | `site/ca/x509` | record | x509-ca | yes | `public/site/ca/x509.pub` committed | every converge |
+<!-- site-catalogue.md -->
+# Site catalogue
+
+What this site adds to the product's [catalogue](reference/catalogue/index.md): look here, and
+there, before designing anything. A site row is named differently from every product row and
+never redefines one; each entry says what product entry it builds on. The only thing a site
+sets on a product entry is a class value.
+
+## Hardware
+
+| Hardware | Effect | What | Board | Hosts |
+|---|---|---|---|---|
+| <a id="hardware-generic-desktop"></a>generic-desktop | adds | Small desktop without a BMC. | Sample Works SW-D3 | [desk1](hosts/desk1.md), [docs](hosts/docs.md) |
 <!-- where.md -->
 # Where is what
 

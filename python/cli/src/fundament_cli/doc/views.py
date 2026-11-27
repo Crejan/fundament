@@ -491,7 +491,7 @@ def host_rows(site: Site) -> list[dict[str, Any]]:
     out = []
     for name in sorted(site.hosts):
         h = site.hosts[name]
-        out.append({"name": name, "kind": h.kind, "classes": ", ".join(sorted(h.classes)),
+        out.append({"name": name, "kind": h.kind, "classes": sorted(h.classes),
                     "parent": h.placement.parent if h.placement else "",
                     "addresses": ", ".join(a.address for a in addresses(site, name)
                                            if not a.retired),

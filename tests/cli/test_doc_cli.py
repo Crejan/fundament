@@ -423,3 +423,34 @@ def test_the_reference_needs_no_site(tmp_path, capsys):
 ])
 def test_a_backup_schedule_reads_in_words_and_an_unknown_one_stays_quoted(spec, words):
     assert users.calendar_words(spec) == words
+
+
+def test_every_site_catalogue_entry_has_a_line_on_its_page(sites):
+    """A site's own class, type, profile, hardware row and role each have an entry the page
+    anchors, and a host page links the class and the role it names."""
+    site = sites["example"]
+    own, base = site.catalogue, product_catalogue()
+    env = doc.environment()
+    pages = doc.site_handbook(env, site, SITES / "example", [], ROOT / "collections",
+                              doc.handbook.Links(None), [])
+    page = pages["site-catalogue.md"]
+    entries = [("class", n) for n in own.classes if n not in base.classes]
+    entries += [("type", n) for n in own.service_types if n not in base.service_types]
+    entries += [("profile", n) for n in own.profiles if n not in base.profiles]
+    entries += [("hardware", n) for n in own.hardware if n not in base.hardware]
+    entries += [("role", n) for n, r in own.roles.items() if r.site]
+    assert {k for k, _ in entries} == {"class", "type", "profile", "hardware", "role"}
+    for kind, name in entries:
+        assert f'<a id="{kind}-{name.replace(".", "-").replace("_", "-")}"></a>' in page, name
+    host = doc.hosts(env, site)["hosts/desk1.md"]
+    assert "(../site-catalogue.md#class-laptop)" in host
+    assert "(../site-catalogue.md#role-example-site-journal)" in host
+
+
+def test_a_site_without_a_catalogue_says_so_in_one_line(sites):
+    bare = replace(sites["example-hosted"], catalogue=product_catalogue())
+    page = doc.site_handbook(doc.environment(), bare, SITES / "example-hosted", [],
+                             ROOT / "collections", doc.handbook.Links(None),
+                             [])["site-catalogue.md"]
+    assert "has no catalogue of its own" in page
+    assert "##" not in page

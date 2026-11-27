@@ -1,0 +1,128 @@
+# Site catalogue
+{% if empty %}
+
+This site has no catalogue of its own: it uses the [product's catalogue](reference/catalogue/index.md) as it is.
+{% else %}
+
+What this site adds to the product's [catalogue](reference/catalogue/index.md): look here, and
+there, before designing anything. A site row is named differently from every product row and
+never redefines one; each entry says what product entry it builds on. The only thing a site
+sets on a product entry is a class value.
+{% if classes %}
+
+## Classes
+{% for c in classes %}
+
+<a id="{{ c.anchor }}"></a>
+
+### {{ c.name }}
+
+{{ c.adds }}.
+
+{{ c.description }}
+
+{% for label, text in c.facts %}
+- {{ label }}: {{ text }}
+{% endfor %}
+{% if c.hosts %}
+- Hosts: {{ c.hosts }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if values %}
+
+## Class values
+
+Values of role options that every host of a class takes, from the site's `catalogue/profiles.yml`.
+
+{{ values | table([("cls", "Class"), ("key", "Role option"), ("value", "Value"), ("effect", "Effect")]) }}
+{% endif %}
+{% if types %}
+
+## Service types
+{% for t in types %}
+
+<a id="{{ t.anchor }}"></a>
+
+### {{ t.name }}
+
+{{ t.adds }}.
+
+{{ t.description }}
+
+{% for label, text in t.facts %}
+- {{ label }}: {{ text }}
+{% endfor %}
+{% if t.services %}
+- Services of this type: {{ t.services }}
+{% endif %}
+{% if t.params %}
+
+{{ t.params | table([("name", "Param"), ("type", "Type"), ("default", "Default"), ("required", "Required")]) }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if profiles %}
+
+## Profiles
+{% for p in profiles %}
+
+<a id="{{ p.anchor }}"></a>
+
+### {{ p.name }}
+
+{{ p.adds }}.
+{% if p.description %}
+
+{{ p.description }}
+{% endif %}
+{% if p.classes %}
+
+Selected by: {{ p.classes }}.
+{% endif %}
+
+{{ p.rows | table([("role", "Role"), ("phase", "Phase"), ("when", "When"), ("bind", "Binding"), ("os", "OS"), ("after", "After"), ("action", "Action")]) }}
+{% endfor %}
+{% endif %}
+{% if hardware %}
+
+## Hardware
+
+{{ hardware | table([("name", "Hardware"), ("effect", "Effect"), ("what", "What"), ("board", "Board"), ("cpu", "CPU"), ("memory", "Memory (MiB)"), ("cores", "Cores"), ("hosts", "Hosts")]) }}
+{% endif %}
+{% if entitlements %}
+
+## Entitlements
+
+{{ entitlements | table([("name", "Entitlement"), ("effect", "Effect"), ("what", "What for"), ("group", "Group"), ("brings", "Brings"), ("origin", "From"), ("lands", "Lands on")]) }}
+{% endif %}
+{% if roles %}
+
+## Site roles
+{% for r in roles %}
+
+<a id="{{ r.anchor }}"></a>
+
+### {{ r.name }}
+
+{{ r.adds }}.
+{% if r.what %}
+
+{{ r.what }}
+{% endif %}
+{% if r.profiles %}
+
+Run by the profile rows of: {{ r.profiles }}.
+{% endif %}
+{% if r.hosts %}
+
+Carried by: {{ r.hosts }}.
+{% else %}
+
+No host carries it.
+{% endif %}
+
+{{ r.inputs | table([("name", "Input"), ("type", "Type"), ("required", "Required"), ("default", "Default"), ("set_by", "Set by")]) }}
+{% endfor %}
+{% endif %}
+{% endif %}
