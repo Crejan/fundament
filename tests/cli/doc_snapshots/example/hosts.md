@@ -447,6 +447,14 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | [sw1](sw1.md) | device |  |  |  |
 | [ups1](ups1.md) | device |  |  | 192.0.2.40 |
 | [vm1](vm1.md) | vm |  | [hv1](hv1.md) | 192.0.2.94, 192.0.2.158 |
+
+## Retired names
+
+Machines that left the model; their names are never handed out again.
+
+| Name | Where it went |
+|---|---|
+| altair | returned to the vendor |
 <!-- hosts/jump.md -->
 # jump
 

@@ -172,6 +172,8 @@ def hosts(env: Environment, site: Site) -> Pages:
         pages[f"hosts/{name}.md"] = _render(env, "host.md.j2", h=views.host_page(site, name, link),
                                             link=link)
     pages["hosts/index.md"] = _render(env, "hosts.md.j2", rows=views.host_rows(site),
+                                      retired=[{"name": n, "went": w} for n, w in
+                                               sorted(site.names.retired.items())],
                                       link=entries.at("hosts/index.md"))
     return pages
 
