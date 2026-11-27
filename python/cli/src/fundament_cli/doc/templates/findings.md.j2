@@ -27,3 +27,14 @@ Acknowledged in `acknowledged.yml`:
 
 None.
 {% endfor %}
+{% if vulnerabilities %}
+
+## Acknowledged vulnerabilities
+
+The `vulnerabilities.yml` entries that hold today; the scanner counts their findings
+acknowledged until the day after `until` ({{ product(vulns_page) }}).
+
+{% for v in vulnerabilities %}
+- `{{ v.id }}` on {{ v.targets }}{% if v.package %}, package `{{ v.package }}`{% endif %}, since {{ v.since }}, until {{ v.until }}: {{ v.reason }}
+{% endfor %}
+{% endif %}

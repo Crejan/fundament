@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,8 @@ from fundament_model.policy_lock import LOCK_FILE, lock_finding, proposed_findin
 from fundament_model.profile_table import PREDICATES, carried_targets, input_roles
 from fundament_model.secret_site import view
 from fundament_model.secret_slots import host_slots, run_slots
+from fundament_model.vulns import FILE as VULNS_FILE
+from fundament_model.vulns import active as active_acknowledgements
 from fundament_secrets.generators import generator
 from fundament_secrets.slots import GATES
 from fundament_secrets.store import PUBLIC_DIR
@@ -55,6 +58,7 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("rotate-secret.md", "Rotate a secret"),
          ("repin.md", "Move the release pin"),
          ("read-findings.md", "Read a finding"),
+         ("accept-vulnerability.md", "Accept a known vulnerability"),
          ("failed-converge.md", "A converge failed"),
          ("replace-host.md", "Replace or reinstall a host"),
          ("new-controller.md", "Set up a controller"),
@@ -413,6 +417,8 @@ RELEASE_SOURCE = ("The release pin", "converge/index.md#the-release-pin")
 LAYOUT_SOURCE = ("The site's hand-written pages", LAYOUT_PAGE)
 STALE_SOURCE = (f"{acknowledged.FILE} entries no line matches",
                 f"{FINDINGS_PAGE}#acknowledged-findings")
+VULNS_PAGE = f"{OPERATE}accept-vulnerability.md"
+EXPIRED_SOURCE = (f"{VULNS_FILE} entries past their until", f"{VULNS_PAGE}#when-it-expires")
 OTHER = ("Other", "")
 
 
@@ -438,7 +444,8 @@ def findings(site: Site, site_dir: Path, found: acknowledged.Review) -> list[dic
     def group(line: str) -> dict[str, list[Any]]:
         kind, _, text = line.partition(": ")
         key = kind if kind in ("role", "release", "layout") else \
-            "stale" if line.startswith(acknowledged.STALE) else by_line.get(text, "other")
+            "stale" if line.startswith(acknowledged.STALE) else \
+            "expired" if text.startswith(f"{VULNS_FILE}: ") else by_line.get(text, "other")
         return groups.setdefault(key, {"lines": [], "acknowledged": []})
 
     for line in found.new:
@@ -455,8 +462,18 @@ def findings(site: Site, site_dir: Path, found: acknowledged.Review) -> list[dic
                                          ("release", RELEASE_SOURCE),
                                          ("layout", LAYOUT_SOURCE), ("other", OTHER))]
     order.append(("stale", STALE_SOURCE[0], STALE_SOURCE[1], ""))
+    order.append(("expired", EXPIRED_SOURCE[0], EXPIRED_SOURCE[1], ""))
     return [{"title": title, "page": page, "more": more, **groups[key]}
             for key, title, page, more in order if key in groups]
+
+
+def vulnerabilities(site: Site, today: date) -> list[dict[str, Any]]:
+    """The vulnerabilities.yml entries that hold today, as the findings page lists them: the
+    scanner counts their findings acknowledged until the day after `until`."""
+    return [{"id": a.id, "targets": ", ".join(a.targets) or "every target",
+             "package": a.package or "", "since": a.since.isoformat(),
+             "until": a.until.isoformat(), "reason": reason_markdown(" ".join(a.reason.split()))}
+            for a in active_acknowledgements(site, today)]
 
 
 def product_pages() -> list[str]:

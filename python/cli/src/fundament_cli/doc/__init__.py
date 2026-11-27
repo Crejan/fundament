@@ -30,6 +30,7 @@ import socket
 import subprocess
 import sys
 from collections.abc import Callable, Iterable
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -364,7 +365,9 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
             guest_play=handbook.GUEST_PLAY, takeover=links.task("appliance-takeover.md"),
             **shared),
         "findings.md": _render(env, "findings.md.j2",
-                               groups=handbook.findings(site, site_dir, found), **shared)}
+                               groups=handbook.findings(site, site_dir, found),
+                               vulnerabilities=handbook.vulnerabilities(site, date.today()),
+                               vulns_page=handbook.VULNS_PAGE, **shared)}
 
 
 def pages(site: Site, site_dir: Path, findings: list[str],

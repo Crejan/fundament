@@ -8,7 +8,9 @@ roles (the tree and surface check the converge runs, over `<site>/collections` o
 `site_roles` directory, `role:`), the release pin (`release:`) and the site's hand-written
 pages against their fixed layout (`layout:`, `fundament_cli.layout`). A line the site's
 `acknowledged.yml` names prints as `acknowledged:` with its reason, before the new ones, and an
-entry no line matches is a new line (`fundament_cli.acknowledged`). The first line on stderr
+entry no line matches is a new line (`fundament_cli.acknowledged`). An entry of
+`vulnerabilities.yml` past its `until` is a `finding:` line: the check reads the clock, the
+load never does. The first line on stderr
 names the release and the commit it was built from, as `fundament --version` does. Exit 0
 with no line, 1 with any, acknowledged or not, 2 refused. `--roles-out` writes the site's role
 catalogue, as `fundament-catalogue-roles --site --out` does, when the roles pass.
@@ -24,12 +26,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import date
 from pathlib import Path
 
 from fundament_model import ModelError, load_site, site_roles_root
 from fundament_model.policy_lock import lock_finding, proposed_finding
 from fundament_model.rolespecs import collect, render
 from fundament_model.site_roles import tree_problems
+from fundament_model.vulns import expired_lines
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import site_directory
 
@@ -82,6 +86,7 @@ def check(site_dir: Path, roles_out: Path | None) -> tuple[list[str], list[str]]
     except ModelError as exc:
         return [f"model: {p}" for p in exc.problems], []
     findings = [f"finding: {f}" for f in site.findings]
+    findings += [f"finding: {line}" for line in expired_lines(site, date.today())]
     if lock := lock_finding(site, site_dir):
         findings.append(f"finding: {lock}")
     if proposal := proposed_finding(site, site_dir):

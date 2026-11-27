@@ -252,14 +252,16 @@ service. Listed only. [approvals.md#findings](approvals.md#findings).
 | `finding:` | stdout | a line of `Site.findings` (the sources above) |
 | `finding: policy.lock` | stdout | the lock is missing or differs from the model's rule set (`policy_lock.lock_finding`, [policy.md#policylock](policy.md#policylock)) |
 | `finding: policy.proposed.yml` | stdout | the proposed rows differ from the model's (`policy_lock.proposed_finding`, [policy.md#proposed-rows](policy.md#proposed-rows)) |
+| `finding: vulnerabilities.yml` | stdout | an entry of `vulnerabilities.yml` past its `until`, `<id> for <targets> expired on <until>` (`vulns.expired_lines`; [../operate/accept-vulnerability.md#when-it-expires](../operate/accept-vulnerability.md#when-it-expires)) |
 | `role:` | stdout | a problem of the site's own roles: the tree, declaration and surface check ([site-roles.md](site-roles.md)) |
 | `release:` | stdout | the `release` pin differs from the installed release ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
 | `layout:` | stdout | the site's hand-written pages against their fixed layout ([below](#check-layout)) |
 | `acknowledged:` | stdout | a line of the kinds above that `acknowledged.yml` names, with its reason ([below](#acknowledged-findings)) |
 | `acknowledged.yml:` | stdout | an entry of `acknowledged.yml` no line matches any more |
 
-The two `policy` lines carry the `finding:` prefix but are no load findings: the loader
-reads neither file, and no converge refuses on them. A `role:` line is what the converge
+The two `policy` lines and the `vulnerabilities.yml` line carry the `finding:` prefix but are no
+load findings: the loader reads neither policy file and no clock, and no converge refuses on
+them. A `role:` line is what the converge
 refuses at step 7, a `release:` line what it refuses right after the load.
 
 <a id="check-layout"></a>

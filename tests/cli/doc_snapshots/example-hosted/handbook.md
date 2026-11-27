@@ -145,6 +145,7 @@ task:
 - Rotate a secret (`operate/rotate-secret.md`)
 - Move the release pin (`operate/repin.md`)
 - Read a finding (`operate/read-findings.md`)
+- Accept a known vulnerability (`operate/accept-vulnerability.md`)
 - A converge failed (`operate/failed-converge.md`)
 - Replace or reinstall a host (`operate/replace-host.md`)
 - Set up a controller (`operate/new-controller.md`)

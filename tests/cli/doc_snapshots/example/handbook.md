@@ -226,6 +226,7 @@ task:
 - [Rotate a secret](product/operate/rotate-secret.md)
 - [Move the release pin](product/operate/repin.md)
 - [Read a finding](product/operate/read-findings.md)
+- [Accept a known vulnerability](product/operate/accept-vulnerability.md)
 - [A converge failed](product/operate/failed-converge.md)
 - [Replace or reinstall a host](product/operate/replace-host.md)
 - [Set up a controller](product/operate/new-controller.md)
