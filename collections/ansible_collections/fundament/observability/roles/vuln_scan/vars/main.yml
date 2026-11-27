@@ -11,8 +11,10 @@ vuln_scan_kept: >-
   {{ vuln_scan_targets | map(attribute='archive') | list
      + vuln_scan_targets | map(attribute='unpacked') | list }}
 # Grype reads these from the environment of both units: its database where the role keeps it,
-# updated only by the update timer, and no update check of its own release.
+# updated only by the update timer, and no update check of its own release. A root unit has
+# no HOME of its own, where Grype looks for a config.
 vuln_scan_grype_env:
+  HOME: "{{ vuln_scan_state_dir }}"
   GRYPE_DB_CACHE_DIR: "{{ vuln_scan_db_dir }}"
   GRYPE_DB_AUTO_UPDATE: "false"
   GRYPE_CHECK_FOR_APP_UPDATE: "false"
