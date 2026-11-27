@@ -115,8 +115,9 @@ it. The uplink's links share one link group, which the fence matches on:
   segments dropped;
 - the node's masqueraded segments masqueraded out of it (nat postrouting).
 
-`hostnet.roaming_uplink` derives the ports, the never-set (every segment's prefix and the prefixes of
-the foreign rows `never` names, IPv4, collapsed) and the masquerade sources. Preference is by route
+`hostnet.roaming_uplink` derives the ports, the never-set (every segment's prefix, on a site with an
+origin the origin's segments' too ([model/origin.md](model/origin.md)), and the prefixes of the
+foreign rows `never` names, IPv4, collapsed) and the masquerade sources. Preference is by route
 metric: the home default route (ifupdown2, metric 0) while its bridge has carrier, then wired, then the
 radio. `fundament.virt.proxmox` marks the home default route's bridge `ignore_routes_with_linkdown`,
 so pulling the home dongle hands over without a command. A networkd.conf drop-in keeps networkd off the

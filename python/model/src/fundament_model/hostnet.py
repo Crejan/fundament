@@ -239,14 +239,16 @@ def _v4(nets: list) -> tuple[str, ...]:
 
 def roaming_uplink(site: Site, host: str) -> Roaming:
     """A travelling node's roaming uplink: the table's physical ports (the wired match leaves
-    them out), the never-set (every segment's prefix and the named foreign rows', IPv4) and
-    the masquerade sources (the segments the node masquerades). IPv6 never leaves by it."""
+    them out), the never-set (every segment's prefix, its origin's too, and the named foreign
+    rows', IPv4) and the masquerade sources (the segments the node masquerades). IPv6 never
+    leaves by it."""
     from .policy import nat  # the policy layer reads this module
 
     h = _host(site, host)
     if h.roaming_uplink is None:
         raise ModelError([f"host {host}: no roaming_uplink"])
-    never = [s.prefix for s in site.segments.values()]
+    origin = site.origin.segments.values() if site.origin is not None else ()
+    never = [s.prefix for s in (*site.segments.values(), *origin)]
     never += [p for name in h.roaming_uplink.never for p in site.foreign[name].prefixes]
     sources = [n.source for n in nat(site, host) if n.kind == "masquerade"]
     return Roaming(h.roaming_uplink.wired, h.roaming_uplink.wireless,
