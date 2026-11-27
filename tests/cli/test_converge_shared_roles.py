@@ -1,5 +1,6 @@
-"""The converge with a shared roles directory (fix-3): the boundary checks it with the site,
-the snapshot carries it beside the site under a marked top, and the loader resolves it there."""
+"""The converge with a shared roles directory (fix-3) or an origin site: the boundary checks it
+with the site, the snapshot carries it beside the site under a marked top, and the loader
+resolves it there."""
 
 from __future__ import annotations
 
@@ -11,7 +12,8 @@ from pathlib import Path
 from fundament_cli.converge import boundary, cli, preflight, snapshot
 from fundament_model import load_site, site_roles_root
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites" / "example"
+SITES = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites"
+EXAMPLE = SITES / "example"
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -40,9 +42,9 @@ def _checkout(tmp_path: Path) -> Path:
 def test_the_boundary_and_the_snapshot_take_the_shared_directory(tmp_path):
     top = _checkout(tmp_path)
     site = top / "one"
-    shared = cli.shared_prefix(site, str(top))
-    assert shared == "collections/"
-    assert cli.shared_prefix(EXAMPLE, str(EXAMPLE.parent)) is None  # its own collections/
+    shared = cli.shared_dirs(site, str(top))
+    assert shared == boundary.Shared(("collections/",))
+    assert cli.shared_dirs(EXAMPLE, str(EXAMPLE.parent)) == boundary.Shared()  # its own
     commit = boundary.checked_commit(site, "site", shared=shared)
     run = tmp_path / "run"
     snap = snapshot.export_site(str(top), "one/", shared, commit, run / "site", "one")
@@ -59,7 +61,7 @@ def test_the_boundary_and_the_snapshot_take_the_shared_directory(tmp_path):
 
 def test_the_boundary_refuses_what_the_shared_directory_hides(tmp_path):
     top = _checkout(tmp_path)
-    site, shared = top / "one", "collections/"
+    site, shared = top / "one", boundary.Shared(("collections/",))
     (top / "collections" / "stray.bak").write_text("")
     refusal = boundary.checkout_refusal(site, "site", shared)
     assert refusal and "git ignores collections/stray.bak" in refusal, refusal
@@ -71,3 +73,30 @@ def test_the_boundary_refuses_what_the_shared_directory_hides(tmp_path):
     refusal = boundary.checkout_refusal(site, "site", shared)
     assert refusal and "collections/ansible_collections/linked is a link" in refusal, refusal
     assert boundary.checkout_refusal(site, "site") is None
+
+
+def test_the_boundary_and_the_snapshot_take_the_origin(tmp_path):
+    """The origin's directory is checked as a site directory is and carried beside the site;
+    the site loads its visitors from the read-only snapshot, so nothing of its run writes to
+    the origin."""
+    top = tmp_path.resolve() / "checkout"
+    for name in ("example-home", "example-away"):
+        shutil.copytree(SITES / name, top / name)
+    (top / ".gitignore").write_text(".cache/\nstray.*\n")
+    _git(top, "init", "-q", "--template=", "-b", "main")
+    _git(top, "add", ".")
+    _git(top, "commit", "-qm", "init")
+    site = top / "example-away"
+    shared = cli.shared_dirs(site, str(top))
+    assert shared == boundary.Shared((), "example-home/")
+    (top / "example-home" / ".cache").mkdir()
+    (top / "example-home" / ".cache" / "scratch").write_text("")  # read by nothing
+    (top / "example-home" / "hosts" / "stray.bak").write_text("")
+    commit = boundary.checked_commit(site, "site", shared=shared)
+    snap = snapshot.export_site(str(top), "example-away/", shared, commit, tmp_path / "run" /
+                                "site", "example-away")
+    assert not os.access(snap.parent / "example-home" / "hosts", os.W_OK)
+    assert load_site(snap).hosts["bench-1"].origin == "example-home"
+    (top / "example-home" / "hosts" / "stray.yml").write_text("kind: device\n")
+    refusal = boundary.checkout_refusal(site, "site", shared)
+    assert refusal and "git ignores example-home/hosts/stray.yml" in refusal, refusal

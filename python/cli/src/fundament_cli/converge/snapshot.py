@@ -3,10 +3,11 @@ reads the site from here, never from the worktree.
 
 The site subtree of the pinned commit is written from raw blobs (`ls-tree` plus `cat-file
 --batch`, no attribute consulted, replace objects off), each blob's hash checked against its
-id, into `<run>/site/<the site's path in its checkout>`, read-only, with the roles
-directory the site shares beside it at its own path and a `.git` directory marking
-`<run>/site` as the checkout's top (`export_site`, fix-3): the loader resolves `site_roles`
-in the snapshot as it did in the checkout, bounded by that marker. Objects are immutable by
+id, into `<run>/site/<the site's path in its checkout>`, read-only, with the directories the
+site reads beside it (shared roles, its origin site) at their own paths and a `.git`
+directory marking `<run>/site` as the checkout's top (`export_site`, fix-3): the loader
+resolves `site_roles` and `origin` in the snapshot as it did in the checkout, bounded by that
+marker. Objects are immutable by
 id, so once written the snapshot is the commit: an edit, a commit or an ignored file in the
 worktree after the check never reaches a reader. `git archive` is not used: it applies the
 eol, ident and working-tree-encoding conversions and `export-subst`.
@@ -18,7 +19,7 @@ import hashlib
 import os
 from pathlib import Path
 
-from .boundary import HEX, _git, _Hung
+from .boundary import HEX, Shared, _git, _Hung
 from .errors import Refused
 
 SNAPSHOT_DIR = "site"
@@ -131,15 +132,15 @@ def export(top: str, prefix: str, commit: str, dest: Path) -> Path:
     return dest
 
 
-def export_site(top: str, prefix: str, shared: str | None, commit: str, root: Path,
+def export_site(top: str, prefix: str, shared: Shared | None, commit: str, root: Path,
                 name: str) -> Path:
     """The run's snapshot under `root` (`<run>/site`): the site directory at `prefix` of
-    `commit` (at `root/<name>` when the site is the checkout's top), the shared roles
-    directory at `shared` beside it, and the top marker. Returns the site's directory."""
+    `commit` (at `root/<name>` when the site is the checkout's top), each directory of
+    `shared` beside it, and the top marker. Returns the site's directory."""
     site = export(top, prefix, commit, root / (prefix.strip("/") or name))
-    if shared is not None:
-        export(top, shared, commit, root / shared.strip("/"))
-    # The loader bounds `site_roles` by the nearest .git above the site
+    for other in (shared or Shared()).prefixes:
+        export(top, other, commit, root / other.strip("/"))
+    # The loader bounds `site_roles` and `origin` by the nearest .git above the site
     # (`site_roles.repository_of`); here that is the snapshot's top, as in the checkout.
     (root / ".git").mkdir(mode=0o500)
     return site

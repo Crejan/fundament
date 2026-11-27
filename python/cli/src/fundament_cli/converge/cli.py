@@ -184,24 +184,30 @@ def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
     return out + site_role_problems(snap, site_roles_root(snap))
 
 
-def shared_prefix(site_dir: Path, top: str) -> str | None:
-    """The `/`-terminated path inside the checkout `top` of the roles directory the site
-    shares (`site.yml site_roles`), or None for a site with its own `collections/`. The
-    boundary checks that directory with the site's and the snapshot carries it (fix-3). A
-    site.yml the model refuses answers None here: `load_site` names the problem."""
-    from fundament_model import ModelError, site_roles_root
+def shared_dirs(site_dir: Path, top: str) -> boundary.Shared:
+    """What the site reads beside its directory, as `/`-terminated paths inside the checkout
+    `top`: the roles directory it shares (`site.yml site_roles`, fix-3), its origin site
+    (`site.yml origin`) and the roles directory that one shares. The boundary checks them with
+    the site's and the snapshot carries them. A site.yml the model refuses answers nothing
+    here: `load_site` names the problem."""
+    from fundament_model import ModelError, origin_root, site_roles_root
     from fundament_model.site_roles import COLLECTIONS
 
+    def inside(path: Path, key: str) -> str:
+        rel = os.path.relpath(path, top)
+        if rel == ".." or rel.startswith(f"..{os.sep}"):
+            raise Refused(f"{site_dir}: {key} {path} lies outside the checkout {top}")
+        return rel + "/"
+
     try:
-        root = site_roles_root(site_dir)
+        origin = origin_root(site_dir)
+        roles = [(d, site_roles_root(d)) for d in (site_dir, origin) if d is not None]
     except ModelError:
-        return None
-    if root == site_dir / COLLECTIONS:
-        return None
-    rel = os.path.relpath(root, top)
-    if rel == ".." or rel.startswith(f"..{os.sep}"):
-        raise Refused(f"{site_dir}: site_roles {root} lies outside the checkout {top}")
-    return rel + "/"
+        return boundary.Shared()
+    return boundary.Shared(
+        tuple(dict.fromkeys(inside(root, "site_roles") for d, root in roles
+                            if root != d / COLLECTIONS)),
+        inside(origin, "origin") if origin is not None else None)
 
 
 def _seed(site, site_dir: Path, store, strict, keys, hosts, read=None
@@ -365,7 +371,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     top, prefix = boundary.toplevel(site_dir), boundary.prefix(site_dir)
     if top is None or prefix is None:
         raise Refused(f"{site_dir}: git cannot name its checkout or its path in it")
-    shared = shared_prefix(site_dir, top)
+    shared = shared_dirs(site_dir, top)
     # The commit every reader of the run reads (decision 46, ruling 4): pinned by the check.
     commit = boundary.checked_commit(site_dir, "site", shared=shared)
     facts["commit"] = commit

@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .converge import boundary, release, report, ssh
-from .converge.cli import shared_prefix, site_path
+from .converge.cli import shared_dirs, site_path
 from .converge.errors import FAILED, OK, USAGE, ConvergeError, Refused
 from .converge.settings import (
     RunLock,
@@ -273,7 +273,7 @@ def _clone(provider, status, settings: RunSettings | None) -> Line:
 
 
 def _site(site_dir: Path, top: str, product: Path | None) -> list[Line]:
-    refusal = boundary.checkout_refusal(site_dir, "site", shared_prefix(site_dir, top))
+    refusal = boundary.checkout_refusal(site_dir, "site", shared_dirs(site_dir, top))
     lines = [Line("site boundary", f"{top}: on {boundary.BRANCH}, clean") if refusal is None
              else Line("site boundary", refusal, "commit or remove what the line names; a "
                        "converge runs main only")]

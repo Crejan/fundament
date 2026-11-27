@@ -194,7 +194,7 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
         top, prefix = boundary.toplevel(site_dir), boundary.prefix(site_dir)
         if top is None or prefix is None:
             raise Refused(f"{site_dir}: git cannot name its checkout or its path in it")
-        shared = cli.shared_prefix(site_dir, top)
+        shared = cli.shared_dirs(site_dir, top)
         commit = boundary.checked_commit(site_dir, "site", shared=shared)
         record["commit"] = commit
         if product is not None and (refusal := boundary.checkout_refusal(product, "product")):

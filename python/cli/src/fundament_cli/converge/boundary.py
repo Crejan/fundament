@@ -26,6 +26,7 @@ import signal
 import stat
 import subprocess
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -94,6 +95,26 @@ class _Hung(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class Shared:
+    """What a site reads beside its own directory in its checkout, each a `/`-terminated
+    prefix there: shared roles directories (`site.yml site_roles`, the site's and its
+    origin's; fix-3), every file of which a reader reads, and the origin site's directory
+    (`site.yml origin`), read as a site directory is."""
+    roles: tuple[str, ...] = ()
+    origin: str | None = None
+
+    @property
+    def prefixes(self) -> tuple[str, ...]:
+        return (*self.roles, *(() if self.origin is None else (self.origin,)))
+
+    def reads(self, path: str) -> bool:
+        """Whether a reader of the site reads the checkout's file at `path`."""
+        return any(path.startswith(p) for p in self.roles) or (
+            self.origin is not None and path.startswith(self.origin)
+            and layout_reads(path[len(self.origin):]))
+
+
 def _git(cwd: str, *args: str, stdin: bytes | None = None, text: bool = True,
          config: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
     """One git call of the check or the snapshot: hermetic, replace objects off, pinned
@@ -149,7 +170,7 @@ def _out(cwd: str, *args: str) -> str | None:
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def _rule(path: str, site: bool = False, shared: str | None = None) -> str | None:
+def _rule(path: str, site: bool, shared: Shared) -> str | None:
     if os.path.realpath(path) != path:
         return (f"it is not its real path ({os.path.realpath(path)}); configure the real "
                 "path, so a link cannot point the run at another checkout")
@@ -219,14 +240,13 @@ def _replaced(path: str, common: str) -> str | None:
     return None
 
 
-def _tree(path: str, common: str, site: bool = False, shared: str | None = None) -> str | None:
+def _tree(path: str, common: str, site: bool, shared: Shared) -> str | None:
     """The whole checkout: every index entry plain (no assume-unchanged, skip-worktree or
     other state that hides an edit), no submodule, no repository-local exclude, no replace
     ref or graft, and a status that sees every untracked file and every submodule. For a
     site checkout also: no ignored file under the site directory that a reader reads, and
     (`_site_tree`) no link and no converting attribute in the site's committed tree; the
-    same for `shared`, the prefix of the roles directory the site shares (fix-3), every
-    file of which a reader reads."""
+    same for what the site reads beside it (`shared`)."""
     if problem := _programs(path):
         return problem
     if problem := _replaced(path, common):
@@ -269,7 +289,7 @@ def _tree(path: str, common: str, site: bool = False, shared: str | None = None)
             return "git cannot name the site directory's prefix"
         read = [e[3:] for e in entries if e.startswith("!! ") and (
             (e[3:].startswith(prefix) and layout_reads(e[3:][len(prefix):]))
-            or (shared is not None and e[3:].startswith(shared)))]
+            or shared.reads(e[3:]))]
         if read:
             return (f"git ignores {read[0]}{', ...' if len(read) > 1 else ''}, a file the "
                     "site's readers read; the run reads the commit only, so commit it or "
@@ -277,7 +297,7 @@ def _tree(path: str, common: str, site: bool = False, shared: str | None = None)
         # HEAD's tree first (a committed link), then the disk (ignored ones too).
         if os.path.islink(path):
             return f"{path} is a link; name the site directory by its own path"
-        for pre in (prefix, shared) if shared is not None else (prefix,):
+        for pre in (prefix, *shared.prefixes):
             if problem := _site_tree(path, pre) or _site_links(path, pre):
                 return problem
     return None
@@ -344,14 +364,13 @@ def _site_tree(path: str, prefix: str) -> str | None:
 
 
 def checkout_refusal(path: str | os.PathLike, role: str,
-                     shared: str | None = None) -> str | None:
+                     shared: Shared | None = None) -> str | None:
     """Why the `role` checkout (site or product) at `path` may not converge, or None. A
     site checkout gets the site rules too (ignored files read, links, attributes), over the
-    site directory and `shared`, its shared roles directory's `/`-terminated prefix in the
-    checkout, if it has one."""
+    site directory and what it reads beside it (`shared`)."""
     text = os.fspath(path)
     try:
-        problem = _rule(text, site=role == "site", shared=shared)
+        problem = _rule(text, site=role == "site", shared=shared or Shared())
     except _Hung as exc:
         problem = str(exc)
     if problem is None:
@@ -377,7 +396,8 @@ def _head(path: str) -> tuple[str | None, str | None]:
 
 
 def checked_commit(path: str | os.PathLike, role: str = "site", *,
-                   during: Callable[[], None] | None = None, shared: str | None = None) -> str:
+                   during: Callable[[], None] | None = None,
+                   shared: Shared | None = None) -> str:
     """The commit the check vouched for: HEAD read before and after the whole check, the
     same commit on main both times, or Refused. Every reader of the run then reads this
     commit (the snapshot), never the worktree. `during` runs between the check and the
