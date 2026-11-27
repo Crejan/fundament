@@ -373,6 +373,15 @@ name, and converges area by area. A non-disposable box needs
 reservations and DNS overrides (bound `_owned`, `opnsense.owned`), settings and patches untouched:
 the DHCP step of an intake ([enroll.md#the-chain](enroll.md#the-chain)).
 
+Every run, `--check` included, first prints the appliance's firmware status in one line: a GET of
+`/api/core/firmware/status` with the run's key, read as current, update or upgrade pending, or
+unknown with why; a failed or stale read never reads as current
+([observability.md#the-appliances-firmware](observability.md#the-appliances-firmware)). The
+appliance's daily cron job "Firmware update check" is set by hand: OPNsense's cron controller
+updates a job only by a uuid it made itself (`setJob` on an existing node, `addJob` for a new
+one), which the converge's upsert by derived uuid cannot write
+([operate/appliance-firmware.md](operate/appliance-firmware.md)).
+
 `fundament_model.opnsense` derives:
 
 | Area | From |

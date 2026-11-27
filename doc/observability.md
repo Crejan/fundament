@@ -184,7 +184,8 @@ people's certificates on their devices.
 
 The vulnerability scan on the metrics server's host, only at a site that has one: the releases
 the product pins (step one of the design) and every Linux host's distribution packages (step
-two); the appliance's firmware is a later step. Grype
+two); the appliance's firmware is step three, a line of the appliance's play, not an alert
+([the appliance's firmware](#the-appliances-firmware)). Grype
 ([established tools](adr/established-tools-over-own-code.md)) matches; the kit program
 `fundament-vuln-scan` pulls, runs it and writes the metrics
 ([adr/vulnerabilities-scanned-centrally-by-an-established-scanner.md](adr/vulnerabilities-scanned-centrally-by-an-established-scanner.md)).
@@ -279,6 +280,42 @@ Traps:
   `/root/.ssh/known_hosts_inventory_pull` on the scanner.
 - Debian's fixes that arrive by a point release, not the security archive, are `available` and
   alert after 3 days although unattended updates take only security origins.
+
+## The appliance's firmware
+
+Step three of the vulnerability design: the routing appliance reports its firmware status at
+its play, in one line of every `fundament.network.opnsense_converge` run, `--check` included
+([network.md#the-appliance](network.md#the-appliance)). There is no metric and no alert. The
+firmware status, not `pkg audit`: the audit flags packages OPNsense has already patched, and
+OPNsense says a hit does not mean an update is due
+([docs.opnsense.org/security.html](https://docs.opnsense.org/security.html)).
+
+Why not an alert: a metrics server would need a key of its own on the appliance, and OPNsense
+offers none that only reads. The one ACL entry covering `api/core/firmware/*` is `System:
+Firmware` (`page-system-firmware-manualupdate` in opnsense/core
+`src/opnsense/mvc/app/models/OPNsense/Core/ACL/ACL.xml`), marked `unrestricted`: it updates,
+upgrades, installs, reboots and powers off as well. The dashboard's privilege reads only a
+translated sentence that is the same for a failed check and for no update. SSH with a forced
+command needs an admin account on the box: a user without `page-all` gets `/usr/sbin/nologin`
+(`src/etc/inc/auth.inc`, `local_user_set`) and sshd admits group `wheel` only
+(`src/etc/inc/plugins.inc.d/openssh.inc`). The appliance cannot publish the status itself
+without files outside its configuration. So the controller reads it, with the key the play
+holds anyway.
+
+- **The read.** `GET /api/core/firmware/status`
+  ([docs.opnsense.org/development/api/core/firmware.html](https://docs.opnsense.org/development/api/core/firmware.html)),
+  where the play's other calls run. A GET starts no check: it returns what the appliance's last
+  check found, which its own cron job "Firmware update check" runs once a day, set by hand
+  ([operate/appliance-firmware.md](operate/appliance-firmware.md)).
+- **The line.** `firmware: current`, `firmware: update pending: <n> package(s): <name> <old> ->
+  <new>, ...`, `firmware: upgrade to <release> pending`, each with the installed version and the
+  check's time; or `firmware: unknown: <why>`. Unknown is no answer or a refused key, a check that
+  failed, no check since the appliance started (the API answers `none` then too, without a
+  check time), a mirror or repository not ok, a check dated in another zone than the site's
+  `timezone`, or one older than `opnsense_converge_firmware_max_age` (2 days). A failed or stale
+  read never reads as current.
+- **Who acts.** The operator updates by hand under System, Firmware, Status; the product only
+  reports. `opnsense_bootstrap_release` stays the pin of a build.
 
 ## What a site provides
 

@@ -76,6 +76,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Install the pinned release | none in the site | [install-release.md](install-release.md) | [../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli) | |
 | First install of a site | the whole site, then `public/` | [first-install.md](first-install.md) | [../converge/index.md](../converge/index.md) | the boundary, the hermetic Ansible settings |
 | Take over a hand-made appliance | `hosts/<fw>.yml` | [appliance-takeover.md](appliance-takeover.md) | [../network.md#the-appliance](../network.md#the-appliance) | |
+| Keep the appliance's firmware current | none in the site | [appliance-firmware.md](appliance-firmware.md) | [../observability.md#the-appliances-firmware](../observability.md#the-appliances-firmware) | `pkg audit` |
 | Review the mesh account | `site.yml` `providers`, `policy.yml` `foreign`; the store | [review-mesh.md](review-mesh.md) | [../network.md#the-meshs-management](../network.md#the-meshs-management) | the API's write endpoints |
 | Restore from a backup | none, or a service's `restored_copy` | [restore.md](restore.md) | [../model/storage.md#backups](../model/storage.md#backups) | |
 | Build or change a site's structure | `catalogue/`, `services.yml`, `identity.yml`, `collections/` | [build-site.md](build-site.md) | [../model/catalogue.md](../model/catalogue.md) | |
