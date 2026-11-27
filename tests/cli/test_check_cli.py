@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from fundament_secrets.generators import SshKey
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
 ROLE = Path("collections", "ansible_collections", "example", "site", "roles")
+MAKE = shutil.which("make")
 
 
 @pytest.fixture
@@ -153,6 +155,65 @@ def test_the_hand_written_layout_is_listed_never_refused(site, capsys):
         f"layout: doc/secrets-sources.md has no row for slot {ref} (gate stop): where its "
         f"value comes from ({layout.PAGE})",
         "layout: doc/secrets-sources.md row site/nowhere names no slot of the site"]
+
+
+def test_site_makefile_is_the_release_template(site, capsys):
+    """One layout line for a Makefile that differs and one for a missing one, each naming the
+    command that prints the release's text; its output is the fix."""
+    makefile = site / layout.MAKEFILE
+    makefile.write_text(makefile.read_text() + "deploy:\n\tfundament converge .\n")
+    assert check_cmd.main([str(site)]) == 1
+    fix = (f"`fundament check --makefile-template > Makefile` in the site directory writes the "
+           f"release's ({layout.MAKEFILE_PAGE})")
+    assert capsys.readouterr().out.splitlines() == [
+        f"layout: Makefile differs from the release's site Makefile; {fix}"]
+    makefile.unlink()
+    assert check_cmd.main([str(site)]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        f"layout: Makefile is missing: help, init, check, doc and slots for the site; {fix}"]
+    assert check_cmd.main(["--makefile-template"]) == 0
+    makefile.write_text(capsys.readouterr().out)
+    assert check_cmd.main([str(site)]) == 0
+
+
+def _make(target: str, site: Path, bin_dir: Path) -> subprocess.CompletedProcess:
+    return subprocess.run([MAKE, target], cwd=site, capture_output=True, text=True,
+                          env={"PATH": f"{bin_dir}:/usr/bin:/bin"}, check=False)
+
+
+@pytest.mark.skipif(MAKE is None, reason="make is not on PATH")
+def test_site_makefile_init_runs_only_the_controller_check(tmp_path):
+    """init writes nothing: without fundament on PATH it names the install and stops; with
+    it, the one command it runs is the read-only controller check."""
+    site = (tmp_path / "site").resolve()
+    site.mkdir()
+    shutil.copy(layout.MAKEFILE_TEMPLATE, site / layout.MAKEFILE)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    done = _make("init", site, bin_dir)
+    assert done.returncode != 0 and "make install" in done.stderr
+    calls = tmp_path / "calls"
+    (bin_dir / "fundament").write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\n')
+    (bin_dir / "fundament").chmod(0o755)
+    assert _make("init", site, bin_dir).returncode == 0
+    assert calls.read_text().splitlines() == [f"controller {site} check"]
+
+
+@pytest.mark.skipif(MAKE is None, reason="make is not on PATH")
+def test_site_makefile_check_runs_flows_after_findings(tmp_path):
+    """`fundament check` exits 1 on any line, acknowledged ones too: flows still runs, and
+    the exit is the check's."""
+    site = (tmp_path / "site").resolve()
+    site.mkdir()
+    shutil.copy(layout.MAKEFILE_TEMPLATE, site / layout.MAKEFILE)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    (bin_dir / "fundament").write_text(
+        f'#!/bin/sh\necho "$@" >> "{calls}"\ntest "$1" != check\n')
+    (bin_dir / "fundament").chmod(0o755)
+    assert _make("check", site, bin_dir).returncode != 0
+    assert calls.read_text().splitlines() == [f"check {site}", f"flows --site {site}"]
 
 
 def test_a_patch_within_the_minor_passes(site, monkeypatch):

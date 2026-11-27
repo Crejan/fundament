@@ -5,8 +5,10 @@
 ## The commands
 
 The `fundament` command is a site's interface: one program, the site directory as its
-first positional argument, four subcommands of one shape. A site has no make target;
-what its Makefile used to glue together is `fundament check`.
+first positional argument, four subcommands of one shape. A site's `Makefile` is the
+release's fixed text, each target one of these commands
+([../operate/site-pages.md#the-site-makefile](../operate/site-pages.md#the-site-makefile));
+what the sites' own Makefiles used to glue together is `fundament check`.
 
 ```
 fundament check [SITE_DIR] [--roles-out FILE] [--acknowledge-template]
@@ -206,7 +208,8 @@ and installs the CLI with its `docs` extra (zensical, for `fundament doc --serve
 root ([What the release carries](#what-the-release-carries)). The command it
 runs, the install on a controller without the checkout and the checks before a site session
 work: [../operate/install-release.md](../operate/install-release.md#build-and-install).
-Nothing else of make is for a site.
+Nothing else of the product's make is for a site; the site's own `Makefile` is the release's
+text ([../operate/site-pages.md#the-site-makefile](../operate/site-pages.md#the-site-makefile)).
 
 The boundary's rule on [the product checkout](#the-product-checkout), no
 `.claude/worktrees` segment and `main` only, holds for a runner imported from a source
@@ -349,7 +352,8 @@ Code: `fundament_cli.controller`. The operator's verbs for a controller, a secon
 ([../operate/new-controller.md](../operate/new-controller.md)).
 
 `check` is read-only: one line per prerequisite of a converge here, `ok:` or `finding:` with its
-fix. The release against the site's pin; `ssh`, `ssh-agent`, `ssh-add`, `git` against the store's
+fix. The release against the site's pin; zensical, the `docs` extra `fundament doc --serve`
+runs; `ssh`, `ssh-agent`, `ssh-add`, `git` against the store's
 `MIN_GIT`, `git-crypt` where the store is one; the [controller settings](#controller-settings),
 the store refresh setting and the run's socket path lengths; the store's clone (path, remote,
 upstream, behind, ahead or fresh against the remote's tip, unlocked, mode) and every other
@@ -362,7 +366,8 @@ configuration. Each freshness is one `ls-remote`, no fetch: the line says `(ls-r
 site's remote is read from a configuration its worktrees share with agents, so only ssh and a
 local path are contacted, and a configuration that rewrites URLs or allows a protocol is not
 contacted at all. A site checkout without an upstream is stated, not checked. Exit 0 ready, 1
-findings, 2 refused (usage, the site path, the site does not load).
+findings, 2 refused (usage, the site path, the site does not load). The site's `make init` runs
+it, once `fundament` is on `PATH`.
 
 `import-known-hosts` merges the carried file of another controller (its `<state>/known_hosts`,
 copied over) into this one's, under the [run lock](#the-run-lock): only plain lines whose host

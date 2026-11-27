@@ -33,6 +33,9 @@ fundament secret SITE init site/automation-key
 fundament secret SITE list
 ```
 
+`make init` in the site directory (`fundament controller SITE check`) names what is still
+missing on the way, each with its command; it creates nothing itself.
+
 Then commit `public/` to the site and import every existing value
 ([../converge/index.md#the-secret-store-the-operators-half](../converge/index.md#the-secret-store-the-operators-half)).
 The exported git-crypt key (`git-crypt export-key`) stays in human custody, outside any synced or
@@ -57,8 +60,11 @@ configuration.
    A clone at another path goes into the store's settings file as `[git-crypt] checkout`.
 3. Clone the site repository's remote (`git clone <site remote>`) and stay on `main`; `SITE` below
    is the site directory in that clone.
-4. `fundament controller SITE check`: one line per prerequisite, `ok:` or `finding:` with its fix.
-   Exit 0 ready, 1 findings, 2 the site does not load.
+4. `fundament controller SITE check`, or `make init` in the site directory, which runs it once
+   `fundament` is on `PATH`: one line per prerequisite, `ok:` or `finding:` with its fix (the
+   release at the pin, the docs extra, the tools, the converge settings, the store and its clone,
+   the automation key, the site checkout, the host keys). Exit 0 ready, 1 findings, 2 the site
+   does not load. It writes nothing; every fix that creates or imports is a command it names.
 5. Import the carried `known_hosts` of the first controller (its `<state>/known_hosts`, by default
    `~/.local/state/fundament/<site>/known_hosts`, which holds no secret), copied over as a file:
    ```

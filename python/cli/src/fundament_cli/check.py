@@ -11,7 +11,8 @@ pages against their fixed layout (`layout:`, `fundament_cli.layout`). A line the
 entry no line matches is a new line (`fundament_cli.acknowledged`). Exit 0 with no line, 1 with
 any, acknowledged or not, 2 refused. `--roles-out` writes the site's role catalogue, as
 `fundament-catalogue-roles --site --out` does, when the roles pass. `--acknowledge-template`
-prints the new lines as entries of `acknowledged.yml` with an empty reason instead.
+prints the new lines as entries of `acknowledged.yml` with an empty reason instead;
+`--makefile-template` prints the release's site Makefile and reads no site.
 
 No boundary here: this is the working tree's check, the converge checks the commit. The
 site is the argument resolved against the working directory, or the nearest `site.yml` at or
@@ -46,6 +47,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--acknowledge-template", action="store_true",
                    help=f"print the new lines as {acknowledged.FILE} entries with an empty "
                         "reason, to fill in; writes no file")
+    p.add_argument(layout.TEMPLATE_OPTION, action="store_true",
+                   help="print the release's site Makefile, which every site carries "
+                        "unchanged; reads no site")
     return p
 
 
@@ -96,6 +100,9 @@ def main(argv: list[str] | None = None) -> int:
         args = parser().parse_args(sys.argv[1:] if argv is None else list(argv))
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
+    if args.makefile_template:
+        print(layout.MAKEFILE_TEMPLATE.read_text(encoding="utf-8"), end="")
+        return OK
     try:
         site_dir = site_directory(args.site_dir).resolve()
     except SettingsError as exc:

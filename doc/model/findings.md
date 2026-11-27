@@ -256,7 +256,8 @@ refuses at step 7, a `release:` line what it refuses right after the load.
 <a id="check-layout"></a>
 A `layout:` line (`fundament_cli.layout.problems`) names a file of the fixed layout (the
 site's `README.md`, the pages under `<site>/doc/`) the site lacks, with what the file is for;
-and, where `secrets-sources.md`
+a `Makefile` that is missing or differs from the release's text, with the command that prints
+it; and, where `secrets-sources.md`
 is there, a `stop` slot without a row in it, by ref, and a row that names no slot of the
 site. No value is read and no store opened; no converge refuses on them. The layout:
 [../operate/site-pages.md#the-fixed-layout](../operate/site-pages.md#the-fixed-layout).

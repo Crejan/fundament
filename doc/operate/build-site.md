@@ -90,7 +90,9 @@ So is a product row that would have to change.
 | `fundament doc SITE` | each host's roles in converge order with their phase; no page shows the level a value comes from |
 
 A new site starts with its `README.md` in the form [site-pages.md#readmemd](site-pages.md#readmemd)
-gives: what the site is, the basic commands above, where things are; and the four pages under
+gives: what the site is, the basic commands above, where things are; its `Makefile`, the
+release's text (`fundament check --makefile-template`,
+[site-pages.md#the-site-makefile](site-pages.md#the-site-makefile)); and the four pages under
 `doc/` ([site-pages.md#the-fixed-layout](site-pages.md#the-fixed-layout)).
 
 ## Who does what

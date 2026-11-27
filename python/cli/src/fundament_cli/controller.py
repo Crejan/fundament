@@ -101,11 +101,11 @@ def import_known_hosts(site_dir: Path, file: Path) -> list[str]:
 
 def check(site_dir: Path) -> list[Line]:
     """Every prerequisite of a converge of `site_dir` on this controller, in the order a
-    converge meets them."""
+    converge meets them; after the release, the docs extra the site's `make doc` runs."""
     site, top, product = _load(site_dir)
     store = _open(site_dir)
     types = [] if isinstance(store, str) else store.view.config.types
-    lines = [_release(site), *_tools(types)]
+    lines = [_release(site), _docs(), *_tools(types)]
     settings, found = _settings(site_dir, (Path(top), *([product] if product else [])))
     lines += found
     lines += _store(site_dir, store, settings)
@@ -132,6 +132,14 @@ def _release(site) -> Line:
                     "controller, or move the site's pin")
     return Line("release", f"fundament-cli {release.installed()} matches the site's pin "
                 f"{pinned}")
+
+
+def _docs() -> Line:
+    """The docs extra, which `fundament doc --serve` needs; no converge does."""
+    found = release.zensical()
+    return Line("docs", f"zensical {found}, for fundament doc --serve") if found else Line(
+        "docs", "zensical, the docs extra, is neither beside fundament nor on PATH",
+        "install fundament-cli[docs]: make install in the product checkout does")
 
 
 def _tools(types: list[str]) -> list[Line]:

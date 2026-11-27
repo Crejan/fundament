@@ -1,5 +1,6 @@
 """The fixed layout of a site's hand-written pages: its `README.md` and the pages under
-`<site>/doc/`, what only a human knows. `fundament check` lists a file the site lacks, a
+`<site>/doc/`, what only a human knows; and its `Makefile`, the release's text unchanged.
+`fundament check` lists a file the site lacks, a Makefile that differs from the release's, a
 `stop` slot `secrets-sources.md` gives no source and a row there that names no slot; never a
 refusal. The definition: `doc/operate/site-pages.md`. No value is read and no store opened.
 """
@@ -26,12 +27,29 @@ LAYOUT = (("README.md", "What the site is, its basic commands, where things are 
           (f"{DIR}/{SOURCES_FILE}", "Per slot where its value comes from, no values"))
 # The definition, in the release's docs.
 PAGE = "operate/site-pages.md#the-fixed-layout"
+# The site's Makefile: one text for every site, the release's own.
+MAKEFILE = "Makefile"
+MAKEFILE_TEMPLATE = Path(__file__).with_name("site") / MAKEFILE
+MAKEFILE_PAGE = "operate/site-pages.md#the-site-makefile"
+TEMPLATE_OPTION = "--makefile-template"
 
 
 def layout(site_dir: Path) -> list[dict[str, Any]]:
     """Each file of the layout, whether the site has it; `path` is its page in the tree."""
     return [{"name": name, "what": what, "path": f"site/{name}",
              "present": (site_dir / name).is_file()} for name, what in LAYOUT]
+
+
+def makefile_problem(site_dir: Path) -> str | None:
+    """Why the site's Makefile is not the release's, or None: missing, or another text."""
+    path = site_dir / MAKEFILE
+    fix = (f"`fundament check {TEMPLATE_OPTION} > {MAKEFILE}` in the site directory writes "
+           f"the release's ({MAKEFILE_PAGE})")
+    if not path.is_file():
+        return f"{MAKEFILE} is missing: help, init, check, doc and slots for the site; {fix}"
+    if path.read_bytes() != MAKEFILE_TEMPLATE.read_bytes():
+        return f"{MAKEFILE} differs from the release's site Makefile; {fix}"
+    return None
 
 
 def sources(site_dir: Path) -> dict[str, str] | None:
@@ -53,10 +71,13 @@ def sources(site_dir: Path) -> dict[str, str] | None:
 
 
 def problems(site: Site, site_dir: Path) -> list[str]:
-    """One line per missing file, per `stop` slot without a source row and per row that
-    names no slot; the rows are compared only where the file is there."""
+    """One line per missing file, for a Makefile not the release's, per `stop` slot without
+    a source row and per row that names no slot; the rows are compared only where the file is
+    there."""
     out = [f"{f['name']} is missing: {f['what'][0].lower()}{f['what'][1:]} ({PAGE})"
            for f in layout(site_dir) if not f["present"]]
+    if makefile := makefile_problem(site_dir):
+        out.append(makefile)
     stated = sources(site_dir)
     if stated is None:
         return out

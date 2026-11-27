@@ -65,7 +65,7 @@ It writes the operator each command complete: the directory, the command, what t
 | A converge failed | depends on the cause | [failed-converge.md](failed-converge.md) | [../converge/index.md](../converge/index.md) | |
 | Replace or reinstall a host | `hosts/<host>.yml`, `attachments/`, `names.yml` | [replace-host.md](replace-host.md) | [../enroll.md#the-chain](../enroll.md#the-chain) | |
 | Set up a controller | none in the site | [new-controller.md](new-controller.md) | [../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings) | |
-| Check a controller before a converge | none in the site | [new-controller.md#a-second-controller](new-controller.md#a-second-controller), step 4 | [../converge/index.md#fundament-controller](../converge/index.md#fundament-controller) | |
+| Check a controller before a converge (`make init`) | none in the site | [new-controller.md#a-second-controller](new-controller.md#a-second-controller), step 4 | [../converge/index.md#fundament-controller](../converge/index.md#fundament-controller) | |
 | Bring the carried `known_hosts` to another controller | none in the site | [new-controller.md#a-second-controller](new-controller.md#a-second-controller), step 5 | [../converge/index.md#host-keys](../converge/index.md#host-keys) | |
 | Converge one site from two controllers | none in the site | [new-controller.md#two-controllers-one-site](new-controller.md#two-controllers-one-site) | [../converge/index.md#the-run-lock](../converge/index.md#the-run-lock) | |
 | Install the pinned release | none in the site | [install-release.md](install-release.md) | [../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli) | |
@@ -74,6 +74,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Restore from a backup | none, or a service's `restored_copy` | [restore.md](restore.md) | [../model/storage.md#backups](../model/storage.md#backups) | |
 | Build or change a site's structure | `catalogue/`, `services.yml`, `identity.yml`, `collections/` | [build-site.md](build-site.md) | [../model/catalogue.md](../model/catalogue.md) | |
 | Write the site's README | `<site>/README.md`; with several sites, the repository's root `README.md` | [site-pages.md#readmemd](site-pages.md#readmemd) | | |
+| Write or renew the site's Makefile | `<site>/Makefile`, from `fundament check --makefile-template` | [site-pages.md#the-site-makefile](site-pages.md#the-site-makefile) | | |
 | Write the site's own pages | `<site>/doc/`, Markdown beside `site.yml` | [site-pages.md](site-pages.md) | | |
 
 ## Reading order for a newcomer
@@ -110,7 +111,7 @@ to the nearest `site.yml` at or above the working directory. `check`, `converge`
 
 | Command | Does | Who |
 |---|---|---|
-| `fundament check [SITE]` | load the site, list findings, check site roles, the pin and the lock | agent |
+| `fundament check [SITE]` | load the site, list findings, check site roles, the pin, the lock and the site's own files; `--makefile-template` prints the site Makefile | agent |
 | `fundament flows [--site SITE] [--apply\|--baseline\|--accept NAME...] [--prune]` | `policy.lock` and `policy.proposed.yml` against the model | agent |
 | `fundament doc [SITE] [--out DIR] [--build\|--serve [--port N]]` | the site's documentation from its model, default `.cache/doc`; `--serve` builds it in the user's cache and serves it on localhost until Ctrl-C | agent |
 | `fundament clients [SITE]` | the OIDC clients the site's issuer carries, to register by hand at an external issuer | agent |

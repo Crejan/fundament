@@ -55,6 +55,8 @@ Run from the repository's root; `<SITE DIR>` is this directory.
 - The secret slots the model derives: `fundament secret <SITE DIR> slots`.
 - `fundament converge`, `fundament play` and `fundament secret` (other than `slots`) are the
   operator's: an agent writes the operator the exact commands and runs none of them.
+- In this directory, `make doc`, `make check` and `make slots` run the same; `make init`, the
+  operator's, says whether this controller is ready for the site and what is missing.
 
 ## Where things are
 
@@ -64,6 +66,7 @@ Run from the repository's root; `<SITE DIR>` is this directory.
 - `doc/`: `handover.md`, `by-hand.md`, `decisions.md`, `secrets-sources.md`.
 - `acknowledged.yml`: the check lines the site has read and accepts, each with its reason.
 - `policy.lock`: the applied rule set, as `fundament flows --apply` writes it.
+- `Makefile`: the release's site Makefile, unchanged.
 - <The site's own roles, where it has any: `collections/`, or the shared directory `site_roles`
   in `site.yml` names.>
 
@@ -89,13 +92,48 @@ gets a root `README.md` of a few lines: one line per site directory, what it is,
 `README.md`; one for the shared directory. Nothing else: the sites' READMEs hold the rest.
 `fundament check` does not look at the root.
 
+## The site Makefile
+
+Every site directory carries a `Makefile` beside `site.yml`: the same text in every site, the
+installed release's own. `fundament check --makefile-template` prints it; written into the site
+directory, it is the site's:
+
+```
+fundament check --makefile-template > <SITE DIR>/Makefile
+```
+
+Its one variable is `SITE ?= $(CURDIR)`: make runs in the site directory. Each target calls one
+product command; the logic is in the product, not in make.
+
+| Target | Runs | Who |
+|---|---|---|
+| `help` (the default) | lists the targets, and that agents run only `help`, `check`, `doc` and `slots` | anyone |
+| `init` | `fundament controller $(SITE) check`, after it found `fundament` on `PATH` (else it prints the install, [install-release.md](install-release.md), and stops) | operator |
+| `check` | `fundament check $(SITE)`, then `fundament flows --site $(SITE)` whatever the check found; the exit is flows' when it fails, else the check's | agent |
+| `doc` | `fundament doc $(SITE) --serve` | agent, or anyone reading |
+| `slots` | `fundament secret $(SITE) slots` | agent |
+
+`init` is the readiness check: one line per step of [install-release.md](install-release.md) and
+[new-controller.md](new-controller.md) this controller has or lacks (the release at the pin, the
+docs extra, the tools, the converge settings, the store and its clone, the automation key, the
+site checkout, the host keys), each missing one with its exact command. It runs nothing that
+writes: creating a store, initialising a slot or importing a key stay the operator's commands,
+which it names. It is the operator's because it opens the store.
+
+`fundament check` prints a `layout:` line when the `Makefile` is missing or differs from the
+release's text, naming the command above. A target of the site's own goes into another file
+(`make -f <file>`); a site that changes the `Makefile` all the same acknowledges the line
+([../model/findings.md#acknowledged-findings](../model/findings.md#acknowledged-findings)). A
+repin may bring another text: write it again.
+
 ## The fixed layout
 
 Five files, by these names: `README.md` beside `site.yml`, four under `<site>/doc/`.
 `fundament check` prints a `layout:` line for each one the site lacks (presence only, not the
-content), and for each gap in `secrets-sources.md` below; a line counts as a finding (exit 1)
-and never refuses ([../model/findings.md#check-layout](../model/findings.md#check-layout)). The
-handbook of `fundament doc` links them from its start page.
+content), for a `Makefile` that is missing or not the release's ([above](#the-site-makefile)),
+and for each gap in `secrets-sources.md` below; a line counts as a finding (exit 1) and never
+refuses ([../model/findings.md#check-layout](../model/findings.md#check-layout)). The handbook
+of `fundament doc` links the five from its start page.
 
 | File | Holds |
 |---|---|

@@ -17,6 +17,8 @@ Run from the repository's root; `example-two` is this directory.
 - The secret slots the model derives: `fundament secret example-two slots`.
 - `fundament converge`, `fundament play` and `fundament secret` (other than `slots`) are the
   operator's: an agent writes the operator the exact commands and runs none of them.
+- In this directory, `make doc`, `make check` and `make slots` run the same; `make init`, the
+  operator's, says whether this controller is ready for the site and what is missing.
 
 ## Where things are
 
@@ -26,6 +28,7 @@ Run from the repository's root; `example-two` is this directory.
 - `doc/`: `handover.md`, `by-hand.md`, `decisions.md`, `secrets-sources.md`.
 - `acknowledged.yml`: the check lines the site has read and accepts, each with its reason.
 - `policy.lock`: the applied rule set, as `fundament flows --apply` writes it.
+- `Makefile`: the release's site Makefile, unchanged.
 - The site's own roles: `collections/`.
 
 ## Where state lives instead
