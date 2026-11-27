@@ -93,6 +93,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Flows](flows/index.md) | 32 flows |
 | [Secrets](secrets.md) | 47 slots |
 | [Operations](operations.md) | converge and play commands |
+| [Providers](providers.md) | 3 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 2 pools, 3 datasets, 3 shares, 1 backup |
 | [People](people.md) | 2 persons |
 | [Findings](findings.md) | 19 findings |
@@ -334,6 +335,18 @@ gives; `fundament flows --site example-two --apply` accepts them after review.
 Now:
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
+<!-- providers.md -->
+# Providers
+
+The outside parties the site's `site.yml` names under `providers`: a public DNS zone, a
+certificate authority, a cloud, web hosting, an off-site backup box. No credential is here;
+each one's secrets are slots on [secrets](secrets.md).
+
+| Provider | Type | Settings |
+|---|---|---|
+| far-box | offsite-backup | kind zfs-host; host far.example.net; admin_login admin; dataset backups; snapshot_ttl 30d; accounts site |
+| nimbus | cloud | driver verda; accounts lookup; image_prefix _nb_ |
+| overlay | mesh | driver netbird; management https://mesh.example.net; dns domain |
 <!-- reach.md -->
 # Reaching the site
 

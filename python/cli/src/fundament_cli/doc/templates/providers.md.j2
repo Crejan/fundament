@@ -1,0 +1,7 @@
+# Providers
+
+The outside parties the site's `site.yml` names under `providers`: a public DNS zone, a
+certificate authority, a cloud, web hosting, an off-site backup box. No credential is here;
+each one's secrets are slots on [secrets](secrets.md).
+
+{{ rows | table([("name", "Provider"), ("type", "Type"), ("settings", "Settings")]) }}

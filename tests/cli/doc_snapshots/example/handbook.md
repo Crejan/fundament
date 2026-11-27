@@ -108,6 +108,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Flows](flows/index.md) | 52 flows |
 | [Secrets](secrets.md) | 79 slots |
 | [Operations](operations.md) | converge and play commands |
+| [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
 | [People](people.md) | 1 person |
 | [Findings](findings.md) | 38 findings |
@@ -374,6 +375,20 @@ gives; `fundament flows --site example --apply` accepts them after review.
 Now:
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
+<!-- providers.md -->
+# Providers
+
+The outside parties the site's `site.yml` names under `providers`: a public DNS zone, a
+certificate authority, a cloud, web hosting, an off-site backup box. No credential is here;
+each one's secrets are slots on [secrets](secrets.md).
+
+| Provider | Type | Settings |
+|---|---|---|
+| certs | acme | directory https://acme.example.net/directory; dns dns-host; dns_hook dns_nsupdate; wildcard office |
+| cloudy | cloud | driver example-cloud; accounts svc, booking, bake; regions eu-1, eu-2; image_prefix _ex_; ssh_key automation; ipv4_only yes; ingress yes |
+| dns-host | public-dns | zone example.org; driver rfc2136 |
+| vault-box | offsite-backup | kind sftp-box; host backup.example.net; port 23; account u0001 |
+| webspace | web-hosting | host web.example.net; account site; docroot htdocs; transport sftp; keep downloads; known_hosts 1 pinned |
 <!-- reach.md -->
 # Reaching the site
 

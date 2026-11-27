@@ -129,8 +129,8 @@ TIER_ORDER = (*TIERS, "play target", "not converged", "parked")
 # One line per heading of the start page's host groups (roles.md, Tiers).
 TIER_WORDS = {
     "appliance": "hosts of kind appliance, the network's firewall and router.",
-    "hypervisor": "hosts that carry guests (containers and virtual machines); the derived reboot order "
-                  "leaves them out.",
+    "hypervisor": "hosts that carry guests (containers and virtual machines); the derived "
+                  "reboot order leaves them out.",
     "identity": "hosts that provide the directory or sign-in services.",
     "storage": "hosts that provide file shares and other storage services.",
     "shared": "hosts that provide a service to others and belong to no other tier.",
@@ -187,6 +187,28 @@ def description(site_dir: Path) -> str:
     return ""
 
 
+def _setting(value: Any) -> str:
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, dict):
+        return ", ".join(map(str, value))
+    if isinstance(value, list | tuple):
+        return ", ".join(map(str, value))
+    return str(value)
+
+
+def external_providers(site: Site) -> list[dict[str, str]]:
+    """The providers `site.yml` names, each with its settings as `key value` pairs; the host
+    keys a provider pins are a count, not text."""
+    rows = []
+    for name, entry in sorted(site.info.providers.items()):
+        settings = [f"{k} {len(v)} pinned" if k == "known_hosts" else f"{k} {_setting(v)}"
+                    for k, v in entry.items() if k != "type" and v not in (None, "", [], {})]
+        rows.append({"name": name, "type": entry.get("type", ""),
+                     "settings": "; ".join(settings)})
+    return rows
+
+
 def storage_count(site: Site) -> str:
     """What storage.md holds, in words; empty where the page has nothing."""
     st = site.storage
@@ -202,7 +224,8 @@ def start(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
     found = persons(site)
     root_holders = [p.login for p in found if p.root]
     return {
-        "name": info.name, "dir": site_dir.name, "description": description(site_dir), "realm": info.realm, "domain": info.base_domain,
+        "name": info.name, "dir": site_dir.name, "description": description(site_dir),
+        "realm": info.realm, "domain": info.base_domain,
         "backend": backend(site), "release": info.release, "contact": info.contact or "",
         "hosts": host_groups(site),
         "services": [{"name": link("service", s.name), "type": s.type,

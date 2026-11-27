@@ -85,6 +85,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Flows](flows/index.md) | 1 flow |
 | [Secrets](secrets.md) | 20 slots |
 | [Operations](operations.md) | converge and play commands |
+| [Providers](providers.md) | 2 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 1 pool, 2 datasets, 2 shares |
 | [People](people.md) | 1 person |
 | [Findings](findings.md) | 9 new, 2 acknowledged |
@@ -241,6 +242,17 @@ gives; `fundament flows --site example-hosted --apply` accepts them after review
 Now:
 
 - policy.lock is missing; `fundament flows --baseline` writes it, and every change of the applied rules shows in it from then on
+<!-- providers.md -->
+# Providers
+
+The outside parties the site's `site.yml` names under `providers`: a public DNS zone, a
+certificate authority, a cloud, web hosting, an off-site backup box. No credential is here;
+each one's secrets are slots on [secrets](secrets.md).
+
+| Provider | Type | Settings |
+|---|---|---|
+| workspace-ldap | hosted-ldap | uri ldaps://ldap.example.org; users ou=Users,dc=example,dc=org; groups ou=Groups,dc=example,dc=org; id_range first, last; admin_email admin@example.org |
+| workspace-sso | oidc-issuer | issuer https://accounts.example.org; groups_api google; admin_email admin@example.org; group_domain example.org; customer_id C0example |
 <!-- reach.md -->
 # Reaching the site
 

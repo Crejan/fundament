@@ -40,6 +40,9 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Flows](flows/index.md) | {{ counts.flows }} |
 | [Secrets](secrets.md) | {{ counts.slots }} |
 | [Operations](operations.md) | converge and play commands |
+{% if counts.providers %}
+| [Providers](providers.md) | {{ counts.providers }}: the outside parties `site.yml` names |
+{% endif %}
 {% if counts.storage %}
 | [Storage](storage.md) | {{ counts.storage }} |
 {% endif %}

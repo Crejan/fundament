@@ -375,7 +375,9 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
               "repin": links.task("repin.md"), "rotate": links.task("rotate-secret.md"),
               "guide": links.task("read-findings.md"),
               "terms": links("model/terms.md", "the terms page")}
+    external = handbook.external_providers(site)
     return {
+        **({"providers.md": _render(env, "providers.md.j2", rows=external)} if external else {}),
         "index.md": _render(
             env, "handbook.md.j2", s=handbook.start(site, site_dir, entries.at("index.md")),
             link=entries.at("index.md"), tasks=links.tasks(), entry=links.task("index.md"),
@@ -388,7 +390,8 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
                     "findings": len(found.new), "acknowledged": len(found.acknowledged),
                     "slots": handbook.plural(secrets["count"], "slot"),
                     "persons": handbook.plural(len(persons(site)), "person"),
-                    "storage": handbook.storage_count(site)},
+                    "storage": handbook.storage_count(site),
+                    "providers": handbook.plural(len(external), "provider") if external else ""},
             handwritten=[(t, p) for t, p in own if p not in layout]),
         "where.md": _render(env, "where.md.j2", w=places.where(site, entries.at("where.md")),
                             link=entries.at("where.md")),
@@ -472,7 +475,8 @@ def navigation(all_pages: Pages, tiers: Iterable[tuple[str, list[str]]] = ()) ->
                               ("Flows", links.FLOWS, []), ("Firewalls", "firewall/", groups)):
         if section := _grouped(paths, prefix, titles, by):
             model.append({title: section})
-    model += [{t: p} for t, p in (("Storage", "storage.md"), ("Services", "services.md"),
+    model += [{t: p} for t, p in (("Storage", "storage.md"), ("Providers", "providers.md"),
+                                  ("Services", "services.md"),
                                   ("People", "people.md")) if p in all_pages]
     nav += [{"Model": model}, {"Findings": "findings.md"}]
     if site_pages := _section(paths, "site/", titles):
