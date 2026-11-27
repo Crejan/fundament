@@ -228,6 +228,87 @@ def run_dir(state: Path, rid: str) -> Path:
     return path
 
 
+SESSIONS = "ssh"
+
+
+def session_dir(state: Path, sid: str) -> Path:
+    """`<state>/ssh/s-<id>`, 0700: a `fundament ssh` session's, never under `<state>/run`,
+    so a converge's sweep of dead runs never takes a live session."""
+    path = state / SESSIONS / f"s-{sid}"
+    _real("the session directory", path)
+    (state / SESSIONS).mkdir(mode=0o700, parents=True, exist_ok=True)
+    _real("the session directory", path)
+    path.mkdir(mode=0o700)
+    os.chmod(path, 0o700)
+    return path
+
+
+def session_sockets(session: Path) -> Path:
+    """The session's socket directory (`socket_dir`), 0700 and never shared, under the same
+    rules as a run's: the store's path rule and sun_path."""
+    try:
+        sockets = socket_dir(session)
+    except StoreDenied as exc:
+        raise Refused(str(exc)) from None
+    if problem := socket_refusal(sockets):
+        raise Refused(problem)
+    _real("the session's socket directory", sockets)
+    sockets.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _real("the session's socket directory", sockets)
+    if problem := outside_sandbox(sockets.parent):
+        raise Refused(f"the session's socket directory: {problem}")
+    try:
+        sockets.mkdir(mode=0o700)
+    except FileExistsError:
+        raise Refused(f"the socket directory {sockets} exists already: another session uses "
+                      "it, or a dead one left it; nothing was created") from None
+    os.chmod(sockets, 0o700)
+    return sockets
+
+
+def stale_sessions(state: Path) -> list[Path]:
+    """Session directories whose flock is free: their session is gone. Called under the
+    sessions' lock (`SessionLock`), so no session is between its mkdir and its flock."""
+    root = state / SESSIONS
+    if not root.is_dir():
+        return []
+    out = []
+    for path in sorted(root.glob("s-*")):
+        try:
+            fd = os.open(path / "lock", os.O_RDWR)
+        except FileNotFoundError:
+            out.append(path)
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            out.append(path)
+        except BlockingIOError:
+            pass
+        finally:
+            os.close(fd)
+    return out
+
+
+class SessionLock:
+    """A flock held for a session's life on `<session>/lock`; `<state>/ssh/lock` is held only
+    while a session is made, so a sweep never takes one between its mkdir and its flock."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._fd: int | None = None
+
+    def __enter__(self) -> SessionLock:
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        self._fd = fd
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if self._fd is not None:
+            os.close(self._fd)
+            self._fd = None
+
+
 def stale_runs(state: Path, current: str | None = None) -> list[Path]:
     """Run directories left behind: with the site's run lock held, every other one is a
     dead runner's."""

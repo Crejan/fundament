@@ -137,6 +137,33 @@ def _q(path: Path) -> str:
     return f'"{path}"'
 
 
+def jump_command(ssh: str, config: Path, hop: str, user: str | None = None) -> str:
+    """A jump's ProxyCommand: the same ssh with the same file, forwarding to `[%h]:%p`
+    through `hop`. ssh hands it to `sh -c` after expanding %h and %p: every word quoted.
+    [%h]: -W takes host:port, and an IPv6 address needs the brackets."""
+    login = f"-l {shlex.quote(user)} " if user is not None else ""
+    return (f"{shlex.quote(ssh)} -F {shlex.quote(str(config))} {login}"
+            f"-W '[%h]:%p' {shlex.quote(hop)}")
+
+
+def host_block(head: list[str], host: str, files: list[Path] | None = None,
+               proxy: str | None = None) -> str:
+    """A host's block: `head`, then strict on `files` when given, then its ProxyCommand."""
+    lines = list(head)
+    if files:
+        lines += ["  StrictHostKeyChecking yes",
+                  f"  UserKnownHostsFile {' '.join(_q(f) for f in files)}"]
+    if proxy is not None:
+        if "\n" in proxy or "\r" in proxy:
+            raise Refused(f"{host}: the jump's ProxyCommand would span lines")
+        lines.append(f"  ProxyCommand {proxy}")
+    return "\n".join(lines)
+
+
+def defaults_block(pattern: str, options) -> str:
+    return f"Host {pattern}\n" + "\n".join(f"  {k} {v}" for k, v in options)
+
+
 def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str]) -> str:
     """One block per ssh host keyed by its address (`ansible_host`), aliased to the model
     host; a jump as a ProxyCommand through the same file; then the run's defaults. `modes`
@@ -153,30 +180,76 @@ def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str
     config = run / SSH_CONFIG
     blocks = []
     for address, host in sorted(by_address.items()):
-        lines = [f"Host {address_word(address, f'{host} ansible_host')}",
-                 f"  HostKeyAlias {alias_word(host, 'host')}"]
+        head = [f"Host {address_word(address, f'{host} ansible_host')}",
+                f"  HostKeyAlias {alias_word(host, 'host')}"]
         mode = modes.get(host)
+        files = None
         if mode in (SLOT, HALF):
-            files = [_q(run / SEED_HOSTS)] + ([_q(run / KNOWN_HOSTS)] if mode == HALF else [])
-            lines += ["  StrictHostKeyChecking yes",
-                      f"  UserKnownHostsFile {' '.join(files)}"]
+            files = [run / SEED_HOSTS] + ([run / KNOWN_HOSTS] if mode == HALF else [])
+        proxy = None
         jump = hosts[host].get("fundament_jump")
         if jump:
-            # ssh hands ProxyCommand to `sh -c` after expanding %h and %p: every word quoted.
-            # [%h]: -W takes host:port, and an IPv6 address needs the brackets.
             user = config_word(jump["user"], f"{host}'s jump user")
             hop = address_word(jump["address"], f"{host}'s jump address")
-            command = (f"{shlex.quote(ssh)} -F {shlex.quote(str(config))} "
-                       f"-l {shlex.quote(user)} -W '[%h]:%p' {shlex.quote(hop)}")
-            if "\n" in command or "\r" in command:
-                raise Refused(f"{host}: the jump's ProxyCommand would span lines")
-            lines.append(f"  ProxyCommand {command}")
-        blocks.append("\n".join(lines))
+            proxy = jump_command(ssh, config, hop, user)
+        blocks.append(host_block(head, host, files, proxy))
     common = [("IdentityFile", _q(site_dir / "public" / f"{AUTOMATION_KEY}.pub")),
               ("IdentityAgent", _q(socket_dir(run) / AGENT)), *COMMON[:2],
               ("UserKnownHostsFile", _q(run / KNOWN_HOSTS)), *COMMON[2:]]
-    blocks.append("Host *\n" + "\n".join(f"  {k} {v}" for k, v in common))
+    blocks.append(defaults_block("*", common))
     return "# Written by fundament converge for one run.\n\n" + "\n\n".join(blocks) + "\n"
+
+
+# A session (`fundament ssh`) takes the run's options but trusts no host on first use, and
+# shares no connection: none outlives the session's agent.
+SESSION = (*((k, "yes" if k == "StrictHostKeyChecking" else v) for k, v in COMMON),
+           ("ControlMaster", "no"), ("ControlPath", "none"))
+
+
+def session_modes(inv, strict: frozenset[str], halves: Mapping[str, list[str]],
+                  carried: Mapping[str, list[str]]) -> dict[str, str]:
+    """The ssh hosts a session pins, by the files their block reads: a play target SLOT
+    (the seed file only), a host with a half HALF and one with a carried line CARRIED (the
+    seed then the carried copy). A host the converge would trust on first use has none."""
+    out = {}
+    for host in sorted(ssh_hosts(inv)):
+        if host in strict:
+            out[host] = SLOT
+        elif halves.get(host):
+            out[host] = HALF
+        elif carried.get(host):
+            out[host] = CARRIED
+    return out
+
+
+def session_config(session: Path, inv, site_dir: Path, site: str, ssh: str,
+                   modes: Mapping[str, str], agent: Path) -> str:
+    """One block per pinned host, `Host <host>.<site>` (a model name has no dot): HostName
+    its address, HostKeyAlias the host, User its login, strict on the session's files, the
+    run's jump ProxyCommand through the carrier's block or ProxyCommand none. The defaults
+    under `Host *.<site>`, so the file sets nothing for any other name."""
+    alias_word(site, "site")
+    hosts = ssh_hosts(inv)
+    config = session / SSH_CONFIG
+    blocks = []
+    for host, mode in sorted(modes.items()):
+        variables = hosts[host]
+        head = [f"Host {alias_word(host, 'host')}.{site}",
+                f"  HostName {address_word(variables['ansible_host'], f'{host} ansible_host')}",
+                f"  HostKeyAlias {host}",
+                f"  User {config_word(variables['ansible_user'], f'{host} ansible_user')}"]
+        files = [session / SEED_HOSTS] + ([] if mode == SLOT else [session / KNOWN_HOSTS])
+        jump = variables.get("fundament_jump")
+        proxy = "none"
+        if jump:
+            carrier = alias_word(jump["host"], f"{host}'s carrier")
+            proxy = jump_command(ssh, config, f"{carrier}.{site}")
+        blocks.append(host_block(head, host, files, proxy))
+    defaults = [("IdentityFile", _q(site_dir / "public" / f"{AUTOMATION_KEY}.pub")),
+                ("IdentityAgent", _q(agent)), *SESSION[:2],
+                ("UserKnownHostsFile", _q(session / SEED_HOSTS)), *SESSION[2:]]
+    blocks.append(defaults_block(f"*.{site}", defaults))
+    return ("# Written by fundament ssh for one session.\n\n" + "\n\n".join(blocks) + "\n")
 
 
 # -- keys and fingerprints ----------------------------------------------------------------

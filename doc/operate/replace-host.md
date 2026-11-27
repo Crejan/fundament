@@ -33,6 +33,11 @@ fundament converge SITE --limit <host>
   keep the reinstalled host's own key adopts it into the slot instead (`fundament secret SITE put
   host/<host>/ssh-host-key --from-file <key file> --replace`, commit the half); the converge
   then finds it in place.
+- **`fundament ssh` after the reinstall.** Until the `--rekey` converge ran, a session to the host
+  fails with ssh's `Host key verification failed`: a session pins the half and the carried line and
+  has no `--rekey` of its own. Once the converge installed the slot key, `fundament ssh SITE
+  <host>` works again with no `ssh-keygen -R` anywhere
+  ([../converge/index.md#fundament-ssh](../converge/index.md#fundament-ssh)).
 - **A realm member** keeps its directory entry with the old keytab, which is never re-armed:
   `ipa host-disable <fqdn>` on the directory, converge the directory (it arms the entry again),
   then converge the host, which joins
@@ -68,7 +73,7 @@ fundament converge SITE --limit <host>
 
 - **Agent:** the file edits, the checks, the commit, the operator's list.
 - **Operator:** the plays, the boot, the imports, the out-of-band key check, the directory steps,
-  the converge with `--rekey`.
+  the converge with `--rekey`, any `fundament ssh` to the host.
 
 ## Concept page
 

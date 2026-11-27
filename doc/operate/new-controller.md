@@ -17,7 +17,8 @@ Paths under the real passwd home, per site:
 | The converge's settings | `~/.config/fundament/secrets/converge/<site>.toml` (optional): `state`, `output`, `agent_key_lifetime`, `store_refresh` | [../converge/index.md#controller-settings](../converge/index.md#controller-settings) |
 | Run lock, carried `known_hosts`, run directories | `state`, default `~/.local/state/fundament/<site>` | the converge settings |
 | Kept run outputs | `output`, default `<state>/out` | the converge settings |
-| The ssh agent's socket | `~/.local/state/fundament/secrets/.s/` | fixed |
+| The ssh agent's socket, a run's or a `fundament ssh` session's | `~/.local/state/fundament/secrets/.s/` | fixed |
+| `fundament ssh` sessions | `<state>/ssh/s-<id>`, removed when the session ends; the record in `<output>/<id>` | the converge settings |
 | The site checkout | a clean clone on `main` | [../converge/index.md#what-a-site-provides](../converge/index.md#what-a-site-provides) |
 
 Every store path lies below a directory named `secrets`, which an agent sandbox denies; the
@@ -80,6 +81,25 @@ On a controller that also runs agents: the deny fragment in the site repository'
 `.claude/settings.json`, and agents only in worktrees
 ([../secret-store/index.md#obligation-1-the-deny-fragment](../secret-store/index.md#obligation-1-the-deny-fragment)).
 
+## Reach a host
+
+```
+fundament ssh SITE <host>
+fundament ssh SITE <host> -- systemctl status ssh
+```
+
+A shell, or one command, on a model host as root with the site's automation key, in a session
+agent that dies with the session ([../converge/index.md#fundament-ssh](../converge/index.md#fundament-ssh)).
+Nothing goes into `~/.ssh/config` or the operator's `known_hosts`: the session pins the host keys
+this controller pins for a converge, and never trusts on first use. A host the converge would trust
+on first use is refused until it was converged once from here or step 5 above imported the carried
+file. A pct guest lands in `pct enter <vmid>` on its node. Every session leaves a record in
+`<output>/<id>/report.json`, the one place that tells a session from a converge on a host.
+
+`fundament ssh` is the operator's: an agent session is refused (`CLAUDECODE=1`), and the boundary,
+the store's path rule and the socket path refuse it again. An agent may run
+`fundament ssh-config SITE`, which prints what a session pins and reads no store.
+
 ## Two controllers, one site
 
 **Rule for the operator: two controllers never converge one site at the same time.** The run lock
@@ -98,9 +118,9 @@ What the product does between runs on two controllers:
 
 ## Who does what
 
-The operator does all of it, `fundament controller` included: `check` opens the store and
-`import-known-hosts` writes the run state. An agent may write the list of commands; it never reads
-the store's paths.
+The operator does all of it, `fundament controller` and `fundament ssh` included: `check` opens
+the store, `import-known-hosts` writes the run state and `ssh` holds the automation key. An agent
+may write the list of commands and run `fundament ssh-config`; it never reads the store's paths.
 
 ## Concept page
 

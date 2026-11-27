@@ -59,6 +59,8 @@ controller = "fundament_cli.controller:main"
 converge = "fundament_cli.converge.cli:main"
 doc = "fundament_cli.doc:main"
 play = "fundament_cli.converge.play:main"
+ssh = "fundament_cli.ssh_session:ssh_main"
+ssh-config = "fundament_cli.ssh_session:config_main"
 
 [build-system]
 requires = ["hatchling"]

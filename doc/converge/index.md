@@ -20,6 +20,8 @@ fundament doc [SITE_DIR] [--out DIR] [--build | --serve [--port N]]
 fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
 fundament controller [SITE_DIR] check
 fundament controller [SITE_DIR] import-known-hosts FILE
+fundament ssh [SITE_DIR] HOST [-t] [-- CMD...]
+fundament ssh-config [SITE_DIR]
 ```
 
 The site is optional, the same way for every verb and for `fundament iso build --site`
@@ -391,6 +393,123 @@ patterns, other names, lines without a key. A line whose key type is carried her
 the file, for the same alias with another key refuses the whole import, naming both
 fingerprints, and nothing is written. Exit 0 merged, 2 refused, 4 a run holds the lock.
 
+## fundament ssh
+
+```
+fundament ssh [SITE_DIR] HOST [-t] [-- CMD...]
+fundament ssh-config [SITE_DIR]
+```
+
+Code: `fundament_cli.ssh_session`. `fundament ssh` takes the operator to a model host by its name:
+a shell, or `CMD`, as the host's login (root; a play target's own login) with the site's
+automation key, the key a converge uses. No `~/.ssh/config` entry and no `known_hosts` of the
+operator is read or written. One session, built only from the converge's own parts, in this order:
+
+1. The site path and the [boundary](#the-boundary) (`checked_commit`): the site checkout on `main`,
+   clean, outside every agent worktree; the product checkout too when run from source.
+2. A session directory `<state>/ssh/s-<id>`, 0700, holding a flock for its life. Each start first
+   clears every session directory whose flock is free (`ssh.clear_stale`: the agent emptied and
+   stopped, the directory removed). It never lies under `<state>/run`, so a converge's sweep of
+   dead runs never takes a live session, and it takes no run lock: a session writes nothing a
+   converge reads, so it may run beside one.
+3. The [snapshot](#the-snapshot) of the checked commit into the session directory, the site's
+   [release pin](#the-release-pin), the model, the inventory.
+4. The host: one the inventory lists in `unreachable` is refused naming its finding; a parked host,
+   a device or an unknown name is refused.
+5. The store, opened on the snapshot. No [store refresh](#the-store-refresh): a session works while
+   the store's remote is down. The automation key's slot is pinned, so the clone can lag only a
+   rotation, and then the login fails closed; `fundament controller SITE check` names a clone
+   behind.
+6. The host keys (below), then the socket directory under `~/.local/state/fundament/secrets/.s/`
+   as for a run ([The run directory](#the-run-directory)), the session's `ssh_config`, and the
+   agent: `ssh.Agent` as in a run, the key read from the store into memory and piped into
+   `ssh-add -t <agent_key_lifetime> -`, never on disk, then `Agent.verify` (exactly the public half).
+7. ssh as a child. While it runs, INT and QUIT are its own (Ctrl-C reaches the remote side or
+   stops ssh); HUP and TERM stop it. When ssh exits, or on HUP or TERM, the converge's teardown
+   runs: `ssh-add -D`, the agent stopped, the session directory and its sockets removed. A parent
+   killed with SIGKILL leaves the key in the agent for at most `agent_key_lifetime`; the next start
+   clears it.
+
+**The configuration** `<session>/ssh_config` comes from the run's own block writer
+(`ssh.host_block`, `ssh.jump_command`; the run's file is unchanged by the split). One block per
+pinned ssh host, `Host <host>.<site>` (a model name has no dot): `HostName` its address,
+`HostKeyAlias` the host, `User` its login, strict on the session's files. A `fundament_jump` becomes
+the runner's `ProxyCommand`, `<ssh> -F <session config> -W '[%h]:%p' <carrier>.<site>`, so the hop
+takes the carrier's own block; every other block says `ProxyCommand none`. The defaults go under
+`Host *.<site>`, never `Host *`: `IdentityFile public/site/automation-key.pub`, `IdentityAgent` the
+session's socket, and the run's options (`IdentitiesOnly yes`, `ForwardAgent no`, `BatchMode yes`,
+`PasswordAuthentication no`, `KbdInteractiveAuthentication no`), with `StrictHostKeyChecking yes`
+instead of `accept-new`, and `ControlMaster no`, `ControlPath none`: no connection outlives the
+agent. So there is never a password prompt, and `-t` asks ssh for a terminal for `CMD` (a shell
+always has one).
+
+**Host keys, never trusted on first use.** The keys are the converge's seed (`cli._seed`: the
+committed halves from the snapshot, a play target's slot value from the store) in
+`<session>/known_hosts.seed`, and a copy of the carried `<state>/known_hosts`, only read: a host
+with a half accepts it or the line carried for it, as in a run
+([Host keys](#host-keys)); a play target its slot value only. A host the converge would trust on
+first use (no half, nothing carried) gets no block, and a session that needs it, itself or as a
+jump, is refused with the fix: converge it once, or `fundament controller SITE import-known-hosts
+FILE`. A play target whose slot is empty is refused with exit 3, as in the converge. A host whose
+slot key was delivered presents its half, so a slot key change needs no `ssh-keygen -R`. A
+reinstalled host presents neither its half nor its carried line and ssh refuses it (`Host key
+verification failed`); check its fingerprint out of band, then
+`fundament converge SITE --limit <host> --rekey <host>` installs the slot key again.
+
+**A pct guest** (connection `community.proxmox.proxmox_pct_remote`) is reached the runner's way,
+as root on its node: `ssh -t <node>.<site>` running `pct enter <vmid>`, or with `CMD`
+`pct exec <vmid> -- CMD`, each word quoted for the node's shell (`pct exec` runs it without a
+shell in the guest). No `ProxyCommand` into the guest's own sshd: that is a path the flows do not
+admit. A guest whose run state is the operator's may be stopped; `pct` then says so. An ssh host's
+`CMD` is ssh's own: its words go to the host's login shell as `ssh` sends them. A file goes to a
+guest through its node: `scp` it there (the node's own path), then
+`fundament ssh SITE <node> -- pct push <vmid> SRC DST`.
+
+**The record.** One per session under `<output>/<id>/report.json`: the local user, the controller,
+the host and the node or carrier it went through, the automation key's fingerprint, the commit,
+start, end and exit; never the command's text. The host's log cannot tell a session from a converge,
+since both log in with the automation key; this record is the one place that can. Every session
+ends with one stderr line naming the host, its exit and the record.
+
+Exit: ssh's own once it ran (255 its own failure); before that 2 refused (an agent session, usage,
+the boundary, the pin, the host, a host key not pinned), 3 the automation key or a play target's
+slot is missing, 4 the store is locked, denied or unreachable.
+
+### Agents and fundament ssh
+
+`fundament ssh` is the operator's; an agent session is refused, in this order (a guard, not a
+proof, like the converge's boundary):
+
+1. `CLAUDECODE=1` in the environment, refused first with exit 2: `refused: fundament ssh is the
+   operator's: it holds the site's automation key, root on every host, and an agent session
+   (CLAUDECODE=1) never runs it; fundament ssh-config shows what a session pins`. The workspace
+   guard refuses a command that unsets or changes that variable.
+2. The boundary: a site checkout in an agent worktree (`.claude/worktrees` or any linked worktree),
+   off `main` or dirty is refused with exit 2 before the store opens.
+3. The store: every path it trusts lies below the `secrets` segment the agent sandbox denies
+   ([../secret-store/index.md#boundary-1-the-path-rule](../secret-store/index.md#boundary-1-the-path-rule)):
+   `StoreDenied`, exit 4, before any key is read.
+4. The sockets: they lie under the same segment, and the sandbox admits unix sockets under
+   `/tmp/claude` only, so a sandboxed shell can neither make the session's socket directory nor
+   start the agent there.
+
+An agent may run `fundament ssh-config`.
+
+### fundament ssh-config
+
+Read-only: it prints what a session's configuration would hold for every host, from the working
+tree and the carried file, never the store, and writes nothing. First the pinned keys, one comment
+line per key with where it comes from (a committed half, a line carried here; a play target as
+`pinned from the store at the session`); then the hosts no session of their own reaches, each with
+the reason (a pct guest names its node and `pct enter <vmid>`; a host the converge would trust on
+first use names the fix; a host without a connection names its finding); then the blocks with the
+session's paths as placeholders (`<state>/ssh/s-<id>`). Connections through that text need
+`fundament ssh`: the key is in the session's agent only while the session runs. Exit 0, or 2 when the
+site path is refused or the model does not load.
+
+Not verified: no session reached a host here. The configuration was resolved with `ssh -G` and the
+agent's lifetime run against a stand-in for ssh (`tests/cli/test_ssh_session.py`).
+
 ## A pct guest
 
 A container the rules admit no ssh to is reached through its node, as `guests.connection` says
@@ -502,7 +621,8 @@ and control paths live apart under `~/.local/state/fundament/secrets/.s/`, under
 store's path rule since the agent is root on every host, short enough for `sun_path`; a home too long is refused.
 
 Outputs go to `<output>/<run-id>/` and are kept: `ansible.log`, `play.json`,
-`report.json`, `report.txt`. Nothing removes them.
+`report.json`, `report.txt`. Nothing removes them. A [fundament ssh](#fundament-ssh) session
+lives apart, in `<state>/ssh/s-<id>`, and keeps its record in `<output>/<id>/report.json`.
 
 ### The run lock
 
