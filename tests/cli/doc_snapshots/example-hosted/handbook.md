@@ -170,15 +170,18 @@ One host, with the hubs whose data includes it ("Refreshes": the run converges t
 unless `--no-hubs`; "Not refreshed": hubs no converge reaches, which take the change from their
 own play). A `--limit` also takes a class.
 
-None.
+| Host | Tier | Command |
+|---|---|---|
+| [docs](hosts/docs.md) | storage | `fundament converge example-hosted --limit docs` |
+| [desk1](hosts/desk1.md) | client | `fundament converge example-hosted --limit desk1` |
 
 ## Playbooks
 
 The playbooks that apply to this site, as `fundament play --list` names them: one whose roles
-a host of the site carries, one that targets the providers of a service type the site has, and
-a controller-side one of a collection the site runs. Each runs as
-`fundament play example-hosted <playbook> -e ...` with what its collection's page names; a
-controller-side one may not apply to this site's backend.
+a host of the site carries, one that targets the providers of a service type the site has, one
+that acts on the site CA or a hosted directory where the site has it, and another
+controller-side one of a collection the site runs. Each runs as
+`fundament play example-hosted <playbook> -e ...` with what its collection's page names.
 
 ### Build or install
 
@@ -197,6 +200,10 @@ controller-side one may not apply to this site's backend.
 | Playbook | What it does |
 |---|---|
 | edge.publish_docs | Publish a built static site: pack on the controller, unpack into the portal's incoming tree, call the promote program, which is what every other publisher must use too. |
+| identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
+| identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
+| identity.offboard | Offboard a person at the hosted workspace directory: suspend, drop the groups, sign out, then end each service's sessions and revoke their certificates. |
+| identity.onboard | Onboard a person at the hosted workspace directory: the user, its uid, POSIX account, SSH keys and the profile's groups. |
 | network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 

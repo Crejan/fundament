@@ -1,7 +1,8 @@
 ---
 # Read-only capture of the live realm into `dest` on the controller, for a diff. The partial-export
 # endpoint is a POST that returns the representation; it changes nothing. It carries no federation
-# when `components` is absent: the engine's own export then has to serve.
+# when `components` is absent: the engine's own export then has to serve. `host` runs
+# fundament.identity.keycloak, whose inputs give the port, the admin and the realm.
 - name: Capture the live realm
   hosts: "{{ host }}"
   become: true

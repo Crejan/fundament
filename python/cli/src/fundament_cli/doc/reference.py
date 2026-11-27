@@ -121,9 +121,9 @@ TYPE_GROUP = "type_"
 
 
 def playbooks(collections: Path) -> list[dict[str, Any]]:
-    """Every playbook with its plays, the product roles it names (`roles`), the variable a
-    target is passed in (`var`, from `hosts: "{{ var }}"`) and the service types whose
-    providers it targets (`types`, from `hosts: type_<type>`)."""
+    """Every playbook with its plays, the product roles and modules it names (`roles`,
+    `modules`), the variable a target is passed in (`var`, from `hosts: "{{ var }}"`) and the
+    service types whose providers it targets (`types`, from `hosts: type_<type>`)."""
     root = collections / "ansible_collections" / NAMESPACE
     out = []
     for path in sorted(root.glob("*/playbooks/*.yml")):
@@ -132,11 +132,14 @@ def playbooks(collections: Path) -> list[dict[str, Any]]:
         collection = path.parent.parent.name
         hosts = [str(p.get("hosts", "")).strip() for p in plays]
         var = next((m.group(1) for h in hosts if (m := _TARGET_VAR.match(h))), None)
+        named = {m.group(0): (m.group(1), m.group(2)) for m in _FQCN.finditer(text)}
         out.append({"collection": collection, "name": path.stem,
                     "fqcn": f"{NAMESPACE}.{collection}.{path.stem}",
                     "summary": _escaped(_leading_comment(text)),
-                    "roles": sorted({m.group(0) for m in _FQCN.finditer(text)
-                                     if (root / m.group(1) / "roles" / m.group(2)).is_dir()}),
+                    "roles": sorted(n for n, (c, r) in named.items()
+                                    if (root / c / "roles" / r).is_dir()),
+                    "modules": sorted(n for n, (c, m) in named.items()
+                                      if (root / c / "plugins" / "modules" / f"{m}.py").is_file()),
                     "var": var,
                     "types": sorted({h.removeprefix(TYPE_GROUP) for h in hosts
                                      if h.startswith(TYPE_GROUP)}),

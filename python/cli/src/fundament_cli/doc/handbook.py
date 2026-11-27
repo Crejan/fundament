@@ -28,7 +28,7 @@ from fundament_model.guests import operator_run
 from fundament_model.inventory import FINDING_SOURCES, finding_lines
 from fundament_model.people import converged
 from fundament_model.policy_lock import LOCK_FILE, lock_finding, proposed_finding
-from fundament_model.profile_table import carried_targets, input_roles
+from fundament_model.profile_table import PREDICATES, carried_targets, input_roles
 from fundament_model.secret_site import view
 from fundament_model.secret_slots import host_slots, run_slots
 from fundament_secrets.generators import generator
@@ -233,8 +233,8 @@ def playbook_lines(names: Iterable[str], collections: Path) -> dict[str, dict[st
         text = p.get("summary", "")
         end = text.find(". ")
         out[name] = {"what": text[:end + 1] if end >= 0 else text,
-                     "roles": p.get("roles", []), "var": p.get("var"),
-                     "types": p.get("types", [])}
+                     "roles": p.get("roles", []), "modules": p.get("modules", []),
+                     "var": p.get("var"), "types": p.get("types", [])}
     return out
 
 
@@ -266,20 +266,34 @@ def runs_on(site: Site, play: dict[str, Any], host: str) -> bool:
     return bool(named) and named <= {r.role for r in input_roles(site, host)}
 
 
+# Controller modules that act on a part of the model only some sites have, by the profile
+# predicate that holds on a host of such a site: the site CA, a hosted directory.
+MODULE_NEEDS = {"fundament.core.site_ca_sign": "site_ca",
+                "fundament.identity.workspace_person": "ldap_client"}
+
+
 def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """The playbooks that apply to the site: one that targets the providers of a service type
-    the site has, one whose profile roles some host carries all of, and one that names no
-    profile role and targets no type, of a collection the site runs."""
+    """The playbooks that apply to the site: one whose module acts on a part of the model the
+    site has (`MODULE_NEEDS`), one that targets the providers of a service type the site has,
+    one whose profile roles some host carries all of, the guest play where a guest's run is
+    the operator's, and one that names no profile role and targets no type, of a collection
+    the site runs."""
     live = [h for h in sorted(site.hosts) if not site.hosts[h].parked]
     types = {s.type for s in site.services.values() if providers(site, s.name)}
     used = {_collection(r.role) for h in live for r in input_roles(site, h)}
     profile_roles = _profile_roles(site)
+    has = {need for need in MODULE_NEEDS.values()
+           if any(PREDICATES[need](site, h) for h in live)}
 
     def applies(play: str, p: dict[str, Any]) -> bool:
+        if needs := {MODULE_NEEDS[m] for m in p["modules"] if m in MODULE_NEEDS}:
+            return needs <= has
         if p["types"]:
             return bool(set(p["types"]) & types)
         if set(p["roles"]) & profile_roles:
             return any(runs_on(site, p, h) for h in live)
+        if play == GUEST_PLAY:
+            return any(operator_run(site, site.hosts[h]) for h in live)
         return play.split(".")[0] in used
     return {play: p for play, p in sorted(playbooks.items()) if applies(play, p)}
 
@@ -324,7 +338,7 @@ def operations(site: Site, site_dir: Path,
     guests = [h for h in sorted(site.hosts) if not site.hosts[h].parked
               and operator_run(site, site.hosts[h])]
     kinds = [kind for kind, _ in PLAY_KINDS] + [LIFECYCLE]
-    plays = [(kind, rows) for kind in kinds if (rows := [
+    plays = [(kind, of_kind) for kind in kinds if (of_kind := [
         {"play": p, "what": v["what"]} for p, v in applying.items() if play_kind(p) == kind])]
     lock = lock_finding(site, site_dir)
     proposed = proposed_finding(site, site_dir)

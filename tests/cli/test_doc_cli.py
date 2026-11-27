@@ -21,9 +21,10 @@ from fundament_cli import doc
 from fundament_cli.check import check
 from fundament_cli.doc import reference
 from fundament_cli.doc.mermaid import label
-from fundament_model import load_site, product_catalogue
+from fundament_model import backend, load_site, product_catalogue
 from fundament_model.bindings import bind_opnsense_converge
 from fundament_model.inventory import FINDING_SOURCES
+from fundament_model.people import converged
 from fundament_model.profile_table import PREDICATES
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,6 +72,29 @@ def test_the_handbook_renders_its_snapshot(sites, name):
     if UPDATE:
         snapshot.write_text(text)
     assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
+
+
+def test_operations_names_each_converged_hosts_command(sites):
+    """The per-host table once rendered "None.": the playbook list rebound its rows."""
+    site = sites["example"]
+    page = doc.site_handbook(doc.environment(), site, SITES / "example", [],
+                             ROOT / "collections", doc.handbook.Links(None), [])["operations.md"]
+    managed = [h for h in site.hosts if converged(site, h) and not site.hosts[h].parked]
+    assert managed
+    for host in managed:
+        assert f"`fundament converge example --limit {host}`" in page, host
+
+
+@pytest.mark.parametrize("name", FIXTURES)
+def test_a_play_on_the_site_ca_or_a_hosted_directory_is_listed_where_the_site_has_it(
+        sites, name):
+    """A controller play of a collection the site runs was listed on every such site."""
+    site = sites[name]
+    collections = ROOT / "collections"
+    plays = doc.handbook.site_plays(site, doc.handbook.playbook_lines(
+        doc.play.playbooks(collections), collections))
+    assert ("identity.ca_root" in plays) == site.info.site_ca
+    assert ("identity.onboard" in plays) == (backend(site) == "hosted-ldap")
 
 
 def test_every_finding_source_has_its_page():

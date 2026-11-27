@@ -228,7 +228,14 @@ One host, with the hubs whose data includes it ("Refreshes": the run converges t
 unless `--no-hubs`; "Not refreshed": hubs no converge reaches, which take the change from their
 own play). A `--limit` also takes a class.
 
-None.
+| Host | Tier | Command | Refreshes | Not refreshed |
+|---|---|---|---|---|
+| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example-two --limit hv1` |  | fw (dhcp, router) |
+| [hv2](hosts/hv2.md) | hypervisor | `fundament converge example-two --limit hv2` | hv1 (dns) | fw (dhcp, router) |
+| [store](hosts/store.md) | storage | `fundament converge example-two --limit store` |  | fw (dhcp, router) |
+| [jump](hosts/jump.md) | shared | `fundament converge example-two --limit jump` |  | fw (dhcp, router) |
+| [quorum](hosts/quorum.md) | shared | `fundament converge example-two --limit quorum` | hv1 (dns) | fw (dhcp, router) |
+| [desk1](hosts/desk1.md) | client | `fundament converge example-two --limit desk1` |  | fw (dhcp, router) |
 
 A run refuses these hosts as targets until the model gives them a connection:
 
@@ -251,10 +258,10 @@ fundament play example-two network.opnsense_converge -e fundament_firewall=fw -e
 ## Playbooks
 
 The playbooks that apply to this site, as `fundament play --list` names them: one whose roles
-a host of the site carries, one that targets the providers of a service type the site has, and
-a controller-side one of a collection the site runs. Each runs as
-`fundament play example-two <playbook> -e ...` with what its collection's page names; a
-controller-side one may not apply to this site's backend.
+a host of the site carries, one that targets the providers of a service type the site has, one
+that acts on the site CA or a hosted directory where the site has it, and another
+controller-side one of a collection the site runs. Each runs as
+`fundament play example-two <playbook> -e ...` with what its collection's page names.
 
 ### Build or install
 
@@ -280,12 +287,8 @@ controller-side one may not apply to this site's backend.
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
 | identity.ca_revoke | Revoke at the online signer: one serial, or every certificate still valid of a person. |
 | identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
-| identity.export_realm | Read-only capture of the live realm into `dest` on the controller, for a diff. |
-| identity.offboard | Offboard a person at the hosted workspace directory: suspend, drop the groups, sign out, then end each service's sessions and revoke their certificates. |
-| identity.onboard | Onboard a person at the hosted workspace directory: the user, its uid, POSIX account, SSH keys and the profile's groups. |
 | network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
-| virt.guest_state | Starts or stops one container guest whose run state is the operator's (presence on-demand), on its node. |
 
 ## The release pin
 

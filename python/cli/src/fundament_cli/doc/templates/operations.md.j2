@@ -84,10 +84,10 @@ starts and stops them:
 ## Playbooks
 
 The playbooks that apply to this site, as `fundament play --list` names them: one whose roles
-a host of the site carries, one that targets the providers of a service type the site has, and
-a controller-side one of a collection the site runs. Each runs as
-`fundament play {{ o.site }} <playbook> -e ...` with what its collection's page names; a
-controller-side one may not apply to this site's backend.
+a host of the site carries, one that targets the providers of a service type the site has, one
+that acts on the site CA or a hosted directory where the site has it, and another
+controller-side one of a collection the site runs. Each runs as
+`fundament play {{ o.site }} <playbook> -e ...` with what its collection's page names.
 {% for kind, rows in o.plays %}
 
 ### {{ kind | capitalize }}

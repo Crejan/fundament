@@ -251,7 +251,15 @@ One host, with the hubs whose data includes it ("Refreshes": the run converges t
 unless `--no-hubs`; "Not refreshed": hubs no converge reaches, which take the change from their
 own play). A `--limit` also takes a class.
 
-None.
+| Host | Tier | Command | Refreshes | Not refreshed |
+|---|---|---|---|---|
+| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example --limit hv1` | store (scrape) | fw (dhcp, dns, router) |
+| [dir1](hosts/dir1.md) | identity | `fundament converge example --limit dir1` | store (scrape) | fw (dhcp, dns, router) |
+| [store](hosts/store.md) | identity | `fundament converge example --limit store` | dir1 (identity) | fw (dhcp, dns, router) |
+| [anchor1](hosts/anchor1.md) | shared | `fundament converge example --limit anchor1` | store (scrape) | fw (dhcp, dns, router) |
+| [jump](hosts/jump.md) | shared | `fundament converge example --limit jump` | dir1 (identity), store (scrape) | fw (dhcp, dns, router) |
+| [spoke1](hosts/spoke1.md) | shared | `fundament converge example --limit spoke1` | store (scrape) | fw (router) |
+| [desk1](hosts/desk1.md) | client | `fundament converge example --limit desk1` | dir1 (identity), store (scrape) | fw (dhcp, dns, router) |
 
 A run refuses these hosts as targets until the model gives them a connection:
 
@@ -278,10 +286,10 @@ Its other plays, each run with `--check` first:
 ## Playbooks
 
 The playbooks that apply to this site, as `fundament play --list` names them: one whose roles
-a host of the site carries, one that targets the providers of a service type the site has, and
-a controller-side one of a collection the site runs. Each runs as
-`fundament play example <playbook> -e ...` with what its collection's page names; a
-controller-side one may not apply to this site's backend.
+a host of the site carries, one that targets the providers of a service type the site has, one
+that acts on the site CA or a hosted directory where the site has it, and another
+controller-side one of a collection the site runs. Each runs as
+`fundament play example <playbook> -e ...` with what its collection's page names.
 
 ### Build or install
 
@@ -311,19 +319,14 @@ controller-side one may not apply to this site's backend.
 | cloud.web_deploy | Build a static site from its repository and mirror it onto its web-hosting provider: a dry run first, its differences in the report, then the mirror (not in check mode). |
 | edge.publish_docs | Publish a built static site: pack on the controller, unpack into the portal's incoming tree, call the promote program, which is what every other publisher must use too. |
 | enroll.pxe_disarm | Remove a host's armed files and per-host user-data; the same tasks enroll runs first. |
-| identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
-| identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
 | identity.export_realm | Read-only capture of the live realm into `dest` on the controller, for a diff. |
 | identity.hbac_enforce | Turns the scoped HBAC rules into enforcement; never part of a converge. |
 | identity.issue_certificate | Issues one person's certificate: `host` the directory server, `person` the login. |
-| identity.onboard | Onboard a person at the hosted workspace directory: the user, its uid, POSIX account, SSH keys and the profile's groups. |
 | identity.recovery_window | Opens or closes a person's recovery window. |
 | identity.restore_directory | Restores a full archive that already lies on this server's backup storage. |
 | identity.rotate_certificate | Revokes a person's live certificates (reason 4, superseded) and reissues. |
 | network.opnsense_portal | Upload the captive portal templates. |
-| network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
-| virt.guest_state | Starts or stops one container guest whose run state is the operator's (presence on-demand), on its node. |
 
 ## The release pin
 
