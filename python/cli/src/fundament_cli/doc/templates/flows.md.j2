@@ -18,4 +18,4 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 ## Every flow
 
 {% endif %}
-{{ rows | table([("name", "Flow"), ("source", "From"), ("target", "To"), ("action", "Action"), ("ports", "Ports"), ("at", "At"), ("derived", "Derived"), ("description", "Why")]) }}
+{{ rows | table([("name", "Flow", "home:flow"), ("source", "From", "ref"), ("target", "To", "ref"), ("action", "Action"), ("ports", "Ports"), ("at", "At"), ("derived", "Derived"), ("description", "Why"), ("note", "Note", "note")], link) }}

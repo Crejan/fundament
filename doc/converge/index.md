@@ -101,8 +101,11 @@ DIR/docs/operations.md    per host its converge command and the hubs it refreshe
                           appliance's play, play targets, guests started on demand, the
                           lifecycle playbooks of the collections the site runs, the pin,
                           the state of policy.lock
-DIR/docs/network/         segments with prefixes, VLANs and their router; tunnels and cloud
-DIR/docs/flows/           one page and diagram per flow category, the index of every flow
+DIR/docs/network/         segments with prefixes, VLANs and their router; tunnels and cloud;
+                          per segment its plan, the hosts on it, the flows that name it (or
+                          a source group it is in), the forwards and exposures entered on it
+DIR/docs/flows/           one page and diagram per flow category, the index of every flow,
+                          the source groups
 DIR/docs/hosts/<host>.md  kind, classes, hardware, placement, interfaces, addresses, names,
                           roles in converge order, services, flows in and out, mounts, backups
 DIR/docs/firewall/        per appliance its converge plan; per host its inbound rule set
@@ -127,6 +130,12 @@ and roles to look things up in. A `SITE_DIR` beside it is a usage error (exit 2)
   `bind_opnsense_converge` hands the role (rules in sequence, aliases, outbound and port
   forwards), a host's page the rule set of `policy.flows_to` that its firewall renders. A page
   differs from the box only where the box differs from the model.
+- **Links.** Every mention of an entry that has a page is a relative link, so the tree reads
+  offline: a host and a segment to their page, a service, a source group, a person and a flow
+  to the row that carries its anchor (a flow's row on its category's page, a covered one's on
+  the index), a product role to its reference page. A model entry's `note` shows on its page
+  or row, its links to the site's `doc/` pointed at the copies under `site/`
+  ([../model/index.md#notes-on-entries](../model/index.md#notes-on-entries)).
 - **Diagrams** are Mermaid text: one per flow category (a flow's `category`, a derived flow's
   origin, else `general`), split per source where a category has more than 20 flows. A block
   is a dotted edge ending in a cross. Output is sorted with stable ids: diff two builds to see

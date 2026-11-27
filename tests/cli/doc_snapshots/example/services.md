@@ -5,29 +5,29 @@
 
 | Group | Tier | GID | Watched | What |
 |---|---|---|---|---|
-| admins | role |  | yes | Operators of the site |
-| directory-admins | builtin | 1500 |  |  |
-| ent-cloud | entitlement | 1600 |  | May book cloud nodes and log in on them |
-| ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
-| ent-recovery | entitlement |  | yes | An open passkey recovery window |
-| ent-remote | entitlement |  | yes | A remote access certificate may be issued |
-| files-users | entitlement |  |  | May mount the shared homes |
-| team | role |  | yes | Everyone who works at the site |
+| <a id="identity-admins"></a>admins | role |  | yes | Operators of the site |
+| <a id="identity-directory-admins"></a>directory-admins | builtin | 1500 |  |  |
+| <a id="identity-ent-cloud"></a>ent-cloud | entitlement | 1600 |  | May book cloud nodes and log in on them |
+| <a id="identity-ent-realtime"></a>ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
+| <a id="identity-ent-recovery"></a>ent-recovery | entitlement |  | yes | An open passkey recovery window |
+| <a id="identity-ent-remote"></a>ent-remote | entitlement |  | yes | A remote access certificate may be issued |
+| <a id="identity-files-users"></a>files-users | entitlement |  |  | May mount the shared homes |
+| <a id="identity-team"></a>team | role |  | yes | Everyone who works at the site |
 
 ## Who logs in where
 
 | Class | Groups |
 |---|---|
-| all | admins |
-| bastion | team, admins |
-| hypervisor | admins |
-| workstation | team, admins |
+| all | [admins](#identity-admins) |
+| bastion | [team](#identity-team), [admins](#identity-admins) |
+| hypervisor | [admins](#identity-admins) |
+| workstation | [team](#identity-team), [admins](#identity-admins) |
 
 ## Memberships
 
 The model holds no memberships: they live in the directory, and the persons below list no
 groups for that reason.
-The directory is the service directory (identity) on dir1; look the members up in its
+The directory is the service [directory](services.md#service-directory) (identity) on [dir1](hosts/dir1.md); look the members up in its
 web console at https://dir1.office.example.org/ ([where is what](where.md)), or on the
 host with the directory's own tools (`ipa group-show <group>`).
 No product command lists them; the directory's access exporter reports
@@ -39,13 +39,13 @@ the members of the 4 watched groups (Watched above) as metrics.
 |---|---|---|---|---|---|
 | anchor-apply | anchor-sync | root | /usr/local/sbin/fundament-anchor-apply | every host | service type node-anchor |
 | cert-install | cert-push | root | /usr/local/sbin/fundament-cert-receive | every host | service type acme-issuer |
-| journal | admins | root | /usr/bin/journalctl | every host | site |
-| restart-wiki | team | root | /usr/bin/systemctl restart wiki.service | bastion | site |
-| wiki-admin | admins | root | /usr/local/bin/wiki-admin | every host | service type wiki |
+| journal | [admins](#identity-admins) | root | /usr/bin/journalctl | every host | site |
+| restart-wiki | [team](#identity-team) | root | /usr/bin/systemctl restart wiki.service | bastion | site |
+| wiki-admin | [admins](#identity-admins) | root | /usr/local/bin/wiki-admin | every host | service type wiki |
 
 ## Root
 
-Break-glass root login: alice.
+Break-glass root login: [alice](#person-alice).
 
 | Host | Runs commands as root (grant) |
 |---|---|
@@ -62,32 +62,32 @@ Break-glass root login: alice.
 "Host login" is how a person logs in on the hosts (`login:` in `persons.yml`; `none`, no shell
 login).
 
-| Login | Name | Host login |
-|---|---|---|
-| alice | Alice Example | key |
+| Login | Name | Host login | Note |
+|---|---|---|---|
+| <a id="person-alice"></a>alice | Alice Example | key | Holds the break-glass key. |
 <!-- services.md -->
 # Services
 
-| Service | Type | Providers | Endpoints | TLS | Published |
-|---|---|---|---|---|---|
-| anchor | node-anchor | anchor1 | wireguard udp/51820 | none |  |
-| bastion | ssh-bastion | jump | ssh tcp/22 on office, echo icmp on office, echo6 icmpv6 on office | none |  |
-| booking | cloud-booking | spoke1 |  | none |  |
-| dhcp | dhcp | fw | dhcp udp/67 on admin,office,guest | none |  |
-| directory | identity | dir1 | kerberos-tcp tcp/88 on office, kerberos-udp udp/88 on office, kpasswd-tcp tcp/464 on office, ldaps tcp/636 on office, https tcp/443 on office, access-metrics tcp/9105 on office | none |  |
-| files | nfs | store | nfs tcp/2049 on office | none |  |
-| handbook | static-site | store | http tcp/8445 on backend | none | handbook.example.org via proxy, auth oidc (team) |
-| issuer | acme-issuer | acme1 |  | none |  |
-| login | idp | store | http tcp/8080 on backend, management tcp/9000 on backend | none | id.example.org via proxy, auth none |
-| logs | syslog | store | plain tcp/514 on office, tls tcp/6514 on office | none |  |
-| metrics | prometheus | store | http tcp/9090 on office | none |  |
-| netboot | pxe | hv1 | dhcp-proxy udp/67 on admin, pxe-alt udp/4011 on admin, tftp udp/69 on admin, tftp-data udp/50000-50100 on admin, http tcp/8080 on admin | none |  |
-| node-metrics | node-exporter | anchor1, desk1, dir1, hv1, jump, spoke1, store | metrics tcp/9100 | none |  |
-| pages | static-site | spoke1 | http tcp/8080 on remote | acme | pages.example.org via self, auth none |
-| proxy | reverse-proxy | jump | http tcp/80 on office, https tcp/443 on office | acme |  |
-| resolver | dns | fw | dns-udp udp/53 on admin,office,guest, dns-tcp tcp/53 on admin,office,guest | none |  |
-| seats | seat-manager | jump | http tcp/8444 on office | none | seats.example.org via proxy, auth none |
-| sshd | ssh | anchor1, desk1, dir1, hv1, jump, spoke1, store | ssh tcp/22 | none |  |
-| time | ntp | fw | ntp udp/123 on admin,office | none |  |
-| wg-listen | wireguard | fw | wireguard udp/51820 on uplink | none |  |
-| wiki | wiki | jump | https tcp/8443 on office, echo icmp on office | none | wiki.example.org via proxy, auth none |
+| Service | Type | Providers | Endpoints | TLS | Published | Note |
+|---|---|---|---|---|---|---|
+| <a id="service-anchor"></a>anchor | node-anchor | [anchor1](hosts/anchor1.md) | wireguard udp/51820 | none |  |  |
+| <a id="service-bastion"></a>bastion | ssh-bastion | [jump](hosts/jump.md) | ssh tcp/22 on [office](network/office.md), echo icmp on [office](network/office.md), echo6 icmpv6 on [office](network/office.md) | none |  | The one ssh entry from outside. |
+| <a id="service-booking"></a>booking | cloud-booking | [spoke1](hosts/spoke1.md) |  | none |  |  |
+| <a id="service-dhcp"></a>dhcp | dhcp | [fw](hosts/fw.md) | dhcp udp/67 on [admin](network/admin.md),[office](network/office.md),[guest](network/guest.md) | none |  |  |
+| <a id="service-directory"></a>directory | identity | [dir1](hosts/dir1.md) | kerberos-tcp tcp/88 on [office](network/office.md), kerberos-udp udp/88 on [office](network/office.md), kpasswd-tcp tcp/464 on [office](network/office.md), ldaps tcp/636 on [office](network/office.md), https tcp/443 on [office](network/office.md), access-metrics tcp/9105 on [office](network/office.md) | none |  |  |
+| <a id="service-files"></a>files | nfs | [store](hosts/store.md) | nfs tcp/2049 on [office](network/office.md) | none |  |  |
+| <a id="service-handbook"></a>handbook | static-site | [store](hosts/store.md) | http tcp/8445 on [backend](network/backend.md) | none | handbook.example.org via [proxy](#service-proxy), auth oidc (team) |  |
+| <a id="service-issuer"></a>issuer | acme-issuer | [acme1](hosts/acme1.md) |  | none |  |  |
+| <a id="service-login"></a>login | idp | [store](hosts/store.md) | http tcp/8080 on [backend](network/backend.md), management tcp/9000 on [backend](network/backend.md) | none | id.example.org via [proxy](#service-proxy), auth none |  |
+| <a id="service-logs"></a>logs | syslog | [store](hosts/store.md) | plain tcp/514 on [office](network/office.md), tls tcp/6514 on [office](network/office.md) | none |  |  |
+| <a id="service-metrics"></a>metrics | prometheus | [store](hosts/store.md) | http tcp/9090 on [office](network/office.md) | none |  |  |
+| <a id="service-netboot"></a>netboot | pxe | [hv1](hosts/hv1.md) | dhcp-proxy udp/67 on [admin](network/admin.md), pxe-alt udp/4011 on [admin](network/admin.md), tftp udp/69 on [admin](network/admin.md), tftp-data udp/50000-50100 on [admin](network/admin.md), http tcp/8080 on [admin](network/admin.md) | none |  |  |
+| <a id="service-node-metrics"></a>node-metrics | node-exporter | [anchor1](hosts/anchor1.md), [desk1](hosts/desk1.md), [dir1](hosts/dir1.md), [hv1](hosts/hv1.md), [jump](hosts/jump.md), [spoke1](hosts/spoke1.md), [store](hosts/store.md) | metrics tcp/9100 | none |  |  |
+| <a id="service-pages"></a>pages | static-site | [spoke1](hosts/spoke1.md) | http tcp/8080 on [remote](network/remote.md) | acme | pages.example.org via self, auth none |  |
+| <a id="service-proxy"></a>proxy | reverse-proxy | [jump](hosts/jump.md) | http tcp/80 on [office](network/office.md), https tcp/443 on [office](network/office.md) | acme |  |  |
+| <a id="service-resolver"></a>resolver | dns | [fw](hosts/fw.md) | dns-udp udp/53 on [admin](network/admin.md),[office](network/office.md),[guest](network/guest.md), dns-tcp tcp/53 on [admin](network/admin.md),[office](network/office.md),[guest](network/guest.md) | none |  |  |
+| <a id="service-seats"></a>seats | seat-manager | [jump](hosts/jump.md) | http tcp/8444 on [office](network/office.md) | none | seats.example.org via [proxy](#service-proxy), auth none |  |
+| <a id="service-sshd"></a>sshd | ssh | [anchor1](hosts/anchor1.md), [desk1](hosts/desk1.md), [dir1](hosts/dir1.md), [hv1](hosts/hv1.md), [jump](hosts/jump.md), [spoke1](hosts/spoke1.md), [store](hosts/store.md) | ssh tcp/22 | none |  |  |
+| <a id="service-time"></a>time | ntp | [fw](hosts/fw.md) | ntp udp/123 on [admin](network/admin.md),[office](network/office.md) | none |  |  |
+| <a id="service-wg-listen"></a>wg-listen | wireguard | [fw](hosts/fw.md) | wireguard udp/51820 on [uplink](network/uplink.md) | none |  |  |
+| <a id="service-wiki"></a>wiki | wiki | [jump](hosts/jump.md) | https tcp/8443 on [office](network/office.md), echo icmp on [office](network/office.md) | none | wiki.example.org via [proxy](#service-proxy), auth none |  |

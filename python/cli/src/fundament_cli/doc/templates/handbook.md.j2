@@ -44,7 +44,7 @@ A whole converge runs the tiers in this order; each host's command is on
 | Host | Kind | Classes |
 |---|---|---|
 {% for h in g.hosts %}
-| [{{ h.name }}](hosts/{{ h.name }}.md) | {{ h.kind }} | {{ h.classes | cell }} |
+| {{ link("host", h.name) }} | {{ h.kind }} | {{ h.classes | cell }} |
 {% endfor %}
 {% endfor %}
 {% if s.services %}
@@ -68,7 +68,7 @@ A whole converge runs the tiers in this order; each host's command is on
     - {{ e }}
 {% endfor %}
 {% endif %}
-- Root: {% if s.root %}break-glass login for {{ s.root | join(", ") }}{% else %}no person logs in as root{% endif %}; who runs commands as root, per host: [people](people.md#root).
+- Root: {% if s.root %}break-glass login for {{ link.many("person", s.root) }}{% else %}no person logs in as root{% endif %}; who runs commands as root, per host: [people](people.md#root).
 
 ## Findings
 

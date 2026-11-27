@@ -31,27 +31,27 @@ flowchart LR
 
 | Share | Service | Export | Admits | Sec | Mounted at | By classes | Hosts |
 |---|---|---|---|---|---|---|---|
-| family | smbfiles | /srv/family | segment office |  |  |  |  |
-| family-nfs | nfsfiles | /srv/family | segment office | sys | /srv/family | family-desk | desk1 |
-| scratch | nfsfiles | /srv/scratch | segment office | sys | /scratch | family-desk | desk1 |
+| family | [smbfiles](services.md#service-smbfiles) | /srv/family | segment [office](network/office.md) |  |  |  |  |
+| family-nfs | [nfsfiles](services.md#service-nfsfiles) | /srv/family | segment [office](network/office.md) | sys | /srv/family | family-desk | [desk1](hosts/desk1.md) |
+| scratch | [nfsfiles](services.md#service-nfsfiles) | /srv/scratch | segment [office](network/office.md) | sys | /scratch | family-desk | [desk1](hosts/desk1.md) |
 
 ## Pools
 
 | Pool | Host | Layout | Key | Snapshots |
 |---|---|---|---|---|
-| tank | hv1 | raidz2 | none | standard |
-| tank-hv2 | hv2 |  | none |  |
+| tank | [hv1](hosts/hv1.md) | raidz2 | none | standard |
+| tank-hv2 | [hv2](hosts/hv2.md) |  | none |  |
 
 ## Datasets
 
 | Dataset | Backed up | Mounted into |
 |---|---|---|
 | tank-hv2/vms |  |  |
-| tank/family | yes | store:/srv/family |
-| tank/scratch |  | store:/srv/scratch |
+| tank/family | yes | [store](hosts/store.md):/srv/family |
+| tank/scratch |  | [store](hosts/store.md):/srv/scratch |
 
 ## Backups
 
 | Entry | Host | Source | Target | Schedule |
 |---|---|---|---|---|
-| family | hv1 | zfs ('tank/family',) | restic far | daily |
+| family | [hv1](hosts/hv1.md) | zfs ('tank/family',) | restic far | daily |

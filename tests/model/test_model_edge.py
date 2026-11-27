@@ -366,6 +366,7 @@ def test_a_publication_with_listen_on_its_own_port_derives_that_pass_only_for_it
     """The console is served on its own port at the proxy's listen address, the pool its
     network auth names gets the pass there and nothing else, and every address the site hands
     out carries the port; the public publication keeps the proxy's https port."""
+    from fundament_cli.doc.links import Entries
     from fundament_cli.doc.places import web_rows
     from fundament_model.bindings import bind_keycloak, bind_nginx_reverse_proxy
     from fundament_model.policy_lock import lock_lines
@@ -388,7 +389,7 @@ def test_a_publication_with_listen_on_its_own_port_derives_that_pass_only_for_it
         "flow publication-login-id-admin-remote implicit publication"]
     assert bind_keycloak(site, "store")["keycloak_hostname_admin"] == (
         "https://id-admin.example.org:9443")
-    urls = {r["url"] for r in web_rows(site)}
+    urls = {r["url"] for r in web_rows(site, Entries(site).at("where.md"))}
     assert {"https://id-admin.example.org:9443/", "https://id.example.org/"} <= urls
 
 

@@ -1,4 +1,8 @@
 # {{ h.name }}
+{% if h.note %}
+
+{{ link.note(h.note) }}
+{% endif %}
 
 | | |
 |---|---|
@@ -9,16 +13,16 @@
 | Hardware | {{ h.hardware.name }}: {{ h.hardware.manufacturer }} {{ h.hardware.model }}{% if h.hardware.cpu %}, {{ h.hardware.cpu }}{% endif %}{% if h.hardware.memory %}, {{ h.hardware.memory }} MiB{% endif %} |
 {% endif %}
 {% if h.placement %}
-| Placement | on [{{ h.placement.parent }}]({{ h.placement.parent }}.md), id {{ h.placement.vmid }}; {{ h.placement.chassis }}{% if h.placement.storage %}; storage {{ h.placement.storage }}{% endif %}{% if h.placement.image %}; image {{ h.placement.image }}{% endif %} |
+| Placement | on {{ link("host", h.placement.parent) }}, id {{ h.placement.vmid }}; {{ h.placement.chassis }}{% if h.placement.storage %}; storage {{ h.placement.storage }}{% endif %}{% if h.placement.image %}; image {{ h.placement.image }}{% endif %} |
 {% endif %}
 {% if h.cloud %}
 | Cloud | {{ h.cloud.provider }}, {{ h.cloud.type }}, {{ h.cloud.location }} |
 {% endif %}
 {% if h.guests %}
-| Guests | {% for g in h.guests %}[{{ g }}]({{ g }}.md){% if not loop.last %}, {% endif %}{% endfor %} |
+| Guests | {{ link.many("host", h.guests) }} |
 {% endif %}
 {% if h.services %}
-| Provides | {{ h.services | join(", ") }} |
+| Provides | {{ link.many("service", h.services) }} |
 {% endif %}
 {% if h.firewall %}
 | Firewall | [rule set](../firewall/{{ h.name }}.md){% if h.unenforced %}, not enforced: {{ h.unenforced }}{% endif %} |
@@ -33,7 +37,7 @@
 
 ## Addresses
 
-{{ h.addresses | table([("segment", "Segment"), ("interface", "Interface"), ("address", "IPv4"), ("address6", "IPv6"), ("label", "Label"), ("retired", "Retired")]) }}
+{{ h.addresses | table([("segment", "Segment", "segment"), ("interface", "Interface"), ("address", "IPv4"), ("address6", "IPv6"), ("label", "Label"), ("retired", "Retired")], link) }}
 {% endif %}
 {% if h.names %}
 
@@ -52,17 +56,17 @@
 No converge runs them; [operations](../operations.md) names the play that does.
 {% endif %}
 
-{{ h.roles | table([("role", "Role"), ("phase", "Phase")]) }}
+{{ h.roles | table([("role", "Role", "role"), ("phase", "Phase")], link) }}
 {% endif %}
 {% if h.flows_in or h.flows_out %}
 
 ## Flows
 
 {% if h.flows_in %}
-- In: {{ h.flows_in | join(", ") }}
+- In: {{ link.many("flow", h.flows_in) }}
 {% endif %}
 {% if h.flows_out %}
-- Out: {{ h.flows_out | join(", ") }}
+- Out: {{ link.many("flow", h.flows_out) }}
 {% endif %}
 {% endif %}
 {% if h.mounts %}

@@ -18,7 +18,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At |
 |---|---|---|---|---|---|
-| admin-ssh | group admin-sources | segment office | allow | any | host desk1, docs |
+| <a id="flow-admin-ssh"></a>admin-ssh | group [admin-sources](index.md#group-admin-sources) | segment [office](../network/office.md) | allow | any | host [desk1](../hosts/desk1.md), [docs](../hosts/docs.md) |
 <!-- flows/implicit.md -->
 # Flows: implicit
 
@@ -29,7 +29,7 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 
 | Flow | Kind | From | To | Ports | Follows from | Mode | State |
 |---|---|---|---|---|---|---|---|
-| share-shared-nfs | share | segment office | service nfsfiles | tcp/2049 | The clients of shared-nfs, scratch mount from docs. | auto | covered by admin-ssh |
+| [share-shared-nfs](index.md#flow-share-shared-nfs) | share | segment [office](../network/office.md) | service [nfsfiles](../services.md#service-nfsfiles) | tcp/2049 | The clients of shared-nfs, scratch mount from docs. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
 
 ## Held by declared rows
 
@@ -39,7 +39,7 @@ the row, the implicit flows alone would admit less (or more) at these places
 
 | Row | Holds | Without it, less at | Without it, more at |
 |---|---|---|---|
-| admin-ssh | share-shared-nfs (share) | host desk1, host docs | - |
+| [admin-ssh](general.md#flow-admin-ssh) | [share-shared-nfs](index.md#flow-share-shared-nfs) (share) | host [desk1](../hosts/desk1.md), host [docs](../hosts/docs.md) | - |
 <!-- flows/index.md -->
 # Flows
 
@@ -52,10 +52,19 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| admin-ssh | general | group admin-sources | segment office | allow | any | normal | host desk1, docs |
+| [admin-ssh](general.md#flow-admin-ssh) | [general](general.md) | group [admin-sources](#group-admin-sources) | segment [office](../network/office.md) | allow | any | normal | host [desk1](../hosts/desk1.md), [docs](../hosts/docs.md) |
 
 ## Covered, rendered nowhere
 
 | Flow | From | To | Ports | Derived |
 |---|---|---|---|---|
-| share-shared-nfs | segment office | service nfsfiles | tcp/2049 | share |
+| <a id="flow-share-shared-nfs"></a>share-shared-nfs | segment [office](../network/office.md) | service [nfsfiles](../services.md#service-nfsfiles) | tcp/2049 | share |
+
+## Source groups
+
+The names a flow's `from` gives a set of segments, hosts and other groups by (`policy.yml`
+`groups`).
+
+| Group | Segments |
+|---|---|
+| <a id="group-admin-sources"></a>admin-sources | [office](../network/office.md) |

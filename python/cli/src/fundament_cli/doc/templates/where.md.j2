@@ -20,7 +20,7 @@ The model publishes no name.
 
 Services addressed by name and port rather than a URL, and the shares by server and export.
 
-{{ w.direct | table([("what", "What"), ("service", "Service"), ("on", "On"), ("name", "Name or address"), ("ports", "Ports"), ("console", "Web console")]) }}
+{{ w.direct | table([("what", "What"), ("service", "Service", "service"), ("on", "On"), ("name", "Name or address"), ("ports", "Ports"), ("console", "Web console")], link) }}
 {% endif %}
 {% if w.hosts %}
 

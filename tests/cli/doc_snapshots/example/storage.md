@@ -34,26 +34,26 @@ flowchart LR
 
 | Share | Service | Export | Admits | Sec | Mounted at | By classes | Hosts |
 |---|---|---|---|---|---|---|---|
-| homes | files | /srv/homes | group staff | krb5p | /home | workstation | desk1, old1 |
-| scratch | files | /srv/scratch | segment office | sys | /scratch | hypervisor | hv1 |
-| user-scratch | files | /srv/user-scratch | group staff | krb5p | /scratch | workstation | desk1, old1 |
+| homes | [files](services.md#service-files) | /srv/homes | group [staff](flows/index.md#group-staff) | krb5p | /home | workstation | [desk1](hosts/desk1.md), [old1](hosts/old1.md) |
+| scratch | [files](services.md#service-files) | /srv/scratch | segment [office](network/office.md) | sys | /scratch | hypervisor | [hv1](hosts/hv1.md) |
+| user-scratch | [files](services.md#service-files) | /srv/user-scratch | group [staff](flows/index.md#group-staff) | krb5p | /scratch | workstation | [desk1](hosts/desk1.md), [old1](hosts/old1.md) |
 
 ## Pools
 
 | Pool | Host | Layout | Key | Snapshots |
 |---|---|---|---|---|
-| nas | hv1 |  | none |  |
-| tank | hv1 | mirror | file | standard |
-| vault | hv1 |  | prompt |  |
+| nas | [hv1](hosts/hv1.md) |  | none |  |
+| tank | [hv1](hosts/hv1.md) | mirror | file | standard |
+| vault | [hv1](hosts/hv1.md) |  | prompt |  |
 
 ## Datasets
 
 | Dataset | Quota | Backed up | Snapshots | Mounted into |
 |---|---|---|---|---|
-| nas/scratch |  |  |  | store:/srv/user-scratch |
-| tank/certs |  |  |  | acme1:/srv/certificates |
+| nas/scratch |  |  |  | [store](hosts/store.md):/srv/user-scratch |
+| tank/certs |  |  |  | [acme1](hosts/acme1.md):/srv/certificates |
 | tank/guests |  |  |  |  |
-| tank/homes | 200G | yes | frequent | store:/srv/homes |
+| tank/homes | 200G | yes | frequent | [store](hosts/store.md):/srv/homes |
 | tank/received |  |  |  |  |
 | vault/vms |  |  |  |  |
 
@@ -61,6 +61,6 @@ flowchart LR
 
 | Entry | Host | Source | Target | Schedule |
 |---|---|---|---|---|
-| homes | hv1 | zfs ('tank/homes',) | restic offsite | daily |
-| replica | hv1 | zfs ('tank',) | zpool_class rotation | hourly |
-| wiki-state | jump | service wiki | restic offsite | daily |
+| homes | [hv1](hosts/hv1.md) | zfs ('tank/homes',) | restic offsite | daily |
+| replica | [hv1](hosts/hv1.md) | zfs ('tank',) | zpool_class rotation | hourly |
+| wiki-state | [jump](hosts/jump.md) | service [wiki](services.md#service-wiki) | restic offsite | daily |

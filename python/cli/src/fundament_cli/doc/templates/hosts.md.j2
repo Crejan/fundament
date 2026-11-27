@@ -3,5 +3,5 @@
 | Host | Kind | Classes | On | Addresses |
 |---|---|---|---|---|
 {% for r in rows %}
-| [{{ r.name }}]({{ r.name }}.md){% if r.parked %} (parked){% endif %} | {{ r.kind }} | {{ r.classes | cell }} | {{ r.parent }} | {{ r.addresses | cell }} |
+| {{ link("host", r.name) }}{% if r.parked %} (parked){% endif %} | {{ r.kind }} | {{ r.classes | cell }} | {{ link("host", r.parent) if r.parent else "" }} | {{ r.addresses | cell }} |
 {% endfor %}

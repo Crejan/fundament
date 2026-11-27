@@ -1,7 +1,7 @@
 # Firewall: {{ host }}
 
-The appliance's plan as its converge derives it (`fundament.network.opnsense_converge`):
-rules in sequence, first match wins.
+The plan of the appliance {{ link("host", host) }} as its converge derives it
+(`fundament.network.opnsense_converge`): rules in sequence, first match wins.
 {% if plan.refusal %}
 
 The converge refuses this appliance: {{ plan.refusal }}
@@ -13,7 +13,7 @@ Inactive: {{ plan.inactive | join("; ") }}
 
 ## Rules
 
-{{ plan.rules | table([("sequence", "#"), ("action", "Action"), ("interface", "Interface"), ("ipprotocol", "Family"), ("protocol", "Proto"), ("source_net", "Source"), ("destination_net", "Destination"), ("destination_port", "Port"), ("icmptype", "ICMP"), ("log", "Log"), ("source", "Source"), ("description", "Item")]) }}
+{{ plan.rules | table([("sequence", "#"), ("action", "Action"), ("interface", "Interface"), ("ipprotocol", "Family"), ("protocol", "Proto"), ("source_net", "Source"), ("destination_net", "Destination"), ("destination_port", "Port"), ("icmptype", "ICMP"), ("log", "Log"), ("flow", "Flow", "flow"), ("source", "Source"), ("description", "Item")], link) }}
 {% if plan.aliases %}
 
 ## Aliases

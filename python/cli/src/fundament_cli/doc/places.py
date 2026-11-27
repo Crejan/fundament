@@ -15,6 +15,8 @@ from fundament_model.people import directory_services
 from fundament_model.query import endpoint_segments
 from fundament_model.resolve import host_addresses, site_addresses
 
+from .links import Linker
+
 # Past this many entries a cell names the first ones and the count of the rest.
 CELL_ITEMS = 6
 
@@ -41,18 +43,20 @@ def _url(scheme: str, name: str, port: int | None, path: str | None) -> str:
     return f"{scheme}://{name}{_port_suffix(port, scheme)}{path or '/'}"
 
 
-def _gate(site: Site, svc: Service, auth: tuple[str, Any], listen: str | None) -> str:
+def _gate(site: Site, svc: Service, auth: tuple[str, Any], listen: str | None,
+          link: Linker) -> str:
     kind, value = auth
     if kind == "oidc":
         text = f"signed-in members of {', '.join(value)}" if value else "any signed-in person"
     elif kind == "basic":
         text = f"basic auth, password in slot `{value}`"
     elif kind == "network":
-        text = "from " + ", ".join((*value.segments, *value.foreign))
+        text = "from " + ", ".join((*(link("segment", s) for s in value.segments),
+                                    *value.foreign))
     else:
         own = site.catalogue.service_types[svc.type].own_auth
         text = "no gate; the service's own login" if own else "no gate"
-    return f"{text}; answered on {listen} only" if listen else text
+    return f"{text}; answered on {link('segment', listen)} only" if listen else text
 
 
 def _proxy_scheme(proxy: Service) -> tuple[str, int | None]:
@@ -68,7 +72,7 @@ def _self_scheme(svc: Service, endpoint: str) -> tuple[str, int | None]:
     return scheme, ep.ports.first if ep is not None and ep.ports else None
 
 
-def web_rows(site: Site) -> list[dict[str, Any]]:
+def web_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
     """Every publication, by its canonical name: the URL (on the publication's own port where
     it states one), its redirect names, the service and its providers, the front it passes,
     who may pass."""
@@ -84,27 +88,27 @@ def web_rows(site: Site) -> list[dict[str, Any]]:
                 if pub.via != proxy or not pub.names:
                     continue
                 done = own.get((svc.name, f"{pub.names[0]}.{site.info.base_domain}"))
-                rows.append(_web_row(site, svc, pub, scheme, pub.port or port, front.name,
-                                     done))
+                rows.append(_web_row(site, svc, pub, scheme, pub.port or port,
+                                     link("service", front.name), done, link))
     for svc in site.services.values():
         for pub in svc.publish:
             if pub.via == "self" and pub.names:
                 scheme, port = _self_scheme(svc, pub.endpoint or "http")
-                rows.append(_web_row(site, svc, pub, scheme, port, "self", None))
+                rows.append(_web_row(site, svc, pub, scheme, port, "self", None, link))
     return sorted(rows, key=lambda r: r["sort"])
 
 
 def _web_row(site: Site, svc: Service, pub: Any, scheme: str, port: int | None, via: str,
-             done: Any) -> dict[str, Any]:
+             done: Any, link: Linker) -> dict[str, Any]:
     base = site.info.base_domain
     fqdns = done.names if done is not None else tuple(f"{n}.{base}" for n in pub.names)
     aliases = done.aliases if done is not None else tuple(f"{n}.{base}" for n in pub.aliases)
     return {"sort": (fqdns[0], pub.path or ""),
             "url": _url(scheme, fqdns[0], port, pub.path),
             "also": shorten([*fqdns[1:], *aliases]),
-            "service": f"{svc.name} ({svc.type})",
-            "on": shorten(providers(site, svc.name)),
-            "via": via, "who": _gate(site, svc, pub.auth, pub.listen)}
+            "service": f"{link('service', svc.name)} ({svc.type})",
+            "on": shorten([link("host", h) for h in providers(site, svc.name)]),
+            "via": via, "who": _gate(site, svc, pub.auth, pub.listen, link)}
 
 
 def published_names(site: Site) -> set[str]:
@@ -148,7 +152,7 @@ def _no_name(site: Site, host: str, segments: list[str]) -> str:
     return f"no name; address {', '.join(own)}" if own else "no name and no address"
 
 
-def direct_rows(site: Site) -> list[dict[str, Any]]:
+def direct_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
     """The services of `DIRECT` no publication covers, one row per provider, and every share
     with its server and export."""
     addrs = site_addresses(site)
@@ -173,13 +177,14 @@ def direct_rows(site: Site) -> list[dict[str, Any]]:
         if len(hosts) == 1:
             typed = found[hosts[0]]
             named = not typed[0].startswith("no name")
-            rows.append({"what": what, "service": svc.name, "on": hosts[0],
+            rows.append({"what": what, "service": svc.name, "on": link("host", hosts[0]),
                          "name": shorten(typed), "ports": _ports(eps),
                          "console": _url("https", typed[0], https.ports.first, None)
                          if https and named else ""})
         elif hosts:
             # A class's providers: one row, each host by its first name.
-            rows.append({"what": what, "service": svc.name, "on": shorten(hosts),
+            rows.append({"what": what, "service": svc.name,
+                         "on": shorten([link("host", h) for h in hosts]),
                          "name": shorten([found[h][0] for h in hosts]), "ports": _ports(eps),
                          "console": f"`https://<name>{_port_suffix(https.ports.first)}/` per host"
                          if https else ""})
@@ -193,31 +198,34 @@ def direct_rows(site: Site) -> list[dict[str, Any]]:
             where = (f"{server}:{share.export}" if svc.type == "nfs" else
                      f"//{server}/{share.name}") if server else _no_name(site, host, segs)
             rows.append({"what": f"{svc.type} share {share.name}", "service": svc.name,
-                         "on": host, "name": where, "ports": _ports(list(svc.endpoints))})
+                         "on": link("host", host), "name": where,
+                         "ports": _ports(list(svc.endpoints))})
     return rows
 
 
-def host_name_rows(site: Site) -> list[dict[str, Any]]:
+def host_name_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
     """Per host the names a client types, the publications' names left to the first table."""
     rows = []
     for host in sorted(site.hosts):
         if found := _typed_names(site, host):
-            rows.append({"host": f"[{host}](hosts/{host}.md)", "names": shorten(found)})
+            rows.append({"host": link("host", host), "names": shorten(found)})
     return rows
 
 
-def where(site: Site) -> dict[str, Any]:
-    return {"web": web_rows(site), "direct": direct_rows(site), "hosts": host_name_rows(site)}
+def where(site: Site, link: Linker) -> dict[str, Any]:
+    return {"web": web_rows(site, link), "direct": direct_rows(site, link),
+            "hosts": host_name_rows(site, link)}
 
 
-def memberships(site: Site) -> dict[str, Any] | None:
+def memberships(site: Site, link: Linker) -> dict[str, Any] | None:
     """Where a directory or hosted directory site keeps its memberships, which the model does
     not hold, and what the product offers to look them up; None on a local site, whose person
     rows are the memberships."""
     kind = backend(site)
     if kind == "directory":
-        rows = {r["service"]: r for r in direct_rows(site)}
-        holders = [(s, site.services[s].type, ", ".join(providers(site, s)),
+        rows = {r["service"]: r for r in direct_rows(site, link)}
+        holders = [(link("service", s), site.services[s].type,
+                    link.many("host", providers(site, s)),
                     rows[s]["console"] if s in rows else "")
                    for s in directory_services(site)]
         return {"backend": kind, "holders": holders, "hosted": None,

@@ -47,7 +47,8 @@ from ..check import check
 from ..converge import play, release
 from ..converge.errors import OK, USAGE
 from ..layout import HANDOVER_FILE
-from . import handbook, places, reach, reference, views
+from . import handbook, links, places, reach, reference, views
+from .links import Entries, Linker, slug
 
 # The site's hand-written pages, copied under site/ as they are: every Markdown file beside
 # site.yml (README, RUNBOOK, PRODUCT-GAPS and what they link) and its doc/ tree.
@@ -59,29 +60,35 @@ Pages = dict[str, str]
 def _cell(value: Any) -> str:
     if isinstance(value, bool):
         return "yes" if value else ""
+    if isinstance(value, list | tuple):
+        value = ", ".join(map(str, value))
     text = "" if value is None else str(value)
     return " ".join(text.split()).replace("|", "\\|")
 
 
-def _table(rows: list[dict[str, Any]], columns: list[tuple[str, str]]) -> str:
-    """Rows as a Markdown table; a column every row leaves empty is left out."""
-    cols = [(k, t) for k, t in columns if any(_cell(r.get(k)) for r in rows)]
+def _table(rows: list[dict[str, Any]], columns: list[tuple[str, ...]],
+           link: Linker | None = None) -> str:
+    """Rows as a Markdown table; a column every row leaves empty is left out. A column's
+    third element is the kind of entry its cells name, linked from `link`'s page
+    (`Linker.cell`)."""
+    def show(row: dict[str, Any], column: tuple[str, ...]) -> str:
+        value = row.get(column[0])
+        if len(column) > 2 and link is not None and value not in (None, "", [], ()):
+            value = link.cell(column[2], value)
+        return _cell(value)
+    cols = [c for c in columns if any(_cell(r.get(c[0])) for r in rows)]
     if not rows or not cols:
         return "None."
-    out = ["| " + " | ".join(t for _, t in cols) + " |", "|" + "---|" * len(cols)]
-    out += ["| " + " | ".join(_cell(r.get(k)) for k, _ in cols) + " |" for r in rows]
+    out = ["| " + " | ".join(c[1] for c in cols) + " |", "|" + "---|" * len(cols)]
+    out += ["| " + " | ".join(show(r, c) for c in cols) + " |" for r in rows]
     return "\n".join(out)
-
-
-def slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "page"
 
 
 def environment() -> Environment:
     env = Environment(loader=PackageLoader("fundament_cli.doc", "templates"),
                       undefined=StrictUndefined, trim_blocks=True, lstrip_blocks=True,
                       keep_trailing_newline=True, autoescape=False)
-    env.filters.update(table=_table, cell=_cell, slug=slug)
+    env.filters.update(table=_table, cell=_cell)
     return env
 
 
@@ -92,46 +99,73 @@ def _render(env: Environment, template: str, **context: Any) -> str:
 # --- generators: site -> {path under docs/: page} -------------------------------------------
 
 def network(env: Environment, site: Site) -> Pages:
-    return {"network/index.md": _render(
-        env, "network.md.j2", segments=views.segments(site),
+    entries = Entries(site)
+    index = entries.at(f"{links.NETWORK}index.md")
+    pages = {f"{links.NETWORK}index.md": _render(
+        env, "network.md.j2", segments=views.segments(site), link=index,
         segment_diagram=views.segment_diagram(site),
         tunnel_diagram=views.tunnel_diagram(site))}
+    for name in sorted(site.segments):
+        page = f"{links.NETWORK}{name}.md"
+        link = entries.at(page)
+        pages[page] = _render(env, "segment.md.j2", s=views.segment_page(site, name, link),
+                              link=link)
+    return pages
 
 
 def flows(env: Environment, site: Site) -> Pages:
+    entries = Entries(site)
     cats = views.flow_categories(site)
-    pages = {f"flows/{slug(name)}.md": _render(
-        env, "flows.md.j2", name=name, diagrams=[
-            (title, views.flow_diagram(site, part))
-            for title, part in views.split_flows(members)],
-        rows=views.flow_rows(site, members)) for name, members in cats.items()}
-    pages["flows/index.md"] = _render(
-        env, "flow-index.md.j2", categories=[(n, len(m)) for n, m in cats.items()],
-        rows=views.flow_rows(site, [f for m in cats.values() for f in m]),
-        covered=views.flow_rows(site, views.unrendered(site)))
-    pages["flows/implicit.md"] = _render(env, "implicit.md.j2", **views.implicit_rows(site))
+    pages = {}
+    for name, members in cats.items():
+        page = f"{links.FLOWS}{slug(name)}.md"
+        link = entries.at(page)
+        pages[page] = _render(
+            env, "flows.md.j2", name=name, link=link, diagrams=[
+                (title, views.flow_diagram(site, part))
+                for title, part in views.split_flows(members)],
+            rows=views.flow_rows(site, members, link))
+    link = entries.at(links.FLOW_INDEX)
+    pages[links.FLOW_INDEX] = _render(
+        env, "flow-index.md.j2", link=link,
+        categories=[(link.page(f"{links.FLOWS}{slug(n)}.md", n), len(m))
+                    for n, m in cats.items()],
+        rows=views.flow_rows(site, [f for m in cats.values() for f in m], link),
+        covered=views.flow_rows(site, views.unrendered(site), link),
+        groups=views.source_groups(site))
+    link = entries.at(links.IMPLICIT)
+    pages[links.IMPLICIT] = _render(env, "implicit.md.j2", link=link,
+                                    **views.implicit_rows(site, link))
     return pages
 
 
 def storage(env: Environment, site: Site) -> Pages:
+    link = Entries(site).at("storage.md")
     return {"storage.md": _render(env, "storage.md.j2", diagram=views.storage_diagram(site),
-                                  rows=views.storage_rows(site))}
+                                  rows=views.storage_rows(site, link), link=link)}
 
 
 def hosts(env: Environment, site: Site) -> Pages:
-    pages = {f"hosts/{name}.md": _render(env, "host.md.j2", h=views.host_page(site, name))
+    entries = Entries(site)
+    pages = {f"hosts/{name}.md": _render(env, "host.md.j2", h=views.host_page(site, name),
+                                         link=entries.at(f"hosts/{name}.md"))
              for name in sorted(site.hosts)}
-    pages["hosts/index.md"] = _render(env, "hosts.md.j2", rows=views.host_rows(site))
+    pages["hosts/index.md"] = _render(env, "hosts.md.j2", rows=views.host_rows(site),
+                                      link=entries.at("hosts/index.md"))
     return pages
 
 
 def firewall(env: Environment, site: Site) -> Pages:
+    entries = Entries(site)
     appliances, others = views.firewall_hosts(site)
-    pages = {f"firewall/{h}.md": _render(env, "appliance.md.j2", host=h,
-                                         plan=views.appliance_plan(site, h))
-             for h in appliances}
+    pages = {}
+    for h in appliances:
+        link = entries.at(f"firewall/{h}.md")
+        pages[f"firewall/{h}.md"] = _render(env, "appliance.md.j2", host=h, link=link,
+                                            plan=views.appliance_plan(site, h, link))
     for h in others:
         pages[f"firewall/{h}.md"] = _render(env, "hostfw.md.j2", host=h,
+                                            link=entries.at(f"firewall/{h}.md"),
                                             renderer=firewall_role(site, h) or "no role",
                                             unenforced=views.firewall_state(site, h),
                                             rules=views.host_rules(site, h))
@@ -139,9 +173,12 @@ def firewall(env: Environment, site: Site) -> Pages:
 
 
 def services(env: Environment, site: Site) -> Pages:
-    return {"services.md": _render(env, "services.md.j2", rows=views.service_rows(site)),
-            "people.md": _render(env, "people.md.j2", p=views.people(site),
-                                 members=places.memberships(site))}
+    entries = Entries(site)
+    served, people = entries.at("services.md"), entries.at("people.md")
+    return {"services.md": _render(env, "services.md.j2", link=served,
+                                   rows=views.service_rows(site, served)),
+            "people.md": _render(env, "people.md.j2", p=views.people(site, people),
+                                 link=people, members=places.memberships(site, people))}
 
 
 GENERATORS: dict[str, Callable[[Environment, Site], Pages]] = {
@@ -292,24 +329,27 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
                   own: list[tuple[str, str]]) -> Pages:
     """The administrator's pages: the start page, secrets, operations, findings by source.
     `own` is (title, path) of the site's copied pages."""
-    secrets = handbook.secrets(site, site_dir)
+    entries = Entries(site)
+    secrets = handbook.secrets(site, site_dir, entries.at("secrets.md"))
     found = acknowledged.review(findings, acknowledged.entries(site_dir))
     pages_layout = handbook.layout(site_dir)
     layout = {f["path"] for f in pages_layout}
-    shared = {"link": links, "failed": links.task("failed-converge.md"),
+    shared = {"product": links, "failed": links.task("failed-converge.md"),
               "repin": links.task("repin.md"), "rotate": links.task("rotate-secret.md"),
               "guide": links.task("read-findings.md")}
     return {
         "index.md": _render(
-            env, "handbook.md.j2", s=handbook.start(site, site_dir), tasks=links.tasks(),
-            entry=links.task("index.md"),
+            env, "handbook.md.j2", s=handbook.start(site, site_dir, entries.at("index.md")),
+            link=entries.at("index.md"), tasks=links.tasks(), entry=links.task("index.md"),
             counts={"hosts": len(site.hosts), "segments": len(site.segments),
                     "services": len(site.services), "flows": len(views.rendered_flows(site)),
                     "findings": len(found.new), "acknowledged": len(found.acknowledged),
                     "slots": secrets["count"]},
             handwritten=[(t, p) for t, p in own if p not in layout]),
-        "where.md": _render(env, "where.md.j2", w=places.where(site)),
-        "reach.md": _render(env, "reach.md.j2", r=reach.reach(site, links),
+        "where.md": _render(env, "where.md.j2", w=places.where(site, entries.at("where.md")),
+                            link=entries.at("where.md")),
+        "reach.md": _render(env, "reach.md.j2", link=entries.at("reach.md"),
+                            r=reach.reach(site, links, entries.at("reach.md")),
                             handover=next(f for f in pages_layout
                                           if f["name"] == HANDOVER_FILE),
                             pages=links.task("site-pages.md")),
@@ -318,7 +358,8 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
         "operations.md": _render(
             env, "operations.md.j2",
             o=handbook.operations(site, site_dir, handbook.playbook_lines(
-                play.playbooks(collections), collections)),
+                play.playbooks(collections), collections), entries.at("operations.md")),
+            link=entries.at("operations.md"),
             appliance_play=handbook.APPLIANCE_PLAY, site_roles_play=handbook.SITE_ROLES_PLAY,
             guest_play=handbook.GUEST_PLAY, takeover=links.task("appliance-takeover.md"),
             **shared),

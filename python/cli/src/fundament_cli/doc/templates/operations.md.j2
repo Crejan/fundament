@@ -38,7 +38,7 @@ No run reaches {{ o.elsewhere | join(", ") }}: parked, a device, or without the 
 ## Plays outside the converge
 {% for a in o.appliances %}
 
-**The appliance {{ a.host }}.** No converge touches it; its policy comes from its own play.
+**The appliance {{ link("host", a.host) }}.** No converge touches it; its policy comes from its own play.
 {% if not a.disposable %}
 It is not disposable: the play refuses to write it without
 `-e opnsense_converge_target_confirmed={{ a.host }}`, the confirmation below.
@@ -64,7 +64,7 @@ Its other plays, each run with `--check` first:
 | Target | Carrier | Command |
 |---|---|---|
 {% for c in o.carried %}
-| [{{ c.target }}](hosts/{{ c.target }}.md) | [{{ c.carrier }}](hosts/{{ c.carrier }}.md) | `fundament play {{ o.site }} {{ site_roles_play }} -e host={{ c.target }}` |
+| {{ link("host", c.target) }} | {{ link("host", c.carrier) }} | `fundament play {{ o.site }} {{ site_roles_play }} -e host={{ c.target }}` |
 {% endfor %}
 {% endif %}
 {% if o.guests %}
@@ -75,7 +75,7 @@ starts and stops them:
 | Guest | Command |
 |---|---|
 {% for g in o.guests %}
-| [{{ g }}](hosts/{{ g }}.md) | `fundament play {{ o.site }} {{ guest_play }} -e host={{ g }} -e state=started` |
+| {{ link("host", g) }} | `fundament play {{ o.site }} {{ guest_play }} -e host={{ g }} -e state=started` |
 {% endfor %}
 {% endif %}
 {% endif %}

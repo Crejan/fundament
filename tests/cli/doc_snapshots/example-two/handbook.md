@@ -145,25 +145,25 @@ A whole converge runs the tiers in this order; each host's command is on
 
 | Service | Type | On |
 |---|---|---|
-| chat | chat | [store](hosts/store.md) |
-| cloud-license | dcv-license | [rlm](hosts/rlm.md) |
-| cloud-names | dns-zone | [hv2](hosts/hv2.md) |
-| dhcp | dhcp | [fw](hosts/fw.md) |
-| ike | ikev2 | [fw](hosts/fw.md) |
-| jump-seat | dcv | [jump](hosts/jump.md) |
-| lab-names | dns-zone | [hv2](hosts/hv2.md) |
-| logs | syslog | [hv1](hosts/hv1.md) |
-| mesh | mesh-peer | [hv1](hosts/hv1.md) |
-| netboot | pxe | [hv1](hosts/hv1.md) |
-| nfsfiles | nfs | [store](hosts/store.md) |
-| portal-login | http-app | [fw](hosts/fw.md) |
-| quorum | qnetd | [quorum](hosts/quorum.md) |
-| resolver | dns | [hv1](hosts/hv1.md) |
-| signer | ca | [hv2](hosts/hv2.md) |
-| smbfiles | smb | [store](hosts/store.md) |
-| spoke-metrics | http-app | [probe](hosts/probe.md) |
-| sshd | ssh | [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [jump](hosts/jump.md), [quorum](hosts/quorum.md), [store](hosts/store.md) |
-| time | ntp | [hv1](hosts/hv1.md) |
+| [chat](services.md#service-chat) | chat | [store](hosts/store.md) |
+| [cloud-license](services.md#service-cloud-license) | dcv-license | [rlm](hosts/rlm.md) |
+| [cloud-names](services.md#service-cloud-names) | dns-zone | [hv2](hosts/hv2.md) |
+| [dhcp](services.md#service-dhcp) | dhcp | [fw](hosts/fw.md) |
+| [ike](services.md#service-ike) | ikev2 | [fw](hosts/fw.md) |
+| [jump-seat](services.md#service-jump-seat) | dcv | [jump](hosts/jump.md) |
+| [lab-names](services.md#service-lab-names) | dns-zone | [hv2](hosts/hv2.md) |
+| [logs](services.md#service-logs) | syslog | [hv1](hosts/hv1.md) |
+| [mesh](services.md#service-mesh) | mesh-peer | [hv1](hosts/hv1.md) |
+| [netboot](services.md#service-netboot) | pxe | [hv1](hosts/hv1.md) |
+| [nfsfiles](services.md#service-nfsfiles) | nfs | [store](hosts/store.md) |
+| [portal-login](services.md#service-portal-login) | http-app | [fw](hosts/fw.md) |
+| [quorum](services.md#service-quorum) | qnetd | [quorum](hosts/quorum.md) |
+| [resolver](services.md#service-resolver) | dns | [hv1](hosts/hv1.md) |
+| [signer](services.md#service-signer) | ca | [hv2](hosts/hv2.md) |
+| [smbfiles](services.md#service-smbfiles) | smb | [store](hosts/store.md) |
+| [spoke-metrics](services.md#service-spoke-metrics) | http-app | [probe](hosts/probe.md) |
+| [sshd](services.md#service-sshd) | ssh | [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [jump](hosts/jump.md), [quorum](hosts/quorum.md), [store](hosts/store.md) |
+| [time](services.md#service-time) | ntp | [hv1](hosts/hv1.md) |
 
 ## People
 
@@ -171,7 +171,7 @@ A whole converge runs the tiers in this order; each host's command is on
 - Who logs in where and with which grants: [people](people.md#who-logs-in-where).
 - Entitlements in force, with their group and what they bring:
     - realtime (ent-realtime): limits rtprio 90, nice -20, memlock unlimited
-- Root: break-glass login for carol; who runs commands as root, per host: [people](people.md#root).
+- Root: break-glass login for [carol](people.md#person-carol); who runs commands as root, per host: [people](people.md#root).
 
 ## Findings
 
@@ -234,22 +234,22 @@ own play). A `--limit` also takes a class.
 
 | Host | Tier | Command | Refreshes | Not refreshed |
 |---|---|---|---|---|
-| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example-two --limit hv1` |  | fw (dhcp, router) |
-| [hv2](hosts/hv2.md) | hypervisor | `fundament converge example-two --limit hv2` | hv1 (dns) | fw (dhcp, router) |
-| [store](hosts/store.md) | storage | `fundament converge example-two --limit store` |  | fw (dhcp, router) |
-| [jump](hosts/jump.md) | shared | `fundament converge example-two --limit jump` |  | fw (dhcp, router) |
-| [quorum](hosts/quorum.md) | shared | `fundament converge example-two --limit quorum` | hv1 (dns) | fw (dhcp, router) |
-| [desk1](hosts/desk1.md) | client | `fundament converge example-two --limit desk1` |  | fw (dhcp, router) |
+| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example-two --limit hv1` |  | [fw](hosts/fw.md) (dhcp, router) |
+| [hv2](hosts/hv2.md) | hypervisor | `fundament converge example-two --limit hv2` | [hv1](hosts/hv1.md) (dns) | [fw](hosts/fw.md) (dhcp, router) |
+| [store](hosts/store.md) | storage | `fundament converge example-two --limit store` |  | [fw](hosts/fw.md) (dhcp, router) |
+| [jump](hosts/jump.md) | shared | `fundament converge example-two --limit jump` |  | [fw](hosts/fw.md) (dhcp, router) |
+| [quorum](hosts/quorum.md) | shared | `fundament converge example-two --limit quorum` | [hv1](hosts/hv1.md) (dns) | [fw](hosts/fw.md) (dhcp, router) |
+| [desk1](hosts/desk1.md) | client | `fundament converge example-two --limit desk1` |  | [fw](hosts/fw.md) (dhcp, router) |
 
 A run refuses these hosts as targets until the model gives them a connection:
 
 - desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (198.51.100.84: no rule on desk1 admits it; 2001:db8:1:20::84: no rule on desk1 admits it)
 
-No run reaches probe, rlm, ups1: parked, a device, or without the `managed` class.
+No run reaches [probe](hosts/probe.md), [rlm](hosts/rlm.md), [ups1](hosts/ups1.md): parked, a device, or without the `managed` class.
 
 ## Plays outside the converge
 
-**The appliance fw.** No converge touches it; its policy comes from its own play.
+**The appliance [fw](hosts/fw.md).** No converge touches it; its policy comes from its own play.
 It is not disposable: the play refuses to write it without
 `-e opnsense_converge_target_confirmed=fw`, the confirmation below.
 Taking over a running one: Take over a hand-made appliance (`operate/appliance-takeover.md`).
@@ -315,25 +315,25 @@ what the model does not show. The names to type: [where is what](where.md).
 
 ## The controller
 
-The converge runs from segment admin (`site.yml` `controller`), prefixes
+The converge runs from segment [admin](network/admin.md) (`site.yml` `controller`), prefixes
 198.51.100.0/26, 2001:db8:1:10::/64. Each run reaches its hosts this way:
 
 | How | Hosts | Which |
 |---|---|---|
-| ssh, directly | 4 | hv1, hv2, lab1, quorum |
-| `pct` on node hv1 | 2 | jump, store |
-| refused, see the finding | 1 | desk1 |
+| ssh, directly | 4 | [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [lab1](hosts/lab1.md), [quorum](hosts/quorum.md) |
+| `pct` on node [hv1](hosts/hv1.md) | 2 | [jump](hosts/jump.md), [store](hosts/store.md) |
+| refused, see the finding | 1 | [desk1](hosts/desk1.md) |
 
 What the rules admit from there, by the hosts' classes and the ports their services answer
 on:
 
 | Classes | Hosts | Ports |
 |---|---|---|
-| firewall | fw | udp/67 |
-| hypervisor | hv2 | tcp/22, tcp/53, udp/53, tcp/443 |
-| hypervisor | hv1 | tcp/22, tcp/53, udp/53, udp/67, udp/69, udp/123, tcp/514, udp/4011, tcp/6514, tcp/8080, udp/50000-50100, udp/51820 |
-| machine | probe | tcp/9100 |
-| managed | quorum | tcp/22, tcp/5403 |
+| firewall | [fw](hosts/fw.md) | udp/67 |
+| hypervisor | [hv2](hosts/hv2.md) | tcp/22, tcp/53, udp/53, tcp/443 |
+| hypervisor | [hv1](hosts/hv1.md) | tcp/22, tcp/53, udp/53, udp/67, udp/69, udp/123, tcp/514, udp/4011, tcp/6514, tcp/8080, udp/50000-50100, udp/51820 |
+| machine | [probe](hosts/probe.md) | tcp/9100 |
+| managed | [quorum](hosts/quorum.md) | tcp/22, tcp/5403 |
 
 ## VPN
 
@@ -341,31 +341,33 @@ on:
 
 | | |
 |---|---|
+| Pool | [remote](network/remote.md) |
 | Terminated on | [fw](hosts/fw.md), wireguard |
 | A client dials | vpn.example.net, udp, port not stated |
-| Who may connect | group family: carol, dave |
+| Who may connect | group [family](people.md#identity-family): [carol](people.md#person-carol), [dave](people.md#person-dave) |
 
 What its clients may reach:
 
 | Classes | Hosts | Ports |
 |---|---|---|
-| hypervisor | hv2 | tcp/443 |
+| hypervisor | [hv2](hosts/hv2.md) | tcp/443 |
 
 ### roam
 
 | | |
 |---|---|
+| Pool | [roam](network/roam.md) |
 | Terminated on | [fw](hosts/fw.md), ipsec |
 | A client dials | vpn.example.net, udp/500, udp/4500 |
-| Who may connect | group family: carol, dave |
+| Who may connect | group [family](people.md#identity-family): [carol](people.md#person-carol), [dave](people.md#person-dave) |
 
 What its clients may reach:
 
 | Classes | Hosts | Ports |
 |---|---|---|
-| file-server | store | tcp/445 |
-| hypervisor | hv2 | tcp/443 |
-| hypervisor | hv1 | tcp/53, udp/53 |
+| file-server | [store](hosts/store.md) | tcp/445 |
+| hypervisor | [hv2](hosts/hv2.md) | tcp/443 |
+| hypervisor | [hv1](hosts/hv1.md) | tcp/53, udp/53 |
 
 ### Mesh overlay
 
@@ -374,7 +376,7 @@ the mesh's clients onto them.
 
 | Host | Service | Provider | Routes for |
 |---|---|---|---|
-| hv1 | mesh | overlay | admin |
+| [hv1](hosts/hv1.md) | [mesh](services.md#service-mesh) | overlay | [admin](network/admin.md) |
 
 ## Entries from outside a service's segment
 
@@ -383,9 +385,9 @@ a public segment).
 
 | Service | Endpoint | Port | Entered at | Segment | Who may come | Provider |
 |---|---|---|---|---|---|---|
-| cloud-license | rlm | tcp/5053 | probe: 192.0.2.74 | remote (vpn) | anyone | rlm |
-| cloud-license | isv | tcp/5054 | probe: 192.0.2.74 | remote (vpn) | anyone | rlm |
-| portal-login | https | tcp/443 | fw: 198.51.100.129 | guest (guest) | anyone | fw |
+| [cloud-license](services.md#service-cloud-license) | rlm | tcp/5053 | [probe](hosts/probe.md): 192.0.2.74 | [remote](network/remote.md) (vpn) | anyone | [rlm](hosts/rlm.md) |
+| [cloud-license](services.md#service-cloud-license) | isv | tcp/5054 | [probe](hosts/probe.md): 192.0.2.74 | [remote](network/remote.md) (vpn) | anyone | [rlm](hosts/rlm.md) |
+| [portal-login](services.md#service-portal-login) | https | tcp/443 | [fw](hosts/fw.md): 198.51.100.129 | [guest](network/guest.md) (guest) | anyone | [fw](hosts/fw.md) |
 
 ## What the model does not show
 
@@ -393,8 +395,8 @@ a public segment).
 - No path from the controller to desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (198.51.100.84: no rule on desk1 admits it; 2001:db8:1:20::84: no rule on desk1 admits it) (the finding kind unreachable-host).
 - Who joins the mesh overlay, and with which address, is decided in the mesh provider's own management, not in the model.
 - No ssh entry from outside is modelled (no forward or exposure of an ssh endpoint): from outside, an administrator comes in over a VPN or not at all.
-- The appliance core has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
-- The appliance fw has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
+- The appliance [core](hosts/core.md) has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
+- The appliance [fw](hosts/fw.md) has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
 
 What only a person knows (where the controller's state and the store key live, who holds the
 store key, the contacts): the site's `doc/handover.md`, which this site does not have yet; see Write the site's own pages (`operate/site-pages.md`).
@@ -488,11 +490,11 @@ Services addressed by name and port rather than a URL, and the shares by server 
 
 | What | Service | On | Name or address | Ports | Web console |
 |---|---|---|---|---|---|
-| VPN (IKEv2) | ike | fw | vpn.example.net | udp/500, udp/4500 |  |
-| remote desktop | jump-seat | jump | jump.example.net, jump.office.example.net | tcp/8443, udp/8443 | https://jump.example.net:8443/ |
-| smb share family | smbfiles | store | //files.example.net/family | tcp/445 |  |
-| nfs share family-nfs | nfsfiles | store | files.example.net:/srv/family | tcp/2049 |  |
-| nfs share scratch | nfsfiles | store | files.example.net:/srv/scratch | tcp/2049 |  |
+| VPN (IKEv2) | [ike](services.md#service-ike) | [fw](hosts/fw.md) | vpn.example.net | udp/500, udp/4500 |  |
+| remote desktop | [jump-seat](services.md#service-jump-seat) | [jump](hosts/jump.md) | jump.example.net, jump.office.example.net | tcp/8443, udp/8443 | https://jump.example.net:8443/ |
+| smb share family | [smbfiles](services.md#service-smbfiles) | [store](hosts/store.md) | //files.example.net/family | tcp/445 |  |
+| nfs share family-nfs | [nfsfiles](services.md#service-nfsfiles) | [store](hosts/store.md) | files.example.net:/srv/family | tcp/2049 |  |
+| nfs share scratch | [nfsfiles](services.md#service-nfsfiles) | [store](hosts/store.md) | files.example.net:/srv/scratch | tcp/2049 |  |
 
 ## Host names
 

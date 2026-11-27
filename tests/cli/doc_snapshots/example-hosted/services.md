@@ -5,16 +5,16 @@
 
 | Group | Tier | GID | Watched | What |
 |---|---|---|---|---|
-| admins-it | role | 20002 | yes |  |
-| engineers | role | 20001 |  |  |
-| ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
+| <a id="identity-admins-it"></a>admins-it | role | 20002 | yes |  |
+| <a id="identity-engineers"></a>engineers | role | 20001 |  |  |
+| <a id="identity-ent-realtime"></a>ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
 
 ## Who logs in where
 
 | Class | Groups |
 |---|---|
-| all | admins-it |
-| workstation | engineers |
+| all | [admins-it](#identity-admins-it) |
+| workstation | [engineers](#identity-engineers) |
 
 ## Memberships
 
@@ -29,8 +29,8 @@ members.
 
 | Grant | Who | As | Commands | On | From |
 |---|---|---|---|---|---|
-| infra-root | admins-it | root | ALL | infrastructure | site |
-| it-admin | admins-it | any | /usr/bin/apt, /usr/bin/systemctl | every host | site |
+| infra-root | [admins-it](#identity-admins-it) | root | ALL | infrastructure | site |
+| it-admin | [admins-it](#identity-admins-it) | any | /usr/bin/apt, /usr/bin/systemctl | every host | site |
 
 ## Root
 
@@ -48,14 +48,14 @@ login).
 
 | Login | Name | Host login |
 |---|---|---|
-| ann | Ann Sample | key |
+| <a id="person-ann"></a>ann | Ann Sample | key |
 <!-- services.md -->
 # Services
 
 | Service | Type | Providers | Endpoints | TLS | Published |
 |---|---|---|---|---|---|
-| chat | zulip | docs | https tcp/443 on office | none | chat.example.org via self, auth none |
-| dashboards | dashboards | docs | http tcp/3000 on office | none | dash.example.org via self, auth none |
-| handbook | static-site | docs | http tcp/8445 on office | none | handbook.example.org via self, auth oidc (engineers) |
-| nfsfiles | nfs | docs | nfs tcp/2049 on office | none |  |
-| sshd | ssh | desk1, docs | ssh tcp/22 | none |  |
+| <a id="service-chat"></a>chat | zulip | [docs](hosts/docs.md) | https tcp/443 on [office](network/office.md) | none | chat.example.org via self, auth none |
+| <a id="service-dashboards"></a>dashboards | dashboards | [docs](hosts/docs.md) | http tcp/3000 on [office](network/office.md) | none | dash.example.org via self, auth none |
+| <a id="service-handbook"></a>handbook | static-site | [docs](hosts/docs.md) | http tcp/8445 on [office](network/office.md) | none | handbook.example.org via self, auth oidc (engineers) |
+| <a id="service-nfsfiles"></a>nfsfiles | nfs | [docs](hosts/docs.md) | nfs tcp/2049 on [office](network/office.md) | none |  |
+| <a id="service-sshd"></a>sshd | ssh | [desk1](hosts/desk1.md), [docs](hosts/docs.md) | ssh tcp/22 | none |  |

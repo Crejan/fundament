@@ -7,7 +7,6 @@ hand-written files; the secret store is never opened and no value is read.
 
 from __future__ import annotations
 
-import re
 import subprocess
 from collections.abc import Iterable
 from pathlib import Path
@@ -39,8 +38,8 @@ from .. import acknowledged
 from ..layout import PAGE as LAYOUT_PAGE
 from ..layout import SOURCES_FILE, layout, sources
 from . import reference, views
+from .links import SITE_TREE, Linker, site_markdown
 
-SITE_TREE = "site/"
 SITE_PAGES = f"{SITE_TREE}doc/"
 
 # The product's operations guide: its entry, then each page of the task map
@@ -100,10 +99,10 @@ class Links:
 HOST_LIST = 6
 
 
-def host_links(hosts: list[str]) -> str:
+def host_links(hosts: list[str], link: Linker) -> str:
     if len(hosts) > HOST_LIST:
         return f"{len(hosts)} hosts"
-    return ", ".join(f"[{h}](hosts/{h}.md)" for h in hosts)
+    return link.many("host", hosts)
 
 
 def _tier(site: Site, host: str) -> str:
@@ -143,7 +142,7 @@ def _entitlement(ent: Any) -> str:
     return f"{text}: {'; '.join(map(_effect, ent.brings))}" if ent.brings else text
 
 
-def start(site: Site, site_dir: Path) -> dict[str, Any]:
+def start(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
     info = site.info
     found = persons(site)
     root_holders = [p.login for p in found if p.root]
@@ -151,8 +150,8 @@ def start(site: Site, site_dir: Path) -> dict[str, Any]:
         "name": info.name, "realm": info.realm, "domain": info.base_domain,
         "backend": backend(site), "release": info.release, "contact": info.contact or "",
         "hosts": host_groups(site),
-        "services": [{"name": s.name, "type": s.type,
-                      "providers": host_links(providers(site, s.name)) or "-"}
+        "services": [{"name": link("service", s.name), "type": s.type,
+                      "providers": host_links(providers(site, s.name), link) or "-"}
                      for s in sorted(site.services.values(), key=lambda s: s.name)],
         "persons": len(found), "groups": len(site.identity.groups),
         "entitlements": [_entitlement(e) for e in entitlements(site).values()],
@@ -170,7 +169,7 @@ def _committed(site_dir: Path) -> set[str] | None:
     return {p for p in done.stdout.decode().split("\0") if p}
 
 
-def secrets(site: Site, site_dir: Path) -> dict[str, Any]:
+def secrets(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
     """Every slot `fundament secret <site> slots` prints, by gate, with the hosts whose
     run renders it and the source the site's hand-written file names: for a `stop` slot, or
     for any other the site imported instead."""
@@ -200,7 +199,7 @@ def secrets(site: Site, site_dir: Path) -> dict[str, Any]:
                 state = "committed" if rel in tracked else "not committed"
             public = f"`{rel}` {state}"
         hosts = readers.get(ref, [])
-        reader = host_links(hosts) if hosts \
+        reader = host_links(hosts, link) if hosts \
             else "every converge" if ref in site_wide else ""
         row = {"ref": f"`{ref}`", "kind": slot.kind, "generator": slot.generator or "",
                "required": "yes" if slot.required else "no", "public": public,
@@ -303,8 +302,8 @@ def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, di
     return {play: p for play, p in sorted(playbooks.items()) if applies(play, p)}
 
 
-def operations(site: Site, site_dir: Path,
-               playbooks: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def operations(site: Site, site_dir: Path, playbooks: dict[str, dict[str, Any]],
+               link: Linker) -> dict[str, Any]:
     """Per converged host its command and the hubs it refreshes; the plays that reach what
     no converge does, an appliance's every play beside it; the playbooks that apply to the
     site by what they do."""
@@ -315,7 +314,7 @@ def operations(site: Site, site_dir: Path,
     def hubs(host: str) -> tuple[list[str], list[str]]:
         kept, left = [], []
         for hub in hubs_of(site, host):
-            text = f"{hub.host} ({', '.join(hub.reasons)})"
+            text = f"{link('host', hub.host)} ({', '.join(hub.reasons)})"
             (kept if hub.host in managed and hub.host not in unreached else left).append(text)
         return kept, left
 
@@ -323,7 +322,7 @@ def operations(site: Site, site_dir: Path,
     for host in sorted(managed, key=lambda h: (TIERS.index(_tier(site, h))
                                                if _tier(site, h) in TIERS else len(TIERS), h)):
         kept, left = hubs(host)
-        rows.append({"host": f"[{host}](hosts/{host}.md)", "tier": _tier(site, host),
+        rows.append({"host": link("host", host), "tier": _tier(site, host),
                      "command": f"`fundament converge {name} --limit {host}`",
                      "hubs": ", ".join(kept), "left": ", ".join(left)})
     applying = site_plays(site, playbooks)
@@ -351,13 +350,15 @@ def operations(site: Site, site_dir: Path,
             "unreached": [f.line for h, f in unreached.items() if h in managed],
             "guests": guests, "plays": plays, "release": site.info.release,
             "lock_file": LOCK_FILE, "lock": lock, "proposed": proposed,
-            "elsewhere": [h for h in sorted(site.hosts) if _tier(site, h)
+            "elsewhere": [link("host", h) for h in sorted(site.hosts) if _tier(site, h)
                           in ("not converged", "parked")]}
 
 
 # --- findings ------------------------------------------------------------------------------
 
 FINDINGS_PAGE = "model/findings.md"
+# The tree's findings page, whose acknowledged lines show their reasons.
+FINDINGS = "findings.md"
 PRINTS = f"{FINDINGS_PAGE}#what-fundament-check-prints"
 # Per source of `inventory.FINDING_SOURCES`, by function name: the kinds of line it yields,
 # each (title, anchor on the findings page, a phrase its lines carry). A source of two kinds
@@ -409,19 +410,10 @@ STALE_SOURCE = (f"{acknowledged.FILE} entries no line matches",
 OTHER = ("Other", "")
 
 
-_LINK = re.compile(r"\]\(([^)\s]+)\)")
-
-
 def reason_markdown(reason: str) -> str:
-    """An acknowledged entry's reason as the findings page renders it: a link written
-    relative to the site directory (`doc/by-hand.md#a-heading`) points at the copy
-    `fundament doc` puts under `site/`; a URL or an anchor stays as written."""
-    def one(m: re.Match[str]) -> str:
-        target = m.group(1)
-        if target.startswith(("#", "/")) or re.match(r"[a-z][a-z0-9+.-]*:", target):
-            return m.group(0)
-        return f"]({SITE_TREE}{target})"
-    return _LINK.sub(one, reason)
+    """An acknowledged entry's reason as the findings page renders it, its links to the site's
+    pages pointed at their copies (`links.site_markdown`)."""
+    return site_markdown(reason, FINDINGS)
 
 
 def findings(site: Site, site_dir: Path, found: acknowledged.Review) -> list[dict[str, Any]]:

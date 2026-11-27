@@ -1,0 +1,51 @@
+# {{ s.name }}
+{% if s.note %}
+
+{{ link.note(s.note) }}
+{% endif %}
+
+| | |
+|---|---|
+| Role | {{ s.role }} |
+| Prefix | {{ s.prefix }}{% if s.prefix6 %}, {{ s.prefix6 }}{% endif %} |
+{% if s.vlan is not none %}
+| VLAN | {{ s.vlan }} |
+{% endif %}
+| Gateway | {{ s.gateway }}{% if s.gateway6 %}; IPv6 {{ s.gateway6 }}{% endif %}{% if s.routed %}; routed by the appliance{% endif %} |
+{% if s.zone %}
+| Zone | {{ s.zone }} |
+{% endif %}
+{% if s.dhcp or s.pool %}
+| Leases | {% if s.dhcp %}the site's DHCP service{% else %}a device: {{ s.pool }}{% endif %} |
+{% endif %}
+{% if s.egress %}
+| Egress | {{ s.egress }} |
+{% endif %}
+{% if s.masquerade %}
+| Masquerade | through its gateway host |
+{% endif %}
+{% if s.members %}
+| Members | identity group {{ s.members }} |
+{% endif %}
+{% if s.groups %}
+| In source groups | {{ s.groups }} |
+{% endif %}
+
+## Hosts
+
+{{ s.hosts | table([("host", "Host", "host"), ("interface", "Interface"), ("address", "IPv4"), ("address6", "IPv6"), ("label", "Label"), ("retired", "Retired")], link) }}
+
+## Flows
+
+The flows that name the segment: itself, an address on it, or a source group it is in.
+
+{{ s.flows | table([("name", "Flow", "flow"), ("source", "From", "ref"), ("target", "To", "ref"), ("action", "Action"), ("ports", "Ports"), ("at", "At")], link) }}
+{% if s.entries %}
+
+## Entries
+
+Forwards (a port on another host's address) and exposures (an address of the service's own)
+entered on this segment.
+
+{{ s.entries | table([("service", "Service", "service"), ("endpoint", "Endpoint"), ("port", "Port"), ("at", "Entered at"), ("who", "Who may come"), ("to", "Provider")], link) }}
+{% endif %}

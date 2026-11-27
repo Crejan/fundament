@@ -1,7 +1,7 @@
 # Flows
 
 {% for name, count in categories %}
-- [{{ name }}]({{ name | slug }}.md): {{ count }}
+- {{ name }}: {{ count }}
 {% endfor %}
 
 ## Every rendered flow
@@ -9,10 +9,19 @@
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
 hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
-{{ rows | table([("name", "Flow"), ("category", "Category"), ("source", "From"), ("target", "To"), ("action", "Action"), ("ports", "Ports"), ("order", "Order"), ("at", "At")]) }}
+{{ rows | table([("name", "Flow", "flow"), ("category", "Category"), ("source", "From", "ref"), ("target", "To", "ref"), ("action", "Action"), ("ports", "Ports"), ("order", "Order"), ("at", "At")], link) }}
 {% if covered %}
 
 ## Covered, rendered nowhere
 
-{{ covered | table([("name", "Flow"), ("source", "From"), ("target", "To"), ("ports", "Ports"), ("derived", "Derived")]) }}
+{{ covered | table([("name", "Flow", "home:flow"), ("source", "From", "ref"), ("target", "To", "ref"), ("ports", "Ports"), ("derived", "Derived"), ("note", "Note", "note")], link) }}
+{% endif %}
+{% if groups %}
+
+## Source groups
+
+The names a flow's `from` gives a set of segments, hosts and other groups by (`policy.yml`
+`groups`).
+
+{{ groups | table([("name", "Group", "home:group"), ("segments", "Segments", "segment"), ("hosts", "Hosts", "host"), ("groups", "Groups", "group"), ("note", "Note", "note")], link) }}
 {% endif %}

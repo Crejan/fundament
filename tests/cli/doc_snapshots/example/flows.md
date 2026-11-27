@@ -29,14 +29,14 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| command-cert-push-spoke1-acme1 | host acme1 | service sshd | allow | tcp/22 | router fw; host spoke1 | command-account | Callers of cert-push reach spoke1. |
-| command-anchor-sync-anchor1-spoke1 | host spoke1 | service sshd | allow | tcp/22 | router fw; host anchor1 | command-account | Callers of anchor-sync reach anchor1. |
-| command-diag-agent-anchor1 | segment admin | service sshd | allow | tcp/22 | host anchor1 | command-account | Callers of diag-agent reach anchor1. |
-| command-diag-agent-desk1 | segment admin | service sshd | allow | tcp/22 | router fw; host desk1 | command-account | Callers of diag-agent reach desk1. |
-| command-diag-agent-dir1 | segment admin | service sshd | allow | tcp/22 | router fw; host dir1 | command-account | Callers of diag-agent reach dir1. |
-| command-diag-agent-hv1 | segment admin | service sshd | allow | tcp/22 | router fw | command-account | Callers of diag-agent reach hv1. |
-| command-diag-agent-spoke1 | segment admin | service sshd | allow | tcp/22 | router fw; host spoke1 | command-account | Callers of diag-agent reach spoke1. |
-| command-diag-agent-store | segment admin | service sshd | allow | tcp/22 | router fw; host store | command-account | Callers of diag-agent reach store. |
+| <a id="flow-command-cert-push-spoke1-acme1"></a>command-cert-push-spoke1-acme1 | host [acme1](../hosts/acme1.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) | command-account | Callers of cert-push reach spoke1. |
+| <a id="flow-command-anchor-sync-anchor1-spoke1"></a>command-anchor-sync-anchor1-spoke1 | host [spoke1](../hosts/spoke1.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) | command-account | Callers of anchor-sync reach anchor1. |
+| <a id="flow-command-diag-agent-anchor1"></a>command-diag-agent-anchor1 | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | host [anchor1](../hosts/anchor1.md) | command-account | Callers of diag-agent reach anchor1. |
+| <a id="flow-command-diag-agent-desk1"></a>command-diag-agent-desk1 | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [desk1](../hosts/desk1.md) | command-account | Callers of diag-agent reach desk1. |
+| <a id="flow-command-diag-agent-dir1"></a>command-diag-agent-dir1 | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [dir1](../hosts/dir1.md) | command-account | Callers of diag-agent reach dir1. |
+| <a id="flow-command-diag-agent-hv1"></a>command-diag-agent-hv1 | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md) | command-account | Callers of diag-agent reach hv1. |
+| <a id="flow-command-diag-agent-spoke1"></a>command-diag-agent-spoke1 | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) | command-account | Callers of diag-agent reach spoke1. |
+| <a id="flow-command-diag-agent-store"></a>command-diag-agent-store | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [store](../hosts/store.md) | command-account | Callers of diag-agent reach store. |
 <!-- flows/dhcp.md -->
 # Flows: dhcp
 
@@ -61,9 +61,9 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| dhcp-admin-fw | segment admin | service dhcp | allow | udp/67 | router fw | dhcp | Clients on admin reach their dhcp provider. |
-| dhcp-office-fw | segment office | service dhcp | allow | udp/67 | router fw | dhcp | Clients on office reach their dhcp provider. |
-| dhcp-guest-fw | segment guest | service dhcp | allow | udp/67 | router fw | dhcp | Clients on guest reach their dhcp provider. |
+| <a id="flow-dhcp-admin-fw"></a>dhcp-admin-fw | segment [admin](../network/admin.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | router [fw](../hosts/fw.md) | dhcp | Clients on admin reach their dhcp provider. |
+| <a id="flow-dhcp-office-fw"></a>dhcp-office-fw | segment [office](../network/office.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | router [fw](../hosts/fw.md) | dhcp | Clients on office reach their dhcp provider. |
+| <a id="flow-dhcp-guest-fw"></a>dhcp-guest-fw | segment [guest](../network/guest.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | router [fw](../hosts/fw.md) | dhcp | Clients on guest reach their dhcp provider. |
 <!-- flows/directory.md -->
 # Flows: directory
 
@@ -84,7 +84,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| directory-directory-directory-client | class directory-client | service directory | allow | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | host dir1 | directory | The realm members of directory-client reach the directory directory. |
+| <a id="flow-directory-directory-directory-client"></a>directory-directory-directory-client | class directory-client | service [directory](../services.md#service-directory) | allow | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | host [dir1](../hosts/dir1.md) | directory | The realm members of directory-client reach the directory directory. |
 <!-- flows/dns.md -->
 # Flows: dns
 
@@ -107,8 +107,8 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| dns-office-fw | segment office | service resolver | allow | tcp/53 udp/53 | router fw | dns | Clients on office reach their dns provider. |
-| dns-guest-fw | segment guest | service resolver | allow | tcp/53 udp/53 | router fw | dns | Clients on guest reach their dns provider. |
+| <a id="flow-dns-office-fw"></a>dns-office-fw | segment [office](../network/office.md) | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | router [fw](../hosts/fw.md) | dns | Clients on office reach their dns provider. |
+| <a id="flow-dns-guest-fw"></a>dns-guest-fw | segment [guest](../network/guest.md) | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | router [fw](../hosts/fw.md) | dns | Clients on guest reach their dns provider. |
 <!-- flows/egress.md -->
 # Flows: egress
 
@@ -133,9 +133,9 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| admin-updates | segment admin | internet | allow | any | router fw |  | The management segment fetches updates; its default is deny. |
-| egress-office | segment office | internet | allow | any | router fw | egress | office reaches the internet; its egress is allow. |
-| egress-guest | segment guest | internet | allow | any | router fw | egress | guest reaches the internet; its egress is allow. |
+| <a id="flow-admin-updates"></a>admin-updates | segment [admin](../network/admin.md) | internet | allow | any | router [fw](../hosts/fw.md) |  | The management segment fetches updates; its default is deny. |
+| <a id="flow-egress-office"></a>egress-office | segment [office](../network/office.md) | internet | allow | any | router [fw](../hosts/fw.md) | egress | office reaches the internet; its egress is allow. |
+| <a id="flow-egress-guest"></a>egress-guest | segment [guest](../network/guest.md) | internet | allow | any | router [fw](../hosts/fw.md) | egress | guest reaches the internet; its egress is allow. |
 <!-- flows/field.md -->
 # Flows: field
 
@@ -154,7 +154,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At |
 |---|---|---|---|---|---|
-| fieldbus | host hv1 | interface desk1/fb0 | allow | any | host desk1 |
+| <a id="flow-fieldbus"></a>fieldbus | host [hv1](../hosts/hv1.md) | interface [desk1](../hosts/desk1.md)/fb0 | allow | any | host [desk1](../hosts/desk1.md) |
 <!-- flows/forward-internet.md -->
 # Flows: forward-internet
 
@@ -180,8 +180,8 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| forward-proxy-any | group any | service proxy | allow | tcp/443 | host jump | forward-internet | The forward of proxy admits any. |
-| forward-pages-partner | foreign partner | service pages | allow | tcp/8080 | host spoke1 | forward-internet | The forward of pages admits partner. |
+| <a id="flow-forward-proxy-any"></a>forward-proxy-any | group any | service [proxy](../services.md#service-proxy) | allow | tcp/443 | host [jump](../hosts/jump.md) | forward-internet | The forward of proxy admits any. |
+| <a id="flow-forward-pages-partner"></a>forward-pages-partner | foreign partner | service [pages](../services.md#service-pages) | allow | tcp/8080 | host [spoke1](../hosts/spoke1.md) | forward-internet | The forward of pages admits partner. |
 <!-- flows/gateway-echo.md -->
 # Flows: gateway-echo
 
@@ -205,10 +205,10 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| ping-admin-fw | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on admin ping their gateway. |
-| ping-office-fw | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on office ping their gateway. |
-| ping-guest-fw | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on guest ping their gateway. |
-| ping-remote-fw | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on remote ping their gateway. |
+| <a id="flow-ping-admin-fw"></a>ping-admin-fw | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | allow | icmp echo-request icmpv6 echo-request | router [fw](../hosts/fw.md) | gateway-echo | Clients on admin ping their gateway. |
+| <a id="flow-ping-office-fw"></a>ping-office-fw | segment [office](../network/office.md) | segment [office](../network/office.md) | allow | icmp echo-request icmpv6 echo-request | router [fw](../hosts/fw.md) | gateway-echo | Clients on office ping their gateway. |
+| <a id="flow-ping-guest-fw"></a>ping-guest-fw | segment [guest](../network/guest.md) | segment [guest](../network/guest.md) | allow | icmp echo-request icmpv6 echo-request | router [fw](../hosts/fw.md) | gateway-echo | Clients on guest ping their gateway. |
+| <a id="flow-ping-remote-fw"></a>ping-remote-fw | segment [remote](../network/remote.md) | segment [remote](../network/remote.md) | allow | icmp echo-request icmpv6 echo-request | router [fw](../hosts/fw.md) | gateway-echo | Clients on remote ping their gateway. |
 <!-- flows/general.md -->
 # Flows: general
 
@@ -264,26 +264,26 @@ flowchart LR
   class service_bastion,service_files,service_logs,service_node_metrics_02d67b,service_time,service_wiki service
 ```
 
-| Flow | From | To | Action | Ports | At | Why |
-|---|---|---|---|---|---|---|
-| manage | group operators | segment admin | allow | any | router fw; host anchor1 | Operators reach everything on the management segment. |
-| visitors-to-bastion | group visitors | service bastion | allow | icmp icmpv6 tcp/22 | router fw; host jump | Guests may only jump through the bastion. |
-| staff-to-files | group staff | service files | allow | tcp/2049 | router fw; host store |  |
-| scrape | group operators | service node-metrics | allow | tcp/9100 | router fw; 6 hosts |  |
-| visitors-not-admin | group visitors | segment admin | deny | any | router fw; host anchor1 | Guests never reach the management segment. |
-| ping-wiki | group staff | service wiki | allow | icmp echo-request tcp/8443 | router fw; host jump |  |
-| admin-ssh | group admin-sources | segment admin | allow | any | router fw; host anchor1 | The controller and the admin pool reach the management segment. |
-| admin-bastion | group admin-sources | service bastion | allow | icmp icmpv6 tcp/22 | router fw; host jump |  |
-| visitors-time | group visitors | service time | allow | udp/123 | router fw |  |
-| nodes-to-wiki | segment nodes | service wiki | allow | icmp echo-request tcp/8443 | host jump | Booked nodes reach the one service they consume through the tunnel. |
-| visitors-not-partner | group visitors | foreign partner | deny | any | router fw | Guests never reach the partner, IPv6 included though their segment has none. |
-| operators-office | group operators | segment office | allow | any | router fw | The appliance passes operators on; each host's own firewall stays narrow. |
-| visitors-demo | group visitors | segment office | allow | tcp/8443 | router fw; host desk1, dir1, jump, store | Whichever office machine shows the demo. |
-| mdns-office | segment office | multicast 224.0.0.251 | allow | udp/5353 | router fw | Office clients browse and announce services on their own segment. |
-| visitors-not-tracker | group visitors | fqdn tracker.example.net | deny | any | router fw | Late, yet ahead of the guests' egress pass it overlaps. |
-| office-mirror | segment office | fqdn mirror.example.org | allow | tcp/443 | router fw |  |
-| office-logs | segment office | service logs | allow | tcp/514 tcp/6514 | router fw; host store | Office hosts ship their logs, through the forward on hv1 too. |
-| portal-wiki | portal guest | service wiki | allow | icmp echo-request tcp/8443 | router fw | Guests the portal signed in reach the wiki; the rest of the segment does not. |
+| Flow | From | To | Action | Ports | At | Why | Note |
+|---|---|---|---|---|---|---|---|
+| <a id="flow-manage"></a>manage | group [operators](index.md#group-operators) | segment [admin](../network/admin.md) | allow | any | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) | Operators reach everything on the management segment. | The [management segment](https://example.org/net/admin) is theirs alone. |
+| <a id="flow-visitors-to-bastion"></a>visitors-to-bastion | group [visitors](index.md#group-visitors) | service [bastion](../services.md#service-bastion) | allow | icmp icmpv6 tcp/22 | router [fw](../hosts/fw.md); host [jump](../hosts/jump.md) | Guests may only jump through the bastion. |  |
+| <a id="flow-staff-to-files"></a>staff-to-files | group [staff](index.md#group-staff) | service [files](../services.md#service-files) | allow | tcp/2049 | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |  |  |
+| <a id="flow-scrape"></a>scrape | group [operators](index.md#group-operators) | service [node-metrics](../services.md#service-node-metrics) | allow | tcp/9100 | router [fw](../hosts/fw.md); 6 hosts |  |  |
+| <a id="flow-visitors-not-admin"></a>visitors-not-admin | group [visitors](index.md#group-visitors) | segment [admin](../network/admin.md) | deny | any | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) | Guests never reach the management segment. |  |
+| <a id="flow-ping-wiki"></a>ping-wiki | group [staff](index.md#group-staff) | service [wiki](../services.md#service-wiki) | allow | icmp echo-request tcp/8443 | router [fw](../hosts/fw.md); host [jump](../hosts/jump.md) |  |  |
+| <a id="flow-admin-ssh"></a>admin-ssh | group [admin-sources](index.md#group-admin-sources) | segment [admin](../network/admin.md) | allow | any | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) | The controller and the admin pool reach the management segment. |  |
+| <a id="flow-admin-bastion"></a>admin-bastion | group [admin-sources](index.md#group-admin-sources) | service [bastion](../services.md#service-bastion) | allow | icmp icmpv6 tcp/22 | router [fw](../hosts/fw.md); host [jump](../hosts/jump.md) |  |  |
+| <a id="flow-visitors-time"></a>visitors-time | group [visitors](index.md#group-visitors) | service [time](../services.md#service-time) | allow | udp/123 | router [fw](../hosts/fw.md) |  |  |
+| <a id="flow-nodes-to-wiki"></a>nodes-to-wiki | segment [nodes](../network/nodes.md) | service [wiki](../services.md#service-wiki) | allow | icmp echo-request tcp/8443 | host [jump](../hosts/jump.md) | Booked nodes reach the one service they consume through the tunnel. |  |
+| <a id="flow-visitors-not-partner"></a>visitors-not-partner | group [visitors](index.md#group-visitors) | foreign partner | deny | any | router [fw](../hosts/fw.md) | Guests never reach the partner, IPv6 included though their segment has none. |  |
+| <a id="flow-operators-office"></a>operators-office | group [operators](index.md#group-operators) | segment [office](../network/office.md) | allow | any | router [fw](../hosts/fw.md) | The appliance passes operators on; each host's own firewall stays narrow. |  |
+| <a id="flow-visitors-demo"></a>visitors-demo | group [visitors](index.md#group-visitors) | segment [office](../network/office.md) | allow | tcp/8443 | router [fw](../hosts/fw.md); host [desk1](../hosts/desk1.md), [dir1](../hosts/dir1.md), [jump](../hosts/jump.md), [store](../hosts/store.md) | Whichever office machine shows the demo. |  |
+| <a id="flow-mdns-office"></a>mdns-office | segment [office](../network/office.md) | multicast 224.0.0.251 | allow | udp/5353 | router [fw](../hosts/fw.md) | Office clients browse and announce services on their own segment. |  |
+| <a id="flow-visitors-not-tracker"></a>visitors-not-tracker | group [visitors](index.md#group-visitors) | fqdn tracker.example.net | deny | any | router [fw](../hosts/fw.md) | Late, yet ahead of the guests' egress pass it overlaps. |  |
+| <a id="flow-office-mirror"></a>office-mirror | segment [office](../network/office.md) | fqdn mirror.example.org | allow | tcp/443 | router [fw](../hosts/fw.md) |  |  |
+| <a id="flow-office-logs"></a>office-logs | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | allow | tcp/514 tcp/6514 | router [fw](../hosts/fw.md); host [store](../hosts/store.md) | Office hosts ship their logs, through the forward on hv1 too. |  |
+| <a id="flow-portal-wiki"></a>portal-wiki | portal [guest](../network/guest.md) | service [wiki](../services.md#service-wiki) | allow | icmp echo-request tcp/8443 | router [fw](../hosts/fw.md) | Guests the portal signed in reach the wiki; the rest of the segment does not. |  |
 <!-- flows/idp-federation.md -->
 # Flows: idp-federation
 
@@ -304,7 +304,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| idp-federation | host store | service directory | allow | tcp/636 | host dir1 | idp-federation | The IdP reads the directory it federates. |
+| <a id="flow-idp-federation"></a>idp-federation | host [store](../hosts/store.md) | service [directory](../services.md#service-directory) | allow | tcp/636 | host [dir1](../hosts/dir1.md) | idp-federation | The IdP reads the directory it federates. |
 <!-- flows/implicit.md -->
 # Flows: implicit
 
@@ -315,46 +315,46 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 
 | Flow | Kind | From | To | Ports | Follows from | Mode | State |
 |---|---|---|---|---|---|---|---|
-| dhcp-admin-fw | dhcp | segment admin | service dhcp | udp/67 | Clients on admin reach their dhcp provider. | auto | applied |
-| pxe-admin-hv1 | pxe | segment admin | service netboot | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | Clients on admin reach their pxe provider. | auto | covered by manage |
-| dns-admin-fw | dns | segment admin | service resolver | tcp/53 udp/53 | Clients on admin reach their dns provider. | auto | covered by manage |
-| ntp-admin-fw | ntp | segment admin | service time | udp/123 | Clients on admin reach their ntp provider. | auto | covered by manage |
-| dhcp-office-fw | dhcp | segment office | service dhcp | udp/67 | Clients on office reach their dhcp provider. | auto | applied |
-| dns-office-fw | dns | segment office | service resolver | tcp/53 udp/53 | Clients on office reach their dns provider. | auto | applied |
-| ntp-office-fw | ntp | segment office | service time | udp/123 | Clients on office reach their ntp provider. | auto | applied |
-| dhcp-guest-fw | dhcp | segment guest | service dhcp | udp/67 | Clients on guest reach their dhcp provider. | auto | applied |
-| dns-guest-fw | dns | segment guest | service resolver | tcp/53 udp/53 | Clients on guest reach their dns provider. | auto | applied |
-| ping-admin-fw | gateway-echo | segment admin | segment admin | icmp echo-request icmpv6 echo-request | Clients on admin ping their gateway. | auto | applied |
-| ping-office-fw | gateway-echo | segment office | segment office | icmp echo-request icmpv6 echo-request | Clients on office ping their gateway. | auto | applied |
-| ping-guest-fw | gateway-echo | segment guest | segment guest | icmp echo-request icmpv6 echo-request | Clients on guest ping their gateway. | auto | applied |
-| ping-remote-fw | gateway-echo | segment remote | segment remote | icmp echo-request icmpv6 echo-request | Clients on remote ping their gateway. | auto | applied |
-| scrape-store-node-metrics | scrape | host store | service node-metrics | tcp/9100 | The metrics server scrapes node-metrics. | auto | applied |
-| scrape-store-metrics | scrape | host store | service metrics | tcp/9090 | The metrics server scrapes metrics. | auto | applied |
-| scrape-store-directory | scrape | host store | service directory | tcp/9105 | The metrics server scrapes directory. | auto | applied |
-| command-cert-push-spoke1-acme1 | command-account | host acme1 | service sshd | tcp/22 | Callers of cert-push reach spoke1. | auto | applied |
-| command-anchor-sync-anchor1-spoke1 | command-account | host spoke1 | service sshd | tcp/22 | Callers of anchor-sync reach anchor1. | auto | applied |
-| command-wiki-mirror-jump | command-account | group operators | service bastion | tcp/22 | Callers of wiki-mirror reach jump. | auto | covered by admin-bastion |
-| command-diag-agent-anchor1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach anchor1. | auto | applied |
-| command-diag-agent-desk1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach desk1. | auto | applied |
-| command-diag-agent-dir1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach dir1. | auto | applied |
-| command-diag-agent-hv1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach hv1. | auto | applied |
-| command-diag-agent-jump | command-account | segment admin | service bastion | tcp/22 | Callers of diag-agent reach jump. | auto | covered by admin-bastion |
-| command-diag-agent-spoke1 | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach spoke1. | auto | applied |
-| command-diag-agent-store | command-account | segment admin | service sshd | tcp/22 | Callers of diag-agent reach store. | auto | applied |
-| proxy-proxy-handbook | proxy | host jump | service handbook | tcp/8445 | The proxy proxy reaches handbook. | auto | applied |
-| proxy-proxy-login | proxy | host jump | service login | tcp/8080 | The proxy proxy reaches login. | auto | applied |
-| idp-federation | idp-federation | host store | service directory | tcp/636 | The IdP reads the directory it federates. | auto | applied |
-| oidc-handbook | oidc | host store | service proxy | tcp/443 | handbook reaches the IdP's public front. | auto | applied |
-| share-homes | share | group staff | service files | tcp/2049 | The clients of homes, user-scratch mount from store. | auto | off (implicit_off) |
-| share-scratch | share | segment office | service files | tcp/2049 | The clients of scratch mount from store. | auto | covered by staff-to-files |
-| syslog-logs-managed | syslog | class managed | service logs | tcp/6514 | The managed hosts deliver their logs to logs. | auto | applied |
-| directory-directory-directory-client | directory | class directory-client | service directory | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | The realm members of directory-client reach the directory directory. | auto | applied |
-| forward-logs-office | forward | segment office | service logs | tcp/6514 | The forward of logs admits office. | auto | covered by office-logs |
-| forward-proxy-any | forward-internet | group any | service proxy | tcp/443 | The forward of proxy admits any. | auto | applied |
-| forward-pages-partner | forward-internet | foreign partner | service pages | tcp/8080 | The forward of pages admits partner. | auto | applied |
-| listener-wg-listen | listener | group any | service wg-listen | udp/51820 | The internet reaches wg-listen. | auto | applied |
-| egress-office | egress | segment office | internet | any | office reaches the internet; its egress is allow. | auto | applied |
-| egress-guest | egress | segment guest | internet | any | guest reaches the internet; its egress is allow. | auto | applied |
+| [dhcp-admin-fw](dhcp.md#flow-dhcp-admin-fw) | dhcp | segment [admin](../network/admin.md) | service [dhcp](../services.md#service-dhcp) | udp/67 | Clients on admin reach their dhcp provider. | auto | applied |
+| [pxe-admin-hv1](index.md#flow-pxe-admin-hv1) | pxe | segment [admin](../network/admin.md) | service [netboot](../services.md#service-netboot) | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | Clients on admin reach their pxe provider. | auto | covered by [manage](general.md#flow-manage) |
+| [dns-admin-fw](index.md#flow-dns-admin-fw) | dns | segment [admin](../network/admin.md) | service [resolver](../services.md#service-resolver) | tcp/53 udp/53 | Clients on admin reach their dns provider. | auto | covered by [manage](general.md#flow-manage) |
+| [ntp-admin-fw](index.md#flow-ntp-admin-fw) | ntp | segment [admin](../network/admin.md) | service [time](../services.md#service-time) | udp/123 | Clients on admin reach their ntp provider. | auto | covered by [manage](general.md#flow-manage) |
+| [dhcp-office-fw](dhcp.md#flow-dhcp-office-fw) | dhcp | segment [office](../network/office.md) | service [dhcp](../services.md#service-dhcp) | udp/67 | Clients on office reach their dhcp provider. | auto | applied |
+| [dns-office-fw](dns.md#flow-dns-office-fw) | dns | segment [office](../network/office.md) | service [resolver](../services.md#service-resolver) | tcp/53 udp/53 | Clients on office reach their dns provider. | auto | applied |
+| [ntp-office-fw](ntp.md#flow-ntp-office-fw) | ntp | segment [office](../network/office.md) | service [time](../services.md#service-time) | udp/123 | Clients on office reach their ntp provider. | auto | applied |
+| [dhcp-guest-fw](dhcp.md#flow-dhcp-guest-fw) | dhcp | segment [guest](../network/guest.md) | service [dhcp](../services.md#service-dhcp) | udp/67 | Clients on guest reach their dhcp provider. | auto | applied |
+| [dns-guest-fw](dns.md#flow-dns-guest-fw) | dns | segment [guest](../network/guest.md) | service [resolver](../services.md#service-resolver) | tcp/53 udp/53 | Clients on guest reach their dns provider. | auto | applied |
+| [ping-admin-fw](gateway-echo.md#flow-ping-admin-fw) | gateway-echo | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | icmp echo-request icmpv6 echo-request | Clients on admin ping their gateway. | auto | applied |
+| [ping-office-fw](gateway-echo.md#flow-ping-office-fw) | gateway-echo | segment [office](../network/office.md) | segment [office](../network/office.md) | icmp echo-request icmpv6 echo-request | Clients on office ping their gateway. | auto | applied |
+| [ping-guest-fw](gateway-echo.md#flow-ping-guest-fw) | gateway-echo | segment [guest](../network/guest.md) | segment [guest](../network/guest.md) | icmp echo-request icmpv6 echo-request | Clients on guest ping their gateway. | auto | applied |
+| [ping-remote-fw](gateway-echo.md#flow-ping-remote-fw) | gateway-echo | segment [remote](../network/remote.md) | segment [remote](../network/remote.md) | icmp echo-request icmpv6 echo-request | Clients on remote ping their gateway. | auto | applied |
+| [scrape-store-node-metrics](scrape.md#flow-scrape-store-node-metrics) | scrape | host [store](../hosts/store.md) | service [node-metrics](../services.md#service-node-metrics) | tcp/9100 | The metrics server scrapes node-metrics. | auto | applied |
+| [scrape-store-metrics](scrape.md#flow-scrape-store-metrics) | scrape | host [store](../hosts/store.md) | service [metrics](../services.md#service-metrics) | tcp/9090 | The metrics server scrapes metrics. | auto | applied |
+| [scrape-store-directory](scrape.md#flow-scrape-store-directory) | scrape | host [store](../hosts/store.md) | service [directory](../services.md#service-directory) | tcp/9105 | The metrics server scrapes directory. | auto | applied |
+| [command-cert-push-spoke1-acme1](command-account.md#flow-command-cert-push-spoke1-acme1) | command-account | host [acme1](../hosts/acme1.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of cert-push reach spoke1. | auto | applied |
+| [command-anchor-sync-anchor1-spoke1](command-account.md#flow-command-anchor-sync-anchor1-spoke1) | command-account | host [spoke1](../hosts/spoke1.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of anchor-sync reach anchor1. | auto | applied |
+| [command-wiki-mirror-jump](index.md#flow-command-wiki-mirror-jump) | command-account | group [operators](index.md#group-operators) | service [bastion](../services.md#service-bastion) | tcp/22 | Callers of wiki-mirror reach jump. | auto | covered by [admin-bastion](general.md#flow-admin-bastion) |
+| [command-diag-agent-anchor1](command-account.md#flow-command-diag-agent-anchor1) | command-account | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of diag-agent reach anchor1. | auto | applied |
+| [command-diag-agent-desk1](command-account.md#flow-command-diag-agent-desk1) | command-account | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of diag-agent reach desk1. | auto | applied |
+| [command-diag-agent-dir1](command-account.md#flow-command-diag-agent-dir1) | command-account | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of diag-agent reach dir1. | auto | applied |
+| [command-diag-agent-hv1](command-account.md#flow-command-diag-agent-hv1) | command-account | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of diag-agent reach hv1. | auto | applied |
+| [command-diag-agent-jump](index.md#flow-command-diag-agent-jump) | command-account | segment [admin](../network/admin.md) | service [bastion](../services.md#service-bastion) | tcp/22 | Callers of diag-agent reach jump. | auto | covered by [admin-bastion](general.md#flow-admin-bastion) |
+| [command-diag-agent-spoke1](command-account.md#flow-command-diag-agent-spoke1) | command-account | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of diag-agent reach spoke1. | auto | applied |
+| [command-diag-agent-store](command-account.md#flow-command-diag-agent-store) | command-account | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | tcp/22 | Callers of diag-agent reach store. | auto | applied |
+| [proxy-proxy-handbook](proxy.md#flow-proxy-proxy-handbook) | proxy | host [jump](../hosts/jump.md) | service [handbook](../services.md#service-handbook) | tcp/8445 | The proxy proxy reaches handbook. | auto | applied |
+| [proxy-proxy-login](proxy.md#flow-proxy-proxy-login) | proxy | host [jump](../hosts/jump.md) | service [login](../services.md#service-login) | tcp/8080 | The proxy proxy reaches login. | auto | applied |
+| [idp-federation](idp-federation.md#flow-idp-federation) | idp-federation | host [store](../hosts/store.md) | service [directory](../services.md#service-directory) | tcp/636 | The IdP reads the directory it federates. | auto | applied |
+| [oidc-handbook](oidc.md#flow-oidc-handbook) | oidc | host [store](../hosts/store.md) | service [proxy](../services.md#service-proxy) | tcp/443 | handbook reaches the IdP's public front. | auto | applied |
+| [share-homes](index.md#flow-share-homes) | share | group [staff](index.md#group-staff) | service [files](../services.md#service-files) | tcp/2049 | The clients of homes, user-scratch mount from store. | auto | off (implicit_off) |
+| [share-scratch](index.md#flow-share-scratch) | share | segment [office](../network/office.md) | service [files](../services.md#service-files) | tcp/2049 | The clients of scratch mount from store. | auto | covered by [staff-to-files](general.md#flow-staff-to-files) |
+| [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | syslog | class managed | service [logs](../services.md#service-logs) | tcp/6514 | The managed hosts deliver their logs to logs. | auto | applied |
+| [directory-directory-directory-client](directory.md#flow-directory-directory-directory-client) | directory | class directory-client | service [directory](../services.md#service-directory) | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | The realm members of directory-client reach the directory directory. | auto | applied |
+| [forward-logs-office](index.md#flow-forward-logs-office) | forward | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | tcp/6514 | The forward of logs admits office. | auto | covered by [office-logs](general.md#flow-office-logs) |
+| [forward-proxy-any](forward-internet.md#flow-forward-proxy-any) | forward-internet | group any | service [proxy](../services.md#service-proxy) | tcp/443 | The forward of proxy admits any. | auto | applied |
+| [forward-pages-partner](forward-internet.md#flow-forward-pages-partner) | forward-internet | foreign partner | service [pages](../services.md#service-pages) | tcp/8080 | The forward of pages admits partner. | auto | applied |
+| [listener-wg-listen](listener.md#flow-listener-wg-listen) | listener | group any | service [wg-listen](../services.md#service-wg-listen) | udp/51820 | The internet reaches wg-listen. | auto | applied |
+| [egress-office](egress.md#flow-egress-office) | egress | segment [office](../network/office.md) | internet | any | office reaches the internet; its egress is allow. | auto | applied |
+| [egress-guest](egress.md#flow-egress-guest) | egress | segment [guest](../network/guest.md) | internet | any | guest reaches the internet; its egress is allow. | auto | applied |
 
 ## Held by declared rows
 
@@ -364,10 +364,10 @@ the row, the implicit flows alone would admit less (or more) at these places
 
 | Row | Holds | Without it, less at | Without it, more at |
 |---|---|---|---|
-| admin-bastion | command-wiki-mirror-jump (command-account), command-diag-agent-jump (command-account) | host jump | - |
-| manage | pxe-admin-hv1 (pxe), dns-admin-fw (dns), ntp-admin-fw (ntp) | - | - |
-| office-logs | forward-logs-office (forward) | host store | - |
-| staff-to-files | share-scratch (share) | host store | - |
+| [admin-bastion](general.md#flow-admin-bastion) | [command-wiki-mirror-jump](index.md#flow-command-wiki-mirror-jump) (command-account), [command-diag-agent-jump](index.md#flow-command-diag-agent-jump) (command-account) | host [jump](../hosts/jump.md) | - |
+| [manage](general.md#flow-manage) | [pxe-admin-hv1](index.md#flow-pxe-admin-hv1) (pxe), [dns-admin-fw](index.md#flow-dns-admin-fw) (dns), [ntp-admin-fw](index.md#flow-ntp-admin-fw) (ntp) | - | - |
+| [office-logs](general.md#flow-office-logs) | [forward-logs-office](index.md#flow-forward-logs-office) (forward) | host [store](../hosts/store.md) | - |
+| [staff-to-files](general.md#flow-staff-to-files) | [share-scratch](index.md#flow-share-scratch) (share) | host [store](../hosts/store.md) | - |
 
 ## Admits the internet
 
@@ -375,8 +375,8 @@ Implicit flows whose source is every address.
 
 | Flow | Kind | To | Ports | State |
 |---|---|---|---|---|
-| forward-proxy-any | forward-internet | service proxy | tcp/443 | applied |
-| listener-wg-listen | listener | service wg-listen | udp/51820 | applied |
+| [forward-proxy-any](forward-internet.md#flow-forward-proxy-any) | forward-internet | service [proxy](../services.md#service-proxy) | tcp/443 | applied |
+| [listener-wg-listen](listener.md#flow-listener-wg-listen) | listener | service [wg-listen](../services.md#service-wg-listen) | udp/51820 | applied |
 <!-- flows/index.md -->
 # Flows
 
@@ -404,71 +404,85 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| command-cert-push-spoke1-acme1 | command-account | host acme1 | service sshd | allow | tcp/22 | normal | router fw; host spoke1 |
-| command-anchor-sync-anchor1-spoke1 | command-account | host spoke1 | service sshd | allow | tcp/22 | normal | router fw; host anchor1 |
-| command-diag-agent-anchor1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | host anchor1 |
-| command-diag-agent-desk1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw; host desk1 |
-| command-diag-agent-dir1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw; host dir1 |
-| command-diag-agent-hv1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw |
-| command-diag-agent-spoke1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw; host spoke1 |
-| command-diag-agent-store | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw; host store |
-| dhcp-admin-fw | dhcp | segment admin | service dhcp | allow | udp/67 | normal | router fw |
-| dhcp-office-fw | dhcp | segment office | service dhcp | allow | udp/67 | normal | router fw |
-| dhcp-guest-fw | dhcp | segment guest | service dhcp | allow | udp/67 | normal | router fw |
-| directory-directory-directory-client | directory | class directory-client | service directory | allow | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | normal | host dir1 |
-| dns-office-fw | dns | segment office | service resolver | allow | tcp/53 udp/53 | normal | router fw |
-| dns-guest-fw | dns | segment guest | service resolver | allow | tcp/53 udp/53 | normal | router fw |
-| admin-updates | egress | segment admin | internet | allow | any | normal | router fw |
-| egress-office | egress | segment office | internet | allow | any | normal | router fw |
-| egress-guest | egress | segment guest | internet | allow | any | normal | router fw |
-| fieldbus | field | host hv1 | interface desk1/fb0 | allow | any | normal | host desk1 |
-| forward-proxy-any | forward-internet | group any | service proxy | allow | tcp/443 | normal | host jump |
-| forward-pages-partner | forward-internet | foreign partner | service pages | allow | tcp/8080 | normal | host spoke1 |
-| ping-admin-fw | gateway-echo | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
-| ping-office-fw | gateway-echo | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
-| ping-guest-fw | gateway-echo | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
-| ping-remote-fw | gateway-echo | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
-| manage | general | group operators | segment admin | allow | any | normal | router fw; host anchor1 |
-| visitors-to-bastion | general | group visitors | service bastion | allow | icmp icmpv6 tcp/22 | normal | router fw; host jump |
-| staff-to-files | general | group staff | service files | allow | tcp/2049 | normal | router fw; host store |
-| scrape | general | group operators | service node-metrics | allow | tcp/9100 | normal | router fw; 6 hosts |
-| visitors-not-admin | general | group visitors | segment admin | deny | any | early | router fw; host anchor1 |
-| ping-wiki | general | group staff | service wiki | allow | icmp echo-request tcp/8443 | normal | router fw; host jump |
-| admin-ssh | general | group admin-sources | segment admin | allow | any | normal | router fw; host anchor1 |
-| admin-bastion | general | group admin-sources | service bastion | allow | icmp icmpv6 tcp/22 | normal | router fw; host jump |
-| visitors-time | general | group visitors | service time | allow | udp/123 | normal | router fw |
-| nodes-to-wiki | general | segment nodes | service wiki | allow | icmp echo-request tcp/8443 | normal | host jump |
-| visitors-not-partner | general | group visitors | foreign partner | deny | any | early | router fw |
-| operators-office | general | group operators | segment office | allow | any | normal | router fw |
-| visitors-demo | general | group visitors | segment office | allow | tcp/8443 | normal | router fw; host desk1, dir1, jump, store |
-| mdns-office | general | segment office | multicast 224.0.0.251 | allow | udp/5353 | normal | router fw |
-| visitors-not-tracker | general | group visitors | fqdn tracker.example.net | deny | any | late | router fw |
-| office-mirror | general | segment office | fqdn mirror.example.org | allow | tcp/443 | normal | router fw |
-| office-logs | general | segment office | service logs | allow | tcp/514 tcp/6514 | normal | router fw; host store |
-| portal-wiki | general | portal guest | service wiki | allow | icmp echo-request tcp/8443 | normal | router fw |
-| idp-federation | idp-federation | host store | service directory | allow | tcp/636 | normal | host dir1 |
-| listener-wg-listen | listener | group any | service wg-listen | allow | udp/51820 | normal | router fw |
-| ntp-office-fw | ntp | segment office | service time | allow | udp/123 | normal | router fw |
-| oidc-handbook | oidc | host store | service proxy | allow | tcp/443 | normal | host jump |
-| proxy-proxy-handbook | proxy | host jump | service handbook | allow | tcp/8445 | normal | host store |
-| proxy-proxy-login | proxy | host jump | service login | allow | tcp/8080 | normal | host store |
-| scrape-store-node-metrics | scrape | host store | service node-metrics | allow | tcp/9100 | normal | router fw; 6 hosts |
-| scrape-store-metrics | scrape | host store | service metrics | allow | tcp/9090 | normal | host store |
-| scrape-store-directory | scrape | host store | service directory | allow | tcp/9105 | normal | host dir1 |
-| syslog-logs-managed | syslog | class managed | service logs | allow | tcp/6514 | normal | router fw; host store |
+| [command-cert-push-spoke1-acme1](command-account.md#flow-command-cert-push-spoke1-acme1) | [command-account](command-account.md) | host [acme1](../hosts/acme1.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) |
+| [command-anchor-sync-anchor1-spoke1](command-account.md#flow-command-anchor-sync-anchor1-spoke1) | [command-account](command-account.md) | host [spoke1](../hosts/spoke1.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) |
+| [command-diag-agent-anchor1](command-account.md#flow-command-diag-agent-anchor1) | [command-account](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | host [anchor1](../hosts/anchor1.md) |
+| [command-diag-agent-desk1](command-account.md#flow-command-diag-agent-desk1) | [command-account](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [desk1](../hosts/desk1.md) |
+| [command-diag-agent-dir1](command-account.md#flow-command-diag-agent-dir1) | [command-account](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [dir1](../hosts/dir1.md) |
+| [command-diag-agent-hv1](command-account.md#flow-command-diag-agent-hv1) | [command-account](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md) |
+| [command-diag-agent-spoke1](command-account.md#flow-command-diag-agent-spoke1) | [command-account](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) |
+| [command-diag-agent-store](command-account.md#flow-command-diag-agent-store) | [command-account](command-account.md) | segment [admin](../network/admin.md) | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
+| [dhcp-admin-fw](dhcp.md#flow-dhcp-admin-fw) | [dhcp](dhcp.md) | segment [admin](../network/admin.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
+| [dhcp-office-fw](dhcp.md#flow-dhcp-office-fw) | [dhcp](dhcp.md) | segment [office](../network/office.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
+| [dhcp-guest-fw](dhcp.md#flow-dhcp-guest-fw) | [dhcp](dhcp.md) | segment [guest](../network/guest.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
+| [directory-directory-directory-client](directory.md#flow-directory-directory-directory-client) | [directory](directory.md) | class directory-client | service [directory](../services.md#service-directory) | allow | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | normal | host [dir1](../hosts/dir1.md) |
+| [dns-office-fw](dns.md#flow-dns-office-fw) | [dns](dns.md) | segment [office](../network/office.md) | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
+| [dns-guest-fw](dns.md#flow-dns-guest-fw) | [dns](dns.md) | segment [guest](../network/guest.md) | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
+| [admin-updates](egress.md#flow-admin-updates) | [egress](egress.md) | segment [admin](../network/admin.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
+| [egress-office](egress.md#flow-egress-office) | [egress](egress.md) | segment [office](../network/office.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
+| [egress-guest](egress.md#flow-egress-guest) | [egress](egress.md) | segment [guest](../network/guest.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
+| [fieldbus](field.md#flow-fieldbus) | [field](field.md) | host [hv1](../hosts/hv1.md) | interface [desk1](../hosts/desk1.md)/fb0 | allow | any | normal | host [desk1](../hosts/desk1.md) |
+| [forward-proxy-any](forward-internet.md#flow-forward-proxy-any) | [forward-internet](forward-internet.md) | group any | service [proxy](../services.md#service-proxy) | allow | tcp/443 | normal | host [jump](../hosts/jump.md) |
+| [forward-pages-partner](forward-internet.md#flow-forward-pages-partner) | [forward-internet](forward-internet.md) | foreign partner | service [pages](../services.md#service-pages) | allow | tcp/8080 | normal | host [spoke1](../hosts/spoke1.md) |
+| [ping-admin-fw](gateway-echo.md#flow-ping-admin-fw) | [gateway-echo](gateway-echo.md) | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [ping-office-fw](gateway-echo.md#flow-ping-office-fw) | [gateway-echo](gateway-echo.md) | segment [office](../network/office.md) | segment [office](../network/office.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [ping-guest-fw](gateway-echo.md#flow-ping-guest-fw) | [gateway-echo](gateway-echo.md) | segment [guest](../network/guest.md) | segment [guest](../network/guest.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [ping-remote-fw](gateway-echo.md#flow-ping-remote-fw) | [gateway-echo](gateway-echo.md) | segment [remote](../network/remote.md) | segment [remote](../network/remote.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [manage](general.md#flow-manage) | [general](general.md) | group [operators](#group-operators) | segment [admin](../network/admin.md) | allow | any | normal | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) |
+| [visitors-to-bastion](general.md#flow-visitors-to-bastion) | [general](general.md) | group [visitors](#group-visitors) | service [bastion](../services.md#service-bastion) | allow | icmp icmpv6 tcp/22 | normal | router [fw](../hosts/fw.md); host [jump](../hosts/jump.md) |
+| [staff-to-files](general.md#flow-staff-to-files) | [general](general.md) | group [staff](#group-staff) | service [files](../services.md#service-files) | allow | tcp/2049 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
+| [scrape](general.md#flow-scrape) | [general](general.md) | group [operators](#group-operators) | service [node-metrics](../services.md#service-node-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md); 6 hosts |
+| [visitors-not-admin](general.md#flow-visitors-not-admin) | [general](general.md) | group [visitors](#group-visitors) | segment [admin](../network/admin.md) | deny | any | early | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) |
+| [ping-wiki](general.md#flow-ping-wiki) | [general](general.md) | group [staff](#group-staff) | service [wiki](../services.md#service-wiki) | allow | icmp echo-request tcp/8443 | normal | router [fw](../hosts/fw.md); host [jump](../hosts/jump.md) |
+| [admin-ssh](general.md#flow-admin-ssh) | [general](general.md) | group [admin-sources](#group-admin-sources) | segment [admin](../network/admin.md) | allow | any | normal | router [fw](../hosts/fw.md); host [anchor1](../hosts/anchor1.md) |
+| [admin-bastion](general.md#flow-admin-bastion) | [general](general.md) | group [admin-sources](#group-admin-sources) | service [bastion](../services.md#service-bastion) | allow | icmp icmpv6 tcp/22 | normal | router [fw](../hosts/fw.md); host [jump](../hosts/jump.md) |
+| [visitors-time](general.md#flow-visitors-time) | [general](general.md) | group [visitors](#group-visitors) | service [time](../services.md#service-time) | allow | udp/123 | normal | router [fw](../hosts/fw.md) |
+| [nodes-to-wiki](general.md#flow-nodes-to-wiki) | [general](general.md) | segment [nodes](../network/nodes.md) | service [wiki](../services.md#service-wiki) | allow | icmp echo-request tcp/8443 | normal | host [jump](../hosts/jump.md) |
+| [visitors-not-partner](general.md#flow-visitors-not-partner) | [general](general.md) | group [visitors](#group-visitors) | foreign partner | deny | any | early | router [fw](../hosts/fw.md) |
+| [operators-office](general.md#flow-operators-office) | [general](general.md) | group [operators](#group-operators) | segment [office](../network/office.md) | allow | any | normal | router [fw](../hosts/fw.md) |
+| [visitors-demo](general.md#flow-visitors-demo) | [general](general.md) | group [visitors](#group-visitors) | segment [office](../network/office.md) | allow | tcp/8443 | normal | router [fw](../hosts/fw.md); host [desk1](../hosts/desk1.md), [dir1](../hosts/dir1.md), [jump](../hosts/jump.md), [store](../hosts/store.md) |
+| [mdns-office](general.md#flow-mdns-office) | [general](general.md) | segment [office](../network/office.md) | multicast 224.0.0.251 | allow | udp/5353 | normal | router [fw](../hosts/fw.md) |
+| [visitors-not-tracker](general.md#flow-visitors-not-tracker) | [general](general.md) | group [visitors](#group-visitors) | fqdn tracker.example.net | deny | any | late | router [fw](../hosts/fw.md) |
+| [office-mirror](general.md#flow-office-mirror) | [general](general.md) | segment [office](../network/office.md) | fqdn mirror.example.org | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
+| [office-logs](general.md#flow-office-logs) | [general](general.md) | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | allow | tcp/514 tcp/6514 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
+| [portal-wiki](general.md#flow-portal-wiki) | [general](general.md) | portal [guest](../network/guest.md) | service [wiki](../services.md#service-wiki) | allow | icmp echo-request tcp/8443 | normal | router [fw](../hosts/fw.md) |
+| [idp-federation](idp-federation.md#flow-idp-federation) | [idp-federation](idp-federation.md) | host [store](../hosts/store.md) | service [directory](../services.md#service-directory) | allow | tcp/636 | normal | host [dir1](../hosts/dir1.md) |
+| [listener-wg-listen](listener.md#flow-listener-wg-listen) | [listener](listener.md) | group any | service [wg-listen](../services.md#service-wg-listen) | allow | udp/51820 | normal | router [fw](../hosts/fw.md) |
+| [ntp-office-fw](ntp.md#flow-ntp-office-fw) | [ntp](ntp.md) | segment [office](../network/office.md) | service [time](../services.md#service-time) | allow | udp/123 | normal | router [fw](../hosts/fw.md) |
+| [oidc-handbook](oidc.md#flow-oidc-handbook) | [oidc](oidc.md) | host [store](../hosts/store.md) | service [proxy](../services.md#service-proxy) | allow | tcp/443 | normal | host [jump](../hosts/jump.md) |
+| [proxy-proxy-handbook](proxy.md#flow-proxy-proxy-handbook) | [proxy](proxy.md) | host [jump](../hosts/jump.md) | service [handbook](../services.md#service-handbook) | allow | tcp/8445 | normal | host [store](../hosts/store.md) |
+| [proxy-proxy-login](proxy.md#flow-proxy-proxy-login) | [proxy](proxy.md) | host [jump](../hosts/jump.md) | service [login](../services.md#service-login) | allow | tcp/8080 | normal | host [store](../hosts/store.md) |
+| [scrape-store-node-metrics](scrape.md#flow-scrape-store-node-metrics) | [scrape](scrape.md) | host [store](../hosts/store.md) | service [node-metrics](../services.md#service-node-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md); 6 hosts |
+| [scrape-store-metrics](scrape.md#flow-scrape-store-metrics) | [scrape](scrape.md) | host [store](../hosts/store.md) | service [metrics](../services.md#service-metrics) | allow | tcp/9090 | normal | host [store](../hosts/store.md) |
+| [scrape-store-directory](scrape.md#flow-scrape-store-directory) | [scrape](scrape.md) | host [store](../hosts/store.md) | service [directory](../services.md#service-directory) | allow | tcp/9105 | normal | host [dir1](../hosts/dir1.md) |
+| [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | [syslog](syslog.md) | class managed | service [logs](../services.md#service-logs) | allow | tcp/6514 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
 
 ## Covered, rendered nowhere
 
 | Flow | From | To | Ports | Derived |
 |---|---|---|---|---|
-| pxe-admin-hv1 | segment admin | service netboot | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | pxe |
-| dns-admin-fw | segment admin | service resolver | tcp/53 udp/53 | dns |
-| ntp-admin-fw | segment admin | service time | udp/123 | ntp |
-| command-wiki-mirror-jump | group operators | service bastion | tcp/22 | command-account |
-| command-diag-agent-jump | segment admin | service bastion | tcp/22 | command-account |
-| share-homes | group staff | service files | tcp/2049 | share |
-| share-scratch | segment office | service files | tcp/2049 | share |
-| forward-logs-office | segment office | service logs | tcp/6514 | forward |
+| <a id="flow-pxe-admin-hv1"></a>pxe-admin-hv1 | segment [admin](../network/admin.md) | service [netboot](../services.md#service-netboot) | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | pxe |
+| <a id="flow-dns-admin-fw"></a>dns-admin-fw | segment [admin](../network/admin.md) | service [resolver](../services.md#service-resolver) | tcp/53 udp/53 | dns |
+| <a id="flow-ntp-admin-fw"></a>ntp-admin-fw | segment [admin](../network/admin.md) | service [time](../services.md#service-time) | udp/123 | ntp |
+| <a id="flow-command-wiki-mirror-jump"></a>command-wiki-mirror-jump | group [operators](#group-operators) | service [bastion](../services.md#service-bastion) | tcp/22 | command-account |
+| <a id="flow-command-diag-agent-jump"></a>command-diag-agent-jump | segment [admin](../network/admin.md) | service [bastion](../services.md#service-bastion) | tcp/22 | command-account |
+| <a id="flow-share-homes"></a>share-homes | group [staff](#group-staff) | service [files](../services.md#service-files) | tcp/2049 | share |
+| <a id="flow-share-scratch"></a>share-scratch | segment [office](../network/office.md) | service [files](../services.md#service-files) | tcp/2049 | share |
+| <a id="flow-forward-logs-office"></a>forward-logs-office | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | tcp/6514 | forward |
+
+## Source groups
+
+The names a flow's `from` gives a set of segments, hosts and other groups by (`policy.yml`
+`groups`).
+
+| Group | Segments | Groups | Note |
+|---|---|---|---|
+| <a id="group-admin-sources"></a>admin-sources | [admin](../network/admin.md), [remote](../network/remote.md) |  |  |
+| <a id="group-operators"></a>operators | [admin](../network/admin.md), [remote](../network/remote.md) |  |  |
+| <a id="group-ssh-forwarding-closed"></a>ssh-forwarding-closed | [remote](../network/remote.md) |  |  |
+| <a id="group-ssh-forwarding-open"></a>ssh-forwarding-open | [admin](../network/admin.md) |  |  |
+| <a id="group-staff"></a>staff | [office](../network/office.md) | [operators](#group-operators) |  |
+| <a id="group-visitors"></a>visitors | [guest](../network/guest.md) |  | The clients on the guest segment. |
 <!-- flows/listener.md -->
 # Flows: listener
 
@@ -489,7 +503,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| listener-wg-listen | group any | service wg-listen | allow | udp/51820 | router fw | listener | The internet reaches wg-listen. |
+| <a id="flow-listener-wg-listen"></a>listener-wg-listen | group any | service [wg-listen](../services.md#service-wg-listen) | allow | udp/51820 | router [fw](../hosts/fw.md) | listener | The internet reaches wg-listen. |
 <!-- flows/ntp.md -->
 # Flows: ntp
 
@@ -510,7 +524,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| ntp-office-fw | segment office | service time | allow | udp/123 | router fw | ntp | Clients on office reach their ntp provider. |
+| <a id="flow-ntp-office-fw"></a>ntp-office-fw | segment [office](../network/office.md) | service [time](../services.md#service-time) | allow | udp/123 | router [fw](../hosts/fw.md) | ntp | Clients on office reach their ntp provider. |
 <!-- flows/oidc.md -->
 # Flows: oidc
 
@@ -531,7 +545,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| oidc-handbook | host store | service proxy | allow | tcp/443 | host jump | oidc | handbook reaches the IdP's public front. |
+| <a id="flow-oidc-handbook"></a>oidc-handbook | host [store](../hosts/store.md) | service [proxy](../services.md#service-proxy) | allow | tcp/443 | host [jump](../hosts/jump.md) | oidc | handbook reaches the IdP's public front. |
 <!-- flows/proxy.md -->
 # Flows: proxy
 
@@ -554,8 +568,8 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| proxy-proxy-handbook | host jump | service handbook | allow | tcp/8445 | host store | proxy | The proxy proxy reaches handbook. |
-| proxy-proxy-login | host jump | service login | allow | tcp/8080 | host store | proxy | The proxy proxy reaches login. |
+| <a id="flow-proxy-proxy-handbook"></a>proxy-proxy-handbook | host [jump](../hosts/jump.md) | service [handbook](../services.md#service-handbook) | allow | tcp/8445 | host [store](../hosts/store.md) | proxy | The proxy proxy reaches handbook. |
+| <a id="flow-proxy-proxy-login"></a>proxy-proxy-login | host [jump](../hosts/jump.md) | service [login](../services.md#service-login) | allow | tcp/8080 | host [store](../hosts/store.md) | proxy | The proxy proxy reaches login. |
 <!-- flows/scrape.md -->
 # Flows: scrape
 
@@ -580,9 +594,9 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| scrape-store-node-metrics | host store | service node-metrics | allow | tcp/9100 | router fw; 6 hosts | scrape | The metrics server scrapes node-metrics. |
-| scrape-store-metrics | host store | service metrics | allow | tcp/9090 | host store | scrape | The metrics server scrapes metrics. |
-| scrape-store-directory | host store | service directory | allow | tcp/9105 | host dir1 | scrape | The metrics server scrapes directory. |
+| <a id="flow-scrape-store-node-metrics"></a>scrape-store-node-metrics | host [store](../hosts/store.md) | service [node-metrics](../services.md#service-node-metrics) | allow | tcp/9100 | router [fw](../hosts/fw.md); 6 hosts | scrape | The metrics server scrapes node-metrics. |
+| <a id="flow-scrape-store-metrics"></a>scrape-store-metrics | host [store](../hosts/store.md) | service [metrics](../services.md#service-metrics) | allow | tcp/9090 | host [store](../hosts/store.md) | scrape | The metrics server scrapes metrics. |
+| <a id="flow-scrape-store-directory"></a>scrape-store-directory | host [store](../hosts/store.md) | service [directory](../services.md#service-directory) | allow | tcp/9105 | host [dir1](../hosts/dir1.md) | scrape | The metrics server scrapes directory. |
 <!-- flows/syslog.md -->
 # Flows: syslog
 
@@ -603,4 +617,4 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| syslog-logs-managed | class managed | service logs | allow | tcp/6514 | router fw; host store | syslog | The managed hosts deliver their logs to logs. |
+| <a id="flow-syslog-logs-managed"></a>syslog-logs-managed | class managed | service [logs](../services.md#service-logs) | allow | tcp/6514 | router [fw](../hosts/fw.md); host [store](../hosts/store.md) | syslog | The managed hosts deliver their logs to logs. |

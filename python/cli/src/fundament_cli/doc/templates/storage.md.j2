@@ -9,13 +9,13 @@
 
 ## Shares
 
-{{ rows.shares | table([("name", "Share"), ("service", "Service"), ("export", "Export"), ("clients", "Admits"), ("sec", "Sec"), ("mount", "Mounted at"), ("classes", "By classes"), ("hosts", "Hosts")]) }}
+{{ rows.shares | table([("name", "Share"), ("service", "Service", "service"), ("export", "Export"), ("clients", "Admits", "ref"), ("sec", "Sec"), ("mount", "Mounted at"), ("classes", "By classes"), ("hosts", "Hosts", "host")], link) }}
 {% endif %}
 {% if rows.pools %}
 
 ## Pools
 
-{{ rows.pools | table([("name", "Pool"), ("host", "Host"), ("vdev", "Layout"), ("key", "Key"), ("snapshots", "Snapshots")]) }}
+{{ rows.pools | table([("name", "Pool"), ("host", "Host", "host"), ("vdev", "Layout"), ("key", "Key"), ("snapshots", "Snapshots")], link) }}
 {% endif %}
 {% if rows.datasets %}
 
@@ -27,5 +27,5 @@
 
 ## Backups
 
-{{ rows.backups | table([("name", "Entry"), ("host", "Host"), ("source", "Source"), ("target", "Target"), ("schedule", "Schedule")]) }}
+{{ rows.backups | table([("name", "Entry"), ("host", "Host", "host"), ("source", "Source"), ("target", "Target"), ("schedule", "Schedule")], link) }}
 {% endif %}

@@ -27,9 +27,10 @@ The model names no controller: no run reaches any host.
 
 | | |
 |---|---|
-| Terminated on | {% if v.gateway %}[{{ v.gateway }}](hosts/{{ v.gateway }}.md), {{ v.tunnel }}{% else %}no host{% endif %} |
+| Pool | {{ link("segment", v.segment) }} |
+| Terminated on | {% if v.gateway %}{{ link("host", v.gateway) }}, {{ v.tunnel }}{% else %}no host{% endif %} |
 | A client dials | {{ v.dial or "not stated" }}{% if v.port %}, {{ v.port }}{% endif %} |
-| Who may connect | {% if v.members %}group {{ v.members }}: {{ v.persons or "nobody yet" }}{% elif v.peers %}the peers {{ v.peers }}{% else %}not stated{% endif %} |
+| Who may connect | {% if v.members %}group {{ link("identity", v.members) }}: {{ v.persons or "nobody yet" }}{% elif v.peers %}the peers {{ v.peers }}{% else %}not stated{% endif %} |
 
 {% if v.controller %}
 The controller's own segment: what its clients may reach is the controller's, above.
@@ -53,7 +54,7 @@ The model holds no VPN.
 The hosts that are peers of a mesh the provider runs; a peer that routes for segments carries
 the mesh's clients onto them.
 
-{{ r.meshes | table([("host", "Host"), ("service", "Service"), ("provider", "Provider"), ("routes", "Routes for"), ("exit", "Exit to the internet")]) }}
+{{ r.meshes | table([("host", "Host", "host"), ("service", "Service", "service"), ("provider", "Provider"), ("routes", "Routes for"), ("exit", "Exit to the internet")], link) }}
 
 {% endif %}
 ## Entries from outside a service's segment
@@ -62,7 +63,7 @@ the mesh's clients onto them.
 Forwards (a port on another host's address) and exposures (an address of the service's own on
 a public segment).
 
-{{ r.entries | table([("service", "Service"), ("endpoint", "Endpoint"), ("port", "Port"), ("at", "Entered at"), ("segment", "Segment"), ("who", "Who may come"), ("to", "Provider")]) }}
+{{ r.entries | table([("service", "Service", "service"), ("endpoint", "Endpoint"), ("port", "Port"), ("at", "Entered at"), ("segment", "Segment"), ("who", "Who may come"), ("to", "Provider")], link) }}
 {% else %}
 None: every service is reached on its own segments only.
 {% endif %}
@@ -70,7 +71,7 @@ None: every service is reached on its own segments only.
 
 ## The appliance's console
 
-{{ r.consoles | table([("host", "Appliance"), ("url", "URL"), ("from", "Admitted from the segments")]) }}
+{{ r.consoles | table([("host", "Appliance", "host"), ("url", "URL"), ("from", "Admitted from the segments")], link) }}
 {% endif %}
 
 ## What the model does not show

@@ -101,11 +101,11 @@ A whole converge runs the tiers in this order; each host's command is on
 
 | Service | Type | On |
 |---|---|---|
-| chat | zulip | [docs](hosts/docs.md) |
-| dashboards | dashboards | [docs](hosts/docs.md) |
-| handbook | static-site | [docs](hosts/docs.md) |
-| nfsfiles | nfs | [docs](hosts/docs.md) |
-| sshd | ssh | [desk1](hosts/desk1.md), [docs](hosts/docs.md) |
+| [chat](services.md#service-chat) | zulip | [docs](hosts/docs.md) |
+| [dashboards](services.md#service-dashboards) | dashboards | [docs](hosts/docs.md) |
+| [handbook](services.md#service-handbook) | static-site | [docs](hosts/docs.md) |
+| [nfsfiles](services.md#service-nfsfiles) | nfs | [docs](hosts/docs.md) |
+| [sshd](services.md#service-sshd) | ssh | [desk1](hosts/desk1.md), [docs](hosts/docs.md) |
 
 ## People
 
@@ -232,20 +232,20 @@ what the model does not show. The names to type: [where is what](where.md).
 
 ## The controller
 
-The converge runs from segment office (`site.yml` `controller`), prefixes
+The converge runs from segment [office](network/office.md) (`site.yml` `controller`), prefixes
 192.0.2.0/26, 2001:db8:3:10::/64. Each run reaches its hosts this way:
 
 | How | Hosts | Which |
 |---|---|---|
-| ssh, directly | 2 | desk1, docs |
+| ssh, directly | 2 | [desk1](hosts/desk1.md), [docs](hosts/docs.md) |
 
 What the rules admit from there, by the hosts' classes and the ports their services answer
 on:
 
 | Classes | Hosts | Ports |
 |---|---|---|
-| camera-host, workstation | desk1 | tcp/22 |
-| managed | docs | tcp/22, tcp/443, tcp/2049, tcp/3000, tcp/8445 |
+| camera-host, workstation | [desk1](hosts/desk1.md) | tcp/22 |
+| managed | [docs](hosts/docs.md) | tcp/22, tcp/443, tcp/2049, tcp/3000, tcp/8445 |
 
 ## VPN
 
@@ -319,9 +319,9 @@ provides it, the front it passes ("self": the service answers itself) and who ma
 
 | URL | Service | On | Through | Who may pass |
 |---|---|---|---|---|
-| https://chat.example.org/ | chat (zulip) | docs | self | no gate; the service's own login |
-| http://dash.example.org:3000/ | dashboards (dashboards) | docs | self | no gate; the service's own login |
-| http://handbook.example.org:8445/ | handbook (static-site) | docs | self | signed-in members of engineers |
+| https://chat.example.org/ | [chat](services.md#service-chat) (zulip) | [docs](hosts/docs.md) | self | no gate; the service's own login |
+| http://dash.example.org:3000/ | [dashboards](services.md#service-dashboards) (dashboards) | [docs](hosts/docs.md) | self | no gate; the service's own login |
+| http://handbook.example.org:8445/ | [handbook](services.md#service-handbook) (static-site) | [docs](hosts/docs.md) | self | signed-in members of engineers |
 
 ## Entry points and consoles
 
@@ -329,5 +329,5 @@ Services addressed by name and port rather than a URL, and the shares by server 
 
 | What | Service | On | Name or address | Ports |
 |---|---|---|---|---|
-| nfs share scratch | nfsfiles | docs | chat.example.org:/data/scratch | tcp/2049 |
-| nfs share shared-nfs | nfsfiles | docs | chat.example.org:/data/shared | tcp/2049 |
+| nfs share scratch | [nfsfiles](services.md#service-nfsfiles) | [docs](hosts/docs.md) | chat.example.org:/data/scratch | tcp/2049 |
+| nfs share shared-nfs | [nfsfiles](services.md#service-nfsfiles) | [docs](hosts/docs.md) | chat.example.org:/data/shared | tcp/2049 |

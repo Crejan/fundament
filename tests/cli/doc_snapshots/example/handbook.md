@@ -166,27 +166,27 @@ A whole converge runs the tiers in this order; each host's command is on
 
 | Service | Type | On |
 |---|---|---|
-| anchor | node-anchor | [anchor1](hosts/anchor1.md) |
-| bastion | ssh-bastion | [jump](hosts/jump.md) |
-| booking | cloud-booking | [spoke1](hosts/spoke1.md) |
-| dhcp | dhcp | [fw](hosts/fw.md) |
-| directory | identity | [dir1](hosts/dir1.md) |
-| files | nfs | [store](hosts/store.md) |
-| handbook | static-site | [store](hosts/store.md) |
-| issuer | acme-issuer | [acme1](hosts/acme1.md) |
-| login | idp | [store](hosts/store.md) |
-| logs | syslog | [store](hosts/store.md) |
-| metrics | prometheus | [store](hosts/store.md) |
-| netboot | pxe | [hv1](hosts/hv1.md) |
-| node-metrics | node-exporter | 7 hosts |
-| pages | static-site | [spoke1](hosts/spoke1.md) |
-| proxy | reverse-proxy | [jump](hosts/jump.md) |
-| resolver | dns | [fw](hosts/fw.md) |
-| seats | seat-manager | [jump](hosts/jump.md) |
-| sshd | ssh | 7 hosts |
-| time | ntp | [fw](hosts/fw.md) |
-| wg-listen | wireguard | [fw](hosts/fw.md) |
-| wiki | wiki | [jump](hosts/jump.md) |
+| [anchor](services.md#service-anchor) | node-anchor | [anchor1](hosts/anchor1.md) |
+| [bastion](services.md#service-bastion) | ssh-bastion | [jump](hosts/jump.md) |
+| [booking](services.md#service-booking) | cloud-booking | [spoke1](hosts/spoke1.md) |
+| [dhcp](services.md#service-dhcp) | dhcp | [fw](hosts/fw.md) |
+| [directory](services.md#service-directory) | identity | [dir1](hosts/dir1.md) |
+| [files](services.md#service-files) | nfs | [store](hosts/store.md) |
+| [handbook](services.md#service-handbook) | static-site | [store](hosts/store.md) |
+| [issuer](services.md#service-issuer) | acme-issuer | [acme1](hosts/acme1.md) |
+| [login](services.md#service-login) | idp | [store](hosts/store.md) |
+| [logs](services.md#service-logs) | syslog | [store](hosts/store.md) |
+| [metrics](services.md#service-metrics) | prometheus | [store](hosts/store.md) |
+| [netboot](services.md#service-netboot) | pxe | [hv1](hosts/hv1.md) |
+| [node-metrics](services.md#service-node-metrics) | node-exporter | 7 hosts |
+| [pages](services.md#service-pages) | static-site | [spoke1](hosts/spoke1.md) |
+| [proxy](services.md#service-proxy) | reverse-proxy | [jump](hosts/jump.md) |
+| [resolver](services.md#service-resolver) | dns | [fw](hosts/fw.md) |
+| [seats](services.md#service-seats) | seat-manager | [jump](hosts/jump.md) |
+| [sshd](services.md#service-sshd) | ssh | 7 hosts |
+| [time](services.md#service-time) | ntp | [fw](hosts/fw.md) |
+| [wg-listen](services.md#service-wg-listen) | wireguard | [fw](hosts/fw.md) |
+| [wiki](services.md#service-wiki) | wiki | [jump](hosts/jump.md) |
 
 ## People
 
@@ -194,7 +194,7 @@ A whole converge runs the tiers in this order; each host's command is on
 - Who logs in where and with which grants: [people](people.md#who-logs-in-where).
 - Entitlements in force, with their group and what they bring:
     - realtime (ent-realtime): limits rtprio 90, nice -20, memlock unlimited
-- Root: break-glass login for alice; who runs commands as root, per host: [people](people.md#root).
+- Root: break-glass login for [alice](people.md#person-alice); who runs commands as root, per host: [people](people.md#root).
 
 ## Findings
 
@@ -257,23 +257,23 @@ own play). A `--limit` also takes a class.
 
 | Host | Tier | Command | Refreshes | Not refreshed |
 |---|---|---|---|---|
-| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example --limit hv1` | store (scrape) | fw (dhcp, dns, router) |
-| [dir1](hosts/dir1.md) | identity | `fundament converge example --limit dir1` | store (scrape) | fw (dhcp, dns, router) |
-| [store](hosts/store.md) | identity | `fundament converge example --limit store` | dir1 (identity) | fw (dhcp, dns, router) |
-| [anchor1](hosts/anchor1.md) | shared | `fundament converge example --limit anchor1` | store (scrape) | fw (dhcp, dns, router) |
-| [jump](hosts/jump.md) | shared | `fundament converge example --limit jump` | dir1 (identity), store (scrape) | fw (dhcp, dns, router) |
-| [spoke1](hosts/spoke1.md) | shared | `fundament converge example --limit spoke1` | store (scrape) | fw (router) |
-| [desk1](hosts/desk1.md) | client | `fundament converge example --limit desk1` | dir1 (identity), store (scrape) | fw (dhcp, dns, router) |
+| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example --limit hv1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [dir1](hosts/dir1.md) | identity | `fundament converge example --limit dir1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [store](hosts/store.md) | identity | `fundament converge example --limit store` | [dir1](hosts/dir1.md) (identity) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [anchor1](hosts/anchor1.md) | shared | `fundament converge example --limit anchor1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [jump](hosts/jump.md) | shared | `fundament converge example --limit jump` | [dir1](hosts/dir1.md) (identity), [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [spoke1](hosts/spoke1.md) | shared | `fundament converge example --limit spoke1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (router) |
+| [desk1](hosts/desk1.md) | client | `fundament converge example --limit desk1` | [dir1](hosts/dir1.md) (identity), [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
 
 A run refuses these hosts as targets until the model gives them a connection:
 
 - desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (192.0.2.84: no rule on desk1 admits it; 2001:db8:0:20::84: no rule on desk1 admits it)
 
-No run reaches acme1, old1, sw1, ups1, vm1: parked, a device, or without the `managed` class.
+No run reaches [acme1](hosts/acme1.md), [old1](hosts/old1.md), [sw1](hosts/sw1.md), [ups1](hosts/ups1.md), [vm1](hosts/vm1.md): parked, a device, or without the `managed` class.
 
 ## Plays outside the converge
 
-**The appliance fw.** No converge touches it; its policy comes from its own play.
+**The appliance [fw](hosts/fw.md).** No converge touches it; its policy comes from its own play.
 Taking over a running one: [Take over a hand-made appliance](product/operate/appliance-takeover.md).
 
 ```
@@ -353,29 +353,29 @@ what the model does not show. The names to type: [where is what](where.md).
 
 ## The controller
 
-The converge runs from segment admin (`site.yml` `controller`), prefixes
+The converge runs from segment [admin](network/admin.md) (`site.yml` `controller`), prefixes
 192.0.2.0/26, 2001:db8:0:10::/64. Each run reaches its hosts this way:
 
 | How | Hosts | Which |
 |---|---|---|
-| ssh, directly | 4 | anchor1, hv1, jump, spoke1 |
-| `pct` on node hv1 | 2 | dir1, store |
-| ssh through jump | 1 | robot1 |
-| refused, see the finding | 1 | desk1 |
+| ssh, directly | 4 | [anchor1](hosts/anchor1.md), [hv1](hosts/hv1.md), [jump](hosts/jump.md), [spoke1](hosts/spoke1.md) |
+| `pct` on node [hv1](hosts/hv1.md) | 2 | [dir1](hosts/dir1.md), [store](hosts/store.md) |
+| ssh through [jump](hosts/jump.md) | 1 | [robot1](hosts/robot1.md) |
+| refused, see the finding | 1 | [desk1](hosts/desk1.md) |
 
 What the rules admit from there, by the hosts' classes and the ports their services answer
 on:
 
 | Classes | Hosts | Ports |
 |---|---|---|
-| bastion | jump | tcp/22, tcp/443, tcp/8443, tcp/9100 |
-| directory-server | dir1 | tcp/9100 |
-| edge-node | spoke1 | tcp/9100 |
-| file-server, idp-server | store | tcp/2049, tcp/9100 |
-| firewall | fw | tcp/53, udp/53, udp/67, udp/123 |
-| hypervisor, rack-server | hv1 | tcp/22, udp/67, udp/69, udp/4011, tcp/8080, tcp/9100, udp/50000-50100 |
-| laptop | desk1 | tcp/9100 |
-| managed | anchor1 | tcp/22, tcp/9100, udp/51820 |
+| bastion | [jump](hosts/jump.md) | tcp/22, tcp/443, tcp/8443, tcp/9100 |
+| directory-server | [dir1](hosts/dir1.md) | tcp/9100 |
+| edge-node | [spoke1](hosts/spoke1.md) | tcp/9100 |
+| file-server, idp-server | [store](hosts/store.md) | tcp/2049, tcp/9100 |
+| firewall | [fw](hosts/fw.md) | tcp/53, udp/53, udp/67, udp/123 |
+| hypervisor, rack-server | [hv1](hosts/hv1.md) | tcp/22, udp/67, udp/69, udp/4011, tcp/8080, tcp/9100, udp/50000-50100 |
+| laptop | [desk1](hosts/desk1.md) | tcp/9100 |
+| managed | [anchor1](hosts/anchor1.md) | tcp/22, tcp/9100, udp/51820 |
 
 ## VPN
 
@@ -383,22 +383,23 @@ on:
 
 | | |
 |---|---|
+| Pool | [remote](network/remote.md) |
 | Terminated on | [fw](hosts/fw.md), wireguard |
 | A client dials | vpn.example.org, udp/51820 |
-| Who may connect | group admins: the members of admins in the directory |
+| Who may connect | group [admins](people.md#identity-admins): the members of admins in the directory |
 
 What its clients may reach:
 
 | Classes | Hosts | Ports |
 |---|---|---|
-| bastion | jump | tcp/22, tcp/443, tcp/8443, tcp/9100 |
-| directory-server | dir1 | tcp/9100 |
-| edge-node | spoke1 | tcp/9100 |
-| file-server, idp-server | store | tcp/2049, tcp/9100 |
-| firewall | fw | tcp/53, udp/53, udp/67, udp/123 |
-| hypervisor, rack-server | hv1 | tcp/22, udp/67, udp/69, udp/4011, tcp/8080, tcp/9100, udp/50000-50100 |
-| laptop | desk1 | tcp/9100 |
-| managed | anchor1 | tcp/22, tcp/9100, udp/51820 |
+| bastion | [jump](hosts/jump.md) | tcp/22, tcp/443, tcp/8443, tcp/9100 |
+| directory-server | [dir1](hosts/dir1.md) | tcp/9100 |
+| edge-node | [spoke1](hosts/spoke1.md) | tcp/9100 |
+| file-server, idp-server | [store](hosts/store.md) | tcp/2049, tcp/9100 |
+| firewall | [fw](hosts/fw.md) | tcp/53, udp/53, udp/67, udp/123 |
+| hypervisor, rack-server | [hv1](hosts/hv1.md) | tcp/22, udp/67, udp/69, udp/4011, tcp/8080, tcp/9100, udp/50000-50100 |
+| laptop | [desk1](hosts/desk1.md) | tcp/9100 |
+| managed | [anchor1](hosts/anchor1.md) | tcp/22, tcp/9100, udp/51820 |
 
 ## Entries from outside a service's segment
 
@@ -407,17 +408,17 @@ a public segment).
 
 | Service | Endpoint | Port | Entered at | Segment | Who may come | Provider |
 |---|---|---|---|---|---|---|
-| bastion | ssh, echo, echo6 | tcp/22 | fw: 198.51.100.194 | uplink (public) | as the flows admit | jump |
-| logs | tls | tcp/16514 | hv1: 192.0.2.10 | admin (management) | segment office; arrives as 192.0.2.69, hv1 translates it | store |
-| pages | http | tcp/8080 | fw: vpn.example.org | uplink (public) | foreign partner; arrives as 198.51.100.129, fw translates it | spoke1 |
-| proxy | https | tcp/443 | fw: vpn.example.org | uplink (public) | anyone | jump |
-| proxy | http, https | tcp/80, tcp/443 | fw: 198.51.100.194 | uplink (public) | as the flows admit | jump |
+| [bastion](services.md#service-bastion) | ssh, echo, echo6 | tcp/22 | [fw](hosts/fw.md): 198.51.100.194 | [uplink](network/uplink.md) (public) | as the flows admit | [jump](hosts/jump.md) |
+| [logs](services.md#service-logs) | tls | tcp/16514 | [hv1](hosts/hv1.md): 192.0.2.10 | [admin](network/admin.md) (management) | segment [office](network/office.md); arrives as 192.0.2.69, [hv1](hosts/hv1.md) translates it | [store](hosts/store.md) |
+| [pages](services.md#service-pages) | http | tcp/8080 | [fw](hosts/fw.md): vpn.example.org | [uplink](network/uplink.md) (public) | foreign partner; arrives as 198.51.100.129, [fw](hosts/fw.md) translates it | [spoke1](hosts/spoke1.md) |
+| [proxy](services.md#service-proxy) | https | tcp/443 | [fw](hosts/fw.md): vpn.example.org | [uplink](network/uplink.md) (public) | anyone | [jump](hosts/jump.md) |
+| [proxy](services.md#service-proxy) | http, https | tcp/80, tcp/443 | [fw](hosts/fw.md): 198.51.100.194 | [uplink](network/uplink.md) (public) | as the flows admit | [jump](hosts/jump.md) |
 
 ## What the model does not show
 
 - One controller location is modelled, not a machine: which machine it is, where its state and the store key live, and a second administrator's controller are not in the model.
 - No path from the controller to desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (192.0.2.84: no rule on desk1 admits it; 2001:db8:0:20::84: no rule on desk1 admits it) ([the finding kind unreachable-host](product/model/findings.md#finding-unreachable-host)).
-- The appliance fw has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
+- The appliance [fw](hosts/fw.md) has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
 
 What only a person knows (where the controller's state and the store key live, who holds the
 store key, the contacts): [the site's handover page](site/doc/handover.md).
@@ -544,11 +545,11 @@ provides it, the front it passes ("self": the service answers itself) and who ma
 
 | URL | Also answers | Service | On | Through | Who may pass |
 |---|---|---|---|---|---|
-| https://handbook.example.org/ |  | handbook (static-site) | store | proxy | signed-in members of team |
-| https://id.example.org/ |  | login (idp) | store | proxy | no gate; the service's own login |
-| https://pages.example.org:8080/ |  | pages (static-site) | spoke1 | self | no gate; answered on remote only |
-| https://seats.example.org/ |  | seats (seat-manager) | jump | proxy | no gate; the service's own login |
-| https://wiki.example.org/ | docs.example.org | wiki (wiki) | jump | proxy | no gate; the service's own login |
+| https://handbook.example.org/ |  | [handbook](services.md#service-handbook) (static-site) | [store](hosts/store.md) | [proxy](services.md#service-proxy) | signed-in members of team |
+| https://id.example.org/ |  | [login](services.md#service-login) (idp) | [store](hosts/store.md) | [proxy](services.md#service-proxy) | no gate; the service's own login |
+| https://pages.example.org:8080/ |  | [pages](services.md#service-pages) (static-site) | [spoke1](hosts/spoke1.md) | self | no gate; answered on [remote](network/remote.md) only |
+| https://seats.example.org/ |  | [seats](services.md#service-seats) (seat-manager) | [jump](hosts/jump.md) | [proxy](services.md#service-proxy) | no gate; the service's own login |
+| https://wiki.example.org/ | docs.example.org | [wiki](services.md#service-wiki) (wiki) | [jump](hosts/jump.md) | [proxy](services.md#service-proxy) | no gate; the service's own login |
 
 ## Entry points and consoles
 
@@ -556,12 +557,12 @@ Services addressed by name and port rather than a URL, and the shares by server 
 
 | What | Service | On | Name or address | Ports | Web console |
 |---|---|---|---|---|---|
-| ssh entry point | bastion | jump | jump.example.org, jump.office.example.org, old-wiki.example.org | tcp/22 |  |
-| VPN (WireGuard) | wg-listen | fw | vpn.example.org | udp/51820 |  |
-| directory | directory | dir1 | dir1.office.example.org, ipa-ca.example.org | tcp/88, udp/88, tcp/464, tcp/636, tcp/443 | https://dir1.office.example.org/ |
-| nfs share homes | files | store | files.example.org:/srv/homes | tcp/2049 |  |
-| nfs share scratch | files | store | files.example.org:/srv/scratch | tcp/2049 |  |
-| nfs share user-scratch | files | store | files.example.org:/srv/user-scratch | tcp/2049 |  |
+| ssh entry point | [bastion](services.md#service-bastion) | [jump](hosts/jump.md) | jump.example.org, jump.office.example.org, old-wiki.example.org | tcp/22 |  |
+| VPN (WireGuard) | [wg-listen](services.md#service-wg-listen) | [fw](hosts/fw.md) | vpn.example.org | udp/51820 |  |
+| directory | [directory](services.md#service-directory) | [dir1](hosts/dir1.md) | dir1.office.example.org, ipa-ca.example.org | tcp/88, udp/88, tcp/464, tcp/636, tcp/443 | https://dir1.office.example.org/ |
+| nfs share homes | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/homes | tcp/2049 |  |
+| nfs share scratch | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/scratch | tcp/2049 |  |
+| nfs share user-scratch | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/user-scratch | tcp/2049 |  |
 
 ## Host names
 

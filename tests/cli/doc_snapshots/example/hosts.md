@@ -7,7 +7,7 @@
 | Classes | - |
 | OS | - |
 | Placement | on [hv1](hv1.md), id 204; disk 2, memory 256, vcpus 1; storage guests |
-| Provides | issuer |
+| Provides | [issuer](../services.md#service-issuer) |
 
 ## Interfaces
 
@@ -19,7 +19,7 @@
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| admin | net0 | 192.0.2.42/26 | 2001:db8:0:10::42/64 | acme1 |
+| [admin](../network/admin.md) | net0 | 192.0.2.42/26 | 2001:db8:0:10::42/64 | acme1 |
 
 ## Names
 
@@ -30,7 +30,7 @@
 
 ## Flows
 
-- Out: command-cert-push-spoke1-acme1
+- Out: [command-cert-push-spoke1-acme1](../flows/command-account.md#flow-command-cert-push-spoke1-acme1)
 <!-- hosts/anchor1.md -->
 # anchor1
 
@@ -39,7 +39,7 @@
 | Kind | machine |
 | Classes | managed |
 | OS | debian-12 |
-| Provides | anchor, node-metrics, sshd |
+| Provides | [anchor](../services.md#service-anchor), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/anchor1.md) |
 
 ## Interfaces
@@ -53,8 +53,8 @@
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| admin | eth0 | 192.0.2.20/26 | 2001:db8:0:10::20/64 | anchor1 |
-| nodes | wgn | 198.51.100.65/27 |  | anchor1 |
+| [admin](../network/admin.md) | eth0 | 192.0.2.20/26 | 2001:db8:0:10::20/64 | anchor1 |
+| [nodes](../network/nodes.md) | wgn | 198.51.100.65/27 |  | anchor1 |
 
 ## Names
 
@@ -67,27 +67,27 @@
 
 | Role | Phase |
 |---|---|
-| fundament.linux.base | os |
-| fundament.linux.host_kit | os |
-| fundament.linux.boot | os |
-| fundament.linux.udev_rules | os |
-| fundament.linux.sshd | access |
-| fundament.linux.admin_keys | access |
-| fundament.cloud.node_anchor | service |
-| fundament.network.lldp | observe |
-| fundament.observability.syslog_client | observe |
-| fundament.observability.node_exporter | observe |
-| fundament.observability.smart_exporter | observe |
-| fundament.observability.diag | observe |
-| fundament.linux.unattended_updates | harden |
-| fundament.linux.ufw_base | harden |
-| fundament.linux.ssh_server | harden |
-| fundament.linux.fail2ban | harden |
-| fundament.linux.auditd | harden |
+| [fundament.linux.base](../reference/roles/linux/base.md) | os |
+| [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
+| [fundament.linux.boot](../reference/roles/linux/boot.md) | os |
+| [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
+| [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
+| [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
+| [fundament.cloud.node_anchor](../reference/roles/cloud/node_anchor.md) | service |
+| [fundament.network.lldp](../reference/roles/network/lldp.md) | observe |
+| [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
+| [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
+| [fundament.observability.smart_exporter](../reference/roles/observability/smart_exporter.md) | observe |
+| [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
+| [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
+| [fundament.linux.ufw_base](../reference/roles/linux/ufw_base.md) | harden |
+| [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
+| [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 
 ## Flows
 
-- In: admin-ssh, command-anchor-sync-anchor1-spoke1, command-diag-agent-anchor1, manage, scrape, scrape-store-node-metrics, visitors-not-admin
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [command-anchor-sync-anchor1-spoke1](../flows/command-account.md#flow-command-anchor-sync-anchor1-spoke1), [command-diag-agent-anchor1](../flows/command-account.md#flow-command-diag-agent-anchor1), [manage](../flows/general.md#flow-manage), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-not-admin](../flows/general.md#flow-visitors-not-admin)
 <!-- hosts/desk1.md -->
 # desk1
 
@@ -97,7 +97,7 @@
 | Classes | laptop (implies directory-client, managed, workstation) |
 | OS | debian-12 |
 | Hardware | generic-desktop: Example Systems ED-200, 16384 MiB |
-| Provides | node-metrics, sshd |
+| Provides | [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/desk1.md) |
 
 ## Interfaces
@@ -114,7 +114,7 @@
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| office | lan0 | 192.0.2.84/26 | 2001:db8:0:20::84/64 | desk1 |
+| [office](../network/office.md) | lan0 | 192.0.2.84/26 | 2001:db8:0:20::84/64 | desk1 |
 
 ## Names
 
@@ -128,48 +128,48 @@
 
 | Role | Phase |
 |---|---|
-| fundament.linux.base | os |
-| fundament.linux.host_kit | os |
-| fundament.linux.boot | os |
-| fundament.linux.udev_rules | os |
-| fundament.linux.group_limits | os |
-| fundament.linux.performance | os |
-| fundament.linux.dkms_signing | os |
-| fundament.linux.dkms_module | os |
-| fundament.workstation.realtime_limits | os |
-| fundament.workstation.rt_tools | os |
-| fundament.network.network_interfaces | os |
+| [fundament.linux.base](../reference/roles/linux/base.md) | os |
+| [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
+| [fundament.linux.boot](../reference/roles/linux/boot.md) | os |
+| [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
+| [fundament.linux.group_limits](../reference/roles/linux/group_limits.md) | os |
+| [fundament.linux.performance](../reference/roles/linux/performance.md) | os |
+| [fundament.linux.dkms_signing](../reference/roles/linux/dkms_signing.md) | os |
+| [fundament.linux.dkms_module](../reference/roles/linux/dkms_module.md) | os |
+| [fundament.workstation.realtime_limits](../reference/roles/workstation/realtime_limits.md) | os |
+| [fundament.workstation.rt_tools](../reference/roles/workstation/rt_tools.md) | os |
+| [fundament.network.network_interfaces](../reference/roles/network/network_interfaces.md) | os |
 | example.site.journal | os |
 | example.site.gpu_driver | os |
 | example.site.nic_module | os |
-| fundament.linux.sshd | access |
-| fundament.linux.admin_keys | access |
-| fundament.linux.identity_client | identity |
-| fundament.linux.login_gate | identity |
+| [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
+| [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
+| [fundament.linux.identity_client](../reference/roles/linux/identity_client.md) | identity |
+| [fundament.linux.login_gate](../reference/roles/linux/login_gate.md) | identity |
 | example.site.dir_client | identity |
-| fundament.storage.nfs_client | storage |
-| fundament.linux.user_scratch | storage |
-| fundament.linux.ticket_sync | service |
-| fundament.linux.app_updates | service |
-| fundament.workstation.developer | service |
-| fundament.workstation.user_proxy | service |
-| fundament.network.workstation_network | service |
-| fundament.network.ptp | service |
-| fundament.network.lldp | observe |
-| fundament.observability.syslog_client | observe |
-| fundament.observability.node_exporter | observe |
-| fundament.observability.smart_exporter | observe |
-| fundament.observability.diag | observe |
-| fundament.linux.unattended_updates | harden |
-| fundament.linux.ufw_base | harden |
-| fundament.linux.ssh_server | harden |
-| fundament.linux.fail2ban | harden |
-| fundament.linux.auditd | harden |
-| fundament.linux.disk_encryption | harden |
+| [fundament.storage.nfs_client](../reference/roles/storage/nfs_client.md) | storage |
+| [fundament.linux.user_scratch](../reference/roles/linux/user_scratch.md) | storage |
+| [fundament.linux.ticket_sync](../reference/roles/linux/ticket_sync.md) | service |
+| [fundament.linux.app_updates](../reference/roles/linux/app_updates.md) | service |
+| [fundament.workstation.developer](../reference/roles/workstation/developer.md) | service |
+| [fundament.workstation.user_proxy](../reference/roles/workstation/user_proxy.md) | service |
+| [fundament.network.workstation_network](../reference/roles/network/workstation_network.md) | service |
+| [fundament.network.ptp](../reference/roles/network/ptp.md) | service |
+| [fundament.network.lldp](../reference/roles/network/lldp.md) | observe |
+| [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
+| [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
+| [fundament.observability.smart_exporter](../reference/roles/observability/smart_exporter.md) | observe |
+| [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
+| [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
+| [fundament.linux.ufw_base](../reference/roles/linux/ufw_base.md) | harden |
+| [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
+| [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
+| [fundament.linux.disk_encryption](../reference/roles/linux/disk_encryption.md) | harden |
 
 ## Flows
 
-- In: command-diag-agent-desk1, fieldbus, scrape, scrape-store-node-metrics, visitors-demo
+- In: [command-diag-agent-desk1](../flows/command-account.md#flow-command-diag-agent-desk1), [fieldbus](../flows/field.md#flow-fieldbus), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo)
 
 ## Mounts
 
@@ -186,7 +186,7 @@
 | Classes | directory-server (implies managed) |
 | OS | rhel-9 |
 | Placement | on [hv1](hv1.md), id 203; disk 16, memory 4096, vcpus 2; storage guests |
-| Provides | directory, node-metrics, sshd |
+| Provides | [directory](../services.md#service-directory), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/dir1.md) |
 
 ## Interfaces
@@ -199,7 +199,7 @@
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| office | net0 | 192.0.2.68/26 | 2001:db8:0:20::68/64 | dir1 |
+| [office](../network/office.md) | net0 | 192.0.2.68/26 | 2001:db8:0:20::68/64 | dir1 |
 
 ## Names
 
@@ -214,26 +214,26 @@
 
 | Role | Phase |
 |---|---|
-| fundament.linux.base | os |
-| fundament.linux.host_kit | os |
-| fundament.linux.udev_rules | os |
-| fundament.linux.sshd | access |
-| fundament.linux.admin_keys | access |
-| fundament.identity.freeipa_server | identity |
-| fundament.identity.ipa_group_pubkeys | identity |
-| fundament.identity.ipa_cert | identity |
-| fundament.linux.monitored_job | observe |
-| fundament.identity.ipa_access_exporter | observe |
-| fundament.observability.syslog_client | observe |
-| fundament.observability.node_exporter | observe |
-| fundament.observability.diag | observe |
-| fundament.linux.unattended_updates | harden |
-| fundament.linux.ssh_server | harden |
-| fundament.linux.fail2ban | harden |
+| [fundament.linux.base](../reference/roles/linux/base.md) | os |
+| [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
+| [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
+| [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
+| [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
+| [fundament.identity.freeipa_server](../reference/roles/identity/freeipa_server.md) | identity |
+| [fundament.identity.ipa_group_pubkeys](../reference/roles/identity/ipa_group_pubkeys.md) | identity |
+| [fundament.identity.ipa_cert](../reference/roles/identity/ipa_cert.md) | identity |
+| [fundament.linux.monitored_job](../reference/roles/linux/monitored_job.md) | observe |
+| [fundament.identity.ipa_access_exporter](../reference/roles/identity/ipa_access_exporter.md) | observe |
+| [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
+| [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
+| [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
+| [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
+| [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 
 ## Flows
 
-- In: command-diag-agent-dir1, directory-directory-directory-client, idp-federation, scrape, scrape-store-directory, scrape-store-node-metrics, visitors-demo
+- In: [command-diag-agent-dir1](../flows/command-account.md#flow-command-diag-agent-dir1), [directory-directory-directory-client](../flows/directory.md#flow-directory-directory-directory-client), [idp-federation](../flows/idp-federation.md#flow-idp-federation), [scrape](../flows/general.md#flow-scrape), [scrape-store-directory](../flows/scrape.md#flow-scrape-store-directory), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo)
 <!-- hosts/fw.md -->
 # fw
 
@@ -242,7 +242,7 @@
 | Kind | appliance, disposable |
 | Classes | firewall |
 | OS | - |
-| Provides | dhcp, resolver, time, wg-listen |
+| Provides | [dhcp](../services.md#service-dhcp), [resolver](../services.md#service-resolver), [time](../services.md#service-time), [wg-listen](../services.md#service-wg-listen) |
 | Firewall | [rule set](../firewall/fw.md) |
 
 ## Interfaces
@@ -260,11 +260,11 @@
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| admin | vlan10 | 192.0.2.1/26 | 2001:db8:0:10::1/64 | fw |
-| office | vlan20 | 192.0.2.65/26 | 2001:db8:0:20::65/64 | fw |
-| guest | vlan30 | 192.0.2.129/26 |  | fw |
-| remote | wg0 | 198.51.100.129/26 | 2001:db8:0:40::129/64 | fw |
-| uplink | wan0 | 198.51.100.194/28 |  | fw |
+| [admin](../network/admin.md) | vlan10 | 192.0.2.1/26 | 2001:db8:0:10::1/64 | fw |
+| [office](../network/office.md) | vlan20 | 192.0.2.65/26 | 2001:db8:0:20::65/64 | fw |
+| [guest](../network/guest.md) | vlan30 | 192.0.2.129/26 |  | fw |
+| [remote](../network/remote.md) | wg0 | 198.51.100.129/26 | 2001:db8:0:40::129/64 | fw |
+| [uplink](../network/uplink.md) | wan0 | 198.51.100.194/28 |  | fw |
 
 ## Names
 
@@ -285,14 +285,16 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Role | Phase |
 |---|---|
-| fundament.network.opnsense_converge | service |
-| fundament.network.opnsense_captive_portal | service |
+| [fundament.network.opnsense_converge](../reference/roles/network/opnsense_converge.md) | service |
+| [fundament.network.opnsense_captive_portal](../reference/roles/network/opnsense_captive_portal.md) | service |
 
 ## Flows
 
-- In: admin-ssh, dhcp-admin-fw, dhcp-guest-fw, dhcp-office-fw, dns-guest-fw, dns-office-fw, listener-wg-listen, manage, ntp-office-fw, ping-admin-fw, ping-guest-fw, ping-office-fw, ping-remote-fw, visitors-demo, visitors-not-admin, visitors-time
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [dhcp-admin-fw](../flows/dhcp.md#flow-dhcp-admin-fw), [dhcp-guest-fw](../flows/dhcp.md#flow-dhcp-guest-fw), [dhcp-office-fw](../flows/dhcp.md#flow-dhcp-office-fw), [dns-guest-fw](../flows/dns.md#flow-dns-guest-fw), [dns-office-fw](../flows/dns.md#flow-dns-office-fw), [listener-wg-listen](../flows/listener.md#flow-listener-wg-listen), [manage](../flows/general.md#flow-manage), [ntp-office-fw](../flows/ntp.md#flow-ntp-office-fw), [ping-admin-fw](../flows/gateway-echo.md#flow-ping-admin-fw), [ping-guest-fw](../flows/gateway-echo.md#flow-ping-guest-fw), [ping-office-fw](../flows/gateway-echo.md#flow-ping-office-fw), [ping-remote-fw](../flows/gateway-echo.md#flow-ping-remote-fw), [visitors-demo](../flows/general.md#flow-visitors-demo), [visitors-not-admin](../flows/general.md#flow-visitors-not-admin), [visitors-time](../flows/general.md#flow-visitors-time)
 <!-- hosts/hv1.md -->
 # hv1
+
+The one hypervisor; its guests stop with it.
 
 | | |
 |---|---|
@@ -301,7 +303,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | OS | debian-12 |
 | Hardware | generic-server: Example Systems ES-1100, example-cpu16, 65536 MiB |
 | Guests | [store](store.md), [jump](jump.md), [dir1](dir1.md), [acme1](acme1.md), [vm1](vm1.md) |
-| Provides | netboot, node-metrics, sshd |
+| Provides | [netboot](../services.md#service-netboot), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: no role writes this host's firewall |
 
 ## Interfaces
@@ -321,10 +323,10 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| admin | vmbr0 | 192.0.2.10/26 | 2001:db8:0:10::10/64 | hv1 |
-| admin | bmc | 192.0.2.11/26 | 2001:db8:0:10::11/64 | hv1-bmc |
-| office | vmbr2 | 192.0.2.69/26 | 2001:db8:0:20::69/64 | hv1 |
-| backend | vmbr1 | 198.51.100.1/26 |  | hv1 |
+| [admin](../network/admin.md) | vmbr0 | 192.0.2.10/26 | 2001:db8:0:10::10/64 | hv1 |
+| [admin](../network/admin.md) | bmc | 192.0.2.11/26 | 2001:db8:0:10::11/64 | hv1-bmc |
+| [office](../network/office.md) | vmbr2 | 192.0.2.69/26 | 2001:db8:0:20::69/64 | hv1 |
+| [backend](../network/backend.md) | vmbr1 | 198.51.100.1/26 |  | hv1 |
 
 ## Names
 
@@ -340,43 +342,43 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Role | Phase |
 |---|---|
-| fundament.linux.base | os |
-| fundament.linux.host_kit | os |
-| fundament.linux.boot | os |
-| fundament.linux.udev_rules | os |
-| fundament.network.interface_pinning | os |
-| fundament.virt.proxmox | os |
+| [fundament.linux.base](../reference/roles/linux/base.md) | os |
+| [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
+| [fundament.linux.boot](../reference/roles/linux/boot.md) | os |
+| [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
+| [fundament.network.interface_pinning](../reference/roles/network/interface_pinning.md) | os |
+| [fundament.virt.proxmox](../reference/roles/virt/proxmox.md) | os |
 | example.site.realtime | os |
-| fundament.linux.sshd | access |
-| fundament.linux.admin_keys | access |
-| fundament.storage.zfs_pool | storage |
-| fundament.storage.nfs_client | storage |
-| fundament.storage.backup | storage |
-| fundament.virt.container_state_datasets | storage |
+| [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
+| [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
+| [fundament.storage.zfs_pool](../reference/roles/storage/zfs_pool.md) | storage |
+| [fundament.storage.nfs_client](../reference/roles/storage/nfs_client.md) | storage |
+| [fundament.storage.backup](../reference/roles/storage/backup.md) | storage |
+| [fundament.virt.container_state_datasets](../reference/roles/virt/container_state_datasets.md) | storage |
 | example.site.vault_agent | storage |
 | example.site.site_psu | storage |
-| fundament.edge.acme_run_timer | service |
-| fundament.enroll.pxe_server | service |
-| fundament.storage.nfs_scratch | service |
-| fundament.virt.lxc_container | service |
-| fundament.virt.proxmox_vm | service |
-| fundament.virt.proxmox_backup_job | service |
-| fundament.linux.monitored_job | observe |
-| fundament.network.lldp | observe |
-| fundament.observability.syslog_client | observe |
-| fundament.observability.node_exporter | observe |
-| fundament.observability.smart_exporter | observe |
-| fundament.observability.psu_exporter | observe |
-| fundament.observability.diag | observe |
+| [fundament.edge.acme_run_timer](../reference/roles/edge/acme_run_timer.md) | service |
+| [fundament.enroll.pxe_server](../reference/roles/enroll/pxe_server.md) | service |
+| [fundament.storage.nfs_scratch](../reference/roles/storage/nfs_scratch.md) | service |
+| [fundament.virt.lxc_container](../reference/roles/virt/lxc_container.md) | service |
+| [fundament.virt.proxmox_vm](../reference/roles/virt/proxmox_vm.md) | service |
+| [fundament.virt.proxmox_backup_job](../reference/roles/virt/proxmox_backup_job.md) | service |
+| [fundament.linux.monitored_job](../reference/roles/linux/monitored_job.md) | observe |
+| [fundament.network.lldp](../reference/roles/network/lldp.md) | observe |
+| [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
+| [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
+| [fundament.observability.smart_exporter](../reference/roles/observability/smart_exporter.md) | observe |
+| [fundament.observability.psu_exporter](../reference/roles/observability/psu_exporter.md) | observe |
+| [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
 | example.site.site_diag | observe |
-| fundament.linux.unattended_updates | harden |
-| fundament.linux.fail2ban | harden |
-| fundament.linux.auditd | harden |
+| [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
+| [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 
 ## Flows
 
-- In: admin-ssh, command-diag-agent-hv1, manage, scrape, scrape-store-node-metrics, visitors-demo, visitors-not-admin
-- Out: fieldbus
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [command-diag-agent-hv1](../flows/command-account.md#flow-command-diag-agent-hv1), [manage](../flows/general.md#flow-manage), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo), [visitors-not-admin](../flows/general.md#flow-visitors-not-admin)
+- Out: [fieldbus](../flows/field.md#flow-fieldbus)
 
 ## Mounts
 
@@ -395,20 +397,20 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Host | Kind | Classes | On | Addresses |
 |---|---|---|---|---|
-| [acme1](acme1.md) | container |  | hv1 | 192.0.2.42 |
+| [acme1](acme1.md) | container |  | [hv1](hv1.md) | 192.0.2.42 |
 | [anchor1](anchor1.md) | machine | managed |  | 192.0.2.20, 198.51.100.65 |
 | [desk1](desk1.md) | machine | laptop |  | 192.0.2.84 |
-| [dir1](dir1.md) | container | directory-server | hv1 | 192.0.2.68 |
+| [dir1](dir1.md) | container | directory-server | [hv1](hv1.md) | 192.0.2.68 |
 | [fw](fw.md) | appliance | firewall |  | 192.0.2.1, 192.0.2.65, 192.0.2.129, 198.51.100.129, 198.51.100.194 |
 | [hv1](hv1.md) | machine | hypervisor, rack-server |  | 192.0.2.10, 192.0.2.11, 192.0.2.69, 198.51.100.1 |
-| [jump](jump.md) | container | bastion | hv1 | 192.0.2.67, 198.51.100.3 |
+| [jump](jump.md) | container | bastion | [hv1](hv1.md) | 192.0.2.67, 198.51.100.3 |
 | [old1](old1.md) (parked) | machine | workstation |  |  |
 | [robot1](robot1.md) | machine |  |  | 198.51.100.10 |
 | [spoke1](spoke1.md) | cloud_vm | edge-node |  | 198.51.100.138, 198.51.100.66 |
-| [store](store.md) | container | file-server, idp-server | hv1 | 192.0.2.66, 198.51.100.2 |
+| [store](store.md) | container | file-server, idp-server | [hv1](hv1.md) | 192.0.2.66, 198.51.100.2 |
 | [sw1](sw1.md) | device |  |  |  |
 | [ups1](ups1.md) | device |  |  | 192.0.2.40 |
-| [vm1](vm1.md) | vm |  | hv1 | 192.0.2.94, 192.0.2.158 |
+| [vm1](vm1.md) | vm |  | [hv1](hv1.md) | 192.0.2.94, 192.0.2.158 |
 <!-- hosts/jump.md -->
 # jump
 
@@ -418,7 +420,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Classes | bastion (implies directory-client, managed) |
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 202; disk 4, memory 512, vcpus 1; storage guests |
-| Provides | bastion, node-metrics, proxy, seats, sshd, wiki |
+| Provides | [bastion](../services.md#service-bastion), [node-metrics](../services.md#service-node-metrics), [proxy](../services.md#service-proxy), [seats](../services.md#service-seats), [sshd](../services.md#service-sshd), [wiki](../services.md#service-wiki) |
 | Firewall | [rule set](../firewall/jump.md) |
 
 ## Interfaces
@@ -432,8 +434,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| office | net0 | 192.0.2.67/26 | 2001:db8:0:20::a/64 | jump |
-| backend | net1 | 198.51.100.3/26 |  | jump |
+| [office](../network/office.md) | net0 | 192.0.2.67/26 | 2001:db8:0:20::a/64 | jump |
+| [backend](../network/backend.md) | net1 | 198.51.100.3/26 |  | jump |
 
 ## Names
 
@@ -459,29 +461,29 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Role | Phase |
 |---|---|
-| fundament.linux.base | os |
-| fundament.linux.host_kit | os |
-| fundament.linux.udev_rules | os |
-| fundament.linux.sshd | access |
-| fundament.linux.admin_keys | access |
-| fundament.linux.identity_client | identity |
-| fundament.linux.login_gate | identity |
-| fundament.storage.backup | storage |
-| fundament.edge.acme_cert | service |
-| fundament.edge.nginx_reverse_proxy | service |
-| fundament.workstation.seat_manager | service |
-| fundament.linux.ticket_sync | service |
-| fundament.observability.syslog_client | observe |
-| fundament.observability.node_exporter | observe |
-| fundament.observability.diag | observe |
-| fundament.linux.unattended_updates | harden |
-| fundament.linux.ssh_server | harden |
-| fundament.linux.fail2ban | harden |
+| [fundament.linux.base](../reference/roles/linux/base.md) | os |
+| [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
+| [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
+| [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
+| [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
+| [fundament.linux.identity_client](../reference/roles/linux/identity_client.md) | identity |
+| [fundament.linux.login_gate](../reference/roles/linux/login_gate.md) | identity |
+| [fundament.storage.backup](../reference/roles/storage/backup.md) | storage |
+| [fundament.edge.acme_cert](../reference/roles/edge/acme_cert.md) | service |
+| [fundament.edge.nginx_reverse_proxy](../reference/roles/edge/nginx_reverse_proxy.md) | service |
+| [fundament.workstation.seat_manager](../reference/roles/workstation/seat_manager.md) | service |
+| [fundament.linux.ticket_sync](../reference/roles/linux/ticket_sync.md) | service |
+| [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
+| [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
+| [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
+| [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
+| [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 
 ## Flows
 
-- In: admin-bastion, forward-proxy-any, nodes-to-wiki, oidc-handbook, ping-wiki, scrape, scrape-store-node-metrics, visitors-demo, visitors-to-bastion
-- Out: proxy-proxy-handbook, proxy-proxy-login
+- In: [admin-bastion](../flows/general.md#flow-admin-bastion), [forward-proxy-any](../flows/forward-internet.md#flow-forward-proxy-any), [nodes-to-wiki](../flows/general.md#flow-nodes-to-wiki), [oidc-handbook](../flows/oidc.md#flow-oidc-handbook), [ping-wiki](../flows/general.md#flow-ping-wiki), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [visitors-demo](../flows/general.md#flow-visitors-demo), [visitors-to-bastion](../flows/general.md#flow-visitors-to-bastion)
+- Out: [proxy-proxy-handbook](../flows/proxy.md#flow-proxy-proxy-handbook), [proxy-proxy-login](../flows/proxy.md#flow-proxy-proxy-login)
 
 ## Backups
 
@@ -516,7 +518,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Segment | IPv4 | Label |
 |---|---|---|
-| backend | 198.51.100.10/26 | robot1 |
+| [backend](../network/backend.md) | 198.51.100.10/26 | robot1 |
 <!-- hosts/spoke1.md -->
 # spoke1
 
@@ -526,7 +528,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Classes | edge-node (implies managed) |
 | OS | debian-12 |
 | Cloud | cloudy, small-2, eu-1 |
-| Provides | booking, node-metrics, pages, sshd |
+| Provides | [booking](../services.md#service-booking), [node-metrics](../services.md#service-node-metrics), [pages](../services.md#service-pages), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/spoke1.md) |
 
 ## Interfaces
@@ -541,8 +543,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| remote | wg0 | 198.51.100.138/26 | 2001:db8:0:40::138/64 | spoke1 |
-| nodes | wgb | 198.51.100.66/27 |  | spoke1 |
+| [remote](../network/remote.md) | wg0 | 198.51.100.138/26 | 2001:db8:0:40::138/64 | spoke1 |
+| [nodes](../network/nodes.md) | wgb | 198.51.100.66/27 |  | spoke1 |
 
 ## Names
 
@@ -555,27 +557,27 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Role | Phase |
 |---|---|
-| fundament.linux.base | os |
-| fundament.linux.host_kit | os |
-| fundament.linux.boot | os |
-| fundament.linux.udev_rules | os |
-| fundament.linux.sshd | access |
-| fundament.linux.admin_keys | access |
-| fundament.cloud.booking | service |
+| [fundament.linux.base](../reference/roles/linux/base.md) | os |
+| [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
+| [fundament.linux.boot](../reference/roles/linux/boot.md) | os |
+| [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
+| [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
+| [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
+| [fundament.cloud.booking](../reference/roles/cloud/booking.md) | service |
 | example.site.edge_agent | service |
-| fundament.observability.syslog_client | observe |
-| fundament.observability.node_exporter | observe |
-| fundament.observability.diag | observe |
-| fundament.linux.unattended_updates | harden |
-| fundament.linux.ufw_base | harden |
-| fundament.linux.ssh_server | harden |
-| fundament.linux.fail2ban | harden |
-| fundament.linux.auditd | harden |
+| [fundament.observability.syslog_client](../reference/roles/observability/syslog_client.md) | observe |
+| [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
+| [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
+| [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
+| [fundament.linux.ufw_base](../reference/roles/linux/ufw_base.md) | harden |
+| [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
+| [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 
 ## Flows
 
-- In: command-cert-push-spoke1-acme1, command-diag-agent-spoke1, forward-pages-partner, scrape, scrape-store-node-metrics
-- Out: command-anchor-sync-anchor1-spoke1
+- In: [command-cert-push-spoke1-acme1](../flows/command-account.md#flow-command-cert-push-spoke1-acme1), [command-diag-agent-spoke1](../flows/command-account.md#flow-command-diag-agent-spoke1), [forward-pages-partner](../flows/forward-internet.md#flow-forward-pages-partner), [scrape](../flows/general.md#flow-scrape), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics)
+- Out: [command-anchor-sync-anchor1-spoke1](../flows/command-account.md#flow-command-anchor-sync-anchor1-spoke1)
 <!-- hosts/store.md -->
 # store
 
@@ -585,7 +587,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Classes | file-server, idp-server (implies directory-client, managed) |
 | OS | debian-12 |
 | Placement | on [hv1](hv1.md), id 201; disk 8, memory 2048, startup {'order': 1, 'up': 30, 'down': None}, swap 512, vcpus 2; storage guests; image debian-ct |
-| Provides | files, handbook, login, logs, metrics, node-metrics, sshd |
+| Provides | [files](../services.md#service-files), [handbook](../services.md#service-handbook), [login](../services.md#service-login), [logs](../services.md#service-logs), [metrics](../services.md#service-metrics), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/store.md) |
 
 ## Interfaces
@@ -599,8 +601,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| office | net0 | 192.0.2.66/26 | 2001:db8:0:20::66/64 | store |
-| backend | net1 | 198.51.100.2/26 |  | store |
+| [office](../network/office.md) | net0 | 192.0.2.66/26 | 2001:db8:0:20::66/64 | store |
+| [backend](../network/backend.md) | net1 | 198.51.100.2/26 |  | store |
 
 ## Names
 
@@ -616,30 +618,30 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Role | Phase |
 |---|---|
-| fundament.linux.base | os |
-| fundament.linux.host_kit | os |
-| fundament.linux.udev_rules | os |
-| fundament.linux.sshd | access |
-| fundament.linux.admin_keys | access |
-| fundament.linux.identity_client | identity |
-| fundament.linux.login_gate | identity |
-| fundament.storage.nfs_server | storage |
-| fundament.edge.docs_portal | service |
-| fundament.linux.ticket_sync | service |
-| fundament.storage.nfs_scratch | service |
-| fundament.identity.keycloak | service |
-| fundament.observability.prometheus | service |
-| fundament.observability.log_aggregator | service |
-| fundament.observability.node_exporter | observe |
-| fundament.observability.diag | observe |
-| fundament.linux.unattended_updates | harden |
-| fundament.linux.ssh_server | harden |
-| fundament.linux.fail2ban | harden |
+| [fundament.linux.base](../reference/roles/linux/base.md) | os |
+| [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
+| [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
+| [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
+| [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
+| [fundament.linux.identity_client](../reference/roles/linux/identity_client.md) | identity |
+| [fundament.linux.login_gate](../reference/roles/linux/login_gate.md) | identity |
+| [fundament.storage.nfs_server](../reference/roles/storage/nfs_server.md) | storage |
+| [fundament.edge.docs_portal](../reference/roles/edge/docs_portal.md) | service |
+| [fundament.linux.ticket_sync](../reference/roles/linux/ticket_sync.md) | service |
+| [fundament.storage.nfs_scratch](../reference/roles/storage/nfs_scratch.md) | service |
+| [fundament.identity.keycloak](../reference/roles/identity/keycloak.md) | service |
+| [fundament.observability.prometheus](../reference/roles/observability/prometheus.md) | service |
+| [fundament.observability.log_aggregator](../reference/roles/observability/log_aggregator.md) | service |
+| [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
+| [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
+| [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
+| [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 
 ## Flows
 
-- In: command-diag-agent-store, office-logs, proxy-proxy-handbook, proxy-proxy-login, scrape, scrape-store-metrics, scrape-store-node-metrics, staff-to-files, syslog-logs-managed, visitors-demo
-- Out: idp-federation, oidc-handbook, scrape-store-directory, scrape-store-metrics, scrape-store-node-metrics
+- In: [command-diag-agent-store](../flows/command-account.md#flow-command-diag-agent-store), [office-logs](../flows/general.md#flow-office-logs), [proxy-proxy-handbook](../flows/proxy.md#flow-proxy-proxy-handbook), [proxy-proxy-login](../flows/proxy.md#flow-proxy-proxy-login), [scrape](../flows/general.md#flow-scrape), [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics), [staff-to-files](../flows/general.md#flow-staff-to-files), [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed), [visitors-demo](../flows/general.md#flow-visitors-demo)
+- Out: [idp-federation](../flows/idp-federation.md#flow-idp-federation), [oidc-handbook](../flows/oidc.md#flow-oidc-handbook), [scrape-store-directory](../flows/scrape.md#flow-scrape-store-directory), [scrape-store-metrics](../flows/scrape.md#flow-scrape-store-metrics), [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics)
 <!-- hosts/sw1.md -->
 # sw1
 
@@ -661,7 +663,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Segment | IPv4 | IPv6 | Label |
 |---|---|---|---|
-| admin | 192.0.2.40/26 | 2001:db8:0:10::40/64 | ups1 |
+| [admin](../network/admin.md) | 192.0.2.40/26 | 2001:db8:0:10::40/64 | ups1 |
 
 ## Names
 
@@ -690,8 +692,8 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 | Segment | Interface | IPv4 | IPv6 | Label |
 |---|---|---|---|---|
-| office | net0 | 192.0.2.94/26 | 2001:db8:0:20::94/64 | vm1 |
-| guest | net1 | 192.0.2.158/26 |  | vm1 |
+| [office](../network/office.md) | net0 | 192.0.2.94/26 | 2001:db8:0:20::94/64 | vm1 |
+| [guest](../network/guest.md) | net1 | 192.0.2.158/26 |  | vm1 |
 
 ## Names
 

@@ -1,14 +1,15 @@
 # Firewall: {{ host }}
 
-The host's inbound rule set as `policy.flows_to` derives it for every host firewall
-({{ renderer }}); ICMP stays with the firewall's own defaults where the renderer has them.
+The inbound rule set of the host {{ link("host", host) }} as `policy.flows_to` derives it for
+every host firewall ({{ renderer }}); ICMP stays with the firewall's own defaults where the
+renderer has them.
 {% if unenforced %}
 
 Not enforced: {{ unenforced }}. {{ "`policy.lock` holds these rules and a `firewall off` line." if renderer != "no role" else "`policy.lock` leaves these rules out." }}
 {% endif %}
 {% if rules.rules %}
 
-{{ rules.rules | table([("flow", "Flow"), ("action", "Action"), ("family", "Family"), ("proto", "Proto"), ("ports", "Ports"), ("interface", "Interface"), ("sources", "From"), ("destinations", "To"), ("order", "Order"), ("source", "Source")]) }}
+{{ rules.rules | table([("flow", "Flow", "flow"), ("action", "Action"), ("family", "Family"), ("proto", "Proto"), ("ports", "Ports"), ("interface", "Interface"), ("sources", "From"), ("destinations", "To"), ("order", "Order"), ("source", "Source")], link) }}
 {% else %}
 
 No flow reaches this host.
@@ -17,5 +18,5 @@ No flow reaches this host.
 
 ## NAT
 
-{{ rules.nat | table([("kind", "Kind"), ("segment", "Segment"), ("match", "Match"), ("to", "To")]) }}
+{{ rules.nat | table([("kind", "Kind"), ("segment", "Segment", "segment"), ("match", "Match"), ("to", "To")], link) }}
 {% endif %}

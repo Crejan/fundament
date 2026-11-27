@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -21,7 +22,7 @@ from fundament_cli import doc
 from fundament_cli.check import check
 from fundament_cli.doc import reference
 from fundament_cli.doc.mermaid import label
-from fundament_model import backend, load_site, product_catalogue
+from fundament_model import addresses, all_flows, backend, load_site, product_catalogue
 from fundament_model.bindings import bind_opnsense_converge
 from fundament_model.inventory import FINDING_SOURCES
 from fundament_model.people import converged
@@ -160,6 +161,95 @@ def test_the_appliance_page_is_its_converge_plan(sites):
             if re.match(r"^\| \d+ \|", line)]
     assert [r.split(" | ")[-1].rstrip(" |") for r in rows] == \
         [i["description"] for i in items["rule"]]
+
+
+# What a mention is not: a link, an entry's anchor, a code span, text in parentheses (a kind,
+# a reason, a type after a linked name).
+_NOT_A_MENTION = re.compile(r"\[[^\]]*\]\([^)\s]+\)|<a id=\"[^\"]+\"></a>[\w.-]+|`[^`]*`"
+                            r"|\([^()]*\)")
+_WORD = re.compile(r"(?<![\w.@/:-])[a-z0-9][a-z0-9_.-]*[a-z0-9](?![\w@/:-])")
+# Columns whose words name no entry, though one may equal an entry's name: a DNS label, a kind,
+# a class, a type, a mode, prose; on one page, (page, column).
+NOT_ENTRIES = {"Label", "Zone", "Role", "Type", "Kind", "Derived", "Mode", "Classes", "Class",
+               "Endpoints", "Item", "Source", "Why", "Note", "Description", "What",
+               "What it does", "Follows from", "Who may pass", "Who may connect", "Refreshes",
+               "Not refreshed", "Accounts", ("people.md", "On"), ("people.md", "From")}
+
+
+def bare_mentions(pages: dict[str, str], homes: dict[tuple[str, str], str]) -> list[str]:
+    """Each table cell of the site's pages that names an entry with a page, not linked; a page
+    may name its own entry. A table whose header is empty is a list of facts: its first cell
+    is the column."""
+    pages_of: dict[str, set[str]] = {}
+    for (_, name), home in homes.items():
+        pages_of.setdefault(name, set()).add(home.partition("#")[0])
+    out = []
+    for path, text in sorted(pages.items()):
+        if path.startswith(("product/", "reference/", "site/")) or path == doc.ADR_INDEX:
+            continue
+        header: list[str] = []
+        for line in text.splitlines():
+            if not line.startswith("|"):
+                header = []
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split(" | ")]
+            if not header:
+                header = cells
+                continue
+            if set(line.strip()) <= set("|-"):
+                continue
+            facts = not any(header)
+            for column, cell in list(zip([cells[0]] * len(cells) if facts else header,
+                                         cells, strict=True))[facts:]:
+                if column in NOT_ENTRIES or (path, column) in NOT_ENTRIES:
+                    continue
+                out += [f"{path} {column}: {word}"
+                        for word in _WORD.findall(_NOT_A_MENTION.sub(" ", cell))
+                        if path not in pages_of.get(word, {path})]
+    return out
+
+
+def test_every_entry_mention_with_a_page_is_a_link(sites):
+    """A host, segment, service, source group, flow or person named in a table of the site's
+    pages links the entry's page or row; the fixture's names that equal a kind or a type are
+    the trap."""
+    site_dir = SITES / "example"
+    _, findings = check(site_dir, None)
+    pages = doc.pages(sites["example"], site_dir, findings, ROOT / "collections", ROOT / "doc")
+    assert bare_mentions(pages, doc.links.homes(sites["example"])) == []
+
+
+def test_a_segment_page_shows_its_hosts_flows_and_entries(sites, tmp_path):
+    """Every attachment on the segment with its host linked, every flow that names the segment
+    or a source group it is in, each forward entered on it, and its note with its link to the
+    site's page pointed at the copy the tree carries."""
+    site = sites["example"]
+    pages = doc.network(doc.environment(), site)
+    for name in site.segments:
+        page = pages[f"network/{name}.md"]
+        for row in (a for h in site.hosts for a in addresses(site, h) if a.segment == name):
+            assert f"| [{row.owner}](../hosts/{row.owner}.md) | {row.interface or ''} " \
+                   f"| {row.cidr} |" in page, (name, row)
+        for flow in all_flows(site):
+            if {(r.kind, r.name) for r in (flow.source, flow.target)} \
+                    & {("segment", name), ("portal", name)}:
+                assert f"[{flow.name}](../flows/" in page, (name, flow.name)
+        for svc in site.services.values():
+            if any(fwd.segment == name for fwd in svc.forwards):
+                assert f"[{svc.name}](../services.md#service-{svc.name})" in page, name
+    admin = pages["network/admin.md"]
+    assert "| Gateway | 192.0.2.1 on [fw](../hosts/fw.md)" in admin
+    # staff names the segment through operators, which it holds
+    assert "[staff-to-files](../flows/" in admin
+    assert "\nManagement only; the bastion is the one way in.\n" in admin
+    linked = tmp_path / "example"
+    shutil.copytree(SITES / "example", linked)
+    plan = linked / "segments.yml"
+    plan.write_text(plan.read_text().replace("the bastion is the one way in.",
+                                             "see [the decisions](doc/decisions.md)."))
+    page = doc.network(doc.environment(), load_site(linked))["network/admin.md"]
+    assert "see [the decisions](../site/doc/decisions.md)." in page
+    assert "site/doc/decisions.md" in doc.handwritten(linked)
 
 
 def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):

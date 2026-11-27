@@ -5,7 +5,7 @@ mode of its kind and its state: applied, covered by a declared flow, off (policy
 `implicit_off`), or not applied (its kind in check or manual). A declared allow that holds
 an implicit one takes its place; a declared deny is matched before any implicit allow.
 
-{{ rows | table([("name", "Flow"), ("kind", "Kind"), ("source", "From"), ("target", "To"), ("ports", "Ports"), ("statement", "Follows from"), ("mode", "Mode"), ("state", "State")]) }}
+{{ rows | table([("name", "Flow", "home:flow"), ("kind", "Kind"), ("source", "From", "ref"), ("target", "To", "ref"), ("ports", "Ports"), ("statement", "Follows from"), ("mode", "Mode"), ("state", "State")], link) }}
 {% if held %}
 
 ## Held by declared rows
@@ -14,7 +14,7 @@ A declared allow that holds implicit flows takes their place by rule, a wide row
 the row, the implicit flows alone would admit less (or more) at these places
 (`holders.held_rows`, the site re-derived without the row).
 
-{{ held | table([("row", "Row"), ("held", "Holds"), ("less", "Without it, less at"), ("more", "Without it, more at")]) }}
+{{ held | table([("row", "Row", "flow"), ("held", "Holds"), ("less", "Without it, less at"), ("more", "Without it, more at")], link) }}
 {% endif %}
 {% if internet %}
 
@@ -22,5 +22,5 @@ the row, the implicit flows alone would admit less (or more) at these places
 
 Implicit flows whose source is every address.
 
-{{ internet | table([("name", "Flow"), ("kind", "Kind"), ("target", "To"), ("ports", "Ports"), ("state", "State")]) }}
+{{ internet | table([("name", "Flow", "flow"), ("kind", "Kind"), ("target", "To", "ref"), ("ports", "Ports"), ("state", "State")], link) }}
 {% endif %}

@@ -28,14 +28,14 @@ flowchart LR
 
 | Share | Service | Export | Admits | Sec | Mounted at | By classes | Hosts |
 |---|---|---|---|---|---|---|---|
-| scratch | nfsfiles | /data/scratch | segment office | sys | /scratch | workstation | desk1 |
-| shared-nfs | nfsfiles | /data/shared | segment office | sys | /srv/shared | workstation | desk1 |
+| scratch | [nfsfiles](services.md#service-nfsfiles) | /data/scratch | segment [office](network/office.md) | sys | /scratch | workstation | [desk1](hosts/desk1.md) |
+| shared-nfs | [nfsfiles](services.md#service-nfsfiles) | /data/shared | segment [office](network/office.md) | sys | /srv/shared | workstation | [desk1](hosts/desk1.md) |
 
 ## Pools
 
 | Pool | Host | Key |
 |---|---|---|
-| data | docs | none |
+| data | [docs](hosts/docs.md) | none |
 
 ## Datasets
 

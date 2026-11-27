@@ -2,11 +2,11 @@
 
 ## Identity groups
 
-{{ p.groups | table([("name", "Group"), ("tier", "Tier"), ("gid", "GID"), ("watch", "Watched"), ("description", "What")]) }}
+{{ p.groups | table([("name", "Group", "home:identity"), ("tier", "Tier"), ("gid", "GID"), ("watch", "Watched"), ("description", "What")], link) }}
 
 ## Who logs in where
 
-{{ p.access | table([("where", "Class"), ("groups", "Groups")]) }}
+{{ p.access | table([("where", "Class"), ("groups", "Groups", "identity")], link) }}
 {% if members %}
 
 ## Memberships
@@ -38,7 +38,7 @@ the members of the {{ members.watched }} watched groups (Watched above) as metri
 ## Root
 
 {% if p.root %}
-Break-glass root login: {{ p.root | join(", ") }}.
+Break-glass root login: {{ link.many("person", p.root) }}.
 {% else %}
 No person logs in as root.
 {% endif %}
@@ -47,7 +47,7 @@ No person logs in as root.
 | Host | Runs commands as root (grant) |
 |---|---|
 {% for host, holders in p.root_where.items() %}
-| [{{ host }}](hosts/{{ host }}.md) | {{ holders | join(", ") | cell }} |
+| {{ link("host", host) }} | {{ holders | join(", ") | cell }} |
 {% endfor %}
 {% endif %}
 {% if p.persons %}
@@ -58,5 +58,5 @@ No person logs in as root.
 login){% if p.accounts %}; "Service accounts" are the services where every person has an account
 of its own, and how it signs in{% endif %}.
 
-{{ p.persons | table([("login", "Login"), ("display", "Name"), ("groups", "Groups"), ("login_method", "Host login"), ("accounts", "Service accounts")]) }}
+{{ p.persons | table([("login", "Login", "home:person"), ("display", "Name"), ("groups", "Groups", "identity"), ("login_method", "Host login"), ("accounts", "Service accounts"), ("note", "Note", "note")], link) }}
 {% endif %}
