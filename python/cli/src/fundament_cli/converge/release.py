@@ -71,7 +71,9 @@ def zensical() -> str | None:
     """The static site builder of the `docs` extra: the release's own, beside its interpreter
     (a uv tool puts only `fundament` on PATH), else one on PATH; None without either."""
     own = Path(sys.executable).with_name("zensical")
-    return str(own) if own.is_file() else shutil.which("zensical")
+    found = str(own) if own.is_file() else shutil.which("zensical")
+    # Absolute: zensical runs with the tree as its working directory.
+    return os.path.abspath(found) if found else None
 
 
 def _is_collection(path: Path) -> bool:
