@@ -176,12 +176,23 @@ routes are still assigned in the mesh's management by hand.
 (`hosts: localhost`) and is the operator's alone: an agent session (`CLAUDECODE=1`) is refused
 before the site loads, as for `fundament ssh`, and the run holds the boundary and the store as a
 converge does. It reads, with the token in `site/provider/<mesh>/token` (a `stop` slot, made by
-the operator, in no host's scope), every object of the account with GET alone: the account's
+the operator), every object of the account with GET alone: the account's
 range, groups, peers, networks with their routers and resources, the deprecated routes,
 policies with their rules, nameserver groups, the DNS settings, setup keys (name and expiry;
 the key is dropped as it is read) and posture checks (module `fundament.network.netbird_info`).
-The API base is the provider's `api`, else the origin of its `management` URL, else the vendor's
-hosted API (`https://api.netbird.io`).
+The token is an admin of the whole account and the mesh plays' alone: in no host's scope and no
+converge's gate, rendered on the controller only for the run of a play that declares it
+(`fundament_model.controller_refs`, [converge/index.md](converge/index.md#fundament-play)); the
+handbook's secrets page names those plays as its readers.
+
+The API base (`fundament_model.mesh.mesh_api`) is the provider's `api`; else, for a provider
+without `management` or with one in the vendor's domain, the vendor's cloud API
+`https://api.netbird.io` (the REST API's host; the client enrols at
+`https://api.netbird.io:443`, its default, and the dashboard's host `app.netbird.io` serves no
+API); else the origin of `management`. A cloud site needs no `api`. A self-hosted management
+behind one reverse proxy serves the dashboard, the API under `/api` and the clients on one origin,
+which `management` names; it needs `api` only where its HTTP API listens on another origin than
+the one the clients enrol at.
 
 `fundament_model.mesh.mesh_wanted` derives what the account would hold:
 
@@ -463,8 +474,8 @@ refreshes it, and nothing alerts on the box's copy.
 | `mesh` provider: `driver: netbird`, `management` | `site.yml` `providers` | str, url | the client the product installs and where it enrols; no driver, no role |
 | `mesh` provider `dns: {domain}`; host or class `resolver` | `site.yml`; `hosts/`, `classes.yml` | map; name | the client brings a resolver; which DNS service a host uses |
 | `site/provider/<mesh>/setup-key` | secret store | text, imported | the reusable setup key from the mesh's management |
-| `mesh` provider `api` | `site.yml` `providers` | https url | the management's API base where it is not the `management` URL's origin; the vendor's hosted API without either |
-| `site/provider/<mesh>/token` | secret store | text, imported, not required | a service user's admin token the mesh plays read on the controller; no host's scope |
+| `mesh` provider `api` | `site.yml` `providers` | https url | a self-hosted management's API base where it is not the `management` URL's origin; never needed for the vendor's cloud, whose API is `https://api.netbird.io` without `management` or with one in the vendor's domain |
+| `site/provider/<mesh>/token` | secret store | text, imported, not required | a service user's admin token the mesh plays read on the controller; no host's scope, no converge's gate |
 | `foreign` row of the mesh's prefix | `policy.yml` | prefix | the mesh as a flow source; the inventory takes the rows holding the account's range or a peer's address |
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |

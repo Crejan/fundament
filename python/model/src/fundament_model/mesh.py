@@ -27,8 +27,10 @@ from .sources import leaves
 
 MARK = "fundament:"
 DRIVERS = ("netbird",)
-# The vendor's hosted API, where the provider states neither `api` nor `management`.
-CLOUD_API = {"netbird": "https://api.netbird.io"}
+# The vendor's cloud by driver: its domain and its API base. The dashboard's host there serves
+# no API (`https://app.netbird.io/api/...` answers 404 with an HTML page), so a `management` in
+# that domain is the cloud, whatever host it names.
+CLOUD = {"netbird": ("netbird.io", "https://api.netbird.io")}
 # Masquerade on (the routed segment sees the routing peer's address, no static route there);
 # the vendor's lowest priority as the metric while one router serves a segment.
 MASQUERADE = True
@@ -63,15 +65,27 @@ def mesh_token_ref(provider: str) -> str:
     return f"site/provider/{provider}/token"
 
 
+def mesh_api(spec: dict[str, Any]) -> str:
+    """A mesh provider's API base: its `api`; else the vendor's cloud API where `management`
+    is absent or lies in the vendor's domain; else the `management` URL's origin, a
+    self-hosted management that serves its API on the origin the clients enrol at."""
+    if spec.get("api"):
+        return str(spec["api"]).rstrip("/")
+    domain, cloud = CLOUD.get(str(spec.get("driver") or ""), ("", ""))
+    origin = _origin(spec.get("management"))
+    host = urlsplit(origin).hostname or ""
+    if not origin or (domain and (host == domain or host.endswith(f".{domain}"))):
+        return cloud
+    return origin
+
+
 def mesh_inputs(site: Site, name: str | None = None) -> dict[str, str]:
-    """The provider, its driver, the API base (`api`, else the management URL's origin, else
-    the driver's hosted API) and the ref of the management token."""
+    """The provider, its driver, the API base (`mesh_api`) and the ref of the management
+    token."""
     provider = mesh_provider(site, name)
     spec = site.info.providers[provider]
-    driver = str(spec.get("driver") or "")
-    api = spec.get("api") or _origin(spec.get("management")) or CLOUD_API.get(driver, "")
-    return {"provider": provider, "driver": driver, "api": str(api).rstrip("/"),
-            "token_ref": mesh_token_ref(provider)}
+    return {"provider": provider, "driver": str(spec.get("driver") or ""),
+            "api": mesh_api(spec), "token_ref": mesh_token_ref(provider)}
 
 
 def _networks(values: list[Any]) -> list[Any]:

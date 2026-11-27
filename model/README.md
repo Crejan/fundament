@@ -297,11 +297,14 @@ mirror URL; none: the distribution's own), `providers` (name -> `{type,
 wildcard?}` (`dns` a public-dns provider, `dns_hook` the ACME client's name for its API, `challenge` `dns-01` or
 `http-01`), `web-hosting` `{host, account, docroot, transport, keep?}`
 (`sftp` or `rsync`; `keep` the subdirectories other publishers own),
-`mesh` `{driver?, management?, dns?, api?}` (`dns: {domain}`: the client brings a resolver
-at its own address and that search domain, a DNS service a peer may choose; `api`: the
-management's https API base where it is not the `management` URL's origin, the vendor's hosted
-API without either; the slot `provider/<name>/token`, not required, is the management token
-the controller's mesh plays read), `offsite-backup` (below, `backups.yml`),
+`mesh` `{driver?, management?, dns?, api?}` (`management`: the URL the clients enrol at, none
+for the vendor's cloud (netbird: `https://api.netbird.io:443`, the client's default);
+`dns: {domain}`: the client brings a resolver at its own address and that search domain, a DNS
+service a peer may choose; `api`: a self-hosted management's https API base where it is not the
+`management` URL's origin; the vendor's cloud API (netbird: `https://api.netbird.io`) without
+`management` or with one in the vendor's domain, so a cloud site sets no `api`; the slot
+`provider/<name>/token`, not required, is the management token the controller's mesh plays
+read, in no host's scope and no converge's gate), `offsite-backup` (below, `backups.yml`),
 `cloud` `{driver, accounts, image_prefix, api_base?, regions?, ipv4_only?,
 ingress?, ssh_key?}`: `ssh_key` the provider's key object new instances authorize; `accounts` name -> `{purpose}` (`service`, `booking`, `image`),
 each with its credential slot; `regions` the allow-list; `ipv4_only`

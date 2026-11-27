@@ -15,7 +15,7 @@ from ansible.template import Templar, trust_as_template
 from ansible_collections.fundament.network.plugins.filter.netbird import netbird_inventory
 from ansible_collections.fundament.network.plugins.module_utils import netbird
 
-from fundament_model.mesh import mesh_wanted
+from fundament_model.mesh import mesh_api, mesh_wanted
 
 ROOT = Path(__file__).resolve().parents[2]
 ACCOUNT = json.loads((Path(__file__).parent / "fixtures" / "netbird-account.json").read_text())
@@ -104,3 +104,16 @@ def test_mesh_inventory_classifies_against_the_model(api, second):
     assert nameservers["house-dns"]["corresponds"] == "fundament:resolver"
     assert routes["house"]["corresponds"] == "fundament:admin"
     assert report["rows"] == [{"name": "overlay-peers", "prefixes": ["203.0.113.128/26"]}]
+
+
+@pytest.mark.parametrize(("spec", "api"), [
+    ({}, "https://api.netbird.io"),
+    # The dashboard's host serves no API: a management in the vendor's domain is the cloud.
+    ({"management": "https://app.netbird.io"}, "https://api.netbird.io"),
+    ({"management": "https://api.netbird.io:443"}, "https://api.netbird.io"),
+    ({"management": "https://mesh.example.org:443"}, "https://mesh.example.org:443"),
+    ({"management": "https://mesh.example.org:33073", "api": "https://mesh.example.org/"},
+     "https://mesh.example.org"),
+])
+def test_the_mesh_api_of_the_vendors_cloud_is_its_api_host(spec, api):
+    assert mesh_api({"driver": "netbird", **spec}) == api
