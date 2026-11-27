@@ -7,6 +7,7 @@ hand-written files; the secret store is never opened and no value is read.
 
 from __future__ import annotations
 
+import re
 import subprocess
 from collections.abc import Iterable
 from datetime import date
@@ -150,12 +151,43 @@ def _entitlement(ent: Any) -> str:
     return f"{text}: {'; '.join(map(_effect, ent.brings))}" if ent.brings else text
 
 
+def plural(count: int, noun: str) -> str:
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
+_NOT_PROSE = ("#", "-", "*", "|", "```", ">", "<")
+_MARKDOWN_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+
+def description(site_dir: Path) -> str:
+    """The first prose paragraph of the site's README, links reduced to their words: what the
+    site is, for the start page; empty where the site has no README or no prose in it."""
+    path = site_dir / "README.md"
+    if not path.is_file():
+        return ""
+    for block in re.split(r"\n\s*\n", path.read_text(encoding="utf-8")):
+        text = block.strip()
+        if text and not text.startswith(_NOT_PROSE) and not text[0].isdigit():
+            return _MARKDOWN_LINK.sub(r"\1", " ".join(text.split()))
+    return ""
+
+
+def storage_count(site: Site) -> str:
+    """What storage.md holds, in words; empty where the page has nothing."""
+    st = site.storage
+    parts = [plural(n, noun) for n, noun in ((len(st.pools), "pool"), (len(st.datasets), "dataset"),
+                                             (len(st.shares), "share"),
+                                             (len(site.backups.entries), "backup"))
+             if n]
+    return ", ".join(parts)
+
+
 def start(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
     info = site.info
     found = persons(site)
     root_holders = [p.login for p in found if p.root]
     return {
-        "name": info.name, "realm": info.realm, "domain": info.base_domain,
+        "name": info.name, "dir": site_dir.name, "description": description(site_dir), "realm": info.realm, "domain": info.base_domain,
         "backend": backend(site), "release": info.release, "contact": info.contact or "",
         "hosts": host_groups(site),
         "services": [{"name": link("service", s.name), "type": s.type,

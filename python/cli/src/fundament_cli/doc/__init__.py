@@ -38,7 +38,7 @@ from typing import Any
 import yaml
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
-from fundament_model import ModelError, load_site
+from fundament_model import ModelError, load_site, persons
 from fundament_model.entities import Site
 from fundament_model.firewalls import firewall_role
 from fundament_secrets.errors import SettingsError
@@ -347,10 +347,15 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
         "index.md": _render(
             env, "handbook.md.j2", s=handbook.start(site, site_dir, entries.at("index.md")),
             link=entries.at("index.md"), tasks=links.tasks(), entry=links.task("index.md"),
-            counts={"hosts": len(site.hosts), "segments": len(site.segments),
-                    "services": len(site.services), "flows": len(views.rendered_flows(site)),
+            publish=links.task("publish-user-guide.md"),
+            counts={"hosts": handbook.plural(len(site.hosts), "host"),
+                    "segments": handbook.plural(len(site.segments), "segment"),
+                    "services": handbook.plural(len(site.services), "service"),
+                    "flows": handbook.plural(len(views.rendered_flows(site)), "flow"),
                     "findings": len(found.new), "acknowledged": len(found.acknowledged),
-                    "slots": secrets["count"]},
+                    "slots": handbook.plural(secrets["count"], "slot"),
+                    "persons": handbook.plural(len(persons(site)), "person"),
+                    "storage": handbook.storage_count(site)},
             handwritten=[(t, p) for t, p in own if p not in layout]),
         "where.md": _render(env, "where.md.j2", w=places.where(site, entries.at("where.md")),
                             link=entries.at("where.md")),
@@ -643,7 +648,7 @@ def main(argv: list[str] | None = None) -> int:
             out = _out(args, serve_dir(site_dir.name, site_dir))
             _, findings = check(site_dir, None)
             all_pages = pages(site, site_dir, findings, collections, doc)
-            config = configuration(site.info.name, navigation(all_pages, [
+            config = configuration(f"{site.info.name}: the site handbook", navigation(all_pages, [
                 (g["tier"], [h["name"] for h in g["hosts"]])
                 for g in handbook.host_groups(site)]))
             what = f"doc {site.info.name}:"
