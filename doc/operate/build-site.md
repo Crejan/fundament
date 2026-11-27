@@ -75,6 +75,17 @@ its `catalogue/` ([../model/catalogue.md#two-layers](../model/catalogue.md#two-l
 set its inputs by the levels above, never copy it into `collections/`. A product role's input
 the model binds (`bound`) takes no value at any level.
 
+**A note, or a page under `doc/`.**
+
+- What an entry is for, why it is there, whom to ask, in a sentence or two: `note:` on the
+  host, segment, service, source group, flow or person. The handbook shows it on the entry's
+  page or in its row.
+- Longer: a page under the site's `doc/`, linked from the note as written from the site
+  directory (`note: Cabled as [the rack plan](doc/racks.md) shows.`). The load refuses a link
+  out of `doc/` or to a page that is not there
+  ([../model/index.md#notes-on-entries](../model/index.md#notes-on-entries)).
+- Not a flow's `description`: that is the comment its rules carry on the firewall.
+
 **A site catalogue row, or a question to the operator.** A site adds types, classes, hardware
 profiles, CPU rows, profiles, class values and operating systems under its own names
 ([../model/catalogue.md#two-layers](../model/catalogue.md#two-layers)). A new slot row, phase,

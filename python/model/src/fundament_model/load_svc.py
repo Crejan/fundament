@@ -100,7 +100,7 @@ def services_of(c: Check, data: Any, catalogue: Catalogue) -> dict[str, Service]
             continue
         if not c.mapping(raw, where, ("type", "provided_by"),
                          ("segments", "endpoints", "exposure", "tls", "monitoring", "units",
-                          "params", "forwards", "backup", "publish", "secrets")):
+                          "params", "forwards", "backup", "publish", "secrets", "note")):
             continue
         type_name = c.text(raw, "type", where)
         stype = catalogue.service_types.get(type_name) if type_name else None
@@ -166,7 +166,8 @@ def services_of(c: Check, data: Any, catalogue: Catalogue) -> dict[str, Service]
             forwards=_forwards(c, raw.get("forwards"), endpoints, where),
             backup=c.text(raw, "backup", where, default=None, pattern=NAME),
             publish=publish_of(c, raw.get("publish"), where), delivery=tls[1],
-            secrets=pointers_of(c, raw.get("secrets"), where), unstated=tuple(unstated))
+            secrets=pointers_of(c, raw.get("secrets"), where), unstated=tuple(unstated),
+            note=c.text(raw, "note", where, default=None))
     return out
 
 

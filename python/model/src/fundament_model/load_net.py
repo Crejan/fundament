@@ -157,7 +157,7 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
         if not c.mapping(spec, where, ("prefix", "role"),
                          ("prefix6", "vlan", "gateway", "zone", "interface_prefix", "dhcp",
                           "gateway6", "search", "egress", "masquerade", "portal", "members",
-                          "gateway_access", "pool", "slaac")):
+                          "gateway_access", "pool", "slaac", "note")):
             continue
         prefix = prefix_of(c, spec["prefix"], f"{where} prefix", 4)
         prefix6 = (prefix_of(c, spec["prefix6"], f"{where} prefix6", 6)
@@ -196,7 +196,7 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
             masquerade=c.flag(spec, "masquerade", where),
             portal=_portal(c, spec, where), members=_members(c, spec, where),
             gateway_access=c.flag(spec, "gateway_access", where, default=True),
-            slaac=c.flag(spec, "slaac", where))
+            slaac=c.flag(spec, "slaac", where), note=c.text(spec, "note", where, default=None))
     segs = list(out.values())
     zones = {s.zone for s in segs if s.zone}
     for seg in segs:
@@ -538,7 +538,7 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
-             "os", "kernel", "console", "resolver", "realm", "serial", "board_serial")
+             "os", "kernel", "console", "resolver", "realm", "serial", "board_serial", "note")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -615,7 +615,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         resolver=c.text(data, "resolver", where, default=None, pattern=NAME),
         realm_name=realm_name, reenrol=reenrol,
         serial=_serial(c, data, "serial", where),
-        board_serial=_serial(c, data, "board_serial", where))
+        board_serial=_serial(c, data, "board_serial", where),
+        note=c.text(data, "note", where, default=None))
 
 
 def _serial(c: Check, data: dict, key: str, where: str) -> str | None:

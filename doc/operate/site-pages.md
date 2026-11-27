@@ -176,6 +176,8 @@ of `fundament doc` links the five from its start page.
 - **secrets-sources.md.** For each `gate=stop` slot (`fundament secret SITE slots`): where its
   value comes from (the provider's console, a vendor, a carton) and who can issue a new one.
   Never a value, never a path into the store.
+- **Further pages** under `doc/` are free; a model entry's `note` links one where a sentence
+  is not enough ([../model/index.md#notes-on-entries](../model/index.md#notes-on-entries)).
 
 ### The format of secrets-sources.md
 

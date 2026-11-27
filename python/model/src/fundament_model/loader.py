@@ -73,6 +73,7 @@ from .load_storage import backups_of, check_storage, storage_of
 from .load_svc import check_forwards, services_of, validate_dhcp, validate_services
 from .load_virt import check_guests, check_mounts, virt_of
 from .machine import check_kernels
+from .notes import check_notes
 from .people import backend as backend_of
 from .people import converged
 from .profile_table import CARRIER_KEY, carried_targets, check_table
@@ -325,7 +326,8 @@ CATALOGUE_DIR = "catalogue"
 # ACKNOWLEDGED_FILE is `fundament check`'s record of acknowledged findings: never read by the
 # load; the check reads it to tell new lines from acknowledged ones.
 # COLLECTIONS has its own check (`site_role_problems`), run by the converge, not here.
-# DOC_DIR holds the site's hand-written pages (`fundament doc` copies them): named, never read.
+# DOC_DIR holds the site's hand-written pages (`fundament doc` copies them): named, never read;
+# a note's link names one of them (`notes.check_notes`).
 DOC_DIR = "doc"
 LAYOUT: dict[str, tuple[tuple[str, ...] | None, tuple[str, ...]]] = {
     "": (SITE_FILES, (*TABLE_DIRS, CATALOGUE_DIR, PUBLIC_DIR, COLLECTIONS, DOC_DIR)),
@@ -505,6 +507,7 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         **site.identity.groups, **entitlement_groups(site)}))
     validate_hosts(c, site)
     validate_consoles(c, site)
+    c.problems += check_notes(site, site_dir)
     addresses, problems = resolve_addresses(site)
     c.problems += problems
     c.problems += resolve_names(site, addresses)[1]

@@ -8,6 +8,7 @@ admin:
   zone: admin
   interface_prefix: mgt
   dhcp: true
+  note: Management only; the bastion is the one way in.
 office:
   egress: allow
   role: internal

@@ -108,6 +108,20 @@ to the findings, and a site that loads is a site every query can answer:
 <a id="whole-name-patterns"></a>Every pattern check matches the whole value:
 [loading.md#whole-name-patterns](loading.md#whole-name-patterns).
 
+## Notes on entries
+
+A host, a segment, a service, a source group, a flow and a person take an optional `note`: a
+sentence or two of Markdown for the reader of the site's handbook, administrator or user, on
+what the model does not show (what the entry is for, why it is there, whom to ask). Longer
+text is a page under the site's own `doc/`, which the note links, written from the site
+directory: `note: Racked as [the plan](doc/racks.md#row-b) shows.` A URL stays as written. The
+load refuses a relative link that leaves `doc/` or names no Markdown page there, with the
+entry named (`notes.check_notes`). `fundament doc` shows the note on the entry's page (host,
+segment) or in its row (service, source group, flow, person), its links pointed at the copies
+under `site/doc/`. Nothing else reads a note: no role input, rule or check depends on it. A
+flow's `description` is another thing, the comment its rules carry on the firewall. Classes
+and profiles state their `description` in the catalogue and take no note.
+
 ## Beyond the model
 
 | What | Page |

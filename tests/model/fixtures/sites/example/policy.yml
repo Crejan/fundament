@@ -2,7 +2,7 @@ groups:
   admin-sources: {segments: [admin, remote]}
   operators: {segments: [admin, remote]}
   staff: {segments: [office], groups: [operators]}
-  visitors: {segments: [guest]}
+  visitors: {segments: [guest], note: The clients on the guest segment.}
   # Sessions from the management segment keep remote forwarding, the remote pool does not.
   ssh-forwarding-open: {segments: [admin]}
   ssh-forwarding-closed: {segments: [remote]}
@@ -22,6 +22,7 @@ flows:
     to: {segment: admin}
     action: allow
     description: Operators reach everything on the management segment.
+    note: The [management segment](https://example.org/net/admin) is theirs alone.
   visitors-to-bastion:
     from: visitors
     to: {service: bastion}

@@ -2,6 +2,7 @@ kind: machine
 os: debian-12
 classes: [hypervisor, rack-server]
 hardware: generic-server
+note: The one hypervisor; its guests stop with it.
 default_route: admin
 interfaces:
   - name: lan0

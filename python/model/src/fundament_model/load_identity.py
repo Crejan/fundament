@@ -379,7 +379,7 @@ def date_of(c: Check, data: dict, key: str, where: str) -> str | None:
 
 
 PERSON_KEYS = ("display", "mail", "uid", "keys", "login", "profile", "quotas", "deliveries",
-               "left", "root", "groups", "enabled", "secrets", "approval_keys")
+               "left", "root", "groups", "enabled", "secrets", "approval_keys", "note")
 QUOTA_KEYS = ("home", "offsite")
 
 
@@ -471,7 +471,8 @@ def persons_of(c: Check, data: Any) -> dict[str, Person]:
             login_method=c.text(raw, "login", where, default="key", choices=LOGIN_METHODS),
             profile=c.text(raw, "profile", where, default=None, pattern=NAME),
             quotas=_quotas(c, raw.get("quotas"), where), deliveries=dict(deliveries), left=left,
-            approval_keys=_approval_keys(c, raw.get("approval_keys"), where))
+            approval_keys=_approval_keys(c, raw.get("approval_keys"), where),
+            note=c.text(raw, "note", where, default=None))
     return out
 
 

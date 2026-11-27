@@ -4,6 +4,7 @@ files:
   segments: [office]
 bastion:
   type: ssh-bastion
+  note: The one ssh entry from outside.
   provided_by: {class: bastion}
   segments: [office]
   exposure: {segment: uplink, index: 2}

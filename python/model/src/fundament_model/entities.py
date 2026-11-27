@@ -528,6 +528,7 @@ class Segment:
     pool: tuple[str, int, int] | None = None
     # fix-9: the segment's router announces prefixes by RA; hosts on it autoconfigure
     slaac: bool = False
+    note: str | None = None  # `notes`: for the handbook's reader; nothing converges from it
 
 
 @dataclass(frozen=True)
@@ -681,6 +682,7 @@ class Host:
     # intake: the vendor's carton serial (the factory login's key) and the board's own.
     serial: str | None = None
     board_serial: str | None = None
+    note: str | None = None  # `notes`
 
 
 @dataclass(frozen=True)
@@ -767,6 +769,7 @@ class Service:
     delivery: str | None = None  # `self` where the service obtains its own ACME certificate
     secrets: dict[str, str] = field(default_factory=dict)  # slot key -> the ref it points at
     unstated: tuple[str, ...] = ()  # the type's `role_only` params the binding leaves out
+    note: str | None = None  # `notes`
 
 
 @dataclass(frozen=True)
@@ -811,6 +814,7 @@ class SourceGroup:
     segments: tuple[str, ...]  # a VPN pool is a segment too
     hosts: tuple[str, ...]
     groups: tuple[str, ...]
+    note: str | None = None  # `notes`
 
 
 @dataclass(frozen=True)
@@ -832,6 +836,8 @@ class Flow:
     # fix-a
     at: tuple[str, ...] = FLOW_PLACES
     ports: tuple[FlowPort, ...] = ()  # empty: every port
+    # `notes`: for the handbook's reader; `description` is the rule's comment on the firewall
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -972,6 +978,7 @@ class Person:
     left: str | None = None  # the departure date; set exactly when not enabled
     # purpose -> key, all of APPROVAL_PURPOSES or none; read by no login path
     approval_keys: dict[str, PersonKey] = field(default_factory=dict)
+    note: str | None = None  # `notes`
 
     @property
     def keys(self) -> tuple[str, ...]:

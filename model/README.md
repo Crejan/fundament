@@ -258,6 +258,10 @@ acknowledged.yml           the check lines the site accepts, each with its reaso
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
 
+A host, a segment, a service, a source group, a flow and a person take an optional `note`:
+Markdown for the handbook's reader, linking only pages under the site's `doc/`
+([../doc/model/index.md#notes-on-entries](../doc/model/index.md#notes-on-entries)); nothing converges from it.
+
 Only `site.yml` and `segments.yml` are required. The layout is closed, so
 a misspelt file is never ignored: in every directory the loader reads (the
 top level, `hosts/`, `attachments/`, `catalogue/`, `catalogue/hardware/`)
@@ -329,7 +333,7 @@ and class tags live in the site's export namespace.
 ### segments.yml
 
 Segment name -> `{prefix, role, prefix6?, vlan?, gateway?, zone?,
-interface_prefix?, dhcp?, pool?, gateway6?, search?, members?, gateway_access?, slaac?}` (`members`: a `vpn`
+interface_prefix?, dhcp?, pool?, gateway6?, search?, members?, gateway_access?, slaac?, note?}` (`members`: a `vpn`
 segment's identity group, `people.yml`). A segment is an address
 plan and nothing else. `search` lists the zones (of segments) a short name
 is tried in. `gateway6` is the segment's IPv6 router where the hex-octet
@@ -375,7 +379,7 @@ owner is an `appliance`, traffic between segments crosses it.
 
 `kind` (`machine`, `container`, `vm`, `appliance`, `device`, `cloud_vm`),
 `classes`, `hardware` (a catalogue profile), `interfaces`, `names`, for a
-container or VM `placement`, and:
+container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entries)), and:
 
 - `routes`: list of `{prefix, gateway}`; the gateway lies on one of the
   host's segments.
@@ -504,7 +508,7 @@ free, nor is a retired name ([../doc/enroll.md#names](../doc/enroll.md#names)).
 ### services.yml
 
 Service name -> `{type, provided_by, segments?, endpoints?, exposure?, tls?,
-monitoring?, units?, params?, forwards?}`. `params` binds the type's
+monitoring?, units?, params?, forwards?, note?}`. `params` binds the type's
 parameters. `provided_by` is `{host: <name>}` or `{class: <name>}`; a class
 must have at least one host. Endpoints come from the type;
 `endpoints` overrides one by name (`port`, `proto`, `segments`) or adds one.
@@ -700,14 +704,14 @@ and the withdrawn ones. The record set is reconciled additively; only
 
 ### policy.yml
 
-`groups`: name -> `{segments?, hosts?, groups?}` (a VPN pool is a segment;
+`groups`: name -> `{segments?, hosts?, groups?, note?}` (a VPN pool is a segment;
 `any` is reserved for every address, `site` for the catalogue's `from:
 site`). `admin-sources` is a reserved name the
 product reads (trusted admin sources: the jail's ignore list, the
 connection projection); its members are the site's. `foreign`: name ->
 `{prefix | prefixes, description?}`, IPv4 or IPv6 prefixes that are no segment of the
 site; they may overlap one. `flows`: name ->
-`{from, to, action, log?, order?, description?, category?, at?, ports?}`. `from` is a
+`{from, to, action, log?, order?, description?, category?, at?, ports?, note?}`. `from` is a
 group name, `{segment: <name>}`, `{host: <name>}` (every address of the host), `{host:
 <name>, segment: <name>}` (its address on that segment alone), `{class: <name>}` (every
 address of every host with the class, implied ones followed), `{foreign: <name>}` or
@@ -925,7 +929,7 @@ prefixes.
 ### persons.yml
 
 login -> `{given, family, display?, mail?, uid?, keys?, login?, profile?,
-quotas?, deliveries?, left?, root?, groups?, enabled?, approval_keys?}`: one row per person,
+quotas?, deliveries?, left?, root?, groups?, enabled?, approval_keys?, note?}`: one row per person,
 for both backends. `display` defaults to "given family" and is the gecos;
 `keys` are `[{key, verified_on?}]` (an SSH public key line, the date its
 owner compared it in person: recorded, never proven), exact on both

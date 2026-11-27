@@ -48,14 +48,16 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
         if name in (ANY, SITE_CALLERS):
             c.add(f"{where}: {name} is reserved")
             continue
-        if named(c, name, where) and c.mapping(raw, where, (), ("segments", "hosts", "groups")):
+        if named(c, name, where) and c.mapping(raw, where, (),
+                                               ("segments", "hosts", "groups", "note")):
             groups[name] = SourceGroup(name, c.names(raw, "segments", where),
-                                       c.names(raw, "hosts", where), c.names(raw, "groups", where))
+                                       c.names(raw, "hosts", where), c.names(raw, "groups", where),
+                                       c.text(raw, "note", where, default=None))
     for position, (name, raw) in enumerate(table(c, data, "flows", "policy.yml")):
         where = f"flow {name}"
         if not named(c, name, where) or not c.mapping(
                 raw, where, ("from", "to", "action"),
-                ("log", "order", "description", "category", "at", "ports")):
+                ("log", "order", "description", "category", "at", "ports", "note")):
             continue
         source = ref_of(c, raw["from"], f"{where} from",
                         ("group", "segment", "host", "address", "class", "foreign", "portal"))
@@ -70,7 +72,8 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
                               position, c.text(raw, "description", where, default=None),
                               c.text(raw, "category", where, default=None, pattern=NAME),
                               at=_places(c, raw, where, source),
-                              ports=_flow_ports(c, raw, target, where), **narrowing))
+                              ports=_flow_ports(c, raw, target, where),
+                              note=c.text(raw, "note", where, default=None), **narrowing))
             if source.kind == "foreign" and target.kind == "foreign":
                 c.add(f"{where}: from a foreign row to a foreign row crosses nothing of the site")
             if flows[-1].at == (AT_HOST,) and target.kind in ("foreign", "internet",
