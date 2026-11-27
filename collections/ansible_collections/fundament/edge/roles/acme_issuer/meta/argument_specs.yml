@@ -47,12 +47,11 @@ argument_specs:
         default: []
         description: "Each certificate delivered by push: {primary, host, user, port}, the
           consumer as this host reaches it and the receiving account. Bound."
-      acme_issuer_push_key:
+      acme_issuer_push_key_ref:
         type: str
         default: ""
-        no_log: true
-        description: The private key of the cert-push account's caller, slot
-          account/cert-push/ssh-key; empty where nothing is pushed. Bound.
+        description: The slot of the cert-push account's caller key, account/cert-push/ssh-key,
+          a blob placed by fundament.core.secret_file; empty where nothing is pushed. Bound.
       acme_issuer_push_known_hosts:
         type: path
         default: /root/.ssh/known_hosts_cert_push

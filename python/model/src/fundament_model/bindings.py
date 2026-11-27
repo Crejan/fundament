@@ -1887,8 +1887,7 @@ def bind_acme_issuer(site: Site, host: str) -> dict[str, Any]:
         "acme_issuer_contact": str(provider.get("contact") or site.info.contact or ""),
         "acme_issuer_push": [{"primary": c.primary, "host": _reach(site, c.host),
                               "user": CERT_PUSH_ACCOUNT, "port": _SSH_PORT} for c in pushed],
-        "acme_issuer_push_key": (Lookup(f"account/{CERT_PUSH_ACCOUNT}/ssh-key") if pushed
-                                 else ""),
+        "acme_issuer_push_key_ref": f"account/{CERT_PUSH_ACCOUNT}/ssh-key" if pushed else "",
     }
 
 

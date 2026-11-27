@@ -3,7 +3,7 @@
 The site's one ACME client (acme.sh, a pinned tag) in an ephemeral container: issues with DNS-01,
 writes `server.key`, `server.crt`, `fullchain.pem` under `<store>/<primary>/`, pushes each `push`
 certificate to its consumer's `cert-push` account (`acme_issuer_push`, key
-`acme_issuer_push_key`), and leaves `acme-run.service`, which sweeps renewals and powers the
+`acme_issuer_push_key_ref`), and leaves `acme-run.service`, which sweeps renewals and powers the
 container off. `acme_run_timer` starts it.
 
 Inputs: bound from the `acme` provider, the `acme-issuer` service and `edge.certificates`. The

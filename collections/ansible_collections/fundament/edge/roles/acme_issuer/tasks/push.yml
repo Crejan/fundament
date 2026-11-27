@@ -10,14 +10,15 @@
     group: root
     mode: "0700"
 
-- name: Deploy the push key
-  ansible.builtin.copy:
-    content: "{{ acme_issuer_push_key }}\n"
+# A blob: the secret lookup refuses it, secret_file places it.
+- name: Place the push key
+  fundament.core.secret_file:
+    ref: "{{ acme_issuer_push_key_ref }}"
     dest: /root/.ssh/id_cert_push
     owner: root
     group: root
     mode: "0400"
-  no_log: true
+    on_differ: replace
 
 # Read from THIS host: it is the one that dials, so an empty keyscan is the first proof the
 # path is not open yet.

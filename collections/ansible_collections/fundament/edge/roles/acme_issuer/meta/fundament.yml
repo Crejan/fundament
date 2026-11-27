@@ -9,4 +9,4 @@ bound:
   - acme_issuer_key_length
   - acme_issuer_contact
   - acme_issuer_push
-  - acme_issuer_push_key
+  - acme_issuer_push_key_ref

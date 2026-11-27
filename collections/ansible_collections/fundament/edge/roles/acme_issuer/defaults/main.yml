@@ -4,7 +4,7 @@ acme_issuer_key_length: ec-256
 acme_issuer_contact: ""
 acme_issuer_power_off: true
 acme_issuer_push: []
-acme_issuer_push_key: ""
+acme_issuer_push_key_ref: ""
 acme_issuer_push_known_hosts: /root/.ssh/known_hosts_cert_push
 acme_issuer_connect_timeout: 10
 acme_issuer_renew_days: 30
