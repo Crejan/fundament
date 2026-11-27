@@ -546,6 +546,7 @@ The one hypervisor; its guests stop with it.
 |---|---|---|---|---|
 | [remote](../network/remote.md) | wg0 | 198.51.100.138/26 | 2001:db8:0:40::138/64 | spoke1 |
 | [nodes](../network/nodes.md) | wgb | 198.51.100.66/27 |  | spoke1 |
+|  | eth0 | provider-assigned, not known to the site |  |  |
 
 ## Names
 

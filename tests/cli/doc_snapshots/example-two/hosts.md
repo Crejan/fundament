@@ -381,6 +381,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 |---|---|---|---|---|
 | [office](../network/office.md) | lan0 | 198.51.100.94/26 | 2001:db8:1:20::94/64 | lab1 |
 | [guest](../network/guest.md) | lan1 | 198.51.100.158/26 |  | lab1 |
+|  | eno9 | dhcp |  |  |
 
 ## Names
 

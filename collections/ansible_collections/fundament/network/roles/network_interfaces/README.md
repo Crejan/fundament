@@ -9,7 +9,8 @@ Inputs, all bound from `fundament_model.netconfig`: `network_interfaces_pins`,
 `network_interfaces_unmanage_bmc_nic` (a hardware row).
 
 Traps: a bond's MAC is pinned to member 0's, or lease and reservation flip across reboots; the
-binding refuses a bond without one. A port with no stanza stays out of netplan on purpose: a
+binding refuses a bond without one. A port with no stanza stays out of netplan on purpose (the host page lists it as `dhcp` or
+provider-assigned where the model says so; the role is for `machine` and `vm` only): a
 declared NIC gets a profile a user's nmcli would fight. A secondary stanza is `optional`, or an
 unplugged cable holds the boot. `dhcp` on a secondary port is IPv4 only. `netplan apply` drops
 the session: async, reset, wait, then read the job; check mode skips it. A cutover of the uplink

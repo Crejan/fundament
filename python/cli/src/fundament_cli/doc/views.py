@@ -13,6 +13,7 @@ from collections import defaultdict
 from typing import Any
 
 from fundament_model import (
+    address_source,
     addresses,
     all_flows,
     backups_on,
@@ -51,6 +52,9 @@ from .mermaid import Diagram
 from .reach import entries
 
 APPLIANCE_ROLE = "fundament.network.opnsense_converge"
+
+
+_SOURCE_TEXT = {"dhcp": "dhcp", "provider": "provider-assigned, not known to the site"}
 
 
 def ref_text(ref: Ref | None) -> str:
@@ -401,7 +405,10 @@ def host_page(site: Site, name: str) -> dict[str, Any]:
         "addresses": [{"segment": a.segment, "interface": a.interface or "",
                        "address": a.cidr, "address6": a.cidr6 or "", "mac": a.mac or "",
                        "label": a.label, "retired": a.retired}
-                      for a in addresses(site, name)],
+                      for a in addresses(site, name)]
+        + [{"segment": "", "interface": iface, "address": _SOURCE_TEXT[how], "address6": "",
+            "mac": "", "label": "", "retired": False}
+           for iface, how in address_source(site, name).items()],
         "names": [{"fqdn": n.fqdn, "address": n.address, "public": n.public,
                    "retired": n.retired} for n in names(site, name)],
         "roles": [{"role": r.role, "phase": r.phase} for r in roles],

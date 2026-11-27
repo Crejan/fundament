@@ -477,6 +477,13 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   segment it is dialled on). `allowed` is a route, never a pass: on an
   appliance it lets flows toward a segment behind the peer cross it, and
   derives nothing back.
+  An interface the site holds no address for needs no row and no field; the host page lists
+  it in its Addresses with how it gets one (`fundament_model.address_source`): `dhcp` for a
+  port with `dhcp: true` or the one marked `uplink`, `provider-assigned, not known to the
+  site` for an `ethernet` port of a `cloud_vm` no attachment uses. A port with a `role` or a
+  `static` address, and any other type, is not listed. The converge writes nothing for such a
+  port: no model-driven netplan or interfaces writer runs on a `cloud_vm`, so the provider's
+  configuration stays as the image brought it.
 - `names`: list of `{name, at?, retired?, public?}`: extra names under the
   base domain, at one of the host's attachments, by default its only one on
   a segment with a pool. `retired` keeps a name so nobody takes it; nobody

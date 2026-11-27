@@ -64,6 +64,7 @@ from .guests import (
 )
 from .hostnet import (
     accept_ra,
+    address_source,
     default_route,
     routes,
     unattached,
@@ -178,7 +179,7 @@ __all__ = [
     "Finding", "Host", "HostKey", "Hub", "Inventory", "Issuer", "LocalUser", "ModelError", "Mount",
     "Name", "Nat", "NodeTunnel", "OsDefinition", "OsFamily", "Param", "PersonProfile",
     "PortRange", "ProjectedPerson",
-    "RoleEntry", "Rule", "ScrapeTarget", "Site", "accept_ra", "active_classes",
+    "RoleEntry", "Rule", "ScrapeTarget", "Site", "accept_ra", "address_source", "active_classes",
     "active_deliveries", "active_types", "address", "addresses", "admin_sources", "aerleon_export",
     "agent_services", "all_flows", "approval_directory", "approval_hosts",
     "approval_principals", "approval_signers", "approval_view", "backend", "backups_on",

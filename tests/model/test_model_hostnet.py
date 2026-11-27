@@ -9,6 +9,7 @@ import pytest
 from fundament_model import (
     ModelError,
     accept_ra,
+    address_source,
     default_route,
     routes,
     unattached,
@@ -118,6 +119,12 @@ def test_slaac_is_a_flag(copy):
     copy.replace("segments.yml", "  role: internal\n  vlan: 20\n",
                  "  role: internal\n  vlan: 20\n  slaac: maybe\n")
     fails(copy, "segment office")
+
+
+def test_an_interface_without_a_known_address_says_how_it_gets_one(site, second):
+    assert address_source(site, "spoke1") == {"eth0": "provider"}
+    assert address_source(second, "lab1") == {"eno9": "dhcp"}
+    assert address_source(site, "fw") == {}
 
 
 def test_unattached(site):

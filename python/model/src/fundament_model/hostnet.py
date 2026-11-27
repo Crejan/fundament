@@ -207,6 +207,29 @@ def unattached(site: Site, host: str, role: str | None = None) -> list[Interface
             and not i.static and (role is None or i.role == role)]
 
 
+PROVIDER_ASSIGNED = "provider"
+LEASED = "dhcp"
+_ADDRESSED_TYPES = ("ethernet", "bond", "wireless")
+
+
+def address_source(site: Site, host: str) -> dict[str, str]:
+    """How each interface gets an address the site does not hold, by interface name: `dhcp`
+    (the network hands it out: the port leases, or it is the host's flagged uplink) or `provider`
+    (an ethernet port of a `cloud_vm` with no attachment: the provider assigns it, public or
+    private). A port with a `role` or an address of its own is not listed."""
+    h = _host(site, host)
+    up = next((i.name for i in h.interfaces or () if i.uplink), None)
+    out: dict[str, str] = {}
+    for iface in unattached(site, host):
+        if iface.role is not None or iface.type not in _ADDRESSED_TYPES:
+            continue
+        if iface.dhcp or iface.name == up:
+            out[iface.name] = LEASED
+        elif h.kind == "cloud_vm" and iface.type == "ethernet":
+            out[iface.name] = PROVIDER_ASSIGNED
+    return out
+
+
 def wireguard_peers(site: Site, host: str, interface: str) -> list[Peer]:
     h = _host(site, host)
     iface = next((i for i in h.interfaces or () if i.name == interface), None)
