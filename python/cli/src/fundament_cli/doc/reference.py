@@ -26,12 +26,19 @@ from . import catalogue
 NAMESPACE = "fundament"
 PROVIDES = "## What a site provides"
 _TOKEN = re.compile(r"`([a-z][a-z0-9_]*)`")
+_SPAN_OR_LT = re.compile(r"(`+).+?\1|<", re.S)
+
+
+def _escaped(text: str) -> str:
+    """Plain text as Markdown: a `<` outside a code span is an entity, so a placeholder such
+    as `<name>` shows instead of being taken for an HTML tag."""
+    return _SPAN_OR_LT.sub(lambda m: m.group(0) if m.group(1) else "&lt;", text)
 
 
 def _text(value: Any) -> str:
     if isinstance(value, list):
-        return " ".join(str(v) for v in value)
-    return "" if value is None else str(value)
+        return _escaped(" ".join(str(v) for v in value))
+    return "" if value is None else _escaped(str(value))
 
 
 def _cell(value: Any) -> str:
@@ -127,7 +134,7 @@ def playbooks(collections: Path) -> list[dict[str, Any]]:
         var = next((m.group(1) for h in hosts if (m := _TARGET_VAR.match(h))), None)
         out.append({"collection": collection, "name": path.stem,
                     "fqcn": f"{NAMESPACE}.{collection}.{path.stem}",
-                    "summary": _leading_comment(text),
+                    "summary": _escaped(_leading_comment(text)),
                     "roles": sorted({m.group(0) for m in _FQCN.finditer(text)
                                      if (root / m.group(1) / "roles" / m.group(2)).is_dir()}),
                     "var": var,

@@ -230,7 +230,7 @@ line)`. `via` is the host whose connection failed on the way, a play
 target's carrier (unreachable or reached only by `pct`) or a container's
 node where the node itself is unreachable, `None` where the host's own ssh
 is denied; `rule` names the
-denying flow or "no rule on <host>"; `line` is the text, the same in
+denying flow or `no rule on <host>`; `line` is the text, the same in
 `Site.findings` and in the projection's `unreachable`, where such a host is
 projected without `ansible_host`, so a run fails on it visibly instead of
 guessing an address. A container that is no target (not managed) behind an

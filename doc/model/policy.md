@@ -354,7 +354,7 @@ The rule to remember:
 
 `fundament doc` lists every implicit flow on `flows/implicit.md` with its
 kind, what it follows from, its kind's mode and its state, and a column
-Source ("explicit" or "implicit <kind>") on each firewall page.
+Source (`explicit` or `implicit <kind>`) on each firewall page.
 
 ### Proposed rows
 
@@ -819,9 +819,9 @@ through it.
 **Hand check** (prepared, not run; valid for the commit it is run on). On the node,
 `iptables -t nat -S PREROUTING | grep 'fundament forward'` lists one DNAT per source prefix
 and `iptables -t nat -S POSTROUTING | grep 'fundament forward'` the masquerade toward target
-and port. From a host of a listed source, connect to the published address and port (`nc -vz
-<address> <port>`); on the provider, `ss -tn sport = :<target port>` (or `tcpdump -ni any
-port <target port>`) shows the peer as the address the lock's `dnat` line names after `as`,
+and port. From a host of a listed source, connect to the published address and port
+(`nc -vz <address> <port>`); on the provider, `ss -tn sport = :<target port>` (or
+`tcpdump -ni any port <target port>`) shows the peer as the address the lock's `dnat` line names after `as`,
 never the client's. From a host outside every listed source the connection is not taken
 (refused or timed out), since no DNAT row matches. Record: property, date, commit,
 environment, result. A

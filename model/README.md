@@ -357,7 +357,7 @@ written as the hex digits of the interface id (`.66` is `::66`), so a
 segment with `prefix6` needs an IPv4 prefix of /24 or longer. Prefixes and
 VLANs must not overlap.
 
-### attachments/<segment>.yml
+### `attachments/<segment>.yml`
 
 Index -> `{owner, interface?, static?, plain?, retired?, ipv6?, mac?}`. A key
 written twice is refused (the YAML reader keeps the last silently). `owner`
@@ -371,7 +371,7 @@ per segment; a row on a segment with a pool needs a MAC unless it is static
 or retired. The row at the gateway index is the segment's router; when its
 owner is an `appliance`, traffic between segments crosses it.
 
-### hosts/<host>.yml
+### `hosts/<host>.yml`
 
 `kind` (`machine`, `container`, `vm`, `appliance`, `device`, `cloud_vm`),
 `classes`, `hardware` (a catalogue profile), `interfaces`, `names`, for a

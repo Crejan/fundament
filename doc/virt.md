@@ -92,9 +92,9 @@ client is installed where the cluster has a device. Then the master creates the 
 create`), and, where a member is still to join or the model names no device, removes the quorum
 device first, as the tool requires; a joiner refuses to join with guests on it, joins the master
 (`pvecm add <master> --link0 <own> --use_ssh`, one at a time, retried while the master creates) and
-waits for quorum; once every member is present the master sets the device up (`pvecm qdevice setup
-<address> -f`); HA resources under a cluster without `ha` are refused, and with `ha` the HA services
-run. The converge runs the tier's hosts in lockstep, so the master's create precedes every join and
+waits for quorum; once every member is present the master sets the device up
+(`pvecm qdevice setup <address> -f`); HA resources under a cluster without `ha` are refused, and
+with `ha` the HA services run. The converge runs the tier's hosts in lockstep, so the master's create precedes every join and
 every join precedes the setup.
 
 Inputs, bound by `bind_proxmox_cluster`: `proxmox_cluster_name`, `_create` (the master),
