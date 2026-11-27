@@ -232,8 +232,8 @@ SESSIONS = "ssh"
 
 
 def session_dir(state: Path, sid: str) -> Path:
-    """`<state>/ssh/s-<id>`, 0700: a `fundament ssh` session's, never under `<state>/run`,
-    so a converge's sweep of dead runs never takes a live session."""
+    """`<state>/ssh/s-<id>`, 0700: a `fundament ssh` or `fundament cp` session's, never under
+    `<state>/run`, so a converge's sweep of dead runs never takes a live session."""
     path = state / SESSIONS / f"s-{sid}"
     _real("the session directory", path)
     (state / SESSIONS).mkdir(mode=0o700, parents=True, exist_ok=True)

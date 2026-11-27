@@ -460,13 +460,26 @@ converge installs from the slot. So the runs go in this order:
    three paths. That is the expected end of this run: the host then holds
    the account, its group and the two packages, nothing else of the role.
 7. Place the hand-made TLS files on the broker guest: the key owned by
-   `page-svc`, 0600; the certificate and the root root-owned, 0644.
+   `page-svc`, 0600; the certificate and the root root-owned, 0644
+   ([../converge/index.md#fundament-cp](../converge/index.md#fundament-cp)):
+   ```
+   fundament ssh SITE <broker> -- install -d -m 0755 /etc/page/tls
+   fundament cp SITE host.key <broker>:/etc/page/tls/host.key --owner page-svc:page-svc --mode 0600
+   fundament cp SITE host.pem <broker>:/etc/page/tls/host.pem --mode 0644
+   fundament cp SITE ca.pem <broker>:/etc/page/tls/ca.pem --mode 0644
+   ```
 8. Converge the broker guest again: it writes `site.json` with the service
    guest and starts.
 9. Place the hand-made TLS files on the service guest under `/etc/player/tls`:
    `host.key` owned by `player-svc`, 0600; `host.pem` (naming the guest's DNS
    name, the one a person's machine dials) and `ca.pem` (the same root as the
-   broker's) root-owned, 0644.
+   broker's) root-owned, 0644:
+   ```
+   fundament ssh SITE <service> -- install -d -m 0755 /etc/player/tls
+   fundament cp SITE host.key <service>:/etc/player/tls/host.key --owner player-svc:player-svc --mode 0600
+   fundament cp SITE host.pem <service>:/etc/player/tls/host.pem --mode 0644
+   fundament cp SITE ca.pem <service>:/etc/player/tls/ca.pem --mode 0644
+   ```
 10. Converge the service guest again: it compares its live host key with the
     committed half, writes the service's files, runs setup, installs the
     units and starts the service.

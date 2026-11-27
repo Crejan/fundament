@@ -31,8 +31,8 @@ named `secrets`. A path that breaks the rule is `StoreDenied`, status `denied`.
 
 Held to it: the git-crypt checkout, its git dir and what that holds; the controller
 settings file; the converge's settings file and its socket directory (the agent's
-socket is root on every host), and the socket directory of each `fundament ssh` session,
-whose agent holds the same key
+socket is root on every host), and the socket directory of each `fundament ssh` or
+`fundament cp` session, whose agent holds the same key
 ([../converge/index.md#agents-and-fundament-ssh](../converge/index.md#agents-and-fundament-ssh)).
 `fundament secret check` refuses before any other finding.
 The converge's state and output directories hold no secret (logs, snapshots, the carried

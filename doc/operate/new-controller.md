@@ -17,8 +17,8 @@ Paths under the real passwd home, per site:
 | The converge's settings | `~/.config/fundament/secrets/converge/<site>.toml` (optional): `state`, `output`, `agent_key_lifetime`, `store_refresh` | [../converge/index.md#controller-settings](../converge/index.md#controller-settings) |
 | Run lock, carried `known_hosts`, run directories | `state`, default `~/.local/state/fundament/<site>` | the converge settings |
 | Kept run outputs | `output`, default `<state>/out` | the converge settings |
-| The ssh agent's socket, a run's or a `fundament ssh` session's | `~/.local/state/fundament/secrets/.s/` | fixed |
-| `fundament ssh` sessions | `<state>/ssh/s-<id>`, removed when the session ends; the record in `<output>/<id>` | the converge settings |
+| The ssh agent's socket, a run's or a `fundament ssh` or `fundament cp` session's | `~/.local/state/fundament/secrets/.s/` | fixed |
+| `fundament ssh` and `fundament cp` sessions | `<state>/ssh/s-<id>`, removed when the session ends; the record in `<output>/<id>` | the converge settings |
 | The site checkout | a clean clone on `main` | [../converge/index.md#what-a-site-provides](../converge/index.md#what-a-site-provides) |
 
 Every store path lies below a directory named `secrets`, which an agent sandbox denies; the
@@ -96,9 +96,19 @@ on first use is refused until it was converged once from here or step 5 above im
 file. A pct guest lands in `pct enter <vmid>` on its node. Every session leaves a record in
 `<output>/<id>/report.json`, the one place that tells a session from a converge on a host.
 
-`fundament ssh` is the operator's: an agent session is refused (`CLAUDECODE=1`), and the boundary,
-the store's path rule and the socket path refuse it again. An agent may run
-`fundament ssh-config SITE`, which prints what a session pins and reads no store.
+A file goes the same way, with owner and mode set on the host
+([../converge/index.md#fundament-cp](../converge/index.md#fundament-cp)):
+
+```
+fundament cp SITE host.key <host>:/etc/player/tls/host.key --owner player-svc:player-svc --mode 0600
+fundament cp SITE <host>:/var/log/syslog ./syslog
+```
+
+`fundament ssh` and `fundament cp` are the operator's: an agent session is refused
+(`CLAUDECODE=1`), and the boundary, a sandbox's write allow on the state, the store's path rule and
+the socket path refuse it again
+([../converge/index.md#agents-and-fundament-ssh](../converge/index.md#agents-and-fundament-ssh)).
+An agent may run `fundament ssh-config SITE`, which prints what a session pins and reads no store.
 
 ## Two controllers, one site
 
@@ -118,9 +128,10 @@ What the product does between runs on two controllers:
 
 ## Who does what
 
-The operator does all of it, `fundament controller` and `fundament ssh` included: `check` opens
-the store, `import-known-hosts` writes the run state and `ssh` holds the automation key. An agent
-may write the list of commands and run `fundament ssh-config`; it never reads the store's paths.
+The operator does all of it, `fundament controller`, `fundament ssh` and `fundament cp` included:
+`check` opens the store, `import-known-hosts` writes the run state, `ssh` and `cp` hold the
+automation key. An agent may write the list of commands and run `fundament ssh-config`; it never
+reads the store's paths.
 
 ## Concept page
 

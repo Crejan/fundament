@@ -22,6 +22,7 @@ fundament controller [SITE_DIR] check
 fundament controller [SITE_DIR] import-known-hosts FILE
 fundament ssh [SITE_DIR] HOST [-t] [-- CMD...]
 fundament ssh-config [SITE_DIR]
+fundament cp [SITE_DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
 ```
 
 The site is optional, the same way for every verb and for `fundament iso build --site`
@@ -369,8 +370,9 @@ Code: `fundament_cli.controller`. The operator's verbs for a controller, a secon
 
 `check` is read-only: one line per prerequisite of a converge here, `ok:` or `finding:` with its
 fix. The release against the site's pin; zensical, the `docs` extra `fundament doc --serve`
-runs; `ssh`, `ssh-agent`, `ssh-add`, `git` against the store's
-`MIN_GIT`, `git-crypt` where the store is one; the [controller settings](#controller-settings),
+runs; `ssh`, `ssh-agent`, `ssh-add`, the rsync [fundament cp](#fundament-cp) finds (its path and
+version, as information, never a finding), `git` against the store's `MIN_GIT`, `git-crypt` where
+the store is one; the [controller settings](#controller-settings),
 the store refresh setting and the run's socket path lengths; the store's clone (path, remote,
 upstream, behind, ahead or fresh against the remote's tip, unlocked, mode) and every other
 provider's status; the automation key by `exists` only, never its value; the site checkout's
@@ -447,10 +449,10 @@ always has one).
 committed halves from the snapshot, a play target's slot value from the store) in
 `<session>/known_hosts.seed`, and a copy of the carried `<state>/known_hosts`, only read: a host
 with a half accepts it or the line carried for it, as in a run
-([Host keys](#host-keys)); a play target its slot value only. A host the converge would trust on
-first use (no half, nothing carried) gets no block, and a session that needs it, itself or as a
-jump, is refused with the fix: converge it once, or `fundament controller SITE import-known-hosts
-FILE`. A play target whose slot is empty is refused with exit 3, as in the converge. A host whose
+([Host keys](#host-keys)); a host without a half its carried line; a play target its slot value
+only. A host the converge would trust on first use (no half, nothing carried) gets no block, and a
+session that needs it, itself, as a jump or as a guest's node, is refused with the fix: converge it
+once, or `fundament controller SITE import-known-hosts FILE`. A play target whose slot is empty is refused with exit 3, as in the converge. A host whose
 slot key was delivered presents its half, so a slot key change needs no `ssh-keygen -R`. A
 reinstalled host presents neither its half nor its carried line and ssh refuses it (`Host key
 verification failed`); check its fingerprint out of band, then
@@ -462,8 +464,7 @@ as root on its node: `ssh -t <node>.<site>` running `pct enter <vmid>`, or with 
 shell in the guest). No `ProxyCommand` into the guest's own sshd: that is a path the flows do not
 admit. A guest whose run state is the operator's may be stopped; `pct` then says so. An ssh host's
 `CMD` is ssh's own: its words go to the host's login shell as `ssh` sends them. A file goes to a
-guest through its node: `scp` it there (the node's own path), then
-`fundament ssh SITE <node> -- pct push <vmid> SRC DST`.
+guest, or any host, with [fundament cp](#fundament-cp).
 
 **The record.** One per session under `<output>/<id>/report.json`: the local user, the controller,
 the host and the node or carrier it went through, the automation key's fingerprint, the commit,
@@ -477,8 +478,8 @@ slot is missing, 4 the store is locked, denied or unreachable.
 
 ### Agents and fundament ssh
 
-`fundament ssh` is the operator's; an agent session is refused, in this order (a guard, not a
-proof, like the converge's boundary):
+`fundament ssh` and `fundament cp` are the operator's; an agent session is refused, in this order
+(a guard, not a proof, like the converge's boundary):
 
 1. `CLAUDECODE=1` in the environment, refused first with exit 2: `refused: fundament ssh is the
    operator's: it holds the site's automation key, root on every host, and an agent session
@@ -486,10 +487,13 @@ proof, like the converge's boundary):
    guard refuses a command that unsets or changes that variable.
 2. The boundary: a site checkout in an agent worktree (`.claude/worktrees` or any linked worktree),
    off `main` or dirty is refused with exit 2 before the store opens.
-3. The store: every path it trusts lies below the `secrets` segment the agent sandbox denies
+3. In a sandboxed shell, the state: the session's lock under `<state>/ssh` lies outside the
+   sandbox's write allow, so opening it fails (exit 1) before the store opens, as a converge's run
+   lock does. Read from the sandbox's configuration, not tried.
+4. The store: every path it trusts lies below the `secrets` segment the agent sandbox denies
    ([../secret-store/index.md#boundary-1-the-path-rule](../secret-store/index.md#boundary-1-the-path-rule)):
    `StoreDenied`, exit 4, before any key is read.
-4. The sockets: they lie under the same segment, and the sandbox admits unix sockets under
+5. The sockets: they lie under the same segment, and the sandbox admits unix sockets under
    `/tmp/claude` only, so a sandboxed shell can neither make the session's socket directory nor
    start the agent there.
 
@@ -509,6 +513,73 @@ site path is refused or the model does not load.
 
 Not verified: no session reached a host here. The configuration was resolved with `ssh -G` and the
 agent's lifetime run against a stand-in for ssh (`tests/cli/test_ssh_session.py`).
+
+## fundament cp
+
+```
+fundament cp [SITE_DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
+```
+
+Code: `fundament_cli.cp`. One copy between this controller and a model host, `HOST:PATH` on one
+side: a word whose part before the first `:` is a model name (`./a:b` names a local file with a
+colon). It runs in a [fundament ssh](#fundament-ssh) session for the one copy: root with the
+automation key in a short-lived agent, every host key pinned and none trusted on first use, the
+runner's jump path, a pct guest through its node, the same refusals in an agent session. DST names
+the exact target: a file is never placed into a directory of that name, and a directory's contents
+land in DST. A host's path is absolute, without `..`, whitespace or shell syntax: rsync hands it to
+the host's shell unquoted.
+
+The copy first probes the target over the session, by exit code only: whether it has rsync, whether
+the path is a directory. Then:
+
+| Copy | Way |
+|---|---|
+| A file to a host with `--owner` or `--mode`; any file to a pct guest; a file to a host without rsync | streamed over ssh into `install -m MODE [-o USER] [-g GROUP] /dev/stdin DST`, on a guest inside `pct exec <vmid> --` on its node: owner and mode right at once, no temporary file on the node, no rsync on the target |
+| A file to a host without `--owner` and `--mode`; a directory to a host; a pull from a host | rsync, its remote shell the session's `ssh -F <session config>`; after a push, owner and mode over the same session: `chown [-R] USER[:GROUP] DST`, `chmod MODE` on the file or on each file of the directory |
+| A directory to a pct guest; a pull from one | rsync through the node: remote shell `ssh -F <session config> <node>.<site> pct exec <vmid> --`, host part `rsync:`, `--rsync-path=` empty, so the node runs `pct exec <vmid> -- rsync --server ...` |
+| A target without rsync | a pulled file streams out with `cat`; a directory is refused: converge the host once, the base role installs rsync |
+
+Without `--mode` a streamed file takes the source's mode less group and other write; a file pulled
+by stream is 0600. rsync gives a new file the source's mode as the target's umask allows, so keep a
+key file 0600 on the controller. `--delete` is for a directory and only when given; `--owner` and
+`--mode` are refused on a pull. The target's directory must exist:
+`fundament ssh SITE HOST -- install -d -m 0755 <dir>`.
+
+The controller's rsync is the one on `PATH`; on macOS that is openrsync (protocol 29, "rsync version
+2.6.9 compatible"), and the copy uses only options it has: `-c`, `-r`, `--delete`, `-e`,
+`--rsync-path`. Owner and mode are never rsync options. `fundament controller SITE check` names the
+rsync it finds, as information; without one a file streams and a directory is refused.
+
+**The record** `<output>/<id>/report.json`, as for a session, adds the source, the destination, the
+owner, the mode, the way (`rsync` or `stream`) and per file its target path, size and sha256, never
+the content. rsync runs without `-v`, so no file list reaches a log.
+
+Placing TLS files on a container guest, a key for a service account and a certificate:
+
+```
+fundament ssh SITE <guest> -- install -d -m 0755 /etc/player/tls
+fundament cp SITE host.key <guest>:/etc/player/tls/host.key --owner player-svc:player-svc --mode 0600
+fundament cp SITE host.pem <guest>:/etc/player/tls/host.pem --mode 0644
+```
+
+Measured: the stream into `pct exec` passes stdin whole (`ssh root@<node> 'pct exec <vmid> -- sh -c
+"cat > <path>"' < <file>`, three files on two container guests). Not measured: stdout through
+`pct exec`, which rsync's protocol and a streamed pull from a guest need, so a directory to a guest
+and every pull from a guest wait on the operator's check, run on the controller in a site checkout
+on `main`:
+
+1. `mkdir -p /tmp/fcp/d && echo one > /tmp/fcp/d/a && echo two > /tmp/fcp/d/b`
+2. `fundament ssh SITE <guest> -- cat /etc/hostname` prints the guest's name: stdout passes.
+3. `fundament cp SITE /tmp/fcp/d <guest>:/root/fcp` exits 0, and its record lists `a` and `b` with
+   the sha256 that `shasum -a 256 /tmp/fcp/d/a /tmp/fcp/d/b` prints.
+4. `fundament ssh SITE <guest> -- sha256sum /root/fcp/a /root/fcp/b` prints the same sums.
+5. `fundament cp SITE <guest>:/root/fcp /tmp/fcp/back` exits 0, and `diff -r /tmp/fcp/d
+   /tmp/fcp/back` prints nothing.
+6. Clean up: `fundament ssh SITE <guest> -- rm -r /root/fcp`, then `rm -r /tmp/fcp`.
+
+A failure of rsync's protocol shows as `error: unexpected end of file` or a hang in step 3 or 5;
+record the output. Exit: the failing step's code (rsync's, ssh's or the remote command's); before
+any step as for `fundament ssh`.
 
 ## A pct guest
 
@@ -621,8 +692,9 @@ and control paths live apart under `~/.local/state/fundament/secrets/.s/`, under
 store's path rule since the agent is root on every host, short enough for `sun_path`; a home too long is refused.
 
 Outputs go to `<output>/<run-id>/` and are kept: `ansible.log`, `play.json`,
-`report.json`, `report.txt`. Nothing removes them. A [fundament ssh](#fundament-ssh) session
-lives apart, in `<state>/ssh/s-<id>`, and keeps its record in `<output>/<id>/report.json`.
+`report.json`, `report.txt`. Nothing removes them. A [fundament ssh](#fundament-ssh) or
+[fundament cp](#fundament-cp) session lives apart, in `<state>/ssh/s-<id>`, and keeps its record in
+`<output>/<id>/report.json`.
 
 ### The run lock
 

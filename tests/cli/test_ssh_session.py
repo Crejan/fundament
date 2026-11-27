@@ -1,6 +1,7 @@
-"""`fundament ssh` and `fundament ssh-config`: the session's configuration resolved offline
-with `ssh -G -F` on the example fixture, a pct guest's argv, the agent's lifetime against a
-stand-in for ssh where the sandbox allows its socket, the refusal in an agent session."""
+"""`fundament ssh`, `fundament ssh-config` and `fundament cp`: the session's configuration
+resolved offline with `ssh -G -F` on the example fixture, a pct guest's argv, the agent's
+lifetime against a stand-in for ssh where the sandbox allows its socket, the refusal in an
+agent session, the steps a copy runs."""
 
 from __future__ import annotations
 
@@ -15,8 +16,8 @@ import pytest
 from secret_fakes import build_store, derived, home_at
 from stand_in import stand_in
 
-from fundament_cli import ssh_session
-from fundament_cli.converge import cli, release, ssh
+from fundament_cli import cp, ssh_session
+from fundament_cli.converge import release, ssh
 from fundament_cli.converge.ansible_cfg import SSH_CONFIG
 from fundament_model import load_site
 from fundament_model.inventory import PCT_CONNECTION, inventory
@@ -122,7 +123,7 @@ def test_pct_guest_runs_pct_on_its_node(site, inv):
     node, vmid = inv.hosts[guest]["fundament_parent"], inv.hosts[guest]["proxmox_vmid"]
     way = ssh_session.reach(site, inv, guest)
     assert way == ssh_session.Reach(node, vmid)
-    assert cli.contacted(inv, [guest])[0] == node and guest not in cli.contacted(inv, [guest])
+    assert ssh_session.hops(inv, way) == [node]
     config = Path("/s/ssh_config")
     assert ssh_session.session_argv("/bin/ssh", config, "example", way, [], False) == [
         "/bin/ssh", "-F", "/s/ssh_config", "-t", f"{node}.example", "--",
@@ -255,3 +256,54 @@ def test_fundament_ssh_is_refused_in_an_agent_session(world, fake_ssh, monkeypat
     assert ssh_session.config_main([str(world["site"])]) == 0
     out = capsys.readouterr().out
     assert "Host hv1.example" in out and "pinned from the store at the session" in out
+    assert cp.main([str(world["site"]), str(world["site"] / "site.yml"), "hv1:/etc/x"]) == 2
+    assert "refused: fundament cp is the operator's" in capsys.readouterr().err
+
+
+# -- fundament cp ------------------------------------------------------------------------------
+
+
+def live(way: ssh_session.Reach) -> ssh_session.Live:
+    return ssh_session.Live("example", Path("/site"), Path("/s/ssh_config"),
+                            {"ssh": "/bin/ssh"}, {}, way, {"host": "h"})
+
+
+def test_cp_places_a_file_with_owner_and_mode_in_one_step(tmp_path):
+    key = tmp_path / "host.key"
+    key.write_text("not a key\n")
+    copy = cp.Copy(True, "/etc/player/tls/host.key", str(key), "player-svc", "player-svc",
+                   "0600")
+    install = ["install", "-m", "0600", "-o", "player-svc", "-g", "player-svc", "/dev/stdin",
+               "/etc/player/tls/host.key"]
+    # An ssh host with rsync: a file with owner or mode streams all the same, set at once.
+    steps, notes = cp.plan(live(ssh_session.Reach("hv1")), copy, "/usr/bin/rsync", True, False,
+                           "0644")
+    assert steps == [cp.Step(["/bin/ssh", "-F", "/s/ssh_config", "hv1.example", "--", *install],
+                             stdin=key)]
+    assert notes == []
+    # A pct guest: the same command inside pct exec on its node, the file on stdin.
+    guest = ssh_session.Reach("hv1", 203)
+    steps, _ = cp.plan(live(guest), copy, "/usr/bin/rsync", True, False, "0644")
+    assert steps == [cp.Step(["/bin/ssh", "-F", "/s/ssh_config", "hv1.example", "--",
+                              "pct", "exec", "203", "--", *install], stdin=key)]
+    # A directory goes by rsync through pct exec, then owner and mode over the session.
+    tree = cp.Copy(True, "/etc/player/tls", str(tmp_path), "player-svc", None, "0640")
+    steps, _ = cp.plan(live(guest), tree, "/usr/bin/rsync", True, True, "0644")
+    assert [s.argv for s in steps] == [
+        ["/usr/bin/rsync", "-c", "-r", "--rsync-path=", "-e",
+         "/bin/ssh -F /s/ssh_config hv1.example pct exec 203 --", f"{tmp_path}/",
+         "rsync:/etc/player/tls"],
+        ["/bin/ssh", "-F", "/s/ssh_config", "hv1.example", "--", "pct", "exec", "203", "--",
+         "sh", "-c", "'chown -R player-svc /etc/player/tls && find /etc/player/tls -type f "
+                     "-exec chmod 0640 {} +'"]]
+
+
+def test_cp_never_trusts_a_host_on_first_use(world, fake_ssh, capsys):
+    source = world["top"] / "file"
+    source.write_text("x\n")
+    code = cp.main([str(world["site"]), str(source), "anchor1:/etc/x"])
+    err = capsys.readouterr().err
+    assert code == 2, err
+    assert "a session never trusts on first use" in err and "anchor1" in err
+    assert not (fake_ssh / "argv").exists()
+    assert list((world["state"] / "ssh").glob("s-*")) == []

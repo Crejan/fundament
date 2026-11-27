@@ -20,6 +20,7 @@ import argparse
 import os
 import shutil
 import stat
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -152,6 +153,7 @@ def _tools(types: list[str]) -> list[Line]:
             "and put it on PATH")
 
     lines = [tool(name) for name in ssh.TOOLS]
+    lines.append(_rsync())
     found, want = git_version(), version_text(MIN_GIT)
     text = f"{version_text(found)}, the store needs {want} or later"
     lines.append(Line("tool git", text) if found is not None and found >= MIN_GIT else
@@ -159,6 +161,22 @@ def _tools(types: list[str]) -> list[Line]:
     if "git-crypt" in types:
         lines.append(tool("git-crypt"))
     return lines
+
+
+def _rsync() -> Line:
+    """Which rsync `fundament cp` finds, as information: a converge needs none, and cp
+    streams a file without it."""
+    found = shutil.which("rsync")
+    if found is None:
+        return Line("tool rsync", "not on PATH: fundament cp streams a file and refuses a "
+                    "directory")
+    try:
+        r = subprocess.run([found, "--version"], capture_output=True, text=True, timeout=10,
+                           check=False)
+        version = "; ".join(r.stdout.strip().splitlines()[:2]) or "no version line"
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        version = f"--version failed: {exc}"
+    return Line("tool rsync", f"{found} ({version}), for fundament cp")
 
 
 def _settings(site_dir: Path, outside: tuple[Path, ...]

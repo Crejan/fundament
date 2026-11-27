@@ -6,7 +6,8 @@ snapshot of the checked commit, the store (no refresh), the key piped into a sho
 agent, a session directory under the state holding its own flock, a configuration from the
 run's block writer that pins every host key and trusts none on first use, ssh as a child,
 the teardown on every exit, and a record under the output directory. A pct guest is reached
-on its node: `pct enter <vmid>`, or `pct exec <vmid> -- CMD`.
+on its node: `pct enter <vmid>`, or `pct exec <vmid> -- CMD`. `fundament cp` runs its copy in
+the same session (`session`, `Live`).
 
 `ssh-config` prints what a session's configuration holds for every host, from the working
 tree: it reads no store and writes nothing. An agent may run it; `ssh` is the operator's.
@@ -94,6 +95,13 @@ def reach(site, inv, host: str) -> Reach:
     if not variables.get("ansible_host") or variables.get("ansible_connection"):
         raise Refused(f"{host}: no ssh connection derives for it")
     return Reach(host)
+
+
+def hops(inv, way: Reach) -> list[str]:
+    """The ssh hosts a session connects to: its host (a pct guest's node) and that host's jump;
+    unlike a run's contacts, never the node of a guest whose run state is the operator's."""
+    jump = (inv.hosts[way.host].get("fundament_jump") or {}).get("host")
+    return [way.host, *([jump] if jump else [])]
 
 
 def session_argv(ssh_path: str, config: Path, site: str, way: Reach, command: list[str],
@@ -200,9 +208,8 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
                 raise Refused(refusal)
             inv = inventory(site)
             way = reach(site, inv, host)
-            jump = (inv.hosts[host].get("fundament_jump") or {}).get("host")
-            record["via"] = way.host if way.host != host else jump
-            contacted = cli.contacted(inv, [host])
+            contacted = hops(inv, way)
+            record["via"] = way.host if way.host != host else (contacted[1:] or [None])[0]
             keys = host_keys(site)
             store = open_store(snap, public_root=site_dir / "public")
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
@@ -379,8 +386,8 @@ def config_lines(site_dir: Path) -> list[str]:
         agent = Path("<socket dir>") / AGENT
     lines = [f"# fundament ssh-config {name}: what a `fundament ssh` session pins, from the "
              f"working tree and {where}; no store is read, nothing is written.",
-             "# Connections through it need `fundament ssh SITE HOST`: the key is in the "
-             "session's agent only while the session runs.",
+             "# Connections through it need `fundament ssh SITE HOST` or `fundament cp`: the "
+             "key is in the session's agent only while the session runs.",
              "#", "# pinned host keys"]
     for host, mode in sorted(modes.items()):
         if mode == ssh.SLOT:
@@ -401,7 +408,7 @@ def config_lines(site_dir: Path) -> list[str]:
         except Refused as exc:
             lines.append(f"#   {exc}")
             continue
-        missing = [h for h in cli.contacted(inv, [host]) if h not in modes and h != host]
+        missing = [h for h in hops(inv, way) if h not in modes and h != host]
         through = f"; refused while {', '.join(missing)} has no pinned key" if missing else ""
         if way.vmid is not None:
             lines.append(f"#   {host}: a pct guest: fundament ssh {name} {host} runs pct enter "

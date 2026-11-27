@@ -200,8 +200,8 @@ def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str
     return "# Written by fundament converge for one run.\n\n" + "\n\n".join(blocks) + "\n"
 
 
-# A session (`fundament ssh`) takes the run's options but trusts no host on first use, and
-# shares no connection: none outlives the session's agent.
+# A session (`fundament ssh`, `fundament cp`) takes the run's options but trusts no host on
+# first use, and shares no connection: none outlives the session's agent.
 SESSION = (*((k, "yes" if k == "StrictHostKeyChecking" else v) for k, v in COMMON),
            ("ControlMaster", "no"), ("ControlPath", "none"))
 

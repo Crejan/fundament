@@ -46,8 +46,8 @@ sequenceDiagram
 | Commit halves | operator | `git commit public/` | the report lists the public halves the gate wrote; the next run is refused until they are committed |
 
 The agent never runs `fundament secret` other than `slots`, `converge`, `play`, `controller`,
-`ssh`, `adopt`, `discover`, `boot`, `iso` or `ca revoke`: they open the store, reach hosts or write
-outside the site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
+`ssh`, `cp`, `adopt`, `discover`, `boot`, `iso` or `ca revoke`: they open the store, reach hosts or
+write outside the site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
 It writes the operator each command complete: the directory, the command, what to expect.
 
 ## Tasks
@@ -69,6 +69,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Bring the carried `known_hosts` to another controller | none in the site | [new-controller.md#a-second-controller](new-controller.md#a-second-controller), step 5 | [../converge/index.md#host-keys](../converge/index.md#host-keys) | |
 | Converge one site from two controllers | none in the site | [new-controller.md#two-controllers-one-site](new-controller.md#two-controllers-one-site) | [../converge/index.md#the-run-lock](../converge/index.md#the-run-lock) | |
 | Reach a host by ssh (operator; an agent runs `fundament ssh-config` only) | none in the site | [new-controller.md#reach-a-host](new-controller.md#reach-a-host) | [../converge/index.md#fundament-ssh](../converge/index.md#fundament-ssh) | `~/.ssh/config`, `ssh-keygen -R` |
+| Place a file on a host, TLS files on a guest included (operator) | none in the site | [new-controller.md#reach-a-host](new-controller.md#reach-a-host) | [../converge/index.md#fundament-cp](../converge/index.md#fundament-cp) | `scp`, `pct push` |
 | Install the pinned release | none in the site | [install-release.md](install-release.md) | [../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli) | |
 | First install of a site | the whole site, then `public/` | [first-install.md](first-install.md) | [../converge/index.md](../converge/index.md) | the boundary, the hermetic Ansible settings |
 | Take over a hand-made appliance | `hosts/<fw>.yml` | [appliance-takeover.md](appliance-takeover.md) | [../network.md#the-appliance](../network.md#the-appliance) | |
@@ -107,8 +108,8 @@ It writes the operator each command complete: the directory, the command, what t
 
 `fundament --help` lists the installed commands; each takes `--help`. The site directory defaults
 to the nearest `site.yml` at or above the working directory. `check`, `converge`, `play`, `doc`,
-`clients`, `ca`, `controller`, `ssh`, `ssh-config` and `secret` take it as the first positional;
-`names`, `discover`, `adopt`, `flows`, `boot` and `iso build` take `--site DIR`.
+`clients`, `ca`, `controller`, `ssh`, `ssh-config`, `cp` and `secret` take it as the first
+positional; `names`, `discover`, `adopt`, `flows`, `boot` and `iso build` take `--site DIR`.
 
 | Command | Does | Who |
 |---|---|---|
@@ -124,10 +125,11 @@ to the nearest `site.yml` at or above the working directory. `check`, `converge`
 | `fundament controller [SITE] check`, `fundament controller [SITE] import-known-hosts FILE` | whether this controller can converge the site, one line per prerequisite; another controller's carried `known_hosts` merged in | operator |
 | `fundament ssh [SITE] HOST [-t] [-- CMD...]` | a shell or a command on a model host as root with the automation key, host keys pinned, never trusted on first use; a pct guest on its node | operator; refused in an agent session |
 | `fundament ssh-config [SITE]` | what a `fundament ssh` session pins for every host; no store, writes nothing | agent |
+| `fundament cp [SITE] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]` | one copy to or from a model host (`HOST:PATH`) in a `fundament ssh` session; owner and mode set on the host | operator; refused in an agent session |
 | `fundament discover [--site SITE]` | unreserved leases on the segments a new machine lands on, over SSH to the DHCP provider | operator |
 | `fundament adopt [--site SITE] --class CLASS [--apply]` | a new BMC machine into the model; reads the store | operator |
 | `fundament boot [--site SITE] HOST [--to pxe\|bios\|shell] [--list]` | one boot of a host through its BMC | operator |
 | `fundament ca client-config [SITE]`, `fundament ca revoke [SITE] <serial\|person>` | the online signer's enrolment contract (JSON); a revocation through `identity.ca_revoke` | agent; operator |
 | `fundament iso build [--site SITE]`, `fundament iso usb [ISO]` | the site's autoinstall ISO; writing it to a stick | operator |
 
-Sixteen commands in the entry-point group `fundament.commands`, plus `--version`.
+Seventeen commands in the entry-point group `fundament.commands`, plus `--version`.
