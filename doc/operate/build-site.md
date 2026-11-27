@@ -3,8 +3,8 @@
 *Explanation.*
 
 **Look in the catalogue first. A thing not found there is a question to the operator, not a
-design.** The product ships 20 classes, 41 service types, 21 profiles and 119 roles; a site that
-writes its own beside one of them converges twice or not at all.
+design.** Its index says how many classes, service types, profiles and roles the release ships;
+a site that writes its own beside one of them converges twice or not at all.
 
 ## Where what exists is listed
 

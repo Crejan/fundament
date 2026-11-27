@@ -357,11 +357,13 @@ def _render(env: Environment, template: str, **context: Any) -> str:
     return env.get_template(template).render(**context).rstrip("\n") + "\n"
 
 
-def pages(env: Environment, cat: Catalogue) -> dict[str, str]:
+def pages(env: Environment, cat: Catalogue, roles: int | None = None) -> dict[str, str]:
+    """The catalogue's pages; `roles`, the count of the release's roles the index states beside
+    the catalogue's own, from the query the roles index lists."""
     data = {"classes": classes(cat), "types": service_types(cat), "profiles": profiles(cat),
             "predicates": predicates(cat), "bindings": binding_rows(cat), "kinds": kinds(),
             "slots": slots(cat), "entitlements": entitlements(cat), "rights": rights(),
-            "grants": grants(cat)}
+            "grants": grants(cat), "roles": roles}
     out = {f"{PREFIX}/{page}.md": _render(env, f"catalogue-{page}.md.j2", **data)
            for page in ("classes", "service-types", "profiles", "predicates", "bindings",
                         "flow-kinds", "slots", "entitlements", "grants")}

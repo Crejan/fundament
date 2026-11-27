@@ -9,6 +9,9 @@ The pages: [classes](classes.md), [service types](service-types.md),
 [implicit flow kinds](flow-kinds.md), [secret slots](slots.md),
 [entitlements](entitlements.md), [grants and accounts](grants.md). The roles are under
 [Roles](../roles/index.md); each role page names the profiles and classes that run it.
+
+This catalogue holds {{ classes | length }} classes, {{ types | length }} service types and
+{{ profiles | length }} profiles{% if roles is not none %}; the release ships {{ roles }} roles{% endif %}.
 {% if classes %}
 
 ## Classes

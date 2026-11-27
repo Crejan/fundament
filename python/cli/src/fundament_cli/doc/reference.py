@@ -99,9 +99,10 @@ def _run_by(cat: Catalogue) -> dict[str, list[dict[str, Any]]]:
     return out
 
 
-def catalogue_pages(env: Environment, cat: Catalogue | None = None) -> dict[str, str]:
+def catalogue_pages(env: Environment, cat: Catalogue | None = None,
+                    roles: int | None = None) -> dict[str, str]:
     """The catalogue reference, of the product's catalogue unless `cat` names another."""
-    return catalogue.pages(env, cat if cat is not None else product_catalogue())
+    return catalogue.pages(env, cat if cat is not None else product_catalogue(), roles)
 
 
 def _leading_comment(text: str) -> str:

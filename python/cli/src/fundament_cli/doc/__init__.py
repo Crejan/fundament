@@ -156,13 +156,13 @@ def product_reference(env: Environment, collections: Path, doc: Path | None) -> 
     by_collection: dict[str, list[dict[str, Any]]] = {}
     for r in roles:
         by_collection.setdefault(r["collection"], []).append(r)
-    pages["reference/roles/index.md"] = _render(env, "roles.md.j2",
+    pages["reference/roles/index.md"] = _render(env, "roles.md.j2", count=len(roles),
                                                 collections=sorted(by_collection.items()))
     pages["reference/playbooks.md"] = _render(env, "playbooks.md.j2",
                                               playbooks=reference.playbooks(collections))
     pages["reference/drift.md"] = _render(
         env, "drift.md.j2", drift=reference.drift(doc, roles) if doc else None)
-    pages.update(reference.catalogue_pages(env))
+    pages.update(reference.catalogue_pages(env, roles=len(roles)))
     return pages
 
 
