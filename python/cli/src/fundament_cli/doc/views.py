@@ -458,8 +458,24 @@ def service_rows(site: Site) -> list[dict[str, Any]]:
     return out
 
 
+def person_accounts(site: Site) -> str:
+    """The services whose type gives every enabled person an account (an SMB passdb), each
+    with how that account signs in: the generator of its per-person slot, a password."""
+    cat = site.catalogue
+    out = []
+    for svc in sorted(site.services.values(), key=lambda s: s.name):
+        stype = cat.service_types.get(svc.type)
+        if stype is None or not stype.persons or not providers(site, svc.name):
+            continue
+        how = sorted({cs.slot.generator for cs in stype.secrets
+                      if cs.ns == "person" and cs.slot.generator})
+        out.append(f"{svc.name} ({', '.join([svc.type, *how])})")
+    return ", ".join(out)
+
+
 def people(site: Site) -> dict[str, Any]:
     ident = site.identity
+    accounts = person_accounts(site)
     root_where: dict[str, list[str]] = {}
     for name in sorted(site.hosts):
         if not role_list(site, name):
@@ -480,6 +496,8 @@ def people(site: Site) -> dict[str, Any]:
                    for g in sorted(active_grants(site).values(), key=lambda g: g.name)],
         "root": [p.login for p in persons(site) if p.root],
         "root_where": root_where,
+        "accounts": accounts,
         "persons": [{"login": p.login, "display": p.display, "groups": ", ".join(p.groups or ()),
-                     "login_method": p.login_method} for p in persons(site)],
+                     "login_method": p.login_method,
+                     "accounts": accounts} for p in persons(site)],
     }

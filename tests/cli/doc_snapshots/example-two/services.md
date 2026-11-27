@@ -27,10 +27,14 @@ Break-glass root login: carol.
 
 ## Persons
 
-| Login | Name | Groups | Method |
-|---|---|---|---|
-| carol | Carol Sample | team, family | key+password |
-| dave | Dave Sample | family, ent-media | password |
+"Host login" is how a person logs in on the hosts (`login:` in `persons.yml`; `none`, no shell
+login); "Service accounts" are the services where every person has an account
+of its own, and how it signs in.
+
+| Login | Name | Groups | Host login | Service accounts |
+|---|---|---|---|---|
+| carol | Carol Sample | team, family | key+password | smbfiles (smb, password) |
+| dave | Dave Sample | family, ent-media | password | smbfiles (smb, password) |
 <!-- services.md -->
 # Services
 

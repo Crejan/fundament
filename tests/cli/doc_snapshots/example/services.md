@@ -59,7 +59,10 @@ Break-glass root login: alice.
 
 ## Persons
 
-| Login | Name | Method |
+"Host login" is how a person logs in on the hosts (`login:` in `persons.yml`; `none`, no shell
+login).
+
+| Login | Name | Host login |
 |---|---|---|
 | alice | Alice Example | key |
 <!-- services.md -->

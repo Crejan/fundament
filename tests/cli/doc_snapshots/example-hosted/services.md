@@ -43,7 +43,10 @@ No person logs in as root.
 
 ## Persons
 
-| Login | Name | Method |
+"Host login" is how a person logs in on the hosts (`login:` in `persons.yml`; `none`, no shell
+login).
+
+| Login | Name | Host login |
 |---|---|---|
 | ann | Ann Sample | key |
 <!-- services.md -->

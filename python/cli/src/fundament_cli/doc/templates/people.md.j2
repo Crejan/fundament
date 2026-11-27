@@ -54,5 +54,9 @@ No person logs in as root.
 
 ## Persons
 
-{{ p.persons | table([("login", "Login"), ("display", "Name"), ("groups", "Groups"), ("login_method", "Method")]) }}
+"Host login" is how a person logs in on the hosts (`login:` in `persons.yml`; `none`, no shell
+login){% if p.accounts %}; "Service accounts" are the services where every person has an account
+of its own, and how it signs in{% endif %}.
+
+{{ p.persons | table([("login", "Login"), ("display", "Name"), ("groups", "Groups"), ("login_method", "Host login"), ("accounts", "Service accounts")]) }}
 {% endif %}
