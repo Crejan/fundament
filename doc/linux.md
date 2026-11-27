@@ -910,9 +910,14 @@ half, refused while it is missing or not Ed25519.
   key, and `ssh_host_cert` (phase `harden`, same run) then signs the new one.
 - The drop-in `02-host-key.conf` holds the one `HostKey`, validated with `sshd -t -f`;
   `sshd -T` must then list this key only, else the role fails naming the others.
-- sshd reloads by handler after a full `sshd -t`. A reload re-executes sshd with the new key and
-  keeps open sessions, the run's own master connection among them (`ControlPersist`); a new
-  connection verifies against the seed, which holds the half.
+- sshd loads the key by handler after a full `sshd -t`: a reload, which re-executes sshd, or a
+  restart where `ssh.socket` is active. There systemd hands its listening socket to `ssh.service`
+  (Debian's `Accept=no`), and a reload's re-exec loses it: sshd exits 255 with `Cannot bind any
+  address`, and the unit, which does not restart on 255, stays failed (as on a fresh Debian 13
+  container). The listener holds the host keys in memory and hands them to every session, so the
+  new key needs it started anew; systemd keeps the port through the restart. Either way open
+  sessions stay (`KillMode=process`), the run's own master connection among them
+  (`ControlPersist`); a new connection verifies against the seed, which holds the half.
 - A dry run reports the pending switch (`host key switch pending`) and skips the validation.
 
 From no half to delivered: `fundament check` prints a host without a committed half
@@ -980,6 +985,13 @@ environment and result (valid for that commit only). From the site checkout:
    public/host/N/ssh-host-key.pub`. Expect the same SHA256. Then `fundament converge SITE --limit
    N`: expect `host key accepted for N: its public half` (no `refused`, no `--rekey`), and in
    `ssh_host_key` no change to `Install the host key from its slot`.
+8. A guest `S` before its switch whose `ssh.socket` is active (`systemctl is-active ssh.socket` on
+   `S` prints `active`, as on a fresh Debian 13 container): step 1 on `S`. Expect the handler
+   `ssh_host_key: restart sshd on systemd's socket` changed, `ssh_host_key: reload sshd` skipped,
+   and no failed task. On `S`: `systemctl is-active ssh.service` prints `active`. On the
+   controller: `ssh-keyscan -t ed25519 S | ssh-keygen -lf -` and `ssh-keygen -lf
+   public/host/S/ssh-host-key.pub` print the same SHA256 (the listener presents the slot key, not
+   only the file).
 
 ## ssh_host_cert
 

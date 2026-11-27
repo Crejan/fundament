@@ -44,7 +44,7 @@
 
 - name: Say that the real run switches the host key
   ansible.builtin.debug:
-    msg: "host key switch pending: the real run installs the slot key and reloads sshd"
+    msg: "host key switch pending: the real run installs the slot key and makes sshd load it"
   when: ansible_check_mode and ssh_host_key_private is changed
   changed_when: true
 

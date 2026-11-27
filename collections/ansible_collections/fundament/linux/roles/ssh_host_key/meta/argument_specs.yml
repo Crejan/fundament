@@ -7,8 +7,8 @@ argument_specs:
       - Installs the private half of the host's ssh-host-key slot as the Ed25519 host key
         (fundament.core.secret_file, compared by keyed digest, no content returned), writes
         its public half from the site's committed file, removes a host certificate that
-        names a replaced key, and makes sshd present this one key through a drop-in. sshd
-        reloads after an explicit sshd -t.
+        names a replaced key, and makes sshd present this one key through a drop-in. After an
+        explicit sshd -t, sshd reloads, or restarts where ssh.socket holds its listening socket.
     options:
       ssh_host_key_ref:
         type: str

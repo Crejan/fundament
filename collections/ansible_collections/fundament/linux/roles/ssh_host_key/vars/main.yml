@@ -6,3 +6,6 @@ ssh_host_key_line: '^ssh-ed25519 [A-Za-z0-9+/]+={0,2}\Z'
 ssh_host_key_sshd_unit:
   Debian: ssh
   RedHat: sshd
+# The socket unit that hands sshd's listener its listening socket (Debian's ssh.socket, Accept=no).
+ssh_host_key_sshd_socket:
+  Debian: ssh.socket

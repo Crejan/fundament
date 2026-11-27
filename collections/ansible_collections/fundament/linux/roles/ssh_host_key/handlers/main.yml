@@ -1,7 +1,7 @@
 ---
-# The whole configuration is tested before the reload, and a reload never stops a listening
-# sshd: it re-executes and loads the host key anew, while open sessions, the run's own
-# master connection among them, stay.
+# The whole configuration is tested first; a failed test ends the host's handlers, so nothing below
+# stops a listening sshd on a configuration that does not load. Open sessions, the run's own master
+# connection among them, stay either way: the unit kills only the listener (KillMode=process).
 
 - name: "ssh_host_key: test the sshd configuration"
   ansible.builtin.command:
@@ -9,8 +9,33 @@
   changed_when: false
   listen: "ssh_host_key: check and reload sshd"
 
+# Where ssh.socket (Accept=no) is active, systemd hands its listening socket to ssh.service. A
+# reload's SIGHUP re-executes sshd, which loses that socket and exits 255 ("Cannot bind any
+# address"), and the unit does not restart on 255. systemd keeps the port through a restart.
+- name: "ssh_host_key: read whether systemd holds sshd's listening socket"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - --property=ActiveState
+      - --value
+      - "{{ ssh_host_key_sshd_socket[ansible_facts['os_family']] }}"
+  check_mode: false
+  changed_when: false
+  register: ssh_host_key_socket
+  when: ansible_facts['os_family'] in ssh_host_key_sshd_socket
+  listen: "ssh_host_key: check and reload sshd"
+
 - name: "ssh_host_key: reload sshd"
   ansible.builtin.systemd_service:
     name: "{{ ssh_host_key_sshd_unit[ansible_facts['os_family']] }}"
     state: reloaded
+  when: ssh_host_key_socket.stdout | default('') != 'active'
+  listen: "ssh_host_key: check and reload sshd"
+
+- name: "ssh_host_key: restart sshd on systemd's socket"
+  ansible.builtin.systemd_service:
+    name: "{{ ssh_host_key_sshd_unit[ansible_facts['os_family']] }}"
+    state: restarted
+  when: ssh_host_key_socket.stdout | default('') == 'active'
   listen: "ssh_host_key: check and reload sshd"
