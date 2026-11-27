@@ -449,10 +449,13 @@ operator is read or written. One session, built only from the converge's own par
    [release pin](#the-release-pin), the model, the inventory.
 4. The host: one the inventory lists in `unreachable` is refused naming its finding; a parked host,
    a device or an unknown name is refused.
-5. The store, opened on the snapshot. No [store refresh](#the-store-refresh): a session works while
-   the store's remote is down. The automation key's slot is pinned, so the clone can lag only a
-   rotation, and then the login fails closed; `fundament controller SITE check` names a clone
-   behind.
+5. The store, opened on the model just loaded (its view derives from it; the snapshot is not loaded
+   a second time). No [store refresh](#the-store-refresh), whether or not the slots are present: a
+   session works while the store's remote is down, and no git or keychain call but the reads
+   below. The trap is a stale slot: a clone that lags a rotation serves the old value. The
+   automation key's slot is pinned, so the login then fails closed; a play target's host-key slot
+   that lags makes ssh refuse the host (`Host key verification failed`). `fundament controller
+   SITE check` names a clone behind; bring it to its remote's tip, or converge once.
 6. The host keys (below), then the socket directory under `~/.local/state/fundament/secrets/.s/`
    as for a run ([The run directory](#the-run-directory)), the session's `ssh_config`, and the
    agent: `ssh.Agent` as in a run, the key read from the store into memory and piped into
@@ -477,7 +480,8 @@ agent. So there is never a password prompt, and `-t` asks ssh for a terminal for
 always has one).
 
 **Host keys, never trusted on first use.** The keys are the converge's seed (`cli._seed`: the
-committed halves from the snapshot, a play target's slot value from the store) in
+committed halves from the snapshot, a play target's slot value from the store, read only for the
+hosts the session connects through, the host and its jump: each read is a process of the provider) in
 `<session>/known_hosts.seed`, and a copy of the carried `<state>/known_hosts`, only read: a host
 with a half accepts it or the line carried for it, as in a run
 ([Host keys](#host-keys)); a host without a half its carried line; a play target its slot value
@@ -501,9 +505,19 @@ guest, or any host, with [fundament cp](#fundament-cp).
 
 **The record.** One per session under `<output>/<id>/report.json`: the local user, the controller,
 the host and the node or carrier it went through, the automation key's fingerprint, the commit,
-start, end and exit; never the command's text. The host's log cannot tell a session from a converge,
+start, end and exit, and `timing`: the monotonic seconds of each phase; never the command's text. The host's log cannot tell a session from a converge,
 since both log in with the automation key; this record is the one place that can. Every session
 ends with one stderr line naming the host, its exit and the record.
+
+**Where the time goes.** `timing` in the record has one field per phase, in seconds: before
+anything connects `boundary` (git checks of the checkout), `settings`, `sweep` (stale sessions),
+`snapshot`, `load` (the model and the release pin), `inventory`, `store_open`, `host_keys` (the
+slot reads), `known_hosts` (files and `ssh_config`), `agent_start`, `key_load` (the key from the
+store into the agent), `agent_verify`, and `before_connect`, their sum from the start of the
+session to the record's `start`; then `ssh` (`cp`: `probe`, `transfer`, `digest`) and `teardown`.
+A phase that raised is there too. Python's start and imports come before the first phase. To see
+where a slow start goes: `jq .timing <output>/<id>/report.json`, the id and path on the last
+stderr line.
 
 Exit: ssh's own once it ran (255 its own failure); before that 2 refused (an agent session, usage,
 the boundary, the pin, the host, a host key not pinned), 3 the automation key or a play target's
