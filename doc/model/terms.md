@@ -114,6 +114,7 @@ Field lists: [model/README.md](../../model/README.md).
 | mount row | a directory mounted into a host from a dataset or a share | [virt.md#mount-rows](virt.md#mount-rows) |
 | OS definition, family | the key a host writes as `os`, and its family | [catalogue.md#operating-systems](catalogue.md#operating-systems) |
 | OS gate | the assert opening every tier play | [../converge/index.md#the-os-gate](../converge/index.md#the-os-gate) |
+| origin | another site of the repository a site takes visitors and identity from (`site.yml origin`, `origin.yml`) | [origin.md](origin.md) |
 | parameter value, level | an option's value and the level it comes from | [roles.md#parameter-values](roles.md#parameter-values) |
 | parked | kept in the model, reached by no converge | [inventory.md#parked-hosts](inventory.md#parked-hosts) |
 | person | a row of `persons.yml`, keyed by the login | [people.md#persons](people.md#persons) |
@@ -156,6 +157,7 @@ Field lists: [model/README.md](../../model/README.md).
 | tier | the order hosts converge in, reversed for reboots | [roles.md#tiers](roles.md#tiers) |
 | tree check | the converge's check of a site's `collections/` | [site-roles.md#the-tree-check](site-roles.md#the-tree-check) |
 | typed parameter | a parameter with a declared type, default and choices | [catalogue.md#typed-parameters](catalogue.md#typed-parameters) |
+| visitor | an origin machine of a listed class, a device of the site at its origin index plus an offset, never converged from the site | [origin.md#visitors](origin.md#visitors) |
 
 ## The entities of a site
 
@@ -253,6 +255,9 @@ Each sense with where it is used. Qualify the word where the context does not.
   a bond's mode; a job schedule's mode, the unit suffix `<job>-<mode>`; a share
   directory's file mode; an NFS export's `xprtsec` mode; Ansible's check mode and the
   report's `mode: check (diff)` ([../converge/index.md#the-command](../converge/index.md#the-command)).
+- **origin.** A site's origin site ([origin.md](origin.md)); what an implicit flow derives
+  from, its kind ([policy.md#the-kinds](policy.md#the-kinds)); the catalogue entry that
+  contributes a grant, an account or an entitlement ([people.md#grants](people.md#grants)).
 - **phase.** A profile row's phase ([roles.md#the-profile-table](roles.md#the-profile-table));
   phase 0 of a run, before the tier plays ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)).
 - **pool.** A ZFS pool ([storage.md#pools-and-datasets](storage.md#pools-and-datasets)); a

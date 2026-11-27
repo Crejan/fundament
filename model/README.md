@@ -255,6 +255,7 @@ names.yml                  the name pools new machines draw from, retired names
 policy.lock                the applied rule set, as `fundament flows` writes it (never read)
 policy.proposed.yml        rows that would admit what a check or manual kind leaves out (never read)
 vulnerabilities.yml        known vulnerabilities the site accepts, each with a reason and an until
+origin.yml                 what the site takes from its origin site (site.yml origin): visitors, identity
 acknowledged.yml           the check lines the site accepts, each with its reason (never read)
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
@@ -329,7 +330,10 @@ has members and lying inside them; `connection` checks the rules from it) and
 `search` (domains a short name is also tried in, whole names after the segments' zones and
 the base domain, for a domain that is no segment's zone) and `site_roles` (a relative path
 to the collections directory the sites of one repository share, in place of the site's own
-`collections/`; `doc/model/site-roles.md`) and `policy` (`{mode?, kinds?}`: how the
+`collections/`; `doc/model/site-roles.md`) and `origin` (a relative path to another site of
+the repository, under the rules of `site_roles`, that the site takes visitors and identity from
+as `origin.yml` says: `{identity?: origin, visitors?: {classes, segments: {<segment>:
+{offset?}}}}`; `doc/model/origin.md`) and `policy` (`{mode?, kinds?}`: how the
 implicit (derived) flows of a kind apply; `mode` `auto`, `check` or `manual`, absent:
 each kind's product default, `derived.DEFAULT_MODES`; `kinds` a kind (a derived flow's origin, `derived.KINDS`) -> its mode where it differs;
 `dhcp` and `egress` are always auto; an unknown kind or mode is refused;
@@ -1470,5 +1474,12 @@ services per provider) are exported, never read back.
 ## A second site
 
 A second site is a directory of its own, written like the first: there is
-no inheritance between sites. A portable part of a site is more segments,
-routed somehow, with hosts and services declared like anywhere else.
+no inheritance between sites, except from an origin. A site may name another
+site of its repository as its origin (`site.yml origin`) and take from it,
+as `origin.yml` says, the machines of listed classes that visit it (devices
+here, at their origin index plus an offset, under their origin FQDN) and the
+origin's identity. The origin is read at load and composed before validation,
+one level deep; nothing else is shared, and nothing is written to the origin
+([../doc/model/origin.md](../doc/model/origin.md)). A portable part of a site
+is otherwise more segments, routed somehow, with hosts and services declared
+like anywhere else.
