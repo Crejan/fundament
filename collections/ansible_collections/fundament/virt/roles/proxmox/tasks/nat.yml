@@ -102,15 +102,17 @@
   changed_when: true
   loop: *proxmox_retire_loop
 
+# The nat table alone: with pve-firewall on, a full save would carry its PVEFW chains and IP set
+# references into the boot restore, ahead of the daemon that owns them.
 - name: Read the rules to persist
   ansible.builtin.command:
-    argv: [iptables-save]
+    argv: [iptables-save, -t, nat]
   register: _proxmox_nat_persist
   changed_when: false
   check_mode: false
   when: (_proxmox_any_nat | bool) or (_proxmox_nat_retired | bool)
 
-- name: Persist the iptables rules
+- name: Persist the NAT rules
   ansible.builtin.copy:
     content: "{{ _proxmox_nat_persist.stdout }}\n"
     dest: /etc/iptables/rules.v4
