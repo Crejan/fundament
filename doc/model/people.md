@@ -612,6 +612,9 @@ type). An account `from: site` leaves the callers to the site, in
   caller flow, no key slot and no account entity; the catalogue entry
   stays active for everything else it carries.
 
+An account `from: {type}` whose type no host of the site provides is inactive
+the same way: it has no caller.
+
 `command_accounts(site, host)` gives each account in effect on a host with
 its `from=` prefixes.
 
@@ -620,19 +623,23 @@ against the kit prefix (a role input), or with an absolute path.
 Anything else is refused, and so is a command holding a control
 character.
 
-The product declares two command accounts, each with a key expiry of a
+The product's observability accounts, each with a key expiry of a
 year (the product default; no specification names one):
 
 | Account | Entry | Command | Callers |
 |---|---|---|---|
 | `diag-agent` | class `managed`, on its hosts that run sshd | `/usr/local/sbin/diag-dispatch agent`, which `fundament.observability.diag` installs | `site` |
+| `inventory-pull` | class `managed`, on its hosts that run sshd | the distribution's `/usr/bin/rrsync -ro` | the `prometheus` providers |
 | `log-pull` | type `log-source`, on its providers | the distribution's `/usr/bin/rrsync -ro` | the `syslog` providers |
 
 `diag-agent` (`entities.DIAG_AGENT`) is the diag dispatcher's agent
 entrance. Its reach is the site's: no host carries it until `policy.yml`
 `command_callers` names its callers, and then only the managed hosts that
 run sshd. `log-pull` is the sink pulling a source's log directory
-read-only.
+read-only; `inventory-pull` the vulnerability scanner pulling a host's
+published package inventory read-only, at a site with a metrics server
+only. `fundament.observability.pull_source` serves both, one directory
+each.
 Their exact rows are `catalogue/classes.yml` and
 `catalogue/service-types.yml`.
 

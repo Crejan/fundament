@@ -21,7 +21,8 @@ reasons live in `python/model/src/fundament_model/catalogue/profiles.yml` under 
 | `log_aggregator` | provider of `syslog` (`log_sink`) | `service` | debian, ubuntu |
 | `log_pull` | a sink on a site with a `log-source` (`log_puller`) | `service` | debian, ubuntu |
 | `promtail` | a sink on a site with a `log-store` (`log_shipper`) | `service` | debian, ubuntu |
-| `log_pull_source` | provider of `log-source` | `observe` | all |
+| `package_inventory` | a managed host with an `ssh` endpoint at a site with a `prometheus` provider (`inventory_source`) | `observe` | all |
+| `pull_source` | a host carrying a read-only pull account: `log-pull` as a `log-source` provider, `inventory-pull` as above (`pull_source`) | `observe` | all |
 | `syslog_client` | any host but the sink, when the sink is not `pull` (`log_forwarder`) | `observe` | all |
 | `node_exporter` | provider of `node-exporter` | `observe` | all |
 | `smart_exporter` | a host of kind `machine` (`physical_disks`) | `observe` | all |
@@ -181,10 +182,11 @@ people's certificates on their devices.
 
 ## vuln_scan
 
-The vulnerability scan of the releases the product pins, on the metrics server's host. Step one
-of the design: the pins only; the hosts' distribution packages and the appliance's firmware are
-later steps. Grype ([established tools](adr/established-tools-over-own-code.md)) matches; the kit
-program `fundament-vuln-scan` runs it and writes the metrics
+The vulnerability scan on the metrics server's host, only at a site that has one: the releases
+the product pins (step one of the design) and every Linux host's distribution packages (step
+two); the appliance's firmware is a later step. Grype
+([established tools](adr/established-tools-over-own-code.md)) matches; the kit program
+`fundament-vuln-scan` pulls, runs it and writes the metrics
 ([adr/vulnerabilities-scanned-centrally-by-an-established-scanner.md](adr/vulnerabilities-scanned-centrally-by-an-established-scanner.md)).
 
 - **The scanner.** `vuln_scan_grype_release` pins Grype 0.122.1 for amd64 by version, URL and the
@@ -194,7 +196,7 @@ program `fundament-vuln-scan` runs it and writes the metrics
   `grype db update` into `/var/lib/fundament-vuln-scan/db`; the scan never updates it itself
   (`GRYPE_DB_AUTO_UPDATE=false`). Egress: the scanner host reaches Grype's database host and the
   release hosts of the pins.
-- **The targets.** The binding reads every pin of a role some host of the site runs, from the
+- **The pins.** The binding reads every pin of a role some host of the site runs, from the
   role's resolved params (`<role>_release`, the host kit's `host_kit_uv_*`, `keycloak_version`
   and `keycloak_sha256`, `docs_portal_oauth2_*`, `backup_restic_*`), so a level that sets a pin
   is what is scanned. A `.tar.gz` goes through `release_archive` (fetched, its digest checked,
@@ -204,40 +206,79 @@ program `fundament-vuln-scan` runs it and writes the metrics
   `uv`, `keycloak`, `oauth2-proxy`, `restic`), with its version where two pins of one artifact
   are active. Not scanned: CPython (the kit pins its version, not a digest), the chat server,
   acme.sh, the NVIDIA driver and the appliance (no digest or no feed).
+- **The hosts' inventories.** Every managed host with an `ssh` endpoint runs `package_inventory`:
+  the kit program `fundament-package-inventory`, in the slow collector tier, copies `os-release`
+  and the package database (dpkg's `status`, or rpm's `rpmdb.sqlite` through SQLite's backup)
+  under `/var/lib/fundament-package-inventory`, laid out as on the host, and stamps their times
+  on every run. No format of ours: Grype reads the tree as a root file system. `pull_source`
+  serves the directory to the command account `inventory-pull` (class `managed`, `from: {type:
+  prometheus}`): `rrsync -ro` in that one directory, with `from=` the scanner's addresses. The
+  account derives the caller flow from the scanner to each host's ssh, its own included; at a
+  site without a metrics server it is inactive, so nothing lands there
+  ([model/operations.md#vulnerabilities](model/operations.md#vulnerabilities)).
+- **The pull.** `fundament-vuln-pull.timer` (hourly, up to 5 minutes later) runs
+  `fundament-vuln-scan --pull`: per host one rsync over ssh with the account's key
+  (`/root/.ssh/id_inventory_pull`, placed by `fundament.core.secret_file`) into
+  `/var/lib/fundament-vuln-scan/inventories/<host>`, written beside and renamed, never in place.
+  It is the log mirror's pull (`fundament_host.pull`, which `log_pull` uses), with the host's key
+  pinned at the first pull (`accept-new`). Hourly, so a host that is up only now and then is
+  pulled while it is; a host that is off fails its pull and keeps its last tree.
 - **The scan.** `fundament-vuln-scan.timer` (05:00) runs `fundament-vuln-scan --settings
-  /etc/fundament/vuln-scan.json`, one `grype dir:<path>` per target with its own ignore rules and
-  a time limit, and writes `fundament_vuln.prom` into the textfile directory. A converge on a
-  host without a database starts the first update and scan without waiting for them.
+  /etc/fundament/vuln-scan.json`, one `grype dir:<path>` per pin and per host with its own ignore
+  rules and a time limit, and writes `fundament_vuln.prom` into the textfile directory and
+  `/var/lib/fundament-vuln-scan/findings/<target>.tsv`, one line per finding (`vuln_id`,
+  `vuln_severity`, `package`, `installed`, `fix`, `fixed_in`, `acknowledged`). A host's
+  inventory is matched against its distribution's own tracker (Debian's security tracker,
+  Ubuntu's CVE tracker, Red Hat's security data), whose fixed versions are the distribution's,
+  backports included. A converge on a host without a database starts the first update, pull and
+  scan without waiting for them.
+- **Ubuntu without Pro.** An Ubuntu inventory is scanned twice, Grype's `fix-channel.ubuntu-esm`
+  set to `never` (what the archive offers the host) and to `always` (what Ubuntu Pro's ESM would
+  offer). A finding the first run has no fix for and the second has is `fix="esm"`: counted,
+  listed, never an alert.
 - **Acknowledgements.** The entries of `vulnerabilities.yml` and, per host with a `kernel_hold`,
-  the fixable findings of its kernel packages are Grype ignore rules
+  the fixable findings of its kernel packages (on that host's target) are Grype ignore rules
   (`vulnerability` with `include-aliases`, `package.name`, `fix-state`; every criterion must hold).
   The program drops an entry past its `until` on every run
   ([adr/vulnerability-acknowledgement-expires.md](adr/vulnerability-acknowledgement-expires.md)).
 
 | Metric | Labels | What it says |
 |---|---|---|
-| `fundament_vuln_open` | `target`, `kind` (Grype's package type), `vuln_severity`, `fix` (`available`, `none`), `acknowledged` | a count of findings, one per vulnerability and package version |
-| `fundament_vuln_fixable_info` | `target`, `package`, `installed`, `fixed_in`, `vuln_id`, `vuln_severity`, `kev` | 1 per finding with a fix, high or critical, not acknowledged; `kev` is CISA's catalogue on the id or an alias |
+| `fundament_vuln_open` | `target` (a pin or a host), `kind` (Grype's package type: `deb`, `rpm` for a host), `vuln_severity`, `fix` (`available`, `esm`, `none`), `acknowledged` | a count of findings, one per vulnerability and package version |
+| `fundament_vuln_fixable_info` | `target`, `package`, `installed`, `fixed_in`, `vuln_id`, `vuln_severity`, `kev` | 1 per finding with a fix the target can install (`available`), high or critical, not acknowledged; `kev` is CISA's catalogue on the id or an alias |
 | `fundament_vuln_db_built_timestamp_seconds` | | when the database was built; -1 when it cannot be read |
-| `fundament_vuln_scan_success` | `target` | 0 when the target's scan failed: then it has no counts, never zero |
-| `fundament_vuln_inventory_timestamp_seconds` | `target` | when its last successful scan read it |
+| `fundament_vuln_scan_success` | `target` | 0 when the target's scan failed, a host never pulled included: then it has no counts, never zero |
+| `fundament_vuln_inventory_timestamp_seconds` | `target` | a pin: when its last successful scan read it; a host: when its collector last stamped the inventory that scan read |
 
 The rule pack `vulnerabilities` (on the `prometheus` type) alerts `VulnerabilityFixAvailable`
 (warning, high or critical with a fix, for 3d), `VulnerabilityExploitedFixAvailable` (critical,
 `kev="true"`, for 1d), `VulnerabilityDatabaseStale` (warning, older than 3 days) and
 `VulnerabilityScanFailed` (warning, a failed scan, an inventory older than 2 days or no metrics
-file, for 6h). Severity alone routes them; no `delivery` label. `SecurityUpdatesPending` stays the
-floor for distribution packages. Acknowledging: [operate/accept-vulnerability.md](operate/accept-vulnerability.md).
+file, for 6h). Severity alone routes them; no `delivery` label. `fix="esm"` and `fix="none"` raise
+no alert: the generated host page names the scanner's findings file, which lists them, and
+`fundament_vuln_open` counts them. A host whose presence is not `always` raises no
+`VulnerabilityScanFailed` for a failed scan or a stale inventory: it is pulled when it is up.
+`SecurityUpdatesPending` stays the floor for distribution packages. Acknowledging:
+[operate/accept-vulnerability.md](operate/accept-vulnerability.md).
 
 Traps:
 
 - A stale database reads as "nothing new": its age has its own alert, and past five days Grype
   refuses it, so the scans fail rather than read clean.
+- A stale inventory reads as "nothing new" too: its time is the host's collector's stamp, so a
+  pull, a host's collector or the slow tier that stopped is an inventory older than two days.
 - Grype reports a Go module's finding under its GHSA id; an acknowledgement by the CVE it
   aliases holds (`include-aliases`), and KEV is read on the aliases too.
 - The URLs of the Keycloak, OAuth proxy and restic pins are built as their roles build them
   (`fundament_model.vulns`); a role that changes its URL changes it there too, or the fetch fails
   and the target's scan with it.
+- Not covered by any tracker: the hypervisor vendor's own packages (`pve-*`, `proxmox-kernel-*`),
+  which stay visible only as pending updates.
+- A host on a segment no other routes to is pulled by nobody: its scan fails until it has a path.
+- A reinstalled host presents a new key: its pull fails until its line leaves
+  `/root/.ssh/known_hosts_inventory_pull` on the scanner.
+- Debian's fixes that arrive by a point release, not the security archive, are `available` and
+  alert after 3 days although unattended updates take only security origins.
 
 ## What a site provides
 
@@ -259,8 +300,9 @@ last column says what the source did, in words.
 | `gpu-exporter`, `topology-exporter` services | `services.yml` | the live exporters | none | group, fixed host |
 | `presence` | host or class | `always`, `on-demand` (informational when down), `ephemeral` | `always` | an expect-up variable per group and host |
 | `command_callers` for `diag-agent` | `policy.yml` | who may call the agent key | account inactive, no key | two literal sources |
-| `public/account/<name>/ssh-key.pub` | site, committed | the public half for `diag-agent` and `log-pull` | no key line | a file in the secrets repository |
+| `public/account/<name>/ssh-key.pub` | site, committed | the public half for `diag-agent`, `log-pull` and `inventory-pull` | no key line | a file in the secrets repository |
 | `account/log-pull/ssh-key` | store | the puller's private half | generated | a file in the secrets repository |
+| `account/inventory-pull/ssh-key` | store | the scanner's private half for the inventory pull | generated | none |
 | `runbook` on a job, `runbook` in backup settings | `jobs.yml`, `backups.yml` | the alert's link | `runbook_base` | a path per declaration |
 | `bmc.sensors` | hardware row | the board has supply sensors, so `psu_exporter` runs | off | a per-board group variable |
 | `vulnerabilities.yml` | site, committed | known vulnerabilities the site accepts, each with a reason and an until ([operate/accept-vulnerability.md](operate/accept-vulnerability.md)) | none | none |
@@ -306,7 +348,7 @@ last column says what the source did, in words.
 | `directory-access` | `ipa_ca_down_for`, `ipa_crl_expired_for`, `ipa_exporter_degraded_for` | 10m, 1h, 6h | a restart behind an update |
 | `log-pull` | `log_pull_stale_seconds` | 10800 | two skipped hourly runs |
 | `vulnerabilities` | `vuln_fix_for`, `vuln_exploited_for` | 3d, 1d | unattended updates patch within a day: three days means something holds the fix; an exploited one goes out after a day |
-| `vulnerabilities` | `vuln_db_stale_seconds`, `vuln_inventory_stale_seconds`, `vuln_scan_failed_for` | 259200, 172800, 6h | three missed database updates, two missed scans, a scan that fails through a working day |
+| `vulnerabilities` | `vuln_db_stale_seconds`, `vuln_inventory_stale_seconds`, `vuln_scan_failed_for` | 259200, 172800, 6h | three missed database updates; two missed scans, or a host's pull or collector stopped for two days; a scan that fails through a working day |
 
 ### The `ups` service and role options
 
@@ -325,7 +367,7 @@ last column says what the source did, in words.
 | `syslog_client_forward_mode` | role option | `all` or `security`; class `workstation` sets `security` | `all` | per group |
 | `node_exporter_extra_args` | role option, per host | such as excludes on a pool host whose guests report those paths | none | per host |
 | `node_exporter_after`, `node_exporter_wants` | role options, per host | the tunnel unit a cloud VM's listener starts after | `network-online.target` | per host |
-| `log_pull_source_read_groups` | role option, per host | what the account joins to read the directory | none | per group |
+| `pull_source_read_groups` | role option, per host, account -> groups | what a pull account joins to read its directory | none | per group |
 | `topology_exporter_iface_prefixes` | role option | managed interface name prefixes | `lan,sfp,qsfp` | the site's names |
 | `smart_exporter_selftest_short_schedule`, `_long_schedule` | role options | self-test timers | weekly, monthly | the same |
 

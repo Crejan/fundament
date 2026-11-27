@@ -6,7 +6,8 @@ The hub roles render what the domains contribute (the catalogue's `observability
 |---|---|
 | `node_exporter` | The host exporter and the two-tier textfile collector runner |
 | `prometheus` | The metrics server, its scrape config and the active rule packs |
-| `vuln_scan` | Scans the product's pinned releases for known vulnerabilities with Grype |
+| `vuln_scan` | Scans the product's pinned releases and the hosts' packages for known vulnerabilities with Grype |
+| `package_inventory` | Publishes the host's package database as plain files for the scanner's pull |
 | `alertmanager` | Alert routing, inhibits, receivers and the chat and issue bridges |
 | `grafana` | The dashboard server; dashboards arrive as contributions |
 | `loki` | The log store, single tenant on the filesystem |
@@ -19,7 +20,7 @@ The hub roles render what the domains contribute (the catalogue's `observability
 | `syslog_client` | Forwards the host's logs to the site's log sink |
 | `log_aggregator` | Receives remote syslog and files it per host |
 | `log_pull` | Mirrors the logs of hosts that cannot forward, into the archive |
-| `log_pull_source` | The serving half of the log mirror: one forced-command key |
+| `pull_source` | The serving half of the read-only pulls: one forced-command key per directory |
 | `diag` | Installs the released diag package and wires its dispatcher |
 
 This collection ships no playbook.

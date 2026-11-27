@@ -119,7 +119,7 @@ Which hosts a host's change must refresh, the scraper among them:
 ## Vulnerabilities
 
 The scanner beside the metrics server (`fundament.observability.vuln_scan`, the profile row
-predicate `metrics_server`) is bound from two halves; the role and the metrics:
+predicate `metrics_server`) is bound from three parts; the role and the metrics:
 [../observability.md#vuln_scan](../observability.md#vuln_scan).
 
 - **The active pins** (`vulns.active_pins`): for every role of `vulns.PINS` some host runs, the
@@ -130,12 +130,28 @@ predicate `metrics_server`) is bound from two halves; the role and the metrics:
   `backup_restic_version` with its amd64 digest. Distinct pins of one artifact are two targets.
   A pin that is no https `.tar.gz`, `.bz2` or `.deb` with a 64-digit digest refuses the
   scanner's targets, a finding on the metrics server's host.
+- **The hosts** (`vulns.inventory_hosts`): every unparked host that carries the command account
+  `inventory-pull` of class `managed` ([people.md](people.md#command-accounts)), so every
+  managed host with an `ssh` endpoint, and none at a site without a `prometheus` provider: an
+  account `from: {type}` whose type nobody provides is inactive (`people.command_blocks`). The
+  scanner gets each with how it reaches it (`_reach`: the FQDN, else the first address) and the
+  account's private key; such a host runs `package_inventory` (predicate `inventory_source`) and
+  serves the inventory through `pull_source` (predicate `pull_source`, which also serves
+  `log-pull` on a log-source). The account derives the caller flow from each `prometheus`
+  provider to each such host's `ssh` endpoint, its own included. A host named as an active pin
+  refuses the hosts.
 - **The acknowledgements** (`vulns.acknowledgement_rows`): each entry of `vulnerabilities.yml`
   ([../../model/README.md#vulnerabilitiesyml](../../model/README.md#vulnerabilitiesyml)) with
   its reason on one line and its `until`, and per host with a `kernel_hold` one rule on that
   host for the fixable findings of its kernel packages (`linux-image-*`, `linux-headers-*`,
   `linux-modules-*`, `proxmox-kernel-*`), without an end: it lasts as long as the model holds
-  the kernel. The kernel rows match nothing until the hosts' packages are scanned (step two).
+  the kernel. Grype takes the package name as a regex anchored at both ends, so the row matches
+  the binary packages of the host's own target; `linux-tools-*` and the meta packages are not
+  among them.
+
+`vulns.findings_files(site, host)` names the scanner's list of a host's findings
+(`vuln_scan_findings_dir/<host>.tsv` on the scanner); the generated host page shows it, since
+the controller holds no findings.
 
 The load reads no clock. An entry past its `until` is the scanner's to drop on every run, and
 `fundament check` prints it as `finding: vulnerabilities.yml: <id> for <targets> expired on

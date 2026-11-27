@@ -1384,14 +1384,15 @@ types and classes declare the credentials the area specifications name:
 admin password, `pxe` the installer passphrase and root hash (per service; a machine holds
 the passphrase in its own scope, it was handed it at install),
 `managed` the automation key (site), `firewall` the appliance's API pair,
-root hash, config push key and optional firmware subscription. Two command
+root hash, config push key and optional firmware subscription. Three command
 accounts carry a product default expiry of a year: `managed` contributes
 `diag-agent` (the diag dispatcher's agent entrance, the kit program
 `fundament-diag-dispatch agent`, `from: site`: its reach is the site's
 `command_callers` entry, inactive without one; its key is
-the diag agent key), and `log-source` contributes `log-pull` (the sink's
-providers pull the directory over the distribution's `/usr/bin/rrsync
--ro`).
+the diag agent key) and `inventory-pull` (the `prometheus` providers pull the
+host's published package inventory over the distribution's `/usr/bin/rrsync
+-ro`; inactive at a site without one), and `log-source` contributes `log-pull`
+(the sink's providers pull the directory the same way).
 `site.yml` `shared_slots` (`{disk-passphrase: site/disk-passphrase}`)
 makes every entity's slot of that key a pointer at one ref, the owner; it
 shares slots a catalogue type or class declares (looked up first, so a
