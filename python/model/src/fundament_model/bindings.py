@@ -32,7 +32,7 @@ from .approvals import (
     approval_view,
     host_key_missing,
 )
-from .cloud import estate_templates, node_tunnel, provider_credential
+from .cloud import estate_templates, node_tunnel, provider_credential, tunnel_destinations
 from .datasets import (
     backups_on,
     dataset_properties,
@@ -2342,13 +2342,30 @@ def _forwarded_rlm(site: Site, svc: Any) -> tuple[str | None, int | None]:
     return (f"{rec.label}.{zone}.{site.info.base_domain}" if zone else rec.address), fwd.port
 
 
+def _tunnel_rlm(site: Site, host: str, estate: Any, svc: Any) -> Any:
+    """A host of an estate's node class bakes the image booked nodes clone, and a node reaches
+    the license service only at a provider address the tunnel's flows to it route, on the
+    service's own port: the address, since the tunnel routes no name."""
+    routed = set(tunnel_destinations(site, estate.tunnel, svc.name))
+    addrs = site_addresses(site)
+    found = next((a.address for p in providers(site, svc.name) for a in host_addresses(addrs, p)
+                  if a.address and f"{a.address}/32" in routed), None)
+    port = _rlm_port(svc)
+    return f"{port}@{found}" if found and port else Refusal(
+        f"host {host}: the booked nodes of its class reach dcv license {svc.name} at no "
+        f"address their tunnel {estate.tunnel} routes; state a forward or a flow from "
+        f"{estate.tunnel} to it")
+
+
 def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
     """The license endpoint of the `dcv` service the host provides, by name so that moving
     the license server is a DNS edit, or through the forward that publishes it where its
-    provider has no name; a realm member logs in at the greeter, which mints its home's
-    ticket. A host that provides no `dcv` service is refused: the product never guesses a
-    licence, and an empty `license` is the site's statement that the provider licenses DCV."""
-    require_host(site, host)
+    provider has no name, and for a node class the address its nodes' tunnel routes; a realm
+    member logs in at the greeter, which mints its home's ticket. A host that provides no
+    `dcv` service is refused: the product never guesses a licence, and an empty `license` is
+    the site's statement that the provider licenses DCV."""
+    h = require_host(site, host)
+    estate = next((e for e in site.cloud.estates.values() if e.node_class in h.classes), None)
     named = [s.params.get("license") for s in site.services.values()
              if s.type == DCV_TYPE and host in providers(site, s.name)]
     endpoint: Any = ""
@@ -2362,6 +2379,8 @@ def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
         if license_service is None or license_service.type != DCV_LICENSE_TYPE:
             endpoint = Refusal(f"host {host}: dcv license {named[0]} is no {DCV_LICENSE_TYPE} "
                                "service")
+        elif estate is not None:
+            endpoint = _tunnel_rlm(site, host, estate, license_service)
         else:
             serving = providers(site, license_service.name)
             name = fqdn(site, serving[0]) if serving else None

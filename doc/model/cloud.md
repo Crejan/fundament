@@ -144,6 +144,13 @@ builder holds an address on. The service derives a license flow from the node
 class, which admits the builder; booked nodes are no model hosts and reach the
 license service by a forward or a flow from the tunnel segment.
 
+The builder's endpoint is the nodes': the image is baked on it. A node routes
+only the tunnel's destinations, so neither the provider's name nor a forward's
+address on a site segment reaches it. A host of an estate's node class
+therefore takes the license provider's address that the tunnel's flows to the
+service route, on the service's own `rlm` port
+(`cloud.tunnel_destinations`); where none routes one, the binding refuses it.
+
 A forward whose `from` names the tunnel segment admits the segment's whole
 prefix at its via host, even where the tunnel routes the nodes straight to the
 provider's /32: a stated source is admitted, and the model cannot know the

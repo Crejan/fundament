@@ -102,6 +102,30 @@ def test_a_host_that_runs_the_dcv_server_states_its_dcv_service(copy, seat, endp
         assert re.fullmatch(endpoint, params_for(site, "desk1")[key].value)
 
 
+@pytest.mark.parametrize("provider, forwards", [
+    ("jump", "  segments: [backend]\n  forwards:\n    - {endpoint: rlm, via: hv1, segment: admin, "
+             "port: 15053, from: {segment: nodes}}\n"),
+    ("store", ""),
+], ids=["routed", "unrouted"])
+def test_a_booked_node_checks_out_at_an_address_its_tunnel_routes(copy, provider, forwards):
+    # The builder's values are the image's: a clone routes only the tunnel's destinations, so
+    # neither the provider's name nor the forward's address on a site segment reaches it, nor
+    # an address routed for another service (jump's wiki).
+    copy.replace("hosts/spoke1.yml", "os: debian-12\nclasses: [edge-node]\n",
+                 "os: ubuntu-24.04-server\nclasses: [edge-node, cloud-node]\n")
+    copy.append("services.yml", "license:\n  type: dcv-license\n"
+                                f"  provided_by: {{host: {provider}}}\n{forwards}"
+                                "node-seat:\n  type: dcv\n  provided_by: {class: cloud-node}\n"
+                                "  params: {license: license}\n")
+    site = copy.load()
+    bound = bind_dcv_server(site, "spoke1")["dcv_server_license_endpoint"]
+    if forwards:
+        assert bound == f"5053@{address(site, 'jump', 'backend')}"
+    else:
+        assert isinstance(bound, Refusal) and bound.why.endswith(
+            "at no address their tunnel nodes routes; state a forward or a flow from nodes to it")
+
+
 def test_a_higher_level_replaces_only_by_removing(copy):
     copy.replace("catalogue/hardware/generic-desktop.yml", "cores: 8\n",
                  "cores: 8\nkernel: {cmdline: {add: [mitigations=off]}}\n")

@@ -54,6 +54,21 @@ def provider_ingress(site: Site, provider: str) -> dict[str, list[Rule]]:
             if h.cloud is not None and h.cloud.provider == provider}
 
 
+def tunnel_destinations(site: Site, tunnel: str, service: str | None = None
+                        ) -> tuple[str, ...]:
+    """The /32s the allow flows from the tunnel segment (or a group holding it) reach, in
+    address order; with `service`, those of the flows to it alone. Consumption is a flow."""
+    seg = Ref("segment", tunnel)
+    flows = {f.name for f in all_flows(site) if f.action == "allow"
+             and f.source.kind in ("group", "segment") and seg in leaves(site, f.source)}
+    found: set[str] = set()
+    for host in sorted(site.hosts):
+        for rule in flows_to(site, host):
+            if rule.flow in flows and rule.family == 4 and service in (None, rule.service):
+                found |= {d for d in rule.destinations if d.endswith("/32")}
+    return tuple(sorted(found, key=ipaddress.ip_network))
+
+
 def node_tunnel(site: Site, estate: str) -> NodeTunnel:
     found = site.cloud.estates.get(estate)
     if found is None:
@@ -63,19 +78,10 @@ def node_tunnel(site: Site, estate: str) -> NodeTunnel:
     rows = sorted((a for a in addrs if a.segment == found.tunnel), key=lambda a: a.index)
     anchor_svc = site.services[found.anchor]
     port = next(e.ports.first for e in anchor_svc.endpoints if e.ports is not None)
-    # Consumption is a flow: the flows whose source stands for the tunnel segment.
-    tunnel = Ref("segment", found.tunnel)
-    flows = {f.name for f in all_flows(site) if f.action == "allow"
-             and f.source.kind in ("group", "segment") and tunnel in leaves(site, f.source)}
-    destinations: set[str] = set()
-    for host in sorted(site.hosts):
-        for rule in flows_to(site, host):
-            if rule.flow in flows and rule.family == 4:
-                destinations |= {d for d in rule.destinations if d.endswith("/32")}
     return NodeTunnel(
         prefix=str(seg.prefix), anchor=rows[0].owner, anchor_address=rows[0].address,
         endpoint=f"{found.endpoint}.{site.info.base_domain}", port=port,
-        destinations=tuple(sorted(destinations, key=ipaddress.ip_network)),
+        destinations=tunnel_destinations(site, found.tunnel),
         management_peer=ManagementPeer(rows[1].owner, f"{rows[1].address}/32")
         if len(rows) > 1 else None,
         keepalive=NODE_KEEPALIVE)
