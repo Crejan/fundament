@@ -268,8 +268,8 @@ def names_by_node(site: Site, host: str) -> bool:
 
 
 def bind_base(site: Site, host: str) -> dict[str, Any]:
-    """Name, mirrors, time and locale, chrony's servers, and the
-    address of the hosts line where the class keeps no loopback line."""
+    """Name, mirrors, time and locale, chrony's servers, whether the host is a container
+    guest, and the address of the hosts line where the class keeps no loopback line."""
     h = require_host(site, host)
     where = f"host {host} base"
     loopback = _level_value(site, host, "fundament.linux.base.base_hosts_loopback")
@@ -313,6 +313,9 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
         "base_time_allow": allow,
         "base_machine": machine,
         "base_names_by_node": names_by_node(site, host),
+        # A container, LXC or Incus, shares its node's kernel clock and cannot set it: the
+        # node disciplines it.
+        "base_container_guest": h.kind == "container",
     }
 
 

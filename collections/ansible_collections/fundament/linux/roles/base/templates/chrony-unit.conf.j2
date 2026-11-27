@@ -1,4 +1,10 @@
 # fundament base: a stopped clock daemon lets the clock drift past Kerberos tolerance.
+{% if base_container_guest %}
+# With -x chronyd needs no CAP_SYS_TIME; the distribution's condition on it would skip the
+# unit in a container whose bounding set lacks it (a privileged LXC guest).
+[Unit]
+ConditionCapability=
+{% endif %}
 [Service]
 Restart=always
 RestartSec=5s

@@ -23,3 +23,4 @@ bound:
   - base_time_allow
   - base_machine
   - base_names_by_node
+  - base_container_guest

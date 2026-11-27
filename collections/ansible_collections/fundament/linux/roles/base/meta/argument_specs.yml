@@ -7,9 +7,10 @@ argument_specs:
     description:
       - Package prerequisites (needrestart in list mode before any install, the site's
         mirror, the operator CLI set, the Ubuntu purge list), the host's name and hosts
-        line, time zone and locale, chrony with the model's time sources, the journal cap,
-        and on machines masked sleep targets and
-        e2scrub where the root volume group has no free extents. Never reboots.
+        line, time zone and locale, chrony with the model's time sources (on a container
+        guest only where it serves time, then with -x), the journal cap, and on machines
+        masked sleep targets and e2scrub where the root volume group has no free extents.
+        Never reboots.
     options:
       base_host_name:
         type: str
@@ -83,6 +84,13 @@ argument_specs:
         description: The host is an LXC guest of a Proxmox node, which writes its
           /etc/hostname and its names into /etc/hosts at every start from the guest's
           config; base then writes neither (fix-18). Bound.
+      base_container_guest:
+        type: bool
+        default: false
+        description: The host is a container guest (LXC or Incus). It shares its node's
+          kernel clock and cannot set it; the node disciplines it. chrony then runs only
+          where base_time_allow is non-empty, with -x (serves time, never sets the clock);
+          elsewhere base removes chrony and its drop-ins. Bound.
       base_set_hostname:
         type: bool
         default: true

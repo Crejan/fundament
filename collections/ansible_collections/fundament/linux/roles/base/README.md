@@ -1,0 +1,18 @@
+# base
+
+What every managed host gets first: package prerequisites, its name and hosts line, time zone
+and locale, chrony on the model's time sources, the journal cap, and on a machine masked sleep
+targets and e2scrub. Reboots nothing.
+
+Inputs, bound by `bind_base`: the name, FQDN, realm, mirrors, zone, locale, the time sources
+(`base_time_servers`, `_upstream`, `_allow`), `base_machine`, `base_names_by_node`,
+`base_container_guest`. Class values: hostname and hosts line, journal cap, extra packages, apt
+components and pockets (`doc/linux.md#base`).
+
+Traps: a container guest (`base_container_guest`, LXC or Incus) shares its node's kernel clock
+and cannot set it; the node is the host that disciplines it. Debian's unit starts chronyd in an
+unprivileged container (its `ConditionCapability=CAP_SYS_TIME` sees the namespaced capability),
+and chronyd then exits on the clock it may not set. So a container guest that serves time
+(`base_time_allow`) runs chrony with `-x`, added to the distribution's options file, and serves
+the node's clock; any other has no chrony, and base purges the one an earlier run installed,
+with the product's drop-ins.

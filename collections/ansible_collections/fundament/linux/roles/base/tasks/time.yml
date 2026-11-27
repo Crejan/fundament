@@ -1,72 +1,129 @@
 ---
-# chrony everywhere, on the model's sources; restarted on failure, since a clock beyond
-# Kerberos tolerance takes identity and the shares down (baseline trap 8).
+# chrony on the model's sources; restarted on failure, since a clock beyond Kerberos
+# tolerance takes identity and the shares down (baseline trap 8). A container guest shares
+# its node's kernel clock and cannot set it: the node disciplines it. One that serves time
+# (allow prefixes) runs chrony with -x, serving the node's clock without setting it; any
+# other has no chrony, and loses the one an earlier run installed.
 
-- name: Install chrony
-  ansible.builtin.package:
-    name: chrony
-    state: present
-  register: base_chrony_install
+- name: Leave a container guest's clock to its node
+  when: base_container_guest and base_time_allow | length == 0
+  block:
+    - name: Remove the product's chrony drop-ins
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ base_chrony[ansible_facts['os_family']].confdir }}/fundament.conf"
+        - "/etc/systemd/system/{{ base_chrony[ansible_facts['os_family']].unit }}.service.d/fundament.conf"
+      notify: "base: reload systemd"
 
-- name: Say what the real run does after the install
-  ansible.builtin.debug:
-    msg: >-
-      check mode: chrony is not installed yet; the real run includes its drop-in directory
-      and enables and starts it
-  when: ansible_check_mode and base_chrony_install is changed
+    - name: Purge chrony (Debian family)
+      ansible.builtin.apt:
+        name: chrony
+        state: absent
+        purge: true
+      when: ansible_facts['os_family'] == 'Debian'
 
-- name: Include the drop-in directory from the main configuration
-  ansible.builtin.lineinfile:
-    path: "{{ base_chrony[ansible_facts['os_family']].main }}"
-    line: "confdir {{ base_chrony[ansible_facts['os_family']].confdir }}"
-  when: not (ansible_check_mode and base_chrony_install is changed)
-  notify: "base: restart chrony"
+    - name: Remove chrony
+      ansible.builtin.package:
+        name: chrony
+        state: absent
+      when: ansible_facts['os_family'] != 'Debian'
 
-- name: Create the chrony drop-in directory
-  ansible.builtin.file:
-    path: "{{ base_chrony[ansible_facts['os_family']].confdir }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
+- name: Run chrony
+  when: not base_container_guest or base_time_allow | length > 0
+  block:
+    - name: Install chrony
+      ansible.builtin.package:
+        name: chrony
+        state: present
+      register: base_chrony_install
 
-- name: Write the model's time sources
-  ansible.builtin.template:
-    src: chrony.conf.j2
-    dest: "{{ base_chrony[ansible_facts['os_family']].confdir }}/fundament.conf"
-    owner: root
-    group: root
-    mode: "0644"
-  notify: "base: restart chrony"
+    - name: Say what the real run does after the install
+      ansible.builtin.debug:
+        msg: >-
+          check mode: chrony is not installed yet; the real run includes its drop-in
+          directory, on a container guest adds -x to its options, and enables and starts it
+      when: ansible_check_mode and base_chrony_install is changed
 
-- name: Report a host with no model time source
-  ansible.builtin.debug:
-    msg: >-
-      {{ base_host_name }}: the site has no ntp service the host reaches; the
-      distribution's sources stay in effect
-  when: (base_time_servers + base_time_upstream) | length == 0
+    - name: Include the drop-in directory from the main configuration
+      ansible.builtin.lineinfile:
+        path: "{{ base_chrony[ansible_facts['os_family']].main }}"
+        line: "confdir {{ base_chrony[ansible_facts['os_family']].confdir }}"
+      when: not (ansible_check_mode and base_chrony_install is changed)
+      notify: "base: restart chrony"
 
-- name: Create the chrony unit drop-in directory
-  ansible.builtin.file:
-    path: "/etc/systemd/system/{{ base_chrony[ansible_facts['os_family']].unit }}.service.d"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
+    # The distribution's options file, not ExecStart: its other options stay. -x is added
+    # once; the regexp no longer matches a line that has it.
+    - name: Serve time without setting the clock on a container guest (Debian family)
+      ansible.builtin.lineinfile:
+        path: /etc/default/chrony
+        regexp: '^DAEMON_OPTS="((?:(?!-x\b)[^"])*)"$'
+        line: 'DAEMON_OPTS="\1 -x"'
+        backrefs: true
+      when:
+        - base_container_guest
+        - ansible_facts['os_family'] == 'Debian'
+        - not (ansible_check_mode and base_chrony_install is changed)
+      notify: "base: restart chrony"
 
-- name: Restart chrony whenever it stops
-  ansible.builtin.template:
-    src: chrony-unit.conf.j2
-    dest: "/etc/systemd/system/{{ base_chrony[ansible_facts['os_family']].unit }}.service.d/fundament.conf"
-    owner: root
-    group: root
-    mode: "0644"
-  notify: "base: restart chrony"
+    - name: Serve time without setting the clock on a container guest (RedHat family)
+      ansible.builtin.lineinfile:
+        path: /etc/sysconfig/chronyd
+        regexp: '^OPTIONS="((?:(?!-x\b)[^"])*)"$'
+        line: 'OPTIONS="\1 -x"'
+        backrefs: true
+      when:
+        - base_container_guest
+        - ansible_facts['os_family'] == 'RedHat'
+        - not (ansible_check_mode and base_chrony_install is changed)
+      notify: "base: restart chrony"
 
-- name: Enable and start chrony
-  ansible.builtin.systemd_service:
-    name: "{{ base_chrony[ansible_facts['os_family']].unit }}"
-    enabled: true
-    state: started
-    daemon_reload: true
-  when: not (ansible_check_mode and base_chrony_install is changed)
+    - name: Create the chrony drop-in directory
+      ansible.builtin.file:
+        path: "{{ base_chrony[ansible_facts['os_family']].confdir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Write the model's time sources
+      ansible.builtin.template:
+        src: chrony.conf.j2
+        dest: "{{ base_chrony[ansible_facts['os_family']].confdir }}/fundament.conf"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: "base: restart chrony"
+
+    - name: Report a host with no model time source
+      ansible.builtin.debug:
+        msg: >-
+          {{ base_host_name }}: the site has no ntp service the host reaches; the
+          distribution's sources stay in effect
+      when: (base_time_servers + base_time_upstream) | length == 0
+
+    - name: Create the chrony unit drop-in directory
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ base_chrony[ansible_facts['os_family']].unit }}.service.d"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Restart chrony whenever it stops
+      ansible.builtin.template:
+        src: chrony-unit.conf.j2
+        dest: "/etc/systemd/system/{{ base_chrony[ansible_facts['os_family']].unit }}.service.d/fundament.conf"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: "base: restart chrony"
+
+    - name: Enable and start chrony
+      ansible.builtin.systemd_service:
+        name: "{{ base_chrony[ansible_facts['os_family']].unit }}"
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: not (ansible_check_mode and base_chrony_install is changed)

@@ -68,7 +68,8 @@ principal),
 `base_mirror_debian`, `base_mirror_rhel`, `base_timezone`, `base_locale`,
 `base_time_servers` (without the host's own addresses), `base_time_upstream` and
 `base_time_allow` (on an `ntp` provider), `base_machine`, `base_names_by_node` (a
-container of a node that runs `lxc_container`). Class
+container of a node that runs `lxc_container`), `base_container_guest` (the host's kind is
+`container`: an LXC guest of a Proxmox node or an Incus guest). Class
 values: `base_set_hostname`, `base_hosts_loopback`, `base_journal_cap`,
 `base_packages_extra`, `base_apt_components_*`, `base_apt_pockets_*`.
 
@@ -97,6 +98,38 @@ Traps:
 - chrony's unit drop-in restarts it whenever it stops: a clock past Kerberos
   tolerance takes identity and shares down. No model source: the distribution's
   stay, reported. Only this role writes a journald size.
+- A container guest shares its node's kernel clock and cannot set it: the kernel checks
+  `CAP_SYS_TIME` in the initial user namespace, which no container holds. The node is the
+  host that disciplines the clock. Debian 13's unit carries `ConditionCapability=CAP_SYS_TIME`
+  and no container case of its own; in an unprivileged LXC guest the capability is in the
+  container's bounding set (namespaced), so the condition holds, chronyd starts and exits
+  on the clock it may not set. With `base_container_guest` base therefore runs chrony only
+  where the guest serves time (`base_time_allow`, an `ntp` provider): with `-x`, added to
+  the distribution's options file (`DAEMON_OPTS` in `/etc/default/chrony`, `OPTIONS` in
+  `/etc/sysconfig/chronyd`), so it serves the node's clock and never sets it; its unit
+  drop-in clears the capability condition, which `-x` does not need. Any other container
+  guest has no chrony: base purges the one an earlier run installed, with the product's
+  two drop-ins. A VM and a machine keep chrony disciplining their own clock. The
+  failed-unit alert watches `chrony.service` only on an `ntp` provider, which keeps it
+  running.
+
+### Hand check: a container guest's clock
+
+On a site with a container guest that provides no `ntp` service (guest A) and, where the site
+has one, a container guest that provides it (guest B), both on a node with `lxc_container`,
+after `fundament converge SITE --limit <guest>` of each; nothing of this runs in CI.
+
+- The time phase of each converge passes; a second converge reports no change in base's time
+  tasks.
+- On the node, as root: `pct exec <vmid of A> -- systemctl is-enabled chrony` prints
+  `not-found` (or nothing, with the exit code 1: the unit file is gone after the purge), never
+  `enabled`; `pct exec <vmid of A> -- dpkg -l chrony` lists no `ii` line.
+- On the node: `pct exec <vmid of B> -- grep DAEMON_OPTS /etc/default/chrony` shows `-x`
+  once; `pct exec <vmid of B> -- chronyc tracking` answers, with `Leap status` not
+  `Not synchronised` once a source is reached, and `date` inside B and on the node agree.
+
+Record: the property ("a container guest does not discipline the clock"), the date, the
+commit, the node, the guests and their OS, the result.
 
 ### Mirror and sources
 
