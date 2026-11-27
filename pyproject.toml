@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 # The workspace depends on its own packages so `uv run pytest` imports them.
 dependencies = [
     "fundament-booking",
-    "fundament-cli",
+    "fundament-cli[docs]",
     "fundament-host",
     "fundament-intake",
     "fundament-iso",

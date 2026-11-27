@@ -49,8 +49,10 @@ working rules.
 per product role with its inputs from `meta/argument_specs.yml`, under
 `doc/generated/reference/roles/` with an index at `reference/roles/index.md`, the
 playbooks and the drift of the hand-written "What a site provides" tables, and the
-concepts and ADR indexes. `make docs/check` builds it, then lints the docs; the warn
-findings go to `.cache/docslint/warn-report.md`. Both need the docratchet plugin's
+concepts and ADR indexes. `make docs/check` builds it and, with `make docs/build`, the
+product reference and a fixture site's tree with zensical in strict mode (a warning, such as
+a missing anchor, fails, and so does a placeholder HTML swallowed), then lints the docs; the
+warn findings go to `.cache/docslint/warn-report.md`. Both need the docratchet plugin's
 checkout (`DOCRATCHET=<path>`, by default found beside `BEADS_DIR`) and the project
 environment of `make sync`.
 

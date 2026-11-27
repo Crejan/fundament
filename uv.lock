@@ -597,7 +597,7 @@ version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fundament-booking" },
-    { name = "fundament-cli" },
+    { name = "fundament-cli", extra = ["docs"] },
     { name = "fundament-host" },
     { name = "fundament-intake" },
     { name = "fundament-iso" },
@@ -618,7 +618,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fundament-booking", editable = "python/booking" },
-    { name = "fundament-cli", editable = "python/cli" },
+    { name = "fundament-cli", extras = ["docs"], editable = "python/cli" },
     { name = "fundament-host", editable = "python/host" },
     { name = "fundament-intake", editable = "python/intake" },
     { name = "fundament-iso", editable = "python/iso" },

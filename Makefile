@@ -126,8 +126,20 @@ docs: docs/plugin ## Build doc/generated (untracked): the role reference and the
 	$(DOCSLINT) generate --root . --config docslint.toml
 
 .PHONY: docs/check
-docs/check: docs ## Build doc/generated, then lint the docs with the docratchet plugin's docslint
+docs/check: docs docs/build ## Build doc/generated and the zensical trees, then lint the docs with the docratchet plugin's docslint
 	$(DOCSLINT) check --root . --config docslint.toml
+
+# What a reader gets: the product reference alone and a fixture site's handbook, which carries
+# the product's docs too, each built by zensical in strict mode (tools/docs_build.py).
+DOCS_BUILD := .cache/docs-build
+
+.PHONY: docs/build
+docs/build: ## Build the reference tree and a fixture site's tree with zensical; fail on a warning or an element Markdown never writes
+	uv sync --locked
+	rm -rf $(DOCS_BUILD)
+	uv run --locked fundament doc --reference-only --out $(DOCS_BUILD)/reference
+	uv run --locked fundament doc tests/model/fixtures/sites/example --out $(DOCS_BUILD)/example
+	uv run --locked python tools/docs_build.py $(DOCS_BUILD)/reference $(DOCS_BUILD)/example
 
 .PHONY: worktree/%/add
 worktree/%/add: ## Operator only, unsandboxed: create .claude/worktrees/<slug> on agent/<slug> (from agent/main; BASE=<branch> to stack)
