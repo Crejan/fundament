@@ -32,8 +32,8 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `ca_root` | | re-issue a path-length-0 site CA root with path length 1 |
 | `ca_revoke` | `serial` or `person` | revoke at the online signer |
 
-Plugins: `workspace_person` (the onboard and offboard steps through the Admin SDK) and the lookup
-`people` (`estate_persons` from the workspace), both on the controller with Google's own client.
+Plugin: `workspace_person` (the onboard and offboard steps through the Admin SDK), on the
+controller with Google's own client.
 
 What each role takes, its traps, and what a site provides: `doc/identity.md`. Paths are the product's
 `doc/`.

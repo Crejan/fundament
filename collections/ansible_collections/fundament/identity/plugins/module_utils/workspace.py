@@ -11,10 +11,6 @@ import json
 from typing import Any
 
 # The delegation the admin key needs (doc/identity.md#people-on-a-hosted-directory).
-READ_SCOPES = (
-    "https://www.googleapis.com/auth/admin.directory.user.readonly",
-    "https://www.googleapis.com/auth/admin.directory.group.member.readonly",
-)
 WRITE_SCOPES = (
     "https://www.googleapis.com/auth/admin.directory.user",
     "https://www.googleapis.com/auth/admin.directory.group.member",
@@ -63,26 +59,6 @@ def posix(record: dict[str, Any]) -> dict[str, Any] | None:
     """The user's primary POSIX account, else its first."""
     accounts = record.get("posixAccounts") or []
     return next((a for a in accounts if a.get("primary")), accounts[0] if accounts else None)
-
-
-def group_members(svc: Any, group: str) -> list[dict[str, Any]]:
-    """Every user in the group, nested groups resolved, each with its POSIX account and keys:
-    {login, uid, gecos, mail, keys}; a member without a POSIX account is left out."""
-    members = _pages(svc.members().list, "members", groupKey=group,
-                     includeDerivedMembership=True, maxResults=_PAGE)
-    out = []
-    for m in members:
-        if m.get("type") != "USER" or m.get("status", "ACTIVE") != "ACTIVE":
-            continue
-        record = user(svc, m["email"])
-        account = posix(record or {})
-        if record is None or record.get("suspended") or account is None:
-            continue
-        out.append({"login": account.get("username"), "uid": int(account["uid"]),
-                    "gecos": account.get("gecos") or record.get("name", {}).get("fullName", ""),
-                    "mail": record.get("primaryEmail"),
-                    "keys": [k["key"] for k in record.get("sshPublicKeys") or [] if k.get("key")]})
-    return out
 
 
 def used_uids(svc: Any) -> set[int]:

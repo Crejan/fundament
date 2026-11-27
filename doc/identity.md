@@ -258,17 +258,12 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   device sessions, sign-in cookies), then ends each `sso` service's own sessions: the dashboards
   through Grafana's admin API on its host (logout on every device, then disable); a remote
   console has no session API and is named for the operator to remove by hand.
-- **The estate's persons**: the lookup `fundament.identity.people estate_persons <estate>` reads
-  the estate group's members with their `posixAccounts` and `sshPublicKeys` and hands them to
-  `estate_persons` as its persons (gid the estate group's; a member without a POSIX account or
-  suspended is left out; a uid outside the range is refused, and so is a POSIX username that
-  is not the login of the person row with the user's address, or a row's login on another
-  address: [model/people.md#a-persons-name-is-the-login](model/people.md#a-persons-name-is-the-login)).
+- **The estate's persons**: a booking estate on a hosted directory is not supported until built;
+  `estate_persons` is None there and the nodes carry no account table.
 
 The admin key's domain-wide delegation (Admin console, Security, API controls), the scopes:
 `admin.directory.user`, `admin.directory.group.member`, `admin.directory.user.security` for the
-playbooks, `admin.directory.user.readonly` and `admin.directory.group.member.readonly` for the
-lookup (all under `https://www.googleapis.com/auth/`). The gate's key
+playbooks (all under `https://www.googleapis.com/auth/`). The gate's key
 (`site/provider/<issuer>/service-account`) is a separate one with only
 `admin.directory.group.readonly`: it reaches a host, the admin key stays on the controller.
 

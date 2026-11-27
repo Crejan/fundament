@@ -21,7 +21,7 @@ from .entities import (
     Site,
 )
 from .errors import ModelError
-from .hosted import HOSTED_LDAP, hosted_ldap, primary_mail
+from .hosted import HOSTED_LDAP, hosted_ldap
 from .query import (
     active_classes,
     active_types,
@@ -528,37 +528,13 @@ def profile_quotas(site: Site, name: str) -> dict[str, str | None]:
     return {k: profile.quotas.get(k) or _quota_default(site, k) for k in ("home", "offsite")}
 
 
-def estate_persons(site: Site, estate: str,
-                   provided: list[dict[str, Any]] | None = None
-                   ) -> tuple[ProjectedPerson, ...] | None:
+def estate_persons(site: Site, estate: str) -> tuple[ProjectedPerson, ...] | None:
     """The persons an estate's nodes carry: on a site without a directory every enabled
-    member of the estate's group; on a hosted-ldap site the group's members as the
-    controller read them from the provider (`provided`: {login, uid, gecos, mail, keys},
-    google-sso); None on a directory site, where the directory answers."""
+    member of the estate's group; None on a directory or hosted-ldap site, where the
+    directory answers."""
     found = site.cloud.estates.get(estate)
     if found is None:
         raise ModelError([f"no estate {estate} in site {site.info.name}"])
-    if backend(site) == HOSTED_LDAP and provided is not None:
-        gid = site.identity.groups[found.group].gid
-        lo, hi = hosted_ldap(site).id_range
-        rows = {primary_mail(site, login).lower(): login for login in site.persons}
-        out = []
-        for p in sorted(provided, key=lambda p: p["login"]):
-            if not LOGIN.fullmatch(p["login"]) or not lo <= int(p["uid"]) <= hi:
-                raise ModelError([f"estate {estate}: provider user {p['login']!r} has no "
-                                  f"login or a uid outside {lo}-{hi}"])
-            # A person's name is the login: a row's user under another username, or a row's
-            # username on another user, is one person with two names; onboarding fixes it.
-            row = rows.get(str(p.get("mail") or "").lower())
-            if (row is not None and row != p["login"]) or (
-                    row is None and p["login"] in site.persons):
-                raise ModelError([f"estate {estate}: provider user {p.get('mail')} has the "
-                                  f"POSIX username {p['login']}, which is not the login of "
-                                  "the person row with that address; run the onboarding "
-                                  "for the person"])
-            out.append(ProjectedPerson(p["login"], int(p["uid"]), gid, p.get("gecos") or "",
-                                       p.get("mail"), tuple(p.get("keys") or ())))
-        return tuple(out)
     if backend(site) != "local":
         return None
     gid = site.identity.groups[found.group].gid

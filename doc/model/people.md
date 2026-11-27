@@ -465,8 +465,8 @@ query.
 nodes ([cloud.md#booking-estates](cloud.md#booking-estates)): on a local
 site every enabled member of the estate's group as login, uid, gid, gecos,
 mail and keys, the gid the estate group's, not a person field. On a
-directory site it is None: nodes ask the directory. On a hosted directory the
-lookup `fundament.identity.people` reads the provider
+directory or hosted-directory site it is None: nodes ask the directory; a booking
+estate on a hosted directory is not supported until built
 ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
 
 ## VPN identities

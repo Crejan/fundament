@@ -218,12 +218,3 @@ def offboard_inputs(site: Site, login: str) -> dict[str, Any]:
             "key_ref": admin_key_ref(hosted.name),
             "login": login, "primary_email": primary_mail(site, login), "revokes": revokes}
 
-
-def estate_group_mail(site: Site, estate: str) -> str:
-    """The provider group whose members an estate's nodes carry."""
-    from .errors import ModelError
-
-    found = site.cloud.estates.get(estate)
-    if found is None:
-        raise ModelError([f"no estate {estate} in site {site.info.name}"])
-    return group_mail(site, found.group)
