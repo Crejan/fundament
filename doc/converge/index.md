@@ -34,7 +34,9 @@ names that path. Nothing at or above the working directory is a refusal (exit 2)
 ([../secret-store/cli.md](../secret-store/cli.md)). Every verb compares the site's
 [release pin](#the-release-pin) with its own version. The command is installed as a tool
 from the built wheels ([Installing the CLI](#installing-the-cli)); `fundament --version`
-names the release.
+names the release and the product commit its wheel was built from,
+`fundament <version> (built from <commit>)`, and `fundament check` prints the same line first
+on stderr.
 
 ## fundament check
 
@@ -63,7 +65,8 @@ A line the site's `acknowledged.yml` names prints as `acknowledged: <line> (reas
 before the new lines; an entry no line matches is a new line; `--acknowledge-template` prints
 the new lines as entries to fill in instead
 ([../model/findings.md#acknowledged-findings](../model/findings.md#acknowledged-findings)).
-The last line, on stderr, is `check <site>: ok`, `N finding(s)` (`N new, M acknowledged`
+The first line on stderr is `fundament --version`'s, the release and the commit it was built
+from; the last line, on stderr, is `check <site>: ok`, `N finding(s)` (`N new, M acknowledged`
 where lines are acknowledged) or `refused`. Exit 0 with nothing to report, 1 with findings,
 acknowledged or not, 2 refused (the model, usage, no such directory, a malformed
 `acknowledged.yml`). A

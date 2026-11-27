@@ -1,7 +1,7 @@
 """The installed release the runner ships with: its collection root, its product docs, its
 source checkout when it runs from one, the docs extra's site builder, the versions it
-reports, the ansible-core floor (runner brief B2, B5), and the site's release pin against its
-own version (cli-iface).
+reports and the commit it was built from, the ansible-core floor (runner brief B2, B5), and
+the site's release pin against its own version (cli-iface).
 """
 
 from __future__ import annotations
@@ -178,6 +178,32 @@ def installed() -> str:
         return version("fundament-cli")
     except PackageNotFoundError:
         return "0+source"
+
+
+# Written by the wheel's build hook (python/cli/hatch_build.py); a source tree has none.
+BUILD_INFO = PACKAGE / "build-info.json"
+
+
+def build_commit() -> tuple[str, bool] | None:
+    """The product commit this installed release was built from, and whether the checkout
+    held changes git did not have then; None from a source tree, which records none."""
+    try:
+        data = json.loads(BUILD_INFO.read_text(encoding="utf-8"))
+        return str(data["commit"]), bool(data["dirty"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def identity() -> str:
+    """`fundament <version> (<where it was built from>)`: what `fundament --version` and the
+    head of `fundament check` print, and what a site's repin commit names."""
+    built = build_commit()
+    if built is None:
+        where = "a source tree, no build commit"
+    else:
+        commit, dirty = built
+        where = f"built from {commit}" + (" with uncommitted changes" if dirty else "")
+    return f"fundament {installed()} ({where})"
 
 
 def pin_of(text: str) -> str:

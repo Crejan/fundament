@@ -81,9 +81,22 @@ Run from the repository's root; `<SITE DIR>` is this directory.
 **No changing state in the README.** No load numbers, finding counts, host or slot counts,
 roll-out notes, open work or product commits: they are stale the day after they are written.
 The handbook and `fundament check` state them from the model each time; open work is the
-tracker's; the product commit a site is read against is the repin's
-([repin.md](repin.md)). A paragraph the form has no place for goes into one of the `doc/` pages,
-or is a question whether it belongs to the site at all.
+tracker's; the product commit is the repin's ([below](#the-product-commit)). A paragraph the
+form has no place for goes into one of the `doc/` pages, or is a question whether it belongs to
+the site at all.
+
+### The product commit
+
+The site pins `release` in `site.yml`, a major.minor; within it the product moves without a new
+version. The exact product commit is a fact of two places, neither a page:
+
+- **The installed release** names the commit its wheel was built from: `fundament --version`
+  prints `fundament <version> (built from <commit>)`, with ` with uncommitted changes` where the
+  product checkout held any, and `fundament check` prints the same line first on stderr. A
+  release run from a source checkout says `(a source tree, no build commit)`.
+- **The site's repin commit** names the commit the site was adapted to and checked against, in
+  its message: `repinned to <commit>` ([repin.md](repin.md)). `git log --grep 'repinned to'` in
+  the site repository lists them.
 
 ### A repository with several sites
 

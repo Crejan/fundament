@@ -8,11 +8,12 @@ roles (the tree and surface check the converge runs, over `<site>/collections` o
 `site_roles` directory, `role:`), the release pin (`release:`) and the site's hand-written
 pages against their fixed layout (`layout:`, `fundament_cli.layout`). A line the site's
 `acknowledged.yml` names prints as `acknowledged:` with its reason, before the new ones, and an
-entry no line matches is a new line (`fundament_cli.acknowledged`). Exit 0 with no line, 1 with
-any, acknowledged or not, 2 refused. `--roles-out` writes the site's role catalogue, as
-`fundament-catalogue-roles --site --out` does, when the roles pass. `--acknowledge-template`
-prints the new lines as entries of `acknowledged.yml` with an empty reason instead;
-`--makefile-template` prints the release's site Makefile and reads no site.
+entry no line matches is a new line (`fundament_cli.acknowledged`). The first line on stderr
+names the release and the commit it was built from, as `fundament --version` does. Exit 0
+with no line, 1 with any, acknowledged or not, 2 refused. `--roles-out` writes the site's role
+catalogue, as `fundament-catalogue-roles --site --out` does, when the roles pass.
+`--acknowledge-template` prints the new lines as entries of `acknowledged.yml` with an empty
+reason instead; `--makefile-template` prints the release's site Makefile and reads no site.
 
 No boundary here: this is the working tree's check, the converge checks the commit. The
 site is the argument resolved against the working directory, or the nearest `site.yml` at or
@@ -103,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.makefile_template:
         print(layout.MAKEFILE_TEMPLATE.read_text(encoding="utf-8"), end="")
         return OK
+    print(release.identity(), file=sys.stderr)
     try:
         site_dir = site_directory(args.site_dir).resolve()
     except SettingsError as exc:

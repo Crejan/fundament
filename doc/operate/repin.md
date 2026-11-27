@@ -23,7 +23,7 @@ In this order, with the new release installed on the controller
 
 | Command | Expect |
 |---|---|
-| `fundament --version` | the new release |
+| `fundament --version` | the new release and the commit it was built from: `fundament <version> (built from <commit>)` |
 | `fundament check SITE` | a `release:` line naming the pin and the installed version; every `model:` line is a change the site must adapt to; every new `finding:` line is something the new release refuses on a host ([read-findings.md](read-findings.md)) |
 | `fundament flows --site SITE` | per host the rules the new release adds, removes or widens, and the appliance's; review each |
 | `fundament flows --site SITE --apply` | `written: policy.lock` |
@@ -31,7 +31,12 @@ In this order, with the new release installed on the controller
 | `fundament secret SITE slots` | new `gate=stop` slots the new release derives |
 | `fundament doc SITE` | `findings.md` and the host pages, to diff against the build from the old release |
 
-Commit the pin, the lock and the adaptations together.
+Commit the pin, the lock and the adaptations together; the message names the product commit
+`fundament --version` printed: `repinned to <commit>`. That line is where the site records the
+commit it was read against, not its README
+([site-pages.md#the-product-commit](site-pages.md#the-product-commit)). A new build of the same
+major.minor moves no pin: where the site adapts to one all the same, its commit says
+`repinned to <commit>` too.
 
 ## Who does what
 

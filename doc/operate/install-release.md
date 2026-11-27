@@ -24,7 +24,9 @@ make install
 ```
 
 `make install` runs `make wheels` (the catalogue's `roles.yml`, the vendored collections, the host
-kit's wheel, then the model, store, CLI, iso and intake wheels into `dist/`), then
+kit's wheel, then the model, store, CLI, iso and intake wheels into `dist/`; the CLI wheel
+records the checkout's commit, and whether its tree held uncommitted changes, in
+`fundament_cli/build-info.json`), then
 
 ```
 env -u UV_TOOL_DIR uv tool install --reinstall --find-links dist \
@@ -56,7 +58,7 @@ takes the wheel's file name, not a glob; the Makefile expands it after the build
 
 | Check | Expect |
 |---|---|
-| `fundament --version` | `fundament <version>`; its major.minor is the pin |
+| `fundament --version` | `fundament <version> (built from <commit>)`; its major.minor is the pin, the commit the product's the build was made at ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)) |
 | `release` in `site.yml` | the same major.minor, quoted ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
 | `fundament check SITE` | no `release:` line; one says `site.yml release "<pin>": ... this is fundament-cli <version>`, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree |
 | `fundament doc --reference-only --out <dir>` | the reference and `<dir>/docs/product/operate/index.md` |
@@ -80,7 +82,8 @@ Run from a checkout's environment (`.venv/bin/fundament`), the release is the ch
 - `converge` and `play` hold the product checkout to the boundary too: a git checkout on `main`,
   clean, outside `.claude/worktrees`
   ([../converge/index.md#the-product-checkout](../converge/index.md#the-product-checkout));
-- the version is the checkout's, whatever commit it is at.
+- the version is the checkout's, whatever commit it is at; `fundament --version` says
+  `(a source tree, no build commit)`.
 
 A tree that is no git checkout (an export) was not tried; the boundary's rules require one.
 

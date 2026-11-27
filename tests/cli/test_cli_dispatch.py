@@ -27,7 +27,9 @@ def test_dispatches_to_the_secret_command():
 
 
 def test_version_from_metadata(capsys):
+    """A source tree records no build commit, and says so."""
     from importlib.metadata import version
 
     assert fundament_cli.main(["--version"]) == 0
-    assert capsys.readouterr().out.strip() == f"fundament {version('fundament-cli')}"
+    assert capsys.readouterr().out.strip() == \
+        f"fundament {version('fundament-cli')} (a source tree, no build commit)"

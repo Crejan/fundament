@@ -10,15 +10,10 @@ its parser and its exit codes.
 from __future__ import annotations
 
 import sys
-from importlib.metadata import PackageNotFoundError, entry_points, version
+from importlib.metadata import entry_points
 
 GROUP = "fundament.commands"
 USAGE = 2
-
-try:
-    __version__ = version("fundament-cli")
-except PackageNotFoundError:  # imported from the source tree before `uv sync` installed it
-    __version__ = "0+source"
 
 
 def _commands() -> dict[str, object]:
@@ -37,7 +32,9 @@ def main(argv: list[str] | None = None) -> int:
         _usage(sys.stdout if argv else sys.stderr)
         return 0 if argv else USAGE
     if argv[0] == "--version":
-        print(f"fundament {__version__}")
+        from .converge.release import identity
+
+        print(identity())
         return 0
     command = _commands().get(argv[0])
     if command is None:

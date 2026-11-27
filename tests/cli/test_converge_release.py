@@ -136,6 +136,19 @@ def test_the_wheel_carries_the_product_docs(wheel):
     assert not [n for n in names if n.startswith("fundament_cli/product/doc/generated/")]
 
 
+def test_the_wheel_records_the_commit_it_was_built_from(wheel, tmp_path):
+    """What a site's repin names: `fundament --version` of the installed release prints it."""
+    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True,
+                          text=True, check=True).stdout.strip()
+    with zipfile.ZipFile(wheel) as archive:
+        archive.extractall(tmp_path)
+    r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
+                        "from fundament_cli.converge import release; print(release.identity())",
+                        str(tmp_path)], capture_output=True, text=True, check=True,
+                       env={"PATH": os.environ["PATH"]})
+    assert r.stdout.startswith(f"fundament {release.installed()} (built from {head}")
+
+
 DOC_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); "
              "from fundament_cli.converge import release; print(release.doc_root())")
 
@@ -250,8 +263,9 @@ def _index_unreachable(env: dict[str, str]) -> str | None:
 
 
 def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
-    """`make install`'s command: `fundament` on PATH outside any checkout, with the intake and
-    iso commands, its collections its own package data, and `fundament check` runs from it.
+    """`make install`'s command: `fundament` on PATH outside any checkout, naming the commit it
+    was built from, with the intake and iso commands and the docs extra's zensical, its
+    collections its own package data, and `fundament check` runs from it.
     The public dependencies come from the index; where the network is denied (a sandbox), the
     test says so and skips."""
     uv = shutil.which("uv")
@@ -269,14 +283,17 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
     # --reinstall as `make install` passes it: a wheel of the same version built earlier sits
     # in uv's cache and shadows the fresh one in dist/ otherwise (versions are not bumped).
     r = subprocess.run([uv, "tool", "install", "--reinstall", "--find-links", str(dist),
-                        "--with", str(intake_wheel), "--with", str(iso_wheel), str(cli_wheel)],
+                        "--with", str(intake_wheel), "--with", str(iso_wheel),
+                        f"{cli_wheel}[docs]"],
                        capture_output=True, text=True, env=env, cwd=tmp_path)
     if r.returncode != 0 and (why := _index_unreachable(env)):
         pytest.skip(f"the install needs the index, which this host cannot reach: {why}")
     assert r.returncode == 0, r.stderr
     fundament = tmp_path / "bin" / "fundament"
     v = subprocess.run([str(fundament), "--version"], capture_output=True, text=True, env=env)
-    assert v.stdout.strip() == f"fundament {release.installed()}"
+    assert re.fullmatch(rf"fundament {re.escape(release.installed())} \(built from [0-9a-f]{{40}}"
+                        r"( with uncommitted changes)?\)", v.stdout.strip()), v.stdout
+    assert (tmp_path / "tools" / "fundament-cli" / "bin" / "zensical").is_file()
     h = subprocess.run([str(fundament), "--help"], capture_output=True, text=True, env=env)
     assert {"iso", "names", "adopt"} <= set(h.stdout.split("commands: ")[1].strip().split(", "))
     c = subprocess.run([str(fundament), "check", str(ROOT / "tests" / "model" / "fixtures" /

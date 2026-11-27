@@ -62,7 +62,7 @@ def test_a_site_with_nothing_to_report_is_exit_0(site, capsys):
     """The fixture pins the release this tree is: a bump of fundament-cli moves the pin."""
     assert check_cmd.main([str(site)]) == 0
     out, err = capsys.readouterr()
-    assert out == "" and err.strip() == "check example: ok"
+    assert out == "" and err.splitlines() == [release.identity(), "check example: ok"]
 
 
 def test_the_loads_findings_are_listed_and_exit_1(capsys):
@@ -72,7 +72,7 @@ def test_the_loads_findings_are_listed_and_exit_1(capsys):
     lines = out.splitlines()
     assert lines and all(line.startswith(("finding: ", "layout: ")) for line in lines)
     assert any("automation-key.pub is missing" in line for line in lines)
-    assert err.strip() == f"check example: {len(lines)} finding(s)"
+    assert err.splitlines()[-1] == f"check example: {len(lines)} finding(s)"
 
 
 def test_a_missing_lock_is_a_finding(site, capsys):
@@ -116,7 +116,7 @@ def test_a_role_the_converge_refuses_is_a_finding(site, tmp_path, capsys):
     assert check_cmd.main([str(site), "--roles-out", str(out_file)]) == 1
     out, err = capsys.readouterr()
     assert out.startswith("role: ") and "shell" in out
-    assert err.strip() == "check example: 1 finding(s)"
+    assert err.splitlines()[-1] == "check example: 1 finding(s)"
     assert not out_file.exists()
 
 
@@ -262,7 +262,7 @@ def test_an_acknowledged_finding_prints_apart_and_still_exits_1(site, capsys):
     assert out.splitlines()[0] == \
         f"acknowledged: {taken} (reason: the site moves to a lock next quarter)"
     assert kept in out.splitlines()[1:]
-    assert err.strip() == f"check example: {len(lines) - 1} new, 1 acknowledged"
+    assert err.splitlines()[-1] == f"check example: {len(lines) - 1} new, 1 acknowledged"
     ack.write_text(ack.read_text() + "- finding: gone\n  reason: fixed since\n")
     assert check_cmd.main([str(site)]) == 1
     out = capsys.readouterr().out.splitlines()
