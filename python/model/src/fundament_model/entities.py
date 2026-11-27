@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from fundament_secrets.routes import StoreConfig
@@ -1355,6 +1356,18 @@ class Maintenance:
 
 
 @dataclass(frozen=True)
+class VulnerabilityAck:
+    """An entry of vulnerabilities.yml: a known vulnerability the site accepts until a date,
+    bound to the scanner as an ignore rule while it holds."""
+    id: str  # the advisory id the scanner reports or aliases (CVE-, GHSA-, USN-, ...)
+    targets: tuple[str, ...]  # hosts or product artifacts; empty: every target
+    package: str | None  # the package name as the scanner reports it; None: any
+    reason: str  # one Markdown paragraph
+    since: date
+    until: date  # the last day it holds
+
+
+@dataclass(frozen=True)
 class Receiver:
     name: str
     kind: str  # chat, mail, issues
@@ -1411,6 +1424,7 @@ class Site:
     dns_remove: tuple[dict[str, str], ...] = ()  # withdrawn public records, deleted where allowed
     cloud: Cloud = field(default_factory=Cloud)
     people: People = field(default_factory=People)
+    vulnerabilities: tuple[VulnerabilityAck, ...] = ()  # vulnerabilities.yml
     # Check findings of the load (decision 43): what loads but a converge refuses, each
     # naming its host and what denied it; `load_site` fills them.
     findings: tuple[str, ...] = ()

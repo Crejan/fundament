@@ -1,0 +1,62 @@
+# Rule pack vulnerabilities. Producer: fundament-vuln-scan (vuln_scan) on the metrics server.
+#
+# The scan's textfile carries the scanner's instance; `target` names the pin (or host) it
+# scanned. Severity alone routes these: warning rides the digest, critical goes out at once.
+# A finding the site accepts goes into vulnerabilities.yml with a reason and an until; it is
+# counted acknowledged and leaves fundament_vuln_fixable_info until that day has passed.
+groups:
+  - name: vulnerabilities
+    rules:
+      - alert: VulnerabilityFixAvailable
+        expr: fundament_vuln_fixable_info{instance="{{ item.value.host }}", vuln_severity=~"high|critical"} == 1
+        for: {{ item.value.vuln_fix_for }}
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $labels.vuln_id }}' }} ({{ '{{ $labels.vuln_severity }}' }}) in {{ '{{ $labels.package }}' }} {{ '{{ $labels.installed }}' }} of {{ '{{ $labels.target }}' }}, fixed in {{ '{{ $labels.fixed_in }}' }}"
+          description: >-
+            A fix has existed for {{ item.value.vuln_fix_for }} and the target still carries the
+            vulnerable version: raise the pin (a product release, or the param at a level), or
+            accept it in vulnerabilities.yml with a reason and an until.
+
+      - alert: VulnerabilityExploitedFixAvailable
+        expr: fundament_vuln_fixable_info{instance="{{ item.value.host }}", kev="true"} == 1
+        for: {{ item.value.vuln_exploited_for }}
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "{{ '{{ $labels.vuln_id }}' }} is exploited in the wild (KEV) and fixable in {{ '{{ $labels.package }}' }} {{ '{{ $labels.installed }}' }} of {{ '{{ $labels.target }}' }}, fixed in {{ '{{ $labels.fixed_in }}' }}"
+
+      # A stale database reads as "nothing new"; an unknown build time is written as -1.
+      - alert: VulnerabilityDatabaseStale
+        expr: time() - fundament_vuln_db_built_timestamp_seconds{instance="{{ item.value.host }}"} > {{ item.value.vuln_db_stale_seconds }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "The vulnerability database on {{ item.value.host }} is older than {{ (item.value.vuln_db_stale_seconds | int / 86400) | round(1) }} days"
+          description: >-
+            Check `journalctl -u fundament-vuln-db-update` on {{ item.value.host }}: the usual
+            cause is no path to the database host. Past five days Grype refuses the database and
+            every scan fails.
+
+      # A failed scan publishes 0 and no counts, never zero findings; an absent file is a scan
+      # that never ran, gated on the scanner being scraped so a down host reports HostDown.
+      - alert: VulnerabilityScanFailed
+        expr: |
+          fundament_vuln_scan_success{instance="{{ item.value.host }}"} == 0
+          or (time() - fundament_vuln_inventory_timestamp_seconds{instance="{{ item.value.host }}"}) > {{ item.value.vuln_inventory_stale_seconds }}
+          or (absent(fundament_vuln_db_built_timestamp_seconds{instance="{{ item.value.host }}"})
+              and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1)
+        for: {{ item.value.vuln_scan_failed_for }}
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "The vulnerability scan of {{ '{{ $labels.target }}' }} on {{ item.value.host }} failed or has not run"
+          description: >-
+            Check `journalctl -u fundament-vuln-scan` on {{ item.value.host }}. Until it
+            succeeds, nothing is known about the target's vulnerabilities.

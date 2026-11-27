@@ -1,0 +1,18 @@
+---
+vuln_scan_settings_file: /etc/fundament/vuln-scan.json
+vuln_scan_metric_file: fundament_vuln.prom
+vuln_scan_artifact_dir: "{{ vuln_scan_state_dir }}/artifacts"
+vuln_scan_db_dir: "{{ vuln_scan_state_dir }}/db"
+vuln_scan_grype_tree: "{{ vuln_scan_program_dir }}/grype-{{ vuln_scan_grype_release.version }}"
+vuln_scan_grype: "{{ vuln_scan_grype_tree }}/grype"
+vuln_scan_grype_archive: "{{ vuln_scan_program_dir }}/{{ vuln_scan_grype_release.url | urlsplit('path') | basename }}"
+# The names the artifact directory keeps: each pin's archive and what it unpacks to.
+vuln_scan_kept: >-
+  {{ vuln_scan_targets | map(attribute='archive') | list
+     + vuln_scan_targets | map(attribute='unpacked') | list }}
+# Grype reads these from the environment of both units: its database where the role keeps it,
+# updated only by the update timer, and no update check of its own release.
+vuln_scan_grype_env:
+  GRYPE_DB_CACHE_DIR: "{{ vuln_scan_db_dir }}"
+  GRYPE_DB_AUTO_UPDATE: "false"
+  GRYPE_CHECK_FOR_APP_UPDATE: "false"

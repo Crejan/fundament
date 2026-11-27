@@ -1,0 +1,11 @@
+{
+  "grype": {{ vuln_scan_grype | to_json }},
+  "metrics_file": {{ (vuln_scan_textfile_dir ~ '/' ~ vuln_scan_metric_file) | to_json }},
+  "target_timeout_sec": {{ vuln_scan_target_timeout | int }},
+  "targets": [
+{% for t in vuln_scan_targets %}
+    {"name": {{ t.target | to_json }}, "artifact": {{ t.artifact | to_json }}, "path": {{ (vuln_scan_artifact_dir ~ '/' ~ t.unpacked) | to_json }}}{{ "," if not loop.last else "" }}
+{% endfor %}
+  ],
+  "acknowledgements": {{ vuln_scan_acknowledgements | to_json }}
+}

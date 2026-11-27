@@ -1,0 +1,11 @@
+# fundament vuln_scan. After the database update's window, so a scan reads the new database.
+[Unit]
+Description=Daily scan of the pinned releases for known vulnerabilities
+
+[Timer]
+OnCalendar={{ vuln_scan_calendar }}
+RandomizedDelaySec={{ vuln_scan_randomized_delay | int }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

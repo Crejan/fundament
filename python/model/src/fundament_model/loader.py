@@ -59,7 +59,7 @@ from .load_edge import check_edge, records_of
 from .load_identity import SSH_KEY, check_identity, identity_of, people_of, persons_of
 from .load_names import names_of
 from .load_net import host_of, rows_of, segments_of, validate_consoles, validate_hosts
-from .load_ops import check_ops, jobs_of, maintenance_of, observability_of
+from .load_ops import check_ops, jobs_of, maintenance_of, observability_of, vulnerabilities_of
 from .load_people import check_people
 from .load_policy import (
     check_rules,
@@ -312,7 +312,7 @@ def load_site_info(site_dir: str | Path) -> SiteInfo:
 SITE_FILES = ("site.yml", "segments.yml", "services.yml", "policy.yml", "identity.yml",
               "storage.yml", "jobs.yml", "virt.yml", "backups.yml", "persons.yml",
               "maintenance.yml", "observability.yml", "dns-records.yml", "cloud.yml",
-              "people.yml", "names.yml")
+              "people.yml", "names.yml", "vulnerabilities.yml")
 # The directories of one file per entity.
 TABLE_DIRS = ("hosts", "attachments")
 CATALOGUE_DIR = "catalogue"
@@ -501,7 +501,8 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         dns_records=records[0], dns_remove=records[1],
         cloud=cloud_of(c, data_of(site_dir, "cloud.yml")),
         people=people_of(c, data_of(site_dir, "people.yml")),
-        names=names_of(c, data_of(site_dir, "names.yml")))
+        names=names_of(c, data_of(site_dir, "names.yml")),
+        vulnerabilities=vulnerabilities_of(c, data_of(site_dir, "vulnerabilities.yml")))
     # An entitlement in force brings its group into the site's groups before anything reads them.
     site = replace(site, identity=replace(site.identity, groups={
         **site.identity.groups, **entitlement_groups(site)}))

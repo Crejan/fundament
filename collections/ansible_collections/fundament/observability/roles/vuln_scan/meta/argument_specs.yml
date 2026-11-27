@@ -1,0 +1,78 @@
+---
+argument_specs:
+  main:
+    short_description: Scans the product's pinned releases for known vulnerabilities with Grype
+    description:
+      - Installs the pinned Grype, keeps its database fresh by a timer, takes every active
+        product pin (release_archive for a .tar.gz; a .bz2 or .deb unpacked beside it) and
+        runs fundament-vuln-scan by a second timer, which writes the textfile metrics the
+        rule pack vulnerabilities reads. The site's acknowledgements are Grype ignore rules
+        while their until holds.
+    options:
+      vuln_scan_kit_prefix:
+        type: path
+        description: The host kit's prefix; the scan is its program. Bound.
+        default: /opt/fundament
+      vuln_scan_textfile_dir:
+        type: path
+        description: The kit's textfile directory. Bound.
+        default: /var/lib/node_exporter/textfile
+      vuln_scan_targets:
+        type: list
+        elements: dict
+        description: >-
+          The active product pins, {target, artifact, version, url, sha256, form, archive,
+          unpacked, members}; form is tar.gz, bz2 or deb, archive the URL's file name,
+          unpacked what it unpacks to, members what a tar.gz must hold. Bound.
+        default: []
+      vuln_scan_acknowledgements:
+        type: list
+        elements: dict
+        description: >-
+          Ignore rules, {id, targets, package, fix_state, reason, until}; an empty until never
+          expires (a kernel hold's). Bound.
+        default: []
+      vuln_scan_grype_release:
+        type: dict
+        description: The scanner's release pin; version, url and sha256 land together.
+        default:
+          version: "0.122.1"
+          url: https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_amd64.tar.gz
+          sha256: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
+        options:
+          version:
+            type: str
+            required: true
+            description: The upstream version.
+          url:
+            type: str
+            required: true
+            description: The release asset's https address.
+          sha256:
+            type: str
+            required: true
+            description: The asset's digest, as the release's checksums file states it.
+      vuln_scan_program_dir:
+        type: path
+        description: Where the Grype releases are unpacked, one directory per version.
+        default: /usr/local/lib/fundament-vuln-scan
+      vuln_scan_state_dir:
+        type: path
+        description: The database and the taken artifacts, on local disk.
+        default: /var/lib/fundament-vuln-scan
+      vuln_scan_db_calendar:
+        type: str
+        description: OnCalendar of the database update.
+        default: "*-*-* 03:00:00"
+      vuln_scan_calendar:
+        type: str
+        description: OnCalendar of the scan; after the update, so it reads the new database.
+        default: "*-*-* 05:00:00"
+      vuln_scan_randomized_delay:
+        type: int
+        description: Seconds; the database host serves every site.
+        default: 1800
+      vuln_scan_target_timeout:
+        type: int
+        description: Seconds per target; a hung scan fails that target, not the run.
+        default: 1800

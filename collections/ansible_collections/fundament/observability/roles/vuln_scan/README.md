@@ -1,0 +1,18 @@
+# vuln_scan
+
+Scans the product's pinned releases for known vulnerabilities with Grype, on the metrics
+server's host. Grype matches; the kit program `fundament-vuln-scan` runs it per target and
+writes `fundament_vuln.prom`, which the rule pack `vulnerabilities` reads.
+
+Inputs: `meta/argument_specs.yml`. Bound from the model: `vuln_scan_kit_prefix`,
+`vuln_scan_textfile_dir`, `vuln_scan_targets` (every active pin), `vuln_scan_acknowledgements`
+(`vulnerabilities.yml` and the kernel holds). The Grype pin is `vuln_scan_grype_release`.
+
+Traps:
+
+- A .tar.gz pin goes through `release_archive` under the role's own artifact directory, which
+  the role prunes to the active pins; restic's .bz2 and the GPU exporter's .deb are unpacked
+  beside it.
+- An acknowledgement past its `until` is dropped by the program on every run, not by a converge.
+- A failed scan writes `fundament_vuln_scan_success 0` and no counts: never zero findings.
+- Grype's own age check refuses a database older than five days: the scan fails, not reads clean.

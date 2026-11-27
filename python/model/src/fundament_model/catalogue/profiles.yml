@@ -388,6 +388,10 @@ profiles:
     rows:
       - {role: fundament.observability.prometheus, phase: service, when: metrics_server,
          os: [debian, ubuntu], bind: prometheus}
+      # The vulnerability scan of the product's pins, beside the metrics server.
+      - {role: fundament.observability.vuln_scan, phase: service, when: metrics_server,
+         os: [debian, ubuntu], bind: vuln_scan, after: [fundament.linux.host_kit],
+         why: "the scan is a kit program"}
       - {role: fundament.observability.topology_exporter, phase: service, when: topology_exporter,
          os: [debian, ubuntu], bind: topology_exporter, after: [fundament.linux.host_kit],
          why: "the exporter runs on the kit"}

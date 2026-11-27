@@ -632,6 +632,7 @@ The one hypervisor; its guests stop with it.
 | [fundament.storage.nfs_scratch](../reference/roles/storage/nfs_scratch.md) | service |
 | [fundament.identity.keycloak](../reference/roles/identity/keycloak.md) | service |
 | [fundament.observability.prometheus](../reference/roles/observability/prometheus.md) | service |
+| [fundament.observability.vuln_scan](../reference/roles/observability/vuln_scan.md) | service |
 | [fundament.observability.log_aggregator](../reference/roles/observability/log_aggregator.md) | service |
 | [fundament.observability.node_exporter](../reference/roles/observability/node_exporter.md) | observe |
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |

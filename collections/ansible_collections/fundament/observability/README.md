@@ -6,6 +6,7 @@ The hub roles render what the domains contribute (the catalogue's `observability
 |---|---|
 | `node_exporter` | The host exporter and the two-tier textfile collector runner |
 | `prometheus` | The metrics server, its scrape config and the active rule packs |
+| `vuln_scan` | Scans the product's pinned releases for known vulnerabilities with Grype |
 | `alertmanager` | Alert routing, inhibits, receivers and the chat and issue bridges |
 | `grafana` | The dashboard server; dashboards arrive as contributions |
 | `loki` | The log store, single tenant on the filesystem |

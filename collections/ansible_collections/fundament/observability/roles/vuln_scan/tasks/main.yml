@@ -1,0 +1,200 @@
+---
+# The scanner: the pinned Grype, its database by one timer, the product's pins taken and
+# scanned by a second. Grype matches; the kit program only runs it and writes the metrics.
+- name: Refuse inputs the role cannot honour
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] == 'x86_64'
+      - vuln_scan_grype_release.version is match('^[0-9]+([.][0-9]+)*\\Z')
+      - vuln_scan_grype_release.url is match('^https://[^ ]+[.]tar[.]gz\\Z')
+      - vuln_scan_grype_release.sha256 is match('^[0-9a-f]{64}\\Z')
+      - vuln_scan_targets | map(attribute='form') | difference(['tar.gz', 'bz2', 'deb']) | length == 0
+      - vuln_scan_targets | map(attribute='sha256') | reject('match', '^[0-9a-f]{64}\\Z') | list | length == 0
+      - vuln_scan_kept | reject('match', '^[A-Za-z0-9][A-Za-z0-9._-]*\\Z') | list | length == 0
+    fail_msg: >-
+      The Grype pin is amd64: a version of digits and dots, an https .tar.gz and a sha256 of
+      64 hex digits; every target is a tar.gz, bz2 or deb with such a digest, named by a plain
+      file name.
+
+- name: Create the program, state and settings directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ vuln_scan_program_dir }}"
+    - "{{ vuln_scan_grype_tree }}"
+    - "{{ vuln_scan_state_dir }}"
+    - "{{ vuln_scan_artifact_dir }}"
+    - "{{ vuln_scan_db_dir }}"
+    - "{{ vuln_scan_settings_file | dirname }}"
+    - "{{ vuln_scan_textfile_dir }}"
+
+- name: Fetch Grype {{ vuln_scan_grype_release.version }}
+  ansible.builtin.get_url:
+    url: "{{ vuln_scan_grype_release.url }}"
+    dest: "{{ vuln_scan_grype_archive }}"
+    checksum: "sha256:{{ vuln_scan_grype_release.sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: vuln_scan_grype_fetch
+
+- name: Unpack Grype {{ vuln_scan_grype_release.version }}
+  ansible.builtin.unarchive:
+    src: "{{ vuln_scan_grype_archive }}"
+    dest: "{{ vuln_scan_grype_tree }}"
+    remote_src: true
+    owner: root
+    group: root
+    creates: "{{ vuln_scan_grype }}"
+  when: not (ansible_check_mode and vuln_scan_grype_fetch is changed)
+
+- name: List the Grype releases under the program directory
+  ansible.builtin.find:
+    paths: ["{{ vuln_scan_program_dir }}"]
+    patterns: ["grype*"]
+    file_type: any
+    recurse: false
+  register: vuln_scan_grype_leftovers
+
+# By two exact names, never a pattern: a version's dots are wildcards.
+- name: Remove superseded Grype releases
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ vuln_scan_grype_leftovers.files | map(attribute='path')
+       | reject('in', [vuln_scan_grype_tree, vuln_scan_grype_archive]) | list }}
+
+# A .tar.gz through the shared primitive: fetched, its digest checked, unpacked once.
+- name: Take each pinned release archive
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+  vars:
+    release_archive_release: {url: "{{ item.url }}", sha256: "{{ item.sha256 }}"}
+    release_archive_members: "{{ item.members }}"
+    release_archive_root: "{{ vuln_scan_artifact_dir }}"
+  loop: "{{ vuln_scan_targets | selectattr('form', 'equalto', 'tar.gz') | list }}"
+  loop_control:
+    label: "{{ item.target }}"
+
+- name: Fetch each pinned release that is no tar.gz
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "{{ vuln_scan_artifact_dir }}/{{ item.archive }}"
+    checksum: "sha256:{{ item.sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ vuln_scan_targets | rejectattr('form', 'equalto', 'tar.gz') | list }}"
+  loop_control:
+    label: "{{ item.target }}"
+  register: vuln_scan_fetched
+
+- name: Say what the real run does with a release not on the host yet
+  ansible.builtin.debug:
+    msg: "check mode: {{ item.item.archive }} is not on the host yet; the real run unpacks it"
+  loop: "{{ vuln_scan_fetched.results }}"
+  loop_control:
+    label: "{{ item.item.target }}"
+  when: ansible_check_mode and item is changed
+
+# Kept beside the archive, so the digest is checked once and the binary unpacked once.
+- name: Unpack each compressed binary
+  ansible.builtin.command:
+    argv: [bunzip2, --keep, --force, "{{ vuln_scan_artifact_dir }}/{{ item.item.archive }}"]
+    creates: "{{ vuln_scan_artifact_dir }}/{{ item.item.unpacked }}"
+  loop: "{{ vuln_scan_fetched.results | selectattr('item.form', 'equalto', 'bz2') | list }}"
+  loop_control:
+    label: "{{ item.item.target }}"
+  when: not (ansible_check_mode and item is changed)
+
+- name: Unpack each package's files
+  ansible.builtin.command:
+    argv: [dpkg-deb, --extract, "{{ vuln_scan_artifact_dir }}/{{ item.item.archive }}",
+           "{{ vuln_scan_artifact_dir }}/{{ item.item.unpacked }}"]
+    creates: "{{ vuln_scan_artifact_dir }}/{{ item.item.unpacked }}"
+  loop: "{{ vuln_scan_fetched.results | selectattr('item.form', 'equalto', 'deb') | list }}"
+  loop_control:
+    label: "{{ item.item.target }}"
+  when: not (ansible_check_mode and item is changed)
+
+- name: List what the artifact directory holds
+  ansible.builtin.find:
+    paths: ["{{ vuln_scan_artifact_dir }}"]
+    patterns: ["*"]
+    file_type: any
+    recurse: false
+  register: vuln_scan_artifacts
+
+# A raised pin leaves its predecessor behind, a site's dropped role its release.
+- name: Remove the releases no pin names any more
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ vuln_scan_artifacts.files | map(attribute='path')
+       | reject('in', vuln_scan_kept | map('regex_replace', '^', vuln_scan_artifact_dir ~ '/') | list)
+       | list }}
+
+- name: Render the scan settings
+  ansible.builtin.template:
+    src: vuln-scan.json.j2
+    dest: /etc/fundament/vuln-scan.json
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Deploy the units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - fundament-vuln-db-update.service
+    - fundament-vuln-db-update.timer
+    - fundament-vuln-scan.service
+    - fundament-vuln-scan.timer
+  notify: "vuln_scan: restart the timers"
+  register: vuln_scan_units
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the units are not written yet; the real run enables both timers, updates the
+      database where it has none and starts a first scan
+  when: ansible_check_mode and (vuln_scan_units is changed or vuln_scan_grype_fetch is changed)
+
+- name: Enable and start the timers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [fundament-vuln-db-update.timer, fundament-vuln-scan.timer]
+  when: not (ansible_check_mode and vuln_scan_units is changed)
+
+- name: Look for a database
+  ansible.builtin.find:
+    paths: ["{{ vuln_scan_db_dir }}"]
+    recurse: true
+    patterns: ["*.db"]
+  register: vuln_scan_db
+
+# So the first scan has a database and metrics exist before the first timer; never blocking:
+# a database host out of reach is the rule pack's to report, not a failed converge. The scan
+# unit is ordered after the update.
+- name: Start the first database update and scan
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    no_block: true
+  loop: [fundament-vuln-db-update.service, fundament-vuln-scan.service]
+  when:
+    - vuln_scan_db.matched == 0
+    - not (ansible_check_mode and (vuln_scan_units is changed or vuln_scan_grype_fetch is changed))

@@ -1,8 +1,9 @@
-"""Operations: jobs.yml, maintenance.yml, observability.yml and the observability block
-catalogue entries contribute."""
+"""Operations: jobs.yml, maintenance.yml, observability.yml, vulnerabilities.yml and the
+observability block catalogue entries contribute."""
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any
 
 from ._check import NAME, Check
@@ -20,12 +21,14 @@ from .entities import (
     Receiver,
     Schedule,
     Site,
+    VulnerabilityAck,
 )
 from .load_identity import login_of
 from .operations import active_contributions
 from .params import bind, parse_specs
 from .people import command_blocks
 from .query import hypervisor
+from .vulns import ADVISORY, FILE, PINS
 
 WINDOW_KEYS = ("refresh", "install", "apply", "jitter")
 RETENTION_KEYS = ("metrics_days", "metrics_size", "logs_days", "archive_days")
@@ -186,6 +189,47 @@ def observability_of(c: Check, data: Any) -> Observability:
                          dict(diag))
 
 
+def _day(value: Any) -> date | None:
+    return value if isinstance(value, date) and not isinstance(value, datetime) else None
+
+
+def vulnerabilities_of(c: Check, data: Any) -> tuple[VulnerabilityAck, ...]:
+    """vulnerabilities.yml: a list of {id, targets?, package?, reason, since, until}. An entry
+    without a reason or an until is refused: nothing is accepted without a word or for good.
+    Its targets are checked against the hosts and the pins in `check_ops`."""
+    if data is None:
+        return ()
+    if not isinstance(data, list):
+        c.add(f"{FILE}: a list of entries {{id, targets?, package?, reason, since, until}}, not "
+              f"a {type(data).__name__}")
+        return ()
+    out = []
+    for n, entry in enumerate(data, 1):
+        where = f"{FILE} entry {n}"
+        if not c.mapping(entry, where, ("id",), ("targets", "package", "reason", "since",
+                                                 "until")):
+            continue
+        ident = c.text(entry, "id", where, pattern=ADVISORY)
+        reason = entry.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            c.add(f"{where} ({ident}): no reason; say in one Markdown paragraph why the site "
+                  "accepts it")
+            reason = None
+        since, until = _day(entry.get("since")), _day(entry.get("until"))
+        if since is None:
+            c.add(f"{where} ({ident}): since is the day it was accepted, a date (YYYY-MM-DD)")
+        if until is None:
+            c.add(f"{where} ({ident}): no until; an acknowledgement expires, give its last day "
+                  "(YYYY-MM-DD)")
+        elif since is not None and until < since:
+            c.add(f"{where} ({ident}): until {until} is before since {since}")
+        package = c.text(entry, "package", where, default=None)
+        targets = c.names(entry, "targets", where)
+        if ident and reason and since and until and (until >= since):
+            out.append(VulnerabilityAck(ident, targets, package, reason, since, until))
+    return tuple(out)
+
+
 def check_ops(c: Check, site: Site) -> None:
     groups = site.identity.groups
     for job in site.jobs.values():
@@ -235,6 +279,11 @@ def check_ops(c: Check, site: Site) -> None:
         if unknown:
             c.add(f"observability.yml diag identity {login}: noun {', '.join(unknown)} is not "
                   f"in the diag vocabulary ({', '.join(sorted(nouns))})")
+    for n, ack in enumerate(site.vulnerabilities, 1):
+        for target in ack.targets:
+            if target not in site.hosts and target not in PINS:
+                c.add(f"{FILE} entry {n} ({ack.id}): target {target} is neither a host of the "
+                      f"site nor an artifact the product pins ({', '.join(PINS)})")
     rules = {pack: specs for contribution in active_contributions(site)
              for pack, specs in contribution.rules.items()}
     for pack, params in obs.packs.items():

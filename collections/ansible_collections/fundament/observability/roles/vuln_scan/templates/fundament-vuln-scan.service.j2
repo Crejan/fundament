@@ -1,0 +1,16 @@
+# fundament vuln_scan. The program bounds each target by its own clock and writes every
+# target's result; this is the backstop behind it.
+[Unit]
+Description=Scan the pinned releases for known vulnerabilities
+After=fundament-vuln-db-update.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec={{ (vuln_scan_targets | length + 1) * (vuln_scan_target_timeout | int) + 300 }}s
+SyslogIdentifier=fundament-vuln-scan
+Nice=19
+IOSchedulingClass=idle
+{% for name, value in vuln_scan_grype_env.items() %}
+Environment={{ name }}={{ value }}
+{% endfor %}
+ExecStart={{ vuln_scan_kit_prefix }}/current/venv/bin/fundament-vuln-scan --settings {{ vuln_scan_settings_file }}

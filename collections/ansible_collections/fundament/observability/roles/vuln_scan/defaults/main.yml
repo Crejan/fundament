@@ -1,0 +1,17 @@
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+---
+vuln_scan_kit_prefix: /opt/fundament
+vuln_scan_textfile_dir: /var/lib/node_exporter/textfile
+vuln_scan_targets: []
+vuln_scan_acknowledgements: []
+# The checksum is the release's grype_0.122.1_checksums.txt line for the asset.
+vuln_scan_grype_release:
+  version: "0.122.1"
+  url: https://github.com/anchore/grype/releases/download/v0.122.1/grype_0.122.1_linux_amd64.tar.gz
+  sha256: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
+vuln_scan_program_dir: /usr/local/lib/fundament-vuln-scan
+vuln_scan_state_dir: /var/lib/fundament-vuln-scan
+vuln_scan_db_calendar: "*-*-* 03:00:00"
+vuln_scan_calendar: "*-*-* 05:00:00"
+vuln_scan_randomized_delay: 1800
+vuln_scan_target_timeout: 1800

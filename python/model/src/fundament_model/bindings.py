@@ -147,6 +147,7 @@ from .query import (
 from .resolve import host_addresses, router, site_addresses, site_names
 from .servers import resolvers, search_list, time_servers
 from .sources import ref_sources
+from .vulns import acknowledgement_rows, active_pins
 
 
 @dataclass(frozen=True)
@@ -3199,6 +3200,25 @@ def bind_log_pull_source(site: Site, host: str) -> dict[str, Any]:
         "log_pull_source_key": site.account_public.get(LOG_PULL_ACCOUNT, ""),
         "log_pull_source_from": ",".join(acct.sources) if acct else "",
         "log_pull_source_expiry_days": acct.expiry_days if acct else 365,
+    }
+
+
+def bind_vuln_scan(site: Site, host: str) -> dict[str, Any]:
+    """Every active product pin with its digest, the site's acknowledgements and the kernel
+    holds as ignore rules, the kit's prefix and textfile directory. A pin the scanner cannot
+    take (a level set it to another archive form) refuses the targets, naming it."""
+    require_host(site, host)
+    pins = active_pins(site)
+    problems = [f"pin {p['target']} of {', '.join(p['hosts'])}: {p['problem']}"
+                for p in pins if p["problem"]]
+    keys = ("target", "artifact", "version", "url", "sha256", "form", "archive", "unpacked",
+            "members")
+    return {
+        "vuln_scan_kit_prefix": _level_value(site, host, KIT_PREFIX),
+        "vuln_scan_textfile_dir": _level_value(site, host, TEXTFILE_DIR),
+        "vuln_scan_targets": Refusal(f"host {host} vuln_scan: " + "; ".join(problems))
+        if problems else [{k: p[k] for k in keys} for p in pins],
+        "vuln_scan_acknowledgements": acknowledgement_rows(site),
     }
 
 

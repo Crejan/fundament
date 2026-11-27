@@ -66,7 +66,20 @@ prometheus:
   # The server serves under its path prefix.
   monitoring: {exporter: prometheus, endpoint: http, path: /prometheus/metrics}
   observability:
-    rules: [{id: watchdog}, {id: jobs}, {id: backup}]
+    rules:
+      - {id: watchdog}
+      - {id: jobs}
+      - {id: backup}
+      # The scan of the product's pins on the provider (vuln_scan).
+      - id: vulnerabilities
+        params:
+          # Unattended updates patch within a day: three days means something holds the fix.
+          vuln_fix_for: {type: str, default: 3d}
+          vuln_exploited_for: {type: str, default: 1d}
+          # A stale database reads as "nothing new": three days without an update.
+          vuln_db_stale_seconds: {type: int, default: 259200}
+          vuln_inventory_stale_seconds: {type: int, default: 172800}
+          vuln_scan_failed_for: {type: str, default: 6h}
     verbs: [mon]
 
 syslog:

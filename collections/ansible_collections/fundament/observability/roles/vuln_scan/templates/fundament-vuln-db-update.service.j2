@@ -1,0 +1,15 @@
+# fundament vuln_scan: Grype's database, fetched and validated by Grype itself. A failed
+# update leaves the old database; its age is the rule pack's VulnerabilityDatabaseStale.
+[Unit]
+Description=Update the vulnerability database of the scanner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1800s
+SyslogIdentifier=fundament-vuln-db-update
+{% for name, value in vuln_scan_grype_env.items() %}
+Environment={{ name }}={{ value }}
+{% endfor %}
+ExecStart={{ vuln_scan_grype }} db update
