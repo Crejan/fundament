@@ -58,6 +58,11 @@ def _origin(url: Any) -> str:
     return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
 
 
+def mesh_token_ref(provider: str) -> str:
+    """The slot of a mesh provider's management token, which the controller's mesh plays read."""
+    return f"site/provider/{provider}/token"
+
+
 def mesh_inputs(site: Site, name: str | None = None) -> dict[str, str]:
     """The provider, its driver, the API base (`api`, else the management URL's origin, else
     the driver's hosted API) and the ref of the management token."""
@@ -66,7 +71,7 @@ def mesh_inputs(site: Site, name: str | None = None) -> dict[str, str]:
     driver = str(spec.get("driver") or "")
     api = spec.get("api") or _origin(spec.get("management")) or CLOUD_API.get(driver, "")
     return {"provider": provider, "driver": driver, "api": str(api).rstrip("/"),
-            "token_ref": f"site/provider/{provider}/token"}
+            "token_ref": mesh_token_ref(provider)}
 
 
 def _networks(values: list[Any]) -> list[Any]:

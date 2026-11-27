@@ -33,8 +33,13 @@ lookup `fundament.cloud.model`, a thin wrapper over the model: `provision <host>
 (`provider_credential`). It reads `fundament_site_dir`, which the inventory sets on `all`.
 
 The lookup `fundament.core.secret` serves a task on the implicit localhost one thing: a
-`site/provider/...` slot ([secret-store/ansible.md](secret-store/ansible.md)). The token reaches a role
-input of a controller play, never a host. The lookup `fundament.cloud.model` also answers `web_deploy
+`site/provider/...` slot the play's run declares (`fundament_model.controller_refs`;
+[secret-store/ansible.md](secret-store/ansible.md)). `provision` declares the token of every
+placement's account and the public zone's, `build_cloud_node_image` and `delete_cloud_vm` the
+placements' account tokens, `list_cloud_bases` every account's, `sync_public_dns` the public zone's,
+`web_deploy` the deploy keys of the web-hosting targets. The token reaches a role input of a
+controller play, never a host; a converge's gate checks a token only for a host of the run that
+reads it, and still makes the generated deploy key. The lookup `fundament.cloud.model` also answers `web_deploy
 <service>` (`web_deploy_inputs`).
 
 A provider whose `driver` this collection does not ship fails by name before any request. It ships

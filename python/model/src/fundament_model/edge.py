@@ -227,6 +227,17 @@ def _public_dns(site: Site) -> tuple[str, dict[str, Any]] | None:
     return found[0] if found else None
 
 
+def public_dns_token_ref(site: Site) -> str | None:
+    """The token slot of the public-dns provider the DNS plays drive, None without one."""
+    found = _public_dns(site)
+    return f"site/provider/{found[0]}/token" if found else None
+
+
+def deploy_key_ref(target: str) -> str:
+    """The deploy key slot of a web-hosting provider."""
+    return f"site/provider/{target}/deploy-key"
+
+
 def public_records(site: Site) -> PublicRecords | None:
     """The public zone's records: every name published through a service with an
     exposure, and every redirect of an exposed proxy, at that exposure's address;
@@ -304,8 +315,7 @@ def public_dns_inputs(site: Site, host: str | None = None) -> dict[str, Any]:
     found, records = _public_dns(site), public_records(site)
     if found is None or records is None:
         raise ModelError([f"site {site.info.name}: no public-dns provider"])
-    name, provider = found
-    inputs = {"driver": provider["driver"], "token_ref": f"site/provider/{name}/token",
+    inputs = {"driver": found[1]["driver"], "token_ref": public_dns_token_ref(site),
               "zone": records.zone}
     if host is not None:
         return {**inputs, "names": [_absolute(r.name, records.zone) for r in records.records
@@ -355,7 +365,7 @@ def web_deploy_inputs(site: Site, service: str) -> dict[str, Any]:
         "docroot": provider["docroot"], "transport": provider["transport"],
         "keep": list(provider.get("keep") or ()),
         "known_hosts": list(provider["known_hosts"]),
-        "key_ref": f"site/provider/{spec['target']}/deploy-key",
+        "key_ref": deploy_key_ref(spec["target"]),
     }
 
 

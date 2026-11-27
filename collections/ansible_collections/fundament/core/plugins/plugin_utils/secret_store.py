@@ -12,6 +12,10 @@ from typing import Any
 import yaml
 
 SITE_VAR = "fundament_site_dir"
+# `fundament play`'s own variable; its `controller_refs` are the provider slots the play's
+# controller tasks read (`fundament_model.controller_refs`). A converge sets none.
+PLAY_VAR = "fundament_play"
+CONTROLLER = "localhost"
 _SPEC_KEYS = ("type", "required", "default", "choices", "elements", "no_log")
 
 
@@ -43,7 +47,8 @@ def _site(directory: str):
 
 def scope_refusal(variables: dict[str, Any], ref: str) -> str | None:
     """Why `ref` may not be looked up for the task's host, or None: a slot is rendered only
-    for a host it derives for (`host_slots`, decision 46 ruling 3)."""
+    for a host it derives for (`host_slots`, decision 46 ruling 3), and on the controller only
+    for a provider slot the run declares its controller tasks read."""
     from fundament_model import host_slots
 
     host = variables.get("inventory_hostname")
@@ -51,9 +56,14 @@ def scope_refusal(variables: dict[str, Any], ref: str) -> str | None:
         return f"{ref}: no inventory_hostname; a secret is looked up for a host only"
     site = _site(site_dir(variables))
     # A controller play (the implicit localhost, which no model host may be named) calls a
-    # provider's API; that token never reaches a host's inputs.
-    if host == "localhost" and ref.startswith("site/provider/"):
-        return None
+    # provider's API with the slots `fundament play` declares for it; a converge declares none.
+    if host == CONTROLLER:
+        declared = (variables.get(PLAY_VAR) or {}).get("controller_refs") or ()
+        if ref in declared:
+            return None
+        return (f"{ref}: not a provider slot this run's controller tasks read; a play on the "
+                "controller reads only the slots fundament play declares for it "
+                "(fundament_model.controller_refs), a converge none")
     if host not in site.hosts:
         return f"{ref}: {host} is not a model host; a secret is looked up for a host only"
     if ref not in host_slots(site, host):

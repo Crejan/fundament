@@ -274,8 +274,8 @@ opened and no value is read. A `stop` slot's value comes from outside, by hand, 
 source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots are filled by
 the store or a play, unless the site states a source for one there too (a value it imported,
 a host key adopted from a live host): that row names both. "Read by" names the hosts whose
-run renders the slot; "every converge" is a site-wide slot each run checks; empty: the model
-names no reader. Rotating one: Rotate a secret (`operate/rotate-secret.md`).
+run renders the slot and the plays (`fundament play`) that read it on the controller; "every
+converge" is a site-wide slot each run checks; empty: the model names no reader. Rotating one: Rotate a secret (`operate/rotate-secret.md`).
 
 The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 
@@ -291,7 +291,7 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `service/dashboards/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/handbook/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `site/portal/guest/oidc-client-secret` | text | yes | every converge | no source stated |
-| `site/provider/workspace-ldap/admin-key` | text | no | every converge | no source stated |
+| `site/provider/workspace-ldap/admin-key` | text | no | `identity.offboard`, `identity.onboard` | no source stated |
 | `site/provider/workspace-sso/service-account` | text | yes | [docs](hosts/docs.md) | no source stated |
 
 ## generate

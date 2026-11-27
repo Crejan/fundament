@@ -15,6 +15,7 @@ from typing import Any
 
 from fundament_model import (
     backend,
+    controller_refs,
     entitlements,
     hubs_of,
     persons,
@@ -177,14 +178,18 @@ def _committed(site_dir: Path) -> set[str] | None:
 
 def secrets(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
     """Every slot `fundament secret <site> slots` prints, by gate, with the hosts whose
-    run renders it and the source the site's hand-written file names: for a `stop` slot, or
-    for any other the site imported instead."""
+    run renders it and the controller plays that read it, and the source the site's
+    hand-written file names: for a `stop` slot, or for any other the site imported instead."""
     slots_view = view(site, site_dir)
     readers: dict[str, list[str]] = {}
     for host in sorted(site.hosts):
         if not site.hosts[host].parked:
             for ref in host_slots(site, host):
                 readers.setdefault(ref, []).append(host)
+    plays: dict[str, list[str]] = {}
+    for play, refs in sorted(controller_refs(site).items()):
+        for ref in refs:
+            plays.setdefault(ref, []).append(f"`{play}`")
     site_wide = set(run_slots(site, ()))
     pointers: dict[str, list[str]] = {}
     for pointer, owner in sorted(slots_view.shared.items()):
@@ -205,8 +210,8 @@ def secrets(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
                 state = "committed" if rel in tracked else "not committed"
             public = f"`{rel}` {state}"
         hosts = readers.get(ref, [])
-        reader = host_links(hosts, link) if hosts \
-            else "every converge" if ref in site_wide else ""
+        named = ([host_links(hosts, link)] if hosts else []) + plays.get(ref, [])
+        reader = ", ".join(named) or ("every converge" if ref in site_wide else "")
         row = {"ref": f"`{ref}`", "kind": slot.kind, "generator": slot.generator or "",
                "required": "yes" if slot.required else "no", "public": public,
                "reader": reader, "shared": ", ".join(f"`{p}`" for p in pointers.get(ref, ()))}

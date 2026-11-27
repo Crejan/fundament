@@ -45,8 +45,12 @@ call is checked before the store is opened
 task naming host and ref; no `inventory_hostname`, or a host outside the
 model, is refused too. So a site-wide slot or another host's slot is
 never looked up. The one exception is a controller play: a task on the
-implicit localhost reads a `site/provider/...` slot and nothing else, for
-the provider's API ([../cloud.md](../cloud.md#controller-plays)). A delegated task looks up for the task's host, not the
+implicit localhost reads, for the provider's API, the `site/provider/...`
+slots its run declares in `fundament_play.controller_refs`
+(`fundament_model.controller_refs`, written by `fundament play`,
+[../converge/index.md#fundament-play](../converge/index.md#fundament-play))
+and nothing else; a converge declares none, so no task of a converge reads
+a provider slot on the controller ([../cloud.md](../cloud.md#controller-plays)). A delegated task looks up for the task's host, not the
 delegate: a delegated become password is refused. Every action that
 resolves a ref and hands its value to a host is bound by the same check
 and refusal, for the host the bytes land on: [secret_file](#secret_file)

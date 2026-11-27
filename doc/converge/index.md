@@ -345,6 +345,14 @@ reach and its site rows, never a product row. A target with product rows only (a
 no such target. The play's hosts are the carrier; the target's host-key lines reach the carrier
 from the seed file. `fundament_play` is the runner's: `-e fundament_play=...` is refused.
 
+**The controller's slots.** Every play gets `fundament_play.controller_refs`, the provider slots
+its tasks on the controller (the implicit localhost) read, from `fundament_model.controller_refs`:
+the mesh inventory its mesh provider's management token, the cloud plays their accounts' tokens
+and the public zone's, the deploy its deploy key, the people plays the hosted directory's admin
+key. On the controller the secret lookup and the secret actions render a slot from that list
+alone; a converge declares none
+([../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret)).
+
 What it does not do:
 
 - **No phase 0.** No pre-flight and no secret gate: a slot a playbook reads holds a value already, or

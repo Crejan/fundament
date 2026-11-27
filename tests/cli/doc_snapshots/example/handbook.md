@@ -433,8 +433,8 @@ opened and no value is read. A `stop` slot's value comes from outside, by hand, 
 source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots are filled by
 the store or a play, unless the site states a source for one there too (a value it imported,
 a host key adopted from a live host): that row names both. "Read by" names the hosts whose
-run renders the slot; "every converge" is a site-wide slot each run checks; empty: the model
-names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.md).
+run renders the slot and the plays (`fundament play`) that read it on the controller; "every
+converge" is a site-wide slot each run checks; empty: the model names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.md).
 
 ## stop
 
@@ -453,10 +453,10 @@ names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.m
 | `site/alerting/ops/bot` | blob | yes | every converge | no source stated |
 | `site/bmc/factory` | text | no | every converge | no source stated |
 | `site/estate/lab/notifier` | blob | yes | [spoke1](hosts/spoke1.md) | no source stated |
-| `site/provider/cloudy/bake/token` | text | yes | every converge | no source stated |
-| `site/provider/cloudy/booking/token` | text | yes | [spoke1](hosts/spoke1.md) | no source stated |
-| `site/provider/cloudy/svc/token` | text | yes | every converge | no source stated |
-| `site/provider/dns-host/token` | text | yes | every converge | no source stated |
+| `site/provider/cloudy/bake/token` | text | yes | `cloud.list_cloud_bases` | no source stated |
+| `site/provider/cloudy/booking/token` | text | yes | [spoke1](hosts/spoke1.md), `cloud.list_cloud_bases` | no source stated |
+| `site/provider/cloudy/svc/token` | text | yes | `cloud.build_cloud_node_image`, `cloud.delete_cloud_vm`, `cloud.list_cloud_bases`, `cloud.provision` | no source stated |
+| `site/provider/dns-host/token` | text | yes | `cloud.provision`, `cloud.sync_public_dns` | no source stated |
 | `site/provider/vault-box/admin-key` | blob | yes | every converge | no source stated |
 | `site/relying-party/partner/client-secret` | text | yes | [store](hosts/store.md) | no source stated |
 
@@ -516,7 +516,7 @@ names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.m
 | `site/estate/lab/node-key` | blob | ssh-key | yes | `public/site/estate/lab/node-key.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
 | `site/portal/guest/oidc-client-secret` | text | token | yes |  | [store](hosts/store.md) |  |  |
 | `site/provider/vault-box/probe-key` | blob | ssh-key | yes | `public/site/provider/vault-box/probe-key.pub` missing | every converge |  |  |
-| `site/provider/webspace/deploy-key` | blob | ssh-key | yes | `public/site/provider/webspace/deploy-key.pub` missing | every converge |  |  |
+| `site/provider/webspace/deploy-key` | blob | ssh-key | yes | `public/site/provider/webspace/deploy-key.pub` missing | `cloud.web_deploy` |  |  |
 
 ## mint
 

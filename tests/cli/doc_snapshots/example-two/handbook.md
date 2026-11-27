@@ -411,8 +411,8 @@ opened and no value is read. A `stop` slot's value comes from outside, by hand, 
 source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots are filled by
 the store or a play, unless the site states a source for one there too (a value it imported,
 a host key adopted from a live host): that row names both. "Read by" names the hosts whose
-run renders the slot; "every converge" is a site-wide slot each run checks; empty: the model
-names no reader. Rotating one: Rotate a secret (`operate/rotate-secret.md`).
+run renders the slot and the plays (`fundament play`) that read it on the controller; "every
+converge" is a site-wide slot each run checks; empty: the model names no reader. Rotating one: Rotate a secret (`operate/rotate-secret.md`).
 
 The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 
@@ -434,9 +434,9 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `service/netboot/install-root-hash` | hash | yes | [hv1](hosts/hv1.md) | no source stated |
 | `site/bmc/factory` | text | no | every converge | no source stated |
 | `site/provider/far-box/admin-key` | blob | yes | every converge | no source stated |
-| `site/provider/nimbus/lookup/token` | text | yes | [hv2](hosts/hv2.md) | no source stated |
+| `site/provider/nimbus/lookup/token` | text | yes | [hv2](hosts/hv2.md), `cloud.list_cloud_bases` | no source stated |
 | `site/provider/overlay/setup-key` | text | yes | [hv1](hosts/hv1.md) | no source stated |
-| `site/provider/overlay/token` | text | no | every converge | no source stated |
+| `site/provider/overlay/token` | text | no | `network.mesh_inventory` | no source stated |
 
 ## generate
 

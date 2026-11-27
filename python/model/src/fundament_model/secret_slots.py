@@ -672,10 +672,16 @@ def host_slots(site: Site, host: str) -> frozenset[str]:
 def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
     """The slots a converge of `hosts` (its targets and hub-only hosts) gates: each host's
     `host_slots`, pointers resolved to their owner, plus the site-wide ones (`site/*`,
-    every person, every identity account). One function for the runner and the pre-flight,
-    which compare it."""
+    every person, every identity account). A `site/` slot the controller plays read
+    (`controller_reads`) is no site-wide one: it reaches a converge through a host that reads
+    it, or as a `generate` slot, which the gate makes. One function for the runner and the
+    pre-flight, which compare it."""
+    from .controller_reads import controller_refs  # mesh -> derived -> people read this one
+
     slots, shared, _ = derive(site)
     identity = set(active_accounts(site))
+    played = {r for refs in controller_refs(site).values() for r in refs}
+    made = {d.ref for d in slots if d.slot.gate == "generate"}
     out = set()
     for host in set(hosts):
         # A carrier's converge gates nothing of the play targets behind it, a node's nothing
@@ -686,7 +692,7 @@ def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
-        if ns == SITE or ns == "person" or (
+        if (ns == SITE and (ref not in played or ref in made)) or ns == "person" or (
                 ns == "account" and entity in map(ref_entity, identity)):
             out.add(str(shared.get(ref, ref)))  # plain text: it is written into run vars
     return tuple(sorted(out))

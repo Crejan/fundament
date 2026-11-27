@@ -59,6 +59,11 @@ def hosted_ldap(site: Site) -> HostedLdap | None:
                       spec.get("admin_email"))
 
 
+def admin_key_ref(provider: str) -> str:
+    """The Admin SDK key slot of a hosted-ldap provider, which the people plays read."""
+    return f"site/provider/{provider}/admin-key"
+
+
 def external_issuer(site: Site) -> ExternalIssuer | None:
     """The site's external OIDC issuer, if it states one."""
     found = _of(site, OIDC_ISSUER)
@@ -180,7 +185,7 @@ def onboard_inputs(site: Site, login: str) -> dict[str, Any]:
     retired = sorted(r.uid for r in site.people.retired_uids)
     return {
         "provider": hosted.name, "admin_email": hosted.admin_email,
-        "key_ref": f"site/provider/{hosted.name}/admin-key",
+        "key_ref": admin_key_ref(hosted.name),
         "login": login, "primary_email": primary_mail(site, login),
         "given": person.given, "family": person.family,
         "uid": person.uid, "id_range": list(hosted.id_range), "retired_uids": retired,
@@ -210,7 +215,7 @@ def offboard_inputs(site: Site, login: str) -> dict[str, Any]:
                             "port": port, "by": revoke["by"], "login": login,
                             "mail": primary_mail(site, login)})
     return {"provider": hosted.name, "admin_email": hosted.admin_email,
-            "key_ref": f"site/provider/{hosted.name}/admin-key",
+            "key_ref": admin_key_ref(hosted.name),
             "login": login, "primary_email": primary_mail(site, login), "revokes": revokes}
 
 

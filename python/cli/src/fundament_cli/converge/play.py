@@ -7,7 +7,9 @@ same boundary and exit codes. One verb, no per-playbook wrapper. `-e` outranks e
 variable, so a key the model or Ansible owns is refused and every value is data, never a template.
 The hosts are the playbook's: unlike a converge's limit, a value it reads may be any pattern.
 Every play gets `fundament_play`: the run's output directory (`output`), where a play's own
-report goes, and for a value naming a play target that site rows select, how its carrier runs
+report goes, the provider slots its controller tasks read (`controller_refs`, from
+`fundament_model.controller_refs`), the only ones the secret lookup renders on the controller,
+and for a value naming a play target that site rows select, how its carrier runs
 them (`site_roles`, `site_role_plan`), what `linux.site_roles` reads. A play in `OPERATOR_PLAYS`
 is refused in an agent session before the site loads, as `fundament ssh` is.
 """
@@ -161,9 +163,14 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
         carried = site_role_plan(ctx, named)
 
         def write(run: Path) -> None:
+            from fundament_model import controller_refs
+
             variables: dict[str, Any] = dict(extra)
-            # The output directory: where a play's own report goes, never the site.
-            runner: dict[str, Any] = {"site_roles": carried}
+            # The output directory: where a play's own report goes, never the site. The
+            # provider slots the play's controller tasks read, the only ones the secret lookup
+            # renders on the controller.
+            runner: dict[str, Any] = {"site_roles": carried, "controller_refs": sorted(
+                controller_refs(ctx.site).get(args.playbook, ()))}
             if ctx.output is not None:
                 runner["output"] = str(ctx.output)
             if carried:

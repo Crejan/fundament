@@ -12,6 +12,9 @@ description:
   - Only a ref derived for the task's host (C(inventory_hostname)) is read or tested, that
     is its own slots, its services' and its command accounts'. A delegated task looks up
     for the task's host, not the delegate.
+  - On the controller (the implicit localhost) only a provider slot the run declares in
+    C(fundament_play.controller_refs), which C(fundament play) writes; a converge declares
+    none.
   - Bind a secret role input lazily, so it resolves only where a task uses it,
     C("{{ lookup('fundament.core.secret', '<ref>') }}"), never into every host's vars.
   - The site comes from the play variable C(fundament_site_dir).

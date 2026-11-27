@@ -117,6 +117,11 @@ def estate_templates(site: Site, estate: str) -> list[dict[str, str]]:
     return out
 
 
+def account_token_ref(provider: str, account: str) -> str:
+    """The token slot of one account of a cloud provider."""
+    return f"site/provider/{provider}/{account}/token"
+
+
 def provider_credential(site: Site, provider: str, account: str) -> dict[str, str]:
     """A cloud provider's driver and the token slot of one of its accounts."""
     spec = site.info.providers.get(provider)
@@ -125,7 +130,7 @@ def provider_credential(site: Site, provider: str, account: str) -> dict[str, st
                           f"{site.info.name}"])
     return {"driver": spec["driver"], "api_base": spec.get("api_base", ""),
             "image_prefix": spec["image_prefix"],
-            "token_ref": f"site/provider/{provider}/{account}/token"}
+            "token_ref": account_token_ref(provider, account)}
 
 
 def provision_inputs(site: Site, host: str) -> dict[str, object]:

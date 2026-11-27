@@ -27,6 +27,7 @@ from .cloud import (
     provider_ingress,
     provision_inputs,
 )
+from .controller_reads import controller_refs
 from .datasets import (
     backups_on,
     dataset_properties,
@@ -182,6 +183,7 @@ __all__ = [
     "approval_principals", "approval_signers", "approval_view", "backend", "backups_on",
     "cert_probes", "certificates", "classes_of",
     "cloud_templates", "cluster_peers", "command_accounts", "connection", "containers",
+    "controller_refs",
     "dataset_properties", "datasets_on", "default_route", "dhcp_options", "dhcp_pool",
     "diag_nouns", "egress", "endpoints", "entitlement_effects", "entitlement_holders",
     "entitlements", "entity_keys", "estate_persons", "expected_up",

@@ -365,7 +365,12 @@ owner: the `host_slots` of every host of the run, plus, whatever the
 hosts, every `site/` ref, every `person/` ref (people are the
 directory's, not a host's) and the refs of every identity account. One
 scope for both, so what the gate creates and what a lookup may read
-cannot drift apart.
+cannot drift apart. A provider slot a controller play reads
+(`controller_refs`: the mesh's management token, a cloud account's or the
+public zone's token, the hosted directory's admin key) is no site-wide
+ref: a converge gates it through a host of the run that reads it, or,
+for a `generate` slot such as a deploy key, because the gate makes it.
+The handbook's secrets page names those plays as its readers.
 
 It is a derivation from the model, so the runner and the converge's
 pre-flight call the same function and compare the results

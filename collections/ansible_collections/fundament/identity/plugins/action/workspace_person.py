@@ -17,8 +17,10 @@ class ActionModule(SecretAction):
 
         site = load_site(site_dir(task_vars))
         login = args["person"]
+        inputs = (onboard_inputs if args["action"] == "onboard" else offboard_inputs)(site, login)
+        if problem := self.scope_refusal(task_vars, inputs["key_ref"]):
+            return {"failed": True, "msg": f"workspace_person: {problem}"}
         if args["action"] == "onboard":
-            inputs = onboard_inputs(site, login)
             svc = workspace.directory(store.get(inputs["key_ref"], "text"),
                                       inputs["admin_email"], workspace.WRITE_SCOPES)
             steps, plan = workspace.onboard_plan(svc, inputs)
@@ -39,7 +41,6 @@ class ActionModule(SecretAction):
                 password = store.get(ref, "text")
             workspace.onboard_apply(svc, inputs, plan, password)
             return out
-        inputs = offboard_inputs(site, login)
         svc = workspace.directory(store.get(inputs["key_ref"], "text"), inputs["admin_email"],
                                   workspace.WRITE_SCOPES)
         steps, plan = workspace.offboard_plan(svc, inputs)
