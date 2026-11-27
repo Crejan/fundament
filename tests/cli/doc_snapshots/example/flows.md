@@ -353,7 +353,6 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | [forward-proxy-any](forward-internet.md#flow-forward-proxy-any) | forward-internet | group any | service [proxy](../services.md#service-proxy) | tcp/443 | The forward of proxy admits any. | auto | applied |
 | [forward-pages-partner](forward-internet.md#flow-forward-pages-partner) | forward-internet | foreign partner | service [pages](../services.md#service-pages) | tcp/8080 | The forward of pages admits partner. | auto | applied |
 | [listener-wg-listen](listener.md#flow-listener-wg-listen) | listener | group any | service [wg-listen](../services.md#service-wg-listen) | udp/51820 | The internet reaches wg-listen. | auto | applied |
-| [pve-management-hv1-admin](index.md#flow-pve-management-hv1-admin) | pve-management | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | Proxmox admits admin to its own ports on hv1. | auto | covered by [manage](general.md#flow-manage) |
 | [pve-management-hv1-admin-sources](index.md#flow-pve-management-hv1-admin-sources) | pve-management | group [admin-sources](index.md#group-admin-sources) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | Proxmox admits admin-sources to its own ports on hv1. | auto | covered by [manage](general.md#flow-manage) |
 | [egress-office](egress.md#flow-egress-office) | egress | segment [office](../network/office.md) | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | [egress-guest](egress.md#flow-egress-guest) | egress | segment [guest](../network/guest.md) | internet | any | guest reaches the internet; its egress is allow. | auto | applied |
@@ -367,7 +366,7 @@ the row, the implicit flows alone would admit less (or more) at these places
 | Row | Holds | Without it, less at | Without it, more at |
 |---|---|---|---|
 | [admin-bastion](general.md#flow-admin-bastion) | [command-wiki-mirror-jump](index.md#flow-command-wiki-mirror-jump) (command-account), [command-diag-agent-jump](index.md#flow-command-diag-agent-jump) (command-account) | host [jump](../hosts/jump.md) | - |
-| [manage](general.md#flow-manage) | [pxe-admin-hv1](index.md#flow-pxe-admin-hv1) (pxe), [dns-admin-fw](index.md#flow-dns-admin-fw) (dns), [ntp-admin-fw](index.md#flow-ntp-admin-fw) (ntp), [pve-management-hv1-admin](index.md#flow-pve-management-hv1-admin) (pve-management), [pve-management-hv1-admin-sources](index.md#flow-pve-management-hv1-admin-sources) (pve-management) | - | - |
+| [manage](general.md#flow-manage) | [pxe-admin-hv1](index.md#flow-pxe-admin-hv1) (pxe), [dns-admin-fw](index.md#flow-dns-admin-fw) (dns), [ntp-admin-fw](index.md#flow-ntp-admin-fw) (ntp), [pve-management-hv1-admin-sources](index.md#flow-pve-management-hv1-admin-sources) (pve-management) | - | - |
 | [office-logs](general.md#flow-office-logs) | [forward-logs-office](index.md#flow-forward-logs-office) (forward) | host [store](../hosts/store.md) | - |
 | [staff-to-files](general.md#flow-staff-to-files) | [share-scratch](index.md#flow-share-scratch) (share) | host [store](../hosts/store.md) | - |
 
@@ -471,7 +470,6 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 | <a id="flow-share-homes"></a>share-homes | group [staff](#group-staff) | service [files](../services.md#service-files) | tcp/2049 | share |
 | <a id="flow-share-scratch"></a>share-scratch | segment [office](../network/office.md) | service [files](../services.md#service-files) | tcp/2049 | share |
 | <a id="flow-forward-logs-office"></a>forward-logs-office | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | tcp/6514 | forward |
-| <a id="flow-pve-management-hv1-admin"></a>pve-management-hv1-admin | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | pve-management |
 | <a id="flow-pve-management-hv1-admin-sources"></a>pve-management-hv1-admin-sources | group [admin-sources](#group-admin-sources) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | pve-management |
 
 ## Source groups

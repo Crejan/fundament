@@ -54,7 +54,6 @@ The flows that name the segment: itself, an address on it, or a source group it 
 | [command-diag-agent-spoke1](../flows/command-account.md#flow-command-diag-agent-spoke1) | segment admin | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [spoke1](../hosts/spoke1.md) |
 | [command-diag-agent-store](../flows/command-account.md#flow-command-diag-agent-store) | segment admin | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
 | [share-homes](../flows/index.md#flow-share-homes) | group [staff](../flows/index.md#group-staff) | service [files](../services.md#service-files) | allow | tcp/2049 | nowhere |
-| [pve-management-hv1-admin](../flows/index.md#flow-pve-management-hv1-admin) | segment admin | segment admin | allow | tcp/3128 tcp/5900-5999 tcp/60000-60050 | nowhere |
 | [pve-management-hv1-admin-sources](../flows/index.md#flow-pve-management-hv1-admin-sources) | group [admin-sources](../flows/index.md#group-admin-sources) | segment admin | allow | tcp/3128 tcp/5900-5999 tcp/60000-60050 | nowhere |
 
 ## Entries

@@ -155,10 +155,9 @@ def test_cluster_members_reach_each_other_on_corosync_ssh_and_api(second):
 
 def test_pve_management_renders_at_the_node_alone(site):
     """What pve-firewall admits by itself stands in the node's rules, from its local network
-    and the admin sources (here held by the admin flow to the segment), and nowhere else."""
+    and the admin sources (here the group holds the local network: one flow), nowhere else."""
     found = [i for i in implicit_flows(site) if i.flow.origin == "pve-management"]
-    assert {i.flow.name for i in found} == {"pve-management-hv1-admin",
-                                            "pve-management-hv1-admin-sources"}
+    assert {i.flow.name for i in found} == {"pve-management-hv1-admin-sources"}
     assert {i.flow.at for i in found} == {("host",)}
     assert {i.state for i in found} <= {"applied", "covered"}
     admin = [str(site.segments[s].prefix) for s in site.groups["admin-sources"].segments]

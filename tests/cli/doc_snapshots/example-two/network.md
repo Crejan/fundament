@@ -41,9 +41,7 @@ The flows that name the segment: itself, an address on it, or a source group it 
 | [cluster-pair-hv1-quorum](../flows/index.md#flow-cluster-pair-hv1-quorum) | address [hv1](../hosts/hv1.md)/admin | service [quorum](../services.md#service-quorum) | allow | tcp/5403 | nowhere |
 | [cluster-pair-hv2-quorum](../flows/index.md#flow-cluster-pair-hv2-quorum) | address [hv2](../hosts/hv2.md)/admin | service [quorum](../services.md#service-quorum) | allow | tcp/5403 | nowhere |
 | [pve-management-hv1-admin](../flows/index.md#flow-pve-management-hv1-admin) | segment admin | segment admin | allow | tcp/3128 tcp/5900-5999 tcp/60000-60050 | nowhere |
-| [pve-management-hv1-admin-sources](../flows/index.md#flow-pve-management-hv1-admin-sources) | group [admin-sources](../flows/index.md#group-admin-sources) | segment admin | allow | tcp/3128 tcp/5900-5999 tcp/60000-60050 | nowhere |
 | [pve-management-hv2-admin](../flows/index.md#flow-pve-management-hv2-admin) | segment admin | segment admin | allow | tcp/3128 tcp/5900-5999 tcp/60000-60050 | nowhere |
-| [pve-management-hv2-admin-sources](../flows/index.md#flow-pve-management-hv2-admin-sources) | group [admin-sources](../flows/index.md#group-admin-sources) | segment admin | allow | tcp/3128 tcp/5900-5999 tcp/60000-60050 | nowhere |
 | [egress-admin](../flows/egress.md#flow-egress-admin) | segment admin | internet | allow | any | router [fw](../hosts/fw.md) |
 <!-- network/backend.md -->
 # backend

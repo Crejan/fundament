@@ -55,6 +55,7 @@ from .relations import (
     unlistened,
 )
 from .resolve import Address, router, site_addresses
+from .sources import ref_sources
 
 # The product types whose providers a host is pointed at (resolver, time server).
 SERVER_TYPES = ("dns", "ntp")
@@ -317,11 +318,26 @@ def _cluster(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
                 description=f"{member} votes through the quorum device of cluster {c.name}.")
 
 
+def _uncovered(site: Site, refs: list[Ref]) -> list[Ref]:
+    """The sources none of the others' prefixes contain: a flow whose sources lie wholly inside
+    another's adds a line to the lock and a rule to host.fw and admits nothing more. Of two
+    that cover each other the first stays."""
+    nets = [[s.network for s in ref_sources(site, r)] for r in refs]
+
+    def inside(a: int, b: int) -> bool:
+        return all(any(n.version == m.version and n.subnet_of(m) for m in nets[b]) for n in nets[a])
+
+    return [r for i, r in enumerate(refs)
+            if not any(j != i and inside(i, j) and (not inside(j, i) or j < i)
+                       for j in range(len(refs)))]
+
+
 def _pve_management(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """Every node the node firewall role runs on: its local network (`names_attachment`'s
     segment), the admin sources and the controller to PVE_MANAGEMENT_PORTS on its address
     there, at the node only: what pve-firewall admits by itself, so the lock says it. Named
-    `pve-management-<node>-<source>`."""
+    `pve-management-<node>-<source>`; a source inside another's prefixes gets no flow of its own
+    (`_uncovered`)."""
     from .profile_table import runs_row  # the profile table reads the bindings, they read us
 
     for host in sorted(site.hosts):
@@ -331,7 +347,7 @@ def _pve_management(site: Site, addresses: list[Address]) -> Iterator[tuple[str,
         sources = [Ref("segment", rec.segment)]
         sources += [Ref("group", ADMIN_SOURCES)] if ADMIN_SOURCES in site.groups else []
         sources += [site.info.controller] if site.info.controller is not None else []
-        for ref in dict.fromkeys(sources):
+        for ref in _uncovered(site, list(dict.fromkeys(sources))):
             yield f"{PVE_MANAGEMENT}-{host}-{ref.name.replace('/', '-')}", dict(
                 source=ref, target=Ref("segment", rec.segment), origin=PVE_MANAGEMENT,
                 hosts=(host,), ports=PVE_MANAGEMENT_PORTS, at=(AT_HOST,),
