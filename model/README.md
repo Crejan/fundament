@@ -254,6 +254,7 @@ dns-records.yml            declared public records and the withdrawn ones
 names.yml                  the name pools new machines draw from, retired names
 policy.lock                the applied rule set, as `fundament flows` writes it (never read)
 policy.proposed.yml        rows that would admit what a check or manual kind leaves out (never read)
+vulnerabilities.yml        known vulnerabilities the site accepts, each with a reason and an until
 acknowledged.yml           the check lines the site accepts, each with its reason (never read)
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
@@ -1291,6 +1292,22 @@ host)` (the host's, its declared classes', its implied classes', else
 `always`), `expected_up(site)`, `install_layout(site, host)` (`encrypted`
 or `plain` for machines, VMs and cloud VMs; none for the rest). The OS
 family is not modelled; facts decide.
+
+### vulnerabilities.yml
+
+A list of `{id, targets?, package?, reason, since, until}`: a known vulnerability the site accepts
+for a while, bound to the scanner beside the metrics server as a Grype ignore rule
+([../doc/observability.md#vuln_scan](../doc/observability.md#vuln_scan)). `id` is the advisory
+id the scanner reports or one of its aliases (`CVE-`, `GHSA-`, `USN-`, ...); `targets` hosts of
+the site or artifacts the product pins (`vulns.PINS`: `prometheus`, `alertmanager`,
+`node_exporter`, `nvidia_gpu_exporter`, `uv`, `keycloak`, `oauth2-proxy`, `restic`), absent for
+every target; `package` the package name as the scanner reports it, absent for any; `reason` one
+Markdown paragraph; `since` and `until` dates, `until` the last day it holds. The load refuses an
+entry without `reason` or `until`, an `until` before `since` and an unknown target. The load
+reads no clock: the scanner drops an entry past its `until` on every run and counts its findings
+open again, `fundament check` prints it as a finding line, and `fundament doc` lists the entries
+that hold on the findings page. A host's `kernel_hold` acknowledges its held kernel's fixable
+findings on its own; it needs no entry.
 
 ## Secret slots
 

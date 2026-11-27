@@ -1,4 +1,4 @@
-# Presence, maintenance, observability and jobs
+# Presence, maintenance, observability, vulnerabilities and jobs
 
 *Explanation.*
 
@@ -115,6 +115,34 @@ Which hosts a host's change must refresh, the scraper among them:
   goes to the mail digest where the digest has recipients. No route names an alert.
 - The template: `fundament.observability.alertmanager`
   ([../observability.md#the-hub-mechanism](../observability.md#the-hub-mechanism)).
+
+## Vulnerabilities
+
+The scanner beside the metrics server (`fundament.observability.vuln_scan`, the profile row
+predicate `metrics_server`) is bound from two halves; the role and the metrics:
+[../observability.md#vuln_scan](../observability.md#vuln_scan).
+
+- **The active pins** (`vulns.active_pins`): for every role of `vulns.PINS` some host runs, the
+  pin its resolved params give on that host: `<role>_release` of `prometheus`, `alertmanager`,
+  `node_exporter` and `nvidia_gpu_exporter`, `host_kit_uv_version` with
+  `host_kit_uv_sha256` (the amd64 triple) and `host_kit_uv_upstream` or its mirror,
+  `keycloak_version` with `keycloak_sha256`, `docs_portal_oauth2_version` with its digest,
+  `backup_restic_version` with its amd64 digest. Distinct pins of one artifact are two targets.
+  A pin that is no https `.tar.gz`, `.bz2` or `.deb` with a 64-digit digest refuses the
+  scanner's targets, a finding on the metrics server's host.
+- **The acknowledgements** (`vulns.acknowledgement_rows`): each entry of `vulnerabilities.yml`
+  ([../../model/README.md#vulnerabilitiesyml](../../model/README.md#vulnerabilitiesyml)) with
+  its reason on one line and its `until`, and per host with a `kernel_hold` one rule on that
+  host for the fixable findings of its kernel packages (`linux-image-*`, `linux-headers-*`,
+  `linux-modules-*`, `proxmox-kernel-*`), without an end: it lasts as long as the model holds
+  the kernel. The kernel rows match nothing until the hosts' packages are scanned (step two).
+
+The load reads no clock. An entry past its `until` is the scanner's to drop on every run, and
+`fundament check` prints it as `finding: vulnerabilities.yml: <id> for <targets> expired on
+<until>` (`vulns.expired_lines`); `fundament doc` lists the entries that hold on the findings
+page. The load refuses an entry without `reason` or `until`, an `until` before its `since`, an id
+that is no advisory id, and a target that is neither a host of the site nor an artifact of
+`vulns.PINS`.
 
 ## Jobs
 

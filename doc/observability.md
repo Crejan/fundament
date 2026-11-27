@@ -13,6 +13,7 @@ reasons live in `python/model/src/fundament_model/catalogue/profiles.yml` under 
 | Role | Runs where (predicate) | Phase | OS |
 |---|---|---|---|
 | `prometheus` | provider of `prometheus` (`metrics_server`) | `service` | debian, ubuntu |
+| `vuln_scan` | provider of `prometheus` (`metrics_server`) | `service` | debian, ubuntu |
 | `topology_exporter` | provider of `topology-exporter` | `service` | debian, ubuntu |
 | `grafana` | provider of `dashboards` | `service` | debian, ubuntu |
 | `alertmanager` | provider of `alerting` | `service` | debian, ubuntu |
@@ -178,6 +179,66 @@ existing tiers and adds no binary per host. What it does not see: the appliance'
 certificate (renewed at its converge) and its CRL (imported at converge; no host-side timer), and the
 people's certificates on their devices.
 
+## vuln_scan
+
+The vulnerability scan of the releases the product pins, on the metrics server's host. Step one
+of the design: the pins only; the hosts' distribution packages and the appliance's firmware are
+later steps. Grype ([established tools](adr/established-tools-over-own-code.md)) matches; the kit
+program `fundament-vuln-scan` runs it and writes the metrics
+([adr/vulnerabilities-scanned-centrally-by-an-established-scanner.md](adr/vulnerabilities-scanned-centrally-by-an-established-scanner.md)).
+
+- **The scanner.** `vuln_scan_grype_release` pins Grype 0.122.1 for amd64 by version, URL and the
+  sha256 of the release's own `grype_0.122.1_checksums.txt`. It is unpacked under
+  `/usr/local/lib/fundament-vuln-scan/grype-<version>`; a raised pin prunes the old tree.
+- **The database.** `fundament-vuln-db-update.timer` (03:00, up to 30 minutes later) runs
+  `grype db update` into `/var/lib/fundament-vuln-scan/db`; the scan never updates it itself
+  (`GRYPE_DB_AUTO_UPDATE=false`). Egress: the scanner host reaches Grype's database host and the
+  release hosts of the pins.
+- **The targets.** The binding reads every pin of a role some host of the site runs, from the
+  role's resolved params (`<role>_release`, the host kit's `host_kit_uv_*`, `keycloak_version`
+  and `keycloak_sha256`, `docs_portal_oauth2_*`, `backup_restic_*`), so a level that sets a pin
+  is what is scanned. A `.tar.gz` goes through `release_archive` (fetched, its digest checked,
+  unpacked) under `/var/lib/fundament-vuln-scan/artifacts`; restic's `.bz2` is decompressed and
+  the GPU exporter's `.deb` unpacked beside it; whatever no pin names is pruned. The target label
+  is the artifact's name (`prometheus`, `alertmanager`, `node_exporter`, `nvidia_gpu_exporter`,
+  `uv`, `keycloak`, `oauth2-proxy`, `restic`), with its version where two pins of one artifact
+  are active. Not scanned: CPython (the kit pins its version, not a digest), the chat server,
+  acme.sh, the NVIDIA driver and the appliance (no digest or no feed).
+- **The scan.** `fundament-vuln-scan.timer` (05:00) runs `fundament-vuln-scan --settings
+  /etc/fundament/vuln-scan.json`, one `grype dir:<path>` per target with its own ignore rules and
+  a time limit, and writes `fundament_vuln.prom` into the textfile directory. A converge on a
+  host without a database starts the first update and scan without waiting for them.
+- **Acknowledgements.** The entries of `vulnerabilities.yml` and, per host with a `kernel_hold`,
+  the fixable findings of its kernel packages are Grype ignore rules
+  (`vulnerability` with `include-aliases`, `package.name`, `fix-state`; every criterion must hold).
+  The program drops an entry past its `until` on every run
+  ([adr/vulnerability-acknowledgement-expires.md](adr/vulnerability-acknowledgement-expires.md)).
+
+| Metric | Labels | What it says |
+|---|---|---|
+| `fundament_vuln_open` | `target`, `kind` (Grype's package type), `vuln_severity`, `fix` (`available`, `none`), `acknowledged` | a count of findings, one per vulnerability and package version |
+| `fundament_vuln_fixable_info` | `target`, `package`, `installed`, `fixed_in`, `vuln_id`, `vuln_severity`, `kev` | 1 per finding with a fix, high or critical, not acknowledged; `kev` is CISA's catalogue on the id or an alias |
+| `fundament_vuln_db_built_timestamp_seconds` | | when the database was built; -1 when it cannot be read |
+| `fundament_vuln_scan_success` | `target` | 0 when the target's scan failed: then it has no counts, never zero |
+| `fundament_vuln_inventory_timestamp_seconds` | `target` | when its last successful scan read it |
+
+The rule pack `vulnerabilities` (on the `prometheus` type) alerts `VulnerabilityFixAvailable`
+(warning, high or critical with a fix, for 3d), `VulnerabilityExploitedFixAvailable` (critical,
+`kev="true"`, for 1d), `VulnerabilityDatabaseStale` (warning, older than 3 days) and
+`VulnerabilityScanFailed` (warning, a failed scan, an inventory older than 2 days or no metrics
+file, for 6h). Severity alone routes them; no `delivery` label. `SecurityUpdatesPending` stays the
+floor for distribution packages. Acknowledging: [operate/accept-vulnerability.md](operate/accept-vulnerability.md).
+
+Traps:
+
+- A stale database reads as "nothing new": its age has its own alert, and past five days Grype
+  refuses it, so the scans fail rather than read clean.
+- Grype reports a Go module's finding under its GHSA id; an acknowledgement by the CVE it
+  aliases holds (`include-aliases`), and KEV is read on the aliases too.
+- The URLs of the Keycloak, OAuth proxy and restic pins are built as their roles build them
+  (`fundament_model.vulns`); a role that changes its URL changes it there too, or the fetch fails
+  and the target's scan with it.
+
 ## What a site provides
 
 A service left out leaves its role out. "Default" is what applies when the row is left unset; the
@@ -202,6 +263,7 @@ last column says what the source did, in words.
 | `account/log-pull/ssh-key` | store | the puller's private half | generated | a file in the secrets repository |
 | `runbook` on a job, `runbook` in backup settings | `jobs.yml`, `backups.yml` | the alert's link | `runbook_base` | a path per declaration |
 | `bmc.sensors` | hardware row | the board has supply sensors, so `psu_exporter` runs | off | a per-board group variable |
+| `vulnerabilities.yml` | site, committed | known vulnerabilities the site accepts, each with a reason and an until ([operate/accept-vulnerability.md](operate/accept-vulnerability.md)) | none | none |
 
 ### `observability.yml`
 
@@ -243,6 +305,8 @@ last column says what the source did, in words.
 | `directory-access` | `ipa_cert_warn_seconds`, `ipa_cert_critical_seconds`, `ipa_ca_cert_warn_seconds` | 30, 14, 365 days | time to schedule a rotation |
 | `directory-access` | `ipa_ca_down_for`, `ipa_crl_expired_for`, `ipa_exporter_degraded_for` | 10m, 1h, 6h | a restart behind an update |
 | `log-pull` | `log_pull_stale_seconds` | 10800 | two skipped hourly runs |
+| `vulnerabilities` | `vuln_fix_for`, `vuln_exploited_for` | 3d, 1d | unattended updates patch within a day: three days means something holds the fix; an exploited one goes out after a day |
+| `vulnerabilities` | `vuln_db_stale_seconds`, `vuln_inventory_stale_seconds`, `vuln_scan_failed_for` | 259200, 172800, 6h | three missed database updates, two missed scans, a scan that fails through a working day |
 
 ### The `ups` service and role options
 
