@@ -33,7 +33,7 @@ directory holds the memberships ([../converge/index.md#fundament-doc](../converg
 | Where you may log in | `access`: each class (or every host) that admits one of the groups, with its converged hosts |
 | What you may do there | the grants naming the groups, as `sudo` commands; the entitlements they stand for (`user_text`); every param of a service that names them (`user_rights`) |
 | Your data | the shares mounted where the profile logs in (home, scratch, others) with the quotas and how their datasets are kept (snapshots, backups); the shares of a server every person has an account on |
-| Desktops and workstations | the `dcv` seats whose seat group the groups hold, the `seat-manager` they may reserve at, the booking estates whose group they hold |
+| Desktops and workstations | the `dcv` seats whose seat group the groups hold (with a `seat-manager`, only the seats it offers: providers on its trusted segments, a booking estate's node class aside; `seat_manager_seats`), the `seat-manager` they may reserve at, the booking estates whose group they hold |
 | Your accounts elsewhere | the deliveries the profile switches on, the servers that hold an account for every person, the relying parties the groups pass |
 | Web services | every publication the groups pass, by address |
 | Whom to ask | `site.yml` `contact`, then the site's `help.md` |

@@ -286,6 +286,31 @@ def services_on(site: Site, host: str) -> list[str]:
     return sorted(s for s in site.services if host in providers(site, s))
 
 
+def seat_manager_seats(site: Site) -> list[str] | None:
+    """The hosts the seat manager offers as seats, none without a seat manager: the providers
+    of a `dcv` service that sit on one of its trusted segments, where it states any (its
+    token verifier is called from there), minus the hosts of a booking estate's node class,
+    whose DCV is baked for booked nodes and has a licence of its own."""
+    manager = next((s for s in site.services.values()
+                    if s.type == "seat-manager" and providers(site, s.name)), None)
+    if manager is None:
+        return None
+    trusted = set(manager.params.get("trusted_segments") or [])
+    node_classes = {e.node_class for e in site.cloud.estates.values()}
+    addresses = site_addresses(site)
+    seats: list[str] = []
+    for svc in site.services.values():
+        if svc.type != "dcv":
+            continue
+        for host in providers(site, svc.name):
+            if host in seats or node_classes & set(require_host(site, host).classes):
+                continue
+            if trusted and not trusted & {a.segment for a in host_addresses(addresses, host)}:
+                continue
+            seats.append(host)
+    return seats
+
+
 def endpoints(site: Site, service: str) -> tuple[Endpoint, ...]:
     return require_service(site, service).endpoints
 

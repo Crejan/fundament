@@ -11,7 +11,7 @@ from fundament_model.bindings import Refusal, bind_dcv_license_server, bind_dcv_
 from fundament_model.machine import boot_line, isolated_cpus, kernel_row
 from fundament_model.policy import flows_between_segments
 from fundament_model.profile_table import input_refusals, params_for
-from fundament_model.query import address
+from fundament_model.query import address, seat_manager_seats
 
 
 def test_the_line_is_consoles_then_isolation_then_the_merge(copy):
@@ -145,3 +145,24 @@ def test_the_seat_names_its_license_service_by_dns_name(copy):
     assert bound["dcv_server_login_mode"] == "password_greeter"
     assert bind_dcv_license_server(site, "jump")["dcv_license_server_license"].ref == \
         "service/license/license-file"
+
+
+def test_a_seat_the_seat_manager_does_not_offer_is_not_a_seat(copy):
+    """The seats are the dcv providers on the manager's trusted segments, less the booking
+    estate's node class, whose DCV is the booked nodes' own."""
+    copy.replace("hosts/spoke1.yml", "os: debian-12\nclasses: [edge-node]\n",
+                 "os: ubuntu-24.04-server\nclasses: [edge-node, cloud-node]\n")
+    copy.append("services.yml", "desk-seat:\n  type: dcv\n  provided_by: {host: desk1}\n"
+                                "  params: {license: ''}\n"
+                                "node-seat:\n  type: dcv\n  provided_by: {class: cloud-node}\n"
+                                "  params: {license: ''}\n"
+                                "bench-seat:\n  type: dcv\n  provided_by: {host: hv1}\n"
+                                "  params: {license: ''}\n")
+    site = copy.load()
+    assert seat_manager_seats(site) == ["desk1", "hv1"]
+    copy.replace("services.yml", "trusted_segments: [admin, office]", "trusted_segments: [backend]")
+    assert seat_manager_seats(copy.load()) == ["hv1"]
+
+
+def test_a_site_without_a_seat_manager_has_no_seat_set(copy_two):
+    assert seat_manager_seats(copy_two.load()) is None

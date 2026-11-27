@@ -408,3 +408,16 @@ def test_the_reference_needs_no_site(tmp_path, capsys):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page
     assert doc.main([str(SITES / "example"), "--reference-only", "--out", str(out)]) == 2
+
+
+@pytest.mark.parametrize("spec, words", [
+    ("daily", "daily"),
+    ("*-*-* 02:00:00", "daily at 02:00"),
+    ("*-*-* 00/3:00:00", "every 3 hours"),
+    ("*-*-* *:15:00", "every hour at minute 15"),
+    ("Sun *-*-* 04:30:00", "every Sunday at 04:30"),
+    ("Mon..Fri *-*-* 02:00:00", "at `Mon..Fri *-*-* 02:00:00`"),
+    ("*-*-1 02:00:00", "at `*-*-1 02:00:00`"),
+])
+def test_a_backup_schedule_reads_in_words_and_an_unknown_one_stays_quoted(spec, words):
+    assert users.calendar_words(spec) == words

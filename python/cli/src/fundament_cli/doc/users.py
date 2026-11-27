@@ -14,6 +14,7 @@ by the caller.
 from __future__ import annotations
 
 import ipaddress
+import re
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from fundament_model import (
     providers,
     realm,
     rendered_flows,
+    seat_manager_seats,
     snapshot_policy,
 )
 from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Site
@@ -260,6 +262,35 @@ def _target(target: tuple[str, str]) -> str:
     return "an off-site repository" if target[0] == "restic" else "rotating backup disks"
 
 
+_DAYS = {"Mon": "Monday", "Tue": "Tuesday", "Wed": "Wednesday", "Thu": "Thursday",
+         "Fri": "Friday", "Sat": "Saturday", "Sun": "Sunday"}
+_CALENDAR = re.compile(r"(?:(?P<day>[A-Z][a-z]{2}) )?\*-\*-\* "
+                       r"(?P<hour>\d{1,2}(?:/\d+)?|\*):(?P<minute>\d{2})(?::00)?")
+
+
+def calendar_words(spec: str) -> str:
+    """A systemd calendar expression in words: a keyword as it is, a daily or weekly time, an
+    hour step. Any other expression stays as it is, quoted."""
+    if spec.isalpha():
+        return spec
+    m = _CALENDAR.fullmatch(spec)
+    if m is None:
+        return f"at `{spec}`"
+    hour, minute = m["hour"], m["minute"]
+    if m["day"] not in (None, *_DAYS):
+        return f"at `{spec}`"
+    if "/" in hour or hour == "*":
+        start, _, step = hour.partition("/")
+        if hour == "*":
+            step = "1"
+        if start not in ("*", "0", "00") or int(step) < 1:
+            return f"at `{spec}`"
+        every = "every hour" if step == "1" else f"every {step} hours"
+        return every if minute == "00" else f"{every} at minute {minute}"
+    when = f"at {int(hour):02d}:{minute}"
+    return f"every {_DAYS[m['day']]} {when}" if m["day"] else f"daily {when}"
+
+
 def kept(site: Site, dataset: str | None) -> str:
     """How the dataset under a share is kept, in words: its snapshots and its backups."""
     if dataset is None or dataset not in site.storage.datasets:
@@ -273,7 +304,7 @@ def kept(site: Site, dataset: str | None) -> str:
     for entry in sorted(site.backups.entries.values(), key=lambda e: e.name):
         kind, roots = entry.source
         if kind == "zfs" and any(dataset == r or dataset.startswith(f"{r}/") for r in roots):
-            when = entry.schedule if entry.schedule.isalpha() else f"at `{entry.schedule}`"
+            when = calendar_words(entry.schedule)
             parts.append(f"backed up {when} to {_target(entry.target)}")
     return "; ".join(parts) or "no snapshots and no backup"
 
@@ -324,9 +355,13 @@ def data(site: Site, name: str, hosts: list[str]) -> dict[str, Any]:
 def desktops(site: Site, groups: set[str]) -> dict[str, Any]:
     """Where the site provides seats, reservations or bookable nodes: the seats the groups may
     claim, the seat managers they may reserve at, the estates they may book from."""
+    # With a seat manager a seat is one it offers (`seat_manager_seats`); without, the group.
+    offered = seat_manager_seats(site)
     seats = []
     for svc in _of_type(site, SEAT):
         for host in providers(site, svc.name):
+            if offered is not None and host not in offered:
+                continue
             try:
                 group = params_for(site, host).get(SEAT_GROUP)
             except ModelError:
