@@ -479,8 +479,28 @@ def navigation(all_pages: Pages, tiers: Iterable[tuple[str, list[str]]] = ()) ->
         nav.append({"Site": site_pages})
     if guide := _section(paths, f"{handbook.PRODUCT}{handbook.OPERATE}", titles):
         nav.append({"Operations guide": guide})
+    nav += concepts_navigation(paths, titles)
     nav.append({"Product reference": reference_navigation(paths, titles, _drifts(all_pages))})
     return nav
+
+
+def concepts_navigation(paths: list[str], titles: dict[str, str]) -> list[Any]:
+    """The product's concept pages, which the handbook's pages link: the terms and the site
+    model first, then the model's pages, the converge and the secret store, the collections'
+    own pages and the decisions."""
+    prefix = handbook.PRODUCT
+    first = [p for p in (f"{prefix}model/terms.md", SCHEMA_PAGE) if p in paths]
+    concepts = [{"Site file schema" if p == SCHEMA_PAGE else titles[p]: p} for p in first]
+    for folder in ("model/", "converge/", "secret-store/"):
+        concepts += [e for e in _section(paths, f"{prefix}{folder}", titles)
+                     if next(iter(e.values())) not in first]
+    collections = [{titles[p]: p} for p in paths
+                   if p.startswith(prefix) and p.endswith(".md") and p.count("/") == 1
+                   and p != SCHEMA_PAGE]
+    decisions = [{"Decision index": ADR_INDEX}] if ADR_INDEX in paths else []
+    return [{title: section} for title, section in (
+        ("Concepts", concepts), ("Collections", collections), ("Decisions", decisions))
+        if section]
 
 
 def _drifts(all_pages: Pages) -> bool:
