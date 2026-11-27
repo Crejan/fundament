@@ -70,6 +70,9 @@ provider:
        generator: ssh-key}
   mesh:
     - {ns: site, key: "provider/{name}/setup-key", kind: text, gate: stop}
+    # The management API token the controller's mesh plays read (doc/network.md); in no
+    # host's scope, and no converge needs it.
+    - {ns: site, key: "provider/{name}/token", kind: text, gate: stop, required: false}
   hosted-ldap:
     # The Admin SDK key the people actions and the estate projection use on the
     # controller (domain-wide delegation, doc/identity.md); a site without them needs none.

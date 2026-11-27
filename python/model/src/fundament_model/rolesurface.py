@@ -211,6 +211,9 @@ ROLE_EXCEPTIONS: dict[tuple[str, str], str] = {
         "the wg-quick file under /etc/wireguard, mode 0600",
     ("fundament.network.dns_zone", "apt-insecure"):
         "each zone's JSON settings and token under the config dir, named by a service name",
+    ("fundament.network.netbird_inventory", "apt-insecure"):
+        "the mesh inventory's report renders on the controller into the run's output "
+        "directory; the role writes no apt text",
     # the module `user` has an argument called shell, and the rule reads keys
     ("fundament.network.opnsense_config_repo", "shell"):
         "ansible.builtin.user's shell argument, not a shell task",

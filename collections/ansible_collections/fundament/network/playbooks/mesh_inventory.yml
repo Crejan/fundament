@@ -1,0 +1,45 @@
+---
+# A read-only inventory of the mesh provider's account. Every object is read with the management
+# token and classified against what the model derives, into mesh-inventory.md and .json in the
+# run's output directory; nothing is written to the account. The operator's alone: an agent
+# session is refused before the site loads.
+# fundament play <site> network.mesh_inventory [-e mesh_provider=<name>]
+- name: Inventory the mesh account
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Bind the mesh provider
+      ansible.builtin.set_fact:
+        mesh: "{{ lookup('fundament.network.model', 'mesh', mesh_provider | default('')) }}"
+
+    - name: Refuse a provider without a driver in this collection
+      ansible.builtin.assert:
+        that: mesh.driver in ['netbird']
+        fail_msg: >-
+          mesh provider {{ mesh.provider }}: no driver {{ mesh.driver or '(none)' }} in
+          fundament.network (netbird)
+        quiet: true
+
+    - name: "Read every object of the account with {{ mesh.token_ref }}"
+      fundament.network.netbird_info:
+        api: "{{ mesh.api }}"
+        token: "{{ lookup('fundament.core.secret', mesh.token_ref) }}"
+      register: mesh_found
+
+    # The mesh as a flow source is the foreign rows holding the account's range or a peer's
+    # address, until the provider states its prefix.
+    - name: Derive what the model would hold in the account
+      ansible.builtin.set_fact:
+        mesh_wanted: >-
+          {{ lookup('fundament.network.model', 'mesh_wanted', mesh.provider,
+                    mesh_found.account.seen) }}
+
+    - name: Classify the account and write the report
+      ansible.builtin.include_role:
+        name: fundament.network.netbird_inventory
+      vars:
+        netbird_inventory_provider: "{{ mesh.provider }}"
+        netbird_inventory_api: "{{ mesh.api }}"
+        netbird_inventory_found: "{{ mesh_found.account }}"
+        netbird_inventory_wanted: "{{ mesh_wanted }}"
+        netbird_inventory_output: "{{ fundament_play.output }}"

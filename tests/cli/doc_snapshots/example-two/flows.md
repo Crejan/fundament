@@ -168,6 +168,7 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
+  external_foreign_overlay_peers_108059["overlay-peers<br/>foreign"]
   group_admin_sources_3812d0["admin-sources<br/>source group"]
   group_clients["clients<br/>source group"]
   group_roamers["roamers<br/>source group"]
@@ -175,7 +176,10 @@ flowchart LR
   service_resolver["resolver<br/>dns on hv1"]
   service_smbfiles["smbfiles<br/>smb on store"]
   service_spoke_metrics_238b81["spoke-metrics<br/>http-app on probe"]
+  service_sshd["sshd<br/>ssh on desk1, hv1, hv2, jump, quorum, store"]
   service_time["time<br/>ntp on hv1"]
+  external_foreign_overlay_peers_108059 -->|"mesh-resolve: tcp/53 udp/53"| service_resolver
+  external_foreign_overlay_peers_108059 -->|"mesh-ssh: tcp/22"| service_sshd
   group_admin_sources_3812d0 -->|"admin-ssh: any"| segment_admin
   group_admin_sources_3812d0 -->|"admin-metrics: tcp/9100"| service_spoke_metrics_238b81
   group_clients -->|"clients-resolve: tcp/53 udp/53"| service_resolver
@@ -183,12 +187,14 @@ flowchart LR
   group_clients -->|"clients-time: udp/123"| service_time
   group_roamers -->|"roam-resolve: tcp/53 udp/53"| service_resolver
   group_roamers -->|"roam-files: tcp/445"| service_smbfiles
+  classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
   classDef group fill:#fefce8,stroke:#ca8a04
   classDef segment fill:#eef6ff,stroke:#3b82f6
   classDef service fill:#ecfdf5,stroke:#059669
+  class external_foreign_overlay_peers_108059 external
   class group_admin_sources_3812d0,group_clients,group_roamers group
   class segment_admin segment
-  class service_resolver,service_smbfiles,service_spoke_metrics_238b81,service_time service
+  class service_resolver,service_smbfiles,service_spoke_metrics_238b81,service_sshd,service_time service
 ```
 
 | Flow | From | To | Action | Ports | At |
@@ -200,6 +206,8 @@ flowchart LR
 | <a id="flow-admin-ssh"></a>admin-ssh | group [admin-sources](index.md#group-admin-sources) | segment [admin](../network/admin.md) | allow | any | host [quorum](../hosts/quorum.md) |
 | <a id="flow-clients-metrics"></a>clients-metrics | group [clients](index.md#group-clients) | service [spoke-metrics](../services.md#service-spoke-metrics) | allow | tcp/9100 | router [fw](../hosts/fw.md) |
 | <a id="flow-admin-metrics"></a>admin-metrics | group [admin-sources](index.md#group-admin-sources) | service [spoke-metrics](../services.md#service-spoke-metrics) | allow | tcp/9100 | router [fw](../hosts/fw.md) |
+| <a id="flow-mesh-ssh"></a>mesh-ssh | foreign overlay-peers | service [sshd](../services.md#service-sshd) | allow | tcp/22 | router [fw](../hosts/fw.md); host [quorum](../hosts/quorum.md) |
+| <a id="flow-mesh-resolve"></a>mesh-resolve | foreign overlay-peers | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | router [fw](../hosts/fw.md) |
 <!-- flows/implicit.md -->
 # Flows: implicit
 
@@ -272,7 +280,7 @@ Implicit flows whose source is every address.
 - [egress](egress.md): 3
 - [forward-internet](forward-internet.md): 1
 - [gateway-echo](gateway-echo.md): 5
-- [general](general.md): 7
+- [general](general.md): 9
 - [license](license.md): 1
 - [listener](listener.md): 1
 - [share](share.md): 2
@@ -310,6 +318,8 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 | [admin-ssh](general.md#flow-admin-ssh) | [general](general.md) | group [admin-sources](#group-admin-sources) | segment [admin](../network/admin.md) | allow | any | normal | host [quorum](../hosts/quorum.md) |
 | [clients-metrics](general.md#flow-clients-metrics) | [general](general.md) | group [clients](#group-clients) | service [spoke-metrics](../services.md#service-spoke-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md) |
 | [admin-metrics](general.md#flow-admin-metrics) | [general](general.md) | group [admin-sources](#group-admin-sources) | service [spoke-metrics](../services.md#service-spoke-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md) |
+| [mesh-ssh](general.md#flow-mesh-ssh) | [general](general.md) | foreign overlay-peers | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [quorum](../hosts/quorum.md) |
+| [mesh-resolve](general.md#flow-mesh-resolve) | [general](general.md) | foreign overlay-peers | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
 | [license-cloud-license-jump](license.md#flow-license-cloud-license-jump) | [license](license.md) | host [jump](../hosts/jump.md) | service [cloud-license](../services.md#service-cloud-license) | allow | tcp/5053 tcp/5054 | normal | router [fw](../hosts/fw.md) |
 | [listener-ike](listener.md#flow-listener-ike) | [listener](listener.md) | group any | service [ike](../services.md#service-ike) | allow | esp udp/4500 udp/500 | normal | router [fw](../hosts/fw.md) |
 | [share-family](share.md#flow-share-family) | [share](share.md) | segment [office](../network/office.md) | service [smbfiles](../services.md#service-smbfiles) | allow | tcp/445 | normal | host [store](../hosts/store.md) |

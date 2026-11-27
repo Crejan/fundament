@@ -576,6 +576,17 @@ def test_a_play_refuses_a_name_the_model_or_ansible_owns(world, play_child, caps
     assert problem in capsys.readouterr().err
 
 
+def test_the_mesh_inventory_is_refused_in_an_agent_session(world, monkeypatch, capsys):
+    """It reads the mesh account with the admin token: never in an agent session, before the
+    site loads or the store opens."""
+    monkeypatch.setenv(play_module.AGENT_SESSION, "1")
+    monkeypatch.setattr("fundament_secrets.open_store",
+                        lambda *a, **k: pytest.fail("store opened"))
+    assert play(str(world["site"]), "network.mesh_inventory") == 2
+    assert "network.mesh_inventory is the operator's" in capsys.readouterr().err
+    assert not (world["state"] / "run").exists() or not list((world["state"] / "run").iterdir())
+
+
 def test_a_value_reaches_the_playbook_as_data(tmp_path):
     (tmp_path / PLAY_VARS).write_text(params_yaml(play_module.extra_vars(["host={{ 7 * 7 }}"])))
     assert (tmp_path / PLAY_VARS).read_text() == "host: !unsafe '{{ 7 * 7 }}'\n"

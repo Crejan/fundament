@@ -212,12 +212,13 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 | [fundament.virt.proxmox_firewall](../reference/roles/virt/proxmox_firewall.md) | harden |
 
 ## Flows
 
-- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [clients-resolve](../flows/general.md#flow-clients-resolve), [clients-time](../flows/general.md#flow-clients-time), [roam-resolve](../flows/general.md#flow-roam-resolve), [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed)
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [clients-resolve](../flows/general.md#flow-clients-resolve), [clients-time](../flows/general.md#flow-clients-time), [mesh-resolve](../flows/general.md#flow-mesh-resolve), [mesh-ssh](../flows/general.md#flow-mesh-ssh), [roam-resolve](../flows/general.md#flow-roam-resolve), [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed)
 - Out: [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1), [dns-zone-lab-names-hv1](../flows/dns-zone.md#flow-dns-zone-lab-names-hv1)
 
 ## Backups
@@ -281,12 +282,13 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 | [fundament.virt.proxmox_firewall](../reference/roles/virt/proxmox_firewall.md) | harden |
 
 ## Flows
 
-- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [ca-signer-desk1](../flows/ca.md#flow-ca-signer-desk1), [ca-signer-remote](../flows/ca.md#flow-ca-signer-remote), [ca-signer-roam](../flows/ca.md#flow-ca-signer-roam), [ca-signer-store](../flows/ca.md#flow-ca-signer-store), [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1), [dns-zone-lab-names-hv1](../flows/dns-zone.md#flow-dns-zone-lab-names-hv1)
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [ca-signer-desk1](../flows/ca.md#flow-ca-signer-desk1), [ca-signer-remote](../flows/ca.md#flow-ca-signer-remote), [ca-signer-roam](../flows/ca.md#flow-ca-signer-roam), [ca-signer-store](../flows/ca.md#flow-ca-signer-store), [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1), [dns-zone-lab-names-hv1](../flows/dns-zone.md#flow-dns-zone-lab-names-hv1), [mesh-ssh](../flows/general.md#flow-mesh-ssh)
 <!-- hosts/index.md -->
 # Hosts
 
@@ -458,10 +460,11 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
 | [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
+| [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 
 ## Flows
 
-- In: [admin-ssh](../flows/general.md#flow-admin-ssh)
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [mesh-ssh](../flows/general.md#flow-mesh-ssh)
 <!-- hosts/rlm.md -->
 # rlm
 

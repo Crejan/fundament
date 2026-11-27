@@ -606,12 +606,12 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
     # dns-zone: a zone's host reads its cloud source's one account token, no other slot.
     if ns == SITE and ref in {token_ref(z) for z in zones(site) if z.host == host}:
         return True
-    # home-fix-b: a mesh peer enrols with its provider's setup key: the provider's slots,
-    # and no other provider's.
+    # home-fix-b: a mesh peer enrols with its provider's setup key, and reads no other slot of
+    # it: the management token is the controller's.
     if ns == SITE:
         meshes = {s.params.get("provider") for s in site.services.values()
                   if s.type == "mesh-peer" and host in providers(site, s.name)}
-        return any(ref.startswith(f"site/provider/{m}/") for m in meshes if m)
+        return ref in {f"site/provider/{m}/setup-key" for m in meshes if m}
     return False
 
 

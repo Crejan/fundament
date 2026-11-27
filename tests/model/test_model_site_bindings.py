@@ -281,8 +281,8 @@ def test_a_provider_secret_reaches_a_site_role_in_its_hosts_scope(copy_two):
 
 
 def test_a_provider_secret_of_a_slot_no_provider_derives_is_refused(copy_two):
-    _samba_role(copy_two, "provider:overlay/token")
-    with pytest.raises(ModelError, match="provider:overlay/token, which no provider"):
+    _samba_role(copy_two, "provider:overlay/api-key")
+    with pytest.raises(ModelError, match="provider:overlay/api-key, which no provider"):
         copy_two.load()
 
 

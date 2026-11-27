@@ -32,7 +32,8 @@ PROVIDER_FIELDS = {
     "web-hosting": (("host", "account", "docroot", "transport"), ("keep", "known_hosts")),
     "public-dns": (("zone", "driver"), ("deletes",)),
     # fix-11: dns, {domain}: the client brings a resolver at its own address, a DNS service.
-    "mesh": ((), ("driver", "management", "dns")),
+    # api: the management's API base where it is not the management URL's origin.
+    "mesh": ((), ("driver", "management", "dns", "api")),
     # Forced IPv4 resolution of the API and provider-side ingress: off unless the site says.
     # ssh_key: the provider's key object new instances authorize, the automation key's.
     "cloud": (("driver", "accounts", "image_prefix"), ("api_base", "regions", "ipv4_only",
@@ -55,6 +56,7 @@ SITE_KEYS = ("auth", "target", "keep_releases", "source")
 _SEGMENT = r"[A-Za-z0-9][A-Za-z0-9._-]*"
 RELATIVE = re.compile(rf"\.|{_SEGMENT}(/{_SEGMENT})*")
 GIT_URL = re.compile(r"(https://|ssh://|git@)[A-Za-z0-9][A-Za-z0-9@:/._+-]*")
+HTTPS_URL = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?")
 GIT_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 SOURCE_KEYS = ("git", "ref", "build", "dist")
 
@@ -199,6 +201,9 @@ def provider_problems(site: Site) -> list[str]:
                 c.add(f"{where}: known_hosts is a list of the host's key lines, each "
                       f"`{spec.get('host')} <type> <key>` (ssh-keyscan prints them)")
             problems += c.problems
+        if kind == "mesh" and "api" in spec and not (
+                isinstance(spec["api"], str) and HTTPS_URL.fullmatch(spec["api"])):
+            problems.append(f"{where}: api {spec['api']!r} is an https URL, the API base")
         if kind == "mesh" and "dns" in spec:  # fix-11
             c = Check()
             if c.mapping(spec["dns"], f"{where} dns", ("domain",)):

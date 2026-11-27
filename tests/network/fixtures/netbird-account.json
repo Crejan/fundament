@@ -1,0 +1,101 @@
+{
+ "/api/accounts": [
+  {"id": "acct0001", "domain": "example.net", "domain_category": "private",
+   "created_at": "2026-01-05T09:00:00Z", "created_by": "user0001",
+   "settings": {"peer_login_expiration_enabled": true, "peer_login_expiration": 86400,
+                "peer_inactivity_expiration_enabled": false, "peer_inactivity_expiration": 600,
+                "regular_users_view_blocked": true, "peer_expose_enabled": false,
+                "peer_expose_groups": [], "network_range": "203.0.113.128/26",
+                "dns_domain": "mesh.example.net"},
+   "onboarding": {"signup_form_pending": false, "onboarding_flow_pending": false}}
+ ],
+ "/api/groups": [
+  {"id": "grp-all", "name": "All", "issued": "api", "peers_count": 2, "resources_count": 0,
+   "peers": [{"id": "peer-hv1", "name": "hv1"}, {"id": "peer-desk", "name": "desk-laptop"}],
+   "resources": []},
+  {"id": "grp-route", "name": "fundament:route-admin", "issued": "api", "peers_count": 1,
+   "resources_count": 0, "peers": [{"id": "peer-hv1", "name": "hv1"}], "resources": []},
+  {"id": "grp-ssh", "name": "fundament:mesh-ssh", "issued": "api", "peers_count": 1,
+   "resources_count": 1, "peers": [{"id": "peer-hv1", "name": "hv1"}],
+   "resources": [{"id": "res-hv1", "type": "host"}]},
+  {"id": "grp-staff", "name": "staff", "issued": "api", "peers_count": 1, "resources_count": 0,
+   "peers": [{"id": "peer-desk", "name": "desk-laptop"}], "resources": []}
+ ],
+ "/api/peers": [
+  {"id": "peer-hv1", "name": "hv1", "hostname": "hv1", "ip": "203.0.113.130",
+   "connection_ip": "192.0.2.201", "connected": true, "last_seen": "2026-11-27T08:00:00Z",
+   "os": "Linux", "kernel_version": "6.8", "version": "0.60.0", "ui_version": "",
+   "user_id": "", "ssh_enabled": false, "login_expiration_enabled": false,
+   "login_expired": false, "inactivity_expiration_enabled": false,
+   "last_login": "2026-11-27T08:00:00Z", "approval_required": false, "country_code": "",
+   "city_name": "", "geoname_id": 0, "serial_number": "", "extra_dns_labels": [],
+   "ephemeral": false, "dns_label": "hv1.mesh.example.net", "created_at": "2026-01-05T09:00:00Z",
+   "accessible_peers_count": 1,
+   "groups": [{"id": "grp-all", "name": "All"}, {"id": "grp-route", "name": "fundament:route-admin"},
+              {"id": "grp-ssh", "name": "fundament:mesh-ssh"}]},
+  {"id": "peer-desk", "name": "desk-laptop", "hostname": "desk-laptop", "ip": "203.0.113.131",
+   "connection_ip": "192.0.2.202", "connected": false, "last_seen": "2026-11-26T18:00:00Z",
+   "os": "Darwin", "kernel_version": "24.0", "version": "0.60.0", "ui_version": "0.60.0",
+   "user_id": "user0002", "ssh_enabled": false, "login_expiration_enabled": true,
+   "login_expired": false, "inactivity_expiration_enabled": false,
+   "last_login": "2026-11-26T08:00:00Z", "approval_required": false, "country_code": "",
+   "city_name": "", "geoname_id": 0, "serial_number": "", "extra_dns_labels": [],
+   "ephemeral": false, "dns_label": "desk-laptop.mesh.example.net",
+   "created_at": "2026-01-06T09:00:00Z", "accessible_peers_count": 1,
+   "groups": [{"id": "grp-all", "name": "All"}, {"id": "grp-staff", "name": "staff"}]}
+ ],
+ "/api/networks": [
+  {"id": "net-admin", "name": "fundament:admin", "description": "fundament admin",
+   "routers": ["rtr-admin"], "resources": ["res-hv1"], "policies": [], "routing_peers_count": 1}
+ ],
+ "/api/networks/net-admin/routers": [
+  {"id": "rtr-admin", "peer_groups": ["grp-route"], "metric": 9999, "masquerade": false,
+   "enabled": true}
+ ],
+ "/api/networks/net-admin/resources": [
+  {"id": "res-hv1", "type": "host", "name": "fundament:hv1", "description": "",
+   "address": "198.51.100.10/32", "enabled": true,
+   "groups": [{"id": "grp-ssh", "name": "fundament:mesh-ssh"}]}
+ ],
+ "/api/routes": [
+  {"id": "route-house", "network_type": "IPv4", "description": "the admin segment",
+   "network_id": "house", "enabled": true, "peer_groups": ["grp-route"],
+   "network": "198.51.100.0/26", "metric": 9999, "masquerade": true, "groups": ["grp-staff"],
+   "keep_route": false, "access_control_groups": []}
+ ],
+ "/api/policies": [
+  {"id": "pol-default", "name": "Default", "description": "This is a default rule",
+   "enabled": true, "source_posture_checks": [],
+   "rules": [{"id": "rule-default", "name": "Default", "enabled": true, "action": "accept",
+              "bidirectional": true, "protocol": "all",
+              "sources": [{"id": "grp-all", "name": "All"}],
+              "destinations": [{"id": "grp-all", "name": "All"}]}]},
+  {"id": "pol-staff", "name": "staff-ssh", "description": "", "enabled": true,
+   "source_posture_checks": ["pc-version"],
+   "rules": [{"id": "rule-staff", "name": "ssh", "enabled": true, "action": "accept",
+              "bidirectional": false, "protocol": "tcp", "ports": ["22"],
+              "sources": [{"id": "grp-staff", "name": "staff"}],
+              "destinations": [{"id": "grp-ssh", "name": "fundament:mesh-ssh"}]}]}
+ ],
+ "/api/dns/nameservers": [
+  {"id": "ns-house", "name": "house-dns", "description": "the house resolver",
+   "nameservers": [{"ip": "198.51.100.10", "ns_type": "udp", "port": 53}], "enabled": true,
+   "groups": ["grp-staff"], "primary": false, "domains": ["admin.example.net"],
+   "search_domains_enabled": true},
+  {"id": "ns-public", "name": "public", "description": "",
+   "nameservers": [{"ip": "192.0.2.53", "ns_type": "udp", "port": 53}], "enabled": true,
+   "groups": ["grp-all"], "primary": true, "domains": [], "search_domains_enabled": false}
+ ],
+ "/api/dns/settings": {"disabled_management_groups": []},
+ "/api/setup-keys": [
+  {"id": "key-hosts", "key": "SETUPKEY-CANARY-7F3A9C", "name": "hosts",
+   "expires": "2027-01-05T09:00:00Z", "type": "reusable", "valid": true, "revoked": false,
+   "used_times": 1, "last_used": "2026-01-05T10:00:00Z", "state": "valid",
+   "auto_groups": ["grp-route"], "updated_at": "2026-01-05T09:00:00Z", "usage_limit": 0,
+   "ephemeral": false, "allow_extra_dns_labels": false}
+ ],
+ "/api/posture-checks": [
+  {"id": "pc-version", "name": "client-version", "description": "",
+   "checks": {"nb_version_check": {"min_version": "0.50.0"}}}
+ ]
+}

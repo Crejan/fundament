@@ -1,0 +1,33 @@
+---
+- name: Classify the account's objects against the model's
+  ansible.builtin.set_fact:
+    netbird_inventory_report: >-
+      {{ netbird_inventory_found | fundament.network.netbird_inventory(netbird_inventory_wanted) }}
+
+# The report is the operator's: the run's output directory, never a site file. A dry run writes
+# it too (it changes nothing but the run's own output), and its diff would print it whole.
+- name: Write the report as JSON
+  ansible.builtin.template:
+    src: report.json.j2
+    dest: "{{ netbird_inventory_output }}/{{ netbird_inventory_name }}.json"
+    mode: "0600"
+  check_mode: false
+  diff: false
+
+- name: Write the report as Markdown
+  ansible.builtin.template:
+    src: report.md.j2
+    dest: "{{ netbird_inventory_output }}/{{ netbird_inventory_name }}.md"
+    mode: "0600"
+  check_mode: false
+  diff: false
+
+- name: Summarise the inventory
+  ansible.builtin.debug:
+    msg: >-
+      mesh {{ netbird_inventory_provider }}:
+      {{ netbird_inventory_report.summary['owned'] }} owned,
+      {{ netbird_inventory_report.summary['would-change'] }} would change,
+      {{ netbird_inventory_report.summary['no-model-fact'] }} without a model fact,
+      {{ netbird_inventory_report.summary['absent'] }} derived and absent;
+      {{ netbird_inventory_output }}/{{ netbird_inventory_name }}.md

@@ -25,31 +25,33 @@ The plan of the appliance [fw](../hosts/fw.md) as its converge derives it
 | 7 | pass | opt3 ([guest](../network/guest.md)) | inet | TCP | 198.51.100.128/26 | 192.0.2.74/32 | 9100 |  | [clients-metrics](../flows/general.md#flow-clients-metrics) | explicit | [fundament] clients-metrics guest tcp-9100 |
 | 8 | pass | opt2 ([office](../network/office.md)) | inet | TCP | 198.51.100.64/26 | 192.0.2.74/32 | 9100 |  | [clients-metrics](../flows/general.md#flow-clients-metrics) | explicit | [fundament] clients-metrics office tcp-9100 |
 | 9 | pass | opt1 ([admin](../network/admin.md)) | inet | TCP | 198.51.100.0/26 | 192.0.2.74/32 | 9100 |  | [admin-metrics](../flows/general.md#flow-admin-metrics) | explicit | [fundament] admin-metrics admin tcp-9100 |
-| 10 | pass | opt1 ([admin](../network/admin.md)) | inet | UDP | 198.51.100.0/26 | 198.51.100.1/32 | 67 |  | [dhcp-admin-fw](../flows/dhcp.md#flow-dhcp-admin-fw) | implicit dhcp | [fundament] dhcp-admin-fw admin udp-67 |
-| 11 | pass | opt2 ([office](../network/office.md)) | inet | UDP | 198.51.100.64/26 | 198.51.100.65/32 | 67 |  | [dhcp-office-fw](../flows/dhcp.md#flow-dhcp-office-fw) | implicit dhcp | [fundament] dhcp-office-fw office udp-67 |
-| 12 | pass | opt3 ([guest](../network/guest.md)) | inet | UDP | 198.51.100.128/26 | 198.51.100.129/32 | 67 |  | [dhcp-guest-fw](../flows/dhcp.md#flow-dhcp-guest-fw) | implicit dhcp | [fundament] dhcp-guest-fw guest udp-67 |
-| 13 | pass | opt1 ([admin](../network/admin.md)) | inet | ICMP | 198.51.100.0/26 | 198.51.100.1/32 |  | echoreq | [ping-admin-fw](../flows/gateway-echo.md#flow-ping-admin-fw) | implicit gateway-echo | [fundament] ping-admin-fw admin icmp |
-| 14 | pass | opt1 ([admin](../network/admin.md)) | inet6 | IPV6-ICMP | 2001:db8:1:10::/64 | 2001:db8:1:10::1/128 |  | echoreq | [ping-admin-fw](../flows/gateway-echo.md#flow-ping-admin-fw) | implicit gateway-echo | [fundament] ping-admin-fw admin icmpv6 |
-| 15 | pass | opt2 ([office](../network/office.md)) | inet | ICMP | 198.51.100.64/26 | 198.51.100.65/32 |  | echoreq | [ping-office-fw](../flows/gateway-echo.md#flow-ping-office-fw) | implicit gateway-echo | [fundament] ping-office-fw office icmp |
-| 16 | pass | opt2 ([office](../network/office.md)) | inet6 | IPV6-ICMP | 2001:db8:1:20::/64 | 2001:db8:1:20::65/128 |  | echoreq | [ping-office-fw](../flows/gateway-echo.md#flow-ping-office-fw) | implicit gateway-echo | [fundament] ping-office-fw office icmpv6 |
-| 17 | pass | opt3 ([guest](../network/guest.md)) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [ping-guest-fw](../flows/gateway-echo.md#flow-ping-guest-fw) | implicit gateway-echo | [fundament] ping-guest-fw guest icmp |
-| 18 | pass | opt4 ([remote](../network/remote.md)) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [ping-remote-fw](../flows/gateway-echo.md#flow-ping-remote-fw) | implicit gateway-echo | [fundament] ping-remote-fw remote icmp |
-| 19 | pass | enc0 ([roam](../network/roam.md)) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [ping-roam-fw](../flows/gateway-echo.md#flow-ping-roam-fw) | implicit gateway-echo | [fundament] ping-roam-fw roam icmp |
-| 20 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP/UDP | dns_zone_cloud_names_hv_7be715be | dns_zone_cloud_names_hv_8d26866a | 53 |  | [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1) | implicit dns-zone | [fundament] dns-zone-cloud-names-hv1 office tcp/udp-53 |
-| 21 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP/UDP | dns_zone_lab_names_hv1_7be715be | dns_zone_lab_names_hv1_8d26866a | 53 |  | [dns-zone-lab-names-hv1](../flows/dns-zone.md#flow-dns-zone-lab-names-hv1) | implicit dns-zone | [fundament] dns-zone-lab-names-hv1 office tcp/udp-53 |
-| 22 | pass | opt4 ([remote](../network/remote.md)) | inet | TCP | 192.0.2.64/26 | 198.51.100.12/32 | 443 |  | [ca-signer-remote](../flows/ca.md#flow-ca-signer-remote) | implicit ca | [fundament] ca-signer-remote remote tcp-443 |
-| 23 | pass | enc0 ([roam](../network/roam.md)) | inet | TCP | 192.0.2.128/27 | 198.51.100.12/32 | 443 |  | [ca-signer-roam](../flows/ca.md#flow-ca-signer-roam) | implicit ca | [fundament] ca-signer-roam roam tcp-443 |
-| 24 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | ca_signer_desk1_d9e645c8 | ca_signer_desk1_8d26866a | 443 |  | [ca-signer-desk1](../flows/ca.md#flow-ca-signer-desk1) | implicit ca | [fundament] ca-signer-desk1 office tcp-443 |
-| 25 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | ca_signer_store_7bf68bc5 | ca_signer_store_8d26866a | 443 |  | [ca-signer-store](../flows/ca.md#flow-ca-signer-store) | implicit ca | [fundament] ca-signer-store office tcp-443 |
-| 26 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | syslog_logs_managed_003e0c9b | syslog_logs_managed_7358064a | 514 |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed office tcp-514 |
-| 27 | pass | opt1 ([admin](../network/admin.md)) | inet | TCP | 198.51.100.10/32 | 192.0.2.74/32 | license_cloud_license_j_2be2a2bb |  | [license-cloud-license-jump](../flows/license.md#flow-license-cloud-license-jump) | implicit license | [fundament] license-cloud-license-jump admin tcp-5053,5054 |
-| 28 | pass | opt2 ([office](../network/office.md)) | inet | TCP | 198.51.100.67/32 | 192.0.2.74/32 | license_cloud_license_j_2be2a2bb |  | [license-cloud-license-jump](../flows/license.md#flow-license-cloud-license-jump) | implicit license | [fundament] license-cloud-license-jump office tcp-5053,5054 |
-| 29 | pass | opt1 ([admin](../network/admin.md)),opt2 ([office](../network/office.md)),opt3 ([guest](../network/guest.md)),opt4 ([remote](../network/remote.md)),enc0 ([roam](../network/roam.md)) | inet | TCP | 0.0.0.0/0 | 192.0.2.74/32 | forward_cloud_license_a_2be2a2bb |  | [forward-cloud-license-any](../flows/forward-internet.md#flow-forward-cloud-license-any) | implicit forward-internet | [fundament] forward-cloud-license-any any tcp-5053,5054 |
-| 30 | pass | wan ([uplink](../network/uplink.md)) | inet | ESP | 0.0.0.0/0 | 192.0.2.194/32 |  |  | [listener-ike](../flows/listener.md#flow-listener-ike) | implicit listener | [fundament] listener-ike uplink esp |
-| 31 | pass | wan ([uplink](../network/uplink.md)) | inet | UDP | 0.0.0.0/0 | 192.0.2.194/32 | listener_ike_ports_3793056c |  | [listener-ike](../flows/listener.md#flow-listener-ike) | implicit listener | [fundament] listener-ike uplink udp-500,4500 |
-| 32 | pass | opt1 ([admin](../network/admin.md)) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | [egress-admin](../flows/egress.md#flow-egress-admin) | implicit egress | [fundament] egress-admin admin any |
-| 33 | pass | opt2 ([office](../network/office.md)) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | [egress-office](../flows/egress.md#flow-egress-office) | implicit egress | [fundament] egress-office office any |
-| 34 | pass | opt4 ([remote](../network/remote.md)) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [egress-remote](../flows/egress.md#flow-egress-remote) | implicit egress | [fundament] egress-remote remote any |
+| 10 | pass | opt1 ([admin](../network/admin.md)),opt2 ([office](../network/office.md)),opt3 ([guest](../network/guest.md)),opt4 ([remote](../network/remote.md)),enc0 ([roam](../network/roam.md)) | inet | TCP | 203.0.113.128/26 | mesh_ssh_bcf8f164 | 22 |  | [mesh-ssh](../flows/general.md#flow-mesh-ssh) | explicit | [fundament] mesh-ssh any tcp-22 |
+| 11 | pass | opt1 ([admin](../network/admin.md)),opt2 ([office](../network/office.md)),opt3 ([guest](../network/guest.md)),opt4 ([remote](../network/remote.md)),enc0 ([roam](../network/roam.md)) | inet | TCP/UDP | 203.0.113.128/26 | 198.51.100.10/32 | 53 |  | [mesh-resolve](../flows/general.md#flow-mesh-resolve) | explicit | [fundament] mesh-resolve any tcp/udp-53 |
+| 12 | pass | opt1 ([admin](../network/admin.md)) | inet | UDP | 198.51.100.0/26 | 198.51.100.1/32 | 67 |  | [dhcp-admin-fw](../flows/dhcp.md#flow-dhcp-admin-fw) | implicit dhcp | [fundament] dhcp-admin-fw admin udp-67 |
+| 13 | pass | opt2 ([office](../network/office.md)) | inet | UDP | 198.51.100.64/26 | 198.51.100.65/32 | 67 |  | [dhcp-office-fw](../flows/dhcp.md#flow-dhcp-office-fw) | implicit dhcp | [fundament] dhcp-office-fw office udp-67 |
+| 14 | pass | opt3 ([guest](../network/guest.md)) | inet | UDP | 198.51.100.128/26 | 198.51.100.129/32 | 67 |  | [dhcp-guest-fw](../flows/dhcp.md#flow-dhcp-guest-fw) | implicit dhcp | [fundament] dhcp-guest-fw guest udp-67 |
+| 15 | pass | opt1 ([admin](../network/admin.md)) | inet | ICMP | 198.51.100.0/26 | 198.51.100.1/32 |  | echoreq | [ping-admin-fw](../flows/gateway-echo.md#flow-ping-admin-fw) | implicit gateway-echo | [fundament] ping-admin-fw admin icmp |
+| 16 | pass | opt1 ([admin](../network/admin.md)) | inet6 | IPV6-ICMP | 2001:db8:1:10::/64 | 2001:db8:1:10::1/128 |  | echoreq | [ping-admin-fw](../flows/gateway-echo.md#flow-ping-admin-fw) | implicit gateway-echo | [fundament] ping-admin-fw admin icmpv6 |
+| 17 | pass | opt2 ([office](../network/office.md)) | inet | ICMP | 198.51.100.64/26 | 198.51.100.65/32 |  | echoreq | [ping-office-fw](../flows/gateway-echo.md#flow-ping-office-fw) | implicit gateway-echo | [fundament] ping-office-fw office icmp |
+| 18 | pass | opt2 ([office](../network/office.md)) | inet6 | IPV6-ICMP | 2001:db8:1:20::/64 | 2001:db8:1:20::65/128 |  | echoreq | [ping-office-fw](../flows/gateway-echo.md#flow-ping-office-fw) | implicit gateway-echo | [fundament] ping-office-fw office icmpv6 |
+| 19 | pass | opt3 ([guest](../network/guest.md)) | inet | ICMP | 198.51.100.128/26 | 198.51.100.129/32 |  | echoreq | [ping-guest-fw](../flows/gateway-echo.md#flow-ping-guest-fw) | implicit gateway-echo | [fundament] ping-guest-fw guest icmp |
+| 20 | pass | opt4 ([remote](../network/remote.md)) | inet | ICMP | 192.0.2.64/26 | 192.0.2.65/32 |  | echoreq | [ping-remote-fw](../flows/gateway-echo.md#flow-ping-remote-fw) | implicit gateway-echo | [fundament] ping-remote-fw remote icmp |
+| 21 | pass | enc0 ([roam](../network/roam.md)) | inet | ICMP | 192.0.2.128/27 | 192.0.2.129/32 |  | echoreq | [ping-roam-fw](../flows/gateway-echo.md#flow-ping-roam-fw) | implicit gateway-echo | [fundament] ping-roam-fw roam icmp |
+| 22 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP/UDP | dns_zone_cloud_names_hv_7be715be | dns_zone_cloud_names_hv_8d26866a | 53 |  | [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1) | implicit dns-zone | [fundament] dns-zone-cloud-names-hv1 office tcp/udp-53 |
+| 23 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP/UDP | dns_zone_lab_names_hv1_7be715be | dns_zone_lab_names_hv1_8d26866a | 53 |  | [dns-zone-lab-names-hv1](../flows/dns-zone.md#flow-dns-zone-lab-names-hv1) | implicit dns-zone | [fundament] dns-zone-lab-names-hv1 office tcp/udp-53 |
+| 24 | pass | opt4 ([remote](../network/remote.md)) | inet | TCP | 192.0.2.64/26 | 198.51.100.12/32 | 443 |  | [ca-signer-remote](../flows/ca.md#flow-ca-signer-remote) | implicit ca | [fundament] ca-signer-remote remote tcp-443 |
+| 25 | pass | enc0 ([roam](../network/roam.md)) | inet | TCP | 192.0.2.128/27 | 198.51.100.12/32 | 443 |  | [ca-signer-roam](../flows/ca.md#flow-ca-signer-roam) | implicit ca | [fundament] ca-signer-roam roam tcp-443 |
+| 26 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | ca_signer_desk1_d9e645c8 | ca_signer_desk1_8d26866a | 443 |  | [ca-signer-desk1](../flows/ca.md#flow-ca-signer-desk1) | implicit ca | [fundament] ca-signer-desk1 office tcp-443 |
+| 27 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | ca_signer_store_7bf68bc5 | ca_signer_store_8d26866a | 443 |  | [ca-signer-store](../flows/ca.md#flow-ca-signer-store) | implicit ca | [fundament] ca-signer-store office tcp-443 |
+| 28 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | syslog_logs_managed_003e0c9b | syslog_logs_managed_7358064a | 514 |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed office tcp-514 |
+| 29 | pass | opt1 ([admin](../network/admin.md)) | inet | TCP | 198.51.100.10/32 | 192.0.2.74/32 | license_cloud_license_j_2be2a2bb |  | [license-cloud-license-jump](../flows/license.md#flow-license-cloud-license-jump) | implicit license | [fundament] license-cloud-license-jump admin tcp-5053,5054 |
+| 30 | pass | opt2 ([office](../network/office.md)) | inet | TCP | 198.51.100.67/32 | 192.0.2.74/32 | license_cloud_license_j_2be2a2bb |  | [license-cloud-license-jump](../flows/license.md#flow-license-cloud-license-jump) | implicit license | [fundament] license-cloud-license-jump office tcp-5053,5054 |
+| 31 | pass | opt1 ([admin](../network/admin.md)),opt2 ([office](../network/office.md)),opt3 ([guest](../network/guest.md)),opt4 ([remote](../network/remote.md)),enc0 ([roam](../network/roam.md)) | inet | TCP | 0.0.0.0/0 | 192.0.2.74/32 | forward_cloud_license_a_2be2a2bb |  | [forward-cloud-license-any](../flows/forward-internet.md#flow-forward-cloud-license-any) | implicit forward-internet | [fundament] forward-cloud-license-any any tcp-5053,5054 |
+| 32 | pass | wan ([uplink](../network/uplink.md)) | inet | ESP | 0.0.0.0/0 | 192.0.2.194/32 |  |  | [listener-ike](../flows/listener.md#flow-listener-ike) | implicit listener | [fundament] listener-ike uplink esp |
+| 33 | pass | wan ([uplink](../network/uplink.md)) | inet | UDP | 0.0.0.0/0 | 192.0.2.194/32 | listener_ike_ports_3793056c |  | [listener-ike](../flows/listener.md#flow-listener-ike) | implicit listener | [fundament] listener-ike uplink udp-500,4500 |
+| 34 | pass | opt1 ([admin](../network/admin.md)) | inet46 | any | egress_admin_d59b2664 | not egress_admin_not_1d6eb5c2 |  |  | [egress-admin](../flows/egress.md#flow-egress-admin) | implicit egress | [fundament] egress-admin admin any |
+| 35 | pass | opt2 ([office](../network/office.md)) | inet46 | any | egress_office_d3294162 | not egress_office_not_1d6eb5c2 |  |  | [egress-office](../flows/egress.md#flow-egress-office) | implicit egress | [fundament] egress-office office any |
+| 36 | pass | opt4 ([remote](../network/remote.md)) | inet | any | 192.0.2.64/26 | not egress_remote_not_86ce9a48 |  |  | [egress-remote](../flows/egress.md#flow-egress-remote) | implicit egress | [fundament] egress-remote remote any |
 
 ## Aliases
 
@@ -77,6 +79,7 @@ The plan of the appliance [fw](../hosts/fw.md) as its converge derives it
 | forward_cloud_license_a_2be2a2bb | port | 5053, 5054 |
 | license_cloud_license_j_2be2a2bb | port | 5053, 5054 |
 | listener_ike_ports_3793056c | port | 500, 4500 |
+| mesh_ssh_bcf8f164 | network | 198.51.100.10/32, 198.51.100.12/32, 198.51.100.50/32 |
 | syslog_logs_managed_003e0c9b | network | 198.51.100.66/32, 198.51.100.67/32, 198.51.100.69/32, 198.51.100.84/32, 2001:db8:1:20::a/128, 2001:db8:1:20::66/128, 2001:db8:1:20::69/128, 2001:db8:1:20::84/128 |
 | syslog_logs_managed_7358064a | network | 198.51.100.10/32, 2001:db8:1:10::10/128 |
 
@@ -119,6 +122,9 @@ Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewa
 | [roam-resolve](../flows/general.md#flow-roam-resolve) | allow | 4 | udp | 53 | 192.0.2.128/27 | 198.51.100.10/32 | normal | explicit |
 | [admin-ssh](../flows/general.md#flow-admin-ssh) | allow | 4 | any |  | 198.51.100.0/26 | 198.51.100.10/32 | normal | explicit |
 | [admin-ssh](../flows/general.md#flow-admin-ssh) | allow | 6 | any |  | 2001:db8:1:10::/64 | 2001:db8:1:10::10/128 | normal | explicit |
+| [mesh-ssh](../flows/general.md#flow-mesh-ssh) | allow | 4 | tcp | 22 | 203.0.113.128/26 | 198.51.100.10/32 | normal | explicit |
+| [mesh-resolve](../flows/general.md#flow-mesh-resolve) | allow | 4 | tcp | 53 | 203.0.113.128/26 | 198.51.100.10/32 | normal | explicit |
+| [mesh-resolve](../flows/general.md#flow-mesh-resolve) | allow | 4 | udp | 53 | 203.0.113.128/26 | 198.51.100.10/32 | normal | explicit |
 | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | allow | 4 | tcp | 514 | 192.0.2.1/32, 192.0.2.2/32, 192.0.2.3/32, 198.51.100.10/32, 198.51.100.12/32, 198.51.100.50/32, 198.51.100.66/32, 198.51.100.67/32, 198.51.100.69/32, 198.51.100.84/32 | 198.51.100.10/32 | normal | implicit syslog |
 | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | allow | 6 | tcp | 514 | 2001:db8:1:10::10/128, 2001:db8:1:10::12/128, 2001:db8:1:10::50/128, 2001:db8:1:20::a/128, 2001:db8:1:20::66/128, 2001:db8:1:20::69/128, 2001:db8:1:20::84/128 | 2001:db8:1:10::10/128 | normal | implicit syslog |
 
@@ -140,6 +146,7 @@ Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewa
 |---|---|---|---|---|---|---|---|---|
 | [admin-ssh](../flows/general.md#flow-admin-ssh) | allow | 4 | any |  | 198.51.100.0/26 | 198.51.100.12/32 | normal | explicit |
 | [admin-ssh](../flows/general.md#flow-admin-ssh) | allow | 6 | any |  | 2001:db8:1:10::/64 | 2001:db8:1:10::12/128 | normal | explicit |
+| [mesh-ssh](../flows/general.md#flow-mesh-ssh) | allow | 4 | tcp | 22 | 203.0.113.128/26 | 198.51.100.12/32 | normal | explicit |
 | [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1) | allow | 4 | tcp | 53 | 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal | implicit dns-zone |
 | [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1) | allow | 4 | udp | 53 | 198.51.100.10/32, 198.51.100.69/32 | 198.51.100.12/32 | normal | implicit dns-zone |
 | [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1) | allow | 6 | tcp | 53 | 2001:db8:1:10::10/128, 2001:db8:1:20::69/128 | 2001:db8:1:10::12/128 | normal | implicit dns-zone |
@@ -169,10 +176,11 @@ The inbound rule set of the host [quorum](../hosts/quorum.md) as `policy.flows_t
 every host firewall (fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
-| Flow | Action | Family | Proto | From | To | Order | Source |
-|---|---|---|---|---|---|---|---|
-| [admin-ssh](../flows/general.md#flow-admin-ssh) | allow | 4 | any | 198.51.100.0/26 | 198.51.100.50/32 | normal | explicit |
-| [admin-ssh](../flows/general.md#flow-admin-ssh) | allow | 6 | any | 2001:db8:1:10::/64 | 2001:db8:1:10::50/128 | normal | explicit |
+| Flow | Action | Family | Proto | Ports | From | To | Order | Source |
+|---|---|---|---|---|---|---|---|---|
+| [admin-ssh](../flows/general.md#flow-admin-ssh) | allow | 4 | any |  | 198.51.100.0/26 | 198.51.100.50/32 | normal | explicit |
+| [admin-ssh](../flows/general.md#flow-admin-ssh) | allow | 6 | any |  | 2001:db8:1:10::/64 | 2001:db8:1:10::50/128 | normal | explicit |
+| [mesh-ssh](../flows/general.md#flow-mesh-ssh) | allow | 4 | tcp | 22 | 203.0.113.128/26 | 198.51.100.50/32 | normal | explicit |
 <!-- firewall/store.md -->
 # Firewall: store
 

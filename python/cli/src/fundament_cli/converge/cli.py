@@ -327,6 +327,7 @@ class Context:
     run: Path
     root: Path  # the release's collections
     as_of: str = ""  # the commit's time (`boundary.commit_time`), the bindings' `Site.as_of`
+    output: Path | None = None  # the run's output directory, made before the play
 
 
 @dataclass(frozen=True)
@@ -414,7 +415,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             if problems := release.kit_refusals(root):
                 facts.setdefault("refusals", []).extend(problems)
                 raise Refused("the release lacks the host kit; nothing ran")
-            plan = plan_of(Context(site, inv, site_dir, snap, commit, rid, run, root, as_of))
+            plan = plan_of(Context(site, inv, site_dir, snap, commit, rid, run, root, as_of, out))
             keys = host_keys(site)
             out.mkdir(mode=0o700)
             facts.update(run_id=rid, output=str(out), log=str(out / LOG))

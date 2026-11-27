@@ -6,13 +6,16 @@ Runs a lifecycle playbook of a product collection the way the converge runs `con
 same boundary and exit codes. One verb, no per-playbook wrapper. `-e` outranks every projected
 variable, so a key the model or Ansible owns is refused and every value is data, never a template.
 The hosts are the playbook's: unlike a converge's limit, a value it reads may be any pattern.
-A value naming a play target that site rows select gives the play `fundament_play`: how its
-carrier runs them (`site_role_plan`), what `linux.site_roles` reads.
+Every play gets `fundament_play`: the run's output directory (`output`), where a play's own
+report goes, and for a value naming a play target that site rows select, how its carrier runs
+them (`site_roles`, `site_role_plan`), what `linux.site_roles` reads. A play in `OPERATOR_PLAYS`
+is refused in an agent session before the site loads, as `fundament ssh` is.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
@@ -30,6 +33,18 @@ PLAYBOOK = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 # The runner's own variable of a play: data the playbook reads, never an `-e` key.
 PLAY_VAR = "fundament_play"
+# Plays that read a provider's management token from the store: an agent session never runs
+# them, as it never runs `fundament ssh`.
+OPERATOR_PLAYS = {"network.mesh_inventory": "it reads the mesh account with its management "
+                                            "token"}
+AGENT_SESSION = "CLAUDECODE"
+
+
+def agent_refusal(playbook: str) -> str | None:
+    if playbook in OPERATOR_PLAYS and os.environ.get(AGENT_SESSION) == "1":
+        return (f"fundament play {playbook} is the operator's: {OPERATOR_PLAYS[playbook]}, and "
+                f"an agent session ({AGENT_SESSION}=1) never runs it")
+    return None
 
 
 def parser() -> argparse.ArgumentParser:
@@ -126,6 +141,8 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
 
     if not PLAYBOOK.fullmatch(args.playbook):
         raise Refused(f"{args.playbook!r}: <collection>.<playbook>, see fundament play --list")
+    if refusal := agent_refusal(args.playbook):
+        raise Refused(refusal)
     known = playbooks(release.collection_root())
     if args.playbook not in known:
         raise Refused(f"{args.playbook}: no playbook of the release; see fundament play --list")
@@ -145,6 +162,10 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
 
         def write(run: Path) -> None:
             variables: dict[str, Any] = dict(extra)
+            # The output directory: where a play's own report goes, never the site.
+            runner: dict[str, Any] = {"site_roles": carried}
+            if ctx.output is not None:
+                runner["output"] = str(ctx.output)
             if carried:
                 write_site_params(run, ctx.site, carried)
                 for host, entry in carried.items():
@@ -152,8 +173,8 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
                     entry["target"] |= {
                         "known_hosts": str(run / SEED_HOSTS),
                         "connection": str(write_connection(run, ctx.site, host))}
-                variables[PLAY_VAR] = {"site_params": str(run / SITE_PARAMS),
-                                       "site_roles": carried}
+                runner["site_params"] = str(run / SITE_PARAMS)
+            variables[PLAY_VAR] = runner
             (run / PLAY_VARS).write_text(params_yaml(variables))
 
         return Plan(named, named, write, lambda run: playbook_argv(

@@ -1,0 +1,37 @@
+---
+# Every input of netbird_inventory; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Classify a NetBird account's objects against the model's and report
+    description:
+      - Takes what fundament.network.netbird_info read from the account and what the model
+        derives for it (fundament.network.model, mesh_wanted), classifies every object as
+        owned, would-change or no-model-fact, lists the derived objects the account lacks, and
+        writes the report as Markdown and JSON into a directory. Writes nothing to the account.
+        Runs in a controller play.
+    options:
+      netbird_inventory_provider:
+        type: str
+        required: true
+        description: The mesh provider's name in site.yml, for the report.
+      netbird_inventory_api:
+        type: str
+        required: true
+        description: The API base the account was read from, for the report.
+      netbird_inventory_found:
+        type: dict
+        required: true
+        description: The account's objects, netbird_info's C(account).
+      netbird_inventory_wanted:
+        type: dict
+        required: true
+        description: What the model derives for the account, the lookup's C(mesh_wanted).
+      netbird_inventory_output:
+        type: path
+        required: true
+        description: The directory the report goes to, the run's output directory; never a
+          site checkout.
+      netbird_inventory_name:
+        type: str
+        default: mesh-inventory
+        description: The report's file name without its suffix (.md, .json).

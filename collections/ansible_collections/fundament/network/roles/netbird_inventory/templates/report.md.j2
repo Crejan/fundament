@@ -1,0 +1,62 @@
+{% set r = netbird_inventory_report %}
+# The mesh account of {{ netbird_inventory_provider }}
+
+Read with GET alone from {{ netbird_inventory_api }} ({{ r.requests }} requests); nothing was
+written to the account. The account's range: {{ r.settings.network_range or 'not reported' }}
+{%- if r.settings.network_range_v6 %}, {{ r.settings.network_range_v6 }}{% endif %}.
+The mesh as a flow source:
+{% if r.rows %}
+{% for row in r.rows %}
+foreign row `{{ row.name }}` ({{ row.prefixes | join(', ') }}){{ ',' if not loop.last else '.' }}
+{% endfor %}
+{% else %}
+no foreign row of policy.yml holds the account's range or a peer's address.
+{% endif %}
+
+| Class | Objects |
+|---|---|
+| owned | {{ r.summary['owned'] }} |
+| would-change | {{ r.summary['would-change'] }} |
+| no-model-fact | {{ r.summary['no-model-fact'] }} |
+| derived, absent from the account | {{ r.summary['absent'] }} |
+
+`owned`: the model derives an object of that name, or a hand-made one holds what a derived one
+would (it corresponds to that one). `would-change`: owned, with the fields that differ.
+`no-model-fact`: nothing in the model states it.
+{% if r.notes %}
+
+## Notes
+
+{% for note in r.notes %}
+- {{ note }}
+{% endfor %}
+{% endif %}
+{% for section in r.sections %}
+
+## {{ section.title }}
+
+{% if not section.objects %}
+None in the account.
+{% endif %}
+{% for o in section.objects %}
+- `{{ o.name }}`: {{ o.class }}; {{ o.reason }}.
+{% if o.corresponds %}
+  - corresponds to `{{ o.corresponds }}`
+{% endif %}
+{% for d in o.differences %}
+  - differs: {{ d }}
+{% endfor %}
+{% for key, value in o.fields.items() %}
+{% set shown = (value | join(', ')) if (value is sequence and value is not string) else value %}
+  - {{ key }}: {{ 'none' if shown is none or shown == '' else shown }}
+{% endfor %}
+{% endfor %}
+{% if section.absent %}
+
+Derived and absent from the account:
+
+{% for a in section.absent %}
+- `{{ a.name }}`: {{ a.reason }}.
+{% endfor %}
+{% endif %}
+{% endfor %}
