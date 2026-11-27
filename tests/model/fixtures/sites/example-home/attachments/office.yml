@@ -4,3 +4,5 @@
 12: {owner: bench-2, interface: lan0}
 13: {owner: bench-3, interface: lan0}
 20: {owner: shelf, interface: lan0}
+30: {owner: rack, interface: vmbr0}
+31: {owner: vault, interface: net0, plain: true}

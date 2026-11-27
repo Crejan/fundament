@@ -71,7 +71,7 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("review-mesh.md", "Review the mesh account"),
          ("restore.md", "Restore from a backup"),
          ("build-site.md", "Build or change a site's structure"),
-         ("take-from-origin.md", "Take hosts and identity from an origin site"),
+         ("take-from-origin.md", "Take hosts, catalogue and identity from an origin site"),
          ("site-pages.md", "Write the site's own pages"),
          ("publish-user-guide.md", "Publish the user guide of a site"))
 OPERATE = "operate/"
@@ -488,6 +488,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
                                 "approvals-serve-nobody", None),),
     "visitor_ssh_findings": (("A visitor its origin keeps from this site's ssh",
                               "visitor-ssh-unadmitted", None),),
+    "stand_in_findings": (("What a stand-in leaves in its origin", "stand-in-left-behind",
+                           None),),
 }
 
 

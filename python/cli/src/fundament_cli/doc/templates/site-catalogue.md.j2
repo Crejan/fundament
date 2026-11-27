@@ -1,13 +1,20 @@
 # Site catalogue
 {% if empty %}
 
-This site has no catalogue of its own: it uses the [product's catalogue](reference/catalogue/index.md) as it is.
+This site has no catalogue of its own: it uses the [product's catalogue](reference/catalogue/index.md){% if origin %} and its origin {{ origin }}'s{% endif %} as it is.
 {% else %}
 
 What this site adds to the product's [catalogue](reference/catalogue/index.md): look here, and
 there, before designing anything. A site row is named differently from every product row and
 never redefines one; each entry says what product entry it builds on. The only thing a site
 sets on a product entry is a class value.
+{% if origin %}
+
+The catalogue of its origin {{ origin }} lies between the product's and this one, and its own
+handbook lists it. A site row is named differently from every origin row too; a class value
+here on a key the origin's class values set wins, and the table below names the origin's value
+it replaces.
+{% endif %}
 {% if classes %}
 
 ## Classes

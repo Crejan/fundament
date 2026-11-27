@@ -239,6 +239,9 @@ class RoleSpec:
     # fix-b: a site role's option -> the key of a slot its host's class declares
     # (meta/fundament.yml `secrets`): a secret param, set by no level.
     secrets: dict[str, str] = field(default_factory=dict)
+    # A site role of the origin's layer (`catalogue.OriginLayer`) from a roles directory the
+    # site does not share: run from the origin's; None: the product's or this site's.
+    origin: str | None = None
 
     @property
     def written(self) -> frozenset[str]:
@@ -464,9 +467,11 @@ class Catalogue:
     phases: tuple[str, ...] = ()
     profiles: dict[str, tuple[ProfileRow, ...]] = field(default_factory=dict)
     profile_descriptions: dict[str, str] = field(default_factory=dict)  # a site's may lack one
-    # Class values of role options: the product's (product classes) and the site's (any).
+    # Class values of role options: the product's (product classes), the origin site's
+    # (`catalogue.OriginLayer`, any class) and the site's (any), each level above the one before.
     class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
     site_class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
+    origin_class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
     os_families: dict[str, OsFamily] = field(default_factory=dict)
     os_definitions: dict[str, OsDefinition] = field(default_factory=dict)
 
@@ -703,6 +708,7 @@ class Host:
     note: str | None = None  # `notes`
     origin: str | None = None  # a visitor's origin site: a device here, converged there
     roaming_uplink: RoamingUplink | None = None
+    stand_in: str | None = None  # a stand-in's origin site: its host there, converged here
 
 
 @dataclass(frozen=True)

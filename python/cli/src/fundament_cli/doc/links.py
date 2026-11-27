@@ -62,8 +62,9 @@ def site_markdown(text: str, page: str) -> str:
 
 def catalogue_homes(site: Site) -> dict[tuple[str, str], str]:
     """The site's own class, type, profile, hardware row and site role, on the catalogue
-    page: the entries the merged catalogue holds beyond the product's."""
-    own, base = site.catalogue, product_catalogue()
+    page: the entries the merged catalogue holds beyond the product's and its origin's."""
+    own = site.catalogue
+    base = site.origin.catalogue if site.origin is not None else product_catalogue()
     out = {}
     for kind, mine, product in (("class", own.classes, base.classes),
                                 ("type", own.service_types, base.service_types),
@@ -72,7 +73,7 @@ def catalogue_homes(site: Site) -> dict[tuple[str, str], str]:
         out |= {(kind, n): f"{CATALOGUE_PAGE}#{anchor(kind, n)}" for n in mine
                 if n not in product}
     return out | {("role", n): f"{CATALOGUE_PAGE}#{anchor('role', n)}"
-                  for n, r in own.roles.items() if r.site}
+                  for n, r in own.roles.items() if r.site and not r.origin}
 
 
 def homes(site: Site) -> dict[tuple[str, str], str]:

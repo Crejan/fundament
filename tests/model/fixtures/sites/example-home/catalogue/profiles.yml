@@ -1,0 +1,6 @@
+# Values every keeper takes here, and in the visiting site's stand-in unless that site sets its own.
+classes:
+  keeper:
+    params:
+      fundament.linux.host_kit.host_kit_keep_builds: 5
+      fundament.linux.ssh_server.ssh_server_allow_groups: [root, bench-team]

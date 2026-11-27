@@ -96,7 +96,8 @@ def _setter(site: Site, host: str, level: str, key: str) -> str:
     if level == "default":
         return f"the default of {key.rpartition('.')[0]}"
     cat = site.catalogue
-    table = cat.site_class_params if level == "site-class" else cat.class_params
+    table = {"site-class": cat.site_class_params,
+             "origin-class": cat.origin_class_params}.get(level, cat.class_params)
     cls = next(c for c in sorted(expand_classes(cat, site.hosts[host].classes))
                if key in table.get(c, {}))
     return f"class {cls}"

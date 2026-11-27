@@ -1,0 +1,10 @@
+storages:
+  case-ct: {type: dir, backing: /var/lib/vz, nodes: [case]}
+images:
+  debian-ct:
+    kind: template
+    os: debian-12
+    arch: amd64
+    source: http://images.example.org/debian-12-standard.tar.zst
+    version: "12"
+    cloud_init: none

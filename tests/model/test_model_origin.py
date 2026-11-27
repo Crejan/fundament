@@ -1,21 +1,29 @@
-"""A site takes hosts and identity from an origin site of its repository (`site.yml origin`,
-`origin.yml`), composed at load: the contracts and their traps, on the invented pair
-example-home (the origin) and example-away (the site its benches visit)."""
+"""A site takes hosts, catalogue and identity from an origin site of its repository
+(`site.yml origin`, `origin.yml`), composed at load: the contracts and their traps, on the
+invented pair example-home (the origin) and example-away (the site its benches visit and its
+keeper stands in at)."""
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from fundament_cli import doc
 from fundament_cli.converge import targets
 from fundament_cli.converge.errors import Refused
 from fundament_model import ModelError, inventory, load_site
+from fundament_model.entities import RoamingUplink
+from fundament_model.hostnet import roaming_uplink
+from fundament_model.profile_table import Param, level_values
 from fundament_model.query import addresses, fqdn
 from fundament_model.secret_slots import derive
 
+ROOT = Path(__file__).resolve().parents[2]
 SITES = Path(__file__).resolve().parent / "fixtures" / "sites"
 HOME, AWAY = SITES / "example-home", SITES / "example-away"
 
@@ -149,3 +157,82 @@ def test_a_visitor_its_origin_firewall_keeps_from_the_sites_ssh_is_a_finding(rep
     lines = [f for f in load_site(repo / "example-away").findings if f.startswith("visitor ")]
     assert [line.split(":")[0] for line in lines] == ["visitor bench-1", "visitor bench-2"]
     assert "198.51.100.128/25 of this site's admin-sources to no ssh" in lines[0]
+
+
+def test_stand_in_keeps_its_origin_fqdn(away):
+    """The keeper is its origin host whole under its origin FQDN, on this site's parent and
+    storage, with its origin rows; it is converged here with slots of this site's own. Its
+    origin value for a role it does not run here is dropped and named, never kept silently."""
+    origin, vault = away.origin, away.hosts["vault"]
+    there = origin.hosts["vault"]
+    assert vault.stand_in == origin.info.name and vault.origin is None
+    assert fqdn(away, "vault") == fqdn(origin, "vault") is not None
+    assert (vault.kind, vault.classes, vault.interfaces) == (
+        there.kind, there.classes, there.interfaces)
+    assert (vault.placement.parent, vault.placement.storage, vault.placement.vmid) == (
+        "case", "case-ct", there.placement.vmid)
+    rows = {(r.segment, r.index, r.static, r.plain) for r in away.rows if r.owner == "vault"}
+    assert rows == {(r.segment, r.index, r.static, r.plain)
+                    for r in origin.rows if r.owner == "vault"}
+    assert "vault" in inventory(away).hosts
+    assert targets.targets(away, inventory(away), ["vault"]).hosts == ("vault",)
+    assert "host/vault/ssh-host-key" in {d.ref for d in derive(away)[0]}
+    assert there.params and not vault.params
+    assert [f for f in away.findings if f.startswith("stand-in vault:")] == [
+        "stand-in vault: 1 value(s) of origin example-home for fundament.linux.ssh_host_cert, "
+        "which it does not run here, dropped (fundament.linux.ssh_host_cert.ssh_host_cert_days)"]
+
+
+def test_site_row_never_redefines_origin_row(repo, away):
+    """The origin's catalogue lies between the product's and the site's: its classes serve the
+    site's stand-in unrestated, its class values are a level under the site's, and a site row
+    named like one of its rows is refused as a product's is. A site value on the same class and
+    key wins and the site catalogue page names the origin value it replaces."""
+    values = level_values(away, "vault")[0]
+    assert values["fundament.linux.host_kit.host_kit_keep_builds"] == Param(2, "site-class")
+    assert values["fundament.linux.ssh_server.ssh_server_allow_groups"] == Param(
+        ["root", "bench-team"], "origin-class")
+    page = doc.site_handbook(doc.environment(), away, AWAY, [], ROOT / "collections",
+                             doc.handbook.Links(None), [])["site-catalogue.md"]
+    assert "overrides origin example-home's value 5" in page
+    assert 'id="class-keeper"' not in page
+    (repo / "example-away" / "catalogue" / "classes.yml").write_text(
+        "keeper:\n  description: Restated.\n  kinds: [container]\n")
+    problems = _problems(repo / "example-away")
+    assert any("class keeper is a row of origin example-home; a site adds rows under its own "
+               "names and never redefines one" in p for p in problems), problems
+
+
+@pytest.mark.parametrize("rel, old, new, problem", [
+    ("hosts/vault.yml", None, "kind: device\n", "a stand-in from origin example-home as well"),
+    ("attachments/office.yml", None, "40: {owner: vault, interface: net0}\n",
+     "its attachments come from there"),
+    ("attachments/office.yml", None, "31: {owner: kiosk, interface: lan0}\n",
+     "stand-in vault's from origin example-home (its origin index)"),
+    ("origin.yml", "hosts: [vault]", "hosts: [vault, shelf]",
+     "a machine without a placement in its origin"),
+    ("origin.yml", "hosts: [vault]", "hosts: [vault, nothing]", "nothing is no host of origin"),
+    ("origin.yml", "parent: case", "parent: kiosk-2", "parent kiosk-2 is no host of this site"),
+    ("segments.yml", "zone: office", "zone: booth", "a stand-in keeps its origin FQDN"),
+])
+def test_a_stand_in_has_one_home(repo, rel, old, new, problem):
+    """A stand-in comes whole from its origin and only from there: a host file, a row or an
+    index of the site's that it takes is refused, and so is a name the origin holds no guest
+    of, a parent the site lacks, or a zone that would rename it."""
+    path = repo / "example-away" / rel
+    if old is None:
+        path.write_text((path.read_text() if path.exists() else "") + new)
+    else:
+        _edit(path, old, new)
+    problems = _problems(repo / "example-away")
+    assert any(problem in p for p in problems), problems
+
+
+def test_roaming_uplink_never_reaches_the_origins_segments(away):
+    """A travelling node of a site with an origin never sends traffic for the origin's
+    segments out of the venue's uplink: they are in its never-set beside its own."""
+    case = replace(away.hosts["case"], roaming_uplink=RoamingUplink(True, False, ()))
+    never = [ipaddress.ip_network(n) for n in roaming_uplink(
+        replace(away, hosts={**away.hosts, "case": case}), "case").never]
+    for segment in (*away.segments.values(), *away.origin.segments.values()):
+        assert any(segment.prefix.subnet_of(n) for n in never), segment.name

@@ -251,6 +251,15 @@ sshd by no allow rule. This site's controller cannot reach the machine where it 
 is a flow in the origin, which converges it. Listed only.
 [origin.md#visitors](origin.md#visitors).
 
+<a id="finding-stand-in-left-behind"></a>
+### What a stand-in leaves in its origin
+
+`origin.stand_in_findings`: on a site with an origin, a stand-in whose origin host sets values
+for a role the stand-in does not run here (dropped at load, each named), or holds an attachment
+on a segment this site lacks (left out). One line each per stand-in. Listed only: what is
+dropped is the origin's to keep, and a value the site wants is its own on a class or the
+role's row. [origin.md#stand-ins](origin.md#stand-ins).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

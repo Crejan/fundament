@@ -51,7 +51,8 @@ from .query import (
 from .resolve import host_addresses, site_addresses
 from .secret_slots import derive, host_slots, parse_ref
 
-LEVELS = ("binding", "host", "hardware", "cpu", "site-class", "product-class", "default")
+LEVELS = ("binding", "host", "hardware", "cpu", "site-class", "origin-class", "product-class",
+          "default")
 # No bound string spans a line of a configuration file (design note base-roles 1.1).
 _PLAIN = re.compile(r"[^\x00-\x1f\x7f]*")
 
@@ -513,6 +514,7 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                 found = Param(cpu.params[key], "cpu")
             else:
                 for level, table in (("site-class", cat.site_class_params),
+                                     ("origin-class", cat.origin_class_params),
                                      ("product-class", cat.class_params)):
                     given = [(cls, table[cls][key]) for cls in classes
                              if key in table.get(cls, {})]
@@ -852,7 +854,8 @@ def check_table(site: Site) -> list[str]:
 
 def params_redundant(site: Site) -> list[str]:
     """Values that equal the role default: a copy of a default reads as a site decision
-    (`profile-table.md` trap 12). Reported, not refused."""
+    (`profile-table.md` trap 12). Reported, not refused. The origin's class values and its
+    stand-ins' host values are the origin's to report."""
     cat = site.catalogue
 
     def default(key: str) -> tuple[bool, Any]:
@@ -864,7 +867,7 @@ def params_redundant(site: Site) -> list[str]:
     tables += [(f"profiles.yml site class {cls}", v) for cls, v in cat.site_class_params.items()]
     tables += [(f"hardware {hw.name}", hw.params) for hw in cat.hardware.values()]
     tables += [(f"cpu {cpu.name}", cpu.params) for cpu in cat.cpus.values()]
-    tables += [(f"host {h.name}", h.params) for h in site.hosts.values()]
+    tables += [(f"host {h.name}", h.params) for h in site.hosts.values() if h.stand_in is None]
     out = []
     for where, values in tables:
         for key, value in values.items():

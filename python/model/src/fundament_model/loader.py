@@ -37,6 +37,7 @@ from .ca import check_ca
 from .catalogue import (
     CATALOGUE_FILES,
     HARDWARE_DIR,
+    OriginLayer,
     extend,
     product_catalogue,
 )
@@ -74,7 +75,7 @@ from .load_svc import check_forwards, services_of, validate_dhcp, validate_servi
 from .load_virt import check_guests, check_mounts, virt_of
 from .machine import check_kernels
 from .notes import check_notes
-from .origin import ORIGIN, ORIGIN_FILE, compose, mapping_of
+from .origin import ORIGIN, ORIGIN_FILE, compose, mapping_of, settle
 from .people import backend as backend_of
 from .people import converged
 from .profile_table import CARRIER_KEY, carried_targets, check_table
@@ -417,9 +418,10 @@ def origin_root(site_dir: str | Path) -> Path | None:
 
 
 def _origin(c: Check, site_dir: Path, info: SiteInfo, product: Catalogue | None
-            ) -> tuple[Site, Path] | None:
-    """The origin site, loaded first and as itself, and its directory: one level (an origin
-    has no origin) and the site's release pin. Its problems are the site's, named so."""
+            ) -> tuple[Site, Path, Path] | None:
+    """The origin site, loaded first and as itself, its directory and its roles directory:
+    one level (an origin has no origin) and the site's release pin. Its problems are the
+    site's, named so."""
     where = f"site {site_dir.name}: {ORIGIN} {info.origin}"
     path, problem = shared_root(site_dir, info.origin or "", ORIGIN, "the origin")
     if path is None:
@@ -436,7 +438,7 @@ def _origin(c: Check, site_dir: Path, info: SiteInfo, product: Catalogue | None
     if origin.info.release != info.release:
         c.add(f"{where}: release {origin.info.release}, this site's {info.release}; a site and "
               "its origin pin one release")
-    return origin, path
+    return origin, path, _roles_root(Check(), path, origin.info)
 
 
 def layout_reads(rel: str) -> bool:
@@ -503,8 +505,16 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
     if roles != site_dir / COLLECTIONS and (links := _tree_links(f"site {site_dir.name}",
                                                                  roles.parent, roles)):
         raise ModelError(c.problems + links)
+    origin = None
+    if info is not None and info.origin is not None:
+        origin = _origin(c, site_dir, info, product)
+        if origin is None:  # the rest would report its consequences
+            raise ModelError(c.problems)
+    layer = None if origin is None else OriginLayer(
+        origin[0].info.name, origin[0].catalogue, shared_roles=origin[2] == roles)
     try:
-        catalogue = extend(product or product_catalogue(), site_dir / CATALOGUE_DIR, roles=roles)
+        catalogue = extend(product or product_catalogue(), site_dir / CATALOGUE_DIR, roles=roles,
+                           origin=layer)
     except ModelError as exc:
         raise ModelError(c.problems + exc.problems) from None
     _layout(c, site_dir)
@@ -519,9 +529,6 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
     records = records_of(c, data_of(site_dir, "dns-records.yml"))
     groups, flows, callers = policy_of(c, data_of(site_dir, "policy.yml"))
     if info is None:
-        raise ModelError(c.problems)
-    origin = _origin(c, site_dir, info, product) if info.origin is not None else None
-    if info.origin is not None and origin is None:  # the rest would report its consequences
         raise ModelError(c.problems)
     mapping = mapping_of(c, data_of(site_dir, ORIGIN_FILE))
     if info.origin is None and (site_dir / ORIGIN_FILE).is_file():
@@ -594,6 +601,8 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         c.problems += check_inventory(site)
         c.problems += check_reach(site)
     check_storage(c, site)
+    if not c.problems and site.origin is not None:
+        site = settle(site)
     node_keys = {name: _automation_public(c, site_dir, f"site/estate/{name}/node-key")
                  for name in site.cloud.estates}
     # home-fix-b: a cluster member's root identity toward the cluster, and every managed

@@ -167,8 +167,8 @@ def _stop(child: subprocess.Popen | None) -> None:
 
 def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
     """Each tier role whose `run` does not resolve in the release, with the profiles naming
-    it, and every problem of the site's own roles in the snapshot `snap`."""
-    from fundament_model import site_role_problems, site_roles_root
+    it, and every problem of the site's own roles, and its origin's, in the snapshot `snap`."""
+    from fundament_model import site_role_problems
 
     from . import targets
 
@@ -181,7 +181,8 @@ def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
                            for r in rows if r.role == role})
             shown = f"{role}: {problem}" if run != role else problem
             out.append(f"{shown} (profile {', '.join(rows) or '-'})")
-    return out + site_role_problems(snap, site_roles_root(snap))
+    return out + [p for root in dict.fromkeys(targets.role_roots(snap))
+                  for p in site_role_problems(snap, root)]
 
 
 def shared_dirs(site_dir: Path, top: str) -> boundary.Shared:

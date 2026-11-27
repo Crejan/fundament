@@ -5,3 +5,7 @@ visitors:
   classes: [bench]
   segments:
     office: {offset: 100}
+# The origin's keeper runs here as a stand-in, on this site's case.
+stand_ins:
+  placement: {parent: case, storage: case-ct}
+  hosts: [vault]

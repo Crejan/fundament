@@ -1,0 +1,14 @@
+# The keeper of the bench team's files. The visiting site runs it as a stand-in on its own node.
+kind: container
+os: debian-12
+classes: [keeper]
+interfaces:
+  - {name: net0, type: ethernet, mac: "02:00:00:00:a6:01"}
+placement:
+  parent: rack
+  vmid: 210
+  storage: rack-ct
+  chassis: {memory: 1024, vcpus: 1, disk: 8}
+params:
+  # Its host certificate comes from this site's own CA; the visiting site runs none.
+  fundament.linux.ssh_host_cert.ssh_host_cert_days: 90

@@ -1,0 +1,7 @@
+# The home site's node: it carries the keeper.
+kind: machine
+os: debian-12
+classes: [hypervisor]
+interfaces:
+  - {name: eth0, type: ethernet, mac: "02:00:00:00:a5:01", bridge: vmbr0}
+  - {name: vmbr0, type: bridge}
