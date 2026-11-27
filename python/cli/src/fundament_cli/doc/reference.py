@@ -21,6 +21,7 @@ from jinja2 import Environment
 from fundament_model import entities, product_catalogue
 from fundament_model.entities import Catalogue
 
+from ..converge import play
 from . import catalogue
 
 NAMESPACE = "fundament"
@@ -116,6 +117,15 @@ def _leading_comment(text: str) -> str:
     return " ".join(lines)
 
 
+_ANSIBLE_LINE = re.compile(rf"\bansible-playbook {NAMESPACE}\.([a-z_]+)\.([a-z_]+)")
+
+
+def _play_form(text: str) -> str:
+    """A playbook's usage line in the form the CLI runs it: `fundament play`, where one does."""
+    return _ANSIBLE_LINE.sub(lambda m: m.group(0) if m.group(1) == play.RESERVED
+                             else f"fundament play <site-dir> {m.group(1)}.{m.group(2)}", text)
+
+
 _FQCN = re.compile(rf"\b{NAMESPACE}\.([a-z_]+)\.([a-z_]+)\b")
 _TARGET_VAR = re.compile(r"^\{\{\s*([a-z_]+)\s*\}\}$")
 TYPE_GROUP = "type_"
@@ -136,7 +146,7 @@ def playbooks(collections: Path) -> list[dict[str, Any]]:
         named = {m.group(0): (m.group(1), m.group(2)) for m in _FQCN.finditer(text)}
         out.append({"collection": collection, "name": path.stem,
                     "fqcn": f"{NAMESPACE}.{collection}.{path.stem}",
-                    "summary": _escaped(_leading_comment(text)),
+                    "summary": _escaped(_play_form(_leading_comment(text))),
                     "roles": sorted(n for n, (c, r) in named.items()
                                     if (root / c / "roles" / r).is_dir()),
                     "modules": sorted(n for n, (c, m) in named.items()

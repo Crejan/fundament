@@ -251,9 +251,9 @@ task:
 <!-- operations.md -->
 # Operations
 
-The commands that run this site, from the model. They name the site directory `example`:
-run them from the directory that holds it, or leave the name out inside it. Every run is
-`--check` first. When one fails: [A converge failed](product/operate/failed-converge.md). How an administrator gets in at all:
+The commands that run this site, from the model. Every command has the form
+`fundament <verb> <site-dir>`, `<site-dir>` being this site's directory, `example` below:
+run from the directory that holds it, or leave it out inside it. Every run is `--check` first. When one fails: [A converge failed](product/operate/failed-converge.md). How an administrator gets in at all:
 [reaching the site](reach.md).
 
 ## Converge
