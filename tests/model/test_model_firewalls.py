@@ -97,10 +97,11 @@ def test_lock_holds_node_lines_once_written(site, copy):
     undated = copy.load()
     assert "host hv1 firewall off" in _node(undated, "hv1")
     assert [f for f in undated.findings if "firewall" in f] == [
-        "host hv1: fundament.virt.proxmox_firewall.proxmox_firewall_enable is node and "
-        "fundament.virt.proxmox_firewall.proxmox_firewall_hand_check states no date "
-        "(YYYY-MM-DD) of the recorded hand check; the role refuses to switch the firewall on, "
-        "the rules the model renders for it are not enforced"]
+        "hv1: fundament.virt.proxmox_firewall.proxmox_firewall_enable is node but "
+        "fundament.virt.proxmox_firewall.proxmox_firewall_hand_check holds no date: the "
+        "converge refuses it; record this node's read-only check of doc/virt.md (localnet, "
+        "firewall files, guest flags, pvecm, pveversion), after the product-wide reading of "
+        "its two open points, and state its date"]
     copy.append("hosts/hv1.yml", HAND_CHECK)
     on = copy.load()
     assert set(_node(on, "hv1")) == rules
@@ -112,6 +113,17 @@ def test_lock_holds_node_lines_once_written(site, copy):
     assert [f for f in off.findings if "sets the firewall off" in f] == [
         "class workstation sets the firewall off (fundament.linux.ufw_base.ufw_base_enabled "
         "false): 1 hosts (desk1), the rules the model renders for them are not enforced"]
+
+
+def test_a_switched_node_without_a_hand_check_date_is_a_finding(copy):
+    """Either switched level without the date is one line naming the node; with the date the
+    datacenter level is only off for the node's input."""
+    copy.append("hosts/hv1.yml", NODE_SWITCH.replace(": node", ": datacenter"))
+    undated = [f for f in copy.load().findings if "hand_check" in f]
+    assert len(undated) == 1 and undated[0].startswith("hv1: ")
+    assert "is datacenter but" in undated[0]
+    copy.append("hosts/hv1.yml", HAND_CHECK)
+    assert not [f for f in copy.load().findings if "hand_check" in f]
 
 
 def _admits(site, host: str, source: str, proto: str, port: int) -> bool:

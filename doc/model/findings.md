@@ -198,10 +198,17 @@ Listed only. [../linux.md#group_limits](../linux.md#group_limits).
 
 `firewalls.firewall_findings`: a class or host that sets the firewall off on hosts flows
 reach, one line per setter with its hosts, the default of `proxmox_firewall` included (a node
-is off until the site switches its node level on); and one line per node whose switch is on
-without the date of the recorded hand check, which the role refuses. The rules the model
-renders for them are not enforced. Listed only.
+is off until the site switches its node level on). The rules the model renders for them are
+not enforced. Listed only.
 [policy.md#the-firewall-on-the-endpoints](policy.md#the-firewall-on-the-endpoints).
+
+<a id="finding-node-hand-check-missing"></a>
+### A switched node without its hand check date
+
+`firewalls.firewall_findings`: a node whose `proxmox_firewall_enable` is `datacenter` or
+`node` while `proxmox_firewall_hand_check` holds no date; the role refuses it at converge.
+Record the node's read-only check and state its date. Listed only.
+[../virt.md#the-hand-check](../virt.md#the-hand-check).
 
 <a id="finding-no-firewall-role"></a>
 ### No role writes the firewall

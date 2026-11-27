@@ -893,12 +893,12 @@ host ih1: no role writes its firewall; the 12 rules the model renders for it are
 A node's firewall is off until the site switches its node level on
 (`proxmox_firewall_enable: node`) with the date of the recorded hand check beside it: the
 lock keeps the node's lines and adds `host <name> firewall off`, and the load reports one line
-per setter, the product's default included, and one per node whose switch is on without the
-date:
+per setter, the product's default included, and one per node whose switch (`datacenter` or
+`node`) is on without the date:
 
 ```
 the default of fundament.virt.proxmox_firewall sets the firewall off (fundament.virt.proxmox_firewall.proxmox_firewall_enable none): 1 hosts (hv1), the rules the model renders for them are not enforced
-host hv1: fundament.virt.proxmox_firewall.proxmox_firewall_enable is node and fundament.virt.proxmox_firewall.proxmox_firewall_hand_check states no date (YYYY-MM-DD) of the recorded hand check; the role refuses to switch the firewall on, the rules the model renders for it are not enforced
+hv1: fundament.virt.proxmox_firewall.proxmox_firewall_enable is node but fundament.virt.proxmox_firewall.proxmox_firewall_hand_check holds no date: the converge refuses it; record this node's read-only check of doc/virt.md (localnet, firewall files, guest flags, pvecm, pveversion), after the product-wide reading of its two open points, and state its date
 ```
 
 `ufw_base_enabled: false` applies the rules and leaves the firewall off: the lock keeps

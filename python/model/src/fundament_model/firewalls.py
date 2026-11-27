@@ -24,6 +24,7 @@ NODE_WRITER = NODE_FIREWALL
 NODE_ENABLE = f"{NODE_WRITER}.proxmox_firewall_enable"
 NODE_HAND_CHECK = f"{NODE_WRITER}.proxmox_firewall_hand_check"
 NODE_ON = "node"
+NODE_LEVELS_ON = ("datacenter", NODE_ON)
 HAND_CHECK_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # A host whose firewall its own role writes, and the roles that write a container's from its
 # node.
@@ -67,6 +68,20 @@ def _off(site: Site, host: str) -> tuple[str, Param] | None:
     return None
 
 
+def _undated_switch(site: Site, host: str) -> str | None:
+    """The level a node's switch is on at where `proxmox_firewall_hand_check` states no date:
+    the role refuses it at converge, whichever level."""
+    if firewall_role(site, host) != NODE_WRITER:
+        return None
+    values = level_values(site, host)[0]
+    level = values.get(NODE_ENABLE)
+    date = values.get(NODE_HAND_CHECK)
+    if level is None or level.value not in NODE_LEVELS_ON:
+        return None
+    return str(level.value) if date is None or not HAND_CHECK_DATE.fullmatch(
+        str(date.value)) else None
+
+
 def firewall_off(site: Site, host: str) -> Param | None:
     """The level value that leaves the host's written firewall off, None where it is on."""
     found = _off(site, host)
@@ -96,8 +111,16 @@ def firewall_findings(site: Site) -> list[str]:
     out = []
     for host in sorted(site.hosts):
         h = site.hosts[host]
-        if h.parked or h.kind in _NOT_HOSTS or not role_list(site, host) or not (
-                rules := host_rules(site, host)):
+        if h.parked or h.kind in _NOT_HOSTS or not role_list(site, host):
+            continue
+        if (level := _undated_switch(site, host)) is not None:
+            out.append(f"{host}: {NODE_ENABLE} is {level} but {NODE_HAND_CHECK} holds no "
+                       "date: the converge refuses it; record this node's read-only check of "
+                       "doc/virt.md (localnet, firewall files, guest flags, pvecm, "
+                       "pveversion), after the product-wide reading of its two open "
+                       "points, and state its date")
+            continue
+        if not (rules := host_rules(site, host)):
             continue
         if firewall_role(site, host) is None:
             out.append(f"host {host}: no role writes its firewall; the {len(rules)} rules the "
@@ -107,12 +130,6 @@ def firewall_findings(site: Site) -> list[str]:
         if found is None:
             continue
         key, param = found
-        if key == NODE_HAND_CHECK:
-            out.append(f"host {host}: {NODE_ENABLE} is {NODE_ON} and {NODE_HAND_CHECK} states "
-                       "no date (YYYY-MM-DD) of the recorded hand check; the role refuses to "
-                       "switch the firewall on, the rules the model renders for it are not "
-                       "enforced")
-            continue
         value = "false" if param.value is False else str(param.value)
         off[(_setter(site, host, param.level, key), key, value)].append(host)
     return [f"{who} sets the firewall off ({key} {value}): {len(hosts)} hosts "

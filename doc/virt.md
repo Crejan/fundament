@@ -314,8 +314,8 @@ node's names resolve on: its cluster's link, else its FQDN's; `query.names_attac
 switches both on. A cluster has one `cluster.fw`, so its members are all `none` or none is: a
 cluster whose members disagree is refused, the host's binding naming both sides. No level goes
 on unless `proxmox_firewall_hand_check` beside the switch holds the date (`"YYYY-MM-DD"`,
-quoted) of the recorded [hand check](#the-hand-check); the role refuses otherwise, and the load
-reports the node. The first switch on a live node is the operator's
+quoted) of the recorded node check of the [hand check](#the-hand-check); the role refuses otherwise, and the load
+reports the node as a finding. The first switch on a live node is the operator's
 ([operate/switch-node-firewall.md](operate/switch-node-firewall.md)).
 
 ```yaml
@@ -423,8 +423,8 @@ The design's sequence (issue of the node firewall), verbatim:
 How the product carries it:
 
 1. `fundament flows --site SITE`, review, `--apply`, commit the lock.
-2. The read-only [hand check](#the-hand-check) on one node, recorded; its date goes beside the
-   switch.
+2. The product-wide reading of the [hand check](#the-hand-check) once, then its node check on
+   each node, recorded; the node's date goes beside its switch.
 3. Converge every node at `none`: each `host.fw` and the `cluster.fw` are written with
    `enable: 0`, and nothing changes on the node. A refusal here means a file holds hand content
    or a level switched on by hand: read it (`cat` as the refusal says), then state
@@ -432,13 +432,16 @@ How the product carries it:
 4. The stage: `proxmox_firewall_enable: datacenter` on every member; watch the guests for a day.
 5. One node at a time, a non-master first: `node` on that node; the timer, the probe and the
    timer's stop are the role's.
-6. The hand check per node, recorded with commit and date.
+6. The node check again after the switch, recorded with commit and date.
 
 The commands: [operate/switch-node-firewall.md](operate/switch-node-firewall.md).
 
 ### The hand check
 
-Read-only, on one node of the site, before any switch: it settles the two open points. As root:
+Two read-only checks, both before any switch; the date in `proxmox_firewall_hand_check` is the
+node's. As root.
+
+The product-wide reading, once, on one node of the site: it settles the two open points.
 
 | Command | Look for |
 |---|---|
@@ -446,11 +449,20 @@ Read-only, on one node of the site, before any switch: it settles the two open p
 | `sysctl net.bridge.bridge-nf-call-iptables` | its value now, with the firewall off |
 | `grep -n 'bridge-nf-call' /usr/share/perl5/PVE/Firewall.pm` | whether the daemon sets it, and on what condition: open point one |
 | `pve-firewall compile \| grep -n -A60 PVEFW-HOST-IN` | in `PVEFW-HOST-IN`, whether the `management` and corosync allows come before or after the rules of `host.fw`: open point two (with the datacenter off the compile may print nothing; then the order is in `Firewall.pm` beside `PVEFW-HOST-IN`) |
+
+The node's check, on each node, after the product-wide reading:
+
+| Command | Look for |
+|---|---|
 | `pve-firewall localnet` | the local network it detects, against the model's (the node's cluster link, else its FQDN's segment) |
+| `cat /etc/pve/firewall/cluster.fw /etc/pve/nodes/<node>/host.fw` | whether each file carries the product's first line or is the site's own |
+| `ls /etc/pve/firewall/` and `grep -l 'firewall=1' /etc/pve/qemu-server/*.conf /etc/pve/lxc/*.conf` | the guest files and the NICs that already carry `firewall=1` |
+| `pvecm status` | on a cluster member: quorum and members as the model has them |
+| `pveversion` | the version the product-wide reading was made on |
 
 Record the property, the date, the product commit, the node and the outputs with the site (its
-own pages or the tracker), then state the date in `proxmox_firewall_hand_check`. The outputs are
-pending; until they are recorded no default switches anything on.
+own pages or the tracker), then state the node's date in `proxmox_firewall_hand_check`. The
+product-wide outputs are pending; until they are recorded no default switches anything on.
 
 ## incus_host
 
