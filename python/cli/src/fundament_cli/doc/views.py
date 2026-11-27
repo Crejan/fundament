@@ -33,7 +33,7 @@ from fundament_model import (
     wireguard_peers,
 )
 from fundament_model.bindings import Refusal, bind_opnsense_converge
-from fundament_model.derived import APPLIED, COVERED, OFF, implicit_flows
+from fundament_model.derived import ADMITS, APPLIED, COVERED, OFF, implicit_flows
 from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import AT_HOST, Flow, Ref, Site
 from fundament_model.errors import ModelError
@@ -183,6 +183,32 @@ def _flow_node(d: Diagram, site: Site, ref: Ref) -> str:
     return d.node("external", f"{ref.kind}-{ref.name}", ref.name, ref.kind, css="external")
 
 
+# A flow category by its words; a category the site names itself is its name, capitalised.
+FLOW_TITLES = {
+    "dhcp": "DHCP", "pxe": "Network boot", "dns": "Name resolution", "ntp": "Time service",
+    "gateway-echo": "Pings to the gateway", "scrape": "Metrics scraping",
+    "command-account": "Command accounts", "proxy": "Reverse proxy upstreams",
+    "idp-federation": "Identity provider to directory", "oidc": "Sign-in clients",
+    "dns-zone": "DNS zones", "ca": "Certificate authority", "share": "File shares",
+    "jump": "Jump hosts", "syslog": "Log shipping", "directory": "Directory clients",
+    "license": "Licence service", "forward": "Port forwards",
+    "forward-internet": "Port forwards open to the internet",
+    "publication": "Published services", "listener": "VPN listeners",
+    "cluster": "Cluster links", "pve-management": "Hypervisor management",
+    "egress": "Internet egress", "general": "Declared flows"}
+
+
+def flow_title(name: str) -> str:
+    return FLOW_TITLES.get(name) or name.replace("-", " ").capitalize()
+
+
+def flow_kind_line(name: str) -> str:
+    """One line on what a category holds: an implicit kind's, else the declared flows'."""
+    return ADMITS.get(name) or ("Flows the site declares without a category."
+                                if name == "general"
+                                else f"Flows the site declares in the category {name}.")
+
+
 def flow_categories(site: Site) -> dict[str, list[Flow]]:
     out: dict[str, list[Flow]] = defaultdict(list)
     for flow in rendered_flows(site):
@@ -236,7 +262,7 @@ def flow_rows(site: Site, flows: list[Flow] | tuple[Flow, ...],
     return [{"name": f.name, "source": f.source, "target": f.target,
              "action": f.action, "ports": ports_text(site, f), "order": f.order,
              "at": enforced_text(at.get(f.name), link),
-             "category": link.page(f"{FLOWS}{slug(category(f))}.md", category(f)),
+             "category": link.page(f"{FLOWS}{slug(category(f))}.md", flow_title(category(f))),
              "derived": f.origin or "", "log": f.log, "description": f.description or "",
              "note": f.note} for f in flows]
 

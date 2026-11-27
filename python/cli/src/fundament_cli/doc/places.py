@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fundament_model import backend, names, providers
+from fundament_model import all_flows, backend, names, providers
 from fundament_model.edge import is_proxy, publications
-from fundament_model.entities import Endpoint, Publication, Service, Site
+from fundament_model.entities import Endpoint, Publication, Ref, Service, Site
 from fundament_model.hosted import hosted_ldap
 from fundament_model.people import directory_services
 from fundament_model.query import endpoint_segments
@@ -19,6 +19,8 @@ from .links import Linker
 
 # Past this many entries a cell names the first ones and the count of the rest.
 CELL_ITEMS = 6
+# The sources of a service's flows are fewer to name, since each is a longer phrase.
+REACHED_ITEMS = 4
 
 # The product's service types a person or an administrator addresses by name and port, beside
 # the web addresses, in the order a successor looks for them: (type, what it is).
@@ -143,6 +145,14 @@ def typed_names(site: Site, host: str, segments: list[str] | None = None,
     return list(dict.fromkeys(own or (found if published else [])))
 
 
+def reached_from(site: Site, service: str, link: Linker) -> str:
+    """Who the model's flows let reach the service: the sources of every allow flow that
+    targets it. A published name's gate is the other table's column."""
+    ends = {"anyone" if f.source == Ref("group", "any") else link.ref(f.source)
+            for f in all_flows(site) if f.action == "allow" and f.target == Ref("service", service)}
+    return shorten(sorted(ends), REACHED_ITEMS) or "no flow admits it"
+
+
 def _ports(eps: list[Endpoint]) -> str:
     return ", ".join(f"{e.proto}/{e.ports}" for e in eps if e.ports is not None)
 
@@ -191,6 +201,7 @@ def direct_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
             named = not typed[0].startswith("no name")
             rows.append({"what": what, "service": svc.name, "on": link("host", hosts[0]),
                          "name": shorten(typed), "ports": _ports(eps),
+                         "reached": reached_from(site, svc.name, link),
                          "console": _url("https", typed[0], https.ports.first, None)
                          if https and named else ""})
         elif hosts:
@@ -198,6 +209,7 @@ def direct_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
             rows.append({"what": what, "service": svc.name,
                          "on": shorten([link("host", h) for h in hosts]),
                          "name": shorten([found[h][0] for h in hosts]), "ports": _ports(eps),
+                         "reached": reached_from(site, svc.name, link),
                          "console": f"`https://<name>{_port_suffix(https.ports.first)}/` per host"
                          if https else ""})
     for share in sorted(site.storage.shares.values(), key=lambda s: s.name):
@@ -211,7 +223,8 @@ def direct_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
                      f"//{server}/{share.name}") if server else _no_name(site, host, segs)
             rows.append({"what": f"{svc.type} share {share.name}", "service": svc.name,
                          "on": link("host", host), "name": where,
-                         "ports": _ports(list(svc.endpoints))})
+                         "ports": _ports(list(svc.endpoints)),
+                         "reached": reached_from(site, svc.name, link)})
     return rows
 
 

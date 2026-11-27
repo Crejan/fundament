@@ -1,7 +1,14 @@
 # Flows
 
-{% for name, count in categories %}
-- {{ name }}: {{ count }}
+A category is what a flow follows from: a kind the model derives for a mechanism, or the
+category a site gives its own flows. Each page below draws its flows and lists them.
+
+A flow's ends read as their kind and name: a segment, host, service, class or source group of
+this site; `internet`, every address outside the site's prefixes; `foreign <name>`, a set of
+prefixes outside the site that `policy.yml` names, another site's network for instance.
+
+{% for name, count, what in categories %}
+- {{ name }} ({{ count }} {{ "flow" if count == 1 else "flows" }}): {{ what }}
 {% endfor %}
 
 ## Every rendered flow

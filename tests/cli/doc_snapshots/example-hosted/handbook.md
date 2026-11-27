@@ -70,7 +70,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 |---|---|
 | Realm | EXAMPLE.ORG |
 | Domain | example.org |
-| Accounts | hosted-ldap |
+| Accounts | hosted-ldap: people and groups live in a hosted directory the site does not run (words of this page: the terms page) |
 | Release | 0.6, pinned in `site.yml` ([operations](operations.md#the-release-pin)) |
 
 ## This tree
@@ -93,15 +93,19 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 ## Hosts by converge tier
 
 A whole converge runs the tiers in this order; each host's command is on
-[operations](operations.md).
+[operations](operations.md). The groups from "play target" on are no tier: hosts a converge does not run.
 
 ### storage
+
+Hosts that provide file shares and other storage services.
 
 | Host | Kind | Classes |
 |---|---|---|
 | [docs](hosts/docs.md) | machine | managed |
 
 ### client
+
+Hosts that provide only their own agents (ssh, metrics, log source).
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -286,11 +290,14 @@ source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots a
 the store or a play, unless the site states a source for one there too (a value it imported,
 a host key adopted from a live host): that row names both. "Read by" names the hosts whose
 run renders the slot and the plays (`fundament play`) that read it on the controller; "every
-converge" is a site-wide slot each run checks; empty: the model names no reader. Rotating one: Rotate a secret (`operate/rotate-secret.md`).
+converge" is a site-wide slot each run checks; empty: the model names no reader. Words such
+as slot, ref and gate: the terms page. Rotating one:Rotate a secret (`operate/rotate-secret.md`).
 
 The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 
 ## stop
+
+Where a run finds no value: the run stops: the value comes from outside, by hand.
 
 | Ref | Kind | Required | Read by | Source |
 |---|---|---|---|---|
@@ -306,6 +313,8 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `site/provider/workspace-sso/service-account` | text | yes | [docs](hosts/docs.md) | no source stated |
 
 ## generate
+
+Where a run finds no value: the store makes the value.
 
 | Ref | Kind | Generator | Required | Public half | Read by |
 |---|---|---|---|---|---|
@@ -341,7 +350,7 @@ provides it, the front it passes ("self": the service answers itself) and who ma
 
 Services addressed by name and port rather than a URL, and the shares by server and export.
 
-| What | Service | On | Name or address | Ports |
-|---|---|---|---|---|
-| nfs share scratch | [nfsfiles](services.md#service-nfsfiles) | [docs](hosts/docs.md) | chat.example.org:/data/scratch | tcp/2049 |
-| nfs share shared-nfs | [nfsfiles](services.md#service-nfsfiles) | [docs](hosts/docs.md) | chat.example.org:/data/shared | tcp/2049 |
+| What | Service | On | Name or address | Ports | Reached from |
+|---|---|---|---|---|---|
+| nfs share scratch | [nfsfiles](services.md#service-nfsfiles) | [docs](hosts/docs.md) | chat.example.org:/data/scratch | tcp/2049 | segment [office](network/office.md) |
+| nfs share shared-nfs | [nfsfiles](services.md#service-nfsfiles) | [docs](hosts/docs.md) | chat.example.org:/data/shared | tcp/2049 | segment [office](network/office.md) |

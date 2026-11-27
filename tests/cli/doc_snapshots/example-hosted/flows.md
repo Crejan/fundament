@@ -1,5 +1,7 @@
 <!-- flows/general.md -->
-# Flows: general
+# Flows: Declared flows
+
+Flows the site declares without a category.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -43,7 +45,14 @@ the row, the implicit flows alone would admit less (or more) at these places
 <!-- flows/index.md -->
 # Flows
 
-- [general](general.md): 1
+A category is what a flow follows from: a kind the model derives for a mechanism, or the
+category a site gives its own flows. Each page below draws its flows and lists them.
+
+A flow's ends read as their kind and name: a segment, host, service, class or source group of
+this site; `internet`, every address outside the site's prefixes; `foreign <name>`, a set of
+prefixes outside the site that `policy.yml` names, another site's network for instance.
+
+- [Declared flows](general.md) (1 flow): Flows the site declares without a category.
 
 ## Every rendered flow
 
@@ -52,7 +61,7 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| [admin-ssh](general.md#flow-admin-ssh) | [general](general.md) | group [admin-sources](#group-admin-sources) | segment [office](../network/office.md) | allow | any | normal | host [desk1](../hosts/desk1.md), [docs](../hosts/docs.md) |
+| [admin-ssh](general.md#flow-admin-ssh) | [Declared flows](general.md) | group [admin-sources](#group-admin-sources) | segment [office](../network/office.md) | allow | any | normal | host [desk1](../hosts/desk1.md), [docs](../hosts/docs.md) |
 
 ## Covered, rendered nowhere
 

@@ -139,15 +139,16 @@ def flows(env: Environment, site: Site) -> Pages:
         page = f"{links.FLOWS}{slug(name)}.md"
         link = entries.at(page)
         pages[page] = _render(
-            env, "flows.md.j2", name=name, link=link, diagrams=[
+            env, "flows.md.j2", name=views.flow_title(name), what=views.flow_kind_line(name),
+            link=link, diagrams=[
                 (title, views.flow_diagram(site, part))
                 for title, part in views.split_flows(members)],
             rows=views.flow_rows(site, members, link))
     link = entries.at(links.FLOW_INDEX)
     pages[links.FLOW_INDEX] = _render(
         env, "flow-index.md.j2", link=link,
-        categories=[(link.page(f"{links.FLOWS}{slug(n)}.md", n), len(m))
-                    for n, m in cats.items()],
+        categories=[(link.page(f"{links.FLOWS}{slug(n)}.md", views.flow_title(n)), len(m),
+                     views.flow_kind_line(n)) for n, m in cats.items()],
         rows=views.flow_rows(site, [f for m in cats.values() for f in m], link),
         covered=views.flow_rows(site, views.unrendered(site), link),
         groups=views.source_groups(site))
@@ -358,12 +359,14 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
     layout = {f["path"] for f in pages_layout}
     shared = {"product": links, "failed": links.task("failed-converge.md"),
               "repin": links.task("repin.md"), "rotate": links.task("rotate-secret.md"),
-              "guide": links.task("read-findings.md")}
+              "guide": links.task("read-findings.md"),
+              "terms": links("model/terms.md", "the terms page")}
     return {
         "index.md": _render(
             env, "handbook.md.j2", s=handbook.start(site, site_dir, entries.at("index.md")),
             link=entries.at("index.md"), tasks=links.tasks(), entry=links.task("index.md"),
             publish=links.task("publish-user-guide.md"),
+            terms=links("model/terms.md", "the terms page"),
             counts={"hosts": handbook.plural(len(site.hosts), "host"),
                     "segments": handbook.plural(len(site.segments), "segment"),
                     "services": handbook.plural(len(site.services), "service"),

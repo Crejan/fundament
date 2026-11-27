@@ -92,7 +92,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 |---|---|
 | Realm | EXAMPLE.ORG |
 | Domain | example.org |
-| Accounts | directory |
+| Accounts | directory: people and groups live in a directory service of the site (words of this page: [the terms page](product/model/terms.md)) |
 | Release | 0.6, pinned in `site.yml` ([operations](operations.md#the-release-pin)) |
 | Contact | hostmaster@example.org |
 
@@ -116,9 +116,11 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 ## Hosts by converge tier
 
 A whole converge runs the tiers in this order; each host's command is on
-[operations](operations.md).
+[operations](operations.md). The groups from "play target" on are no tier: hosts a converge does not run.
 
 ### appliance
+
+Hosts of kind appliance, the network's firewall and router.
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -126,11 +128,15 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ### hypervisor
 
+Hosts that carry guests (containers and virtual machines); the derived reboot order leaves them out.
+
 | Host | Kind | Classes |
 |---|---|---|
 | [hv1](hosts/hv1.md) | machine | hypervisor, rack-server |
 
 ### identity
+
+Hosts that provide the directory or sign-in services.
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -138,6 +144,8 @@ A whole converge runs the tiers in this order; each host's command is on
 | [store](hosts/store.md) | container | file-server, idp-server |
 
 ### shared
+
+Hosts that provide a service to others and belong to no other tier.
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -147,17 +155,23 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ### client
 
+Hosts that provide only their own agents (ssh, metrics, log source).
+
 | Host | Kind | Classes |
 |---|---|---|
 | [desk1](hosts/desk1.md) | machine | laptop |
 
 ### play target
 
+Hosts no converge runs; a play reaches them with their own login.
+
 | Host | Kind | Classes |
 |---|---|---|
 | [robot1](hosts/robot1.md) | machine |  |
 
 ### not converged
+
+Hosts no run reaches: devices, or hosts without the class `managed`.
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -167,6 +181,8 @@ A whole converge runs the tiers in this order; each host's command is on
 | [vm1](hosts/vm1.md) | vm |  |
 
 ### parked
+
+Hosts kept in the model that no converge reaches.
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -445,9 +461,12 @@ source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots a
 the store or a play, unless the site states a source for one there too (a value it imported,
 a host key adopted from a live host): that row names both. "Read by" names the hosts whose
 run renders the slot and the plays (`fundament play`) that read it on the controller; "every
-converge" is a site-wide slot each run checks; empty: the model names no reader. Rotating one: [Rotate a secret](product/operate/rotate-secret.md).
+converge" is a site-wide slot each run checks; empty: the model names no reader. Words such
+as slot, ref and gate: [the terms page](product/model/terms.md). Rotating one:[Rotate a secret](product/operate/rotate-secret.md).
 
 ## stop
+
+Where a run finds no value: the run stops: the value comes from outside, by hand.
 
 | Ref | Kind | Required | Read by | Source |
 |---|---|---|---|---|
@@ -472,6 +491,8 @@ converge" is a site-wide slot each run checks; empty: the model names no reader.
 | `site/relying-party/partner/client-secret` | text | yes | [store](hosts/store.md) | no source stated |
 
 ## generate
+
+Where a run finds no value: the store makes the value.
 
 | Ref | Kind | Generator | Required | Public half | Read by | Shared by | Source |
 |---|---|---|---|---|---|---|---|
@@ -531,6 +552,8 @@ converge" is a site-wide slot each run checks; empty: the model names no reader.
 
 ## mint
 
+Where a run finds no value: the play that creates the secret on its target writes it.
+
 | Ref | Kind | Required | Read by |
 |---|---|---|---|
 | `account/svc-desktops/keytab` | blob | yes | [dir1](hosts/dir1.md), [jump](hosts/jump.md) |
@@ -569,14 +592,14 @@ provides it, the front it passes ("self": the service answers itself) and who ma
 
 Services addressed by name and port rather than a URL, and the shares by server and export.
 
-| What | Service | On | Name or address | Ports | Web console |
-|---|---|---|---|---|---|
-| ssh entry point | [bastion](services.md#service-bastion) | [jump](hosts/jump.md) | jump.example.org, jump.office.example.org, old-wiki.example.org | tcp/22 |  |
-| VPN (WireGuard) | [wg-listen](services.md#service-wg-listen) | [fw](hosts/fw.md) | vpn.example.org | udp/51820 |  |
-| directory | [directory](services.md#service-directory) | [dir1](hosts/dir1.md) | dir1.office.example.org, ipa-ca.example.org | tcp/88, udp/88, tcp/464, tcp/636, tcp/443 | https://dir1.office.example.org/ |
-| nfs share homes | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/homes | tcp/2049 |  |
-| nfs share scratch | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/scratch | tcp/2049 |  |
-| nfs share user-scratch | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/user-scratch | tcp/2049 |  |
+| What | Service | On | Name or address | Ports | Reached from | Web console |
+|---|---|---|---|---|---|---|
+| ssh entry point | [bastion](services.md#service-bastion) | [jump](hosts/jump.md) | jump.example.org, jump.office.example.org, old-wiki.example.org | tcp/22 | group [admin-sources](flows/index.md#group-admin-sources), group [operators](flows/index.md#group-operators), group [visitors](flows/index.md#group-visitors), segment [admin](network/admin.md) |  |
+| VPN (WireGuard) | [wg-listen](services.md#service-wg-listen) | [fw](hosts/fw.md) | vpn.example.org | udp/51820 | anyone |  |
+| directory | [directory](services.md#service-directory) | [dir1](hosts/dir1.md) | dir1.office.example.org, ipa-ca.example.org | tcp/88, udp/88, tcp/464, tcp/636, tcp/443 | class directory-client, host [store](hosts/store.md) | https://dir1.office.example.org/ |
+| nfs share homes | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/homes | tcp/2049 | group [staff](flows/index.md#group-staff), segment [office](network/office.md) |  |
+| nfs share scratch | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/scratch | tcp/2049 | group [staff](flows/index.md#group-staff), segment [office](network/office.md) |  |
+| nfs share user-scratch | [files](services.md#service-files) | [store](hosts/store.md) | files.example.org:/srv/user-scratch | tcp/2049 | group [staff](flows/index.md#group-staff), segment [office](network/office.md) |  |
 
 ## Host names
 

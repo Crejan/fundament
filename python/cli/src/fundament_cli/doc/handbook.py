@@ -126,6 +126,20 @@ def _tier(site: Site, host: str) -> str:
 
 
 TIER_ORDER = (*TIERS, "play target", "not converged", "parked")
+# One line per heading of the start page's host groups (roles.md, Tiers).
+TIER_WORDS = {
+    "appliance": "hosts of kind appliance, the network's firewall and router.",
+    "hypervisor": "hosts that carry guests (containers and virtual machines); the derived reboot order "
+                  "leaves them out.",
+    "identity": "hosts that provide the directory or sign-in services.",
+    "storage": "hosts that provide file shares and other storage services.",
+    "shared": "hosts that provide a service to others and belong to no other tier.",
+    "client": "hosts that provide only their own agents (ssh, metrics, log source).",
+    "hub": "hosts whose data includes other hosts (metrics, logs, alerts, dashboards); a "
+           "run on a host refreshes them.",
+    "play target": "hosts no converge runs; a play reaches them with their own login.",
+    "not converged": "hosts no run reaches: devices, or hosts without the class `managed`.",
+    "parked": "hosts kept in the model that no converge reaches."}
 
 
 def host_groups(site: Site) -> list[dict[str, Any]]:
@@ -135,7 +149,8 @@ def host_groups(site: Site) -> list[dict[str, Any]]:
         h = site.hosts[name]
         groups.setdefault(_tier(site, name), []).append(
             {"name": name, "kind": h.kind, "classes": ", ".join(sorted(h.classes))})
-    return [{"tier": t, "hosts": sorted(groups[t], key=lambda r: (r["classes"], r["name"]))}
+    return [{"tier": t, "what": TIER_WORDS[t],
+             "hosts": sorted(groups[t], key=lambda r: (r["classes"], r["name"]))}
             for t in TIER_ORDER if t in groups]
 
 
@@ -200,6 +215,12 @@ def start(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
 
 # --- secrets -------------------------------------------------------------------------------
 
+# What the gate of a slot does when a run finds no value for it (phase 0).
+GATE_WORDS = {"stop": "the run stops: the value comes from outside, by hand.",
+              "generate": "the store makes the value.",
+              "mint": "the play that creates the secret on its target writes it."}
+
+
 def _committed(site_dir: Path) -> set[str] | None:
     """The public halves git tracks in the site's checkout; None outside a checkout."""
     done = subprocess.run(["git", "-C", str(site_dir), "ls-files", "-z", "--", PUBLIC_DIR],
@@ -257,7 +278,7 @@ def secrets(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
             row["source"] = "no source stated"
         by_gate[slot.gate].append(row)
     refs = {d.ref for d in slots_view.slots}
-    return {"gates": [(g, by_gate[g]) for g in GATES if by_gate[g]],
+    return {"gates": [(g, GATE_WORDS[g], by_gate[g]) for g in GATES if by_gate[g]],
             "count": len(slots_view.slots),
             "sources": stated is not None,
             "stale": sorted(r for r in (stated or {}) if r not in refs)}
@@ -516,7 +537,7 @@ def vulnerabilities(site: Site, today: date) -> list[dict[str, Any]]:
 
 def product_pages() -> list[str]:
     """Every product page the handbook links, for a caller that wants them all linked."""
-    pages = {f"{OPERATE}{p}" for p, _ in TASKS} | {FINDINGS_PAGE}
+    pages = {f"{OPERATE}{p}" for p, _ in TASKS} | {FINDINGS_PAGE, "model/terms.md"}
     pages |= {s[1].partition("#")[0]
               for s in (LOCK_SOURCE, ROLE_SOURCE, RELEASE_SOURCE, LAYOUT_SOURCE)}
     return sorted(pages)

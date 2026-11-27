@@ -22,7 +22,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | Realm | {{ s.realm }} |
 {% endif %}
 | Domain | {{ s.domain }} |
-| Accounts | {{ s.backend }} |
+| Accounts | {{ s.backend }}: {{ {"directory": "people and groups live in a directory service of the site", "hosted-ldap": "people and groups live in a hosted directory the site does not run", "local": "people become local users on each host"}[s.backend] }} (words of this page: {{ terms }}) |
 | Release | {{ s.release }}, pinned in `site.yml` ([operations](operations.md#the-release-pin)) |
 {% if s.contact %}
 | Contact | {{ s.contact }} |
@@ -50,10 +50,12 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 ## Hosts by converge tier
 
 A whole converge runs the tiers in this order; each host's command is on
-[operations](operations.md).
+[operations](operations.md). The groups from "play target" on are no tier: hosts a converge does not run.
 {% for g in s.hosts %}
 
 ### {{ g.tier }}
+
+{{ g.what | capitalize }}
 
 | Host | Kind | Classes |
 |---|---|---|

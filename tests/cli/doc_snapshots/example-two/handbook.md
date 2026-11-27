@@ -78,7 +78,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 |---|---|
 | Realm | EXAMPLE.NET |
 | Domain | example.net |
-| Accounts | local |
+| Accounts | local: people become local users on each host (words of this page: the terms page) |
 | Release | 0.6, pinned in `site.yml` ([operations](operations.md#the-release-pin)) |
 
 ## This tree
@@ -101,9 +101,11 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 ## Hosts by converge tier
 
 A whole converge runs the tiers in this order; each host's command is on
-[operations](operations.md).
+[operations](operations.md). The groups from "play target" on are no tier: hosts a converge does not run.
 
 ### appliance
+
+Hosts of kind appliance, the network's firewall and router.
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -112,6 +114,8 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ### hypervisor
 
+Hosts that carry guests (containers and virtual machines); the derived reboot order leaves them out.
+
 | Host | Kind | Classes |
 |---|---|---|
 | [hv1](hosts/hv1.md) | machine | hypervisor |
@@ -119,11 +123,15 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ### storage
 
+Hosts that provide file shares and other storage services.
+
 | Host | Kind | Classes |
 |---|---|---|
 | [store](hosts/store.md) | container | file-server |
 
 ### shared
+
+Hosts that provide a service to others and belong to no other tier.
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -132,17 +140,23 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ### client
 
+Hosts that provide only their own agents (ssh, metrics, log source).
+
 | Host | Kind | Classes |
 |---|---|---|
 | [desk1](hosts/desk1.md) | machine | family-desk |
 
 ### play target
 
+Hosts no converge runs; a play reaches them with their own login.
+
 | Host | Kind | Classes |
 |---|---|---|
 | [lab1](hosts/lab1.md) | machine |  |
 
 ### not converged
+
+Hosts no run reaches: devices, or hosts without the class `managed`.
 
 | Host | Kind | Classes |
 |---|---|---|
@@ -423,11 +437,14 @@ source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots a
 the store or a play, unless the site states a source for one there too (a value it imported,
 a host key adopted from a live host): that row names both. "Read by" names the hosts whose
 run renders the slot and the plays (`fundament play`) that read it on the controller; "every
-converge" is a site-wide slot each run checks; empty: the model names no reader. Rotating one: Rotate a secret (`operate/rotate-secret.md`).
+converge" is a site-wide slot each run checks; empty: the model names no reader. Words such
+as slot, ref and gate: the terms page. Rotating one:Rotate a secret (`operate/rotate-secret.md`).
 
 The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 
 ## stop
+
+Where a run finds no value: the run stops: the value comes from outside, by hand.
 
 | Ref | Kind | Required | Read by | Source |
 |---|---|---|---|---|
@@ -450,6 +467,8 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `site/provider/overlay/token` | text | no | `network.mesh_inventory` | no source stated |
 
 ## generate
+
+Where a run finds no value: the store makes the value.
 
 | Ref | Kind | Generator | Required | Public half | Read by |
 |---|---|---|---|---|---|
@@ -485,6 +504,8 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 
 ## mint
 
+Where a run finds no value: the play that creates the secret on its target writes it.
+
 | Ref | Kind | Required | Read by |
 |---|---|---|---|
 | `site/ca/intermediate` | record | yes | every converge |
@@ -503,13 +524,13 @@ The model publishes no name.
 
 Services addressed by name and port rather than a URL, and the shares by server and export.
 
-| What | Service | On | Name or address | Ports | Web console |
-|---|---|---|---|---|---|
-| VPN (IKEv2) | [ike](services.md#service-ike) | [fw](hosts/fw.md) | vpn.example.net | udp/500, udp/4500 |  |
-| remote desktop | [jump-seat](services.md#service-jump-seat) | [jump](hosts/jump.md) | jump.example.net, jump.office.example.net | tcp/8443, udp/8443 | https://jump.example.net:8443/ |
-| smb share family | [smbfiles](services.md#service-smbfiles) | [store](hosts/store.md) | //files.example.net/family | tcp/445 |  |
-| nfs share family-nfs | [nfsfiles](services.md#service-nfsfiles) | [store](hosts/store.md) | files.example.net:/srv/family | tcp/2049 |  |
-| nfs share scratch | [nfsfiles](services.md#service-nfsfiles) | [store](hosts/store.md) | files.example.net:/srv/scratch | tcp/2049 |  |
+| What | Service | On | Name or address | Ports | Reached from | Web console |
+|---|---|---|---|---|---|---|
+| VPN (IKEv2) | [ike](services.md#service-ike) | [fw](hosts/fw.md) | vpn.example.net | udp/500, udp/4500 | anyone |  |
+| remote desktop | [jump-seat](services.md#service-jump-seat) | [jump](hosts/jump.md) | jump.example.net, jump.office.example.net | tcp/8443, udp/8443 | no flow admits it | https://jump.example.net:8443/ |
+| smb share family | [smbfiles](services.md#service-smbfiles) | [store](hosts/store.md) | //files.example.net/family | tcp/445 | group [roamers](flows/index.md#group-roamers), segment [office](network/office.md) |  |
+| nfs share family-nfs | [nfsfiles](services.md#service-nfsfiles) | [store](hosts/store.md) | files.example.net:/srv/family | tcp/2049 | segment [office](network/office.md) |  |
+| nfs share scratch | [nfsfiles](services.md#service-nfsfiles) | [store](hosts/store.md) | files.example.net:/srv/scratch | tcp/2049 | segment [office](network/office.md) |  |
 
 ## Host names
 

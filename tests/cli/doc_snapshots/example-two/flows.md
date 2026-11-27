@@ -1,5 +1,7 @@
 <!-- flows/ca.md -->
-# Flows: ca
+# Flows: Certificate authority
+
+VPN segments' people and hosts with a host certificate to the online signer.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -31,7 +33,9 @@ flowchart LR
 | <a id="flow-ca-signer-desk1"></a>ca-signer-desk1 | host [desk1](../hosts/desk1.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | router [fw](../hosts/fw.md) | ca | desk1 reaches the signer signer. |
 | <a id="flow-ca-signer-store"></a>ca-signer-store | host [store](../hosts/store.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | router [fw](../hosts/fw.md) | ca | store reaches the signer signer. |
 <!-- flows/dhcp.md -->
-# Flows: dhcp
+# Flows: DHCP
+
+A segment's DHCP clients to the provider that leases on it.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -58,7 +62,9 @@ flowchart LR
 | <a id="flow-dhcp-office-fw"></a>dhcp-office-fw | segment [office](../network/office.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | router [fw](../hosts/fw.md) | dhcp | Clients on office reach their dhcp provider. |
 | <a id="flow-dhcp-guest-fw"></a>dhcp-guest-fw | segment [guest](../network/guest.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | router [fw](../hosts/fw.md) | dhcp | Clients on guest reach their dhcp provider. |
 <!-- flows/dns-zone.md -->
-# Flows: dns-zone
+# Flows: DNS zones
+
+Every resolver host to each DNS zone's server.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -82,7 +88,9 @@ flowchart LR
 | <a id="flow-dns-zone-cloud-names-hv1"></a>dns-zone-cloud-names-hv1 | host [hv1](../hosts/hv1.md) | service [cloud-names](../services.md#service-cloud-names) | allow | tcp/53 udp/53 | router [fw](../hosts/fw.md) | dns-zone | The resolver on hv1 asks cloud-names for its zone. |
 | <a id="flow-dns-zone-lab-names-hv1"></a>dns-zone-lab-names-hv1 | host [hv1](../hosts/hv1.md) | service [lab-names](../services.md#service-lab-names) | allow | tcp/53 udp/53 | router [fw](../hosts/fw.md) | dns-zone | The resolver on hv1 asks lab-names for its zone. |
 <!-- flows/egress.md -->
-# Flows: egress
+# Flows: Internet egress
+
+A routed segment with `egress: allow` to the internet.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -109,7 +117,9 @@ flowchart LR
 | <a id="flow-egress-office"></a>egress-office | segment [office](../network/office.md) | internet | allow | any | router [fw](../hosts/fw.md) | egress | office reaches the internet; its egress is allow. |
 | <a id="flow-egress-remote"></a>egress-remote | segment [remote](../network/remote.md) | internet | allow | any | router [fw](../hosts/fw.md) | egress | remote reaches the internet; its egress is allow. |
 <!-- flows/forward-internet.md -->
-# Flows: forward-internet
+# Flows: Port forwards open to the internet
+
+Each entry of a forward's `from` that holds `any` or a foreign row, all of that list, to the service it publishes.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -130,7 +140,9 @@ flowchart LR
 |---|---|---|---|---|---|---|---|
 | <a id="flow-forward-cloud-license-any"></a>forward-cloud-license-any | group any | service [cloud-license](../services.md#service-cloud-license) | allow | tcp/5053 tcp/5054 | router [fw](../hosts/fw.md) | forward-internet | The forward of cloud-license admits any. |
 <!-- flows/gateway-echo.md -->
-# Flows: gateway-echo
+# Flows: Pings to the gateway
+
+A routed segment's clients pinging their appliance gateway.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -160,7 +172,9 @@ flowchart LR
 | <a id="flow-ping-remote-fw"></a>ping-remote-fw | segment [remote](../network/remote.md) | segment [remote](../network/remote.md) | allow | icmp echo-request icmpv6 echo-request | router [fw](../hosts/fw.md) | gateway-echo | Clients on remote ping their gateway. |
 | <a id="flow-ping-roam-fw"></a>ping-roam-fw | segment [roam](../network/roam.md) | segment [roam](../network/roam.md) | allow | icmp echo-request icmpv6 echo-request | router [fw](../hosts/fw.md) | gateway-echo | Clients on roam ping their gateway. |
 <!-- flows/general.md -->
-# Flows: general
+# Flows: Declared flows
+
+Flows the site declares without a category.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -274,17 +288,24 @@ Implicit flows whose source is every address.
 <!-- flows/index.md -->
 # Flows
 
-- [ca](ca.md): 4
-- [dhcp](dhcp.md): 3
-- [dns-zone](dns-zone.md): 2
-- [egress](egress.md): 3
-- [forward-internet](forward-internet.md): 1
-- [gateway-echo](gateway-echo.md): 5
-- [general](general.md): 9
-- [license](license.md): 1
-- [listener](listener.md): 1
-- [share](share.md): 2
-- [syslog](syslog.md): 1
+A category is what a flow follows from: a kind the model derives for a mechanism, or the
+category a site gives its own flows. Each page below draws its flows and lists them.
+
+A flow's ends read as their kind and name: a segment, host, service, class or source group of
+this site; `internet`, every address outside the site's prefixes; `foreign <name>`, a set of
+prefixes outside the site that `policy.yml` names, another site's network for instance.
+
+- [Certificate authority](ca.md) (4 flows): VPN segments' people and hosts with a host certificate to the online signer.
+- [DHCP](dhcp.md) (3 flows): A segment's DHCP clients to the provider that leases on it.
+- [DNS zones](dns-zone.md) (2 flows): Every resolver host to each DNS zone's server.
+- [Internet egress](egress.md) (3 flows): A routed segment with `egress: allow` to the internet.
+- [Port forwards open to the internet](forward-internet.md) (1 flow): Each entry of a forward's `from` that holds `any` or a foreign row, all of that list, to the service it publishes.
+- [Pings to the gateway](gateway-echo.md) (5 flows): A routed segment's clients pinging their appliance gateway.
+- [Declared flows](general.md) (9 flows): Flows the site declares without a category.
+- [Licence service](license.md) (1 flow): A DCV seat's providers to the license service it names.
+- [VPN listeners](listener.md) (1 flow): The internet to an appliance's IKEv2 or WireGuard listener.
+- [File shares](share.md) (2 flows): A share's clients to the service that exports it.
+- [Log shipping](syslog.md) (1 flow): The hosts that run the syslog client to the sink they deliver to.
 
 ## Every rendered flow
 
@@ -293,38 +314,38 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| [ca-signer-remote](ca.md#flow-ca-signer-remote) | [ca](ca.md) | segment [remote](../network/remote.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
-| [ca-signer-roam](ca.md#flow-ca-signer-roam) | [ca](ca.md) | segment [roam](../network/roam.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
-| [ca-signer-desk1](ca.md#flow-ca-signer-desk1) | [ca](ca.md) | host [desk1](../hosts/desk1.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
-| [ca-signer-store](ca.md#flow-ca-signer-store) | [ca](ca.md) | host [store](../hosts/store.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
-| [dhcp-admin-fw](dhcp.md#flow-dhcp-admin-fw) | [dhcp](dhcp.md) | segment [admin](../network/admin.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
-| [dhcp-office-fw](dhcp.md#flow-dhcp-office-fw) | [dhcp](dhcp.md) | segment [office](../network/office.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
-| [dhcp-guest-fw](dhcp.md#flow-dhcp-guest-fw) | [dhcp](dhcp.md) | segment [guest](../network/guest.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
-| [dns-zone-cloud-names-hv1](dns-zone.md#flow-dns-zone-cloud-names-hv1) | [dns-zone](dns-zone.md) | host [hv1](../hosts/hv1.md) | service [cloud-names](../services.md#service-cloud-names) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
-| [dns-zone-lab-names-hv1](dns-zone.md#flow-dns-zone-lab-names-hv1) | [dns-zone](dns-zone.md) | host [hv1](../hosts/hv1.md) | service [lab-names](../services.md#service-lab-names) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
-| [egress-admin](egress.md#flow-egress-admin) | [egress](egress.md) | segment [admin](../network/admin.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
-| [egress-office](egress.md#flow-egress-office) | [egress](egress.md) | segment [office](../network/office.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
-| [egress-remote](egress.md#flow-egress-remote) | [egress](egress.md) | segment [remote](../network/remote.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
-| [forward-cloud-license-any](forward-internet.md#flow-forward-cloud-license-any) | [forward-internet](forward-internet.md) | group any | service [cloud-license](../services.md#service-cloud-license) | allow | tcp/5053 tcp/5054 | normal | router [fw](../hosts/fw.md) |
-| [ping-admin-fw](gateway-echo.md#flow-ping-admin-fw) | [gateway-echo](gateway-echo.md) | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
-| [ping-office-fw](gateway-echo.md#flow-ping-office-fw) | [gateway-echo](gateway-echo.md) | segment [office](../network/office.md) | segment [office](../network/office.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
-| [ping-guest-fw](gateway-echo.md#flow-ping-guest-fw) | [gateway-echo](gateway-echo.md) | segment [guest](../network/guest.md) | segment [guest](../network/guest.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
-| [ping-remote-fw](gateway-echo.md#flow-ping-remote-fw) | [gateway-echo](gateway-echo.md) | segment [remote](../network/remote.md) | segment [remote](../network/remote.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
-| [ping-roam-fw](gateway-echo.md#flow-ping-roam-fw) | [gateway-echo](gateway-echo.md) | segment [roam](../network/roam.md) | segment [roam](../network/roam.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
-| [clients-resolve](general.md#flow-clients-resolve) | [general](general.md) | group [clients](#group-clients) | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
-| [clients-time](general.md#flow-clients-time) | [general](general.md) | group [clients](#group-clients) | service [time](../services.md#service-time) | allow | udp/123 | normal | router [fw](../hosts/fw.md) |
-| [roam-resolve](general.md#flow-roam-resolve) | [general](general.md) | group [roamers](#group-roamers) | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
-| [roam-files](general.md#flow-roam-files) | [general](general.md) | group [roamers](#group-roamers) | service [smbfiles](../services.md#service-smbfiles) | allow | tcp/445 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
-| [admin-ssh](general.md#flow-admin-ssh) | [general](general.md) | group [admin-sources](#group-admin-sources) | segment [admin](../network/admin.md) | allow | any | normal | host [quorum](../hosts/quorum.md) |
-| [clients-metrics](general.md#flow-clients-metrics) | [general](general.md) | group [clients](#group-clients) | service [spoke-metrics](../services.md#service-spoke-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md) |
-| [admin-metrics](general.md#flow-admin-metrics) | [general](general.md) | group [admin-sources](#group-admin-sources) | service [spoke-metrics](../services.md#service-spoke-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md) |
-| [mesh-ssh](general.md#flow-mesh-ssh) | [general](general.md) | foreign overlay-peers | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [quorum](../hosts/quorum.md) |
-| [mesh-resolve](general.md#flow-mesh-resolve) | [general](general.md) | foreign overlay-peers | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
-| [license-cloud-license-jump](license.md#flow-license-cloud-license-jump) | [license](license.md) | host [jump](../hosts/jump.md) | service [cloud-license](../services.md#service-cloud-license) | allow | tcp/5053 tcp/5054 | normal | router [fw](../hosts/fw.md) |
-| [listener-ike](listener.md#flow-listener-ike) | [listener](listener.md) | group any | service [ike](../services.md#service-ike) | allow | esp udp/4500 udp/500 | normal | router [fw](../hosts/fw.md) |
-| [share-family](share.md#flow-share-family) | [share](share.md) | segment [office](../network/office.md) | service [smbfiles](../services.md#service-smbfiles) | allow | tcp/445 | normal | host [store](../hosts/store.md) |
-| [share-family-nfs](share.md#flow-share-family-nfs) | [share](share.md) | segment [office](../network/office.md) | service [nfsfiles](../services.md#service-nfsfiles) | allow | tcp/2049 | normal | host [store](../hosts/store.md) |
-| [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | [syslog](syslog.md) | class managed | service [logs](../services.md#service-logs) | allow | tcp/514 | normal | router [fw](../hosts/fw.md) |
+| [ca-signer-remote](ca.md#flow-ca-signer-remote) | [Certificate authority](ca.md) | segment [remote](../network/remote.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
+| [ca-signer-roam](ca.md#flow-ca-signer-roam) | [Certificate authority](ca.md) | segment [roam](../network/roam.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
+| [ca-signer-desk1](ca.md#flow-ca-signer-desk1) | [Certificate authority](ca.md) | host [desk1](../hosts/desk1.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
+| [ca-signer-store](ca.md#flow-ca-signer-store) | [Certificate authority](ca.md) | host [store](../hosts/store.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
+| [dhcp-admin-fw](dhcp.md#flow-dhcp-admin-fw) | [DHCP](dhcp.md) | segment [admin](../network/admin.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
+| [dhcp-office-fw](dhcp.md#flow-dhcp-office-fw) | [DHCP](dhcp.md) | segment [office](../network/office.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
+| [dhcp-guest-fw](dhcp.md#flow-dhcp-guest-fw) | [DHCP](dhcp.md) | segment [guest](../network/guest.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
+| [dns-zone-cloud-names-hv1](dns-zone.md#flow-dns-zone-cloud-names-hv1) | [DNS zones](dns-zone.md) | host [hv1](../hosts/hv1.md) | service [cloud-names](../services.md#service-cloud-names) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
+| [dns-zone-lab-names-hv1](dns-zone.md#flow-dns-zone-lab-names-hv1) | [DNS zones](dns-zone.md) | host [hv1](../hosts/hv1.md) | service [lab-names](../services.md#service-lab-names) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
+| [egress-admin](egress.md#flow-egress-admin) | [Internet egress](egress.md) | segment [admin](../network/admin.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
+| [egress-office](egress.md#flow-egress-office) | [Internet egress](egress.md) | segment [office](../network/office.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
+| [egress-remote](egress.md#flow-egress-remote) | [Internet egress](egress.md) | segment [remote](../network/remote.md) | internet | allow | any | normal | router [fw](../hosts/fw.md) |
+| [forward-cloud-license-any](forward-internet.md#flow-forward-cloud-license-any) | [Port forwards open to the internet](forward-internet.md) | group any | service [cloud-license](../services.md#service-cloud-license) | allow | tcp/5053 tcp/5054 | normal | router [fw](../hosts/fw.md) |
+| [ping-admin-fw](gateway-echo.md#flow-ping-admin-fw) | [Pings to the gateway](gateway-echo.md) | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [ping-office-fw](gateway-echo.md#flow-ping-office-fw) | [Pings to the gateway](gateway-echo.md) | segment [office](../network/office.md) | segment [office](../network/office.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [ping-guest-fw](gateway-echo.md#flow-ping-guest-fw) | [Pings to the gateway](gateway-echo.md) | segment [guest](../network/guest.md) | segment [guest](../network/guest.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [ping-remote-fw](gateway-echo.md#flow-ping-remote-fw) | [Pings to the gateway](gateway-echo.md) | segment [remote](../network/remote.md) | segment [remote](../network/remote.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [ping-roam-fw](gateway-echo.md#flow-ping-roam-fw) | [Pings to the gateway](gateway-echo.md) | segment [roam](../network/roam.md) | segment [roam](../network/roam.md) | allow | icmp echo-request icmpv6 echo-request | normal | router [fw](../hosts/fw.md) |
+| [clients-resolve](general.md#flow-clients-resolve) | [Declared flows](general.md) | group [clients](#group-clients) | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
+| [clients-time](general.md#flow-clients-time) | [Declared flows](general.md) | group [clients](#group-clients) | service [time](../services.md#service-time) | allow | udp/123 | normal | router [fw](../hosts/fw.md) |
+| [roam-resolve](general.md#flow-roam-resolve) | [Declared flows](general.md) | group [roamers](#group-roamers) | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
+| [roam-files](general.md#flow-roam-files) | [Declared flows](general.md) | group [roamers](#group-roamers) | service [smbfiles](../services.md#service-smbfiles) | allow | tcp/445 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
+| [admin-ssh](general.md#flow-admin-ssh) | [Declared flows](general.md) | group [admin-sources](#group-admin-sources) | segment [admin](../network/admin.md) | allow | any | normal | host [quorum](../hosts/quorum.md) |
+| [clients-metrics](general.md#flow-clients-metrics) | [Declared flows](general.md) | group [clients](#group-clients) | service [spoke-metrics](../services.md#service-spoke-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md) |
+| [admin-metrics](general.md#flow-admin-metrics) | [Declared flows](general.md) | group [admin-sources](#group-admin-sources) | service [spoke-metrics](../services.md#service-spoke-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md) |
+| [mesh-ssh](general.md#flow-mesh-ssh) | [Declared flows](general.md) | foreign overlay-peers | service [sshd](../services.md#service-sshd) | allow | tcp/22 | normal | router [fw](../hosts/fw.md); host [quorum](../hosts/quorum.md) |
+| [mesh-resolve](general.md#flow-mesh-resolve) | [Declared flows](general.md) | foreign overlay-peers | service [resolver](../services.md#service-resolver) | allow | tcp/53 udp/53 | normal | router [fw](../hosts/fw.md) |
+| [license-cloud-license-jump](license.md#flow-license-cloud-license-jump) | [Licence service](license.md) | host [jump](../hosts/jump.md) | service [cloud-license](../services.md#service-cloud-license) | allow | tcp/5053 tcp/5054 | normal | router [fw](../hosts/fw.md) |
+| [listener-ike](listener.md#flow-listener-ike) | [VPN listeners](listener.md) | group any | service [ike](../services.md#service-ike) | allow | esp udp/4500 udp/500 | normal | router [fw](../hosts/fw.md) |
+| [share-family](share.md#flow-share-family) | [File shares](share.md) | segment [office](../network/office.md) | service [smbfiles](../services.md#service-smbfiles) | allow | tcp/445 | normal | host [store](../hosts/store.md) |
+| [share-family-nfs](share.md#flow-share-family-nfs) | [File shares](share.md) | segment [office](../network/office.md) | service [nfsfiles](../services.md#service-nfsfiles) | allow | tcp/2049 | normal | host [store](../hosts/store.md) |
+| [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | [Log shipping](syslog.md) | class managed | service [logs](../services.md#service-logs) | allow | tcp/514 | normal | router [fw](../hosts/fw.md) |
 
 ## Covered, rendered nowhere
 
@@ -351,7 +372,9 @@ The names a flow's `from` gives a set of segments, hosts and other groups by (`p
 | <a id="group-clients"></a>clients | [office](../network/office.md), [guest](../network/guest.md) |
 | <a id="group-roamers"></a>roamers | [roam](../network/roam.md) |
 <!-- flows/license.md -->
-# Flows: license
+# Flows: Licence service
+
+A DCV seat's providers to the license service it names.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -372,7 +395,9 @@ flowchart LR
 |---|---|---|---|---|---|---|---|
 | <a id="flow-license-cloud-license-jump"></a>license-cloud-license-jump | host [jump](../hosts/jump.md) | service [cloud-license](../services.md#service-cloud-license) | allow | tcp/5053 tcp/5054 | router [fw](../hosts/fw.md) | license | The DCV seats of jump check out from cloud-license. |
 <!-- flows/listener.md -->
-# Flows: listener
+# Flows: VPN listeners
+
+The internet to an appliance's IKEv2 or WireGuard listener.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -393,7 +418,9 @@ flowchart LR
 |---|---|---|---|---|---|---|---|
 | <a id="flow-listener-ike"></a>listener-ike | group any | service [ike](../services.md#service-ike) | allow | esp udp/4500 udp/500 | router [fw](../hosts/fw.md) | listener | The internet reaches ike. |
 <!-- flows/share.md -->
-# Flows: share
+# Flows: File shares
+
+A share's clients to the service that exports it.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -417,7 +444,9 @@ flowchart LR
 | <a id="flow-share-family"></a>share-family | segment [office](../network/office.md) | service [smbfiles](../services.md#service-smbfiles) | allow | tcp/445 | host [store](../hosts/store.md) | share | The clients of family mount from store. |
 | <a id="flow-share-family-nfs"></a>share-family-nfs | segment [office](../network/office.md) | service [nfsfiles](../services.md#service-nfsfiles) | allow | tcp/2049 | host [store](../hosts/store.md) | share | The clients of family-nfs, scratch mount from store. |
 <!-- flows/syslog.md -->
-# Flows: syslog
+# Flows: Log shipping
+
+The hosts that run the syslog client to the sink they deliver to.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
