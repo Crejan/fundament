@@ -81,6 +81,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Write the site's README | `<site>/README.md`; with several sites, the repository's root `README.md` | [site-pages.md#readmemd](site-pages.md#readmemd) | | |
 | Write or renew the site's Makefile | `<site>/Makefile`, from `fundament check --makefile-template` | [site-pages.md#the-site-makefile](site-pages.md#the-site-makefile) | | |
 | Write the site's own pages | `<site>/doc/`, Markdown beside `site.yml` | [site-pages.md](site-pages.md) | | |
+| Publish the user guide of a site | `people.yml` (profile descriptions), `<site>/doc/users/` | [publish-user-guide.md](publish-user-guide.md) | [../model/groups.md](../model/groups.md) | the handbook's pages: the guide carries none of them |
 
 ## Reading order for a newcomer
 
@@ -119,6 +120,7 @@ positional; `names`, `discover`, `adopt`, `flows`, `boot` and `iso build` take `
 | `fundament check [SITE]` | load the site, list findings, check site roles, the pin, the lock and the site's own files; `--makefile-template` prints the site Makefile | agent |
 | `fundament flows [--site SITE] [--apply\|--baseline\|--accept NAME...] [--prune]` | `policy.lock` and `policy.proposed.yml` against the model | agent |
 | `fundament doc [SITE] [--out DIR] [--build\|--serve [--port N]]` | the site's documentation from its model, default `.cache/doc`; `--serve` builds it in the user's cache and serves it on localhost until Ctrl-C | agent |
+| `fundament doc [SITE] --audience users [--out DIR] [--build\|--serve [--port N]]` | the site's user guide, one page per person profile, default `.cache/doc-users` ([publish-user-guide.md](publish-user-guide.md)) | agent |
 | `fundament clients [SITE]` | the OIDC clients the site's issuer carries, to register by hand at an external issuer | agent |
 | `fundament names [--site SITE] show\|next\|check\|park\|retire` | the name pools; `park` and `retire` write with `--apply` | agent |
 | `fundament secret [SITE] slots` | the slots the model derives; no store | agent |

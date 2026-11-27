@@ -17,6 +17,7 @@ fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff
                    [--rekey HOST]
 fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
 fundament doc [SITE_DIR] [--out DIR] [--build | --serve [--port N]]
+fundament doc [SITE_DIR] --audience users [--out DIR] [--build | --serve [--port N]]
 fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
 fundament controller [SITE_DIR] check
 fundament controller [SITE_DIR] import-known-hosts FILE
@@ -117,7 +118,8 @@ DIR/docs/services.md      endpoints, publications and their auth
 DIR/docs/people.md        identity groups, access, grants, root
 DIR/docs/findings.md      `fundament check`'s lines, grouped by what found them, each group
                           with the page that explains it
-DIR/docs/site/            every Markdown file beside site.yml and the site's doc/, as they are
+DIR/docs/site/            every Markdown file beside site.yml and the site's doc/, as they are;
+                          <site>/doc/users/ goes to the user guide alone
 DIR/docs/product/         the product's doc/, where a source checkout is at hand
 DIR/docs/reference/       one page per product role (its argument specs, the profiles that
                           run it), the playbooks, the catalogue (catalogue/: classes, types,
@@ -127,7 +129,28 @@ DIR/docs/reference/       one page per product role (its argument specs, the pro
 
 `--reference-only` reads no site: it writes `DIR/docs/index.md` and `DIR/docs/reference/`
 of the installed release alone, so a site that does not load yet still has its catalogue
-and roles to look things up in. A `SITE_DIR` beside it is a usage error (exit 2).
+and roles to look things up in. A `SITE_DIR` or `--audience users` beside it is a usage error
+(exit 2).
+
+`--audience users` writes the site's user guide instead of the handbook (`--audience admins`,
+the default): a tree of its own, default `.cache/doc-users`, with `--serve`
+`<site>-users-<digest>` in the user's cache. None of the handbook's pages are in it, and no
+flow, rule, address, secret slot or finding:
+
+```
+DIR/docs/index.md                 the profiles with their descriptions, the site's pages for
+                                  its users, whom to ask
+DIR/docs/profiles/<profile>.md    per person profile what its groups give: how you log in,
+                                  where, what you may do there, your data, desktops and
+                                  workstations, your accounts elsewhere, web services, whom
+                                  to ask
+DIR/docs/site/                    <site>/doc/users/, as it is
+```
+
+Every sentence about what a type or a right gives a person is the catalogue's `user_text` or
+`user_rights`; the rest are views over the model's queries. The handbook leaves
+`<site>/doc/users/` out. The task:
+[../operate/publish-user-guide.md](../operate/publish-user-guide.md).
 
 - **Derived, not described.** The appliance page renders the items
   `bind_opnsense_converge` hands the role (rules in sequence, aliases, outbound and port

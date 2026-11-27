@@ -121,10 +121,11 @@ that derived result and never takes the group's name from a site value.
 Who declares one:
 
 - **The product.** A service type or class carries an `entitlements` block, `name ->
-  {description, brings, at?}`, active only where its entry is active on the site, as its
-  `accounts` and `grants` blocks are. Its group is `ent-<name>`, fixed by the product. `at`
-  names an anchor role: the entitlement's limits land on every host that runs it, whatever
-  class took its profile row.
+  {description, brings, at?, user_text?}`, active only where its entry is active on the site,
+  as its `accounts` and `grants` blocks are. Its group is `ent-<name>`, fixed by the product.
+  `at` names an anchor role: the entitlement's limits land on every host that runs it, whatever
+  class took its profile row. `user_text` is what a holder reads in the user guide; a site's
+  own entitlement shows its `description` there.
 - **The site.** `identity.yml` `entitlements` may declare the site's own in the same shape,
   `{description, brings, hosts, group?}`: `hosts` lists the classes whose hosts deliver it,
   `group` defaults to `ent-<name>`.
@@ -260,7 +261,9 @@ backend:
 
 A role that takes a group's name as an input gives the group's members a right. The name
 comes from a class value (`profiles.yml`), a service's params (`services.yml`) or another
-model file. The product's cases:
+model file. Where a type's param names the group, the type's `user_rights` says in one
+sentence what a member may do, for the user guide
+([services.md#what-a-type-carries](services.md#what-a-type-carries)). The product's cases:
 
 | Input (role) | Where the name is stated | What a member gets | Model check of the name |
 |---|---|---|---|

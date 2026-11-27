@@ -62,6 +62,7 @@ flowchart LR
 | `persons` | a provider serves persons, who get local users there on a site without a directory ([people.md#local-users](people.md#local-users)) |
 | `own_auth`, `trusts_proxy`, `oidc_gate`, `proxy`, `tls_front`, `private_endpoints` | publication flags: authenticates its own users; reads forwarded headers; gates an `auth: oidc` publication itself; fronts publications; serves plain HTTP behind a proxy only; endpoints never published ([model/README.md#servicesyml](../../model/README.md#servicesyml), [edge.md](edge.md)) |
 | `agents` | offers actions to agents; a host provides at most one service of such a type ([approvals.md](approvals.md)) |
+| `user_text`, `user_rights` | what the type gives a person who uses it, and per param that names identity groups (a `str` or `list`) what a member may do: one sentence each, second person, for the user guide; a type no user meets has neither ([../operate/publish-user-guide.md](../operate/publish-user-guide.md)) |
 
 Every block is active only while the type has a provider
 ([catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule)).

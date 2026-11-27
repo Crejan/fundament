@@ -69,7 +69,8 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("review-mesh.md", "Review the mesh account"),
          ("restore.md", "Restore from a backup"),
          ("build-site.md", "Build or change a site's structure"),
-         ("site-pages.md", "Write the site's own pages"))
+         ("site-pages.md", "Write the site's own pages"),
+         ("publish-user-guide.md", "Publish the user guide of a site"))
 OPERATE = "operate/"
 # The catalogue reference, in every tree: what the build-site guide looks things up in.
 CATALOGUE = "reference/catalogue/index.md"

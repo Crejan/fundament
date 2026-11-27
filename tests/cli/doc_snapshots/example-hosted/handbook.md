@@ -156,6 +156,7 @@ task:
 - Restore from a backup (`operate/restore.md`)
 - Build or change a site's structure (`operate/build-site.md`); look in [the catalogue](reference/catalogue/index.md) first
 - Write the site's own pages (`operate/site-pages.md`)
+- Publish the user guide of a site (`operate/publish-user-guide.md`)
 <!-- operations.md -->
 # Operations
 

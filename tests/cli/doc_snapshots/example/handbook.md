@@ -237,6 +237,7 @@ task:
 - [Restore from a backup](product/operate/restore.md)
 - [Build or change a site's structure](product/operate/build-site.md); look in [the catalogue](reference/catalogue/index.md) first
 - [Write the site's own pages](product/operate/site-pages.md)
+- [Publish the user guide of a site](product/operate/publish-user-guide.md)
 <!-- operations.md -->
 # Operations
 
