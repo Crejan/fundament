@@ -7,6 +7,9 @@
 | | |
 |---|---|
 | Kind | {{ h.kind }}{% if h.parked %} (parked){% endif %}{% if h.disposable %}, disposable{% endif %} |
+{% if h.origin %}
+| Origin | a visitor from site {{ h.origin }}, which converges it; this site never does |
+{% endif %}
 | Classes | {{ h.classes | join(", ") or "-" }}{% if h.implied %} (implies {{ h.implied | join(", ") }}){% endif %} |
 | OS | {{ h.os or "-" }} |
 {% if h.hardware %}

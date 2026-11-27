@@ -484,6 +484,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
                              "grant-asks-key-only-person", None),),
     "approvals_serve_nobody": (("An approval broker that serves nobody",
                                 "approvals-serve-nobody", None),),
+    "visitor_ssh_findings": (("A visitor its origin keeps from this site's ssh",
+                              "visitor-ssh-unadmitted", None),),
 }
 
 

@@ -1,0 +1,8 @@
+default_profile: member
+retention_days: 30
+recovery_max_hours: 24
+profiles:
+  member:
+    description: A member of the bench team.
+    groups: [bench-team]
+    deliveries: {}

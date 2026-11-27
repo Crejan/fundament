@@ -242,6 +242,15 @@ holds approval keys; no service for agents is bound; or, on a local site, a serv
 agents none of whose groups holds an enabled person with approval keys, one line per such
 service. Listed only. [approvals.md#findings](approvals.md#findings).
 
+<a id="finding-visitor-ssh-unadmitted"></a>
+### A visitor its origin keeps from this site's ssh
+
+`origin.visitor_ssh_findings`: on a site with an origin, a visitor whose own firewall, the
+one its origin's rules write, is on and admits a prefix of this site's `admin-sources` to its
+sshd by no allow rule. This site's controller cannot reach the machine where it visits; the fix
+is a flow in the origin, which converges it. Listed only.
+[origin.md#visitors](origin.md#visitors).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

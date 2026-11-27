@@ -1,0 +1,8 @@
+# The away site's own person, in a group of the origin's identity.
+fay:
+  given: Fay
+  family: Sample
+  uid: 1201
+  groups: [bench-team]
+  keys:
+    - {key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyFay fay@example.org"}

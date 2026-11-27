@@ -1,0 +1,9 @@
+groups:
+  bench-team: {tier: role, gid: 3000}
+access:
+  all: [bench-team]
+accounts:
+  # The bench runner: a local user with its own key, wherever its benches stand.
+  bench-runner: {kind: service, uid: 3100, groups: [bench-team], home: /srv/bench-runner,
+                 shell: /bin/bash, auth: pubkey,
+                 pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyBench bench-runner"}

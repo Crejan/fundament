@@ -1,0 +1,6 @@
+10: {owner: bench-1, interface: lan0}
+# The BMC stays home when its machine travels.
+11: {owner: bench-1, interface: bmc}
+12: {owner: bench-2, interface: lan0}
+13: {owner: bench-3, interface: lan0}
+20: {owner: shelf, interface: lan0}

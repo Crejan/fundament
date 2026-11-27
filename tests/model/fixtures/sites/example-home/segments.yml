@@ -1,0 +1,5 @@
+office:
+  role: internal
+  prefix: 192.0.2.64/26
+  zone: office
+  interface_prefix: lan

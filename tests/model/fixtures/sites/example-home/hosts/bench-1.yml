@@ -1,0 +1,6 @@
+kind: machine
+os: debian-12
+classes: [bench]
+interfaces:
+  - {name: lan0, type: ethernet, mac: "02:00:00:00:a1:01"}
+  - {name: bmc, type: ethernet, mac: "02:00:00:00:a1:02"}

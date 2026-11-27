@@ -1,0 +1,4 @@
+bench:
+  description: A bench machine that travels to the visiting site now and then.
+  kinds: [machine]
+  implies: [managed]

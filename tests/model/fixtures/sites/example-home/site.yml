@@ -1,0 +1,8 @@
+# An invented home site whose bench machines travel: the origin of example-away, which takes
+# them as visitors and takes this site's identity. Nothing here names that site but the foreign
+# row its flows admit.
+name: example-home
+release: "0.6"
+base_domain: example.org
+realm: EXAMPLE.ORG
+controller: {segment: office}

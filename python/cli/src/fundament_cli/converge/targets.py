@@ -63,6 +63,9 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False) -> Targets:
                 raise Refused(f"--limit {name}: no host of the run has class {name}")
             chosen |= members
         elif is_host:
+            if (origin := site.hosts[name].origin) is not None:
+                raise Refused(f"--limit {name}: a visitor from origin {origin}, a device here; "
+                              "its origin converges it, this site never does")
             if name not in inv.hosts or site.hosts[name].parked:
                 raise Refused(f"--limit {name}: a parked host or a device is never converged")
             chosen.add(name)

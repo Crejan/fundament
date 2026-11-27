@@ -83,7 +83,7 @@ from .idp import (
 )
 from .inventory import Finding, Hub, Inventory, hubs_of, inventory, unreachable_targets
 from .keys import entity_keys, key
-from .loader import load_site, load_site_info, site_roles_root
+from .loader import load_site, load_site_info, origin_root, site_roles_root
 from .operations import (
     diag_nouns,
     expected_up,
@@ -197,7 +197,8 @@ __all__ = [
     "infopipe_readers", "install_layout",
     "inventory", "key", "known_by", "load_catalogue", "load_site", "load_site_info", "local_users",
     "memory_budget", "monitored_units", "names", "nat", "node_tunnel",
-    "observability_contributions", "params_for", "params_redundant", "person_profile", "persons",
+    "observability_contributions", "origin_root", "params_for", "params_redundant",
+    "person_profile", "persons",
     "pools_on", "presence", "product_catalogue", "profiles", "prompt_guests", "provider_credential",
     "provider_ingress", "provision_inputs", "public_dns_inputs", "web_deploy_inputs",
     "providers", "public_records", "publications", "pubkey_only", "realm", "realm_ca",

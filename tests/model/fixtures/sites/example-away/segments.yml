@@ -1,0 +1,5 @@
+office:
+  role: internal
+  prefix: 198.51.100.128/25
+  zone: office
+  interface_prefix: lan

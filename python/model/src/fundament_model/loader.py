@@ -74,6 +74,7 @@ from .load_svc import check_forwards, services_of, validate_dhcp, validate_servi
 from .load_virt import check_guests, check_mounts, virt_of
 from .machine import check_kernels
 from .notes import check_notes
+from .origin import ORIGIN, ORIGIN_FILE, compose, mapping_of
 from .people import backend as backend_of
 from .people import converged
 from .profile_table import CARRIER_KEY, carried_targets, check_table
@@ -100,7 +101,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm", "release"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller", "search", SITE_ROLES, "site_ca", "policy")):
+                      "shared_slots", "controller", "search", SITE_ROLES, "site_ca", "policy",
+                      ORIGIN)):
         return None
     name = c.text(data, "name", where, pattern=NAME)
     if name and name != site_dir.name:
@@ -153,7 +155,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         controller=controller, search=c.names(data, "search", where, pattern=DOTTED),
         site_roles=c.text(data, SITE_ROLES, where, default=None),
         site_ca=c.flag(data, "site_ca", where),
-        policy=modes_of(c, data.get("policy"), where))
+        policy=modes_of(c, data.get("policy"), where),
+        origin=c.text(data, ORIGIN, where, default=None))
 
 
 def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
@@ -312,7 +315,7 @@ def load_site_info(site_dir: str | Path) -> SiteInfo:
 SITE_FILES = ("site.yml", "segments.yml", "services.yml", "policy.yml", "identity.yml",
               "storage.yml", "jobs.yml", "virt.yml", "backups.yml", "persons.yml",
               "maintenance.yml", "observability.yml", "dns-records.yml", "cloud.yml",
-              "people.yml", "names.yml", "vulnerabilities.yml")
+              "people.yml", "names.yml", "vulnerabilities.yml", ORIGIN_FILE)
 # The directories of one file per entity.
 TABLE_DIRS = ("hosts", "attachments")
 CATALOGUE_DIR = "catalogue"
@@ -399,6 +402,43 @@ def site_roles_root(site_dir: str | Path) -> Path:
     return root
 
 
+def origin_root(site_dir: str | Path) -> Path | None:
+    """The origin site's directory `site.yml origin` names, under the rules of `site_roles`
+    (`site_roles.shared_root`), for the converge's boundary and snapshot; None without one.
+    Raises ModelError as `load_site_info` does and when the path is refused."""
+    site_dir = Path(site_dir).resolve()
+    info = load_site_info(site_dir)
+    if info.origin is None:
+        return None
+    path, problem = shared_root(site_dir, info.origin, ORIGIN, "the origin")
+    if path is None:
+        raise ModelError([f"site {site_dir.name}: {problem}"])
+    return path
+
+
+def _origin(c: Check, site_dir: Path, info: SiteInfo, product: Catalogue | None
+            ) -> tuple[Site, Path] | None:
+    """The origin site, loaded first and as itself, and its directory: one level (an origin
+    has no origin) and the site's release pin. Its problems are the site's, named so."""
+    where = f"site {site_dir.name}: {ORIGIN} {info.origin}"
+    path, problem = shared_root(site_dir, info.origin or "", ORIGIN, "the origin")
+    if path is None:
+        c.add(f"site {site_dir.name}: {problem}")
+        return None
+    try:
+        if load_site_info(path).origin is not None:
+            c.add(f"{where}: names an origin of its own; an origin is one level")
+            return None
+        origin = load_site(path, product=product)
+    except ModelError as exc:
+        c.problems += [f"{where}: {p}" for p in exc.problems]
+        return None
+    if origin.info.release != info.release:
+        c.add(f"{where}: release {origin.info.release}, this site's {info.release}; a site and "
+              "its origin pin one release")
+    return origin, path
+
+
 def layout_reads(rel: str) -> bool:
     """Whether a reader of the site reads the file at `rel` (relative to the site
     directory, `/`-separated): a named model file, a `*.yml` of a table or hardware
@@ -480,6 +520,12 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
     groups, flows, callers = policy_of(c, data_of(site_dir, "policy.yml"))
     if info is None:
         raise ModelError(c.problems)
+    origin = _origin(c, site_dir, info, product) if info.origin is not None else None
+    if info.origin is not None and origin is None:  # the rest would report its consequences
+        raise ModelError(c.problems)
+    mapping = mapping_of(c, data_of(site_dir, ORIGIN_FILE))
+    if info.origin is None and (site_dir / ORIGIN_FILE).is_file():
+        c.add(f"site {site_dir.name}: {ORIGIN_FILE} without site.yml {ORIGIN}")
     services = services_of(c, data_of(site_dir, "services.yml"), catalogue)
     declared_jobs = jobs_of(c, data_of(site_dir, "jobs.yml"))
     site = Site(
@@ -503,6 +549,11 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         people=people_of(c, data_of(site_dir, "people.yml")),
         names=names_of(c, data_of(site_dir, "names.yml")),
         vulnerabilities=vulnerabilities_of(c, data_of(site_dir, "vulnerabilities.yml")))
+    if origin is not None:
+        identity = identity_of(Check(), data_of(origin[1], "identity.yml")) \
+            if mapping.identity else None
+        site = compose(c, site, origin[0], mapping, identity,
+                       (site_dir / "identity.yml").is_file())
     # An entitlement in force brings its group into the site's groups before anything reads them.
     site = replace(site, identity=replace(site.identity, groups={
         **site.identity.groups, **entitlement_groups(site)}))

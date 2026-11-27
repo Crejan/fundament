@@ -452,7 +452,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
     return {
         "name": name, "note": h.note, "kind": h.kind, "classes": sorted(h.classes),
         "implied": sorted(classes_of(site, name) - set(h.classes)), "os": h.os or "",
-        "parked": h.parked, "disposable": h.disposable,
+        "parked": h.parked, "disposable": h.disposable, "origin": h.origin,
         "hardware": {"name": h.hardware, "manufacturer": hw.manufacturer, "model": hw.model,
                      "cpu": hw.cpu or "", "memory": hw.memory, "cores": hw.cores}
         if hw else None,

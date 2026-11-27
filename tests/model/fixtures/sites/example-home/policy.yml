@@ -1,0 +1,8 @@
+groups:
+  admin-sources: {segments: [office]}
+# The visiting site's office: its controller reaches a bench's ssh where the bench visits.
+foreign:
+  away-office: {prefix: 198.51.100.128/25, description: The visiting site's office.}
+flows:
+  admin-ssh: {from: admin-sources, to: {service: sshd}, action: allow}
+  away-ssh: {from: {foreign: away-office}, to: {service: sshd}, action: allow}

@@ -231,12 +231,15 @@ def repository_of(site_dir: Path) -> Path | None:
     return None
 
 
-def shared_root(site_dir: Path, rel: str) -> tuple[Path | None, str | None]:
+def shared_root(site_dir: Path, rel: str, key: str = SITE_ROLES,
+                what: str = "shared roles") -> tuple[Path | None, str | None]:
     """The directory `site_roles: <rel>` names, resolved relative to the site without a link
     on the way, inside the site's repository and beside the site: a shared directory is
     another site's as well, so it is reached through plain, committed paths only, as the
-    site's own `collections/` is. `site_dir` is its real path. One problem, or the path."""
-    where = f"{SITE_ROLES} {rel}"
+    site's own `collections/` is. `key` and `what` name another site.yml key under the same
+    rules (`origin`, the origin site). `site_dir` is its real path. One problem, or the path."""
+    where = f"{key} {rel}"
+    beside = "a shared directory" if key == SITE_ROLES else what
     if os.path.isabs(rel) or rel.startswith("~"):
         return None, f"{where}: an absolute path; a relative path inside the site's repository"
     parts = [p for p in rel.split("/") if p not in ("", ".")]
@@ -250,14 +253,15 @@ def shared_root(site_dir: Path, rel: str) -> tuple[Path | None, str | None]:
     for part in parts:
         path = path.parent if part == ".." else path / part
         if path.is_symlink():
-            return None, f"{where}: {path} is a link; no link on the way to shared roles"
+            return None, f"{where}: {path} is a link; no link on the way to {what}"
     if not path.is_relative_to(repository):
         return None, f"{where}: {path} lies outside the site's repository {repository}"
     if site_dir.is_relative_to(path):
-        return None, f"{where}: {path} holds the site; a shared directory lies beside it"
+        return None, f"{where}: {path} holds the site; {beside} lies beside it"
     if path.is_relative_to(site_dir):
-        return None, (f"{where}: {path} lies inside the site; a site's own roles are its "
-                      f"{COLLECTIONS}/")
+        return None, (f"{where}: {path} lies inside the site; " + (
+            f"a site's own roles are its {COLLECTIONS}/" if key == SITE_ROLES
+            else f"{beside} lies beside it"))
     if not path.is_dir():
         return None, f"{where}: {path} is no directory"
     return path, None

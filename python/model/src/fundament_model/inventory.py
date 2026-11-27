@@ -27,6 +27,7 @@ from .guests import connection, operator_run
 from .load_storage import open_nfs_shares
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
 from .operations import tier_of
+from .origin import visitor_ssh_findings
 from .params import SECRET_PLUGIN
 from .people import converged, directory_services, full_root, passwordless_grants, realm_member
 from .policy import idle_peer_routes, routed_segments, unadmitted_forwards
@@ -485,10 +486,11 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`entitlements.entitlement_findings`), the hosts whose rendered rules no firewall enforces
     (`firewalls.firewall_findings`), the service ports a flow to a class opens wider than the
     service's flows (`firewalls.class_port_surplus`), the grants that ask a key-only person
-    for a password (`people.passwordless_grants`) and a broker that would admit nobody
-    (`approvals.approvals_serve_nobody`). One fact a role refuses several of its
-    inputs for, or a binding refuses with a finding's own text, is one line. The sources are
-    `FINDING_SOURCES`, in that order."""
+    for a password (`people.passwordless_grants`), a broker that would admit nobody
+    (`approvals.approvals_serve_nobody`) and the visitors whose origin firewall keeps this
+    site's admin sources from their ssh (`origin.visitor_ssh_findings`). One fact a role
+    refuses several of its inputs for, or a binding refuses with a finding's own text, is one
+    line. The sources are `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
                                for line in finding_lines(source(site))))
 
@@ -535,4 +537,5 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    unadmitted_forwards, idle_peer_routes, tunnel_nat_surplus,
                    carrier_key_findings, implicit_findings, host_key_findings,
                    tunnel_nat_unconfigured, entitlement_findings, firewall_findings,
-                   class_port_surplus, passwordless_grants, approvals_serve_nobody)
+                   class_port_surplus, passwordless_grants, approvals_serve_nobody,
+                   visitor_ssh_findings)

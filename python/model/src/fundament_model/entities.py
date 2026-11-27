@@ -507,6 +507,9 @@ class SiteInfo:
     # controller: hosts' TLS and SSH host certificates, VPN client certificates.
     site_ca: bool = False
     policy: PolicyModes = field(default_factory=PolicyModes)
+    # The site of its repository this one takes hosts and identity from, relative to the
+    # site (`../lab`), with `origin.yml` saying what; None: no origin.
+    origin: str | None = None
 
 
 @dataclass(frozen=True)
@@ -689,6 +692,7 @@ class Host:
     serial: str | None = None
     board_serial: str | None = None
     note: str | None = None  # `notes`
+    origin: str | None = None  # a visitor's origin site: a device here, converged there
 
 
 @dataclass(frozen=True)
@@ -1058,6 +1062,7 @@ class Identity:
     entitlement_groups: dict[str, str] = field(default_factory=dict)  # a catalogue one -> group
     # A catalogue one -> the site's limits values, over the product's key by key.
     entitlement_limits: dict[str, Limits] = field(default_factory=dict)
+    origin: str | None = None  # the origin site whose identity.yml this is; None: the site's
 
 
 @dataclass(frozen=True)
@@ -1474,6 +1479,8 @@ class Site:
     as_of: str | None = None
     foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
     names: NamePools = field(default_factory=lambda: NamePools({}, {}, None))  # intake
+    # The origin site `site.yml origin` names, loaded as itself; None: no origin.
+    origin: Site | None = None
     # Derived views, memoised per loaded site; never part of equality, and never carried by
     # `replace`: a replaced field may change any of them.
     cache: dict[Any, Any] = field(default_factory=dict, init=False, compare=False, repr=False)
