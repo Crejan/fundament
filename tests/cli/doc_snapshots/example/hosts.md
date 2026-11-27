@@ -279,7 +279,9 @@
 | vpn.example.org | 198.51.100.194 | yes |
 | vpn.intra.example | 198.51.100.194 |  |
 
-## Roles, in converge order
+## Roles, in run order
+
+No converge runs them; [operations](../operations.md) names the play that does.
 
 | Role | Phase |
 |---|---|

@@ -38,7 +38,7 @@ from fundament_model.firewalls import firewall_off, firewall_role
 from fundament_model.holders import NARROWS, WIDENS, held_rows
 from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
-from fundament_model.people import active_grants
+from fundament_model.people import active_grants, converged
 from fundament_model.policy import routed_segments
 from fundament_model.policy_lock import enforced_at
 from fundament_model.query import share_clients
@@ -340,6 +340,7 @@ def host_page(site: Site, name: str) -> dict[str, Any]:
         "names": [{"fqdn": n.fqdn, "address": n.address, "public": n.public,
                    "retired": n.retired} for n in names(site, name)],
         "roles": [{"role": r.role, "phase": r.phase} for r in roles],
+        "converged": converged(site, name) and not h.parked,
         "services": services_on(site, name),
         "flows_in": inbound, "flows_out": outbound,
         "mounts": [{"share": m.share, "server": m.server, "export": m.export, "path": m.path,

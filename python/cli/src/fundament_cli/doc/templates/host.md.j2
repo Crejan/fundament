@@ -42,8 +42,15 @@
 {{ h.names | table([("fqdn", "Name"), ("address", "Address"), ("public", "Public"), ("retired", "Retired")]) }}
 {% endif %}
 {% if h.roles %}
+{% if h.converged %}
 
 ## Roles, in converge order
+{% else %}
+
+## Roles, in run order
+
+No converge runs them; [operations](../operations.md) names the play that does.
+{% endif %}
 
 {{ h.roles | table([("role", "Role"), ("phase", "Phase")]) }}
 {% endif %}

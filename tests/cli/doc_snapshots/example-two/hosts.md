@@ -129,7 +129,9 @@
 | gw.example.net | 198.51.100.1 |  |
 | vpn.example.net | 192.0.2.194 | yes |
 
-## Roles, in converge order
+## Roles, in run order
+
+No converge runs them; [operations](../operations.md) names the play that does.
 
 | Role | Phase |
 |---|---|
