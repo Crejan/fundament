@@ -107,11 +107,12 @@ def hops(inv, way: Reach) -> list[str]:
 def session_argv(ssh_path: str, config: Path, site: str, way: Reach, command: list[str],
                  tty: bool) -> list[str]:
     """ssh through the session's file to `<host>.<site>`. A pct guest's command runs on its
-    node: `pct enter <vmid>` with a terminal, or `pct exec <vmid> -- CMD`, each word quoted
-    for the node's shell (pct exec runs it without a shell). An ssh host's CMD is ssh's."""
-    remote = list(command)
+    node: `pct enter <vmid>` with a terminal, or `pct exec <vmid> -- CMD` (pct exec runs it
+    without a shell). Every word of CMD is quoted for the remote shell, ssh joins its argv with
+    spaces, so the host receives exactly the argv given."""
+    remote = [shlex.quote(w) for w in command]
     if way.vmid is not None and command:
-        remote = ["pct", "exec", str(way.vmid), "--", *map(shlex.quote, command)]
+        remote = ["pct", "exec", str(way.vmid), "--", *remote]
     elif way.vmid is not None:
         remote, tty = ["pct", "enter", str(way.vmid)], True
     return [ssh_path, "-F", str(config), *(["-t"] if tty else []), f"{way.host}.{site}",

@@ -462,8 +462,10 @@ verification failed`); check its fingerprint out of band, then
 as root on its node: `ssh -t <node>.<site>` running `pct enter <vmid>`, or with `CMD`
 `pct exec <vmid> -- CMD`, each word quoted for the node's shell (`pct exec` runs it without a
 shell in the guest). No `ProxyCommand` into the guest's own sshd: that is a path the flows do not
-admit. A guest whose run state is the operator's may be stopped; `pct` then says so. An ssh host's
-`CMD` is ssh's own: its words go to the host's login shell as `ssh` sends them. A file goes to a
+admit. A guest whose run state is the operator's may be stopped; `pct` then says so. On an ssh host,
+on a jump path and on a node alike, `-- CMD...` keeps every argument as given: each word is quoted
+for the remote shell, so the command receives exactly the argv typed. Shell syntax (a pipe, a
+redirect, a glob or a variable expanded on the host) needs `-- sh -c '...'`. A file goes to a
 guest, or any host, with [fundament cp](#fundament-cp).
 
 **The record.** One per session under `<output>/<id>/report.json`: the local user, the controller,

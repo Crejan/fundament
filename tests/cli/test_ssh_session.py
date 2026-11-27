@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -132,6 +133,19 @@ def test_pct_guest_runs_pct_on_its_node(site, inv):
                                     ["cat", "/etc/a b"], False) == [
         "/bin/ssh", "-F", "/s/ssh_config", f"{node}.example", "--",
         "pct", "exec", str(vmid), "--", "cat", "'/etc/a b'"]
+
+
+def test_ssh_command_keeps_every_argument_as_given(site, inv):
+    given = ["stat", "-c", "%U:%G %a %s", "/a b/it's", 'say "hi"', "$HOME", "*.log", "100%"]
+    guest = sorted(h for h, v in inv.hosts.items()
+                   if v.get("ansible_connection") == PCT_CONNECTION)[0]
+    vmid = inv.hosts[guest]["proxmox_vmid"]
+    config = Path("/s/ssh_config")
+    for way in (ssh_session.Reach("hv1"), ssh_session.reach(site, inv, guest)):
+        argv = ssh_session.session_argv("/bin/ssh", config, "example", way, given, False)
+        remote = shlex.split(" ".join(argv[argv.index("--") + 1:]))
+        assert remote == (given if way.vmid is None else
+                          ["pct", "exec", str(vmid), "--", *given])
 
 
 # -- a session against a stand-in for ssh ------------------------------------------------------
