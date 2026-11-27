@@ -82,12 +82,17 @@ login).
 | <a id="service-logs"></a>logs | syslog | [store](hosts/store.md) | plain tcp/514 on [office](network/office.md), tls tcp/6514 on [office](network/office.md) | none |  |  |
 | <a id="service-metrics"></a>metrics | prometheus | [store](hosts/store.md) | http tcp/9090 on [office](network/office.md) | none |  |  |
 | <a id="service-netboot"></a>netboot | pxe | [hv1](hosts/hv1.md) | dhcp-proxy udp/67 on [admin](network/admin.md), pxe-alt udp/4011 on [admin](network/admin.md), tftp udp/69 on [admin](network/admin.md), tftp-data udp/50000-50100 on [admin](network/admin.md), http tcp/8080 on [admin](network/admin.md) | none |  |  |
-| <a id="service-node-metrics"></a>node-metrics | node-exporter | [anchor1](hosts/anchor1.md), [desk1](hosts/desk1.md), [dir1](hosts/dir1.md), [hv1](hosts/hv1.md), [jump](hosts/jump.md), [spoke1](hosts/spoke1.md), [store](hosts/store.md) | metrics tcp/9100 | none |  |  |
+| <a id="service-node-metrics"></a>node-metrics | node-exporter | 7 hosts, listed below the table | metrics tcp/9100 | none |  |  |
 | <a id="service-pages"></a>pages | static-site | [spoke1](hosts/spoke1.md) | http tcp/8080 on [remote](network/remote.md) | acme | pages.example.org via self, auth none |  |
 | <a id="service-proxy"></a>proxy | reverse-proxy | [jump](hosts/jump.md) | http tcp/80 on [office](network/office.md), https tcp/443 on [office](network/office.md) | acme |  |  |
 | <a id="service-resolver"></a>resolver | dns | [fw](hosts/fw.md) | dns-udp udp/53 on [admin](network/admin.md),[office](network/office.md),[guest](network/guest.md), dns-tcp tcp/53 on [admin](network/admin.md),[office](network/office.md),[guest](network/guest.md) | none |  |  |
 | <a id="service-seats"></a>seats | seat-manager | [jump](hosts/jump.md) | http tcp/8444 on [office](network/office.md) | none | seats.example.org via [proxy](#service-proxy), auth none |  |
-| <a id="service-sshd"></a>sshd | ssh | [anchor1](hosts/anchor1.md), [desk1](hosts/desk1.md), [dir1](hosts/dir1.md), [hv1](hosts/hv1.md), [jump](hosts/jump.md), [spoke1](hosts/spoke1.md), [store](hosts/store.md) | ssh tcp/22 | none |  |  |
+| <a id="service-sshd"></a>sshd | ssh | 7 hosts, listed below the table | ssh tcp/22 | none |  |  |
 | <a id="service-time"></a>time | ntp | [fw](hosts/fw.md) | ntp udp/123 on [admin](network/admin.md),[office](network/office.md) | none |  |  |
 | <a id="service-wg-listen"></a>wg-listen | wireguard | [fw](hosts/fw.md) | wireguard udp/51820 on [uplink](network/uplink.md) | none |  |  |
 | <a id="service-wiki"></a>wiki | wiki | [jump](hosts/jump.md) | https tcp/8443 on [office](network/office.md), echo icmp on [office](network/office.md) | none | wiki.example.org via [proxy](#service-proxy), auth none |  |
+
+The providers of a service on more than six hosts:
+
+- node-metrics: [anchor1](hosts/anchor1.md), [desk1](hosts/desk1.md), [dir1](hosts/dir1.md), [hv1](hosts/hv1.md), [jump](hosts/jump.md), [spoke1](hosts/spoke1.md), [store](hosts/store.md)
+- sshd: [anchor1](hosts/anchor1.md), [desk1](hosts/desk1.md), [dir1](hosts/dir1.md), [hv1](hosts/hv1.md), [jump](hosts/jump.md), [spoke1](hosts/spoke1.md), [store](hosts/store.md)

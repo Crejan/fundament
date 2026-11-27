@@ -1,7 +1,7 @@
 <!-- firewall/anchor1.md -->
 # Firewall: anchor1
 
-The inbound rule set of the host [anchor1](../hosts/anchor1.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [anchor1](../hosts/anchor1.md) as the model derives it for
 every host firewall (fundament.linux.ufw_base); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -23,7 +23,7 @@ renderer has them.
 <!-- firewall/desk1.md -->
 # Firewall: desk1
 
-The inbound rule set of the host [desk1](../hosts/desk1.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [desk1](../hosts/desk1.md) as the model derives it for
 every host firewall (fundament.linux.ufw_base); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -41,7 +41,7 @@ renderer has them.
 <!-- firewall/dir1.md -->
 # Firewall: dir1
 
-The inbound rule set of the host [dir1](../hosts/dir1.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [dir1](../hosts/dir1.md) as the model derives it for
 every host firewall (fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -78,7 +78,7 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 
 ## Rules
 
-| # | Action | Interface | Family | Proto | Source | Destination | Port | ICMP | Log | Flow | Source | Item |
+| # | Action | Interface | Family | Proto | Source | Destination | Port | ICMP | Log | Flow | Origin | Item |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | block | opt3 ([guest](../network/guest.md)) | inet | any | 192.0.2.128/26 | 192.0.2.0/26 |  |  | log | [visitors-not-admin](../flows/general.md#flow-visitors-not-admin) | explicit | [fundament] visitors-not-admin guest any |
 | 2 | block | opt3 ([guest](../network/guest.md)) | inet46 | any | visitors_not_partner_16e00420 | visitors_not_partner_ecc80801 |  |  | log | [visitors-not-partner](../flows/general.md#flow-visitors-not-partner) | explicit | [fundament] visitors-not-partner guest any |
@@ -221,7 +221,7 @@ Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
 <!-- firewall/hv1.md -->
 # Firewall: hv1
 
-The inbound rule set of the host [hv1](../hosts/hv1.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [hv1](../hosts/hv1.md) as the model derives it for
 every host firewall (fundament.virt.proxmox_firewall); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -251,7 +251,7 @@ Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewa
 <!-- firewall/jump.md -->
 # Firewall: jump
 
-The inbound rule set of the host [jump](../hosts/jump.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [jump](../hosts/jump.md) as the model derives it for
 every host firewall (fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -280,7 +280,7 @@ renderer has them.
 <!-- firewall/spoke1.md -->
 # Firewall: spoke1
 
-The inbound rule set of the host [spoke1](../hosts/spoke1.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [spoke1](../hosts/spoke1.md) as the model derives it for
 every host firewall (fundament.linux.ufw_base); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -299,7 +299,7 @@ renderer has them.
 <!-- firewall/store.md -->
 # Firewall: store
 
-The inbound rule set of the host [store](../hosts/store.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [store](../hosts/store.md) as the model derives it for
 every host firewall (fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the
 renderer has them.
 

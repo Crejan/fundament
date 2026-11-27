@@ -6,6 +6,18 @@
 |---|---|---|---|---|---|{% if noted %}---|{% endif %}
 
 {% for s in rows %}
-| {{ link.home("service", s.name) }} | {{ s.type }} | {{ link.many("host", s.providers) | cell }} | {{ s.endpoints | cell }} | {{ s.tls }} | {% for p in s.publications %}{{ p.names | cell }} via {{ p.via }}, auth {{ p.auth | cell }}{% if not loop.last %}; {% endif %}{% endfor %} |{% if noted %} {{ link.note(s.note) | cell }} |{% endif %}
+| {{ link.home("service", s.name) }} | {{ s.type }} | {% if s.providers | length > 6 %}{{ s.providers | length }} hosts, listed below the table{% else %}{{ link.many("host", s.providers) | cell }}{% endif %} | {{ s.endpoints | cell }} | {{ s.tls }} | {% for p in s.publications %}{{ p.names | cell }} via {{ p.via }}, auth {{ p.auth | cell }}{% if not loop.last %}; {% endif %}{% endfor %} |{% if noted %} {{ link.note(s.note) | cell }} |{% endif %}
 
 {% endfor %}
+{% set wide = [] %}
+{% for s in rows if s.providers | length > 6 %}
+{% if wide.append(s) %}{% endif %}
+{% endfor %}
+{% if wide %}
+
+The providers of a service on more than six hosts:
+
+{% for s in wide %}
+- {{ s.name }}: {{ link.many("host", s.providers) }}
+{% endfor %}
+{% endif %}

@@ -1,7 +1,7 @@
 <!-- firewall/desk1.md -->
 # Firewall: desk1
 
-The inbound rule set of the host [desk1](../hosts/desk1.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [desk1](../hosts/desk1.md) as the model derives it for
 every host firewall (fundament.linux.ufw_base); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -12,7 +12,7 @@ renderer has them.
 <!-- firewall/docs.md -->
 # Firewall: docs
 
-The inbound rule set of the host [docs](../hosts/docs.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [docs](../hosts/docs.md) as the model derives it for
 every host firewall (fundament.linux.ufw_base); ICMP stays with the firewall's own defaults where the
 renderer has them.
 

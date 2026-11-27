@@ -182,7 +182,7 @@ _WORD = re.compile(r"(?<![\w.@/:-])[a-z0-9][a-z0-9_.-]*[a-z0-9](?![\w@/:-])")
 NOT_ENTRIES = {"Label", "Zone", "Role", "Type", "Kind", "Derived", "Mode", "Classes", "Class",
                "Endpoints", "Item", "Source", "Why", "Note", "Description", "What",
                "What it does", "Follows from", "Who may pass", "Who may connect", "Refreshes",
-               "Not refreshed", "Accounts", ("people.md", "On"), ("people.md", "From")}
+               "Not refreshed", "Accounts", "Origin",("people.md", "On"), ("people.md", "From")}
 
 
 def bare_mentions(pages: dict[str, str], homes: dict[tuple[str, str], str]) -> list[str]:

@@ -6,7 +6,7 @@
 | Kind | container |
 | Classes | - |
 | OS | - |
-| Placement | on [hv1](hv1.md), id 204; disk 2, memory 256, vcpus 1; storage guests |
+| Placement | on [hv1](hv1.md), id 204; disk 2 GiB, memory 256 MiB, 1 vcpu; storage guests |
 | Provides | [issuer](../services.md#service-issuer) |
 
 ## Interfaces
@@ -185,7 +185,7 @@
 | Kind | container |
 | Classes | directory-server (implies managed) |
 | OS | rhel-9 |
-| Placement | on [hv1](hv1.md), id 203; disk 16, memory 4096, vcpus 2; storage guests |
+| Placement | on [hv1](hv1.md), id 203; disk 16 GiB, memory 4096 MiB, 2 vcpus; storage guests |
 | Provides | [directory](../services.md#service-directory), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/dir1.md) |
 
@@ -389,10 +389,10 @@ The one hypervisor; its guests stop with it.
 
 ## Backups
 
-| Entry | Target | Schedule |
-|---|---|---|
-| homes | restic offsite | daily |
-| replica | zpool_class rotation | hourly |
+| Entry | Saves | Target | Schedule |
+|---|---|---|---|
+| homes | ZFS datasets tank/homes | restic repository offsite | daily |
+| replica | ZFS datasets tank | pool class rotation | hourly |
 <!-- hosts/index.md -->
 # Hosts
 
@@ -420,7 +420,7 @@ The one hypervisor; its guests stop with it.
 | Kind | container |
 | Classes | bastion (implies directory-client, managed) |
 | OS | debian-12 |
-| Placement | on [hv1](hv1.md), id 202; disk 4, memory 512, vcpus 1; storage guests |
+| Placement | on [hv1](hv1.md), id 202; disk 4 GiB, memory 512 MiB, 1 vcpu; storage guests |
 | Provides | [bastion](../services.md#service-bastion), [node-metrics](../services.md#service-node-metrics), [proxy](../services.md#service-proxy), [seats](../services.md#service-seats), [sshd](../services.md#service-sshd), [wiki](../services.md#service-wiki) |
 | Firewall | [rule set](../firewall/jump.md) |
 
@@ -488,9 +488,9 @@ The one hypervisor; its guests stop with it.
 
 ## Backups
 
-| Entry | Target | Schedule |
-|---|---|---|
-| wiki-state | restic offsite | daily |
+| Entry | Saves | Target | Schedule |
+|---|---|---|---|
+| wiki-state | service [wiki](../services.md#service-wiki) | restic repository offsite | daily |
 <!-- hosts/old1.md -->
 # old1
 
@@ -588,7 +588,7 @@ The one hypervisor; its guests stop with it.
 | Kind | container |
 | Classes | file-server, idp-server (implies directory-client, managed) |
 | OS | debian-12 |
-| Placement | on [hv1](hv1.md), id 201; disk 8, memory 2048, startup {'order': 1, 'up': 30, 'down': None}, swap 512, vcpus 2; storage guests; image debian-ct |
+| Placement | on [hv1](hv1.md), id 201; disk 8 GiB, memory 2048 MiB, start order 1, up 30 s, swap 512 MiB, 2 vcpus; storage guests; image debian-ct |
 | Provides | [files](../services.md#service-files), [handbook](../services.md#service-handbook), [login](../services.md#service-login), [logs](../services.md#service-logs), [metrics](../services.md#service-metrics), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/store.md) |
 
@@ -682,7 +682,7 @@ The one hypervisor; its guests stop with it.
 | Kind | vm |
 | Classes | - |
 | OS | - |
-| Placement | on [hv1](hv1.md), id 301; disk 64, memory 8192, onboot False, vcpus 4; storage secure; image debian-cloud |
+| Placement | on [hv1](hv1.md), id 301; disk 64 GiB, memory 8192 MiB, onboot False, 4 vcpus; storage secure; image debian-cloud |
 
 ## Interfaces
 

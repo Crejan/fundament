@@ -52,6 +52,6 @@ flowchart LR
 
 ## Backups
 
-| Entry | Host | Source | Target | Schedule |
+| Entry | Host | Saves | Target | Schedule |
 |---|---|---|---|---|
-| family | [hv1](hosts/hv1.md) | zfs ('tank/family',) | restic far | daily |
+| family | [hv1](hosts/hv1.md) | ZFS datasets tank/family | restic repository far | daily |

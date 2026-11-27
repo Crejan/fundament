@@ -1,7 +1,7 @@
 <!-- firewall/desk1.md -->
 # Firewall: desk1
 
-The inbound rule set of the host [desk1](../hosts/desk1.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [desk1](../hosts/desk1.md) as the model derives it for
 every host firewall (fundament.linux.ufw_base); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -14,7 +14,7 @@ The plan of the appliance [fw](../hosts/fw.md) as its converge derives it
 
 ## Rules
 
-| # | Action | Interface | Family | Proto | Source | Destination | Port | ICMP | Flow | Source | Item |
+| # | Action | Interface | Family | Proto | Source | Destination | Port | ICMP | Flow | Origin | Item |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | pass | opt3 ([guest](../network/guest.md)) | inet | TCP/UDP | 198.51.100.128/26 | 198.51.100.10/32 | 53 |  | [clients-resolve](../flows/general.md#flow-clients-resolve) | explicit | [fundament] clients-resolve guest tcp/udp-53 |
 | 2 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP/UDP | clients_resolve_d3294162 | clients_resolve_7358064a | 53 |  | [clients-resolve](../flows/general.md#flow-clients-resolve) | explicit | [fundament] clients-resolve office tcp/udp-53 |
@@ -104,7 +104,7 @@ The plan of the appliance [fw](../hosts/fw.md) as its converge derives it
 <!-- firewall/hv1.md -->
 # Firewall: hv1
 
-The inbound rule set of the host [hv1](../hosts/hv1.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [hv1](../hosts/hv1.md) as the model derives it for
 every host firewall (fundament.virt.proxmox_firewall); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -136,7 +136,7 @@ Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewa
 <!-- firewall/hv2.md -->
 # Firewall: hv2
 
-The inbound rule set of the host [hv2](../hosts/hv2.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [hv2](../hosts/hv2.md) as the model derives it for
 every host firewall (fundament.virt.proxmox_firewall); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -164,7 +164,7 @@ Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewa
 <!-- firewall/jump.md -->
 # Firewall: jump
 
-The inbound rule set of the host [jump](../hosts/jump.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [jump](../hosts/jump.md) as the model derives it for
 every host firewall (fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -172,7 +172,7 @@ No flow reaches this host.
 <!-- firewall/quorum.md -->
 # Firewall: quorum
 
-The inbound rule set of the host [quorum](../hosts/quorum.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [quorum](../hosts/quorum.md) as the model derives it for
 every host firewall (fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
@@ -184,7 +184,7 @@ renderer has them.
 <!-- firewall/store.md -->
 # Firewall: store
 
-The inbound rule set of the host [store](../hosts/store.md) as `policy.flows_to` derives it for
+The inbound rule set of the host [store](../hosts/store.md) as the model derives it for
 every host firewall (fundament.virt.lxc_container); ICMP stays with the firewall's own defaults where the
 renderer has them.
 

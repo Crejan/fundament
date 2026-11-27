@@ -59,8 +59,8 @@ flowchart LR
 
 ## Backups
 
-| Entry | Host | Source | Target | Schedule |
+| Entry | Host | Saves | Target | Schedule |
 |---|---|---|---|---|
-| homes | [hv1](hosts/hv1.md) | zfs ('tank/homes',) | restic offsite | daily |
-| replica | [hv1](hosts/hv1.md) | zfs ('tank',) | zpool_class rotation | hourly |
-| wiki-state | [jump](hosts/jump.md) | service [wiki](services.md#service-wiki) | restic offsite | daily |
+| homes | [hv1](hosts/hv1.md) | ZFS datasets tank/homes | restic repository offsite | daily |
+| replica | [hv1](hosts/hv1.md) | ZFS datasets tank | pool class rotation | hourly |
+| wiki-state | [jump](hosts/jump.md) | service [wiki](services.md#service-wiki) | restic repository offsite | daily |

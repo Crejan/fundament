@@ -162,10 +162,15 @@ def segment_diagram(site: Site) -> str:
     return d.render()
 
 
+# Past this many providers a diagram node names the count; services.md lists them.
+NODE_HOSTS = 3
+
+
 def _flow_node(d: Diagram, site: Site, ref: Ref) -> str:
     if ref.kind == "service" and ref.name in site.services:
         svc = site.services[ref.name]
-        where = ", ".join(providers(site, ref.name)) or "-"
+        hosts = providers(site, ref.name)
+        where = (", ".join(hosts) if len(hosts) <= NODE_HOSTS else f"{len(hosts)} hosts") or "-"
         return d.node("service", ref.name, ref.name, f"{svc.type} on {where}")
     if ref.kind == "group":
         return d.node("group", ref.name, ref.name, "source group")
@@ -352,12 +357,23 @@ def storage_rows(site: Site, link: Linker) -> dict[str, list[dict[str, Any]]]:
                     "mount": s.mount_path or "", "classes": ", ".join(s.classes),
                     "hosts": share_clients(site, s)}
                    for s in sorted(st.shares.values(), key=lambda s: s.name)],
-        "backups": [{"name": b.name, "host": b.host,
-                     "source": f"service {link('service', b.source[1])}"
-                     if b.source[0] == "service" else f"{b.source[0]} {b.source[1]}",
-                     "target": f"{b.target[0]} {b.target[1]}", "schedule": b.schedule}
+        "backups": [{"name": b.name, "host": b.host, "source": backup_from(b, link),
+                     "target": backup_to(b), "schedule": b.schedule}
                     for b in sorted(site.backups.entries.values(), key=lambda b: b.name)],
     }
+
+
+def backup_from(entry: Any, link: Linker | None = None) -> str:
+    """What a backup entry saves, in words: ZFS datasets, a service, or paths."""
+    kind, value = entry.source
+    if kind == "service":
+        return f"service {link('service', value) if link else value}"
+    return f"{'ZFS datasets' if kind == 'zfs' else 'paths'} {', '.join(value)}"
+
+
+def backup_to(entry: Any) -> str:
+    kind, value = entry.target
+    return f"restic repository {value}" if kind == "restic" else f"pool class {value}"
 
 
 # --- hosts ---------------------------------------------------------------------------------
@@ -372,7 +388,27 @@ def _sources_host(site: Site, ref: Ref, host: str) -> bool:
     return False
 
 
-def host_page(site: Site, name: str) -> dict[str, Any]:
+CHASSIS_UNITS = {"memory": " MiB", "swap": " MiB", "disk": " GiB"}
+
+
+def chassis_text(chassis: dict[str, Any]) -> str:
+    """A placement's sizes with their units (`model/README.md`: memory and swap MiB, disk GiB),
+    the start order as words."""
+    parts = []
+    for key, value in sorted(chassis.items()):
+        if value is None:
+            continue
+        if key == "startup" and isinstance(value, dict):
+            delays = [f"{k} {v} s" for k, v in value.items() if k != "order" and v is not None]
+            parts.append(", ".join([f"start order {value.get('order')}", *delays]))
+        elif key == "vcpus":
+            parts.append(f"{value} vcpu" if value == 1 else f"{value} vcpus")
+        else:
+            parts.append(f"{key} {value}{CHASSIS_UNITS.get(key, '')}")
+    return ", ".join(parts)
+
+
+def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
     h = site.hosts[name]
     hw = site.catalogue.hardware.get(h.hardware or "")
     roles = role_list(site, name)
@@ -386,8 +422,7 @@ def host_page(site: Site, name: str) -> dict[str, Any]:
         p = h.placement
         placement = {"parent": p.parent, "vmid": p.vmid, "storage": p.storage or "",
                      "image": p.image or "",
-                     "chassis": ", ".join(f"{k} {v}" for k, v in sorted(p.chassis.items())
-                                          if v is not None)}
+                     "chassis": chassis_text(p.chassis)}
     return {
         "name": name, "note": h.note, "kind": h.kind, "classes": sorted(h.classes),
         "implied": sorted(classes_of(site, name) - set(h.classes)), "os": h.os or "",
@@ -417,7 +452,7 @@ def host_page(site: Site, name: str) -> dict[str, Any]:
         "flows_in": inbound, "flows_out": outbound,
         "mounts": [{"share": m.share, "server": m.server, "export": m.export, "path": m.path,
                     "sec": m.sec} for m in sorted(mounts.values(), key=lambda m: m.path)],
-        "backups": [{"name": b.name, "target": f"{b.target[0]} {b.target[1]}",
+        "backups": [{"name": b.name, "source": backup_from(b, link), "target": backup_to(b),
                      "schedule": b.schedule} for b in backups_on(site, name)],
         "firewall": name in (pages := firewall_hosts(site))[0] or name in pages[1],
         "unenforced": firewall_state(site, name),

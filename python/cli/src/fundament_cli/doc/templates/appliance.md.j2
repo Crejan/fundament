@@ -13,7 +13,7 @@ Inactive: {{ plan.inactive | join("; ") }}
 
 ## Rules
 
-{{ plan.rules | table([("sequence", "#"), ("action", "Action"), ("interface", "Interface"), ("ipprotocol", "Family"), ("protocol", "Proto"), ("source_net", "Source"), ("destination_net", "Destination"), ("destination_port", "Port"), ("icmptype", "ICMP"), ("log", "Log"), ("flow", "Flow", "flow"), ("source", "Source"), ("description", "Item")], link) }}
+{{ plan.rules | table([("sequence", "#"), ("action", "Action"), ("interface", "Interface"), ("ipprotocol", "Family"), ("protocol", "Proto"), ("source_net", "Source"), ("destination_net", "Destination"), ("destination_port", "Port"), ("icmptype", "ICMP"), ("log", "Log"), ("flow", "Flow", "flow"), ("source", "Origin"), ("description", "Item")], link) }}
 {% if plan.aliases %}
 
 ## Aliases

@@ -223,9 +223,9 @@ No converge runs them; [operations](../operations.md) names the play that does.
 
 ## Backups
 
-| Entry | Target | Schedule |
-|---|---|---|
-| family | restic far | daily |
+| Entry | Saves | Target | Schedule |
+|---|---|---|---|
+| family | ZFS datasets tank/family | restic repository far | daily |
 <!-- hosts/hv2.md -->
 # hv2
 
@@ -314,7 +314,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Kind | container |
 | Classes | bastion (implies directory-client, managed) |
 | OS | debian-12 |
-| Placement | on [hv1](hv1.md), id 202; disk 4, memory 512, vcpus 1 |
+| Placement | on [hv1](hv1.md), id 202; disk 4 GiB, memory 512 MiB, 1 vcpu |
 | Provides | [jump-seat](../services.md#service-jump-seat), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/jump.md) |
 
@@ -422,7 +422,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Kind | container |
 | Classes | managed |
 | OS | debian-12 |
-| Placement | on [hv1](hv1.md), id 250; disk 2, memory 256, vcpus 1; storage local |
+| Placement | on [hv1](hv1.md), id 250; disk 2 GiB, memory 256 MiB, 1 vcpu; storage local |
 | Provides | [quorum](../services.md#service-quorum), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/quorum.md) |
 
@@ -489,7 +489,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Kind | container |
 | Classes | file-server (implies directory-client, managed) |
 | OS | debian-12 |
-| Placement | on [hv1](hv1.md), id 201; disk 8, memory 2048, vcpus 2 |
+| Placement | on [hv1](hv1.md), id 201; disk 8 GiB, memory 2048 MiB, 2 vcpus |
 | Provides | [chat](../services.md#service-chat), [nfsfiles](../services.md#service-nfsfiles), [smbfiles](../services.md#service-smbfiles), [sshd](../services.md#service-sshd) |
 | Firewall | [rule set](../firewall/store.md) |
 

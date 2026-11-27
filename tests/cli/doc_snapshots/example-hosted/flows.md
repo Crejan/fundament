@@ -35,7 +35,7 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 
 A declared allow that holds implicit flows takes their place by rule, a wide row too. Without
 the row, the implicit flows alone would admit less (or more) at these places
-(`holders.held_rows`, the site re-derived without the row).
+(the site re-derived without the row).
 
 | Row | Holds | Without it, less at | Without it, more at |
 |---|---|---|---|

@@ -61,6 +61,11 @@ AUDIENCES = ("admins", "users")
 Pages = dict[str, str]
 
 
+# A cell longer than this is a count; its text follows the table as a list item.
+CELL_LIMIT = 300
+_ANCHOR = re.compile(r'<a id="[^"]*"></a>')
+
+
 def _cell(value: Any) -> str:
     if isinstance(value, bool):
         return "yes" if value else ""
@@ -84,8 +89,17 @@ def _table(rows: list[dict[str, Any]], columns: list[tuple[str, ...]],
     if not rows or not cols:
         return "None."
     out = ["| " + " | ".join(c[1] for c in cols) + " |", "|" + "---|" * len(cols)]
-    out += ["| " + " | ".join(show(r, c) for c in cols) + " |" for r in rows]
-    return "\n".join(out)
+    long: list[str] = []
+    for row in rows:
+        cells = [show(row, c) for c in cols]
+        for i, text in enumerate(cells[1:], start=1):
+            if len(text) > CELL_LIMIT:
+                label = _ANCHOR.sub("", cells[0])
+                long.append(f"- {label}, {cols[i][1]}: {text}")
+                count = text.count(", ") + 1
+                cells[i] = (f"{count} entries, " if count > 1 else "") + "listed below the table"
+        out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out + ["", *long] if long else out)
 
 
 def environment() -> Environment:
@@ -151,9 +165,11 @@ def storage(env: Environment, site: Site) -> Pages:
 
 def hosts(env: Environment, site: Site) -> Pages:
     entries = Entries(site)
-    pages = {f"hosts/{name}.md": _render(env, "host.md.j2", h=views.host_page(site, name),
-                                         link=entries.at(f"hosts/{name}.md"))
-             for name in sorted(site.hosts)}
+    pages = {}
+    for name in sorted(site.hosts):
+        link = entries.at(f"hosts/{name}.md")
+        pages[f"hosts/{name}.md"] = _render(env, "host.md.j2", h=views.host_page(site, name, link),
+                                            link=link)
     pages["hosts/index.md"] = _render(env, "hosts.md.j2", rows=views.host_rows(site),
                                       link=entries.at("hosts/index.md"))
     return pages

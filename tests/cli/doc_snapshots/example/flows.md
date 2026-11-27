@@ -10,7 +10,7 @@ flowchart LR
   host_acme1["acme1<br/>host"]
   host_spoke1["spoke1<br/>host"]
   segment_admin["admin<br/>192.0.2.0/26"]
-  service_sshd["sshd<br/>ssh on anchor1, desk1, dir1, hv1, jump, spoke1, store"]
+  service_sshd["sshd<br/>ssh on 7 hosts"]
   host_acme1 -->|"command-cert-push-spoke1-acme1: tcp/22"| service_sshd
   host_spoke1 -->|"command-anchor-sync-anchor1-spoke1: tcp/22"| service_sshd
   segment_admin -->|"command-diag-agent-anchor1: tcp/22"| service_sshd
@@ -233,7 +233,7 @@ flowchart LR
   service_bastion["bastion<br/>ssh-bastion on jump"]
   service_files["files<br/>nfs on store"]
   service_logs["logs<br/>syslog on store"]
-  service_node_metrics_02d67b["node-metrics<br/>node-exporter on anchor1, desk1, dir1, hv1, jump, spoke1, store"]
+  service_node_metrics_02d67b["node-metrics<br/>node-exporter on 7 hosts"]
   service_time["time<br/>ntp on fw"]
   service_wiki["wiki<br/>wiki on jump"]
   group_admin_sources_3812d0 -->|"admin-ssh: any"| segment_admin
@@ -361,7 +361,7 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 
 A declared allow that holds implicit flows takes their place by rule, a wide row too. Without
 the row, the implicit flows alone would admit less (or more) at these places
-(`holders.held_rows`, the site re-derived without the row).
+(the site re-derived without the row).
 
 | Row | Holds | Without it, less at | Without it, more at |
 |---|---|---|---|
@@ -584,7 +584,7 @@ flowchart LR
   host_store["store<br/>host"]
   service_directory["directory<br/>identity on dir1"]
   service_metrics["metrics<br/>prometheus on store"]
-  service_node_metrics_02d67b["node-metrics<br/>node-exporter on anchor1, desk1, dir1, hv1, jump, spoke1, store"]
+  service_node_metrics_02d67b["node-metrics<br/>node-exporter on 7 hosts"]
   host_store -->|"scrape-store-directory: tcp/9105"| service_directory
   host_store -->|"scrape-store-metrics: tcp/9090"| service_metrics
   host_store -->|"scrape-store-node-metrics: tcp/9100"| service_node_metrics_02d67b

@@ -176,7 +176,7 @@ flowchart LR
   service_resolver["resolver<br/>dns on hv1"]
   service_smbfiles["smbfiles<br/>smb on store"]
   service_spoke_metrics_238b81["spoke-metrics<br/>http-app on probe"]
-  service_sshd["sshd<br/>ssh on desk1, hv1, hv2, jump, quorum, store"]
+  service_sshd["sshd<br/>ssh on 6 hosts"]
   service_time["time<br/>ntp on hv1"]
   external_foreign_overlay_peers_108059 -->|"mesh-resolve: tcp/53 udp/53"| service_resolver
   external_foreign_overlay_peers_108059 -->|"mesh-ssh: tcp/22"| service_sshd
@@ -255,11 +255,13 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 
 A declared allow that holds implicit flows takes their place by rule, a wide row too. Without
 the row, the implicit flows alone would admit less (or more) at these places
-(`holders.held_rows`, the site re-derived without the row).
+(the site re-derived without the row).
 
 | Row | Holds | Without it, less at | Without it, more at |
 |---|---|---|---|
-| [admin-ssh](general.md#flow-admin-ssh) | [pxe-admin-hv1](index.md#flow-pxe-admin-hv1) (pxe), [dns-admin-hv1](index.md#flow-dns-admin-hv1) (dns), [ntp-admin-hv1](index.md#flow-ntp-admin-hv1) (ntp), [cluster-pair-hv2-hv1](index.md#flow-cluster-pair-hv2-hv1) (cluster), [cluster-pair-hv1-hv2](index.md#flow-cluster-pair-hv1-hv2) (cluster), [cluster-pair-hv1-quorum](index.md#flow-cluster-pair-hv1-quorum) (cluster), [cluster-pair-hv2-quorum](index.md#flow-cluster-pair-hv2-quorum) (cluster), [pve-management-hv1-admin](index.md#flow-pve-management-hv1-admin) (pve-management), [pve-management-hv2-admin](index.md#flow-pve-management-hv2-admin) (pve-management) | host [hv1](../hosts/hv1.md), host [hv2](../hosts/hv2.md), host [quorum](../hosts/quorum.md) | - |
+| [admin-ssh](general.md#flow-admin-ssh) | 9 entries, listed below the table | host [hv1](../hosts/hv1.md), host [hv2](../hosts/hv2.md), host [quorum](../hosts/quorum.md) | - |
+
+- [admin-ssh](general.md#flow-admin-ssh), Holds: [pxe-admin-hv1](index.md#flow-pxe-admin-hv1) (pxe), [dns-admin-hv1](index.md#flow-dns-admin-hv1) (dns), [ntp-admin-hv1](index.md#flow-ntp-admin-hv1) (ntp), [cluster-pair-hv2-hv1](index.md#flow-cluster-pair-hv2-hv1) (cluster), [cluster-pair-hv1-hv2](index.md#flow-cluster-pair-hv1-hv2) (cluster), [cluster-pair-hv1-quorum](index.md#flow-cluster-pair-hv1-quorum) (cluster), [cluster-pair-hv2-quorum](index.md#flow-cluster-pair-hv2-quorum) (cluster), [pve-management-hv1-admin](index.md#flow-pve-management-hv1-admin) (pve-management), [pve-management-hv2-admin](index.md#flow-pve-management-hv2-admin) (pve-management)
 
 ## Admits the internet
 
