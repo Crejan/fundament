@@ -15,6 +15,7 @@ phases, predicates and `after` reasons live in
 | `workstation_network` | `network-endpoint`, `service` | [Interfaces](#interfaces) |
 | `ptp` | `network-endpoint`, `service`, tag `ptp` | [ptp](#ptp) |
 | `lldp` | `network-machine`, predicate `machine`, `observe` | [lldp](#lldp) |
+| `roaming_uplink` | `hypervisor`, predicate `roaming_uplink`, `os`, after `fundament.virt.proxmox` | [roaming_uplink](#roaming_uplink) |
 | `wireguard_spoke` | `network-spoke`, `os` | [Tunnels](#tunnels) |
 | `wg_fallback_ssh` | `network-fallback`, `harden` | [Tunnels](#tunnels) |
 | `opnsense_config_repo` | `firewall-config-repo`, `service` | [The export receiver](#the-export-receiver) |
@@ -27,8 +28,8 @@ phases, predicates and `after` reasons live in
 | `unbound_stub_zones` | `base`, predicate `zone_resolver`, `service` | [Dynamic zones](#dynamic-zones) |
 
 Classes: `workstation` carries `network-endpoint`; `managed` carries `network-machine` on debian and
-ubuntu; `hypervisor` carries the pins alone, its `/etc/network/interfaces` is `fundament.virt.proxmox`'s
-([virt.md](virt.md#proxmox)). `wireguard-spoke`, `wireguard-fallback` (implies the spoke) and
+ubuntu; `hypervisor` carries the pins and, on a travelling node, the roaming uplink; its
+`/etc/network/interfaces` is `fundament.virt.proxmox`'s ([virt.md](virt.md#proxmox)). `wireguard-spoke`, `wireguard-fallback` (implies the spoke) and
 `firewall-config-repo` are classes a site gives a host.
 
 ## Interfaces
@@ -89,11 +90,70 @@ Traps:
 ## lldp
 
 lldpd, LLDP only, with an exporter in the fast collector tier. `bind_lldp` leaves out the ports the model
-gives a `role`. `lldp_collector_dir` must match the node exporter's runner: without that runner
-`lldp.prom` is never written.
+gives a `role`; on a node with a roaming uplink it lists the table's physical ports instead, so a venue's
+port never hears the node's LLDP. `lldp_collector_dir` must match the node exporter's runner: without
+that runner `lldp.prom` is never written.
 
 Inputs: bound `lldp_system_description`, `lldp_textfile_dir`, `lldp_interface_pattern`; `lldp_collector_dir`
 by level. Trap: `_present{interface} 0` is what an alert reads; the `_info` series vanishes with the neighbour.
+
+## roaming_uplink
+
+A travelling Proxmox node's egress uplink, whatever the venue offers: a cabled LAN on a USB adapter, a
+phone's USB tether, a venue's or a phone's Wi-Fi. The node's host file states
+`roaming_uplink: {wired, wireless, never}`; nothing per venue is ever in the model, and no converge
+switches anything between home and away. Established tools take it: systemd-networkd leases IPv4 on
+any USB Ethernet port or tether the interfaces table does not name (`Type=ether`, `Path=*-usb-*`,
+`Name=!<the table's ports>`, metric 200) and on any radio (`Type=wlan`, metric 600); iwd associates
+(`EnableNetworkConfiguration=false`), joined on site with `iwctl`, its key in `/var/lib/iwd` on the
+node alone; one nft table, `inet fundament_uplink`, loaded by `fundament-uplink-fence.service`, fences
+it. The uplink's links share one link group, which the fence matches on:
+
+- in from the uplink: replies and DHCP answers, nothing else; forwarded from it: replies only;
+- out toward it, from the node or forwarded: the never-set logged (`fundament-uplink never:` in the
+  kernel log) and dropped, IPv6 dropped, and forwarded sources other than the node's masqueraded
+  segments dropped;
+- the node's masqueraded segments masqueraded out of it (nat postrouting).
+
+`hostnet.roaming_uplink` derives the ports, the never-set (every segment's prefix and the prefixes of
+the foreign rows `never` names, IPv4, collapsed) and the masquerade sources. Preference is by route
+metric: the home default route (ifupdown2, metric 0) while its bridge has carrier, then wired, then the
+radio. `fundament.virt.proxmox` marks the home default route's bridge `ignore_routes_with_linkdown`,
+so pulling the home dongle hands over without a command. A networkd.conf drop-in keeps networkd off the
+routes, rules and next hops ifupdown2 makes (`ManageForeignRoutes=no` and the like);
+`systemd-networkd-wait-online` is masked, so a boot never waits for an absent uplink. The venue's
+resolver and NTP are not used (`UseDNS=no`, `UseNTP=no`).
+
+The load refuses the block on a host whose `/etc/network/interfaces` is not `fundament.virt.proxmox`'s
+(no hypervisor, or `network_managed: false`), where the home default route's bridge carries a guest
+port (its carrier never drops), and a `never` name that is no foreign row; and a block with neither
+`wired` nor `wireless`.
+
+Inputs: bound `roaming_uplink_wired`, `_wireless`, `_ports`, `_never`, `_sources`; by level `_group`
+(77), `_wired_metric` (200), `_wireless_metric` (600), `_firmware_packages` (`pve-firmware`, installed
+with `wireless`), `_firmware_release` (empty; the backports pin, off by default). Packages: `nftables`,
+`iwd` with `wireless`; networkd is in Debian's `systemd`.
+
+Traps:
+
+- **`DenyList` refuses by the offer's server identifier,** not by the address offered: a relayed DHCP
+  server outside the never-set that hands out a lease inside a site range is caught by nothing, and
+  breaks routing to that range. A venue whose own server sits in the never-set gets no lease (use the
+  phone). `Anonymize=yes` implies `RapidCommit=no`, without which `DenyList` filters nothing.
+- **Never `nftables.service` on such a node:** its `/etc/nftables.conf` begins with `flush ruleset`. The
+  fence unit replaces its own table alone, in one `nft -f` transaction; a stopped unit keeps the table.
+- **The home dongle at a venue keeps the home route:** it has carrier there, so the node and its
+  guests have no egress. Venues take a second adapter, a tether or Wi-Fi.
+- **A driver the kernel marks WWAN** (`Type=wwan`) is not matched. An iPhone tethers only once it is
+  paired with the node (Debian's `ipheth` notes); the role installs no pairing tool. An Android
+  tether needs none.
+- **pve-firmware conflicts with Debian's `firmware-*` packages:** a radio whose firmware only a
+  backports `firmware-iwlwifi` carries cannot take it beside pve-firmware; the install fails rather
+  than remove it (`fail_on_autoremove`).
+- **iwd and another supplicant never share a radio:** a `wpa_supplicant@<radio>` left from earlier
+  work is stopped and disabled by hand before the first converge.
+- Not covered: a captive portal, 802.1X on a port or a Wi-Fi network (an iwd provisioning file by
+  hand), an open network is the choice of the person typing.
 
 ## Tunnels
 
@@ -467,6 +527,8 @@ refreshes it, and nothing alerts on the box's copy.
 | `mac_from: <port>` on a bridge | interface | str | the bridge's MAC pinned to a port beneath it; the kernel's choice without |
 | `shared_mac: true`, `why` on a NIC | interface | bool, str | one MAC on two hosts that share no segment, both rows flagged: the operator's acknowledgement |
 | `network_managed: false` | host | bool | a spare that keeps its installer's network |
+| `roaming_uplink: {wired, wireless, never}` | `hosts/<node>.yml` | model | a travelling node's egress uplink; `never` names the foreign rows of the home ranges |
+| `roaming_uplink_firmware_packages`, `_firmware_release` | host | list, str | the radio's firmware and the archive it comes from, where pve-firmware lacks it |
 | `network_interfaces_bond_parameters` | class | map | when the switch wants another set |
 | `network_interfaces_unmanage_bmc_nic` | hardware row or class | bool | a board's USB gadget NIC |
 | `workstation_network_group` | class | str | default `netdev`; membership is the directory's |

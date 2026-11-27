@@ -24,7 +24,7 @@ derived by the package and never written down:
 | DNS names | attachment + segment zone + base domain, `plain`, host `names` |
 | DHCP reservations, pools, options | segments with a pool, rows with a MAC, `dhcp` and `pxe` services |
 | guests of a hypervisor, guest specs, mounts, memory budget, cluster peers, connection | host placement, `virt.yml`, mount rows (`fundament_model.guests`) |
-| uplink, default route, RA-accepting interface, unattached ports, WireGuard peers | interfaces, attachments, `routes`, `default_route` (`fundament_model.hostnet`) |
+| uplink, default route, RA-accepting interface, unattached ports, WireGuard peers, a roaming uplink's ports, never-set and masquerade sources | interfaces, attachments, `routes`, `default_route`, `roaming_uplink` (`fundament_model.hostnet`) |
 | host classes with implied ones, profiles, role list, parameter values, tier | host classes, hardware row + catalogue (`fundament_model.profile_table`) |
 | service providers and endpoints | service + catalogue type |
 | host firewall rules, appliance rules | flows + source groups + services, and the flows the model derives |
@@ -422,6 +422,14 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   (`flavour`, `cmdline`), a CPU row (`isolated_cpus`, `cmdline`) and a hardware row (`cmdline`).
 - `network_managed` (default true): false leaves a cold spare's installer
   network alone.
+- `roaming_uplink`: `{wired, wireless, never}`, on a travelling Proxmox node: its egress uplink is
+  whatever appears at a venue, taken on site by `fundament.network.roaming_uplink`, never a model
+  value per venue. `wired` (false): any USB Ethernet port or tether the interfaces table does not
+  name; `wireless` (false): any radio, its network joined on site; `never`: foreign rows of
+  `policy.yml` whose prefixes, with every segment's, no traffic leaves for through it. Refused on
+  a host whose `/etc/network/interfaces` is not `fundament.virt.proxmox`'s (no hypervisor, or
+  `network_managed: false`), where the default route's bridge carries a guest port, with neither
+  kind, and with a `never` name that is no foreign row.
 - `disposable` (default false): rebuilt rather than repaired; converged
   without a confirmation.
 - `bios`: the host's BIOS policy, keys `boot_mode`, `secure_boot`,

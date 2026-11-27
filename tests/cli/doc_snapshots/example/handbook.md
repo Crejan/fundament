@@ -247,6 +247,7 @@ task:
 - [Add a service to a host](product/operate/add-service.md)
 - [Open a flow](product/operate/open-flow.md)
 - [Switch on a node's firewall](product/operate/switch-node-firewall.md)
+- [Take a node to a venue](product/operate/take-node-to-venue.md)
 - [Add a person](product/operate/add-person.md)
 - [Offboard a person](product/operate/offboard-person.md)
 - [Rotate a secret](product/operate/rotate-secret.md)

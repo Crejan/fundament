@@ -58,6 +58,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Add a service to a host | `services.yml`, perhaps `hosts/<host>.yml` (a class) | [add-service.md](add-service.md) | [../model/services.md#types-and-bindings](../model/services.md#types-and-bindings) | the role surface in `roles.md` |
 | Open a flow | `policy.yml`, `policy.lock` | [open-flow.md](open-flow.md) | [../model/policy.md](../model/policy.md) | Aerleon, NAT |
 | Switch on a node's firewall | `hosts/<node>.yml` `params`, `policy.lock` | [switch-node-firewall.md](switch-node-firewall.md) | [../virt.md#proxmox_firewall](../virt.md#proxmox_firewall) | the nftables backend |
+| Take a node to a venue | `hosts/<node>.yml` `roaming_uplink`, `policy.yml` `foreign` | [take-node-to-venue.md](take-node-to-venue.md) | [../network.md#roaming_uplink](../network.md#roaming_uplink) | networkd's and iwd's own configuration |
 | Add a person | `persons.yml`, perhaps `people.yml`, `identity.yml` | [add-person.md](add-person.md) | [../model/people.md](../model/people.md), [../model/groups.md](../model/groups.md) | the IdP internals in `idp.md` |
 | Offboard a person | `persons.yml`, `people.yml` (`retired_uids`) | [offboard-person.md](offboard-person.md) | [../model/people.md#which-backend-a-site-has](../model/people.md#which-backend-a-site-has) | the IdP internals in `idp.md` |
 | Rotate a secret | none in the site; `public/` for a pair | [rotate-secret.md](rotate-secret.md) | [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates) | `providers.md` |

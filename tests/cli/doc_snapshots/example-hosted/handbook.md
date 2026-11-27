@@ -155,6 +155,7 @@ task:
 - Add a service to a host (`operate/add-service.md`)
 - Open a flow (`operate/open-flow.md`)
 - Switch on a node's firewall (`operate/switch-node-firewall.md`)
+- Take a node to a venue (`operate/take-node-to-venue.md`)
 - Add a person (`operate/add-person.md`)
 - Offboard a person (`operate/offboard-person.md`)
 - Rotate a secret (`operate/rotate-secret.md`)
