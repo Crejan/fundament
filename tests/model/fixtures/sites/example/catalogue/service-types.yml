@@ -1,6 +1,9 @@
 # The site's own service types: rows the product does not ship.
 wiki:
   description: The site's wiki, served by one of its containers.
+  user_text: The site's wiki; you sign in with your site account.
+  user_rights:
+    editors: You may edit the wiki.
   endpoints:
     https: {port: 8443, proto: tcp}
   units: [wiki.service]

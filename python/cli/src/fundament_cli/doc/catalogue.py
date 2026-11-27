@@ -201,6 +201,8 @@ def service_types(cat: Catalogue) -> list[dict[str, Any]]:
              if st.monitoring else ""),
             ("Flags", _names(flags)),
             ("Deliveries", _names(st.deliveries)),
+            ("For its users", st.user_text or ""),
+            ("Rights by param", "; ".join(f"`{k}`: {v}" for k, v in st.user_rights.items())),
             *_blocks(st)) if text]
         out.append({"name": name, "what": _short(st.description),
                     "description": st.description, "facts": facts,
@@ -315,6 +317,7 @@ def entitlements(cat: Catalogue) -> list[dict[str, Any]]:
             for ent in entry.entitlements.values():
                 origin = f"{kind} {name}"
                 out.append({"name": ent.name, "what": _short(ent.description),
+                            "user": ent.user_text or "",
                             "group": ent.group or f"{GROUP_PREFIX}{ent.name}",
                             "brings": _brings(ent), "origin": origin,
                             "lands": f"where {ent.at} runs" if ent.at else _origin(origin)})

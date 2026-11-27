@@ -16,9 +16,10 @@ A shared desktop at home.
 <!-- entitlements -->
 # Entitlements
 
-A right held person by person: the group that stands for it, what it brings on a host, the
-class or service type that contributes it and where it lands. A site maps an entitlement to a
-group of its own and states its own limits values in `identity.yml`.
+A right held person by person: the group that stands for it, what it brings on a host, what a
+holder reads in the user guide, the class or service type that contributes it and where it
+lands. A site maps an entitlement to a group of its own and states its own limits values in
+`identity.yml`.
 
 ## Rights
 

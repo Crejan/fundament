@@ -328,6 +328,11 @@ class ServiceType:
     # Offers actions to agents: its name is the service name on the wire, a provider host
     # carries at most one service of it, and a binding names the groups whose agents use it.
     agents: bool = False
+    # What the type gives a person who uses it, in the user's words (the user guide); None:
+    # no user meets it.
+    user_text: str | None = None
+    # A param naming identity groups -> what a member may do, in the user's words.
+    user_rights: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -917,6 +922,7 @@ class Entitlement:
     hosts: tuple[str, ...] | None = None  # a site entitlement's classes; None: by origin
     origin: str | None = None  # the catalogue entry that contributes it; None: the site's
     at: str | None = None  # a catalogue one's anchor role: delivered where it runs, not by origin
+    user_text: str | None = None  # what a holder gets, in the user's words (the user guide)
 
 
 @dataclass(frozen=True)

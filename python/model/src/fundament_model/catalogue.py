@@ -50,6 +50,7 @@ from .entities import (
     OnboardNic,
     OsDefinition,
     OsFamily,
+    ParamSpec,
     ProfileRow,
     RoleSpec,
     ServiceType,
@@ -71,7 +72,7 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy",
              "tls_front", "private_endpoints", "certificate", "agents", "entitlements",
-             "client_endpoints")
+             "client_endpoints", "user_text", "user_rights")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts", "kernel",
               "resolver", "entitlements")
@@ -167,12 +168,12 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
         if agents and not AGENTS_NAME.fullmatch(str(name)):
             c.add(f"{here}: a type flagged agents is named on the wire: a letter, then "
                   "lowercase letters, digits or -")
+        params = parse_specs(c, spec.get("params"), here, role_only=True)
         out[str(name)] = ServiceType(
             name=str(name), description=str(spec["description"]), endpoints=tuple(endpoints),
             units=units, monitoring=monitoring,
             exports=c.text(spec, "exports", here, default=None, choices=SHARE_PROTOCOLS),
-            leases=c.flag(spec, "leases", here), boot_files=boot_files,
-            params=parse_specs(c, spec.get("params"), here, role_only=True),
+            leases=c.flag(spec, "leases", here), boot_files=boot_files, params=params,
             secrets=_slots(c, spec.get("secrets"), here, TYPE_SLOT_NS),
             restore=_restore(c, spec.get("restore"), here),
             directory=_directory(c, spec.get("directory"), here),
@@ -196,7 +197,31 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             tls_front=c.flag(spec, "tls_front", here),
             private_endpoints=c.names(spec, "private_endpoints", here),
             certificate=_certificate(c, spec.get("certificate"), here), agents=agents,
-            client_endpoints=client_endpoints)
+            client_endpoints=client_endpoints,
+            user_text=c.text(spec, "user_text", here, default=None),
+            user_rights=_user_rights(c, spec.get("user_rights"), here, params))
+    return out
+
+
+def _user_rights(c: Check, raw: Any, where: str, params: dict[str, ParamSpec]
+                 ) -> dict[str, str]:
+    """`user_rights: {<param>: <sentence>}`: a param of the type that names identity groups (a
+    str or a list), and what a member may do, in the user guide's words."""
+    here = f"{where} user_rights"
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        c.add(f"{here}: a mapping of param to the sentence a member reads")
+        return {}
+    out = {}
+    for param, text in raw.items():
+        spec = params.get(param)
+        if spec is None or spec.type not in ("str", "list"):
+            c.add(f"{here}: {param} is no str or list param of the type")
+        elif not isinstance(text, str) or not text.strip():
+            c.add(f"{here}: {param} needs a sentence")
+        else:
+            out[str(param)] = text
     return out
 
 

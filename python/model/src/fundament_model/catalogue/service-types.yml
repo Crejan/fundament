@@ -5,10 +5,13 @@
 # ICMP endpoints carry no port. `tier` places a provider in the converge order
 # (tier_of); without it the directory is identity, a type that exports shares
 # storage, every other shared. A host's own agents are client: running one
-# makes no host a shared-service host.
+# makes no host a shared-service host. `user_text` is what the type gives a person who uses
+# it, `user_rights` what a member of the groups a param names may do: second person, for the
+# user guide (`fundament doc --audience users`); a type no user meets has neither.
 
 nfs:
   description: NFSv4 file service; a provider exports shares (storage.yml).
+  user_text: A file server; the hosts below mount its shares for you.
   endpoints:
     nfs: {port: 2049, proto: tcp}
   units: [nfs-server.service]
@@ -33,6 +36,7 @@ ssh:
 
 ssh-bastion:
   description: The SSH entry point users and admins jump through; answers ping.
+  user_text: "The SSH entry point: you log in here first and jump on to the hosts you may use."
   endpoints:
     ssh: {port: 22, proto: tcp}
     echo: {proto: icmp}
@@ -93,6 +97,7 @@ syslog:
 
 identity:
   description: Directory and Kerberos KDC of the realm.
+  user_text: "The site's directory: one account and one password for every host of the realm."
   endpoints:
     kerberos-tcp: {port: 88, proto: tcp}
     kerberos-udp: {port: 88, proto: udp}
@@ -189,6 +194,7 @@ media-relay:
 
 http-app:
   description: A web application behind TLS; the site names its port when it is not 443.
+  user_text: A web application of the site.
   endpoints:
     https: {port: 443, proto: tcp}
   units: []
@@ -218,6 +224,7 @@ ntp:
 
 smb:
   description: SMB file service; a provider serves the shares that name it.
+  user_text: "A file server for desktops: connect your computer to its shares with your account."
   endpoints:
     smb: {port: 445, proto: tcp}
   units: [smbd.service]
@@ -288,6 +295,7 @@ acme-issuer:
 
 static-site:
   description: Serves static sites from released trees.
+  user_text: Pages the site publishes.
   endpoints:
     http: {port: 8080, proto: tcp}
   units: [nginx.service]
@@ -306,6 +314,7 @@ alerting:
 
 dashboards:
   description: The dashboard server; dashboards arrive as contributions.
+  user_text: Dashboards of the site's metrics and logs; you sign in with your site account.
   tier: hub
   endpoints:
     http: {port: 3000, proto: tcp}
@@ -376,6 +385,7 @@ firewall-gui:
 # its interface there (opnsense_converge).
 ikev2:
   description: The appliance's IKEv2 responder; IKE, NAT traversal and ESP.
+  user_text: "The site's VPN: your computer connects with a client certificate the site issues you."
   endpoints:
     ike: {port: 500, proto: udp}
     nat-t: {port: 4500, proto: udp}
@@ -390,6 +400,7 @@ wireguard:
 
 cloud-booking:
   description: Books ephemeral cloud nodes for persons from a warm pool; one estate's service.
+  user_text: Books a cloud node for you; on a node you booked you log in with your key and may use sudo.
   endpoints: {}
   units: [cloud-booking.service]
   deliveries:
@@ -428,6 +439,9 @@ node-anchor:
 
 idp:
   description: The identity provider; federates the directory live, issues OIDC and SAML.
+  user_text: "The site's login page: web services send you here to sign in with your site account."
+  user_rights:
+    recovery_group: During a recovery window you sign in once with a temporary password and register a new passkey.
   endpoints:
     http: {port: 8080, proto: tcp}
     management: {port: 9000, proto: tcp}
@@ -529,6 +543,7 @@ idp:
 # is on for device management and hosts. Its CRL reaches every relying party the model knows.
 ca:
   description: The site's online certificate signer (step-ca), an intermediate under the site CA.
+  user_text: Issues your certificates after you sign in with your site account; the step CLI on your computer asks it.
   tier: identity
   endpoints:
     https: {port: 443, proto: tcp}
@@ -557,6 +572,9 @@ ca:
 # fundament.enroll
 remote-console:
   description: Out-of-band console of machines without a BMC; a management web application.
+  user_text: A web console to machines without a management board; you sign in with your site account.
+  user_rights:
+    admin_groups: You are a site administrator of the remote console.
   endpoints:
     https: {port: 443, proto: tcp}
   units: [meshcentral.service]
@@ -577,6 +595,7 @@ remote-console:
 dcv:
   description: A NICE DCV seat; names the license service it checks out from. Every host that runs
     the DCV server provides one, or its binding refuses it.
+  user_text: "A remote desktop seat: connect with the DCV client or a browser once you hold the seat."
   endpoints:
     https: {port: 8443, proto: tcp}
     quic: {port: 8443, proto: udp}
@@ -599,6 +618,9 @@ dcv-license:
 # its account, by the account's ticket, and reads the seats' state from the metrics server.
 seat-manager:
   description: Reserves DCV seats for entitled people; plain HTTP behind the site's proxy.
+  user_text: Reserves a desktop seat for you; you sign in with your site account.
+  user_rights:
+    entitled_group: You may reserve a desktop seat.
   endpoints:
     http: {port: 8444, proto: tcp}
   units: [seat-manager.service]
@@ -696,6 +718,7 @@ dns-zone:
 # its users in at the site's issuer, and its backup is its own dump (the restore block).
 zulip:
   description: A Zulip chat server; its nginx answers 443 itself.
+  user_text: The site's chat; you sign in with your site account.
   endpoints:
     https: {port: 443, proto: tcp}
   units: [zulip.service]
@@ -716,6 +739,9 @@ zulip:
 # TLS files as paths and the release as a controller path or an https URL with its sha256.
 approval-broker:
   description: The approval broker; joins services and persons' machines and weighs each request against the site's rule.
+  user_text: Weighs what your agents ask to do against the site's rule and asks you to approve it.
+  user_rights:
+    administrators_group: You administer the approval broker.
   endpoints:
     https: {port: 8443, proto: tcp}
   units: [page.service]
@@ -751,6 +777,9 @@ approval-broker:
 # The root daemon p-layer: a host's threads, processes and interrupts as actions for agents.
 player:
   description: A host's processes and threads as actions for agents; the root daemon p-layer, acting on a person's approval.
+  user_text: Lets your agents act on a host's processes and threads, each action on your approval.
+  user_rights:
+    groups: Your agents may use its actions, each one on your approval.
   tier: client
   endpoints:
     https: {port: 8444, proto: tcp}
@@ -760,6 +789,7 @@ player:
   entitlements:
     rt-tuning:
       description: Have the root daemon change the scheduling of one's own threads.
+      user_text: The player daemon may change the scheduling of your own threads, on your approval.
       # No limits: they would let a holder set a realtime policy by hand, past the approval
       # the daemon asks for. The tools apply the target process's limits; `realtime` brings them.
       brings:

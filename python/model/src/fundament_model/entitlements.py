@@ -112,16 +112,19 @@ def brings_of(c: Check, raw: Any, where: str) -> tuple[Effect, ...]:
 
 def catalogue_entitlements_of(c: Check, raw: Any, where: str, origin: str
                               ) -> dict[str, Entitlement]:
-    """A type's or class's `entitlements` block: name -> {description, brings, at?}. The group
-    is the product's, `ent-<name>`; a catalogue entry never states one. `at` names the role
-    its limits follow: they land on every host that runs it, whatever class took its row."""
+    """A type's or class's `entitlements` block: name -> {description, brings, at?,
+    user_text?}. The group is the product's, `ent-<name>`; a catalogue entry never states one.
+    `at` names the role its limits follow: they land on every host that runs it, whatever
+    class took its row. `user_text` is what a holder gets, in the user guide's words."""
     out: dict[str, Entitlement] = {}
     for name, spec in table(c, {"entitlements": raw}, "entitlements", where):
         here = f"{where} entitlement {name}"
-        if named(c, name, here) and c.mapping(spec, here, ("description", "brings"), ("at",)):
+        if named(c, name, here) and c.mapping(spec, here, ("description", "brings"),
+                                              ("at", "user_text")):
             out[name] = Entitlement(name, c.text(spec, "description", here) or "",
                                     brings_of(c, spec["brings"], here), origin=origin,
-                                    at=c.text(spec, "at", here, default=None, pattern=ROLE))
+                                    at=c.text(spec, "at", here, default=None, pattern=ROLE),
+                                    user_text=c.text(spec, "user_text", here, default=None))
     return out
 
 
@@ -181,8 +184,7 @@ def entitlements(site: Site) -> dict[str, Entitlement]:
             out.setdefault(name, ent)
     for name, ent in site.identity.entitlements.items():
         out.setdefault(name, ent)
-    return {name: Entitlement(ent.name, ent.description, _site_values(site, ent),
-                              group_of(site, ent), ent.hosts, ent.origin, ent.at)
+    return {name: replace(ent, brings=_site_values(site, ent), group=group_of(site, ent))
             for name, ent in sorted(out.items())}
 
 

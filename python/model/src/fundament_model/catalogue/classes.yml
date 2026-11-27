@@ -109,6 +109,7 @@ workstation:
   entitlements:
     realtime:
       description: Run realtime-scheduled code - RT priorities, locked memory, negative nice.
+      user_text: You may run realtime-scheduled code - realtime priorities, locked memory, a negative nice value.
       # Every host the RT sysctl runs on, whatever class took the workstation profile.
       at: fundament.workstation.realtime_limits
       brings:
@@ -136,6 +137,7 @@ realtime:
   entitlements:
     fieldbus:
       description: Use the fieldbus ports with raw sockets and set their link.
+      user_text: You may use the fieldbus ports with raw sockets and set their link.
       brings:
         - right: fieldbus-ports
   # The boot line every such machine shares; the isolated set and the pstate token follow the CPU.
