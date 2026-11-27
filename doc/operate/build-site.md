@@ -66,6 +66,10 @@ its `catalogue/` ([../model/catalogue.md#two-layers](../model/catalogue.md#two-l
   others): `services.yml` ([add-service.md](add-service.md)).
 - A client's reach to it, or a reach no service states: a declared row in `policy.yml`
   ([open-flow.md](open-flow.md)). A row that repeats a derived flow takes its place.
+- A host runs DCV (a `desktop`, the booked nodes' class `cloud-node`): state the `dcv` service its
+  class provides, `license` naming the `dcv-license` service it reaches, empty only where the
+  provider licenses DCV itself. The binding refuses a host that runs the server without one
+  ([../model/cloud.md#dcv-on-booked-nodes](../model/cloud.md#dcv-on-booked-nodes)).
 
 **A product role with inputs, or a site role.** If the role reference has a role for the job,
 set its inputs by the levels above, never copy it into `collections/`. A product role's input

@@ -10,6 +10,7 @@ from fundament_model import ModelError
 from fundament_model.bindings import Refusal, bind_dcv_license_server, bind_dcv_server
 from fundament_model.machine import boot_line, isolated_cpus, kernel_row
 from fundament_model.policy import flows_between_segments
+from fundament_model.profile_table import input_refusals, params_for
 from fundament_model.query import address
 
 
@@ -73,6 +74,32 @@ def test_a_license_server_without_a_name_is_reached_through_a_forward_or_refused
     else:
         # The via host's name on a zoned segment, so moving the forward is a DNS edit.
         assert re.fullmatch(endpoint, bound)
+
+
+@pytest.mark.parametrize("seat, endpoint", [
+    ("", None),
+    ("seat:\n  type: dcv\n  provided_by: {class: desktop}\n  params: {license: license}\n",
+     r"5053@jump\..*"),
+    ("seat:\n  type: dcv\n  provided_by: {class: desktop}\n  params: {license: ''}\n", ""),
+], ids=["refused", "licensed", "provider-licensed"])
+def test_a_host_that_runs_the_dcv_server_states_its_dcv_service(copy, seat, endpoint):
+    # The product never guesses a licence: no dcv service is refused, an empty license is stated.
+    copy.replace("hosts/desk1.yml", "os: debian-12\nclasses: [laptop]\n",
+                 "os: ubuntu-24.04-server\nclasses: [laptop, desktop]\n")
+    copy.append("services.yml", "license:\n  type: dcv-license\n  provided_by: {host: jump}\n"
+                                f"  segments: [office]\n{seat}")
+    site = copy.load()
+    key = "fundament.workstation.dcv_server.dcv_server_license_endpoint"
+    assert key in params_for(site, "desk1")
+    refused = input_refusals(site, "desk1").get(key)
+    if endpoint is None:
+        assert refused == (
+            "host desk1 runs the DCV server but provides no dcv service: state a dcv service its "
+            "class provides, with params.license naming the dcv-license service (empty when the "
+            "provider licenses DCV itself)")
+    else:
+        assert refused is None
+        assert re.fullmatch(endpoint, params_for(site, "desk1")[key].value)
 
 
 def test_a_higher_level_replaces_only_by_removing(copy):

@@ -2343,14 +2343,21 @@ def _forwarded_rlm(site: Site, svc: Any) -> tuple[str | None, int | None]:
 
 
 def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
-    """The license endpoint of the host's `dcv` service, by name so that moving the license
-    server is a DNS edit, or through the forward that publishes it where its provider has no
-    name; a realm member logs in at the greeter, which mints its home's ticket."""
+    """The license endpoint of the `dcv` service the host provides, by name so that moving
+    the license server is a DNS edit, or through the forward that publishes it where its
+    provider has no name; a realm member logs in at the greeter, which mints its home's
+    ticket. A host that provides no `dcv` service is refused: the product never guesses a
+    licence, and an empty `license` is the site's statement that the provider licenses DCV."""
     require_host(site, host)
     named = [s.params.get("license") for s in site.services.values()
              if s.type == DCV_TYPE and host in providers(site, s.name)]
     endpoint: Any = ""
-    if named and named[0]:
+    if not named:
+        endpoint = Refusal(
+            f"host {host} runs the DCV server but provides no {DCV_TYPE} service: state a "
+            f"{DCV_TYPE} service its class provides, with params.license naming the "
+            f"{DCV_LICENSE_TYPE} service (empty when the provider licenses DCV itself)")
+    elif named[0]:
         license_service = site.services.get(named[0])
         if license_service is None or license_service.type != DCV_LICENSE_TYPE:
             endpoint = Refusal(f"host {host}: dcv license {named[0]} is no {DCV_LICENSE_TYPE} "

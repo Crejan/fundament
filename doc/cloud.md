@@ -280,6 +280,7 @@ credential from the token file the settings name. A new source is one adapter an
 | A host of class `cloud-node`, the builder: `placement` with `location: auto`, `spot: true`, an `image` by name, a large OS volume; an attachment on a tunnel segment | host | Bake target; instance type is ignored under autoselect; class values for its roles |
 | `public/site/automation-key.pub`, `public/site/estate/<estate>/node-key.pub`, committed | file | Root's keys on every clone: `fundament secret init` writes them |
 | An estate with `node_class: cloud-node` | field | Whose group and node key the image takes |
+| A `dcv` service `provided_by: {class: cloud-node}`, `params.license` naming the nodes' `dcv-license` service (empty where the provider licenses DCV) | `services.yml` | The image's DCV license; the builder is refused without one ([model/cloud.md](model/cloud.md#dcv-on-booked-nodes)) |
 | `public/account/anchor-sync/ssh-key.pub`, committed; the anchor's WireGuard interface on the tunnel segment, its wg-quick configuration in place | file, host | The booking host's key on the anchor; where the peers land |
 | `booking_tunnel_public_key` on the booking host | string | The tunnel peer's WireGuard public key; until set, booked nodes get no tunnel |
 | An estate's `families` | names | The instance-type prefixes bookings ask for, as the provider spells its types |

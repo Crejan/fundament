@@ -10,7 +10,8 @@ argument_specs:
       dcv_server_license_endpoint:
         type: str
         default: ""
-        description: C(<port>@<name>) of the host's license server; empty runs unlicensed. Bound.
+        description: C(<port>@<name>) of the host's license server; empty where the host's dcv
+          service names none, its provider licensing DCV itself. Bound.
       dcv_server_login_mode:
         type: str
         choices: [password_greeter, gdm_autologin]

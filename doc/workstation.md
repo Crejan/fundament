@@ -189,7 +189,7 @@ spelled out.
 | `dcv_server_seat_group` (str, required) | class | Who may claim a seat; in the directory, or local with `dcv_server_seat_sudoers` | A directory group |
 | `dcv_server_seat_sudoers` (bool, default false) | class | Local sudo rule for the helpers; a realm site keeps a directory rule instead | On cloud nodes |
 | Directory sudo rule for the seat group | directory | Runs `/usr/local/sbin/_fundament-claim-seat-helper` and the release helper, without a password | A rule of the directory server |
-| Service of type `dcv` with `params: {license: <service>}` | `services.yml` | Names the seat's license service; without it DCV runs unlicensed. Flows to it give the viewers port 8443 tcp and udp | A scalar per group, and hand-written firewall rules |
+| Service of type `dcv` with `params: {license: <service>}` | `services.yml` | Provided by every host that runs `dcv_server` (its class or the host); names the seat's license service, empty only where the provider licenses DCV itself. A host that runs `dcv_server` and provides none is refused, since the product never guesses a licence. Flows to it give the viewers port 8443 tcp and udp | A scalar per group, and hand-written firewall rules |
 | Service of type `dcv-license` | `services.yml` | The license server, with flows from the seats to `rlm` and `isv` | A scalar per group |
 | An FQDN for the license host, resolvable from the seats | `hosts/`, DNS | The endpoint is `<rlm>@<fqdn>`, so moving it is a DNS edit | One DNS name |
 | Or a forward of the license service's `rlm` (and `isv`) through another host | `services.yml` | Where the license host has no FQDN (a hub's bridge): the endpoint is the forward's port at the via host's name on the forward's segment, its address where that segment has no zone; flows to the service reach the forward | The hub's tunnel address |
@@ -223,8 +223,9 @@ spelled out.
 The class `cloud-node` (`fundament.cloud`) runs `seat_probe`, `gnome_desktop`, `dcv_server`, `desktop_kiosk`, `developer` and
 `workstation_tools`, the source image's list, with product class values: the minimal desktop, no idle lock, a day's
 token, the public address, TCP only, the local sudo rule, no XFCE. It is no realm member, so the login mode derives as
-`gdm_autologin`. A site sets `dcv_server_seat_group`. No `nvidia_desktop` (the driver comes with the provider's image),
-`dcv_exporter` or `user_proxy`, as in the source.
+`gdm_autologin`. A site sets `dcv_server_seat_group` and states a `dcv` service the class provides, whose `license`
+names the license service the nodes reach ([model/cloud.md](model/cloud.md#dcv-on-booked-nodes)). No `nvidia_desktop`
+(the driver comes with the provider's image), `dcv_exporter` or `user_proxy`, as in the source.
 
 ## Known gaps
 

@@ -131,6 +131,24 @@ tunnel segment (or a group holding it) routes its service to the nodes; one
 from `any` does not, and a hand row from the tunnel segment is then the only
 route (the twin finding says so, [policy.md#duplicates-and-coverage](policy.md#duplicates-and-coverage)).
 
+## DCV on booked nodes
+
+The node class runs `dcv_server`, whose license endpoint comes from the `dcv`
+service the host provides, as on every seat
+([../workstation.md#what-a-site-provides](../workstation.md#what-a-site-provides)).
+A site states one provided by the node class, `license` naming the
+`dcv-license` service the nodes check out from, or empty where the provider
+licenses DCV itself. Without it the builder host is refused, so no image is
+baked without a licence statement. The endpoints' segments are ones the
+builder holds an address on. The service derives a license flow from the node
+class, which admits the builder; booked nodes are no model hosts and reach the
+license service by a forward or a flow from the tunnel segment.
+
+A forward whose `from` names the tunnel segment admits the segment's whole
+prefix at its via host, even where the tunnel routes the nodes straight to the
+provider's /32: a stated source is admitted, and the model cannot know the
+nodes never take the forward.
+
 ## Product types
 
 `cloud-booking` and `node-anchor` (WireGuard over UDP) ship with
@@ -158,6 +176,7 @@ automation key for booked nodes:
   `node-tunnel` segment with the two rows on WireGuard interfaces, a
   `public-dns` zone holding the endpoint, the notifier credential.
 - The flows from the tunnel segment to whatever nodes must reach.
+- A `dcv` service the node class provides, naming the nodes' license service.
 
 Not built: no driver reads `provider_ingress`. The anchor's reconciler is
 [../cloud.md#node_anchor](../cloud.md#node_anchor). The driver that fills the dynamic record:

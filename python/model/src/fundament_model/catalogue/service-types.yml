@@ -562,12 +562,14 @@ remote-console:
 
 # fundament.workstation
 dcv:
-  description: A NICE DCV seat; names the license service it checks out from.
+  description: A NICE DCV seat; names the license service it checks out from. Every host that runs
+    the DCV server provides one, or its binding refuses it.
   endpoints:
     https: {port: 8443, proto: tcp}
     quic: {port: 8443, proto: udp}
   units: [dcvserver.service]
   params:
+    # The dcv-license service; empty only where the provider licenses DCV itself.
     license: {type: str, default: ""}
 
 dcv-license:
