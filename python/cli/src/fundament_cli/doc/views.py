@@ -707,15 +707,15 @@ def group_uses(site: Site, link: Linker) -> dict[str, list[str]]:
                 out[g].append("may log in on every host")
             else:
                 classes[g].append(link("class", cls, f"`{cls}`"))
-    for g, names in classes.items():
-        out[g].append(f"may log in on {'class' if len(names) == 1 else 'classes'} "
-                      + ", ".join(names))
+    for g, listed in classes.items():
+        out[g].append(f"may log in on {'class' if len(listed) == 1 else 'classes'} "
+                      + ", ".join(listed))
     sudo: dict[str, list[str]] = defaultdict(list)
     for grant in active_grants(site).values():
         if grant.group:
             sudo[grant.group].append(f"`{grant.name}`")
-    for g, names in sudo.items():
-        out[g].append(f"sudo {'grant' if len(names) == 1 else 'grants'} " + ", ".join(names))
+    for g, listed in sudo.items():
+        out[g].append(f"sudo {'grant' if len(listed) == 1 else 'grants'} " + ", ".join(listed))
     for seg in site.segments.values():
         if seg.members:
             out[seg.members].append(f"VPN segment {link('segment', seg.name)}")
