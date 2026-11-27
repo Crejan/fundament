@@ -3150,11 +3150,14 @@ def bind_syslog_client(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_log_aggregator(site: Site, host: str) -> dict[str, Any]:
-    """The plain port of the host's syslog service and the archive's retention days from
-    observability.yml."""
+    """The plain port of the host's syslog service, its UDP endpoint's port (0: it declares
+    none, so nothing listens on UDP) and the archive's retention days from observability.yml."""
     require_host(site, host)
+    svc = _service_on(site, host, "syslog")
+    udp = next((e.ports.first for e in svc.endpoints if e.proto == "udp"), 0)
     return {
-        "log_aggregator_tcp_port": _port(_service_on(site, host, "syslog"), "plain"),
+        "log_aggregator_tcp_port": _port(svc, "plain"),
+        "log_aggregator_udp_port": udp,
         "log_aggregator_retention_days": int(site.observability.retention.get("archive_days", 90)),
     }
 

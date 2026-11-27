@@ -9,8 +9,8 @@ argument_specs:
         default: 514
       log_aggregator_udp_port:
         type: int
-        description: UDP intake for appliances.
-        default: 514
+        description: The sink's UDP endpoint port; 0 listens on no UDP port. Bound.
+        default: 0
       log_aggregator_remote_log_dir:
         type: path
         description: The archive, one directory per host.

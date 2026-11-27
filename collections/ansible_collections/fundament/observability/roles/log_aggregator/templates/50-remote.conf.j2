@@ -1,9 +1,11 @@
 # fundament log_aggregator
 
+{% if log_aggregator_udp_port %}
 # Enable UDP reception
 module(load="imudp")
 input(type="imudp" port="{{ log_aggregator_udp_port }}")
 
+{% endif %}
 # Enable TCP reception
 module(load="imtcp")
 input(type="imtcp" port="{{ log_aggregator_tcp_port }}")
