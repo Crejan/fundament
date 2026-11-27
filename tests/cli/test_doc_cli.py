@@ -21,13 +21,21 @@ import pytest
 
 from fundament_cli import doc
 from fundament_cli.check import check
-from fundament_cli.doc import reference
+from fundament_cli.doc import reference, users
 from fundament_cli.doc.mermaid import label
-from fundament_model import addresses, all_flows, backend, load_site, product_catalogue
+from fundament_model import (
+    addresses,
+    all_flows,
+    backend,
+    load_site,
+    persons,
+    product_catalogue,
+)
 from fundament_model.bindings import bind_opnsense_converge
 from fundament_model.inventory import FINDING_SOURCES
 from fundament_model.people import converged
 from fundament_model.profile_table import PREDICATES
+from fundament_model.secret_site import view
 
 ROOT = Path(__file__).resolve().parents[2]
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
@@ -339,6 +347,55 @@ def test_every_product_profile_and_predicate_says_what_it_is_for():
     cat = product_catalogue()
     assert sorted(cat.profile_descriptions) == sorted(cat.profiles)
     assert [n for n, p in PREDICATES.items() if not p.description] == []
+
+
+def test_every_type_and_entitlement_a_user_meets_says_what_it_gives_them():
+    """The user guide's sentences are the catalogue's: a type it shows without one shows its
+    name alone."""
+    cat = product_catalogue()
+    assert [n for n, t in cat.service_types.items()
+            if users.user_meets(t) and not t.user_text] == []
+    assert [e.name for t in (*cat.service_types.values(), *cat.classes.values())
+            for e in t.entitlements.values() if not e.user_text] == []
+
+
+# The administrator's pages: the model's plans, how it is guarded, what is wrong with it.
+ADMIN_PAGES = ("network/", "flows/", "firewall/", "hosts/", "reference/", "product/",
+               "secrets.md", "findings.md", "reach.md", "where.md", "operations.md",
+               "people.md", "services.md", "storage.md", "site/doc/")
+
+
+def test_user_tree_shows_no_firewall_plan():
+    """The user guide is a tree of its own: none of the handbook's pages, and no address of a
+    host, no prefix, no secret ref and no finding on any page, though it names the hosts,
+    shares and web addresses a profile meets. The site's pages for its users go there and
+    nowhere else."""
+    site_dir = SITES / "example"
+    site = load_site(site_dir)
+    tree, config = doc.user_tree(site, site_dir)
+    assert {"index.md", "profiles/staff.md", "site/help.md"} <= set(tree)
+    assert '"site/help.md"' in config
+    assert [p for p in tree if p.startswith(ADMIN_PAGES)] == []
+    text = "\n".join(tree.values())
+    _, findings = check(site_dir, None)
+    rows = [a for h in site.hosts for a in addresses(site, h)]
+    leaked = ({a.address for a in rows} | {a.address6 for a in rows if a.address6}
+              | {str(s.prefix) for s in site.segments.values()}
+              | {d.ref for d in view(site, site_dir).slots} | set(findings))
+    assert sorted(v for v in leaked if v in text) == []
+    assert "jump.example.org" in text and "https://wiki.example.org/" in text
+    assert "site/doc/users/help.md" not in doc.handwritten(site_dir)
+
+
+def test_user_tree_names_no_person():
+    """One page per profile, none per person: no login, name or mail of a person, a profile
+    of one person included."""
+    site_dir = SITES / "example"
+    site = load_site(site_dir)
+    text = "\n".join(doc.user_tree(site, site_dir)[0].values())
+    found = [w for p in persons(site, enabled=False) for w in (p.login, p.display, p.mail)
+             if w and re.search(rf"\b{re.escape(w)}\b", text)]
+    assert found == []
 
 
 def test_the_reference_needs_no_site(tmp_path, capsys):

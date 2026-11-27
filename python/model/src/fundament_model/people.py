@@ -517,9 +517,15 @@ def person_profile(site: Site, login: str) -> PersonProfile:
         values.update(profile.params.get(d, {}))
         values.update(person.deliveries.get(d, {}))
         params[d] = values
-    quotas = {k: person.quotas.get(k) or profile.quotas.get(k) or _quota_default(site, k)
-              for k in ("home", "offsite")}
+    quotas = {k: person.quotas.get(k) or v for k, v in profile_quotas(site, name).items()}
     return PersonProfile(login, name, profile.groups, dict(profile.deliveries), params, quotas)
+
+
+def profile_quotas(site: Site, name: str) -> dict[str, str | None]:
+    """home, offsite: the profile's quota, else the provider default; a person's row may
+    state its own over it."""
+    profile = site.people.profiles[name]
+    return {k: profile.quotas.get(k) or _quota_default(site, k) for k in ("home", "offsite")}
 
 
 def estate_persons(site: Site, estate: str,

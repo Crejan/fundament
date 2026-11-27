@@ -1,0 +1,42 @@
+# {{ site }}: the user guide
+
+The site as the people who use it meet it: how you log in, where, what you may do there, your
+data, your accounts and whom to ask. What you get follows from your profile; whoever gave you
+your account tells you which one is yours. This guide is generated from the site's model, so it
+says what the site is set up to give a profile, not what one person holds.
+
+## Profiles
+
+{% if profiles %}
+| Profile | Who it is for |
+|---|---|
+{% for p in profiles %}
+| [{{ p.name }}]({{ p.page }}) | {{ p.what | cell }} |
+{% endfor %}
+{% if default %}
+
+A person whose account names no profile has `{{ default }}`.
+{% endif %}
+{% else %}
+The site states no profiles yet.
+{% endif %}
+
+## The site's pages
+
+{% if own %}
+{% for title, path in own %}
+- [{{ title }}]({{ path }})
+{% endfor %}
+{% else %}
+The site has written no further pages for its users.
+{% endif %}
+
+## Whom to ask
+
+{% if contact %}
+Write to {{ contact }}{% if help %}, or read [Help]({{ help }}) first{% endif %}.
+{% elif help %}
+Read [Help]({{ help }}).
+{% else %}
+The site names no contact; ask whoever gave you your account.
+{% endif %}

@@ -1,0 +1,466 @@
+"""The user guide of a site (`fundament doc --audience users`): a start page and one page per
+person profile, for the people who use the site rather than run it.
+
+A tree of its own, never mixed with the administrator's, which carries the firewall plans, the
+flows, the addresses and the secret slots. Every fact is a view over the model's queries
+(person profiles, access, grants, entitlements, shares, publications); every sentence about
+what a type or a right gives a person is the catalogue's `user_text` or `user_rights`. A
+profile stands for its groups: on a directory site the memberships live in the directory, so
+the guide says what a profile's groups give, never what one person holds. No page per person:
+it would publish names. The site's own pages for its users (`<site>/doc/users/`) are copied in
+by the caller.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from jinja2 import Environment
+
+from fundament_model import (
+    backend,
+    grants_on,
+    hosts_with_class,
+    names,
+    persons,
+    providers,
+    realm,
+    rendered_flows,
+    snapshot_policy,
+)
+from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Site
+from fundament_model.entitlements import entitlement_hosts, entitlements
+from fundament_model.errors import ModelError
+from fundament_model.people import active_grants, converged, delivery_blocks, profile_quotas
+from fundament_model.profile_table import params_for
+from fundament_model.query import classes_of, expand_classes, share_server
+
+from . import places
+
+# The site's pages for its users, by their path in the site directory; copied under OWN.
+OWN_DIR = Path("doc", "users")
+OWN = "site/"
+# The pages the start page names first, each optional: (file, title).
+OWN_PAGES = (("getting-an-account.md", "Getting an account"), ("clients.md", "Clients"),
+             ("rules.md", "Rules"), ("help.md", "Help"))
+PROFILES = "profiles/"
+DEFAULT_OUT = Path(".cache", "doc-users")
+
+# The types a section of the guide is about.
+ENTRY = "ssh-bastion"
+VPN = "ikev2"
+IDP = "idp"
+CA = "ca"
+SEAT = "dcv"
+RESERVE = "seat-manager"
+BOOKING = "cloud-booking"
+DESKTOPS = (SEAT, RESERVE, BOOKING)
+SECTION_TYPES = frozenset({ENTRY, VPN, IDP, CA, *DESKTOPS})
+# The role input that names who may claim a seat on a host.
+SEAT_GROUP = "fundament.workstation.dcv_server.dcv_server_seat_group"
+# The segment roles a person's machine sits on, a VPN pool aside.
+PERSON_SEGMENTS = ("internal", "guest")
+
+METHODS = {"key": "an SSH key", "password": "your password",
+           "key+password": "an SSH key and your password", "none": "no login on a host"}
+
+
+def user_meets(stype: ServiceType) -> bool:
+    """A type the guide shows a user: a section's own, one they sign in to or log in at, one
+    that holds an account, a share or a right of theirs, or acts for their agents."""
+    return stype.name in SECTION_TYPES or bool(
+        stype.sso or stype.deliveries or stype.persons or stype.exports or stype.own_auth
+        or stype.oidc_gate or stype.agents or stype.user_rights or stype.directory)
+
+
+def sentence(text: str | None) -> str:
+    """A description the site wrote without its full stop, with one."""
+    text = (text or "").strip()
+    return text if not text or text[-1] in ".!?" else f"{text}."
+
+
+def _of_type(site: Site, kind: str) -> list[Service]:
+    return [s for _, s in sorted(site.services.items())
+            if s.type == kind and providers(site, s.name)]
+
+
+def _text(site: Site, kind: str) -> str:
+    stype = site.catalogue.service_types.get(kind)
+    return (stype.user_text or "") if stype else ""
+
+
+def _unique(items: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys(items))
+
+
+def _public_names(site: Site, host: str) -> list[str]:
+    """The names a user types for the host from outside: its public ones, else its own."""
+    public = [n.fqdn for n in names(site, host) if n.public and not n.retired]
+    return public or places.typed_names(site, host)[:1] or [host]
+
+
+def on(site: Site, segment: str, groups: set[str]) -> bool:
+    """Whether a member of the groups may sit on the segment: an internal or guest one, or a
+    VPN pool whose identity their groups hold; never a management, backend, public or tunnel
+    segment."""
+    seg = site.segments.get(segment)
+    if seg is None:
+        return False
+    if seg.role == "vpn":
+        return seg.members is None or seg.members in groups
+    return seg.role in PERSON_SEGMENTS
+
+
+def _networks(site: Site, ref: Ref, groups: set[str],
+              seen: frozenset[str] = frozenset()) -> list[str]:
+    """The networks a flow's source stands for that a member of the groups may be on, by name;
+    a host is no network."""
+    if ref.kind == "internet":
+        return ["the internet"]
+    if ref.kind in ("segment", "portal"):
+        return [ref.name] if on(site, ref.name, groups) else []
+    if ref.kind == "foreign":
+        return [f"{ref.name} (foreign)"]
+    group = site.groups.get(ref.name) if ref.kind == "group" else None
+    if group is None or ref.name in seen:
+        return []
+    return [*(s for s in group.segments if on(site, s, groups)),
+            *(n for g in group.groups
+              for n in _networks(site, Ref("group", g), groups, seen | {ref.name}))]
+
+
+def _reached_from(site: Site, service: str, groups: set[str]) -> list[str]:
+    target = Ref("service", service)
+    return sorted(set(n for f in rendered_flows(site) if f.action == "allow"
+                      and f.target == target for n in _networks(site, f.source, groups)))
+
+
+def _urls(site: Site, service: str, groups: set[str]) -> list[str]:
+    return [r["url"] for r in web(site, groups) if r["service"] == service]
+
+
+# --- the sections -----------------------------------------------------------------------------
+
+def portals(site: Site, groups: set[str]) -> list[dict[str, str]]:
+    """The segments whose captive portal admits the groups (no `groups`: every account), with
+    the address it signs a person in at."""
+    out = []
+    for _, seg in sorted(site.segments.items()):
+        sso = (seg.portal or {}).get("sso") or {}
+        admits = sso.get("groups")
+        if seg.portal is not None and (not admits or set(admits) & groups):
+            out.append({"segment": seg.name, "sso": bool(sso),
+                        "origin": sso.get("origin", "")})
+    return out
+
+
+def login(site: Site, name: str, groups: set[str], hosts: list[str]) -> dict[str, Any]:
+    """How a member of the profile logs in: where the account lives; where the profile logs in
+    on a host, the login methods of its persons and the SSH entry with the networks it is
+    reached from; the VPN segments its groups hold, the certificates they may be issued, the
+    captive portals that admit them, the web login."""
+    kind = backend(site)
+    default = site.people.default_profile
+    methods = sorted({p.login_method for p in persons(site)
+                      if (p.profile or default) == name}) if hosts else []
+    vpn = [s.name for _, s in sorted(site.segments.items()) if s.members in groups]
+    profiles = site.identity.realm.cert_profiles if site.identity.realm else {}
+    return {
+        "backend": kind, "realm": realm(site).name if kind == "directory" else "",
+        "auth_types": list(realm(site).auth_types) if kind == "directory" else [],
+        "methods": [METHODS.get(m, m) for m in methods],
+        "entry": [{"service": s.name, "names": _unique(n for h in providers(site, s.name)
+                                                       for n in _public_names(site, h)),
+                   "from": _reached_from(site, s.name, groups)}
+                  for s in _of_type(site, ENTRY)] if hosts else [],
+        "entry_text": _text(site, ENTRY),
+        "vpn": vpn,
+        "vpn_via": _unique(n for s in _of_type(site, VPN) for h in providers(site, s.name)
+                           for n in _public_names(site, h)) if vpn else [],
+        "vpn_text": _text(site, VPN) if vpn else "",
+        "certificates": [str(p.get("display_name") or p.get("description") or n)
+                         for n, p in sorted(profiles.items())
+                         if p.get("requires_group") in (None, *groups)],
+        "issuers": [{"service": s.name, "text": _text(site, CA)} for s in _of_type(site, CA)],
+        "portals": portals(site, groups),
+        "web": [{"service": s.name, "urls": urls, "text": _text(site, IDP)}
+                for s in _of_type(site, IDP) if (urls := _urls(site, s.name, groups))],
+    }
+
+
+def login_hosts(site: Site, groups: set[str]) -> list[dict[str, Any]]:
+    """Per access entry that admits one of the groups: the class, what it is, its hosts."""
+    managed = [h for h in sorted(site.hosts) if not site.hosts[h].parked and converged(site, h)]
+    out = []
+    for cls, admitted in sorted(site.identity.access.items()):
+        if not set(admitted) & groups:
+            continue
+        if cls == ACCESS_ALL:
+            out.append({"class": "every host", "what": "Every host the site manages.",
+                        "hosts": managed})
+            continue
+        known = site.catalogue.classes.get(cls)
+        out.append({"class": cls, "what": known.description if known else "",
+                    "hosts": [h for h in hosts_with_class(site, cls) if converged(site, h)]})
+    return out
+
+
+def _sudo(runas: str, command: str) -> str:
+    who = "" if runas == "root" else "-u <user> " if runas in ("any", "ALL") else f"-u {runas} "
+    return f"sudo {who}{'<any command>' if command == GRANT_ALL else command}"
+
+
+def grants(site: Site, groups: set[str], hosts: list[str]) -> list[dict[str, Any]]:
+    """The sudo rules the groups hold, as commands, with the login hosts they apply on."""
+    held = {h: {g.name for g in grants_on(site, h)} for h in hosts}
+    return [{"name": g.name, "what": g.description,
+             "commands": [_sudo(g.runas, c) for c in g.commands],
+             "hosts": [h for h in hosts if g.name in held[h]]}
+            for g in sorted(active_grants(site).values(), key=lambda g: g.name)
+            if g.group in groups]
+
+
+def _named(value: Any) -> set[str]:
+    if isinstance(value, str):
+        return {value} if value else set()
+    return {str(v) for v in value or ()}
+
+
+def rights(site: Site, groups: set[str]) -> list[dict[str, Any]]:
+    """What the groups may do beyond logging in: each entitlement they stand for, where it
+    lands; each service whose type gives the groups a param names a right (`user_rights`),
+    the desktops' own aside."""
+    out = [{"text": ent.user_text or ent.description,
+            "where": ", ".join(entitlement_hosts(site, ent))}
+           for ent in entitlements(site).values() if ent.group in groups]
+    for svc in sorted(site.services.values(), key=lambda s: s.name):
+        stype = site.catalogue.service_types[svc.type]
+        if svc.type in DESKTOPS or not providers(site, svc.name):
+            continue
+        for param, text in stype.user_rights.items():
+            if _named(svc.params.get(param)) & groups:
+                where = [f"<{u}>" for u in _urls(site, svc.name, groups)] \
+                    or providers(site, svc.name)
+                out.append({"text": text, "where": f"{svc.name}, {', '.join(where)}"})
+    return out
+
+
+def _size(n: int) -> str:
+    for unit, factor in (("T", 1 << 40), ("G", 1 << 30), ("M", 1 << 20)):
+        if n >= factor and n % factor == 0:
+            return f"{n // factor}{unit}"
+    return f"{n} bytes"
+
+
+def _target(target: tuple[str, str]) -> str:
+    return "an off-site repository" if target[0] == "restic" else "rotating backup disks"
+
+
+def kept(site: Site, dataset: str | None) -> str:
+    """How the dataset under a share is kept, in words: its snapshots and its backups."""
+    if dataset is None or dataset not in site.storage.datasets:
+        return ""
+    parts = []
+    policy = snapshot_policy(site, dataset)
+    if policy is not None and (counts := [f"{n} {unit}" for unit, n in (
+            ("hourly", policy.hourly), ("daily", policy.daily), ("monthly", policy.monthly),
+            ("yearly", policy.yearly)) if n]):
+        parts.append(f"snapshots kept: {', '.join(counts)}")
+    for entry in sorted(site.backups.entries.values(), key=lambda e: e.name):
+        kind, roots = entry.source
+        if kind == "zfs" and any(dataset == r or dataset.startswith(f"{r}/") for r in roots):
+            when = entry.schedule if entry.schedule.isalpha() else f"at `{entry.schedule}`"
+            parts.append(f"backed up {when} to {_target(entry.target)}")
+    return "; ".join(parts) or "no snapshots and no backup"
+
+
+def _server(site: Site, share: Any) -> str:
+    """The name a client mounts from; none where the server has only an address."""
+    try:
+        server = share_server(site, share)
+    except (IndexError, ModelError):
+        return ""
+    try:
+        ipaddress.ip_address(server)
+    except ValueError:
+        return server
+    return ""
+
+
+def _home(path: str | None) -> bool:
+    """A mount at /home or under it holds the homes (`query.home_mounts`)."""
+    return path is not None and (path == "/home" or path.startswith("/home/"))
+
+
+def data(site: Site, name: str, hosts: list[str]) -> dict[str, Any]:
+    """Where the profile logs in: its home and scratch shares with their quotas and the other
+    shares mounted there; anywhere, the shares of a server every person has an account on. Each
+    with how its dataset is kept."""
+    quotas = profile_quotas(site, name)
+    classes = {c for h in hosts for c in classes_of(site, h)}
+    out: dict[str, Any] = {"homes": [], "scratch": [], "shares": [], "logs_in": bool(hosts),
+                           "offsite": quotas.get("offsite") or ""}
+    for share in sorted(site.storage.shares.values(), key=lambda s: s.name):
+        ds = site.storage.datasets.get(share.dataset or "")
+        svc = site.services[share.service]
+        row = {"share": share.name, "path": share.mount_path or "",
+               "classes": ", ".join(share.classes), "server": _server(site, share),
+               "protocol": svc.type, "kept": kept(site, share.dataset)}
+        mounted = bool(share.mount_path and expand_classes(site.catalogue, share.classes)
+                       & classes)
+        if mounted and ((ds is not None and ds.homes is not None) or _home(share.mount_path)):
+            out["homes"].append({**row, "quota": quotas.get("home") or ""})
+        elif mounted and ds is not None and ds.scratch is not None:
+            out["scratch"].append({**row, "quota": _size(ds.scratch.quota)})
+        elif mounted or site.catalogue.service_types[svc.type].persons:
+            out["shares"].append(row)
+    return out
+
+
+def desktops(site: Site, groups: set[str]) -> dict[str, Any]:
+    """Where the site provides seats, reservations or bookable nodes: the seats the groups may
+    claim, the seat managers they may reserve at, the estates they may book from."""
+    seats = []
+    for svc in _of_type(site, SEAT):
+        for host in providers(site, svc.name):
+            try:
+                group = params_for(site, host).get(SEAT_GROUP)
+            except ModelError:
+                group = None
+            if group is not None and group.value in groups:
+                seats.append(host)
+    reserve = []
+    for svc in _of_type(site, RESERVE):
+        stype = site.catalogue.service_types[svc.type]
+        for param, text in stype.user_rights.items():
+            if _named(svc.params.get(param)) & groups:
+                reserve.append({"service": svc.name, "text": text,
+                                "urls": _urls(site, svc.name, groups)})
+    booking = [{"estate": e.name, "families": ", ".join(e.families), "service": e.booking}
+               for _, e in sorted(site.cloud.estates.items()) if e.group in groups]
+    return {"provided": any(_of_type(site, k) for k in DESKTOPS),
+            "seats": _unique(seats), "seat_text": _text(site, SEAT),
+            "reserve": reserve, "reserve_text": _text(site, RESERVE),
+            "booking": booking, "booking_text": _text(site, BOOKING)}
+
+
+def accounts(site: Site, name: str, groups: set[str]) -> dict[str, Any]:
+    """The accounts the profile's onboarding creates (its deliveries switched on), the servers
+    that hold one for every person, the relying parties the groups pass."""
+    profile = site.people.profiles[name]
+    made = []
+    for entry, block in delivery_blocks(site):
+        kind = entry.removeprefix("service type ")
+        for delivery in block:
+            if profile.deliveries.get(delivery):
+                svcs = _of_type(site, kind)
+                made.append({"delivery": delivery, "text": _text(site, kind),
+                             "services": ", ".join(s.name for s in svcs),
+                             "urls": [u for s in svcs for u in _urls(site, s.name, groups)]})
+    held = [{"service": s.name, "text": _text(site, s.type)}
+            for _, s in sorted(site.services.items())
+            if site.catalogue.service_types[s.type].persons and providers(site, s.name)]
+    parties = []
+    for _, rp in sorted(site.identity.relying_parties.items()):
+        if rp.groups is None or set(rp.groups) & groups:
+            where = rp.acs or next(iter(rp.redirect_uris), "")
+            parties.append({"name": rp.name, "protocol": rp.protocol.upper(),
+                            "host": urlsplit(where).hostname or ""})
+    return {"deliveries": made, "held": held, "parties": parties}
+
+
+def _passes(site: Site, svc: Service, auth: tuple[str, Any], groups: set[str]) -> str | None:
+    """How a member of the groups passes a publication's gate; None where they do not."""
+    kind, value = auth
+    if kind == "oidc":
+        if value and not set(value) & groups:
+            return None
+        return "you sign in with your site account"
+    if kind == "basic":
+        return "a shared password the site gives you"
+    if kind == "network":
+        nets = [*(s for s in value.segments if on(site, s, groups)), *value.foreign]
+        return f"from the networks {', '.join(nets)}" if nets else None
+    own = site.catalogue.service_types[svc.type].own_auth
+    return "its own login" if own else "open"
+
+
+def web(site: Site, groups: set[str]) -> list[dict[str, Any]]:
+    """The publications the groups pass, by address, each with what its type gives."""
+    out = []
+    for svc, pub, scheme, port in places.web_publications(site):
+        how = None if pub.hidden else _passes(site, svc, pub.auth, groups)
+        if how is None or (pub.listen and not on(site, pub.listen, groups)):
+            continue
+        if pub.listen:
+            how += f"; on the network {pub.listen} only"
+        url = places.url(site, pub, scheme, port)
+        out.append({"url": url, "address": f"<{url}>", "service": svc.name,
+                    "text": _text(site, svc.type), "access": how})
+    return sorted(out, key=lambda r: r["url"])
+
+
+def profile(site: Site, name: str) -> dict[str, Any]:
+    """One profile's page."""
+    spec = site.people.profiles[name]
+    groups = set(spec.groups)
+    where = login_hosts(site, groups)
+    hosts = sorted({h for row in where for h in row["hosts"]})
+    known = site.identity.groups
+    return {
+        "name": name, "description": spec.description,
+        "default": name == site.people.default_profile,
+        "groups": [{"name": g, "what": known[g].description if g in known else ""}
+                   for g in spec.groups],
+        "login": login(site, name, groups, hosts), "where": where,
+        "grants": grants(site, groups, hosts), "rights": rights(site, groups),
+        "data": data(site, name, hosts), "desktops": desktops(site, groups),
+        "accounts": accounts(site, name, groups), "web": web(site, groups),
+    }
+
+
+def contact(site: Site) -> str:
+    address = site.info.contact or ""
+    return f"[{address}](mailto:{address})" if "@" in address else address
+
+
+def _render(env: Environment, template: str, **context: Any) -> str:
+    return env.get_template(template).render(**context).rstrip("\n") + "\n"
+
+
+def pages(env: Environment, site: Site, own: list[tuple[str, str]]) -> dict[str, str]:
+    """The start page and one page per profile; `own` is (title, path) of the site's pages for
+    its users, copied under OWN, which the start page lists, the four named first."""
+    first = [p for p, _ in OWN_PAGES]
+    listed = sorted(own, key=lambda tp: (first.index(tp[1].removeprefix(OWN))
+                                         if tp[1].removeprefix(OWN) in first else len(first),
+                                         tp[1]))
+    titles = dict(OWN_PAGES)
+    own_links = [(titles.get(path.removeprefix(OWN), title), path) for title, path in listed]
+    help_page = f"{OWN}help.md" if any(p == f"{OWN}help.md" for _, p in own) else None
+    out = {f"{PROFILES}{name}.md": _render(
+        env, "user-profile.md.j2", p=profile(site, name), contact=contact(site),
+        help=f"../{help_page}" if help_page else None)
+        for name in sorted(site.people.profiles)}
+    out["index.md"] = _render(
+        env, "user-index.md.j2", site=site.info.name, contact=contact(site),
+        default=site.people.default_profile, own=own_links, help=help_page,
+        profiles=[{"name": n, "page": f"{PROFILES}{n}.md", "what": p.description}
+                  for n, p in sorted(site.people.profiles.items())])
+    return out
+
+
+def navigation(all_pages: dict[str, str], titles: dict[str, str]) -> list[Any]:
+    """Start, the profiles by name, the site's pages by title."""
+    paths = sorted(all_pages)
+    nav: list[Any] = [{"Start": "index.md"}]
+    if profiles := [{p.removeprefix(PROFILES).removesuffix(".md"): p} for p in paths
+                    if p.startswith(PROFILES)]:
+        nav.append({"Profiles": profiles})
+    if own := [{titles[p]: p} for p in paths if p.startswith(OWN)]:
+        nav.append({"The site's pages": own})
+    return nav

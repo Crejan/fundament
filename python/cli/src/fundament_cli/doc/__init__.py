@@ -1,6 +1,7 @@
 """`fundament doc [SITE_DIR] [--out DIR] [--build | --serve [--port N]]`: the site's
 documentation from its model. `fundament doc --reference-only`: the product reference of the
-installed release alone.
+installed release alone. `fundament doc --audience users`: the site's user guide (`users`), a
+tree of its own, default `.cache/doc-users`.
 
 Markdown pages with Mermaid diagrams into `DIR/docs`, a `zensical.toml` with the navigation
 beside them, and with `--build` the static site into `DIR/site` (zensical, the `docs` extra
@@ -48,13 +49,15 @@ from ..check import check
 from ..converge import play, release
 from ..converge.errors import OK, USAGE
 from ..layout import HANDOVER_FILE
-from . import handbook, links, places, reach, reference, views
+from . import handbook, links, places, reach, reference, users, views
 from .links import Entries, Linker, slug
 
 # The site's hand-written pages, copied under site/ as they are: every Markdown file beside
 # site.yml (README, RUNBOOK, PRODUCT-GAPS and what they link) and its doc/ tree.
 HANDWRITTEN_DIR = "doc"
 DEFAULT_OUT = Path(".cache", "doc")
+# Who reads the tree: the site's administrators (the handbook) or its users (the user guide).
+AUDIENCES = ("admins", "users")
 Pages = dict[str, str]
 
 
@@ -89,7 +92,7 @@ def environment() -> Environment:
     env = Environment(loader=PackageLoader("fundament_cli.doc", "templates"),
                       undefined=StrictUndefined, trim_blocks=True, lstrip_blocks=True,
                       keep_trailing_newline=True, autoescape=False)
-    env.filters.update(table=_table, cell=_cell)
+    env.filters.update(table=_table, cell=_cell, sentence=users.sentence)
     return env
 
 
@@ -218,12 +221,13 @@ def _title(text: str, fallback: str) -> str:
 
 
 def handwritten(site_dir: Path) -> dict[str, Path]:
-    """docs path -> the site's own page."""
+    """docs path -> the site's own page; the pages for its users go to the user guide alone."""
     out = {f"site/{p.name}": p for p in sorted(site_dir.glob("*.md")) if p.is_file()}
     own = site_dir / HANDWRITTEN_DIR
     if own.is_dir():
         out.update({f"site/{p.relative_to(site_dir).as_posix()}": p
-                    for p in sorted(own.rglob("*.md"))})
+                    for p in sorted(own.rglob("*.md"))
+                    if not p.is_relative_to(site_dir / users.OWN_DIR)})
     return out
 
 
@@ -268,8 +272,9 @@ def _relink(text: str, source: str, page: str, available: set[str]) -> str:
 
 
 def site_page(source: Path, site_dir: Path) -> str:
-    """A site's page as it is, but for a relative link out of the site directory (to another
-    site of the repository, say), which the tree cannot carry: its text and the path, plain."""
+    """A site's page as it is, but for a relative link out of `site_dir` (to another site of
+    the repository, say; for the user guide, out of `doc/users/`), which the tree cannot
+    carry: its text and the path, plain."""
     root = site_dir.resolve()
 
     def one(m: re.Match[str]) -> str:
@@ -560,6 +565,11 @@ def parser() -> argparse.ArgumentParser:
                         "when it is taken)")
     p.add_argument("--reference-only", action="store_true",
                    help="the product reference alone (roles, playbooks, catalogue); no site")
+    p.add_argument("--audience", choices=AUDIENCES, default=AUDIENCES[0],
+                   help="admins: the handbook (default); users: the user guide, a tree of its "
+                        "own, one page per person profile (default --out "
+                        f"{users.DEFAULT_OUT}; with --serve "
+                        f"{serve_dir('<site>-users')}-<digest>)")
     return p
 
 
@@ -582,6 +592,18 @@ def reference_tree(collections: Path, doc: Path | None) -> tuple[Pages, str]:
     return all_pages, configuration(f"fundament {version}", nav)
 
 
+def user_tree(site: Site, site_dir: Path) -> tuple[Pages, str]:
+    """The user guide and its configuration: the site's pages for its users as they are, a
+    link out of `doc/users/` plain, then the start page and one page per profile."""
+    root = site_dir / users.OWN_DIR
+    own = {f"{users.OWN}{p.relative_to(root).as_posix()}": site_page(p, root)
+           for p in sorted(root.rglob("*.md"))} if root.is_dir() else {}
+    titles = {p: _title(t, p.rsplit("/", 1)[-1].removesuffix(".md")) for p, t in own.items()}
+    all_pages = own | users.pages(environment(), site, [(titles[p], p) for p in sorted(own)])
+    return all_pages, configuration(f"{site.info.name}: the user guide",
+                                    users.navigation(all_pages, titles))
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         args = parser().parse_args(sys.argv[1:] if argv is None else list(argv))
@@ -597,8 +619,9 @@ def main(argv: list[str] | None = None) -> int:
     collections = release.collection_root()
     doc = release.doc_root()
     if args.reference_only:
-        if args.site_dir is not None:
-            print("doc: --reference-only reads no site; drop SITE_DIR", file=sys.stderr)
+        if args.site_dir is not None or args.audience == "users":
+            print("doc: --reference-only reads no site; drop SITE_DIR and --audience users",
+                  file=sys.stderr)
             return USAGE
         out = _out(args, serve_dir("reference"))
         all_pages, config = reference_tree(collections, doc)
@@ -612,12 +635,18 @@ def main(argv: list[str] | None = None) -> int:
             for line in getattr(exc, "problems", None) or [str(exc)]:
                 print(f"model: {line}", file=sys.stderr)
             return USAGE
-        out = _out(args, serve_dir(site_dir.name, site_dir))
-        _, findings = check(site_dir, None)
-        all_pages = pages(site, site_dir, findings, collections, doc)
-        config = configuration(site.info.name, navigation(all_pages, [
-            (g["tier"], [h["name"] for h in g["hosts"]]) for g in handbook.host_groups(site)]))
-        what = f"doc {site.info.name}:"
+        if args.audience == "users":
+            out = _out(args, serve_dir(f"{site_dir.name}-users", site_dir), users.DEFAULT_OUT)
+            all_pages, config = user_tree(site, site_dir)
+            what = f"doc {site.info.name}, the user guide:"
+        else:
+            out = _out(args, serve_dir(site_dir.name, site_dir))
+            _, findings = check(site_dir, None)
+            all_pages = pages(site, site_dir, findings, collections, doc)
+            config = configuration(site.info.name, navigation(all_pages, [
+                (g["tier"], [h["name"] for h in g["hosts"]])
+                for g in handbook.host_groups(site)]))
+            what = f"doc {site.info.name}:"
     try:
         write(out, all_pages, config)
     except OSError as exc:
@@ -629,5 +658,5 @@ def main(argv: list[str] | None = None) -> int:
     return build(out) if args.build else OK
 
 
-def _out(args: argparse.Namespace, served: Path) -> Path:
-    return (args.out or (served if args.serve else DEFAULT_OUT)).resolve()
+def _out(args: argparse.Namespace, served: Path, default: Path = DEFAULT_OUT) -> Path:
+    return (args.out or (served if args.serve else default)).resolve()

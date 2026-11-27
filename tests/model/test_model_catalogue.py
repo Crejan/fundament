@@ -193,7 +193,7 @@ def test_a_path_the_layout_does_not_name_is_refused(copy, rel, problem):
 
 def test_a_site_with_hand_written_pages_loads(copy):
     """`doc/` is the site's prose: named by the layout, its files never read or checked."""
-    (copy.root / "doc" / "users").mkdir(parents=True)
+    (copy.root / "doc" / "users").mkdir(parents=True, exist_ok=True)
     (copy.root / "doc" / "handover.md").write_text("# Handover\n")
     (copy.root / "doc" / "users" / "help.md").write_text("# Help\n")
     (copy.root / "doc" / "notes.yaml").write_text("x: [\n")

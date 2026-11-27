@@ -9,7 +9,7 @@ from typing import Any
 
 from fundament_model import backend, names, providers
 from fundament_model.edge import is_proxy, publications
-from fundament_model.entities import Endpoint, Service, Site
+from fundament_model.entities import Endpoint, Publication, Service, Site
 from fundament_model.hosted import hosted_ldap
 from fundament_model.people import directory_services
 from fundament_model.query import endpoint_segments
@@ -72,29 +72,41 @@ def _self_scheme(svc: Service, endpoint: str) -> tuple[str, int | None]:
     return scheme, ep.ports.first if ep is not None and ep.ports else None
 
 
-def web_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
-    """Every publication, by its canonical name: the URL (on the publication's own port where
-    it states one), its redirect names, the service and its providers, the front it passes,
-    who may pass."""
-    rows = []
+def web_publications(site: Site) -> list[tuple[Service, Publication, str, int | None]]:
+    """Every publication with the scheme and port a client uses: through each proxy (on the
+    publication's own port where it states one), then those a service serves itself."""
+    out = []
     for proxy in sorted(site.services):
         front = site.services[proxy]
         if not is_proxy(site, front):
             continue
         scheme, port = _proxy_scheme(front)
-        own = {(p.service, p.names[0]): p for p in publications(site, proxy) if p.names}
-        for svc in site.services.values():
-            for pub in svc.publish:
-                if pub.via != proxy or not pub.names:
-                    continue
-                done = own.get((svc.name, f"{pub.names[0]}.{site.info.base_domain}"))
-                rows.append(_web_row(site, svc, pub, scheme, pub.port or port,
-                                     link("service", front.name), done, link))
+        out += [(svc, pub, scheme, pub.port or port) for svc in site.services.values()
+                for pub in svc.publish if pub.via == proxy and pub.names]
     for svc in site.services.values():
         for pub in svc.publish:
             if pub.via == "self" and pub.names:
-                scheme, port = _self_scheme(svc, pub.endpoint or "http")
-                rows.append(_web_row(site, svc, pub, scheme, port, "self", None, link))
+                out.append((svc, pub, *_self_scheme(svc, pub.endpoint or "http")))
+    return out
+
+
+def url(site: Site, pub: Publication, scheme: str, port: int | None) -> str:
+    """The URL a client types for a publication: its canonical name, port and path."""
+    return _url(scheme, f"{pub.names[0]}.{site.info.base_domain}", port, pub.path)
+
+
+def web_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
+    """Every publication, by its canonical name: the URL (on the publication's own port where
+    it states one), its redirect names, the service and its providers, the front it passes,
+    who may pass."""
+    done = {(proxy, p.service, p.names[0]): p for proxy in sorted(site.services)
+            if is_proxy(site, site.services[proxy]) for p in publications(site, proxy)
+            if p.names}
+    rows = []
+    for svc, pub, scheme, port in web_publications(site):
+        via = "self" if pub.via == "self" else link("service", pub.via)
+        own = done.get((pub.via, svc.name, f"{pub.names[0]}.{site.info.base_domain}"))
+        rows.append(_web_row(site, svc, pub, scheme, port, via, own, link))
     return sorted(rows, key=lambda r: r["sort"])
 
 
@@ -117,8 +129,8 @@ def published_names(site: Site) -> set[str]:
             for n in (*pub.names, *pub.aliases)}
 
 
-def _typed_names(site: Site, host: str, segments: list[str] | None = None,
-                 published: bool = False) -> list[str]:
+def typed_names(site: Site, host: str, segments: list[str] | None = None,
+                published: bool = False) -> list[str]:
     """The names a client types for the host, on these segments where given: the base and
     zone names, not a resolver suffix's copy, none retired. With `segments`, a service's
     names: the host's own addresses only, never its BMC's, and a publication's only where
@@ -171,7 +183,7 @@ def direct_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
             segs = list(dict.fromkeys(s for e in eps for s in endpoint_segments(addrs, e, host)))
             public = [n.fqdn for n in names(site, host) if n.public and not n.retired]
             found[host] = public if svc.type in ("ikev2", "wireguard") and public \
-                else _typed_names(site, host, segs, published=True)
+                else typed_names(site, host, segs, published=True)
             if not found[host]:
                 found[host] = [_no_name(site, host, segs)]
         if len(hosts) == 1:
@@ -193,7 +205,7 @@ def direct_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
         for host in providers(site, svc.name):
             segs = list(dict.fromkeys(s for e in svc.endpoints
                                       for s in endpoint_segments(addrs, e, host)))
-            found = _typed_names(site, host, segs, published=True)
+            found = typed_names(site, host, segs, published=True)
             server = found[0] if found else None
             where = (f"{server}:{share.export}" if svc.type == "nfs" else
                      f"//{server}/{share.name}") if server else _no_name(site, host, segs)
@@ -207,7 +219,7 @@ def host_name_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
     """Per host the names a client types, the publications' names left to the first table."""
     rows = []
     for host in sorted(site.hosts):
-        if found := _typed_names(site, host):
+        if found := typed_names(site, host):
             rows.append({"host": link("host", host), "names": shorten(found)})
     return rows
 

@@ -1,0 +1,185 @@
+{% set l = p.login %}
+{% set d = p.data %}
+{% set k = p.desktops %}
+{% set a = p.accounts %}
+# The profile {{ p.name }}
+
+{{ p.description | sentence }}{{ " A person whose account names no profile has this one." if p.default else "" }}
+
+What follows is what the profile's groups give. Your administrator may have given you further
+groups, or taken one away; ask if a page says you may do something you cannot.
+
+{{ p.groups | table([("name", "Group"), ("what", "What it is")]) }}
+
+## How you log in
+
+{% if l.backend == "directory" %}
+Your account lives in the site's directory, realm `{{ l.realm }}`: one name and one password on
+every host of the realm{% if l.auth_types %}; the realm accepts {{ l.auth_types | join(", ") }}{% endif %}.
+{% elif l.backend == "hosted-ldap" %}
+Your account lives in the site's hosted directory.
+{% else %}
+Your account is made on each host that admits you.
+{% endif %}
+{% if l.methods %}
+You log in on a host with {{ l.methods | join(" or ") }}.
+{% endif %}
+{% if l.entry %}
+
+**SSH.**{{ (" " ~ l.entry_text) if l.entry_text else "" }}
+
+{% for e in l.entry %}
+- `{{ e.names | join("`, `") }}` (service {{ e.service }}){% if e.from %}, reached from {{ e.from | join(", ") }}{% endif %}.
+{% endfor %}
+
+From there to a host: `ssh -J <login>@{{ l.entry[0].names[0] }} <login>@<host>`.
+{% endif %}
+{% if l.vpn %}
+
+**VPN.**{% if l.vpn_text %} {{ l.vpn_text }}{% endif %} Your groups hold a VPN identity on {{ l.vpn | join(", ") }}{% if l.vpn_via %}; your client connects to `{{ l.vpn_via | join("`, `") }}`{% endif %}.
+{% endif %}
+{% if l.portals %}
+
+**On site.**
+
+{% for g in l.portals %}
+- On the network {{ g.segment }} a captive portal {{ "signs you in with your site account" if g.sso else "asks you to sign in" }}{{ (" at <" ~ g.origin ~ ">") if g.origin else "" }}.
+{% endfor %}
+{% endif %}
+{% if l.certificates or (l.vpn and l.issuers) %}
+
+**Certificates.** You may be issued:
+
+{% for c in l.certificates %}
+- {{ c | sentence }}
+{% endfor %}
+{% if l.vpn %}
+{% for i in l.issuers %}
+- From {{ i.service }}: {{ i.text }}
+{% endfor %}
+{% endif %}
+{% endif %}
+{% if l.web %}
+
+**Web login.**{{ (" " ~ l.web[0].text) if l.web[0].text else "" }}
+
+{% for w in l.web %}
+{% for u in w.urls %}
+- <{{ u }}>
+{% endfor %}
+{% endfor %}
+{% endif %}
+
+## Where you may log in
+
+{% if p.where %}
+{{ p.where | table([("class", "Class"), ("what", "What it is"), ("hosts", "Hosts")]) }}
+{% else %}
+Your profile logs in on no host.
+{% endif %}
+
+## What you may do there
+
+{% if p.grants %}
+**Commands as another user (sudo).**
+
+{% for g in p.grants %}
+- {{ g.what | sentence }}{% if g.hosts %} On {{ g.hosts | join(", ") }}.{% else %} On none of the hosts you may log in on.{% endif %}
+
+{% for c in g.commands %}
+    - `{{ c }}`
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% if p.rights %}
+{% if p.grants %}
+
+{% endif %}
+**Rights.**
+
+{% for r in p.rights %}
+- {{ r.text }}{% if r.where %} ({{ r.where }}){% endif %}
+
+{% endfor %}
+{% endif %}
+{% if not p.grants and not p.rights %}
+Nothing beyond logging in: no sudo rule and no right names your groups.
+{% endif %}
+
+## Your data
+
+{% if not d.logs_in and not d.shares %}
+You log in on no host, so no share is mounted for you.
+{% endif %}
+{% for h in d.homes %}
+- **Your home** lies under `{{ h.path or h.share }}`{% if h.classes %} on the hosts of class {{ h.classes }}{% endif %}{% if h.server %}, served by `{{ h.server }}`{% endif %}{% if h.quota %}; quota {{ h.quota }}{% endif %}. Kept: {{ h.kept or "not stated" }}.
+{% endfor %}
+{% for s in d.scratch %}
+- **Your scratch space** lies under `{{ s.path or s.share }}`{% if s.classes %} on the hosts of class {{ s.classes }}{% endif %}; quota {{ s.quota }} per person. Kept: {{ s.kept or "not stated" }}.
+{% endfor %}
+{% if d.offsite %}
+- **Off-site quota:** {{ d.offsite }}.
+{% endif %}
+{% if d.logs_in and not d.homes %}
+- No share holds your home: it is local to each host you log in on.
+{% endif %}
+{% if d.shares %}
+
+Other shares you meet:
+
+{{ d.shares | table([("share", "Share"), ("path", "Mounted at"), ("classes", "On the hosts of class"), ("server", "Server"), ("protocol", "Protocol"), ("kept", "Kept")]) }}
+{% endif %}
+
+## Desktops and workstations
+
+{% if not k.provided %}
+The site provides no desktops and no bookable workstations.
+{% elif not (k.seats or k.reserve or k.booking) %}
+The site provides desktops, but your profile holds no seat, reservation or booking right.
+{% else %}
+{% if k.seats %}
+- **Seats you may claim:** {{ k.seats | join(", ") }}.{{ (" " ~ k.seat_text) if k.seat_text else "" }}
+{% endif %}
+{% for r in k.reserve %}
+- **Reservations ({{ r.service }}):** {{ r.text }}{% if k.reserve_text %} {{ k.reserve_text }}{% endif %}{% for u in r.urls %} <{{ u }}>{% endfor %}
+
+{% endfor %}
+{% for b in k.booking %}
+- **Cloud nodes** (estate {{ b.estate }}{% if b.families %}; image families {{ b.families }}{% endif %}){{ (": " ~ k.booking_text) if k.booking_text else "." }}
+{% endfor %}
+{% endif %}
+
+## Your accounts elsewhere
+
+{% if a.deliveries or a.held or a.parties %}
+{% for m in a.deliveries %}
+- **{{ m.delivery }}**{% if m.services %} ({{ m.services }}){% endif %}: your onboarding creates it.{% if m.text %} {{ m.text }}{% endif %}{% for u in m.urls %} <{{ u }}>{% endfor %}
+
+{% endfor %}
+{% for h in a.held %}
+- **{{ h.service }}**: every person has an account there.{{ (" " ~ h.text) if h.text else "" }}
+{% endfor %}
+{% for r in a.parties %}
+- **{{ r.name }}** ({{ r.protocol }}{% if r.host %}, `{{ r.host }}`{% endif %}): you sign in with your site account.
+{% endfor %}
+{% else %}
+Your onboarding creates no account beyond your site account.
+{% endif %}
+
+## Web services
+
+{% if p.web %}
+{{ p.web | table([("address", "Address"), ("service", "Service"), ("text", "What it is"), ("access", "How you get in")]) }}
+{% else %}
+No web service is open to your profile.
+{% endif %}
+
+## Whom to ask
+
+{% if contact %}
+Write to {{ contact }}{% if help %}, or read [Help]({{ help }}) first{% endif %}.
+{% elif help %}
+Read [Help]({{ help }}).
+{% else %}
+The site names no contact; ask whoever gave you your account.
+{% endif %}
