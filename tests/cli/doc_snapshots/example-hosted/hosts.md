@@ -36,6 +36,7 @@
 | fundament.workstation.realtime_limits | os |
 | fundament.workstation.rt_tools | os |
 | fundament.network.network_interfaces | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.ldap_client | identity |
 | fundament.linux.host_tls | identity |
@@ -106,6 +107,7 @@
 | fundament.linux.host_kit | os |
 | fundament.linux.boot | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.ldap_client | identity |
 | fundament.linux.host_tls | identity |

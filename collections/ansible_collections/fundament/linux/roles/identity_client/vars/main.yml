@@ -24,7 +24,6 @@ identity_client_probe_login: fundament-probe
 # A group the directory server's install creates and refuses to delete: it resolves on
 # every realm.
 identity_client_probe_group: admins
-identity_client_sshd_unit: ssh
 # The ccache contract (client 3.5): constants, because the NFS GSS upcall fixes them. The
 # 10- drop-in is the only setter the guard admits.
 identity_client_ccache_dropin: /etc/krb5.conf.d/10-ccache-path

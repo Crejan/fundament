@@ -15,7 +15,8 @@ variables, so no site value replaces them.
 | `base` | `base`, every managed host, first | [base](#base) |
 | `host_kit` | `base`, every managed host | [host_kit](#host_kit) |
 | `boot` | `base`, predicate `own_kernel`, `os` | [boot](#boot) |
-| `ssh_host_key` | `base`, predicate `host_key_half`, `os`, `access`, first | [ssh_host_key](#ssh_host_key) |
+| `sshd` | `base`, every managed host, `access`, first | [sshd](#sshd) |
+| `ssh_host_key` | `base`, predicate `host_key_half`, `os`, `access`, after `sshd` | [ssh_host_key](#ssh_host_key) |
 | `admin_keys` | `base`, phase `access` | [admin_keys](#admin_keys) |
 | `local_accounts` | `base`, predicate `local_accounts`, `identity` | [local_accounts](#local_accounts) |
 | `ldap_client` | `base`, predicate `ldap_client`, `identity` | [ldap_client](#ldap_client) |
@@ -49,8 +50,9 @@ tools, the name and the time); `admin_keys` in `access`, before anything that co
 lock the operator out; `fail2ban` in `harden`, since a jail installed before the
 management path is final can ban the operator; `disk_encryption` last, since a
 failed probe stops an otherwise converged host and its one initramfs rebuild follows
-every earlier kernel or hook change. `ssh_host_key` opens `access` on a host whose half is
-committed, before every role that touches sshd. A container gets `base`, `admin_keys`,
+every earlier kernel or hook change. `sshd` opens `access`: a Debian sshd on `ssh.socket` moves
+to `ssh.service` before any role reloads it. `ssh_host_key` follows on a host whose half is
+committed, before every other role that touches sshd. A container gets `base`, `admin_keys`,
 `unattended_updates` and, where its sshd is reached from beyond its segments,
 `fail2ban`. Order with a directory: `base` -> `host_kit` -> `admin_keys` ->
 `identity_client` -> `login_gate` -> storage's mounts -> `ticket_sync` -> `harden`.
@@ -349,8 +351,10 @@ Traps:
 - `03-admin-keys.conf` wins only by sorting first; superseded drop-ins go only after
   it lands, then `sshd -T -C` checks the effective source for root and a probe login,
   so a `Match` block or an earlier file fails the role by name.
-- The handler tests the whole configuration, then reloads, never restarts: under
-  `force_handlers` a restart with a broken configuration stops sshd for good.
+- The handler is `fundament.linux.sshd_service` ([sshd](#sshd)): it tests the whole
+  configuration, then reloads, never restarts: under `force_handlers` a restart with a broken
+  configuration stops sshd for good. Only a Debian sshd still on `ssh.socket` is restarted, once,
+  after the test, to move it to `ssh.service`.
 
 ### Rotating the automation key
 
@@ -664,7 +668,8 @@ What it renders, in order:
 - `sss` after `files` for passwd, group and shadow in `nsswitch.conf`.
 - `pam-auth-update` with `sss`, `mkhomedir` and the product's local-accounts profile, then
   a check of `common-session`: GDM and sshd share the stack.
-- sshd: `AuthorizedKeysCommand sss_ssh_authorizedkeys` as `nobody`, and none for root.
+- sshd: `AuthorizedKeysCommand sss_ssh_authorizedkeys` as `nobody`, and none for root; sshd
+  takes the drop-ins through `fundament.linux.sshd_service` ([sshd](#sshd)).
 - The grants as `/etc/sudoers.d/fundament-grants`, validated by `visudo -cf`.
 - A probe of SSSD's online state, reported and never fatal: the cache keeps the host usable.
 
@@ -733,7 +738,8 @@ Traps:
 - **Keys**: `03-fundament-root-keys.conf` sets `AuthorizedKeysCommand none` for root alone,
   so root's login never waits on a hung responder; everyone else takes SSSD's command. The
   effective check runs `sshd -T -C` from loopback and every own address, since another
-  drop-in's `Match Address` can differ by source.
+  drop-in's `Match Address` can differ by source. sshd takes them through
+  `fundament.linux.sshd_service` ([sshd](#sshd)).
 - **SSH client drop-in** `50-fundament-identity.conf`, the only one the product writes:
   GSSAPI with delegation for `Host *.<domain>`, `CanonicalizeHostname always` (`yes` is
   skipped under the installer's `ProxyCommand`). No `ForwardAgent`.
@@ -775,7 +781,8 @@ Order, enabled: guard; settings; then in a block `05-` is staged under a name ss
 does not read, checked against a probe configuration (`sshd -T -C` for every exempt login
 and the probe, from loopback and each own address), the reload marker put down, the checked
 file renamed into place. `rescue`: the PAM line out, `05-` removed, the role fails naming
-the likely cause. Then test and reload, inline; last the PAM line
+the likely cause. Then test and reload, inline, through `fundament.linux.sshd_service`
+([sshd](#sshd)); last the PAM line
 `auth [success=done default=ignore] pam_exec.so quiet <prefix>/current/venv/bin/python -I -m fundament_host.identity.gate`
 before `@include common-auth`. Then a previous gate goes: the files of the
 product's list (`05-ipa-mfa.conf`, `/usr/local/sbin/pam-check-tgt.py`, `.sh`, the PAM block
@@ -795,7 +802,8 @@ Traps:
   runs on the host's own sshd and the rescue removes `05-`; the host keeps the join without
   a gate.
 - No handler for the reload: the gate's success would stand for the password until a queued
-  handler ran.
+  handler ran. The task is `fundament.linux.sshd_service`, which tests the configuration
+  first; a Debian sshd still on `ssh.socket` is moved to `ssh.service` there instead of reloaded.
 - The PAM control makes every failure, a missing kit included, only add a prompt: the gate
   can refuse a shortcut, never a login.
 
@@ -894,6 +902,67 @@ Traps:
   desktop editor's derived state under `~/.config`. No variable reaches those; a site that
   wants them local links them per user itself, as the user, inside the tree.
 
+## sshd
+
+sshd in the form Debian's package installs: `ssh.service` enabled and running, `ssh.socket`
+disabled and stopped. One mechanism, the module `fundament.linux.sshd_service`, makes sshd load a
+changed configuration for every role: the handlers of `ssh_host_key`, `admin_keys`, `ldap_client`,
+`identity_client`, `ssh_server` and `ssh_host_cert`, and the inline steps of `login_gate` and
+`fundament.cloud.cloud_node_image`. A module and not a shared tasks file: ansible-core refuses
+`include_role` as a handler. The row `fundament.linux.sshd` (phase `access`, first) runs it with
+`reload: false`, so a host's first converge fixes the form even when no configuration changes.
+
+What the module does, in order:
+
+- `/usr/sbin/sshd -t`. A configuration it refuses fails the task; nothing is stopped, moved or
+  reloaded, so a broken file never takes the listener.
+- On Debian, where `ssh.socket` is enabled or active: `systemctl disable --now ssh.socket`,
+  `systemctl enable ssh.service`, `systemctl restart ssh.service`. The service then binds port 22
+  itself. Open sessions stay (`KillMode=process`), the run's own master connection among them.
+  The task reports changed and warns `sshd moved from socket activation (ssh.socket) to
+  ssh.service`. A step that fails puts the socket back (`enable --now`) and fails the task; a
+  socket active again after the move fails it naming the socket.
+- Otherwise, with `reload: true`, `systemctl reload-or-restart` on `ssh.service` (Debian, Ubuntu)
+  or `sshd.service` (RHEL family): a reload, or a start of a stopped service.
+- A dry run reads the socket's state and reports what the real run does (the move as a warning
+  `check mode: the real run moves sshd ...`); it tests and changes nothing.
+
+Why: where `ssh.socket` (`Accept=no`) is on, systemd hands its listening socket to `ssh.service`.
+A reload sends SIGHUP; openssh 10.0 re-executes itself, finds no socket (`fatal: Cannot bind any
+address`), exits 255, and the unit does not restart on 255 (Debian bug 1128329). Debian's package
+enables only `ssh.service`; a container from the Proxmox Debian 13 template also has `ssh.socket`
+enabled by the distribution presets.
+
+Families: the row runs on every managed host of `base` and moves only a Debian host. Ubuntu's
+package runs sshd on `ssh.socket` by design (22.10 and later) and keeps it; its sshd is reloaded
+as before. The RHEL family's `sshd.socket` (`Accept=yes`, `Conflicts=sshd.service`) is off in its
+presets and is not read.
+
+Traps: a unit or drop-in that requires `ssh.socket` (an upgraded Ubuntu's `00-socket.conf` is
+one) brings the socket back with the service; on Debian the module then fails rather than report a
+move that did not hold. `sshd -t` needs `/run/sshd`, which only a started sshd creates: the row
+creates it, for a container reached through its node whose socket never started the service.
+
+### Hand check: sshd on its service
+
+Prepared, run by the operator on a real site, recorded with property, date, commit,
+environment and result (valid for that commit only). The property:
+`sshd_runs_as_the_service_never_on_the_socket`. From the site checkout:
+
+1. A Debian 13 container `S` created from the Proxmox template, not yet converged, its half
+   committed. On `S` (`pct exec <vmid> -- ...` on its node): `systemctl is-enabled ssh.socket`
+   prints `enabled`.
+2. `fundament converge SITE --limit S`. Expect the task `Move sshd off systemd's socket to its
+   service` changed, with the warning `sshd moved from socket activation (ssh.socket) to
+   ssh.service`, every handler `...: check and reload sshd` ok or changed, and no failed or
+   unreachable host.
+3. On `S`: `systemctl is-enabled ssh.socket` prints `disabled`, `systemctl is-active ssh.socket`
+   prints `inactive`, `systemctl is-enabled ssh.service` prints `enabled`, and `ss -ltnp 'sport =
+   :22'` lists port 22 owned by `sshd` alone (`users:(("sshd",...))`, no `systemd`).
+4. On the controller: `ssh-keyscan -t ed25519 S | ssh-keygen -lf -` and `ssh-keygen -lf
+   public/host/S/ssh-host-key.pub` print the same SHA256: the listener presents the slot key.
+5. `fundament converge SITE --limit S` again: the move task ok, unchanged, and no failed task.
+
 ## ssh_host_key
 
 The host presents the key of its slot `host/<host>/ssh-host-key`, so the committed public half
@@ -910,14 +979,11 @@ half, refused while it is missing or not Ed25519.
   key, and `ssh_host_cert` (phase `harden`, same run) then signs the new one.
 - The drop-in `02-host-key.conf` holds the one `HostKey`, validated with `sshd -t -f`;
   `sshd -T` must then list this key only, else the role fails naming the others.
-- sshd loads the key by handler after a full `sshd -t`: a reload, which re-executes sshd, or a
-  restart where `ssh.socket` is active. There systemd hands its listening socket to `ssh.service`
-  (Debian's `Accept=no`), and a reload's re-exec loses it: sshd exits 255 with `Cannot bind any
-  address`, and the unit, which does not restart on 255, stays failed (as on a fresh Debian 13
-  container). The listener holds the host keys in memory and hands them to every session, so the
-  new key needs it started anew; systemd keeps the port through the restart. Either way open
-  sessions stay (`KillMode=process`), the run's own master connection among them
-  (`ControlPersist`); a new connection verifies against the seed, which holds the half.
+- sshd loads the key by handler, `fundament.linux.sshd_service` ([sshd](#sshd)): a full
+  `sshd -t`, then a reload, which re-executes the listener. The listener holds the host keys in
+  memory and hands them to every session, so the new key counts only after it. Open sessions
+  stay, the run's own master connection among them (`ControlPersist`); a new connection
+  verifies against the seed, which holds the half.
 - A dry run reports the pending switch (`host key switch pending`) and skips the validation.
 
 From no half to delivered: `fundament check` prints a host without a committed half
@@ -985,13 +1051,7 @@ environment and result (valid for that commit only). From the site checkout:
    public/host/N/ssh-host-key.pub`. Expect the same SHA256. Then `fundament converge SITE --limit
    N`: expect `host key accepted for N: its public half` (no `refused`, no `--rekey`), and in
    `ssh_host_key` no change to `Install the host key from its slot`.
-8. A guest `S` before its switch whose `ssh.socket` is active (`systemctl is-active ssh.socket` on
-   `S` prints `active`, as on a fresh Debian 13 container): step 1 on `S`. Expect the handler
-   `ssh_host_key: restart sshd on systemd's socket` changed, `ssh_host_key: reload sshd` skipped,
-   and no failed task. On `S`: `systemctl is-active ssh.service` prints `active`. On the
-   controller: `ssh-keyscan -t ed25519 S | ssh-keygen -lf -` and `ssh-keygen -lf
-   public/host/S/ssh-host-key.pub` print the same SHA256 (the listener presents the slot key, not
-   only the file).
+8. A guest before its switch whose `ssh.socket` was enabled: [sshd's hand check](#hand-check-sshd-on-its-service).
 
 ## ssh_host_cert
 
@@ -1005,7 +1065,8 @@ converge's own host key pinning is unchanged.
 
 Traps: renewal only at converge, within `ssh_host_cert_renew_days`; a lapsed certificate, or a
 name the client typed that is no principal, falls back to the plain host key. The drop-in is
-validated with `sshd -t` after the certificate is written.
+validated with `sshd -t` after the certificate is written; sshd loads both through
+`fundament.linux.sshd_service` ([sshd](#sshd)).
 
 ## host_tls
 

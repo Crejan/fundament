@@ -1,16 +1,8 @@
 ---
 # The whole configuration is tested before every reload, and a reload never stops a
 # listening sshd: under force_handlers a broken file cannot take the management path
-# (design note D11). A reload applies the key source to every new connection.
-
-- name: "admin_keys: test the sshd configuration"
-  ansible.builtin.command:
-    argv: [/usr/sbin/sshd, -t]
-  changed_when: false
-  listen: "admin_keys: check and reload sshd"
-
-- name: "admin_keys: reload sshd"
-  ansible.builtin.systemd_service:
-    name: "{{ admin_keys_sshd_unit[ansible_facts['os_family']] }}"
-    state: reloaded
-  listen: "admin_keys: check and reload sshd"
+# (design note D11). A reload applies the key source to every new connection. The test, the
+# move off systemd's socket and the reload are sshd_service's (the sshd role's README).
+- name: "admin_keys: check and reload sshd"
+  fundament.linux.sshd_service:
+    reload: true

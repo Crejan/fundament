@@ -1,5 +1,6 @@
 ---
-- name: "ssh_host_cert: reload sshd"
-  ansible.builtin.systemd_service:
-    name: "{{ ssh_host_cert_unit[ansible_facts['os_family']] }}"
-    state: reloaded
+# The test, the move off systemd's socket and the reload are sshd_service's (the sshd role's
+# README).
+- name: "ssh_host_cert: check and reload sshd"
+  fundament.linux.sshd_service:
+    reload: true

@@ -1,0 +1,17 @@
+---
+# sshd: the host's sshd in its package's form before any role reloads it. No reload here: the row
+# opens the access phase, before every role that changes sshd's configuration.
+
+# sshd -t needs the privilege separation directory, which only a started sshd creates: a container
+# reached through its node may have the socket listening and the service never started.
+- name: Create sshd's runtime directory for the validation
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Move sshd off systemd's socket to its service
+  fundament.linux.sshd_service:
+    reload: false

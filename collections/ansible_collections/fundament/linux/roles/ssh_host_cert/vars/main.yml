@@ -1,6 +1,0 @@
----
-# Product constants, not inputs: role vars outrank host vars.
-# The service unit differs per OS family.
-ssh_host_cert_unit:
-  Debian: ssh
-  RedHat: sshd

@@ -17,4 +17,5 @@ client's "read group information" permission, logins "verify user credentials" i
 unit read access covers, and changes there take up to a day. Groups without a POSIX gid
 are skipped by SSSD, so a grant's group needs one. `sshPublicKey` is set through the
 vendor's admin API. Offline login needs one online login first. Root never asks SSSD.
+sshd takes the keys drop-ins through `fundament.linux.sshd_service` (`sshd -t`, then a reload).
 `commands: [ALL]` is sudo's own every command, carried by the alias as such.

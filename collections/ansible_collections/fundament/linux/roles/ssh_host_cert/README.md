@@ -11,4 +11,5 @@ Inputs: bound `ssh_host_cert_principals` (the model name and every name resolvin
 Traps: renewal happens only at converge, inside `ssh_host_cert_renew_days`; a lapsed
 certificate falls back to the plain key, which the client then has to know. A principal the
 client typed but the certificate lacks is the same fallback. The CA key never leaves the
-controller.
+controller. sshd loads the certificate through `fundament.linux.sshd_service` (`sshd -t`, then a
+reload; a Debian sshd on `ssh.socket` is moved to `ssh.service` instead).

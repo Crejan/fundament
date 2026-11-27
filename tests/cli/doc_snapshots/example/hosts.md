@@ -71,6 +71,7 @@
 | fundament.linux.host_kit | os |
 | fundament.linux.boot | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.cloud.node_anchor | service |
 | fundament.network.lldp | observe |
@@ -141,6 +142,7 @@
 | example.site.journal | os |
 | example.site.gpu_driver | os |
 | example.site.nic_module | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.identity_client | identity |
 | fundament.linux.login_gate | identity |
@@ -215,6 +217,7 @@
 | fundament.linux.base | os |
 | fundament.linux.host_kit | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.identity.freeipa_server | identity |
 | fundament.identity.ipa_group_pubkeys | identity |
@@ -342,6 +345,7 @@
 | fundament.network.interface_pinning | os |
 | fundament.virt.proxmox | os |
 | example.site.realtime | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.storage.zfs_pool | storage |
 | fundament.storage.nfs_client | storage |
@@ -456,6 +460,7 @@
 | fundament.linux.base | os |
 | fundament.linux.host_kit | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.identity_client | identity |
 | fundament.linux.login_gate | identity |
@@ -552,6 +557,7 @@
 | fundament.linux.host_kit | os |
 | fundament.linux.boot | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.cloud.booking | service |
 | example.site.edge_agent | service |
@@ -611,6 +617,7 @@
 | fundament.linux.base | os |
 | fundament.linux.host_kit | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.identity_client | identity |
 | fundament.linux.login_gate | identity |

@@ -7,7 +7,8 @@ argument_specs:
       - Writes /etc/ssh/admin_keys/root exactly (the automation key's public half, then
         the break-glass persons' keys), then the sshd drop-in that sorts before every
         other writer and names /etc/ssh/admin_keys/%u as the key source, validated, then
-        removes superseded drop-ins. sshd reloads after an explicit sshd -t. Writes the
+        removes superseded drop-ins. sshd reloads through fundament.linux.sshd_service, after
+        an explicit sshd -t. Writes the
         host's sudo grants no identity role renders, one drop-in each, visudo-checked.
     options:
       admin_keys_automation_key:

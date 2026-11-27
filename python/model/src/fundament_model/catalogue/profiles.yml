@@ -21,11 +21,17 @@ profiles:
       # The resource limits the entitlements in force bring to their groups.
       - {role: fundament.linux.group_limits, phase: os, when: group_limits, os: [debian, ubuntu],
          bind: group_limits}
+      # A Debian sshd on systemd's ssh.socket moves to ssh.service before any role reloads it,
+      # on the host's first converge even when no configuration changes.
+      - {role: fundament.linux.sshd, phase: access, os: [debian, ubuntu, rhel]}
       # ws-8ug: the host presents its slot's key before anything else touches sshd; a host
       # whose half is not committed yet runs it from the converge after the commit.
       - {role: fundament.linux.ssh_host_key, phase: access, when: host_key_half,
-         os: [debian, ubuntu, rhel], bind: ssh_host_key}
-      - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys}
+         os: [debian, ubuntu, rhel], bind: ssh_host_key, after: [fundament.linux.sshd],
+         why: "its reload would lose the socket of an sshd still on ssh.socket"}
+      - {role: fundament.linux.admin_keys, phase: access, bind: admin_keys,
+         after: [fundament.linux.sshd],
+         why: "its reload would lose the socket of an sshd still on ssh.socket"}
       # On a site without a directory, its users, groups and sudo grants.
       - {role: fundament.linux.local_accounts, phase: identity, when: local_accounts,
          bind: local_accounts, after: [fundament.linux.admin_keys],
@@ -48,8 +54,8 @@ profiles:
       # The firewall and the sshd policy before the jail: all three act on the management path.
       - {role: fundament.linux.ufw_base, phase: harden, when: host_firewall, bind: ufw_base}
       - {role: fundament.linux.ssh_server, phase: harden, when: sshd_policy, bind: ssh_server,
-         after: [fundament.linux.admin_keys], why: "root's key source is final before sshd restarts"}
-      # The SSH host certificate beside the policy whose restart picks it up.
+         after: [fundament.linux.admin_keys], why: "root's key source is final before sshd reloads"}
+      # The SSH host certificate beside the policy whose reload picks it up.
       - {role: fundament.linux.ssh_host_cert, phase: harden, when: site_ca, bind: ssh_host_cert,
          after: [fundament.linux.ssh_server], why: "sshd -t validates the drop-in against the
          final policy"}

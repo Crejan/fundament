@@ -1,5 +1,6 @@
 ---
-- name: "ssh_server: restart sshd"
-  ansible.builtin.systemd_service:
-    name: "{{ ssh_server_unit[ansible_facts['os_family']] }}"
-    state: restarted
+# The test, the move off systemd's socket and the reload are sshd_service's (the sshd role's
+# README); a reload re-executes sshd on the whole configuration, so no restart is needed.
+- name: "ssh_server: check and reload sshd"
+  fundament.linux.sshd_service:
+    reload: true

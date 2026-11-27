@@ -1,6 +1,6 @@
 ---
 # The bake's last step. Flush every pending service restart now, while the box is personalised and
-# host keys exist: a handler flushed at end of play would fail `Restart sshd` after this removes the
+# host keys exist: a handler flushed at end of play would fail its sshd reload after this removes the
 # host keys, and re-touch a wiped machine.
 - name: Flush handlers before de-personalising
   ansible.builtin.meta: flush_handlers

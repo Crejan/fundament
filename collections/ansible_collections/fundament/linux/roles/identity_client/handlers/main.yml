@@ -1,15 +1,7 @@
 ---
 # The whole configuration is tested before every reload, and a reload never stops a
-# listening sshd (design note base-roles D11).
-
-- name: "identity_client: test the sshd configuration"
-  ansible.builtin.command:
-    argv: [/usr/sbin/sshd, -t]
-  changed_when: false
-  listen: "identity_client: check and reload sshd"
-
-- name: "identity_client: reload sshd"
-  ansible.builtin.systemd_service:
-    name: "{{ identity_client_sshd_unit }}"
-    state: reloaded
-  listen: "identity_client: check and reload sshd"
+# listening sshd (design note base-roles D11). The test, the move off systemd's socket and the
+# reload are sshd_service's (the sshd role's README).
+- name: "identity_client: check and reload sshd"
+  fundament.linux.sshd_service:
+    reload: true

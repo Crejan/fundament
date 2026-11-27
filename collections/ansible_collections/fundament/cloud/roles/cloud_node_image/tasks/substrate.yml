@@ -121,17 +121,11 @@
     mode: '0644'
   register: cloud_node_image_authkeys
 
-- name: Say that the real run reloads sshd for the authkeys drop-in
-  ansible.builtin.debug:
-    msg: "systemctl reload ssh, for /etc/ssh/sshd_config.d/10-cloud-authkeys.conf"
-  when: [ansible_check_mode, &node_authkeys_when cloud_node_image_authkeys is changed]
-  changed_when: true
-
-- name: Reload sshd for the authkeys drop-in
-  ansible.builtin.command:
-    argv: [systemctl, reload, ssh]
-  when: *node_authkeys_when
-  changed_when: true
+# sshd_service tests the whole configuration first; a dry run reports the reload.
+- name: Test the sshd configuration and reload sshd for the authkeys drop-in
+  fundament.linux.sshd_service:
+    reload: true
+  when: cloud_node_image_authkeys is changed
 
 # Projected users have a homeDirectory but no home on a fresh node; build it on
 # first login (SSH or DCV) from /etc/skel.

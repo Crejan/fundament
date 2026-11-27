@@ -19,7 +19,7 @@ release missing this collection fails per role, by name.
 |---|---|
 | `base`, `boot`, `admin_keys`, `local_accounts`, `ldap_client`, `group_limits`, `auditd`, `disk_encryption`, `fail2ban`, `unattended_updates` | `doc/linux.md` |
 | `host_kit` | `doc/linux.md#host_kit` |
-| `identity_client`, `login_gate`, `ticket_sync`, `ca_trust`, `ssh_host_key`, `ssh_host_cert`, `host_tls`, `user_scratch` | `doc/linux.md` |
+| `identity_client`, `login_gate`, `ticket_sync`, `ca_trust`, `sshd`, `ssh_host_key`, `ssh_host_cert`, `host_tls`, `user_scratch` | `doc/linux.md` |
 | `site_role` | `doc/linux.md#site_role` |
 | `apt_source` (include-only) | `doc/linux.md#apt_source` |
 | `resolver_file` (include-only) | `doc/linux.md#resolver_file` |
@@ -34,6 +34,7 @@ release missing this collection fails per role, by name.
 |---|---|---|
 | `apt_sources`, `hosts_line` | `base`; `apt_sources` also `apt_source` | `doc/linux.md#base`, `#apt_source` |
 | `ca_anchors` | `ca_trust` | `doc/linux.md#ca_trust` |
+| `sshd_service` | `sshd`, every role that changes sshd's configuration, `fundament.cloud.cloud_node_image` | `doc/linux.md` |
 | `ipa_join`, `krb5_keytab`, `krb5_host_ticket`, `krb5_ccache_guard` (with `module_utils/krb5_host.py`) | `identity_client` | `doc/linux.md#identity_client` |
 
 The host kit's package, `fundament_host`, is Linux too and is delivered only by

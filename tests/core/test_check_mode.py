@@ -72,12 +72,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         "od ships with coreutils",
     ("linux.identity_client", "Read the host's canonical name"):
         "hostname ships with the base system",
-    ("linux.identity_client", "identity_client: reload sshd"):
-        "sshd is ssh_server's, converged before",
-    ("linux.ldap_client", "ldap_client: reload sshd"):
-        "sshd is ssh_server's, converged before",
-    ("linux.admin_keys", "admin_keys: reload sshd"):
-        "sshd is the base system's; the role installs sudo for the grants, not sshd",
     ("linux.site_role", "Run the role in check mode"):
         "its block carries the guard over site_role_package",
     ("linux.site_role", "Run the role against the play target in check mode"):

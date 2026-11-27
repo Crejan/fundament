@@ -17,7 +17,6 @@ login_gate_methods: gssapi-with-mic publickey,keyboard-interactive:pam
 # A login name to evaluate Match blocks for; it need not exist and is never exempt.
 login_gate_probe_login: fundament-probe
 login_gate_keys_command: /usr/bin/sss_ssh_authorizedkeys
-login_gate_sshd_unit: ssh
 # The PAM control: a success skips the rest of the stack, anything else (a missing
 # interpreter included) only leaves the password prompt in place.
 login_gate_pam_control: '[success=done default=ignore]'

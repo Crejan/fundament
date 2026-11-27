@@ -10,4 +10,6 @@ and `ssh-forwarding-closed`.
 
 Traps: drop-ins are first-match, so 99- yields to the gate's 05-. `AllowGroups` without
 root locks the converge out (refused). A blank Match term makes sshd reject the file.
-`sshd -t` needs `/run/sshd`. Not on a hypervisor: its cluster tooling owns its sshd.
+`sshd -t` needs `/run/sshd`. Not on a hypervisor: its cluster tooling owns its sshd. A change
+reloads sshd through `fundament.linux.sshd_service` after `sshd -t`; a Debian sshd on
+`ssh.socket` is moved to `ssh.service` instead, since a reload there loses the socket.

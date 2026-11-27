@@ -29,7 +29,7 @@
     group: root
     mode: '0644'
   register: ssh_host_cert_file
-  notify: "ssh_host_cert: reload sshd"
+  notify: "ssh_host_cert: check and reload sshd"
 
 # sshd -t loads the certificate the drop-in names, so the file comes first; in a dry run
 # that has not written it the validation is skipped.
@@ -42,7 +42,7 @@
     mode: '0644'
     validate: /usr/sbin/sshd -t -f %s
   when: not (ansible_check_mode and ssh_host_cert_file is changed)
-  notify: "ssh_host_cert: reload sshd"
+  notify: "ssh_host_cert: check and reload sshd"
 
 # step-ca: watched by fundament-cert-expiry.
 - name: Create the watch directory

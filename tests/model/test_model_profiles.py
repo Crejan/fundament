@@ -38,7 +38,8 @@ def test_the_product_table(site):
     cat = product_catalogue()
     assert cat.phases == PHASES
     assert [r.role for r in cat.profiles["base"]] == [f"fundament.linux.{r}" for r in (
-        "base", "host_kit", "boot", "udev_rules", "group_limits", "ssh_host_key", "admin_keys",
+        "base", "host_kit", "boot", "udev_rules", "group_limits", "sshd", "ssh_host_key",
+        "admin_keys",
         "local_accounts",
         "ldap_client",
         "host_tls", "ca_trust",
@@ -83,6 +84,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.network.interface_pinning", "os", ()),
         RoleEntry("fundament.virt.proxmox", "os", ()),
         RoleEntry("example.site.realtime", "os", ()),
+        RoleEntry("fundament.linux.sshd", "access", ()),
         RoleEntry("fundament.linux.admin_keys", "access", ()),
         RoleEntry("fundament.storage.zfs_pool", "storage", ()),
         RoleEntry("fundament.storage.nfs_client", "storage", ()),  # the hypervisor's share
@@ -109,7 +111,8 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.linux.dkms_module",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "fundament.network.network_interfaces", "example.site.journal",
-        "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.admin_keys",
+        "example.site.gpu_driver", "example.site.nic_module", "fundament.linux.sshd",
+        "fundament.linux.admin_keys",
         # A site row on a product predicate sorts after the product rows of its phase.
         "fundament.linux.identity_client", "fundament.linux.login_gate",
         "example.site.dir_client", "fundament.storage.nfs_client",
@@ -141,7 +144,7 @@ def test_predicates_select_rows(site, second, copy):
         "fundament.linux.performance", "fundament.linux.dkms_signing",
         "fundament.workstation.realtime_limits", "fundament.workstation.rt_tools",
         "fundament.network.network_interfaces", "example.site.journal",
-        "fundament.linux.admin_keys", "fundament.linux.local_accounts",
+        "fundament.linux.sshd", "fundament.linux.admin_keys", "fundament.linux.local_accounts",
         # site-ca: the family share is NFS inside mutual TLS, on the host's certificate.
         "fundament.linux.host_tls", "fundament.storage.nfs_tls", "fundament.storage.nfs_client",
         "fundament.linux.app_updates", "fundament.workstation.developer",

@@ -237,19 +237,11 @@
 # password authentication left on, the gate's success would otherwise stand for the
 # password until the reload. Also whenever the PAM line is still to come: a run that wrote
 # the drop-in and stopped before its reload leaves a running sshd without it, and the next
-# run must not put the gate in on that (review finding 2).
-- name: Test the sshd configuration before the reload
-  ansible.builtin.command:
-    argv: [/usr/sbin/sshd, -t]
-  changed_when: false
-  when: >-
-    login_gate_dropin_written is changed or login_gate_pam_probe is changed
-    or login_gate_reload_pending.stat.exists
-
-- name: Reload sshd with the checked drop-in
-  ansible.builtin.systemd_service:
-    name: "{{ login_gate_sshd_unit }}"
-    state: reloaded
+# run must not put the gate in on that (review finding 2). sshd_service tests the whole
+# configuration first.
+- name: Test the sshd configuration and reload sshd with the checked drop-in
+  fundament.linux.sshd_service:
+    reload: true
   when: >-
     login_gate_dropin_written is changed or login_gate_pam_probe is changed
     or login_gate_reload_pending.stat.exists

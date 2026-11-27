@@ -10,5 +10,5 @@ Inputs: `cloud_node_image_admin_keys`, `cloud_node_image_sudo_group`, bound; the
 Traps: never give a node a realm-membership role. Root's key file is the only path sshd reads for root
 once the drop-in landed, and de-personalise keeps it. The netplan pin precedes the desktop: its
 NetworkManager file would migrate the uplink and leave it dead on a booted node. Flush handlers before
-de-personalising, which removes the host keys `Restart sshd` needs. `fundament-depersonalize` is on
+de-personalising, which removes the host keys an sshd reload needs. `fundament-depersonalize` is on
 every node and destroys; it refuses without `--yes` and aborts on a failed unmount.

@@ -8,7 +8,6 @@ ldap_client_domain: hosted
 ldap_client_cacert: /etc/ssl/certs/ca-certificates.crt
 ldap_client_keys_command: /usr/bin/sss_ssh_authorizedkeys
 ldap_client_sockets: [sssd-nss.socket, sssd-pam.socket, sssd-pam-priv.socket, sssd-ssh.socket]
-ldap_client_sshd_unit: ssh
 ldap_client_ldaps: '^ldaps://[A-Za-z0-9.-]+(:[0-9]+)?\Z'
 # The jump over pam_sss a local account takes in the session phase, as pam-auth-update
 # writes files/fundament-localuser (the identity client's profile, the same reason).

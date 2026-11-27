@@ -59,16 +59,9 @@
   loop: "{{ login_gate_previous_product_dropins + login_gate_previous_dropins }}"
   register: login_gate_previous_dropins_removed
 
-- name: Test the sshd configuration without a previous gate's drop-in
-  ansible.builtin.command:
-    argv: [/usr/sbin/sshd, -t]
-  changed_when: false
-  when: login_gate_previous_dropins_removed is changed
-
-- name: Reload sshd without a previous gate's drop-in
-  ansible.builtin.systemd_service:
-    name: "{{ login_gate_sshd_unit }}"
-    state: reloaded
+- name: Test the sshd configuration and reload sshd without a previous gate's drop-in
+  fundament.linux.sshd_service:
+    reload: true
   when: login_gate_previous_dropins_removed is changed
 
 - name: Remove a previous gate's files

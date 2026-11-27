@@ -1,6 +1,6 @@
 ---
 # Product constants, not inputs: role vars outrank host vars.
-# The service unit differs per OS family.
+# The service unit differs per OS family; its drop-in directory is named by it.
 ssh_server_unit:
   Debian: ssh
   RedHat: sshd

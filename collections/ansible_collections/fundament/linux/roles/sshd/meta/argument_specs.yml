@@ -1,0 +1,10 @@
+---
+# sshd takes no input.
+argument_specs:
+  main:
+    short_description: sshd as its package's service, before any role reloads it
+    description:
+      - On Debian, moves an sshd that systemd's ssh.socket holds to ssh.service (socket disabled
+        and stopped, service enabled and restarted) after an explicit sshd -t; nothing elsewhere.
+        The test, the move and the reload every role uses are fundament.linux.sshd_service's.
+    options: {}

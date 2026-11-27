@@ -51,6 +51,7 @@
 | fundament.workstation.rt_tools | os |
 | fundament.network.network_interfaces | os |
 | example.site.journal | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
 | fundament.linux.host_tls | identity |
@@ -189,6 +190,7 @@
 | fundament.linux.boot | os |
 | fundament.linux.udev_rules | os |
 | fundament.virt.proxmox | os |
+| fundament.linux.sshd | access |
 | fundament.linux.ssh_host_key | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
@@ -261,6 +263,7 @@
 | fundament.linux.udev_rules | os |
 | fundament.network.interface_pinning | os |
 | fundament.virt.proxmox | os |
+| fundament.linux.sshd | access |
 | fundament.linux.ssh_host_key | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
@@ -337,6 +340,7 @@
 | fundament.linux.base | os |
 | fundament.linux.host_kit | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
 | fundament.observability.syslog_client | observe |
@@ -440,6 +444,7 @@
 | fundament.linux.base | os |
 | fundament.linux.host_kit | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.ssh_host_key | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
@@ -509,6 +514,7 @@
 | fundament.linux.base | os |
 | fundament.linux.host_kit | os |
 | fundament.linux.udev_rules | os |
+| fundament.linux.sshd | access |
 | fundament.linux.admin_keys | access |
 | fundament.linux.local_accounts | identity |
 | fundament.linux.host_tls | identity |

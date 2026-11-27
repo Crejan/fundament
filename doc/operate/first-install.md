@@ -126,7 +126,9 @@ node. A container the rules admit no ssh to is reached through its node (`pct`),
 with an ssh flow is still bootstrapped through its node first
 ([../converge/index.md#a-pct-guest](../converge/index.md#a-pct-guest)). A container whose half is
 committed before its node's run is born with its slot key; the node's run never makes that key
-([question b](#b-what-trust-does-a-first-contact-get)).
+([question b](#b-what-trust-does-a-first-contact-get)). A Debian 13 container from the Proxmox
+template comes with `ssh.socket` enabled; its first converge moves sshd to `ssh.service`, one
+restart of the listener that open sessions survive ([../linux.md#sshd](../linux.md#sshd)).
 
 ## The appliance
 

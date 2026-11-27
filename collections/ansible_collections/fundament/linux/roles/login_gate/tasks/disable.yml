@@ -40,16 +40,9 @@
     path: /var/lib/fundament/login-gate.reload-pending
   register: login_gate_reload_pending
 
-- name: Test the sshd configuration before the reload
-  ansible.builtin.command:
-    argv: [/usr/sbin/sshd, -t]
-  changed_when: false
-  when: login_gate_dropin_removed is changed or login_gate_reload_pending.stat.exists
-
-- name: Reload sshd without the drop-in
-  ansible.builtin.systemd_service:
-    name: "{{ login_gate_sshd_unit }}"
-    state: reloaded
+- name: Test the sshd configuration and reload sshd without the drop-in
+  fundament.linux.sshd_service:
+    reload: true
   when: login_gate_dropin_removed is changed or login_gate_reload_pending.stat.exists
 
 - name: Clear the pending reload
