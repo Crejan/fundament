@@ -1,12 +1,15 @@
 """The installed release the runner ships with: its collection root, its product docs, its
-source checkout when it runs from one, the versions it reports, the ansible-core floor
-(runner brief B2, B5), and the site's release pin against its own version (cli-iface).
+source checkout when it runs from one, the docs extra's site builder, the versions it
+reports, the ansible-core floor (runner brief B2, B5), and the site's release pin against its
+own version (cli-iface).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
+import sys
 from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -62,6 +65,13 @@ def doc_root() -> Path | None:
     if checkout is not None and (checkout / "doc").is_dir():
         return checkout / "doc"
     return None
+
+
+def zensical() -> str | None:
+    """The static site builder of the `docs` extra: the release's own, beside its interpreter
+    (a uv tool puts only `fundament` on PATH), else one on PATH; None without either."""
+    own = Path(sys.executable).with_name("zensical")
+    return str(own) if own.is_file() else shutil.which("zensical")
 
 
 def _is_collection(path: Path) -> bool:

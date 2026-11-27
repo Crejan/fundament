@@ -110,7 +110,7 @@ to the nearest `site.yml` at or above the working directory. `check`, `converge`
 |---|---|---|
 | `fundament check [SITE]` | load the site, list findings, check site roles, the pin and the lock | agent |
 | `fundament flows [--site SITE] [--apply\|--baseline\|--accept NAME...] [--prune]` | `policy.lock` and `policy.proposed.yml` against the model | agent |
-| `fundament doc [SITE] [--out DIR] [--build]` | the site's documentation from its model, default `.cache/doc` | agent |
+| `fundament doc [SITE] [--out DIR] [--build\|--serve [--port N]]` | the site's documentation from its model, default `.cache/doc`; `--serve` builds it in the user's cache and serves it on localhost until Ctrl-C | agent |
 | `fundament clients [SITE]` | the OIDC clients the site's issuer carries, to register by hand at an external issuer | agent |
 | `fundament names [--site SITE] show\|next\|check\|park\|retire` | the name pools; `park` and `retire` write with `--apply` | agent |
 | `fundament secret [SITE] slots` | the slots the model derives; no store | agent |

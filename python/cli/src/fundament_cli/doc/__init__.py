@@ -1,26 +1,32 @@
-"""`fundament doc [SITE_DIR] [--out DIR] [--build]`: the site's documentation from its model.
-`fundament doc --reference-only`: the product reference of the installed release alone.
+"""`fundament doc [SITE_DIR] [--out DIR] [--build | --serve [--port N]]`: the site's
+documentation from its model. `fundament doc --reference-only`: the product reference of the
+installed release alone.
 
 Markdown pages with Mermaid diagrams into `DIR/docs`, a `zensical.toml` with the navigation
 beside them, and with `--build` the static site into `DIR/site` (zensical, the `docs` extra
 of fundament-cli). Never into the site's tracked files: the default is `.cache/doc` of the
-working directory. Each generator renders from the loaded site alone, sorted, so a diff of two
-builds is a diff of two models. The start page is the site's handbook (`handbook`): what the
-site is, its hosts by tier, the secret slots, the operations and the findings by source. The
-site's own pages (every Markdown file beside `site.yml`, and `doc/`) are copied as they are and
-linked from it; so are the release's own docs under `product/` (`release.doc_root()`: the
-wheel carries them), their links pointed at the tree's pages. With `--reference-only` no site
-is read: the roles, playbooks and catalogue of the release, for a reader whose site does not
-load yet. Exit 0, 2 when the site does not load or the build fails.
+working directory. `--serve` builds and serves the tree on localhost until Ctrl-C, by default
+in the user's cache (`serve_dir`), outside every checkout. Each generator renders from the
+loaded site alone, sorted, so a diff of two builds is a diff of two models. The start page
+is the site's handbook (`handbook`): what the site is, its hosts by tier, the secret slots,
+the operations and the findings by source. The site's own pages (every Markdown file beside
+`site.yml`, and `doc/`) are copied as they are and linked from it; so are the release's own
+docs under `product/` (`release.doc_root()`: the wheel carries them), their links pointed at
+the tree's pages. With `--reference-only` no site is read: the roles, playbooks and catalogue
+of the release, for a reader whose site does not load yet. Exit 0, 2 when the site does not
+load, zensical is missing, or the build or the server fails.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import posixpath
 import re
 import shutil
+import socket
 import subprocess
 import sys
 from collections.abc import Callable
@@ -411,17 +417,66 @@ def write(out: Path, all_pages: Pages, config: str) -> None:
     (out / "zensical.toml").write_text(config)
 
 
+def missing_zensical(option: str) -> str:
+    return f"doc: {option} needs zensical: install fundament-cli[docs]; make install does"
+
+
 def build(out: Path) -> int:
     """zensical over the tree; it is the `docs` extra, so its absence is said, not hidden."""
-    zensical = shutil.which("zensical") or (
-        str(Path(sys.executable).with_name("zensical"))
-        if Path(sys.executable).with_name("zensical").exists() else None)
+    zensical = release.zensical()
     if zensical is None:
-        print("doc: --build needs zensical: install fundament-cli[docs]", file=sys.stderr)
+        print(missing_zensical("--build"), file=sys.stderr)
         return USAGE
     done = subprocess.run([zensical, "build", "--clean", "-f", "zensical.toml"], cwd=out,
                           check=False)
     return OK if done.returncode == 0 else USAGE
+
+
+# zensical's own default; another one when something listens there already.
+DEFAULT_PORT = 8000
+
+
+def serve_dir(name: str, site_dir: Path | None = None) -> Path:
+    """The tree `--serve` builds when no `--out` names one: the user's cache, outside every
+    checkout, so a served build never lands among the site's files. One per site checkout:
+    the name and a digest of its path."""
+    root = os.environ.get("XDG_CACHE_HOME", "")
+    cache = Path(root) if os.path.isabs(root) else Path.home() / ".cache"
+    if site_dir is not None:
+        name = f"{name}-{hashlib.sha256(str(site_dir).encode()).hexdigest()[:8]}"
+    return cache / "fundament" / "doc" / name
+
+
+def _port(wanted: int | None) -> int:
+    if wanted is not None:
+        return wanted
+    for candidate in (DEFAULT_PORT, 0):
+        with socket.socket() as probe:
+            try:
+                probe.bind(("localhost", candidate))
+            except OSError:
+                continue
+            return probe.getsockname()[1]
+    return DEFAULT_PORT  # nothing binds here; zensical says why
+
+
+def serve(zensical: str, out: Path, port: int | None) -> int:
+    """`zensical serve` over the tree on localhost until Ctrl-C, which ends it cleanly: the
+    interrupt reaches zensical too, and the command waits for it."""
+    address = f"localhost:{_port(port)}"
+    print(f"doc: serving {out} at http://{address}/; Ctrl-C ends it", file=sys.stderr,
+          flush=True)
+    with subprocess.Popen([zensical, "serve", "-f", "zensical.toml", "-a", address],
+                          cwd=out) as child:
+        try:
+            return OK if child.wait() == 0 else USAGE
+        except KeyboardInterrupt:
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                child.terminate()
+            print("doc: stopped", file=sys.stderr)
+            return OK
 
 
 def parser() -> argparse.ArgumentParser:
@@ -429,9 +484,16 @@ def parser() -> argparse.ArgumentParser:
                                 allow_abbrev=False)
     p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
                    help="the site directory (default: the nearest site.yml at or above .)")
-    p.add_argument("--out", metavar="DIR", type=Path, default=DEFAULT_OUT,
-                   help=f"the build directory (default: {DEFAULT_OUT})")
-    p.add_argument("--build", action="store_true", help="build the static site with zensical")
+    p.add_argument("--out", metavar="DIR", type=Path,
+                   help=f"the build directory (default: {DEFAULT_OUT}; with --serve "
+                        f"{serve_dir('<site>')}-<digest>)")
+    run = p.add_mutually_exclusive_group()
+    run.add_argument("--build", action="store_true", help="build the static site with zensical")
+    run.add_argument("--serve", action="store_true",
+                     help="build and serve the site on localhost with zensical until Ctrl-C")
+    p.add_argument("--port", type=int,
+                   help=f"the port --serve listens on (default: {DEFAULT_PORT}, another one "
+                        "when it is taken)")
     p.add_argument("--reference-only", action="store_true",
                    help="the product reference alone (roles, playbooks, catalogue); no site")
     return p
@@ -461,27 +523,46 @@ def main(argv: list[str] | None = None) -> int:
         args = parser().parse_args(sys.argv[1:] if argv is None else list(argv))
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
+    if args.port is not None and not args.serve:
+        print("doc: --port needs --serve", file=sys.stderr)
+        return USAGE
+    zensical = release.zensical()
+    if args.serve and zensical is None:
+        print(missing_zensical("--serve"), file=sys.stderr)
+        return USAGE
     collections = release.collection_root()
     doc = release.doc_root()
-    out = args.out.resolve()
     if args.reference_only:
         if args.site_dir is not None:
             print("doc: --reference-only reads no site; drop SITE_DIR", file=sys.stderr)
             return USAGE
+        out = _out(args, serve_dir("reference"))
         all_pages, config = reference_tree(collections, doc)
-        write(out, all_pages, config)
-        print(f"doc: the product reference, {len(all_pages)} pages in {out}", file=sys.stderr)
-        return build(out) if args.build else OK
+        what = "doc: the product reference,"
+    else:
+        try:
+            site_dir = site_directory(args.site_dir).resolve()
+            site = load_site(site_dir)
+            acknowledged.entries(site_dir)
+        except (SettingsError, ModelError) as exc:
+            for line in getattr(exc, "problems", None) or [str(exc)]:
+                print(f"model: {line}", file=sys.stderr)
+            return USAGE
+        out = _out(args, serve_dir(site_dir.name, site_dir))
+        _, findings = check(site_dir, None)
+        all_pages = pages(site, site_dir, findings, collections, doc)
+        config = configuration(site.info.name, navigation(all_pages))
+        what = f"doc {site.info.name}:"
     try:
-        site_dir = site_directory(args.site_dir).resolve()
-        site = load_site(site_dir)
-        acknowledged.entries(site_dir)
-    except (SettingsError, ModelError) as exc:
-        for line in getattr(exc, "problems", None) or [str(exc)]:
-            print(f"model: {line}", file=sys.stderr)
+        write(out, all_pages, config)
+    except OSError as exc:
+        print(f"doc: cannot write the tree into {out}: {exc}", file=sys.stderr)
         return USAGE
-    _, findings = check(site_dir, None)
-    all_pages = pages(site, site_dir, findings, collections, doc)
-    write(out, all_pages, configuration(site.info.name, navigation(all_pages)))
-    print(f"doc {site.info.name}: {len(all_pages)} pages in {out}", file=sys.stderr)
+    print(f"{what} {len(all_pages)} pages in {out}", file=sys.stderr)
+    if args.serve:
+        return serve(zensical, out, args.port)
     return build(out) if args.build else OK
+
+
+def _out(args: argparse.Namespace, served: Path) -> Path:
+    return (args.out or (served if args.serve else DEFAULT_OUT)).resolve()

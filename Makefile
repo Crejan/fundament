@@ -88,15 +88,18 @@ wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the 
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/iso
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/intake
 
-# The operator's controller: the CLI wheel as a uv tool, with the intake and iso wheels (their
-# commands) and the model and store wheels from the same dist/, so `fundament` is on PATH outside any checkout and the release root is the
-# wheel's own package data. uv's own tool directory, not the .cache/ redirect above: a tool
-# under the checkout would go with the worktree. The one make target a site needs.
+# The operator's controller: the CLI wheel as a uv tool, with its docs extra (zensical, for
+# `fundament doc --serve`), the intake and iso wheels (their commands) and the model and store
+# wheels from the same dist/, so `fundament` is on PATH outside any checkout and the release
+# root is the wheel's own package data. uv's own tool directory, not the .cache/ redirect
+# above: a tool under the checkout would go with the worktree. The one make target a site
+# needs. The wheel's name is expanded when the recipe runs, after `wheels` built it: a shell
+# glob cannot carry the `[docs]` suffix.
 .PHONY: install
-install: wheels ## Install the CLI with the intake and iso commands from the built wheels as a uv tool: `fundament` on PATH, outside any checkout (DIST=<dir> as for wheels)
+install: wheels ## Install the CLI with its docs extra and the intake and iso commands from the built wheels as a uv tool: `fundament` on PATH, outside any checkout (DIST=<dir> as for wheels)
 	env -u UV_TOOL_DIR uv tool install --reinstall --find-links $(DIST) \
 		--with $(DIST)/fundament_intake-*.whl --with $(DIST)/fundament_iso-*.whl \
-		$(DIST)/fundament_cli-*.whl
+		"$(wildcard $(DIST)/fundament_cli-*.whl)[docs]"
 
 .PHONY: check
 check: wheels lint test ## Everything agent/main must pass once branches have landed, and before main follows

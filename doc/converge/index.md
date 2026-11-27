@@ -14,8 +14,8 @@ fundament secret [SITE_DIR] <op> ...
 fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
                    [--rekey HOST]
 fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
-fundament doc [SITE_DIR] [--out DIR] [--build]
-fundament doc --reference-only [--out DIR] [--build]
+fundament doc [SITE_DIR] [--out DIR] [--build | --serve [--port N]]
+fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
 fundament controller [SITE_DIR] check
 fundament controller [SITE_DIR] import-known-hosts FILE
 ```
@@ -141,9 +141,18 @@ and roles to look things up in. A `SITE_DIR` beside it is a usage error (exit 2)
   ```
 
   A `stop` slot without a row reads "no source stated"; a row naming no slot is listed.
-- `--build` runs `zensical build` over the tree into `DIR/site`; zensical is the `docs` extra
-  (`uv tool install 'fundament-cli[docs]'` from the built wheels). Without it the command
-  says so and exits 2.
+- `--build` runs `zensical build` over the tree into `DIR/site`; zensical is the `docs` extra,
+  which `make install` installs with the CLI ([Installing the CLI](#installing-the-cli)).
+  Without it the command says so (`install fundament-cli[docs]; make install does`) and exits
+  2, before it reads the site.
+- `--serve` writes the tree and runs `zensical serve` over it on localhost, at zensical's
+  port 8000 or, when that is taken, one the system picks (`--port N` names one), until Ctrl-C
+  ends it (exit 0). Without `--out` the tree goes to the user's cache,
+  `$XDG_CACHE_HOME/fundament/doc/<site>-<digest>` (`~/.cache` without that variable), one per
+  site checkout (`reference` with `--reference-only`): outside the site's files and every checkout, and regenerable, so it is cache,
+  not converge state. `--build` and `--serve` exclude each other; `--out` composes with both.
+  An agent sandbox that denies the user's cache or a local port refuses it; there
+  `--out <dir>` and the Markdown under `<dir>/docs/` serve the same reading.
 
 **Publishing.** A site with a `static-site` service on a portal host publishes the built tree
 with the edge collection's playbook:
@@ -190,9 +199,10 @@ make install
 ```
 
 It builds the model, store, CLI (with every collection), iso and intake wheels into `dist/`
-and installs the CLI with the intake and iso commands as a uv tool into uv's own tool
-directory, so `fundament` is on `PATH` outside any checkout; the wheel's own package data is
-the release root ([What the release carries](#what-the-release-carries)). The command it
+and installs the CLI with its `docs` extra (zensical, for `fundament doc --serve` and
+`--build`) and the intake and iso commands as a uv tool into uv's own tool directory, so
+`fundament` is on `PATH` outside any checkout; the wheel's own package data is the release
+root ([What the release carries](#what-the-release-carries)). The command it
 runs, the install on a controller without the checkout and the checks before a site session
 work: [../operate/install-release.md](../operate/install-release.md#build-and-install).
 Nothing else of make is for a site.

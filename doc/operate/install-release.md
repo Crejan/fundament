@@ -28,14 +28,16 @@ kit's wheel, then the model, store, CLI, iso and intake wheels into `dist/`), th
 
 ```
 env -u UV_TOOL_DIR uv tool install --reinstall --find-links dist \
-    --with dist/fundament_intake-*.whl --with dist/fundament_iso-*.whl dist/fundament_cli-*.whl
+    --with dist/fundament_intake-*.whl --with dist/fundament_iso-*.whl \
+    "dist/fundament_cli-<version>-py3-none-any.whl[docs]"
 ```
 
 into uv's own tool directory (the Makefile points `UV_TOOL_DIR` into the checkout's `.cache/`, and
-`env -u` drops that), so `fundament` is on `PATH` outside any checkout, with the intake commands
-and `fundament iso`
+`env -u` drops that), so `fundament` is on `PATH` outside any checkout, with the intake commands,
+`fundament iso` and the `docs` extra, zensical, which `fundament doc --serve` and `--build` run
 ([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli)).
-`--reinstall` moves an installed tool to a rebuilt wheel of the same version.
+`--reinstall` moves an installed tool to a rebuilt wheel of the same version. The `[docs]` suffix
+takes the wheel's file name, not a glob; the Makefile expands it after the build.
 
 - The build writes into the product checkout: `dist/`, `.venv`, the caches under `.cache/`, the
   vendored collections under `collections/`, the host wheel under the `host_kit` role and the
@@ -45,9 +47,9 @@ and `fundament iso`
   writes into the checkout. The product has no form that builds without writing into it.
 - On a controller without the checkout: copy `dist/` over and run the same `uv tool install`
   there (without `env -u UV_TOOL_DIR` where nothing set it); `uv` takes the public dependencies
-  from its index.
-- `fundament doc --build` needs the `docs` extra (`zensical`), which `make install` does not
-  install; without it the command says so and exits 2.
+  from its index, zensical among them. After that, nothing of the docs needs the network.
+- An install without the `docs` extra (one made before it was part of `make install`) lacks
+  zensical: `fundament doc --serve` and `--build` say so and exit 2.
 
 ## Before a site session works
 
@@ -57,6 +59,7 @@ and `fundament iso`
 | `release` in `site.yml` | the same major.minor, quoted ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
 | `fundament check SITE` | no `release:` line; one says `site.yml release "<pin>": ... this is fundament-cli <version>`, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree |
 | `fundament doc --reference-only --out <dir>` | the reference and `<dir>/docs/product/operate/index.md` |
+| `fundament doc SITE --serve` | `doc: serving <dir> at http://localhost:<port>/`; the handbook there until Ctrl-C (an operator's terminal: an agent sandbox may deny the user's cache and a local port) |
 
 A different release is the operator's to install, or the pin's to move ([repin.md](repin.md)).
 

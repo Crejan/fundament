@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -144,6 +145,34 @@ def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
     # A link out of the site directory is its text and path, never a dead link.
     assert "its by-hand page (`../../example-two/doc/by-hand.md`)" in (
         out / "docs" / "site" / "doc" / "by-hand.md").read_text()
+
+
+def test_doc_serve_builds_outside_the_site_and_refuses_without_zensical(
+        tmp_path, monkeypatch, capsys):
+    """Without zensical --serve refuses before it writes; with it the tree lies in the user's
+    cache, never under the site, and zensical serves it on localhost. The stand-in records
+    where and how it ran, which is all of zensical this command decides."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    monkeypatch.setattr(sys, "executable", str(bin_dir / "python"))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")  # git, and no zensical
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    site = (SITES / "example").resolve()
+    assert doc.main([str(site), "--serve"]) == 2
+    assert capsys.readouterr().err.strip() == \
+        "doc: --serve needs zensical: install fundament-cli[docs]; make install does"
+    assert not (tmp_path / "cache").exists()
+    record = tmp_path / "served"
+    zensical = bin_dir / "zensical"
+    zensical.write_text(f'#!/bin/sh\npwd -P > "{record}"\necho "$@" >> "{record}"\n')
+    zensical.chmod(0o755)
+    assert doc.main([str(site), "--serve", "--port", "8123"]) == 0
+    where, argv = record.read_text().splitlines()
+    built = Path(where)
+    assert built.is_relative_to((tmp_path / "cache" / "fundament" / "doc").resolve())
+    assert not built.is_relative_to(site)
+    assert (built / "docs" / "index.md").is_file() and (built / "zensical.toml").is_file()
+    assert argv == "serve -f zensical.toml -a localhost:8123"
 
 
 def test_drift_names_an_input_no_role_declares(tmp_path):
