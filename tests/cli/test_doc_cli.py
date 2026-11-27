@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import tomllib
 from dataclasses import replace
 from pathlib import Path
 
@@ -266,6 +267,11 @@ def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page
     assert "None." in (out / "docs" / "reference" / "drift.md").read_text()
+    # The long lists are sections inside the model's section, which the left menu folds.
+    nav = tomllib.loads(config)["project"]["nav"]
+    model = next(entry["Model"] for entry in nav if "Model" in entry)
+    assert [next(iter(e)) for e in model][:4] == ["Network", "Hosts", "Flows", "Firewalls"]
+    assert not {"Network", "Hosts", "Flows", "Firewalls"} & {next(iter(e)) for e in nav}
     # A link out of the site directory is its text and path, never a dead link.
     assert "its by-hand page (`../../example-two/doc/by-hand.md`)" in (
         out / "docs" / "site" / "doc" / "by-hand.md").read_text()

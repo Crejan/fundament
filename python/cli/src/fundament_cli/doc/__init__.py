@@ -29,7 +29,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -395,7 +395,24 @@ def _section(paths: list[str], prefix: str, titles: dict[str, str]) -> list[Any]
     return [{titles[p]: p} for p in (*index, *rest)]
 
 
-def navigation(all_pages: Pages) -> list[Any]:
+def _grouped(paths: list[str], prefix: str, titles: dict[str, str],
+             groups: list[tuple[str, list[str]]]) -> list[Any]:
+    """The pages under `prefix`, its index first, then one section per group of the names
+    of its pages, in the groups' order; a page no group names comes last."""
+    pages = {p: {titles[p]: p} for p in sorted(paths) if p.startswith(prefix)}
+    index = f"{prefix}index.md"
+    out: list[Any] = [pages.pop(index)] if index in pages else []
+    for title, names in groups:
+        if found := [pages.pop(p) for p in (f"{prefix}{n}.md" for n in sorted(names))
+                     if p in pages]:
+            out.append({title: found})
+    return out + list(pages.values())
+
+
+def navigation(all_pages: Pages, tiers: Iterable[tuple[str, list[str]]] = ()) -> list[Any]:
+    """The tree's navigation: the handbook's pages, then the model's pages as one section
+    whose long lists (segments, hosts and firewalls by `tiers`, (tier, hosts), flows by
+    category) are sections of their own, which the left menu folds."""
     titles = {p: _title(t, p.rsplit("/", 1)[-1].removesuffix(".md"))
               for p, t in all_pages.items()}
     paths = sorted(all_pages)
@@ -403,12 +420,15 @@ def navigation(all_pages: Pages) -> list[Any]:
                       {"Reaching the site": "reach.md"},
                       {"Operations": "operations.md"},
                       {"Secrets": "secrets.md"}]
-    for title, prefix in (("Network", "network/"), ("Flows", "flows/"), ("Hosts", "hosts/"),
-                          ("Firewalls", "firewall/")):
-        if section := _section(paths, prefix, titles):
-            nav.append({title: section})
-    nav += [{t: p} for t, p in (("Storage", "storage.md"), ("Services", "services.md"),
-                                ("People", "people.md"), ("Findings", "findings.md"))]
+    groups = [(tier.capitalize(), hosts) for tier, hosts in tiers]
+    model: list[Any] = []
+    for title, prefix, by in (("Network", links.NETWORK, []), ("Hosts", "hosts/", groups),
+                              ("Flows", links.FLOWS, []), ("Firewalls", "firewall/", groups)):
+        if section := _grouped(paths, prefix, titles, by):
+            model.append({title: section})
+    model += [{t: p} for t, p in (("Storage", "storage.md"), ("Services", "services.md"),
+                                  ("People", "people.md")) if p in all_pages]
+    nav += [{"Model": model}, {"Findings": "findings.md"}]
     if site_pages := _section(paths, "site/", titles):
         nav.append({"Site": site_pages})
     if guide := _section(paths, f"{handbook.PRODUCT}{handbook.OPERATE}", titles):
@@ -592,7 +612,8 @@ def main(argv: list[str] | None = None) -> int:
         out = _out(args, serve_dir(site_dir.name, site_dir))
         _, findings = check(site_dir, None)
         all_pages = pages(site, site_dir, findings, collections, doc)
-        config = configuration(site.info.name, navigation(all_pages))
+        config = configuration(site.info.name, navigation(all_pages, [
+            (g["tier"], [h["name"] for h in g["hosts"]]) for g in handbook.host_groups(site)]))
         what = f"doc {site.info.name}:"
     try:
         write(out, all_pages, config)

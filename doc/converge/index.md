@@ -136,6 +136,8 @@ and roles to look things up in. A `SITE_DIR` beside it is a usage error (exit 2)
   the index), a product role to its reference page. A model entry's `note` shows on its page
   or row, its links to the site's `doc/` pointed at the copies under `site/`
   ([../model/index.md#notes-on-entries](../model/index.md#notes-on-entries)).
+- **Navigation.** The model's pages are one section of the left menu, and in it segments,
+  hosts, flows and firewalls fold away, hosts and firewalls by converge tier.
 - **Diagrams** are Mermaid text: one per flow category (a flow's `category`, a derived flow's
   origin, else `general`), split per source where a category has more than 20 flows. A block
   is a dotted edge ending in a cross. Output is sorted with stable ids: diff two builds to see
