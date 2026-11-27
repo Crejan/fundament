@@ -103,10 +103,6 @@ receiver:
   mail:
     - {ns: site, key: "alerting/{name}/smtp", kind: record, gate: stop, required: false}
 
-wireless:
-  # The network a wireless interface joins: SSID and passphrase together.
-  - {ns: host, key: "wifi-{name}", kind: record, gate: stop}
-
 bmc:
   # A host whose hardware profile has a BMC: its own
   # login record, the administrator password the BMC and the BIOS share (per host; a site

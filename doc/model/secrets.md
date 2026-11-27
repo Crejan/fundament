@@ -42,7 +42,7 @@ data read by the store's `parse_slot` plus a namespace `ns`:
 
 - a type's or class's `secrets` block, for slots a mechanism owns;
 - the product's `catalogue/slots.yml`, keyed by entity, for the entities no
-  catalogue entry owns: host, pool, volume, WireGuard and wireless interface,
+  catalogue entry owns: host, pool, volume, WireGuard interface,
   BMC, backup repository, provider (per provider type), cloud account,
   estate, OIDC client, portal, relying party, alert receiver (per receiver
   kind), person, account (per kind), command account.
@@ -103,8 +103,7 @@ each provider type (an offsite backup provider's admin key and the quota
 probe's key), an alert receiver's credential by kind (a mail receiver's
 is optional: the SMTP AUTH record, user and password, for a relay that
 asks for one; absent, the receiver sends without AUTH, and the gate does
-not stop on it), a wireless interface's network
-record, and a BMC's login on each host whose hardware profile has one,
+not stop on it), and a BMC's login on each host whose hardware profile has one,
 with the site's BMC administrator password and an optional factory
 login. Further:
 
@@ -427,7 +426,7 @@ Not offered:
 ## What a site provides
 
 - The values of its `stop` slots before the gate passes: provider tokens
-  and keys, alert receiver credentials, wireless network and BMC login
+  and keys, alert receiver credentials, BMC login
   records, the installer's and the appliance's root hashes, cloud account
   and estate notifier credentials, OIDC relying-party secrets, play targets'
   become passwords, wherever the

@@ -44,7 +44,7 @@ from .yamlio import read_yaml
 # The entities slots.yml keys rows by, and the namespaces each derives in: `host` per host,
 # `site` once while one such entity exists.
 ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wireguard": ("host",),
-             "wireless": ("host",), "bmc": ("host", "site"), "repository": ("site",),
+             "bmc": ("host", "site"), "repository": ("site",),
              "provider": ("site",), "cloud-account": ("site",), "estate": ("site",),
              "client": ("service",), "gate": ("service",), "portal": ("site",),
              "relying-party": ("site",),
@@ -58,7 +58,7 @@ WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password"
              # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
              # groups_api, a provider entry's field
              "issuer", "groups_api")
-IFACE_ROWS = ("wireguard", "wireless")  # interface types slots.yml keys rows by
+IFACE_ROWS = ("wireguard",)  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace", "pinned")
 

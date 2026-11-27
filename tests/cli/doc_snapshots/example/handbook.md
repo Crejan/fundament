@@ -55,7 +55,6 @@ Explained in [`model/findings.md#what-fundament-check-prints`](product/model/fin
 
 - doc/secrets-sources.md has no row for slot host/desk1/dkms-mok-cert (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot host/desk1/dkms-mok-key (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
-- doc/secrets-sources.md has no row for slot host/desk1/wifi-wl0 (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot host/fw/firmware-subscription (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot host/hv1/bmc-login (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot host/robot1/ssh-host-key (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
@@ -106,12 +105,12 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Network](network/index.md) | 7 segments |
 | [Services](services.md) | 21 services |
 | [Flows](flows/index.md) | 52 flows |
-| [Secrets](secrets.md) | 79 slots |
+| [Secrets](secrets.md) | 78 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 38 findings |
+| [Findings](findings.md) | 37 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -225,7 +224,7 @@ Hosts kept in the model that no converge reaches.
 
 ## Findings
 
-38 findings, as `fundament check` lists them: [findings](findings.md).
+37 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -488,7 +487,6 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 |---|---|---|---|---|
 | `host/desk1/dkms-mok-cert` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/desk1/dkms-mok-key` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
-| `host/desk1/wifi-wl0` | record | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/fw/firmware-subscription` | blob | no | [fw](hosts/fw.md) | no source stated |
 | `host/fw/root-password-hash` | hash | yes | [fw](hosts/fw.md) | [Set at the appliance's console on delivery](site/doc/secrets-sources.md) |
 | `host/hv1/bmc-login` | record | yes | [hv1](hosts/hv1.md) | no source stated |

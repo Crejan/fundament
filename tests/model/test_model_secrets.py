@@ -29,9 +29,9 @@ EXAMPLE_REFS = {
     "site/provider/vault-box/admin-key", "site/provider/webspace/deploy-key",
     *(f"site/provider/cloudy/{a}/token" for a in ("bake", "booking", "svc")),
     "site/estate/lab/node-key", "site/estate/lab/notifier",
-    # revision 3 fixes: diag agent, appliance, radio, BMC, directory, alerting, install,
+    # revision 3 fixes: diag agent, appliance, BMC, directory, alerting, install,
     # the controller's automation key, the offsite quota probe
-    "account/diag-agent/ssh-key", "host/desk1/wifi-wl0",
+    "account/diag-agent/ssh-key",
     # the class workstation's MOK pair and enrolment password
     "host/desk1/dkms-mok-key", "host/desk1/dkms-mok-cert", "host/desk1/mok-enroll-password",
     # The realm members' join passwords.
