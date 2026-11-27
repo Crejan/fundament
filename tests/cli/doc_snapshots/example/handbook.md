@@ -232,6 +232,7 @@ task:
 - [Install the pinned release](product/operate/install-release.md)
 - [First install of a site](product/operate/first-install.md)
 - [Take over a hand-made appliance](product/operate/appliance-takeover.md)
+- [Review the mesh account](product/operate/review-mesh.md)
 - [Restore from a backup](product/operate/restore.md)
 - [Build or change a site's structure](product/operate/build-site.md); look in [the catalogue](reference/catalogue/index.md) first
 - [Write the site's own pages](product/operate/site-pages.md)

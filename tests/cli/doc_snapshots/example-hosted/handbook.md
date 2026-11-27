@@ -151,6 +151,7 @@ task:
 - Install the pinned release (`operate/install-release.md`)
 - First install of a site (`operate/first-install.md`)
 - Take over a hand-made appliance (`operate/appliance-takeover.md`)
+- Review the mesh account (`operate/review-mesh.md`)
 - Restore from a backup (`operate/restore.md`)
 - Build or change a site's structure (`operate/build-site.md`); look in [the catalogue](reference/catalogue/index.md) first
 - Write the site's own pages (`operate/site-pages.md`)

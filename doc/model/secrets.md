@@ -348,8 +348,9 @@ wildcard. A role that needs a site-wide slot on a host is a model
 decision then, not a widening of the lookup.
 The relations so far: the directory server's, the IdP's, the alerting
 provider's receivers, and a mesh peer's provider: a host that
-provides a `mesh-peer` service reads `site/provider/<its provider>/` refs,
-the setup key it enrols with, and no other provider's; a
+provides a `mesh-peer` service reads `site/provider/<its provider>/setup-key`,
+the setup key it enrols with, and no other slot of any provider (the provider's
+management `token` is the controller's); a
 zone's host: the one account token
 `site/provider/<source>/<account>/token` its cloud source reads; and a
 backup host: the key and password `site/backup/<repository>/` of each

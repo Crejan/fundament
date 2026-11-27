@@ -14,6 +14,7 @@ Options of each role: `ansible-doc -t role`; the traps are in each role's README
 | `unbound_stub_zones` | a stub zone per `dns-zone` in the site's Unbound | a converged host providing a `dns` service on a site with zones |
 | `opnsense_config_repo` | the receiver of the appliance's export | class `firewall-config-repo` |
 | `opnsense_bootstrap`, `opnsense_converge`, `opnsense_captive_portal` | the appliance | the playbooks below, never a converge |
+| `netbird_inventory` | the mesh account's objects against the model's, a report | `mesh_inventory.yml`, never a converge |
 
 | Playbook | Action | Variable |
 |---|---|---|
@@ -21,5 +22,9 @@ Options of each role: `ansible-doc -t role`; the traps are in each role's README
 | `opnsense_converge.yml` | policy from the model, `--check` first | `fundament_firewall` |
 | `opnsense_portal.yml` | upload the portal templates | `fundament_firewall` |
 | `vpn_client_cert.yml` | An IKEv2 client certificate from the site CA for a person's CSR | `person`, `csr`, `dest` |
+| `mesh_inventory.yml` | the mesh account read (GET only) and classified, a report in the run's output directory; the operator's alone | `mesh_provider` (a site with several) |
 
-Filters: `opnsense.py` (comparing intended policy with what the API reports, takeover), `ptp.py`. Derivations live in `fundament_model.netconfig` and `fundament_model.opnsense`.
+Filters: `opnsense.py` (comparing intended policy with what the API reports, takeover), `netbird.py`
+(a mesh account against the model), `ptp.py`. Module: `netbird_info` (the account, read). Lookup:
+`model` (`mesh`, `mesh_wanted`). Derivations live in `fundament_model.netconfig`,
+`fundament_model.opnsense` and `fundament_model.mesh`.

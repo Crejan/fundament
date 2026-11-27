@@ -80,8 +80,8 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Hosts](hosts/index.md) | 12 |
 | [Network](network/index.md) | 8 segments |
 | [Services](services.md) | 19 |
-| [Flows](flows/index.md) | 30 |
-| [Secrets](secrets.md) | 46 slots |
+| [Flows](flows/index.md) | 32 |
+| [Secrets](secrets.md) | 47 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 2 persons |
@@ -208,6 +208,7 @@ task:
 - Install the pinned release (`operate/install-release.md`)
 - First install of a site (`operate/first-install.md`)
 - Take over a hand-made appliance (`operate/appliance-takeover.md`)
+- Review the mesh account (`operate/review-mesh.md`)
 - Restore from a backup (`operate/restore.md`)
 - Build or change a site's structure (`operate/build-site.md`); look in [the catalogue](reference/catalogue/index.md) first
 - Write the site's own pages (`operate/site-pages.md`)
@@ -291,6 +292,7 @@ controller-side one of a collection the site runs. Each runs as
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
 | identity.ca_revoke | Revoke at the online signer: one serial, or every certificate still valid of a person. |
 | identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
+| network.mesh_inventory | A read-only inventory of the mesh provider's account. |
 | network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 
@@ -433,6 +435,7 @@ The site has no `doc/secrets-sources.md`: no `stop` slot states its source.
 | `site/provider/far-box/admin-key` | blob | yes | every converge | no source stated |
 | `site/provider/nimbus/lookup/token` | text | yes | [hv2](hosts/hv2.md) | no source stated |
 | `site/provider/overlay/setup-key` | text | yes | [hv1](hosts/hv1.md) | no source stated |
+| `site/provider/overlay/token` | text | no | every converge | no source stated |
 
 ## generate
 

@@ -61,6 +61,7 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("install-release.md", "Install the pinned release"),
          ("first-install.md", "First install of a site"),
          ("appliance-takeover.md", "Take over a hand-made appliance"),
+         ("review-mesh.md", "Review the mesh account"),
          ("restore.md", "Restore from a backup"),
          ("build-site.md", "Build or change a site's structure"),
          ("site-pages.md", "Write the site's own pages"))
@@ -272,9 +273,11 @@ def runs_on(site: Site, play: dict[str, Any], host: str) -> bool:
 
 
 # Controller modules that act on a part of the model only some sites have, by the profile
-# predicate that holds on a host of such a site: the site CA, a hosted directory.
+# predicate that holds on a host of such a site: the site CA, a hosted directory, a mesh
+# with a driver.
 MODULE_NEEDS = {"fundament.core.site_ca_sign": "site_ca",
-                "fundament.identity.workspace_person": "ldap_client"}
+                "fundament.identity.workspace_person": "ldap_client",
+                "fundament.network.netbird_info": "mesh_peer"}
 
 
 def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:

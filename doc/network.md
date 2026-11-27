@@ -22,6 +22,7 @@ phases, predicates and `after` reasons live in
 | `opnsense_converge` | `firewall`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_captive_portal` | `firewall`, predicate `captive_portal`; playbook only | [The appliance](#the-appliance) |
 | `mesh_peer` | `base`, predicate `mesh_peer`, `service` | [The mesh peer](#the-mesh-peer) |
+| `netbird_inventory` | playbook only | [The mesh's management](#the-meshs-management) |
 | `dns_zone` | `base`, predicate `dns_zone_provider`, `service` | [Dynamic zones](#dynamic-zones) |
 | `unbound_stub_zones` | `base`, predicate `zone_resolver`, `service` | [Dynamic zones](#dynamic-zones) |
 
@@ -162,6 +163,52 @@ Inputs, bound by `bind_mesh_peer`: `mesh_peer_management_url`, `_setup_key` (a l
 
 Traps: a client switched off restores its saved file on `down`; the product's writer rewrites it on
 its next run. A changed setup key re-enrols nothing: `netbird down`, then a converge.
+
+## The mesh's management
+
+The mesh's management side (groups, networks, policies, nameserver groups in the provider's
+account) comes from the model in four steps, each its own landing: an inventory, a review with
+the operator, the converge of the objects the product marks as its own, and the takeover of
+hand-made ones. Step 1, the inventory, is built; nothing is written to the account yet, and the
+routes are still assigned in the mesh's management by hand.
+
+`fundament play SITE network.mesh_inventory [-e mesh_provider=<name>]` runs on the controller
+(`hosts: localhost`) and is the operator's alone: an agent session (`CLAUDECODE=1`) is refused
+before the site loads, as for `fundament ssh`, and the run holds the boundary and the store as a
+converge does. It reads, with the token in `site/provider/<mesh>/token` (a `stop` slot, made by
+the operator, in no host's scope), every object of the account with GET alone: the account's
+range, groups, peers, networks with their routers and resources, the deprecated routes,
+policies with their rules, nameserver groups, the DNS settings, setup keys (name and expiry;
+the key is dropped as it is read) and posture checks (module `fundament.network.netbird_info`).
+The API base is the provider's `api`, else the origin of its `management` URL, else the vendor's
+hosted API (`https://api.netbird.io`).
+
+`fundament_model.mesh.mesh_wanted` derives what the account would hold:
+
+| Model fact | Derived object |
+|---|---|
+| a segment a `mesh-peer` service of the provider `routes` | group `fundament:route-<segment>` of its routing peers; network `fundament:<segment>` with one router on that group, masquerade on, metric 9999 |
+| an IPv4 address an allow flow from the mesh reaches on the host firewalls (`flows_to`) | a resource `<address>/32` of its segment's network, in the flow's group |
+| an allow flow from the mesh | group `fundament:<flow>` (its resources, and a destination host that is itself a peer); policy `fundament:<flow>`, one rule per protocol, accept, not bidirectional |
+| a `dns` service the mesh is admitted to, with an address on a routed segment | nameserver group `fundament:<service>`: its addresses there (at most three, udp 53), the routed segments' zones and the service's `suffixes`, not primary |
+
+The mesh as a flow source is the `foreign` rows of `policy.yml` holding the account's range or a
+peer's address, until the provider states its prefix. The source group the policies and
+nameserver groups admit is no model fact yet: it stays unset, and sources are not compared.
+
+The role `netbird_inventory` classifies each object of the account: `owned` (the model derives
+one of that name, or a hand-made one holds what a derived one would, and the report names it),
+`would-change` (owned, with the fields that differ) or `no-model-fact` (nothing in the model
+states it). A hand-made object matches by function: a group by its peers and resources, a network
+by its routing peers and a segment prefix holding its resources, a route by its prefix and
+routing peers, a policy by its protocols, ports and destinations (an overlap is named), a
+nameserver group by its match domains. Derived objects the account lacks are listed as absent.
+The report, `mesh-inventory.md` and `mesh-inventory.json`, goes to the run's output directory
+(`fundament_play.output`), never into a site file; the play prints one summary line.
+
+The review with the operator ([operate/review-mesh.md](operate/review-mesh.md)) decides what
+comes from the model, what the model must gain and what stays by hand. Endpoints and traps:
+the role's README.
 
 ## Dynamic zones
 
@@ -415,7 +462,9 @@ refreshes it, and nothing alerts on the box's copy.
 | `mesh` provider: `driver: netbird`, `management` | `site.yml` `providers` | str, url | the client the product installs and where it enrols; no driver, no role |
 | `mesh` provider `dns: {domain}`; host or class `resolver` | `site.yml`; `hosts/`, `classes.yml` | map; name | the client brings a resolver; which DNS service a host uses |
 | `site/provider/<mesh>/setup-key` | secret store | text, imported | the reusable setup key from the mesh's management |
-| `foreign` row of the mesh's prefix | `policy.yml` | prefix | the mesh as a flow source; the product derives none yet |
+| `mesh` provider `api` | `site.yml` `providers` | https url | the management's API base where it is not the `management` URL's origin; the vendor's hosted API without either |
+| `site/provider/<mesh>/token` | secret store | text, imported, not required | a service user's admin token the mesh plays read on the controller; no host's scope |
+| `foreign` row of the mesh's prefix | `policy.yml` | prefix | the mesh as a flow source; the inventory takes the rows holding the account's range or a peer's address |
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |
 | `dns-zone` service: `provided_by: {host}`, `segments`, `params.zone`, `source`, `account`, `interval`, `ttl`, `records` | `services.yml` | model | a zone a source fills, its server and its refresh |

@@ -74,6 +74,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Install the pinned release | none in the site | [install-release.md](install-release.md) | [../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli) | |
 | First install of a site | the whole site, then `public/` | [first-install.md](first-install.md) | [../converge/index.md](../converge/index.md) | the boundary, the hermetic Ansible settings |
 | Take over a hand-made appliance | `hosts/<fw>.yml` | [appliance-takeover.md](appliance-takeover.md) | [../network.md#the-appliance](../network.md#the-appliance) | |
+| Review the mesh account | `site.yml` `providers`, `policy.yml` `foreign`; the store | [review-mesh.md](review-mesh.md) | [../network.md#the-meshs-management](../network.md#the-meshs-management) | the API's write endpoints |
 | Restore from a backup | none, or a service's `restored_copy` | [restore.md](restore.md) | [../model/storage.md#backups](../model/storage.md#backups) | |
 | Build or change a site's structure | `catalogue/`, `services.yml`, `identity.yml`, `collections/` | [build-site.md](build-site.md) | [../model/catalogue.md](../model/catalogue.md) | |
 | Write the site's README | `<site>/README.md`; with several sites, the repository's root `README.md` | [site-pages.md#readmemd](site-pages.md#readmemd) | | |
@@ -122,7 +123,7 @@ positional; `names`, `discover`, `adopt`, `flows`, `boot` and `iso build` take `
 | `fundament secret [SITE] slots` | the slots the model derives; no store | agent |
 | `fundament secret [SITE] <op>` | every other store operation ([../secret-store/cli.md#subcommands](../secret-store/cli.md#subcommands)) | operator |
 | `fundament converge [SITE] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]` | converge the site from its model | operator |
-| `fundament play [SITE] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff]`, `fundament play --list` | a lifecycle playbook | operator |
+| `fundament play [SITE] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff]`, `fundament play --list` | a lifecycle playbook | operator; `network.mesh_inventory` refused in an agent session |
 | `fundament controller [SITE] check`, `fundament controller [SITE] import-known-hosts FILE` | whether this controller can converge the site, one line per prerequisite; another controller's carried `known_hosts` merged in | operator |
 | `fundament ssh [SITE] HOST [-t] [-- CMD...]` | a shell or a command on a model host as root with the automation key, host keys pinned, never trusted on first use; a pct guest on its node | operator; refused in an agent session |
 | `fundament ssh-config [SITE]` | what a `fundament ssh` session pins for every host; no store, writes nothing | agent |
