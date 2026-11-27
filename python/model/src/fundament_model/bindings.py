@@ -47,6 +47,7 @@ from .datasets import (
     shares_on,
     zfs_dataset,
 )
+from .derived import NODE_FIREWALL
 from .dns_zone import forwards as zone_forwards
 from .dns_zone import token_ref as zone_token_ref
 from .dns_zone import zones as dns_zones
@@ -133,6 +134,7 @@ from .query import (
     hypervisor,
     live_names,
     names,
+    names_attachment,
     os_like,
     providers,
     realm_name,
@@ -144,6 +146,7 @@ from .query import (
 )
 from .resolve import host_addresses, router, site_addresses, site_names
 from .servers import resolvers, search_list, time_servers
+from .sources import ref_sources
 
 
 @dataclass(frozen=True)
@@ -231,14 +234,10 @@ def hosts_address(site: Site, host: str) -> str | Refusal:
     51, D2): its attachment on its cluster's link segment, else, outside a cluster, the
     FQDN's attachment; taken from the model, never from facts. None of them: a refusal,
     never 127.0.1.1."""
-    own = host_addresses(site_addresses(site), host)
-    cluster = next((c for c in site.virt.clusters.values() if host in c.members), None)
-    if cluster is not None:
-        rec = next((a for a in own if a.segment == cluster.link), None)
-        where = f"its cluster {cluster.name}'s link segment {cluster.link}"
-    else:
-        rec = fqdn_attachment(site, host)
-        where = "a zoned segment (it is in no cluster)"
+    cluster = cluster_of(site, host)
+    rec = names_attachment(site, host)
+    where = (f"its cluster {cluster.name}'s link segment {cluster.link}" if cluster is not None
+             else "a zoned segment (it is in no cluster)")
     if rec is None:
         return Refusal(f"host {host}: base_hosts_loopback is false and the host holds no "
                        f"attachment on {where}; its names map to no address, never to "
@@ -896,6 +895,83 @@ def bind_proxmox_cluster(site: Site, host: str) -> dict[str, Any]:
         "proxmox_cluster_known_hosts": refused if refused is not None else known,
         "proxmox_cluster_quorum_device": quorum,  # every member installs the client
         "proxmox_cluster_ha": cluster.ha,
+    }
+
+
+NODE_ENABLE = f"{NODE_FIREWALL}.proxmox_firewall_enable"
+_PVE_ACTIONS = {"allow": "ACCEPT", "deny": "DROP", "reject": "REJECT"}
+_PVE_PROTOS = {"icmpv6": "ipv6-icmp"}  # /etc/protocols, which pve-firewall checks against
+_PVE_SOURCE_MAX = 512  # pve-firewall's longest -source value
+
+
+def _source_lists(sources: tuple[str, ...]) -> list[str]:
+    """The sources as comma lists no longer than pve-firewall takes, in order."""
+    out: list[str] = []
+    for source in sources:
+        if out and len(out[-1]) + 1 + len(source) <= _PVE_SOURCE_MAX:
+            out[-1] += f",{source}"
+        else:
+            out.append(source)
+    return out
+
+
+def node_firewall_rules(site: Site, host: str) -> list[dict[str, Any]]:
+    """The node's inbound rules as host.fw lines take them, in the order of `host_rules`
+    (deny before allow): one per rule, so one per address family, and one per ICMP type; the
+    sources as a comma list (split where it grows past pve-firewall's limit). Every rule
+    holds on every address of the node, as ufw_base's do; ICMP renders, since pve-firewall,
+    unlike ufw, admits no echo by itself."""
+    require_host(site, host)
+    out = []
+    for rule in host_rules(site, host):
+        dport = "" if rule.ports is None else str(rule.ports).replace("-", ":")
+        for source in _source_lists(rule.sources):
+            for kind in rule.icmp_types or ("",):
+                out.append({"action": _PVE_ACTIONS[rule.action], "iface": rule.interface or "",
+                            "source": source, "dport": dport, "icmp_type": kind,
+                            "proto": "" if rule.proto == "any" else _PVE_PROTOS.get(
+                                rule.proto, rule.proto),
+                            "log": rule.log, "flow": rule.flow})
+    return out
+
+
+def _datacenter(site: Site, host: str) -> bool | Refusal:
+    """Whether the node's switch reaches the datacenter level; cluster.fw is one file for every
+    member, so a cluster whose members' switches disagree on it is refused."""
+    from .profile_table import level_values  # profile_table imports the catalogue, which imports us
+
+    cluster = cluster_of(site, host)
+    on: dict[str, bool] = {}
+    for node in cluster.members if cluster is not None else (host,):
+        found = level_values(site, node)[0].get(NODE_ENABLE)
+        if found is not None:
+            on[node] = found.value != "none"
+    if len(set(on.values())) > 1:
+        return Refusal(
+            f"host {host}: cluster {cluster.name} has one datacenter firewall (cluster.fw) and "
+            f"{NODE_ENABLE} switches it on at {', '.join(n for n in sorted(on) if on[n])} and "
+            f"leaves it off at {', '.join(n for n in sorted(on) if not on[n])}; give every "
+            "member datacenter or node, or every member none")
+    return on.get(host, False)
+
+
+def bind_proxmox_firewall(site: Site, host: str) -> dict[str, Any]:
+    """The node's rules (`node_firewall_rules`), the management IP set (the controller's and
+    the admin sources' prefixes), the network Proxmox should detect as the node's
+    local_network (the segment its names resolve on: `names_attachment`), and whether the
+    datacenter firewall is on (`_datacenter`)."""
+    require_host(site, host)
+    rec = names_attachment(site, host)
+    controller = [str(s.network) for s in (ref_sources(site, site.info.controller)
+                                           if site.info.controller is not None else ())]
+    return {
+        "proxmox_firewall_rules": node_firewall_rules(site, host),
+        "proxmox_firewall_management": list(dict.fromkeys(controller + admin_sources(site))),
+        "proxmox_firewall_local_network": str(site.segments[rec.segment].prefix)
+        if rec is not None else Refusal(
+            f"host {host}: no attachment on the segment its names resolve on (its cluster's "
+            "link, else a zoned one); Proxmox takes its local_network from there"),
+        "proxmox_firewall_datacenter": _datacenter(site, host),
     }
 
 

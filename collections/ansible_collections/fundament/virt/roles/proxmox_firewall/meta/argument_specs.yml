@@ -1,0 +1,60 @@
+---
+# Every input of proxmox_firewall; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A Proxmox node's own firewall, pve-firewall
+    description:
+      - Writes the datacenter's /etc/pve/firewall/cluster.fw (its switch and the management IP
+        set) and the node's /etc/pve/local/host.fw (its switch, the conntrack option and the
+        node's rules from the model) whole, validates them with pve-firewall compile, and
+        switches a level on only where the site's switch says so and the date of the recorded
+        hand check stands beside it. Before switching on it refuses a dormant guest firewall,
+        a local network other than the model's and rules without a NIC-wide SSH allow; it
+        starts a timer that switches the level off again unless a fresh SSH connection, and on
+        a cluster member the quorum and the corosync links, prove the node reachable. It
+        writes no guest firewall file and no NIC flag.
+    options:
+      proxmox_firewall_enable:
+        type: str
+        choices: [none, datacenter, node]
+        default: none
+        description: The site's switch, per node (host or class). C(none) writes both files
+          with enable 0; C(datacenter) switches the datacenter firewall on and leaves the
+          node's input as it was (host.fw enable 0), which changes the guests' path only;
+          C(node) switches both on. Every member of a cluster is C(none), or none is. No level
+          goes on before the hand check of doc/virt.md is recorded and its date stands in
+          proxmox_firewall_hand_check.
+      proxmox_firewall_hand_check:
+        type: str
+        default: ""
+        description: The date (YYYY-MM-DD, quoted) of the recorded read-only hand check on one
+          node of the site (doc/virt.md). Without it no level is switched on.
+      proxmox_firewall_conntrack_allow_invalid:
+        type: bool
+        default: false
+        description: host.fw nf_conntrack_allow_invalid, Proxmox's remedy where a guest
+          routes asymmetric paths and the conntrack drops its packets as INVALID.
+      proxmox_firewall_rules:
+        type: list
+        elements: dict
+        default: []
+        description: The node's inbound rules in host.fw order (deny before allow), each
+          C(action) (ACCEPT, DROP, REJECT), C(source) (a comma list of one family),
+          C(proto), C(dport), C(icmp_type), C(iface) (empty for none), C(log) and C(flow).
+          Bound.
+      proxmox_firewall_management:
+        type: list
+        elements: str
+        default: []
+        description: The management IP set, the controller's and the admin sources'
+          prefixes; Proxmox adds the local network itself. Bound.
+      proxmox_firewall_local_network:
+        type: str
+        required: true
+        description: The prefix of the segment the node's names resolve on (its cluster's
+          link, else its FQDN's), which pve-firewall localnet must detect. Bound.
+      proxmox_firewall_datacenter:
+        type: bool
+        default: false
+        description: The datacenter firewall is on, the same on every member of a cluster.
+          Bound.

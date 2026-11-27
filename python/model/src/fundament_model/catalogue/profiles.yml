@@ -201,7 +201,7 @@ profiles:
   # their own tier after this one.
   hypervisor:
     description: "A Proxmox node: interface pinning, Proxmox, cluster membership, its datasets and
-      storages, its containers, VMs and guest backup jobs."
+      storages, its containers, VMs and guest backup jobs, its firewall."
     rows:
       # network collection: the pins before the interfaces file that names them.
       - {role: fundament.network.interface_pinning, phase: os, when: network_managed, os: [debian],
@@ -226,6 +226,10 @@ profiles:
       - {role: fundament.virt.proxmox_backup_job, phase: service, when: guest_backup_jobs,
          os: [debian], bind: proxmox_backup_job, after: [fundament.virt.container_state_datasets],
          why: "a dir storage the job dumps to is added in the storage phase"}
+      # The node's own firewall, Proxmox's: off until the site switches it on per node.
+      - {role: fundament.virt.proxmox_firewall, phase: harden, os: [debian],
+         bind: proxmox_firewall, after: [fundament.virt.proxmox_cluster],
+         why: "a join replaces the joiner's /etc/pve, cluster.fw and host.fw included"}
   # fundament.virt: a rented VM without Proxmox carries its containers on Incus.
   incus-host:
     description: "A host that carries containers on Incus: the daemon, then its containers."

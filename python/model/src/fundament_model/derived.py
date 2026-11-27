@@ -21,19 +21,21 @@ from .ca import CA_TYPE
 from .ca import flows as ca_flows
 from .dns_zone import ZONE_TYPE, resolver_hosts
 from .entities import (
+    ADMIN_SOURCES,
     AT_HOST,
     AT_ROUTER,
     FLOW_PLACES,
     INTERNET,
     Flow,
     FlowPort,
+    PortRange,
     Ref,
     Segment,
     Site,
 )
 from .idp import gate_services, idp_service, sso_services
 from .people import account_hosts, command_blocks, directory_services
-from .query import providers, scrape_via, serving, ssh_service
+from .query import names_attachment, providers, scrape_via, serving, ssh_service
 from .relations import (
     FORWARD_INTERNET,
     ROW_PREFIX,
@@ -61,6 +63,15 @@ EGRESS_ALLOW = "allow"  # the segment egress that derives its internet flow
 # The product type whose providers scrape the targets the model derives.
 SCRAPER_TYPE = "prometheus"
 COMMAND_ORIGIN = "command-account"  # a forced-command account's callers: no admin path
+CLUSTER_ORIGIN, PVE_MANAGEMENT = "cluster", "pve-management"
+# What the members of a Proxmox cluster reach on each other (pvecm, migration, the API's proxying).
+CLUSTER_PORTS = (FlowPort("udp", PortRange(5405, 5412)), FlowPort("tcp", PortRange(22, 22)),
+                 FlowPort("tcp", PortRange(8006, 8006)))
+# What pve-firewall admits from local_network and its `management` IP set whatever the rules say.
+PVE_MANAGEMENT_PORTS = (FlowPort("tcp", PortRange(3128, 3128)),
+                        FlowPort("tcp", PortRange(5900, 5999)),
+                        FlowPort("tcp", PortRange(60000, 60050)))
+NODE_FIREWALL = "fundament.virt.proxmox_firewall"
 # The kinds of implicit flow, each a derived flow's origin, with what its flows admit.
 ADMITS = {
     "dhcp": "A segment's DHCP clients to the provider that leases on it.",
@@ -88,6 +99,13 @@ ADMITS = {
     "publication": "The internet to a service that publishes itself under a public name; the "
                    "network sources of a publication on its own port to the proxy on that port.",
     "listener": "The internet to an appliance's IKEv2 or WireGuard listener.",
+    CLUSTER_ORIGIN: "A cluster's members to each other on its link segment, on corosync (udp "
+                    "5405-5412), ssh (tcp 22) and the API (tcp 8006); and to the quorum "
+                    "device's qnetd endpoint.",
+    PVE_MANAGEMENT: "A Proxmox node's local network, the admin sources and the controller to "
+                    "the ports Proxmox's firewall admits from them by itself: the SPICE proxy "
+                    "(tcp 3128), the consoles (tcp 5900-5999) and insecure migration (tcp "
+                    "60000-60050). At the node only.",
     "egress": "A routed segment with `egress: allow` to the internet.",
 }
 KINDS = tuple(ADMITS)
@@ -274,10 +292,57 @@ def _signer(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     yield from ca_flows(site)
 
 
+def _cluster(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """Each member of a cluster from each other at its link address, on CLUSTER_PORTS; each
+    member to the quorum device's qnetd endpoint on the link. Named
+    `cluster-<cluster>-<source>-<target>`."""
+    for c in site.virt.clusters.values():
+        for member in c.members:
+            for peer in (m for m in c.members if m != member):
+                yield f"cluster-{c.name}-{peer}-{member}", dict(
+                    source=Ref("address", f"{peer}/{c.link}"), target=Ref("segment", c.link),
+                    origin=CLUSTER_ORIGIN, hosts=(member,), ports=CLUSTER_PORTS,
+                    description=f"{peer} reaches {member} as a member of cluster {c.name}.")
+        device = c.quorum_device
+        svc = None if device is None else next(
+            (s.name for s in site.services.values()
+             if s.type == "qnetd" and device in providers(site, s.name)), None)
+        if svc is None:
+            continue  # no device; one without a qnetd service is refused by the cluster check
+        for member in c.members:
+            yield f"cluster-{c.name}-{member}-{device}", dict(
+                source=Ref("address", f"{member}/{c.link}"), target=Ref("service", svc),
+                origin=CLUSTER_ORIGIN, hosts=(device,), endpoints=("qnetd",),
+                segments=(c.link,),
+                description=f"{member} votes through the quorum device of cluster {c.name}.")
+
+
+def _pve_management(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """Every node the node firewall role runs on: its local network (`names_attachment`'s
+    segment), the admin sources and the controller to PVE_MANAGEMENT_PORTS on its address
+    there, at the node only: what pve-firewall admits by itself, so the lock says it. Named
+    `pve-management-<node>-<source>`."""
+    from .profile_table import runs_row  # the profile table reads the bindings, they read us
+
+    for host in sorted(site.hosts):
+        rec = names_attachment(site, host) if runs_row(site, host, NODE_FIREWALL) else None
+        if rec is None:
+            continue
+        sources = [Ref("segment", rec.segment)]
+        sources += [Ref("group", ADMIN_SOURCES)] if ADMIN_SOURCES in site.groups else []
+        sources += [site.info.controller] if site.info.controller is not None else []
+        for ref in dict.fromkeys(sources):
+            yield f"{PVE_MANAGEMENT}-{host}-{ref.name.replace('/', '-')}", dict(
+                source=ref, target=Ref("segment", rec.segment), origin=PVE_MANAGEMENT,
+                hosts=(host,), ports=PVE_MANAGEMENT_PORTS, at=(AT_HOST,),
+                description=f"Proxmox admits {ref.name} to its own ports on {host}.")
+
+
 # The egress flows last, so they follow every declared and derived flow.
 CONTRIBUTORS: list[Contributor] = [_clients, _gateway_echo, _scrapes, _callers, _proxies, _idp,
                                    _zones, _signer, shares, jumps, syslogs, directories,
-                                   licenses, forwards, publications, listeners, _egress]
+                                   licenses, forwards, publications, listeners, _cluster,
+                                   _pve_management, _egress]
 
 
 def derive_flows(site: Site, addresses: list[Address]) -> tuple[Flow, ...]:

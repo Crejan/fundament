@@ -103,7 +103,8 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("example.site.site_diag", "observe", ()),  # after the PSU exporter, by phase
         RoleEntry("fundament.linux.unattended_updates", "harden", ()),
         RoleEntry("fundament.linux.fail2ban", "harden", ()),
-        RoleEntry("fundament.linux.auditd", "harden", ()))  # no encrypted class: no disk role
+        RoleEntry("fundament.linux.auditd", "harden", ()),  # no encrypted class: no disk role
+        RoleEntry("fundament.virt.proxmox_firewall", "harden", ()))
     assert [e.role for e in _without_hubs(role_list(site, "desk1"))] == [
         "fundament.linux.base", "fundament.linux.host_kit", "fundament.linux.boot",
         "fundament.linux.udev_rules", "fundament.linux.group_limits",

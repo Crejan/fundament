@@ -189,6 +189,16 @@ def fqdn_attachment(site: Site, host: str) -> Address | None:
                  if site.segments[a.segment].zone is not None), None)
 
 
+def names_attachment(site: Site, host: str) -> Address | None:
+    """The attachment a node's names map to (`bindings.hosts_address`), and so the network
+    Proxmox detects as its `local_network`: on its cluster's link segment, else its FQDN's."""
+    cluster = next((c for c in site.virt.clusters.values() if host in c.members), None)
+    if cluster is None:
+        return fqdn_attachment(site, host)
+    return next((a for a in host_addresses(site_addresses(site), host)
+                 if a.segment == cluster.link), None)
+
+
 def fqdn(site: Site, host: str) -> str | None:
     """The host's FQDN: its label on `fqdn_attachment`, the same string the resolver
     answers (`names`); None where no attachment is on a zoned segment."""

@@ -37,12 +37,11 @@ Explained in `model/findings.md#finding-entitlement-admits-nobody`.
 
 - host desk1: entitlement realtime brings limits rtprio 90, nice -20, memlock unlimited, and no local user there is in its group ent-realtime, so it admits nobody; give a person with an account on desk1 the group in persons.yml
 
-## No role writes the firewall
+## Firewall set off
 
-Explained in `model/findings.md#finding-no-firewall-role`.
+Explained in `model/findings.md#finding-firewall-off`.
 
-- host hv1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
-- host hv2: no role writes its firewall; the 16 rules the model renders for it are not enforced, and policy.lock leaves them out
+- the default of fundament.virt.proxmox_firewall sets the firewall off (fundament.virt.proxmox_firewall.proxmox_firewall_enable none): 2 hosts (hv1, hv2), the rules the model renders for them are not enforced
 
 ## policy.lock and proposed rows
 
@@ -86,7 +85,7 @@ again, never this page. What only a person knows is in [the site's own pages](#t
 | [Operations](operations.md) | converge and play commands |
 | [Storage](storage.md) | |
 | [People](people.md) | 2 persons |
-| [Findings](findings.md) | 20 |
+| [Findings](findings.md) | 19 |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -175,7 +174,7 @@ A whole converge runs the tiers in this order; each host's command is on
 
 ## Findings
 
-20 findings, as `fundament check` lists them: [findings](findings.md).
+19 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -197,6 +196,7 @@ task:
 - Add a host of an existing class (`operate/add-host.md`)
 - Add a service to a host (`operate/add-service.md`)
 - Open a flow (`operate/open-flow.md`)
+- Switch on a node's firewall (`operate/switch-node-firewall.md`)
 - Add a person (`operate/add-person.md`)
 - Offboard a person (`operate/offboard-person.md`)
 - Rotate a secret (`operate/rotate-secret.md`)

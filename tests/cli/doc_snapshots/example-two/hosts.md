@@ -151,7 +151,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
 | Guests | [store](store.md), [jump](jump.md), [quorum](quorum.md) |
 | Provides | [logs](../services.md#service-logs), [mesh](../services.md#service-mesh), [netboot](../services.md#service-netboot), [resolver](../services.md#service-resolver), [sshd](../services.md#service-sshd), [time](../services.md#service-time) |
-| Firewall | [rule set](../firewall/hv1.md), not enforced: no role writes this host's firewall |
+| Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
 ## Interfaces
 
@@ -213,6 +213,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
+| [fundament.virt.proxmox_firewall](../reference/roles/virt/proxmox_firewall.md) | harden |
 
 ## Flows
 
@@ -234,7 +235,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | OS | debian-12 |
 | Hardware | generic-server: Sample Works SW-R7, 131072 MiB |
 | Provides | [cloud-names](../services.md#service-cloud-names), [lab-names](../services.md#service-lab-names), [signer](../services.md#service-signer), [sshd](../services.md#service-sshd) |
-| Firewall | [rule set](../firewall/hv2.md), not enforced: no role writes this host's firewall |
+| Firewall | [rule set](../firewall/hv2.md), not enforced: the firewall is off |
 
 ## Interfaces
 
@@ -281,6 +282,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
+| [fundament.virt.proxmox_firewall](../reference/roles/virt/proxmox_firewall.md) | harden |
 
 ## Flows
 

@@ -1,0 +1,7 @@
+---
+# Options the profile row's binding (bind_proxmox_firewall) alone sets; no level may.
+bound:
+  - proxmox_firewall_rules
+  - proxmox_firewall_management
+  - proxmox_firewall_local_network
+  - proxmox_firewall_datacenter

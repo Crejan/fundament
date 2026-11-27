@@ -37,11 +37,11 @@ Explained in [`model/findings.md#finding-host-key-half-missing`](product/model/f
 - host spoke1: public/host/spoke1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/spoke1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/spoke1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 - host store: public/host/store/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/store/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/store/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 
-## No role writes the firewall
+## Firewall set off
 
-Explained in [`model/findings.md#finding-no-firewall-role`](product/model/findings.md#finding-no-firewall-role).
+Explained in [`model/findings.md#finding-firewall-off`](product/model/findings.md#finding-firewall-off).
 
-- host hv1: no role writes its firewall; the 12 rules the model renders for it are not enforced, and policy.lock leaves them out
+- the default of fundament.virt.proxmox_firewall sets the firewall off (fundament.virt.proxmox_firewall.proxmox_firewall_enable none): 1 hosts (hv1), the rules the model renders for them are not enforced
 
 ## policy.lock and proposed rows
 
@@ -220,6 +220,7 @@ task:
 - [Add a host of an existing class](product/operate/add-host.md)
 - [Add a service to a host](product/operate/add-service.md)
 - [Open a flow](product/operate/open-flow.md)
+- [Switch on a node's firewall](product/operate/switch-node-firewall.md)
 - [Add a person](product/operate/add-person.md)
 - [Offboard a person](product/operate/offboard-person.md)
 - [Rotate a secret](product/operate/rotate-secret.md)

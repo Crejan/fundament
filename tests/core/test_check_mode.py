@@ -384,6 +384,8 @@ def test_no_jinja_expression_relies_on_an_escaped_newline(role):
 _BIRTH_KEY = ("its block runs outside check mode only, for a guest the run created, with an always "
               "that removes the node's copy; a dry run skips a guest it did not create, and the "
               "create's announcement names the key")
+_NODE_SWITCH = ("its block runs outside check mode only, on a switch the run makes; the debug "
+                "before the block says what the real run switches on, under the timer")
 SILENT: dict[tuple[str, str], str] = {
     ("virt.lxc_container", "Save the firewall state of {{ _ct.name }}"):
         "the reset's announcement names the state hash it records",
@@ -415,6 +417,9 @@ SILENT: dict[tuple[str, str], str] = {
     ("virt.incus_container", "Push the slot key into {{ _ct.name }}"): _BIRTH_KEY,
     ("virt.incus_container",
      "Write the committed half into {{ _ct.name }} and restart sshd on the key"): _BIRTH_KEY,
+    ("virt.proxmox_firewall", "Start the revert timer of the datacenter"): _NODE_SWITCH,
+    ("virt.proxmox_firewall", "Start the revert timer of the node's input"): _NODE_SWITCH,
+    ("virt.proxmox_firewall", "Stop the revert timer, the node answers"): _NODE_SWITCH,
     ("virt.incus_host", "Create the ext4 filesystem (only on a freshly formatted container)"):
         "announced with the format, on the same fact",
     ("storage.nfs_server", "Retrieve the existing key"):

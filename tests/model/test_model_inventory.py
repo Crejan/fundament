@@ -164,14 +164,15 @@ def _reach(findings: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(f for f in findings if "automation-key.pub is missing" not in f
                  and "ssh-host-key.pub is missing" not in f
                  and not f.startswith("policy: ") and "no role writes its firewall" not in f
-                 and ": entitlement " not in f)
+                 and "sets the firewall off" not in f and ": entitlement " not in f)
 
 
 def test_the_fixture_findings(site, second):
     assert [f.split(":")[0] for f in _reach(site.findings)] == ["desk1"]
     assert [f.split(":")[0] for f in _reach(second.findings)] == ["desk1"]
     # Without the automation key's public half every admin_keys host is a finding too.
-    assert {f.split(":")[0] for f in site.findings} - {"desk1"} == {
+    assert {f.split(":")[0] for f in site.findings
+            if "sets the firewall off" not in f} - {"desk1"} == {
         f"host {h}" for h in inventory(site).groups["managed"]}
 
 

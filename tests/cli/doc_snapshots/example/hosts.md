@@ -304,7 +304,7 @@ The one hypervisor; its guests stop with it.
 | Hardware | generic-server: Example Systems ES-1100, example-cpu16, 65536 MiB |
 | Guests | [store](store.md), [jump](jump.md), [dir1](dir1.md), [acme1](acme1.md), [vm1](vm1.md) |
 | Provides | [netboot](../services.md#service-netboot), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
-| Firewall | [rule set](../firewall/hv1.md), not enforced: no role writes this host's firewall |
+| Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
 ## Interfaces
 
@@ -374,6 +374,7 @@ The one hypervisor; its guests stop with it.
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
+| [fundament.virt.proxmox_firewall](../reference/roles/virt/proxmox_firewall.md) | harden |
 
 ## Flows
 

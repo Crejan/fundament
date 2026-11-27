@@ -1,0 +1,12 @@
+# fundament.virt.proxmox_firewall writes this file whole; an edit here is replaced.
+[OPTIONS]
+
+enable: {{ 1 if _proxmox_firewall_on | bool else 0 }}
+
+{% if proxmox_firewall_management %}
+[IPSET management]
+
+{% for prefix in proxmox_firewall_management %}
+{{ prefix }}
+{% endfor %}
+{% endif %}

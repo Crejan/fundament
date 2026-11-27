@@ -233,6 +233,14 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | [license-cloud-license-jump](license.md#flow-license-cloud-license-jump) | license | host [jump](../hosts/jump.md) | service [cloud-license](../services.md#service-cloud-license) | tcp/5053 tcp/5054 | The DCV seats of jump check out from cloud-license. | auto | applied |
 | [forward-cloud-license-any](forward-internet.md#flow-forward-cloud-license-any) | forward-internet | group any | service [cloud-license](../services.md#service-cloud-license) | tcp/5053 tcp/5054 | The forward of cloud-license admits any. | auto | applied |
 | [listener-ike](listener.md#flow-listener-ike) | listener | group any | service [ike](../services.md#service-ike) | esp udp/4500 udp/500 | The internet reaches ike. | auto | applied |
+| [cluster-pair-hv2-hv1](index.md#flow-cluster-pair-hv2-hv1) | cluster | address [hv2](../hosts/hv2.md)/[admin](../network/admin.md) | segment [admin](../network/admin.md) | udp/5405-5412 tcp/22 tcp/8006 | hv2 reaches hv1 as a member of cluster pair. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
+| [cluster-pair-hv1-hv2](index.md#flow-cluster-pair-hv1-hv2) | cluster | address [hv1](../hosts/hv1.md)/[admin](../network/admin.md) | segment [admin](../network/admin.md) | udp/5405-5412 tcp/22 tcp/8006 | hv1 reaches hv2 as a member of cluster pair. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
+| [cluster-pair-hv1-quorum](index.md#flow-cluster-pair-hv1-quorum) | cluster | address [hv1](../hosts/hv1.md)/[admin](../network/admin.md) | service [quorum](../services.md#service-quorum) | tcp/5403 | hv1 votes through the quorum device of cluster pair. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
+| [cluster-pair-hv2-quorum](index.md#flow-cluster-pair-hv2-quorum) | cluster | address [hv2](../hosts/hv2.md)/[admin](../network/admin.md) | service [quorum](../services.md#service-quorum) | tcp/5403 | hv2 votes through the quorum device of cluster pair. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
+| [pve-management-hv1-admin](index.md#flow-pve-management-hv1-admin) | pve-management | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | Proxmox admits admin to its own ports on hv1. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
+| [pve-management-hv1-admin-sources](index.md#flow-pve-management-hv1-admin-sources) | pve-management | group [admin-sources](index.md#group-admin-sources) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | Proxmox admits admin-sources to its own ports on hv1. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
+| [pve-management-hv2-admin](index.md#flow-pve-management-hv2-admin) | pve-management | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | Proxmox admits admin to its own ports on hv2. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
+| [pve-management-hv2-admin-sources](index.md#flow-pve-management-hv2-admin-sources) | pve-management | group [admin-sources](index.md#group-admin-sources) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | Proxmox admits admin-sources to its own ports on hv2. | auto | covered by [admin-ssh](general.md#flow-admin-ssh) |
 | [egress-admin](egress.md#flow-egress-admin) | egress | segment [admin](../network/admin.md) | internet | any | admin reaches the internet; its egress is allow. | auto | applied |
 | [egress-office](egress.md#flow-egress-office) | egress | segment [office](../network/office.md) | internet | any | office reaches the internet; its egress is allow. | auto | applied |
 | [egress-remote](egress.md#flow-egress-remote) | egress | segment [remote](../network/remote.md) | internet | any | remote reaches the internet; its egress is allow. | auto | applied |
@@ -245,7 +253,7 @@ the row, the implicit flows alone would admit less (or more) at these places
 
 | Row | Holds | Without it, less at | Without it, more at |
 |---|---|---|---|
-| [admin-ssh](general.md#flow-admin-ssh) | [pxe-admin-hv1](index.md#flow-pxe-admin-hv1) (pxe), [dns-admin-hv1](index.md#flow-dns-admin-hv1) (dns), [ntp-admin-hv1](index.md#flow-ntp-admin-hv1) (ntp) | host [quorum](../hosts/quorum.md) | - |
+| [admin-ssh](general.md#flow-admin-ssh) | [pxe-admin-hv1](index.md#flow-pxe-admin-hv1) (pxe), [dns-admin-hv1](index.md#flow-dns-admin-hv1) (dns), [ntp-admin-hv1](index.md#flow-ntp-admin-hv1) (ntp), [cluster-pair-hv2-hv1](index.md#flow-cluster-pair-hv2-hv1) (cluster), [cluster-pair-hv1-hv2](index.md#flow-cluster-pair-hv1-hv2) (cluster), [cluster-pair-hv1-quorum](index.md#flow-cluster-pair-hv1-quorum) (cluster), [cluster-pair-hv2-quorum](index.md#flow-cluster-pair-hv2-quorum) (cluster), [pve-management-hv1-admin](index.md#flow-pve-management-hv1-admin) (pve-management), [pve-management-hv1-admin-sources](index.md#flow-pve-management-hv1-admin-sources) (pve-management), [pve-management-hv2-admin](index.md#flow-pve-management-hv2-admin) (pve-management), [pve-management-hv2-admin-sources](index.md#flow-pve-management-hv2-admin-sources) (pve-management) | host [hv1](../hosts/hv1.md), host [hv2](../hosts/hv2.md), host [quorum](../hosts/quorum.md) | - |
 
 ## Admits the internet
 
@@ -315,6 +323,14 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 | <a id="flow-pxe-admin-hv1"></a>pxe-admin-hv1 | segment [admin](../network/admin.md) | service [netboot](../services.md#service-netboot) | tcp/8080 udp/4011 udp/50000-50100 udp/67 udp/69 | pxe |
 | <a id="flow-dns-admin-hv1"></a>dns-admin-hv1 | segment [admin](../network/admin.md) | service [resolver](../services.md#service-resolver) | tcp/53 udp/53 | dns |
 | <a id="flow-ntp-admin-hv1"></a>ntp-admin-hv1 | segment [admin](../network/admin.md) | service [time](../services.md#service-time) | udp/123 | ntp |
+| <a id="flow-cluster-pair-hv2-hv1"></a>cluster-pair-hv2-hv1 | address [hv2](../hosts/hv2.md)/[admin](../network/admin.md) | segment [admin](../network/admin.md) | udp/5405-5412 tcp/22 tcp/8006 | cluster |
+| <a id="flow-cluster-pair-hv1-hv2"></a>cluster-pair-hv1-hv2 | address [hv1](../hosts/hv1.md)/[admin](../network/admin.md) | segment [admin](../network/admin.md) | udp/5405-5412 tcp/22 tcp/8006 | cluster |
+| <a id="flow-cluster-pair-hv1-quorum"></a>cluster-pair-hv1-quorum | address [hv1](../hosts/hv1.md)/[admin](../network/admin.md) | service [quorum](../services.md#service-quorum) | tcp/5403 | cluster |
+| <a id="flow-cluster-pair-hv2-quorum"></a>cluster-pair-hv2-quorum | address [hv2](../hosts/hv2.md)/[admin](../network/admin.md) | service [quorum](../services.md#service-quorum) | tcp/5403 | cluster |
+| <a id="flow-pve-management-hv1-admin"></a>pve-management-hv1-admin | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | pve-management |
+| <a id="flow-pve-management-hv1-admin-sources"></a>pve-management-hv1-admin-sources | group [admin-sources](#group-admin-sources) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | pve-management |
+| <a id="flow-pve-management-hv2-admin"></a>pve-management-hv2-admin | segment [admin](../network/admin.md) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | pve-management |
+| <a id="flow-pve-management-hv2-admin-sources"></a>pve-management-hv2-admin-sources | group [admin-sources](#group-admin-sources) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | pve-management |
 
 ## Source groups
 

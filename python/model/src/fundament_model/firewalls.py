@@ -5,9 +5,11 @@ wider than the service's own flows."""
 from __future__ import annotations
 
 import ipaddress
+import re
 from collections import defaultdict
 from typing import Any
 
+from .derived import NODE_FIREWALL
 from .entities import Site
 from .masquerade import host_rules
 from .memo import per_site
@@ -16,10 +18,17 @@ from .query import expand_classes
 
 UFW = "fundament.linux.ufw_base"
 UFW_ENABLED = f"{UFW}.ufw_base_enabled"
+# A Proxmox node's: on only where the site switches the node level on and states the date of
+# the recorded hand check beside it.
+NODE_WRITER = NODE_FIREWALL
+NODE_ENABLE = f"{NODE_WRITER}.proxmox_firewall_enable"
+NODE_HAND_CHECK = f"{NODE_WRITER}.proxmox_firewall_hand_check"
+NODE_ON = "node"
+HAND_CHECK_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # A host whose firewall its own role writes, and the roles that write a container's from its
 # node.
 HUB_WRITER = "fundament.cloud.cloud_hub_firewall"
-HOST_WRITERS = (UFW, HUB_WRITER)
+HOST_WRITERS = (UFW, HUB_WRITER, NODE_WRITER)
 GUEST_WRITERS = ("fundament.virt.lxc_container", "fundament.virt.incus_container")
 _NOT_HOSTS = ("appliance", "device")
 
@@ -39,31 +48,51 @@ def firewall_role(site: Site, host: str) -> str | None:
     return next((r for r in GUEST_WRITERS if r in node), None)
 
 
+def _off(site: Site, host: str) -> tuple[str, Param] | None:
+    """The option and level value that leave the host's written firewall off: ufw_base's
+    switch false; a node's switch short of the node level, or no hand check date beside it."""
+    role = firewall_role(site, host)
+    values = level_values(site, host)[0]
+    if role == UFW:
+        found = values.get(UFW_ENABLED)
+        return (UFW_ENABLED, found) if found is not None and found.value is False else None
+    if role != NODE_WRITER:
+        return None
+    found = values.get(NODE_ENABLE)
+    if found is not None and found.value != NODE_ON:
+        return NODE_ENABLE, found
+    date = values.get(NODE_HAND_CHECK)
+    if date is not None and not HAND_CHECK_DATE.fullmatch(str(date.value)):
+        return NODE_HAND_CHECK, date
+    return None
+
+
 def firewall_off(site: Site, host: str) -> Param | None:
     """The level value that leaves the host's written firewall off, None where it is on."""
-    if firewall_role(site, host) != UFW:
-        return None
-    found = level_values(site, host)[0].get(UFW_ENABLED)
-    return found if found is not None and found.value is False else None
+    found = _off(site, host)
+    return found[1] if found is not None else None
 
 
-def _setter(site: Site, host: str, level: str) -> str:
-    """Who sets the firewall off: the host, its hardware row, or the class whose value it is."""
+def _setter(site: Site, host: str, level: str, key: str) -> str:
+    """Who sets the firewall off: the host, its hardware row, the class whose value it is, or
+    the role's default."""
     if level in ("host", "hardware", "cpu"):
         return f"host {host}" if level == "host" else f"the {level} row of {host}"
+    if level == "default":
+        return f"the default of {key.rpartition('.')[0]}"
     cat = site.catalogue
     table = cat.site_class_params if level == "site-class" else cat.class_params
     cls = next(c for c in sorted(expand_classes(cat, site.hosts[host].classes))
-               if UFW_ENABLED in table.get(c, {}))
+               if key in table.get(c, {}))
     return f"class {cls}"
 
 
 def firewall_findings(site: Site) -> list[str]:
-    """One line per setter that leaves a written firewall off on hosts flows reach, and one per
-    converged host flows reach that no role writes a firewall on (a hypervisor, whose
-    firewall the product leaves to its cluster manager): the rules the model renders for
-    them are not enforced."""
-    off: dict[str, list[str]] = defaultdict(list)
+    """One line per setter that leaves a written firewall off on hosts flows reach, one per
+    node whose switch is on without the date of the recorded hand check, and one per
+    converged host flows reach that no role writes a firewall on (an Incus host): the rules
+    the model renders for them are not enforced."""
+    off: dict[tuple[str, str, str], list[str]] = defaultdict(list)
     out = []
     for host in sorted(site.hosts):
         h = site.hosts[host]
@@ -73,11 +102,22 @@ def firewall_findings(site: Site) -> list[str]:
         if firewall_role(site, host) is None:
             out.append(f"host {host}: no role writes its firewall; the {len(rules)} rules the "
                        "model renders for it are not enforced, and policy.lock leaves them out")
-        elif (param := firewall_off(site, host)) is not None:
-            off[_setter(site, host, param.level)].append(host)
-    return [f"{who} sets the firewall off ({UFW_ENABLED} false): {len(hosts)} hosts "
+            continue
+        found = _off(site, host)
+        if found is None:
+            continue
+        key, param = found
+        if key == NODE_HAND_CHECK:
+            out.append(f"host {host}: {NODE_ENABLE} is {NODE_ON} and {NODE_HAND_CHECK} states "
+                       "no date (YYYY-MM-DD) of the recorded hand check; the role refuses to "
+                       "switch the firewall on, the rules the model renders for it are not "
+                       "enforced")
+            continue
+        value = "false" if param.value is False else str(param.value)
+        off[(_setter(site, host, param.level, key), key, value)].append(host)
+    return [f"{who} sets the firewall off ({key} {value}): {len(hosts)} hosts "
             f"({', '.join(hosts)}), the rules the model renders for them are not enforced"
-            for who, hosts in sorted(off.items())] + out
+            for (who, key, value), hosts in sorted(off.items())] + out
 
 
 def _nets(values: Any) -> list[Any]:

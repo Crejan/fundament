@@ -52,7 +52,7 @@ def test_manual_keeps_dhcp_and_egress(copy):
     ("{kinds: {nfs: check}}", "policy kinds nfs: no such kind; the kinds are dhcp, pxe, "
      "dns, ntp, gateway-echo, scrape, command-account, proxy, idp-federation, oidc, dns-zone, "
      "ca, share, jump, syslog, directory, license, forward, forward-internet, publication, "
-     "listener, egress"),
+     "listener, cluster, pve-management, egress"),
     ("{mode: off}", "policy: mode False is not a non-empty string"),
 ])
 def test_a_kind_or_mode_the_product_does_not_offer_is_refused(copy, setting, problem):
@@ -210,11 +210,14 @@ def test_a_service_target_narrows_to_some_hosts_endpoints_and_segments(copy):
 
 
 def test_no_proposed_row_admits_more_than_its_implicit_flow(site, second):
-    """Every implicit flow but the gateway echo has a row that states it exactly."""
+    """Every implicit flow has a row that states it exactly, but those that hold one host's
+    address on a segment on given ports, which no row can name: the gateway echo, a cluster's
+    traffic between its members, Proxmox's own ports on a node."""
     for s in (site, second):
         rows = {f.name: proposal(s, f) for f in all_flows(s) if f.origin}
         unstated = {f.origin for f in all_flows(s) if f.origin and rows[f.name] is None}
-        assert unstated == {"gateway-echo"}
+        assert unstated == {"gateway-echo", "pve-management"} | (
+            {"cluster"} if s.virt.clusters else set())
         assert [n for n, row in rows.items() if row is not None and row.wider] == []
 
 

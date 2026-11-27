@@ -26,20 +26,16 @@ MAKE = shutil.which("make")
 
 
 @pytest.fixture
-def site(tmp_path: Path, monkeypatch) -> Path:
+def site(tmp_path: Path) -> Path:
     """The fixture site without its five findings: the automation key's and the managed hosts'
     host key public halves written, the laptop no rule reaches (the unreachable-host
-    contract's) parked, the policy.lock written, and the hypervisor's unenforced rules (no
-    role writes a hypervisor's firewall, so no site value removes that finding) left out."""
+    contract's) parked, the policy.lock written, and the node's firewall switched on with the
+    hand check's date beside it."""
     inventory = importlib.import_module("fundament_model.inventory")
-    found = inventory.firewall_findings
-
-    def firewall_findings(s):
-        return [x for x in found(s) if not x.startswith("host hv1: ")]
-
-    monkeypatch.setattr(inventory, "FINDING_SOURCES", tuple(
-        firewall_findings if f is found else f for f in inventory.FINDING_SOURCES))
     shutil.copytree(EXAMPLE, tmp_path / "example")
+    node = "  fundament.virt.proxmox_firewall.proxmox_firewall_"
+    with (tmp_path / "example" / "hosts" / "hv1.yml").open("a") as handle:
+        handle.write(f'params:\n{node}enable: node\n{node}hand_check: "2026-12-01"\n')
     half = tmp_path / "example" / "public" / "site" / "automation-key.pub"
     half.parent.mkdir(parents=True)
     half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
@@ -88,7 +84,7 @@ def test_a_lock_the_model_differs_from_is_a_finding(site, capsys):
                             if " flow scrape " not in line))
     assert check_cmd.main([str(site)]) == 1
     out = capsys.readouterr().out
-    assert out.startswith("finding: policy.lock: 9 rules added, 0 removed, 0 sources changed")
+    assert out.startswith("finding: policy.lock: 10 rules added, 0 removed, 0 sources changed")
 
 
 def test_every_model_problem_at_once_is_exit_2(site, capsys):

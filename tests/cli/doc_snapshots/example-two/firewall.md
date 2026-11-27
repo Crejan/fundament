@@ -102,10 +102,10 @@ The plan of the appliance [fw](../hosts/fw.md) as its converge derives it
 # Firewall: hv1
 
 The inbound rule set of the host [hv1](../hosts/hv1.md) as `policy.flows_to` derives it for
-every host firewall (no role); ICMP stays with the firewall's own defaults where the
+every host firewall (fundament.virt.proxmox_firewall); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
-Not enforced: no role writes this host's firewall. `policy.lock` leaves these rules out.
+Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewall off` line.
 
 | Flow | Action | Family | Proto | Ports | From | To | Order | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -131,10 +131,10 @@ Not enforced: no role writes this host's firewall. `policy.lock` leaves these ru
 # Firewall: hv2
 
 The inbound rule set of the host [hv2](../hosts/hv2.md) as `policy.flows_to` derives it for
-every host firewall (no role); ICMP stays with the firewall's own defaults where the
+every host firewall (fundament.virt.proxmox_firewall); ICMP stays with the firewall's own defaults where the
 renderer has them.
 
-Not enforced: no role writes this host's firewall. `policy.lock` leaves these rules out.
+Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewall off` line.
 
 | Flow | Action | Family | Proto | Ports | From | To | Order | Source |
 |---|---|---|---|---|---|---|---|---|

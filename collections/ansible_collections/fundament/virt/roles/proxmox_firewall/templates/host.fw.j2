@@ -1,0 +1,12 @@
+# fundament.virt.proxmox_firewall writes this file whole; an edit here is replaced.
+[OPTIONS]
+
+enable: {{ 1 if _proxmox_firewall_on | bool else 0 }}
+ndp: 1
+nf_conntrack_allow_invalid: {{ 1 if proxmox_firewall_conntrack_allow_invalid else 0 }}
+
+[RULES]
+
+{% for r in proxmox_firewall_rules %}
+IN {{ r.action }}{{ (' -i ' ~ r.iface) if r.iface else '' }} -source {{ r.source }}{{ (' -p ' ~ r.proto) if r.proto else '' }}{{ (' -dport ' ~ r.dport) if r.dport else '' }}{{ (' -icmp-type ' ~ r.icmp_type) if r.icmp_type else '' }} -log {{ 'info' if r.log else 'nolog' }} # flow {{ r.flow }}
+{% endfor %}

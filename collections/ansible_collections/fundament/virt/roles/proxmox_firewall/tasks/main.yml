@@ -1,0 +1,305 @@
+---
+# proxmox_firewall: Proxmox's own firewall (pve-firewall, its iptables backend), the datacenter's
+# cluster.fw and this node's host.fw, both whole. A level goes on only through the site's
+# switch with the hand check's date beside it, after the preflight, the compile and the start
+# of a revert timer; a probe over a fresh connection stops the timer.
+
+- name: Refuse a switch without the recorded hand check, or one its cluster disagrees with
+  ansible.builtin.assert:
+    that:
+      - proxmox_firewall_enable == 'none' or proxmox_firewall_hand_check is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}\\Z')
+      - (proxmox_firewall_enable != 'none') == (proxmox_firewall_datacenter | bool)
+    fail_msg: >-
+      proxmox_firewall_enable is {{ proxmox_firewall_enable }}: switching Proxmox's firewall on
+      waits for the read-only hand check of doc/virt.md, recorded with its date, and that date
+      (YYYY-MM-DD, quoted) in proxmox_firewall_hand_check beside the switch; and every member
+      of a cluster switches the datacenter alike (proxmox_firewall_datacenter is
+      {{ proxmox_firewall_datacenter }}).
+
+# The controller reaches a node over ssh: without a NIC-wide allow of port 22 the node level
+# strands it. A rule scoped to one interface does not count, it shuts ssh on every other NIC.
+- name: Refuse to switch the node level on without a NIC-wide SSH rule
+  ansible.builtin.assert:
+    that: >-
+      proxmox_firewall_rules | selectattr('action', 'equalto', 'ACCEPT')
+      | selectattr('iface', 'equalto', '') | selectattr('proto', 'in', ['', 'tcp'])
+      | selectattr('dport', 'in', ['', '22']) | list | length > 0
+    fail_msg: >-
+      proxmox_firewall_enable is node but the host's rules hold no NIC-wide port 22: enabling
+      would lock it out. Add a flow to its ssh service in policy.yml.
+  when: proxmox_firewall_enable == 'node'
+
+- name: Read the datacenter's and the node's firewall files as they stand
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: [/etc/pve/firewall/cluster.fw, /etc/pve/local/host.fw]
+  register: _proxmox_firewall_live
+  failed_when: false
+
+# A missing cluster.fw is off; a missing host.fw, or one without enable, is on (Proxmox's
+# defaults). The node's input changes only where both are on.
+- name: Read which levels are on
+  ansible.builtin.set_fact:
+    _proxmox_firewall_live_dc: >-
+      {{ _proxmox_firewall_text[0] is search('^enable: *1(?![0-9])', multiline=True) }}
+    _proxmox_firewall_live_host: >-
+      {{ _proxmox_firewall_text[1] is not search('^enable: *0(?![0-9])', multiline=True) }}
+    _proxmox_firewall_want_dc: "{{ proxmox_firewall_datacenter | bool }}"
+    _proxmox_firewall_want_node: "{{ proxmox_firewall_enable == 'node' }}"
+  vars:
+    _proxmox_firewall_text: >-
+      {{ _proxmox_firewall_live.results | map(attribute='content', default='')
+         | map('b64decode') | list }}
+
+- name: Decide which level the run switches on
+  ansible.builtin.set_fact:
+    _proxmox_firewall_dc_on: "{{ _proxmox_firewall_want_dc and not _proxmox_firewall_live_dc }}"
+    _proxmox_firewall_input_on: >-
+      {{ _proxmox_firewall_want_dc and _proxmox_firewall_want_node
+         and not (_proxmox_firewall_live_dc and _proxmox_firewall_live_host) }}
+
+# Read-only, so the dry run refuses as the real run would.
+- name: Check the node before switching a level on
+  when: _proxmox_firewall_dc_on or _proxmox_firewall_input_on
+  block:
+    - name: Find the guest firewall files that are on
+      ansible.builtin.find:
+        paths: /etc/pve/firewall
+        patterns: '^[0-9]+\.fw$'
+        use_regex: true
+        contains: '^\s*enable:\s*1\s*$'
+      register: _proxmox_firewall_guest_files
+
+    - name: Find the guest NICs that carry the firewall flag
+      ansible.builtin.find:
+        paths: /etc/pve/nodes
+        recurse: true
+        depth: 3
+        patterns: '^[0-9]+\.conf$'
+        use_regex: true
+        contains: '^net[0-9]+:.*firewall=1'
+      register: _proxmox_firewall_guest_nics
+
+    # The datacenter's switch brings every guest firewall file and NIC flag to life at once;
+    # the product writes neither.
+    - name: Refuse to switch on while a guest firewall lies dormant
+      ansible.builtin.assert:
+        that:
+          - _proxmox_firewall_guest_files.files | length == 0
+          - _proxmox_firewall_guest_nics.files | length == 0
+        fail_msg: >-
+          Switching Proxmox's firewall on would bring a dormant guest firewall to life:
+          {{ ((_proxmox_firewall_guest_files.files | map(attribute='path')
+               | map('regex_replace', '$', ' has enable 1') | list)
+              + (_proxmox_firewall_guest_nics.files | map(attribute='path')
+                 | map('regex_replace', '$', ' has a NIC with firewall=1') | list))
+             | join('; ') }}.
+          Shown by: grep -l 'enable: *1' /etc/pve/firewall/*.fw; grep -l 'firewall=1'
+          /etc/pve/nodes/*/lxc/*.conf /etc/pve/nodes/*/qemu-server/*.conf. Set the guest file
+          to enable 0 or take the flag off the NIC, then run again.
+
+    - name: Find the nodes whose host.fw is off
+      ansible.builtin.find:
+        paths: /etc/pve/nodes
+        recurse: true
+        depth: 2
+        patterns: host.fw
+        contains: '^enable: *0 *$'
+      register: _proxmox_firewall_prepared
+      when: _proxmox_firewall_dc_on
+
+    - name: List the nodes of the cluster
+      ansible.builtin.find:
+        paths: /etc/pve/nodes
+        file_type: directory
+      register: _proxmox_firewall_nodes
+      when: _proxmox_firewall_dc_on
+
+    - name: Read this node's name
+      ansible.builtin.stat:
+        path: /etc/pve/local
+      register: _proxmox_firewall_local
+      when: _proxmox_firewall_dc_on
+
+    # The datacenter's switch turns on the input of every node whose host.fw does not say
+    # enable 0 (a missing file or line is on); this node's own host.fw is the write below.
+    - name: Refuse to switch the datacenter on before every other node's host.fw is off
+      ansible.builtin.assert:
+        that: _proxmox_firewall_unprepared | length == 0
+        fail_msg: >-
+          Switching the datacenter firewall on would switch on the input firewall of
+          {{ _proxmox_firewall_unprepared | join(', ') }} as well: its
+          /etc/pve/nodes/<node>/host.fw is missing or not enable 0 (shown by: grep -L
+          'enable: *0' /etc/pve/nodes/*/host.fw). Converge that node first, its switch none
+          writes enable 0, or remove the directory of a node that left the cluster.
+      vars:
+        _proxmox_firewall_unprepared: >-
+          {{ _proxmox_firewall_nodes.files | map(attribute='path') | map('basename')
+             | reject('in', _proxmox_firewall_prepared.files | map(attribute='path')
+                            | map('dirname') | map('basename') | list)
+             | reject('equalto', _proxmox_firewall_local.stat.lnk_target | default('') | basename)
+             | list }}
+      when: _proxmox_firewall_dc_on
+
+    - name: Ask pve-firewall which local network it detects
+      ansible.builtin.command:
+        argv: [pve-firewall, localnet]
+      register: _proxmox_firewall_localnet
+      changed_when: false
+      check_mode: false
+
+    # Proxmox admits the local network to corosync and the management ports by itself.
+    - name: Refuse to switch on where Proxmox detects another local network than the model's
+      ansible.builtin.assert:
+        that: _proxmox_firewall_detected == proxmox_firewall_local_network
+        fail_msg: >-
+          pve-firewall localnet uses local_network {{ _proxmox_firewall_detected or 'none' }},
+          the model's is {{ proxmox_firewall_local_network }}: Proxmox would admit the first to
+          corosync and its management ports. Make the node's name resolve to its address in
+          {{ proxmox_firewall_local_network }} (/etc/hosts), then run again.
+      vars:
+        _proxmox_firewall_detected: >-
+          {{ _proxmox_firewall_localnet.stdout
+             | regex_findall('local_network: *([0-9A-Fa-f.:/]+)') | first | default('') }}
+
+# The content first, switching nothing on: a level stays as it is or goes off. /etc/pve/local
+# is pmxcfs's link to this node's directory.
+- name: Write cluster.fw, switching nothing on
+  ansible.builtin.template:
+    src: cluster.fw.j2
+    dest: /etc/pve/firewall/cluster.fw
+  vars:
+    _proxmox_firewall_on: "{{ _proxmox_firewall_live_dc and _proxmox_firewall_want_dc }}"
+  when: not ansible_check_mode
+
+- name: Write host.fw, switching nothing on
+  ansible.builtin.template:
+    src: host.fw.j2
+    dest: /etc/pve/local/host.fw
+  vars:
+    _proxmox_firewall_on: "{{ _proxmox_firewall_live_host and _proxmox_firewall_want_node }}"
+  when: not ansible_check_mode
+
+# pve-firewall skips a line it cannot parse with a warning; before a switch a warning refuses.
+# The dry run compiles what the node holds now, not the files it would write.
+- name: Compile the firewall rules
+  ansible.builtin.command:
+    argv: [pve-firewall, compile]
+  register: _proxmox_firewall_compiled
+  changed_when: false
+  check_mode: false
+  failed_when: >-
+    _proxmox_firewall_compiled.rc != 0
+    or ((_proxmox_firewall_dc_on or _proxmox_firewall_input_on)
+        and _proxmox_firewall_compiled.stderr | length > 0)
+
+- name: Show the compile's output
+  ansible.builtin.debug:
+    msg: "{{ _proxmox_firewall_compiled.stderr_lines + _proxmox_firewall_compiled.stdout_lines }}"
+  when: ansible_check_mode or _proxmox_firewall_compiled.stderr | length > 0
+
+- name: Say what the real run switches on
+  ansible.builtin.debug:
+    msg: >-
+      the real run switches {{ 'the datacenter firewall' if _proxmox_firewall_dc_on else
+      "the node's input firewall" }} on, under a revert timer of 5 minutes that a fresh ssh
+      connection stops
+  when: ansible_check_mode and (_proxmox_firewall_dc_on or _proxmox_firewall_input_on)
+  changed_when: true
+
+# Whatever stops the run from here on, the timer switches the level off again: the datacenter
+# where it went on, else the node's input.
+- name: Arm the revert
+  when: &proxmox_firewall_switching not ansible_check_mode and (_proxmox_firewall_dc_on or _proxmox_firewall_input_on)
+  block:
+    - name: Stop a revert timer an earlier run left
+      ansible.builtin.command:
+        argv: [systemctl, stop, fundament-node-firewall-revert.timer]
+      changed_when: false
+      failed_when: false
+
+    - name: Start the revert timer of the datacenter
+      ansible.builtin.command:
+        argv: [systemd-run, --collect, --unit=fundament-node-firewall-revert, --on-active=300s,
+               /usr/bin/pvesh, set, /cluster/firewall/options, --enable, "0"]
+      changed_when: true
+      when: _proxmox_firewall_dc_on
+
+    - name: Start the revert timer of the node's input
+      ansible.builtin.command:
+        argv: [systemd-run, --collect, --unit=fundament-node-firewall-revert, --on-active=300s,
+               /usr/bin/pvesh, set, /nodes/localhost/firewall/options, --enable, "0"]
+      changed_when: true
+      when: not _proxmox_firewall_dc_on
+
+    - name: Say how the timer stops
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'cluster.fw' if _proxmox_firewall_dc_on else 'host.fw' }} goes back to enable 0
+          in 5 minutes unless the probe below passes; to keep the switch after checking by
+          hand: systemctl stop fundament-node-firewall-revert.timer
+
+- name: Write host.fw with the switch
+  ansible.builtin.template:
+    src: host.fw.j2
+    dest: /etc/pve/local/host.fw
+  vars:
+    _proxmox_firewall_on: "{{ _proxmox_firewall_want_node }}"
+
+- name: Write cluster.fw with the switch
+  ansible.builtin.template:
+    src: cluster.fw.j2
+    dest: /etc/pve/firewall/cluster.fw
+  vars:
+    _proxmox_firewall_on: "{{ _proxmox_firewall_want_dc }}"
+
+- name: Probe the node, then stop the revert timer
+  when: *proxmox_firewall_switching
+  block:
+    - name: Wait until pve-firewall has applied the switch
+      ansible.builtin.command:
+        argv: [pve-firewall, status]
+      register: _proxmox_firewall_status
+      until: "'pending changes' not in _proxmox_firewall_status.stdout"
+      retries: 12
+      delay: 5
+      changed_when: false
+
+    - name: Drop the connection the switch let through as established
+      ansible.builtin.meta: reset_connection
+
+    - name: Probe a fresh ssh connection from the controller
+      ansible.builtin.wait_for_connection:
+        connect_timeout: 10
+        sleep: 5
+        timeout: 60
+
+    - name: Read whether the node is a cluster member
+      ansible.builtin.stat:
+        path: /etc/pve/corosync.conf
+      register: _proxmox_firewall_corosync
+
+    - name: Probe the cluster's quorum
+      ansible.builtin.command:
+        argv: [pvecm, status]
+      register: _proxmox_firewall_quorum
+      until: "_proxmox_firewall_quorum.stdout is search('Quorate: +Yes')"
+      retries: 6
+      delay: 5
+      changed_when: false
+      when: _proxmox_firewall_corosync.stat.exists
+
+    - name: Probe the corosync links
+      ansible.builtin.command:
+        argv: [corosync-cfgtool, -s]
+      register: _proxmox_firewall_links
+      changed_when: false
+      failed_when: >-
+        _proxmox_firewall_links.rc != 0 or 'disconnected' in _proxmox_firewall_links.stdout
+        or 'connected:0' in _proxmox_firewall_links.stdout
+      when: _proxmox_firewall_corosync.stat.exists
+
+    - name: Stop the revert timer, the node answers
+      ansible.builtin.command:
+        argv: [systemctl, stop, fundament-node-firewall-revert.timer]
+      changed_when: true

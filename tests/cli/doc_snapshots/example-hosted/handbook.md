@@ -139,6 +139,7 @@ task:
 - Add a host of an existing class (`operate/add-host.md`)
 - Add a service to a host (`operate/add-service.md`)
 - Open a flow (`operate/open-flow.md`)
+- Switch on a node's firewall (`operate/switch-node-firewall.md`)
 - Add a person (`operate/add-person.md`)
 - Offboard a person (`operate/offboard-person.md`)
 - Rotate a secret (`operate/rotate-secret.md`)

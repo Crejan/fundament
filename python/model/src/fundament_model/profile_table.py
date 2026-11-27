@@ -107,9 +107,10 @@ def sshd_policy(site: Site, host: str) -> bool:
 
 
 def host_firewall(site: Site, host: str) -> bool:
-    """The host sets its own firewall: installed, on the apt family (ufw), no hypervisor,
-    whose firewall is its cluster manager's, no tunnel hub, whose raw iptables rules ufw would
-    flush. A container's is set from its hypervisor."""
+    """The host sets its own ufw firewall: installed, on the apt family, carrying no guests
+    (a Proxmox node's is written by fundament.virt.proxmox_firewall, ufw's forward policy
+    would cut its guests), no tunnel hub, whose raw iptables rules ufw would flush. A
+    container's is set from its node."""
     return kernel_audit(site, host) and not _carries_guests(site, host) \
         and os_like(site, host) in ("debian", "ubuntu") \
         and "cloud-hub" not in classes_of(site, host)
@@ -270,7 +271,8 @@ PREDICATES: dict[str, Predicate] = {
         lambda site, host: backend(site) == "hosted-ldap" and converged(site, host)),
     "host_firewall": Predicate(
         "An installed Debian or Ubuntu host that carries no guests and is no cloud-hub: it "
-        "sets its own ufw firewall.", host_firewall),
+        "sets its own ufw firewall. A Proxmox node's is fundament.virt.proxmox_firewall's.",
+        host_firewall),
     "host_jobs": Predicate(
         "A job of jobs.yml runs on the host.",
         lambda site, host: any(j.host == host for j in site.jobs.values())),
