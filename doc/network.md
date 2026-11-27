@@ -202,7 +202,8 @@ one of that name, or a hand-made one holds what a derived one would, and the rep
 states it). A hand-made object matches by function: a group by its peers and resources, a network
 by its routing peers and a segment prefix holding its resources, a route by its prefix and
 routing peers, a policy by its protocols, ports and destinations (an overlap is named), a
-nameserver group by its match domains. Derived objects the account lacks are listed as absent.
+nameserver group by its match domains (the same, or a part of them). Derived objects the account
+lacks are listed as absent.
 The report, `mesh-inventory.md` and `mesh-inventory.json`, goes to the run's output directory
 (`fundament_play.output`), never into a site file; the play prints one summary line.
 

@@ -6,8 +6,8 @@ fields that differ) or `no-model-fact` (nothing in the model states it). A deriv
 account lacks is listed as absent. Identity is the `fundament:` name; a hand-made object
 matches by function: a group by its peers and resources, a network by its routing peers and a
 prefix that holds its resources, a route by its network and routing peers, a policy by its
-protocols, ports and destinations, a nameserver group by its match domains. Sources are not
-compared: the model names no source group yet.
+protocols, ports and destinations, a nameserver group by its match domains (the same, or a
+part of them). Sources are not compared: the model names no source group yet.
 """
 
 from __future__ import annotations
@@ -385,8 +385,11 @@ def _nameservers(acct, wanted):
         domains = _set(ns.get("domains"))
         fields = {"nameservers": servers, "domains": domains, "groups": ns.get("groups") or [],
                   "primary": ns.get("primary"), "enabled": ns.get("enabled")}
+        # A hand-made group per domain still serves part of the derived one.
         want = by_name.get(ns.get("name")) or next(
-            (w for w in by_name.values() if domains and set(w["domains"]) == set(domains)), None)
+            (w for w in by_name.values() if domains and set(w["domains"]) == set(domains)),
+            None) or next((w for w in by_name.values() if domains and not ns.get("primary")
+                           and set(domains) <= set(w["domains"])), None)
         if want is not None:
             differences = _diff("nameservers", [f"{s['ip']}:{s['port']}/{s['ns_type']}"
                                                 for s in want["nameservers"]], servers)
