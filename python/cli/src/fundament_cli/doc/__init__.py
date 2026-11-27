@@ -268,10 +268,20 @@ def _tree_path(rel: str) -> str | None:
     return None
 
 
-def _relink(text: str, source: str, page: str, available: set[str]) -> str:
+# A link text that is the target's file name, which the copy shows as the page's title.
+_PATH_LABEL = re.compile(r"`?[\w./-]+\.md(#[\w./-]+)?`?")
+# The line a product page opens with to name its kind; authoring metadata, not for a reader.
+_KIND_MARK = re.compile(r"^\*(Explanation|Task|Reference|Runbook)\.\*\n\n", re.M)
+
+
+def _relink(text: str, source: str, page: str, available: set[str],
+            titles: dict[str, str]) -> str:
     """The relative links of the checkout's `source`, copied to the tree's `page`, pointed at
     the tree's page of their target: `doc/generated/` is the tree's own pages, the schema
-    file is `product/site-model.md`. A target the tree lacks keeps its label, unlinked."""
+    file is `product/site-model.md`. A target the tree lacks keeps its label, unlinked; a
+    label that is the target's file name becomes its title; the kind mark under the title is
+    dropped."""
+    text = _KIND_MARK.sub("", text, count=1)
     def one(m: re.Match[str]) -> str:
         label, target = m.groups()
         if target.startswith("#") or re.match(r"[a-z][a-z0-9+.-]*:", target):
@@ -280,9 +290,11 @@ def _relink(text: str, source: str, page: str, available: set[str]) -> str:
         tree = _tree_path(posixpath.normpath(posixpath.join(posixpath.dirname(source), path)))
         if tree is None or tree not in available:
             return label
+        if _PATH_LABEL.fullmatch(label) and tree in titles:
+            label = titles[tree]
         here = posixpath.dirname(page)
         if posixpath.normpath(posixpath.join(here, path)) == tree:
-            return m.group(0)
+            return f"[{label}]({target})"
         return f"[{label}]({posixpath.relpath(tree, here or '.')}{sep}{fragment})"
     parts = _FENCE.split(text)
     return "".join(p if i % 2 else _LINK.sub(one, p) for i, p in enumerate(parts))
@@ -320,7 +332,9 @@ def product_docs(doc: Path | None, available: set[str]) -> Pages:
     adrs = [p for rel, p in sources.items() if rel.startswith(ADR_DIR)]
     index = {ADR_INDEX: adr_index(adrs)} if adrs else {}
     known = available | set(tree.values()) | set(index)
-    return index | {tree[rel]: _relink(src.read_text(), rel, tree[rel], known)
+    titles = {tree[rel]: _title(src.read_text(), "") for rel, src in sources.items()}
+    return index | {tree[rel]: _relink(src.read_text(), rel, tree[rel], known,
+                                       {t: v for t, v in titles.items() if v})
                     for rel, src in sources.items()}
 
 
@@ -465,16 +479,22 @@ def navigation(all_pages: Pages, tiers: Iterable[tuple[str, list[str]]] = ()) ->
         nav.append({"Site": site_pages})
     if guide := _section(paths, f"{handbook.PRODUCT}{handbook.OPERATE}", titles):
         nav.append({"Operations guide": guide})
-    nav.append({"Product reference": reference_navigation(paths, titles)})
+    nav.append({"Product reference": reference_navigation(paths, titles, _drifts(all_pages))})
     return nav
 
 
-def reference_navigation(paths: list[str], titles: dict[str, str]) -> list[Any]:
+def _drifts(all_pages: Pages) -> bool:
+    """Whether the drift page lists anything; a page that says "None." is no menu entry."""
+    return "| Page |" in all_pages.get("reference/drift.md", "")
+
+
+def reference_navigation(paths: list[str], titles: dict[str, str], drift: bool) -> list[Any]:
     roles = [{c: _section(paths, f"reference/roles/{c}/", titles)} for c in sorted(
         {p.split("/")[2] for p in paths if p.startswith("reference/roles/") and p.count("/") == 3})]
     return [{"Catalogue": _section(paths, "reference/catalogue/", titles)},
             {"Roles": "reference/roles/index.md"}, *roles,
-            {"Playbooks": "reference/playbooks.md"}, {"Drift": "reference/drift.md"}]
+            {"Playbooks": "reference/playbooks.md"},
+            *([{"Drift": "reference/drift.md"}] if drift else [])]
 
 
 def _toml(value: Any) -> str:
@@ -612,7 +632,7 @@ def reference_tree(collections: Path, doc: Path | None) -> tuple[Pages, str]:
     paths = sorted(all_pages)
     guide = _section(paths, f"{handbook.PRODUCT}{handbook.OPERATE}", titles)
     nav = [{"Start": "index.md"}, *([{"Operations guide": guide}] if guide else []),
-           *reference_navigation(paths, titles)]
+           *reference_navigation(paths, titles, _drifts(all_pages))]
     return all_pages, configuration(f"fundament {version}", nav)
 
 

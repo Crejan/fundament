@@ -270,11 +270,12 @@ def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
     assert (out / "docs" / "product" / "converge" / "index.md").is_file()
     for page in ("index.md", "secrets.md", "operations.md", "site/doc/handover.md",
                  "product/operate/index.md", "hosts/fw.md", "firewall/fw.md",
-                 "findings.md", "reference/roles/linux/base.md", "reference/drift.md",
+                 "findings.md", "reference/roles/linux/base.md",
                  "reference/catalogue/index.md"):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page
     assert "None." in (out / "docs" / "reference" / "drift.md").read_text()
+    assert '"reference/drift.md"' not in config
     # The long lists are sections inside the model's section, which the left menu folds.
     nav = tomllib.loads(config)["project"]["nav"]
     model = next(entry["Model"] for entry in nav if "Model" in entry)
