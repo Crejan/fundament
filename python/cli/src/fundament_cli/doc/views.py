@@ -37,6 +37,7 @@ from fundament_model.bindings import Refusal, bind_opnsense_converge
 from fundament_model.derived import ADMITS, APPLIED, COVERED, OFF, implicit_flows
 from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import AT_HOST, Flow, Ref, Site
+from fundament_model.entitlements import entitlement_hosts, entitlements
 from fundament_model.errors import ModelError
 from fundament_model.firewalls import firewall_off, firewall_role
 from fundament_model.holders import NARROWS, WIDENS, held_rows
@@ -681,8 +682,93 @@ def person_accounts(site: Site, link: Linker) -> str:
     return ", ".join(out)
 
 
+def effect_text(effect: Any) -> str:
+    if effect.kind == "limits":
+        return "limits " + ", ".join(f"{k} {v}" for k, v in effect.value.stated().items())
+    return f"{effect.kind} {effect.value}"
+
+
+def _named_groups(value: Any, groups: Any) -> list[str]:
+    values = [value] if isinstance(value, str) else value if isinstance(value, list | tuple) \
+        else []
+    return [v for v in values if isinstance(v, str) and v in groups]
+
+
+def group_uses(site: Site, link: Linker) -> dict[str, list[str]]:
+    """Per identity group what names it: the access entries, sudo grants, VPN segments, portals,
+    published names, service params (those the type states as rights, and any `*group` param),
+    entitlements, certificate profiles, person profiles, accounts."""
+    groups = site.identity.groups
+    out: dict[str, list[str]] = defaultdict(list)
+    classes: dict[str, list[str]] = defaultdict(list)
+    for cls, admitted_groups in site.identity.access.items():
+        for g in admitted_groups:
+            if cls == "all":
+                out[g].append("may log in on every host")
+            else:
+                classes[g].append(link("class", cls, f"`{cls}`"))
+    for g, names in classes.items():
+        out[g].append(f"may log in on {'class' if len(names) == 1 else 'classes'} "
+                      + ", ".join(names))
+    sudo: dict[str, list[str]] = defaultdict(list)
+    for grant in active_grants(site).values():
+        if grant.group:
+            sudo[grant.group].append(f"`{grant.name}`")
+    for g, names in sudo.items():
+        out[g].append(f"sudo {'grant' if len(names) == 1 else 'grants'} " + ", ".join(names))
+    for seg in site.segments.values():
+        if seg.members:
+            out[seg.members].append(f"VPN segment {link('segment', seg.name)}")
+        for g in ((seg.portal or {}).get("sso") or {}).get("groups") or ():
+            out[g].append(f"captive portal {link('segment', seg.name)}")
+    for svc in site.services.values():
+        for pub in svc.publish:
+            kind, value = pub.auth
+            if kind == "oidc":
+                for g in value or ():
+                    out[g].append(f"sign-in to {link('service', svc.name)}'s published name")
+        stype = site.catalogue.service_types.get(svc.type)
+        rights = set(stype.user_rights) if stype is not None else set()
+        for param, value in svc.params.items():
+            if param in rights or param.endswith(("group", "groups")):
+                for g in _named_groups(value, groups):
+                    out[g].append(f"service {link('service', svc.name)}, input `{param}`")
+    for ent in entitlements(site).values():
+        out[ent.group].append(f"entitlement `{ent.name}`")
+    realm = site.identity.realm
+    for name, profile in (realm.cert_profiles if realm else {}).items():
+        if profile.get("requires_group"):
+            out[profile["requires_group"]].append(f"certificate profile `{name}`")
+    for profile in site.people.profiles.values():
+        for g in profile.groups:
+            out[g].append(f"person profile `{profile.name}`")
+    for acct in site.identity.accounts.values():
+        for g in (*acct.groups, acct.known_by, acct.pubkeys_from_group):
+            if g:
+                out[g].append(f"account `{acct.name}`")
+    return {g: list(dict.fromkeys(uses)) for g, uses in out.items() if g in groups}
+
+
+def group_kind(site: Site, group: str) -> str:
+    """What the group is: the one standing for an entitlement, or a group of that tier the
+    site names itself."""
+    for ent in entitlements(site).values():
+        if ent.group == group:
+            return f"{'site' if ent.origin is None else 'product'} entitlement {ent.name}"
+    return "named by the site" if site.identity.groups[group].tier == "entitlement" else ""
+
+
+def entitlement_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
+    return [{"name": e.name, "origin": "site" if e.origin is None else "product",
+             "group": e.group, "brings": "; ".join(map(effect_text, e.brings)),
+             "text": e.user_text or e.description,
+             "hosts": ", ".join(link("host", h) for h in entitlement_hosts(site, e))}
+            for e in entitlements(site).values()]
+
+
 def people(site: Site, link: Linker) -> dict[str, Any]:
     ident = site.identity
+    uses = group_uses(site, link)
     accounts = person_accounts(site, link)
     root_where: dict[str, list[str]] = {}
     for name in sorted(site.hosts):
@@ -693,9 +779,11 @@ def people(site: Site, link: Linker) -> dict[str, Any]:
         if holders:
             root_where[name] = sorted(set(holders))
     return {
-        "groups": [{"name": g.name, "tier": g.tier, "gid": g.gid or "", "watch": g.watch,
-                    "description": g.description}
+        "groups": [{"name": g.name, "tier": g.tier, "kind": group_kind(site, g.name),
+                    "gid": g.gid or "", "watch": g.watch, "description": g.description,
+                    "uses": "; ".join(uses.get(g.name, ()))}
                    for g in sorted(ident.groups.values(), key=lambda g: g.name)],
+        "entitlements": entitlement_rows(site, link),
         "access": [{"where": k, "groups": v} for k, v in sorted(ident.access.items())],
         "grants": [{"name": g.name, "runas": g.runas,
                     "who": link("identity", g.group) if g.group else g.account or "",

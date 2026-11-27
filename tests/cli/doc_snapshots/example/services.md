@@ -3,16 +3,31 @@
 
 ## Identity groups
 
-| Group | Tier | GID | Watched | What |
-|---|---|---|---|---|
-| <a id="identity-admins"></a>admins | role |  | yes | Operators of the site |
-| <a id="identity-directory-admins"></a>directory-admins | builtin | 1500 |  |  |
-| <a id="identity-ent-cloud"></a>ent-cloud | entitlement | 1600 |  | May book cloud nodes and log in on them |
-| <a id="identity-ent-realtime"></a>ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
-| <a id="identity-ent-recovery"></a>ent-recovery | entitlement |  | yes | An open passkey recovery window |
-| <a id="identity-ent-remote"></a>ent-remote | entitlement |  | yes | A remote access certificate may be issued |
-| <a id="identity-files-users"></a>files-users | entitlement |  |  | May mount the shared homes |
-| <a id="identity-team"></a>team | role |  | yes | Everyone who works at the site |
+"Entitlement" names two things here. A *product entitlement* is a right a catalogue entry
+declares (what it brings on the hosts it applies to, and what a holder reads in the user
+guide); the group that stands for it is `ent-<name>` unless the site maps another. A group of
+tier `entitlement` that the site names itself is only a group something else refers to. "Used
+by" lists what names each group: the access entries, grants, VPN segments, portals, published
+names, service inputs, entitlements, certificate and person profiles, accounts.
+
+| Group | Tier | Entitlement | GID | Watched | What | Used by |
+|---|---|---|---|---|---|---|
+| <a id="identity-admins"></a>admins | role |  |  | yes | Operators of the site | may log in on every host; may log in on classes `hypervisor`, `workstation`, `bastion`; sudo grants `journal`, `wiki-admin`; VPN segment [remote](network/remote.md) |
+| <a id="identity-directory-admins"></a>directory-admins | builtin |  | 1500 |  |  |  |
+| <a id="identity-ent-cloud"></a>ent-cloud | entitlement | named by the site | 1600 |  | May book cloud nodes and log in on them | person profile `staff` |
+| <a id="identity-ent-realtime"></a>ent-realtime | entitlement | product entitlement realtime |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. | entitlement `realtime` |
+| <a id="identity-ent-recovery"></a>ent-recovery | entitlement | named by the site |  | yes | An open passkey recovery window | service [login](services.md#service-login), input `recovery_group` |
+| <a id="identity-ent-remote"></a>ent-remote | entitlement | named by the site |  | yes | A remote access certificate may be issued | certificate profile `remote` |
+| <a id="identity-files-users"></a>files-users | entitlement | named by the site |  |  | May mount the shared homes | person profile `staff`; account `demo` |
+| <a id="identity-team"></a>team | role |  |  | yes | Everyone who works at the site | 4 entries, listed below the table |
+
+- team, Used by: may log in on classes `workstation`, `bastion`; sudo grant `restart-wiki`; service [wiki](services.md#service-wiki), input `editors`; sign-in to [handbook](services.md#service-handbook)'s published name; service [seats](services.md#service-seats), input `entitled_group`; person profile `staff`; person profile `visitor`; account `svc-desktops`; account `demo`
+
+## Entitlements
+
+| Entitlement | From | Group | What a holder gets | Brings | Lands on |
+|---|---|---|---|---|---|
+| realtime | product | [ent-realtime](#identity-ent-realtime) | You may run realtime-scheduled code - realtime priorities, locked memory, a negative nice value. | limits rtprio 90, nice -20, memlock unlimited | [desk1](hosts/desk1.md) |
 
 ## Who logs in where
 

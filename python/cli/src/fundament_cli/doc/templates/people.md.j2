@@ -2,7 +2,20 @@
 
 ## Identity groups
 
-{{ p.groups | table([("name", "Group", "home:identity"), ("tier", "Tier"), ("gid", "GID"), ("watch", "Watched"), ("description", "What")], link) }}
+"Entitlement" names two things here. A *product entitlement* is a right a catalogue entry
+declares (what it brings on the hosts it applies to, and what a holder reads in the user
+guide); the group that stands for it is `ent-<name>` unless the site maps another. A group of
+tier `entitlement` that the site names itself is only a group something else refers to. "Used
+by" lists what names each group: the access entries, grants, VPN segments, portals, published
+names, service inputs, entitlements, certificate and person profiles, accounts.
+
+{{ p.groups | table([("name", "Group", "home:identity"), ("tier", "Tier"), ("kind", "Entitlement"), ("gid", "GID"), ("watch", "Watched"), ("description", "What"), ("uses", "Used by")], link) }}
+{% if p.entitlements %}
+
+## Entitlements
+
+{{ p.entitlements | table([("name", "Entitlement"), ("origin", "From"), ("group", "Group", "identity"), ("text", "What a holder gets"), ("brings", "Brings"), ("hosts", "Lands on")], link) }}
+{% endif %}
 
 ## Who logs in where
 

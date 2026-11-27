@@ -3,12 +3,25 @@
 
 ## Identity groups
 
-| Group | Tier | GID | Watched | What |
-|---|---|---|---|---|
-| <a id="identity-ent-media"></a>ent-media | entitlement | 2002 |  |  |
-| <a id="identity-ent-realtime"></a>ent-realtime | entitlement |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. |
-| <a id="identity-family"></a>family | role | 2000 | yes |  |
-| <a id="identity-team"></a>team | role | 2001 |  |  |
+"Entitlement" names two things here. A *product entitlement* is a right a catalogue entry
+declares (what it brings on the hosts it applies to, and what a holder reads in the user
+guide); the group that stands for it is `ent-<name>` unless the site maps another. A group of
+tier `entitlement` that the site names itself is only a group something else refers to. "Used
+by" lists what names each group: the access entries, grants, VPN segments, portals, published
+names, service inputs, entitlements, certificate and person profiles, accounts.
+
+| Group | Tier | Entitlement | GID | Watched | What | Used by |
+|---|---|---|---|---|---|---|
+| <a id="identity-ent-media"></a>ent-media | entitlement | named by the site | 2002 |  |  | person profile `child` |
+| <a id="identity-ent-realtime"></a>ent-realtime | entitlement | product entitlement realtime |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. | entitlement `realtime` |
+| <a id="identity-family"></a>family | role |  | 2000 | yes |  | may log in on class `workstation`; VPN segment [remote](network/remote.md); VPN segment [roam](network/roam.md); person profile `child`; account `media` |
+| <a id="identity-team"></a>team | role |  | 2001 |  |  | may log in on every host; person profile `adult`; account `runner` |
+
+## Entitlements
+
+| Entitlement | From | Group | What a holder gets | Brings | Lands on |
+|---|---|---|---|---|---|
+| realtime | product | [ent-realtime](#identity-ent-realtime) | You may run realtime-scheduled code - realtime priorities, locked memory, a negative nice value. | limits rtprio 90, nice -20, memlock unlimited | [desk1](hosts/desk1.md) |
 
 ## Who logs in where
 

@@ -156,16 +156,10 @@ def host_groups(site: Site) -> list[dict[str, Any]]:
             for t in TIER_ORDER if t in groups]
 
 
-def _effect(effect: Any) -> str:
-    if effect.kind == "limits":
-        return "limits " + ", ".join(f"{k} {v}" for k, v in effect.value.stated().items())
-    return f"{effect.kind} {effect.value}"
-
-
 def _entitlement(ent: Any) -> str:
     """`name` (group): what it brings, in a few words."""
     text = f"{ent.name} ({ent.group})" if ent.group else ent.name
-    return f"{text}: {'; '.join(map(_effect, ent.brings))}" if ent.brings else text
+    return f"{text}: {'; '.join(map(views.effect_text, ent.brings))}" if ent.brings else text
 
 
 def plural(count: int, noun: str) -> str:
