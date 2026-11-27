@@ -2,7 +2,7 @@
 # Findings
 
 What loads but a converge refuses, as `fundament check` lists it, by what found it. Reading
-them: Read the findings (`operate/read-findings.md`).
+them: Read a finding (`operate/read-findings.md`).
 
 ## Hosts no connection reaches
 
@@ -194,25 +194,29 @@ Kept by hand in the site directory; a missing one is a gap in the handover.
 Start at The change loop and the task map (`operate/index.md`): the change loop, who does which step, and the task map. One page per
 task:
 
-- Add a host (`operate/add-host.md`)
-- Add a service (`operate/add-service.md`)
+- Add a host of an existing class (`operate/add-host.md`)
+- Add a service to a host (`operate/add-service.md`)
 - Open a flow (`operate/open-flow.md`)
 - Add a person (`operate/add-person.md`)
+- Offboard a person (`operate/offboard-person.md`)
 - Rotate a secret (`operate/rotate-secret.md`)
 - Move the release pin (`operate/repin.md`)
-- Read the findings (`operate/read-findings.md`)
-- A failed converge (`operate/failed-converge.md`)
-- Replace a host (`operate/replace-host.md`)
-- A new controller (`operate/new-controller.md`)
-- Build or change a site: which existing thing to use (`operate/build-site.md`); look in [the catalogue](reference/catalogue/index.md) first
-- The site's hand-written pages (`operate/site-pages.md`)
-- Take over an appliance (`operate/appliance-takeover.md`)
+- Read a finding (`operate/read-findings.md`)
+- A converge failed (`operate/failed-converge.md`)
+- Replace or reinstall a host (`operate/replace-host.md`)
+- Set up a controller (`operate/new-controller.md`)
+- Install the pinned release (`operate/install-release.md`)
+- First install of a site (`operate/first-install.md`)
+- Take over a hand-made appliance (`operate/appliance-takeover.md`)
+- Restore from a backup (`operate/restore.md`)
+- Build or change a site's structure (`operate/build-site.md`); look in [the catalogue](reference/catalogue/index.md) first
+- Write the site's own pages (`operate/site-pages.md`)
 <!-- operations.md -->
 # Operations
 
 The commands that run this site, from the model. They name the site directory `example-two`:
 run them from the directory that holds it, or leave the name out inside it. Every run is
-`--check` first. When one fails: A failed converge (`operate/failed-converge.md`). How an administrator gets in at all:
+`--check` first. When one fails: A converge failed (`operate/failed-converge.md`). How an administrator gets in at all:
 [reaching the site](reach.md).
 
 ## Converge
@@ -248,7 +252,7 @@ No run reaches probe, rlm, ups1: parked, a device, or without the `managed` clas
 **The appliance fw.** No converge touches it; its policy comes from its own play.
 It is not disposable: the play refuses to write it without
 `-e opnsense_converge_target_confirmed=fw`, the confirmation below.
-Taking over a running one: Take over an appliance (`operate/appliance-takeover.md`).
+Taking over a running one: Take over a hand-made appliance (`operate/appliance-takeover.md`).
 
 ```
 fundament play example-two network.opnsense_converge -e fundament_firewall=fw --check
@@ -393,7 +397,7 @@ a public segment).
 - The appliance fw has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
 
 What only a person knows (where the controller's state and the store key live, who holds the
-store key, the contacts): the site's `doc/handover.md`, which this site does not have yet; see The site's hand-written pages (`operate/site-pages.md`).
+store key, the contacts): the site's `doc/handover.md`, which this site does not have yet; see Write the site's own pages (`operate/site-pages.md`).
 <!-- secrets.md -->
 # Secrets
 

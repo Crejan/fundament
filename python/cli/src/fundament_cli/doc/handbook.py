@@ -43,22 +43,27 @@ from . import reference, views
 SITE_TREE = "site/"
 SITE_PAGES = f"{SITE_TREE}doc/"
 
-# The product's operations guide, one page per task; linked where the tree carries the
-# product's docs, else named.
+# The product's operations guide: its entry, then each page of the task map
+# (`operate/index.md`, Tasks) in its order, named as the row that links the page whole. A test
+# holds the two in step. Linked where the tree carries the product's docs, else named.
 TASKS = (("index.md", "The change loop and the task map"),
-         ("add-host.md", "Add a host"),
-         ("add-service.md", "Add a service"),
+         ("add-host.md", "Add a host of an existing class"),
+         ("add-service.md", "Add a service to a host"),
          ("open-flow.md", "Open a flow"),
          ("add-person.md", "Add a person"),
+         ("offboard-person.md", "Offboard a person"),
          ("rotate-secret.md", "Rotate a secret"),
          ("repin.md", "Move the release pin"),
-         ("read-findings.md", "Read the findings"),
-         ("failed-converge.md", "A failed converge"),
-         ("replace-host.md", "Replace a host"),
-         ("new-controller.md", "A new controller"),
-         ("build-site.md", "Build or change a site: which existing thing to use"),
-         ("site-pages.md", "The site's hand-written pages"),
-         ("appliance-takeover.md", "Take over an appliance"))
+         ("read-findings.md", "Read a finding"),
+         ("failed-converge.md", "A converge failed"),
+         ("replace-host.md", "Replace or reinstall a host"),
+         ("new-controller.md", "Set up a controller"),
+         ("install-release.md", "Install the pinned release"),
+         ("first-install.md", "First install of a site"),
+         ("appliance-takeover.md", "Take over a hand-made appliance"),
+         ("restore.md", "Restore from a backup"),
+         ("build-site.md", "Build or change a site's structure"),
+         ("site-pages.md", "Write the site's own pages"))
 OPERATE = "operate/"
 # The catalogue reference, in every tree: what the build-site guide looks things up in.
 CATALOGUE = "reference/catalogue/index.md"

@@ -97,6 +97,16 @@ def test_a_play_on_the_site_ca_or_a_hosted_directory_is_listed_where_the_site_ha
     assert ("identity.onboard" in plays) == (backend(site) == "hosted-ldap")
 
 
+def test_the_start_page_lists_every_page_of_the_task_map():
+    """The handbook's task list once missed four pages the task map links, under other names:
+    each row that links a task page whole, in the map's order and words."""
+    text = (ROOT / "doc" / "operate" / "index.md").read_text()
+    table = text.split("\n## Tasks\n", 1)[1].split("\n## ", 1)[0]
+    rows = (re.match(r"\| ([^|]+) \|[^|]*\| \[[^\]]*\]\(([^)#]+)\) \|", line)
+            for line in table.splitlines())
+    assert [(m.group(2), m.group(1)) for m in rows if m] == list(doc.handbook.TASKS[1:])
+
+
 def test_every_finding_source_has_its_page():
     """A source `check_findings` composes and the handbook does not know would land under
     Other, without a page; each anchor exists on the findings page."""
