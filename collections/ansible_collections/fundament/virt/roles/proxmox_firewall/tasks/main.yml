@@ -63,21 +63,23 @@
     path: /etc/pve/local
   register: _proxmox_firewall_local
 
-# A file the product wrote starts with the line naming the role and is off or at the switch's
-# level. Any other (a level switched on by hand, a group or alias a guest file uses) stays as
-# it is until the site takes it over: a converge at none would switch it off or drop it.
+# A file the product wrote starts with the line naming the role, whatever its enable: the
+# model may switch it off. Any other (written by hand, through the GUI or by pvesh, which drop
+# comments) stays as it is until the site takes it over: a converge would switch off a level
+# switched on by hand, or drop a group or alias a guest file uses.
 - name: Read which firewall files are not the product's
   ansible.builtin.set_fact:
     _proxmox_firewall_foreign: >-
       {{ (['/etc/pve/firewall/cluster.fw']
-          if '/etc/pve/firewall/cluster.fw' in _proxmox_firewall_held and not (
-            _proxmox_firewall_text[0] is search('^# fundament[.]virt[.]proxmox_firewall ', multiline=True)
-            and (not _proxmox_firewall_live_dc or _proxmox_firewall_want_dc)) else [])
+          if '/etc/pve/firewall/cluster.fw' in _proxmox_firewall_held
+          and _proxmox_firewall_text[0] is not search(_proxmox_firewall_mark, multiline=True)
+          else [])
          + ([_proxmox_firewall_host_fw]
-            if '/etc/pve/local/host.fw' in _proxmox_firewall_held and not (
-              _proxmox_firewall_text[1] is search('^# fundament[.]virt[.]proxmox_firewall ', multiline=True)
-              and (not _proxmox_firewall_live_host or _proxmox_firewall_want_node)) else []) }}
+            if '/etc/pve/local/host.fw' in _proxmox_firewall_held
+            and _proxmox_firewall_text[1] is not search(_proxmox_firewall_mark, multiline=True)
+            else []) }}
   vars:
+    _proxmox_firewall_mark: '^# fundament[.]virt[.]proxmox_firewall '
     _proxmox_firewall_held: >-
       {{ _proxmox_firewall_live.results | selectattr('content', 'defined')
          | map(attribute='item') | list }}
@@ -96,7 +98,7 @@
       or proxmox_firewall_take_over is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}\\Z')
     fail_msg: >-
       {{ _proxmox_firewall_foreign | join(' and ') }}: not written by the product (no first line
-      naming fundament.virt.proxmox_firewall) or switched on beyond the switch, and the role
+      naming fundament.virt.proxmox_firewall; a hand, the GUI or pvesh wrote it), and the role
       replaces the whole file. Shown by: {{ _proxmox_firewall_foreign
       | map('regex_replace', '^', 'cat ') | join('; ') }}. Read it; to let the product replace
       it, state proxmox_firewall_take_over: "YYYY-MM-DD" (the date you read it and accepted the

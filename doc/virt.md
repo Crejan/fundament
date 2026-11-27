@@ -327,16 +327,16 @@ params:
 
 **Files it did not write.** Both files start with the line `# fundament.virt.proxmox_firewall
 writes this file whole; ...`. A `cluster.fw` or `host.fw` that exists without it (written by
-hand or through the GUI, which drops comments), or that holds `enable: 1` where the switch does
-not state that level, is never overwritten, at `none` too: before any write, in the dry run as
-in the real run, the role refuses, naming the file and the command that shows it (`cat
-/etc/pve/firewall/cluster.fw`, `cat /etc/pve/nodes/<node>/host.fw`). A datacenter firewall
-switched on by hand, or a group or alias of `cluster.fw` a guest file uses, would otherwise be
-switched off or dropped by a converge. The site takes the files over by stating
-`proxmox_firewall_take_over: "YYYY-MM-DD"` beside the switch: the date the operator read them
-and accepted that the product replaces them. A file the product wrote, off or at the switch's
-level, is rewritten without it. No finding names a node that waits for it: the refusal is the
-signal.
+hand, through the GUI or by `pvesh`, which drop comments) is never overwritten, whatever its
+`enable`, at `none` too: before any write, in the dry run as in the real run, the role refuses,
+naming the file and the command that shows it (`cat /etc/pve/firewall/cluster.fw`, `cat
+/etc/pve/nodes/<node>/host.fw`). A datacenter firewall switched on by hand, or a group or alias
+of `cluster.fw` a guest file uses, would otherwise be switched off or dropped by a converge. The
+site takes the files over by stating `proxmox_firewall_take_over: "YYYY-MM-DD"` beside the
+switch: the date the operator read them and accepted that the product replaces them. A file
+with the line is the product's whatever its `enable`: the model switches a level on and off
+again (`node` back to `none`) without the date. No finding names a node that waits for it: the
+refusal is the signal.
 
 **Before a level goes on**, in the dry run as in the real run, the role refuses, naming what it
 found:

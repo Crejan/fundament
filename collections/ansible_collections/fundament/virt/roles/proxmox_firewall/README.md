@@ -12,9 +12,10 @@ Inputs: `proxmox_firewall_enable` (`none`, `datacenter`, `node`; default `none`)
 
 Traps: nothing goes on by default, and nothing goes on before the hand check of `doc/virt.md`
 is recorded and its date stands beside the switch. A `cluster.fw` or `host.fw` the product did
-not write (no first line naming the role) or switched on beyond the switch is never replaced,
-at `none` too: the role refuses before any write, naming it and `cat <file>`, until the site
-states `proxmox_firewall_take_over: "YYYY-MM-DD"` beside the switch. Before a level goes on it
+not write (no first line naming the role: a hand, the GUI or pvesh wrote it) is never replaced,
+whatever its enable, at `none` too: the role refuses before any write, naming it and `cat
+<file>`, until the site states `proxmox_firewall_take_over: "YYYY-MM-DD"` beside the switch.
+A file with that line is the product's: the model switches it on and off. Before a level goes on it
 refuses a guest `.fw` with enable 1 or a NIC with `firewall=1`, a `pve-firewall localnet` other
 than the model's network, rules without a NIC-wide ssh allow, and a compile warning; then a
 transient timer copies the product's file with enable 0 back unless a fresh ssh connection (and

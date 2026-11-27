@@ -202,24 +202,27 @@ def _guarded(tasks: list, files: dict, **switch) -> tuple[bool, str]:
 
 
 def test_hand_made_node_firewall_files_are_never_overwritten(tasks):
-    """A cluster.fw or host.fw without the product's first line, or switched on beyond the
-    switch, is refused before any write, naming it and the command that shows it; the site's
-    take-over date lets the run replace it. The product's own files, or none, pass."""
+    """A cluster.fw or host.fw without the product's first line, whatever its enable, is
+    refused before any write, naming it and the command that shows it; the site's take-over
+    date lets the run replace it. The product's own files pass whatever their enable, so the
+    model switches a level off again; no file passes too."""
     names = [str(t.name) for t in tasks]
     first_write = min(i for i, t in enumerate(tasks)
                       if t.action in ("ansible.builtin.template", "ansible.builtin.file"))
     assert names.index(GUARD) < first_write
     product = {CLUSTER_FW: _product("cluster.fw.j2", False),
                HOST_FW: _product("host.fw.j2", False)}
+    switched = {CLUSTER_FW: _product("cluster.fw.j2", True), HOST_FW: _product("host.fw.j2", True)}
     assert _guarded(tasks, {})[0]
     assert _guarded(tasks, product)[0]
-    switched = {CLUSTER_FW: _product("cluster.fw.j2", True), HOST_FW: _product("host.fw.j2", True)}
     assert _guarded(tasks, switched, **ON)[0]
+    assert _guarded(tasks, switched)[0]  # node back to none
     by_hand = "[OPTIONS]\n\nenable: 1\n\n[group fence]\n\nOUT DROP\n"
+    unmarked = switched[CLUSTER_FW].split("\n", 1)[1]  # the GUI or pvesh dropped the line
     for files, shown in (({**product, CLUSTER_FW: by_hand}, "cat /etc/pve/firewall/cluster.fw"),
                          ({**product, HOST_FW: "[OPTIONS]\n\nenable: 0\n"},
                           "cat /etc/pve/nodes/n1/host.fw"),
-                         (switched, "cat /etc/pve/firewall/cluster.fw")):
+                         ({**switched, CLUSTER_FW: unmarked}, "cat /etc/pve/firewall/cluster.fw")):
         written, message = _guarded(tasks, files)
         assert not written and shown in message, files
         assert "proxmox_firewall_take_over" in message
