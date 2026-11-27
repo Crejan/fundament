@@ -167,6 +167,29 @@ def lock_lines(site: Site) -> list[str]:
                   for (head, tail), sources in merged.items())
 
 
+def enforced_at(site: Site) -> dict[str, dict[str, list[str]]]:
+    """Flow name -> where a rule of it is enforced: `router`, the appliances whose converge
+    writes the rule area; `host`, the hosts whose firewall a role writes and leaves on. The
+    places `lock_lines` reads, without a firewall that is off; a flow absent here is
+    enforced nowhere, whatever its `at` says."""
+    out: dict[str, dict[str, set[str]]] = {}
+    for name in sorted(site.hosts):
+        roles = {r.role for r in role_list(site, name)}
+        if APPLIANCE_ROLE in roles:
+            rules = flows_between_segments(site, own=name) \
+                if "rule" in (converge_areas(site, name) or []) else []
+            place = "router"
+        elif roles and site.hosts[name].kind not in ("appliance", "device") \
+                and firewall_role(site, name) is not None and firewall_off(site, name) is None:
+            rules, place = host_rules(site, name), "host"
+        else:
+            continue
+        for r in rules:
+            out.setdefault(r.flow, {"router": set(), "host": set()})[place].add(name)
+    return {flow: {place: sorted(names) for place, names in at.items()}
+            for flow, at in out.items()}
+
+
 def _merge(sources: set[str]) -> str:
     if "any" in sources:
         return "any"

@@ -2,6 +2,8 @@
 # Flows: general
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -16,7 +18,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At |
 |---|---|---|---|---|---|
-| admin-ssh | group admin-sources | segment office | allow | any | router, host |
+| admin-ssh | group admin-sources | segment office | allow | any | host desk1, docs |
 <!-- flows/implicit.md -->
 # Flows: implicit
 
@@ -45,9 +47,12 @@ the row, the implicit flows alone would admit less (or more) at these places
 
 ## Every rendered flow
 
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
+
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| admin-ssh | general | group admin-sources | segment office | allow | any | normal | router, host |
+| admin-ssh | general | group admin-sources | segment office | allow | any | normal | host desk1, docs |
 
 ## Covered, rendered nowhere
 

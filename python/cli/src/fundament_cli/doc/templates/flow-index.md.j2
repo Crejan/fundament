@@ -6,6 +6,9 @@
 
 ## Every rendered flow
 
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
+
 {{ rows | table([("name", "Flow"), ("category", "Category"), ("source", "From"), ("target", "To"), ("action", "Action"), ("ports", "Ports"), ("order", "Order"), ("at", "At")]) }}
 {% if covered %}
 

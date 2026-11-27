@@ -40,6 +40,7 @@ from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
 from fundament_model.people import active_grants
 from fundament_model.policy import routed_segments
+from fundament_model.policy_lock import enforced_at
 from fundament_model.query import share_clients
 from fundament_model.sources import ref_sources
 
@@ -156,11 +157,28 @@ def flow_diagram(site: Site, flows: list[Flow]) -> str:
     return d.render()
 
 
+# Past this many hosts the At column names the count; the firewall pages list them.
+AT_HOSTS = 4
+
+
+def enforced_text(at: dict[str, list[str]] | None) -> str:
+    """Where a flow's rules are enforced, by `policy_lock.enforced_at`; `nowhere` where no
+    written firewall that is on holds one, whatever the flow's `at` asks for."""
+    routers, hosts = (at or {}).get("router", []), (at or {}).get("host", [])
+    parts = [f"router {', '.join(routers)}"] if routers else []
+    if hosts:
+        parts.append(f"host {', '.join(hosts)}" if len(hosts) <= AT_HOSTS
+                     else f"{len(hosts)} hosts")
+    return "; ".join(parts) or "nowhere"
+
+
 def flow_rows(site: Site, flows: list[Flow] | tuple[Flow, ...]) -> list[dict[str, Any]]:
+    at = enforced_at(site)
     return [{"name": f.name, "source": ref_text(f.source), "target": ref_text(f.target),
              "action": f.action, "ports": ports_text(site, f), "order": f.order,
-             "at": ", ".join(f.at), "category": category(f), "derived": f.origin or "",
-             "log": f.log, "description": f.description or ""} for f in flows]
+             "at": enforced_text(at.get(f.name)), "category": category(f),
+             "derived": f.origin or "", "log": f.log, "description": f.description or ""}
+            for f in flows]
 
 
 def unrendered(site: Site) -> list[Flow]:

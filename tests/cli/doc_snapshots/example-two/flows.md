@@ -2,6 +2,8 @@
 # Flows: ca
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -24,14 +26,16 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| ca-signer-remote | segment remote | service signer | allow | tcp/443 | router, host | ca | remote reaches the signer signer. |
-| ca-signer-roam | segment roam | service signer | allow | tcp/443 | router, host | ca | roam reaches the signer signer. |
-| ca-signer-desk1 | host desk1 | service signer | allow | tcp/443 | router, host | ca | desk1 reaches the signer signer. |
-| ca-signer-store | host store | service signer | allow | tcp/443 | router, host | ca | store reaches the signer signer. |
+| ca-signer-remote | segment remote | service signer | allow | tcp/443 | router fw | ca | remote reaches the signer signer. |
+| ca-signer-roam | segment roam | service signer | allow | tcp/443 | router fw | ca | roam reaches the signer signer. |
+| ca-signer-desk1 | host desk1 | service signer | allow | tcp/443 | router fw | ca | desk1 reaches the signer signer. |
+| ca-signer-store | host store | service signer | allow | tcp/443 | router fw | ca | store reaches the signer signer. |
 <!-- flows/dhcp.md -->
 # Flows: dhcp
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -50,13 +54,15 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| dhcp-admin-fw | segment admin | service dhcp | allow | udp/67 | router, host | dhcp | Clients on admin reach their dhcp provider. |
-| dhcp-office-fw | segment office | service dhcp | allow | udp/67 | router, host | dhcp | Clients on office reach their dhcp provider. |
-| dhcp-guest-fw | segment guest | service dhcp | allow | udp/67 | router, host | dhcp | Clients on guest reach their dhcp provider. |
+| dhcp-admin-fw | segment admin | service dhcp | allow | udp/67 | router fw | dhcp | Clients on admin reach their dhcp provider. |
+| dhcp-office-fw | segment office | service dhcp | allow | udp/67 | router fw | dhcp | Clients on office reach their dhcp provider. |
+| dhcp-guest-fw | segment guest | service dhcp | allow | udp/67 | router fw | dhcp | Clients on guest reach their dhcp provider. |
 <!-- flows/dns-zone.md -->
 # Flows: dns-zone
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -73,12 +79,14 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| dns-zone-cloud-names-hv1 | host hv1 | service cloud-names | allow | tcp/53 udp/53 | router, host | dns-zone | The resolver on hv1 asks cloud-names for its zone. |
-| dns-zone-lab-names-hv1 | host hv1 | service lab-names | allow | tcp/53 udp/53 | router, host | dns-zone | The resolver on hv1 asks lab-names for its zone. |
+| dns-zone-cloud-names-hv1 | host hv1 | service cloud-names | allow | tcp/53 udp/53 | router fw | dns-zone | The resolver on hv1 asks cloud-names for its zone. |
+| dns-zone-lab-names-hv1 | host hv1 | service lab-names | allow | tcp/53 udp/53 | router fw | dns-zone | The resolver on hv1 asks lab-names for its zone. |
 <!-- flows/egress.md -->
 # Flows: egress
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -97,13 +105,15 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| egress-admin | segment admin | internet | allow | any | router, host | egress | admin reaches the internet; its egress is allow. |
-| egress-office | segment office | internet | allow | any | router, host | egress | office reaches the internet; its egress is allow. |
-| egress-remote | segment remote | internet | allow | any | router, host | egress | remote reaches the internet; its egress is allow. |
+| egress-admin | segment admin | internet | allow | any | router fw | egress | admin reaches the internet; its egress is allow. |
+| egress-office | segment office | internet | allow | any | router fw | egress | office reaches the internet; its egress is allow. |
+| egress-remote | segment remote | internet | allow | any | router fw | egress | remote reaches the internet; its egress is allow. |
 <!-- flows/forward-internet.md -->
 # Flows: forward-internet
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -118,11 +128,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| forward-cloud-license-any | group any | service cloud-license | allow | tcp/5053 tcp/5054 | router, host | forward-internet | The forward of cloud-license admits any. |
+| forward-cloud-license-any | group any | service cloud-license | allow | tcp/5053 tcp/5054 | router fw | forward-internet | The forward of cloud-license admits any. |
 <!-- flows/gateway-echo.md -->
 # Flows: gateway-echo
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -142,15 +154,17 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| ping-admin-fw | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on admin ping their gateway. |
-| ping-office-fw | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on office ping their gateway. |
-| ping-guest-fw | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on guest ping their gateway. |
-| ping-remote-fw | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on remote ping their gateway. |
-| ping-roam-fw | segment roam | segment roam | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on roam ping their gateway. |
+| ping-admin-fw | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on admin ping their gateway. |
+| ping-office-fw | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on office ping their gateway. |
+| ping-guest-fw | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on guest ping their gateway. |
+| ping-remote-fw | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on remote ping their gateway. |
+| ping-roam-fw | segment roam | segment roam | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on roam ping their gateway. |
 <!-- flows/general.md -->
 # Flows: general
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -179,13 +193,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At |
 |---|---|---|---|---|---|
-| clients-resolve | group clients | service resolver | allow | tcp/53 udp/53 | router, host |
-| clients-time | group clients | service time | allow | udp/123 | router, host |
-| roam-resolve | group roamers | service resolver | allow | tcp/53 udp/53 | router, host |
-| roam-files | group roamers | service smbfiles | allow | tcp/445 | router, host |
-| admin-ssh | group admin-sources | segment admin | allow | any | router, host |
-| clients-metrics | group clients | service spoke-metrics | allow | tcp/9100 | router, host |
-| admin-metrics | group admin-sources | service spoke-metrics | allow | tcp/9100 | router, host |
+| clients-resolve | group clients | service resolver | allow | tcp/53 udp/53 | router fw |
+| clients-time | group clients | service time | allow | udp/123 | router fw |
+| roam-resolve | group roamers | service resolver | allow | tcp/53 udp/53 | router fw |
+| roam-files | group roamers | service smbfiles | allow | tcp/445 | router fw; host store |
+| admin-ssh | group admin-sources | segment admin | allow | any | host quorum |
+| clients-metrics | group clients | service spoke-metrics | allow | tcp/9100 | router fw |
+| admin-metrics | group admin-sources | service spoke-metrics | allow | tcp/9100 | router fw |
 <!-- flows/implicit.md -->
 # Flows: implicit
 
@@ -258,38 +272,41 @@ Implicit flows whose source is every address.
 
 ## Every rendered flow
 
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
+
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| ca-signer-remote | ca | segment remote | service signer | allow | tcp/443 | normal | router, host |
-| ca-signer-roam | ca | segment roam | service signer | allow | tcp/443 | normal | router, host |
-| ca-signer-desk1 | ca | host desk1 | service signer | allow | tcp/443 | normal | router, host |
-| ca-signer-store | ca | host store | service signer | allow | tcp/443 | normal | router, host |
-| dhcp-admin-fw | dhcp | segment admin | service dhcp | allow | udp/67 | normal | router, host |
-| dhcp-office-fw | dhcp | segment office | service dhcp | allow | udp/67 | normal | router, host |
-| dhcp-guest-fw | dhcp | segment guest | service dhcp | allow | udp/67 | normal | router, host |
-| dns-zone-cloud-names-hv1 | dns-zone | host hv1 | service cloud-names | allow | tcp/53 udp/53 | normal | router, host |
-| dns-zone-lab-names-hv1 | dns-zone | host hv1 | service lab-names | allow | tcp/53 udp/53 | normal | router, host |
-| egress-admin | egress | segment admin | internet | allow | any | normal | router, host |
-| egress-office | egress | segment office | internet | allow | any | normal | router, host |
-| egress-remote | egress | segment remote | internet | allow | any | normal | router, host |
-| forward-cloud-license-any | forward-internet | group any | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
-| ping-admin-fw | gateway-echo | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| ping-office-fw | gateway-echo | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| ping-guest-fw | gateway-echo | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| ping-remote-fw | gateway-echo | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| ping-roam-fw | gateway-echo | segment roam | segment roam | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| clients-resolve | general | group clients | service resolver | allow | tcp/53 udp/53 | normal | router, host |
-| clients-time | general | group clients | service time | allow | udp/123 | normal | router, host |
-| roam-resolve | general | group roamers | service resolver | allow | tcp/53 udp/53 | normal | router, host |
-| roam-files | general | group roamers | service smbfiles | allow | tcp/445 | normal | router, host |
-| admin-ssh | general | group admin-sources | segment admin | allow | any | normal | router, host |
-| clients-metrics | general | group clients | service spoke-metrics | allow | tcp/9100 | normal | router, host |
-| admin-metrics | general | group admin-sources | service spoke-metrics | allow | tcp/9100 | normal | router, host |
-| license-cloud-license-jump | license | host jump | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router, host |
-| listener-ike | listener | group any | service ike | allow | esp udp/4500 udp/500 | normal | router, host |
-| share-family | share | segment office | service smbfiles | allow | tcp/445 | normal | router, host |
-| share-family-nfs | share | segment office | service nfsfiles | allow | tcp/2049 | normal | router, host |
-| syslog-logs-managed | syslog | class managed | service logs | allow | tcp/514 | normal | router, host |
+| ca-signer-remote | ca | segment remote | service signer | allow | tcp/443 | normal | router fw |
+| ca-signer-roam | ca | segment roam | service signer | allow | tcp/443 | normal | router fw |
+| ca-signer-desk1 | ca | host desk1 | service signer | allow | tcp/443 | normal | router fw |
+| ca-signer-store | ca | host store | service signer | allow | tcp/443 | normal | router fw |
+| dhcp-admin-fw | dhcp | segment admin | service dhcp | allow | udp/67 | normal | router fw |
+| dhcp-office-fw | dhcp | segment office | service dhcp | allow | udp/67 | normal | router fw |
+| dhcp-guest-fw | dhcp | segment guest | service dhcp | allow | udp/67 | normal | router fw |
+| dns-zone-cloud-names-hv1 | dns-zone | host hv1 | service cloud-names | allow | tcp/53 udp/53 | normal | router fw |
+| dns-zone-lab-names-hv1 | dns-zone | host hv1 | service lab-names | allow | tcp/53 udp/53 | normal | router fw |
+| egress-admin | egress | segment admin | internet | allow | any | normal | router fw |
+| egress-office | egress | segment office | internet | allow | any | normal | router fw |
+| egress-remote | egress | segment remote | internet | allow | any | normal | router fw |
+| forward-cloud-license-any | forward-internet | group any | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router fw |
+| ping-admin-fw | gateway-echo | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| ping-office-fw | gateway-echo | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| ping-guest-fw | gateway-echo | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| ping-remote-fw | gateway-echo | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| ping-roam-fw | gateway-echo | segment roam | segment roam | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| clients-resolve | general | group clients | service resolver | allow | tcp/53 udp/53 | normal | router fw |
+| clients-time | general | group clients | service time | allow | udp/123 | normal | router fw |
+| roam-resolve | general | group roamers | service resolver | allow | tcp/53 udp/53 | normal | router fw |
+| roam-files | general | group roamers | service smbfiles | allow | tcp/445 | normal | router fw; host store |
+| admin-ssh | general | group admin-sources | segment admin | allow | any | normal | host quorum |
+| clients-metrics | general | group clients | service spoke-metrics | allow | tcp/9100 | normal | router fw |
+| admin-metrics | general | group admin-sources | service spoke-metrics | allow | tcp/9100 | normal | router fw |
+| license-cloud-license-jump | license | host jump | service cloud-license | allow | tcp/5053 tcp/5054 | normal | router fw |
+| listener-ike | listener | group any | service ike | allow | esp udp/4500 udp/500 | normal | router fw |
+| share-family | share | segment office | service smbfiles | allow | tcp/445 | normal | host store |
+| share-family-nfs | share | segment office | service nfsfiles | allow | tcp/2049 | normal | host store |
+| syslog-logs-managed | syslog | class managed | service logs | allow | tcp/514 | normal | router fw |
 
 ## Covered, rendered nowhere
 
@@ -302,6 +319,8 @@ Implicit flows whose source is every address.
 # Flows: license
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -316,11 +335,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| license-cloud-license-jump | host jump | service cloud-license | allow | tcp/5053 tcp/5054 | router, host | license | The DCV seats of jump check out from cloud-license. |
+| license-cloud-license-jump | host jump | service cloud-license | allow | tcp/5053 tcp/5054 | router fw | license | The DCV seats of jump check out from cloud-license. |
 <!-- flows/listener.md -->
 # Flows: listener
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -335,11 +356,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| listener-ike | group any | service ike | allow | esp udp/4500 udp/500 | router, host | listener | The internet reaches ike. |
+| listener-ike | group any | service ike | allow | esp udp/4500 udp/500 | router fw | listener | The internet reaches ike. |
 <!-- flows/share.md -->
 # Flows: share
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -356,12 +379,14 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| share-family | segment office | service smbfiles | allow | tcp/445 | router, host | share | The clients of family mount from store. |
-| share-family-nfs | segment office | service nfsfiles | allow | tcp/2049 | router, host | share | The clients of family-nfs, scratch mount from store. |
+| share-family | segment office | service smbfiles | allow | tcp/445 | host store | share | The clients of family mount from store. |
+| share-family-nfs | segment office | service nfsfiles | allow | tcp/2049 | host store | share | The clients of family-nfs, scratch mount from store. |
 <!-- flows/syslog.md -->
 # Flows: syslog
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -376,4 +401,4 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| syslog-logs-managed | class managed | service logs | allow | tcp/514 | router, host | syslog | The managed hosts deliver their logs to logs. |
+| syslog-logs-managed | class managed | service logs | allow | tcp/514 | router fw | syslog | The managed hosts deliver their logs to logs. |

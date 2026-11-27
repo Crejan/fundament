@@ -2,6 +2,8 @@
 # Flows: command-account
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -27,18 +29,20 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| command-cert-push-spoke1-acme1 | host acme1 | service sshd | allow | tcp/22 | router, host | command-account | Callers of cert-push reach spoke1. |
-| command-anchor-sync-anchor1-spoke1 | host spoke1 | service sshd | allow | tcp/22 | router, host | command-account | Callers of anchor-sync reach anchor1. |
-| command-diag-agent-anchor1 | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach anchor1. |
-| command-diag-agent-desk1 | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach desk1. |
-| command-diag-agent-dir1 | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach dir1. |
-| command-diag-agent-hv1 | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach hv1. |
-| command-diag-agent-spoke1 | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach spoke1. |
-| command-diag-agent-store | segment admin | service sshd | allow | tcp/22 | router, host | command-account | Callers of diag-agent reach store. |
+| command-cert-push-spoke1-acme1 | host acme1 | service sshd | allow | tcp/22 | router fw; host spoke1 | command-account | Callers of cert-push reach spoke1. |
+| command-anchor-sync-anchor1-spoke1 | host spoke1 | service sshd | allow | tcp/22 | router fw; host anchor1 | command-account | Callers of anchor-sync reach anchor1. |
+| command-diag-agent-anchor1 | segment admin | service sshd | allow | tcp/22 | host anchor1 | command-account | Callers of diag-agent reach anchor1. |
+| command-diag-agent-desk1 | segment admin | service sshd | allow | tcp/22 | router fw; host desk1 | command-account | Callers of diag-agent reach desk1. |
+| command-diag-agent-dir1 | segment admin | service sshd | allow | tcp/22 | router fw; host dir1 | command-account | Callers of diag-agent reach dir1. |
+| command-diag-agent-hv1 | segment admin | service sshd | allow | tcp/22 | router fw | command-account | Callers of diag-agent reach hv1. |
+| command-diag-agent-spoke1 | segment admin | service sshd | allow | tcp/22 | router fw; host spoke1 | command-account | Callers of diag-agent reach spoke1. |
+| command-diag-agent-store | segment admin | service sshd | allow | tcp/22 | router fw; host store | command-account | Callers of diag-agent reach store. |
 <!-- flows/dhcp.md -->
 # Flows: dhcp
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -57,13 +61,15 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| dhcp-admin-fw | segment admin | service dhcp | allow | udp/67 | router, host | dhcp | Clients on admin reach their dhcp provider. |
-| dhcp-office-fw | segment office | service dhcp | allow | udp/67 | router, host | dhcp | Clients on office reach their dhcp provider. |
-| dhcp-guest-fw | segment guest | service dhcp | allow | udp/67 | router, host | dhcp | Clients on guest reach their dhcp provider. |
+| dhcp-admin-fw | segment admin | service dhcp | allow | udp/67 | router fw | dhcp | Clients on admin reach their dhcp provider. |
+| dhcp-office-fw | segment office | service dhcp | allow | udp/67 | router fw | dhcp | Clients on office reach their dhcp provider. |
+| dhcp-guest-fw | segment guest | service dhcp | allow | udp/67 | router fw | dhcp | Clients on guest reach their dhcp provider. |
 <!-- flows/directory.md -->
 # Flows: directory
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -78,11 +84,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| directory-directory-directory-client | class directory-client | service directory | allow | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | router, host | directory | The realm members of directory-client reach the directory directory. |
+| directory-directory-directory-client | class directory-client | service directory | allow | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | host dir1 | directory | The realm members of directory-client reach the directory directory. |
 <!-- flows/dns.md -->
 # Flows: dns
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -99,12 +107,14 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| dns-office-fw | segment office | service resolver | allow | tcp/53 udp/53 | router, host | dns | Clients on office reach their dns provider. |
-| dns-guest-fw | segment guest | service resolver | allow | tcp/53 udp/53 | router, host | dns | Clients on guest reach their dns provider. |
+| dns-office-fw | segment office | service resolver | allow | tcp/53 udp/53 | router fw | dns | Clients on office reach their dns provider. |
+| dns-guest-fw | segment guest | service resolver | allow | tcp/53 udp/53 | router fw | dns | Clients on guest reach their dns provider. |
 <!-- flows/egress.md -->
 # Flows: egress
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -123,13 +133,15 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| admin-updates | segment admin | internet | allow | any | router, host |  | The management segment fetches updates; its default is deny. |
-| egress-office | segment office | internet | allow | any | router, host | egress | office reaches the internet; its egress is allow. |
-| egress-guest | segment guest | internet | allow | any | router, host | egress | guest reaches the internet; its egress is allow. |
+| admin-updates | segment admin | internet | allow | any | router fw |  | The management segment fetches updates; its default is deny. |
+| egress-office | segment office | internet | allow | any | router fw | egress | office reaches the internet; its egress is allow. |
+| egress-guest | segment guest | internet | allow | any | router fw | egress | guest reaches the internet; its egress is allow. |
 <!-- flows/field.md -->
 # Flows: field
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -142,11 +154,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At |
 |---|---|---|---|---|---|
-| fieldbus | host hv1 | interface desk1/fb0 | allow | any | router, host |
+| fieldbus | host hv1 | interface desk1/fb0 | allow | any | host desk1 |
 <!-- flows/forward-internet.md -->
 # Flows: forward-internet
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -166,12 +180,14 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| forward-proxy-any | group any | service proxy | allow | tcp/443 | host | forward-internet | The forward of proxy admits any. |
-| forward-pages-partner | foreign partner | service pages | allow | tcp/8080 | host | forward-internet | The forward of pages admits partner. |
+| forward-proxy-any | group any | service proxy | allow | tcp/443 | host jump | forward-internet | The forward of proxy admits any. |
+| forward-pages-partner | foreign partner | service pages | allow | tcp/8080 | host spoke1 | forward-internet | The forward of pages admits partner. |
 <!-- flows/gateway-echo.md -->
 # Flows: gateway-echo
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -189,14 +205,16 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| ping-admin-fw | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on admin ping their gateway. |
-| ping-office-fw | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on office ping their gateway. |
-| ping-guest-fw | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on guest ping their gateway. |
-| ping-remote-fw | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | router, host | gateway-echo | Clients on remote ping their gateway. |
+| ping-admin-fw | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on admin ping their gateway. |
+| ping-office-fw | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on office ping their gateway. |
+| ping-guest-fw | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on guest ping their gateway. |
+| ping-remote-fw | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | router fw | gateway-echo | Clients on remote ping their gateway. |
 <!-- flows/general.md -->
 # Flows: general
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -248,28 +266,30 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Why |
 |---|---|---|---|---|---|---|
-| manage | group operators | segment admin | allow | any | router, host | Operators reach everything on the management segment. |
-| visitors-to-bastion | group visitors | service bastion | allow | icmp icmpv6 tcp/22 | router, host | Guests may only jump through the bastion. |
-| staff-to-files | group staff | service files | allow | tcp/2049 | router, host |  |
-| scrape | group operators | service node-metrics | allow | tcp/9100 | router, host |  |
-| visitors-not-admin | group visitors | segment admin | deny | any | router, host | Guests never reach the management segment. |
-| ping-wiki | group staff | service wiki | allow | icmp echo-request tcp/8443 | router, host |  |
-| admin-ssh | group admin-sources | segment admin | allow | any | router, host | The controller and the admin pool reach the management segment. |
-| admin-bastion | group admin-sources | service bastion | allow | icmp icmpv6 tcp/22 | router, host |  |
-| visitors-time | group visitors | service time | allow | udp/123 | router, host |  |
-| nodes-to-wiki | segment nodes | service wiki | allow | icmp echo-request tcp/8443 | router, host | Booked nodes reach the one service they consume through the tunnel. |
-| visitors-not-partner | group visitors | foreign partner | deny | any | router, host | Guests never reach the partner, IPv6 included though their segment has none. |
-| operators-office | group operators | segment office | allow | any | router | The appliance passes operators on; each host's own firewall stays narrow. |
-| visitors-demo | group visitors | segment office | allow | tcp/8443 | router, host | Whichever office machine shows the demo. |
-| mdns-office | segment office | multicast 224.0.0.251 | allow | udp/5353 | router, host | Office clients browse and announce services on their own segment. |
-| visitors-not-tracker | group visitors | fqdn tracker.example.net | deny | any | router, host | Late, yet ahead of the guests' egress pass it overlaps. |
-| office-mirror | segment office | fqdn mirror.example.org | allow | tcp/443 | router, host |  |
-| office-logs | segment office | service logs | allow | tcp/514 tcp/6514 | router, host | Office hosts ship their logs, through the forward on hv1 too. |
-| portal-wiki | portal guest | service wiki | allow | icmp echo-request tcp/8443 | router | Guests the portal signed in reach the wiki; the rest of the segment does not. |
+| manage | group operators | segment admin | allow | any | router fw; host anchor1 | Operators reach everything on the management segment. |
+| visitors-to-bastion | group visitors | service bastion | allow | icmp icmpv6 tcp/22 | router fw; host jump | Guests may only jump through the bastion. |
+| staff-to-files | group staff | service files | allow | tcp/2049 | router fw; host store |  |
+| scrape | group operators | service node-metrics | allow | tcp/9100 | router fw; 6 hosts |  |
+| visitors-not-admin | group visitors | segment admin | deny | any | router fw; host anchor1 | Guests never reach the management segment. |
+| ping-wiki | group staff | service wiki | allow | icmp echo-request tcp/8443 | router fw; host jump |  |
+| admin-ssh | group admin-sources | segment admin | allow | any | router fw; host anchor1 | The controller and the admin pool reach the management segment. |
+| admin-bastion | group admin-sources | service bastion | allow | icmp icmpv6 tcp/22 | router fw; host jump |  |
+| visitors-time | group visitors | service time | allow | udp/123 | router fw |  |
+| nodes-to-wiki | segment nodes | service wiki | allow | icmp echo-request tcp/8443 | host jump | Booked nodes reach the one service they consume through the tunnel. |
+| visitors-not-partner | group visitors | foreign partner | deny | any | router fw | Guests never reach the partner, IPv6 included though their segment has none. |
+| operators-office | group operators | segment office | allow | any | router fw | The appliance passes operators on; each host's own firewall stays narrow. |
+| visitors-demo | group visitors | segment office | allow | tcp/8443 | router fw; host desk1, dir1, jump, store | Whichever office machine shows the demo. |
+| mdns-office | segment office | multicast 224.0.0.251 | allow | udp/5353 | router fw | Office clients browse and announce services on their own segment. |
+| visitors-not-tracker | group visitors | fqdn tracker.example.net | deny | any | router fw | Late, yet ahead of the guests' egress pass it overlaps. |
+| office-mirror | segment office | fqdn mirror.example.org | allow | tcp/443 | router fw |  |
+| office-logs | segment office | service logs | allow | tcp/514 tcp/6514 | router fw; host store | Office hosts ship their logs, through the forward on hv1 too. |
+| portal-wiki | portal guest | service wiki | allow | icmp echo-request tcp/8443 | router fw | Guests the portal signed in reach the wiki; the rest of the segment does not. |
 <!-- flows/idp-federation.md -->
 # Flows: idp-federation
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -284,7 +304,7 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| idp-federation | host store | service directory | allow | tcp/636 | router, host | idp-federation | The IdP reads the directory it federates. |
+| idp-federation | host store | service directory | allow | tcp/636 | host dir1 | idp-federation | The IdP reads the directory it federates. |
 <!-- flows/implicit.md -->
 # Flows: implicit
 
@@ -379,60 +399,63 @@ Implicit flows whose source is every address.
 
 ## Every rendered flow
 
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
+
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| command-cert-push-spoke1-acme1 | command-account | host acme1 | service sshd | allow | tcp/22 | normal | router, host |
-| command-anchor-sync-anchor1-spoke1 | command-account | host spoke1 | service sshd | allow | tcp/22 | normal | router, host |
-| command-diag-agent-anchor1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |
-| command-diag-agent-desk1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |
-| command-diag-agent-dir1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |
-| command-diag-agent-hv1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |
-| command-diag-agent-spoke1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |
-| command-diag-agent-store | command-account | segment admin | service sshd | allow | tcp/22 | normal | router, host |
-| dhcp-admin-fw | dhcp | segment admin | service dhcp | allow | udp/67 | normal | router, host |
-| dhcp-office-fw | dhcp | segment office | service dhcp | allow | udp/67 | normal | router, host |
-| dhcp-guest-fw | dhcp | segment guest | service dhcp | allow | udp/67 | normal | router, host |
-| directory-directory-directory-client | directory | class directory-client | service directory | allow | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | normal | router, host |
-| dns-office-fw | dns | segment office | service resolver | allow | tcp/53 udp/53 | normal | router, host |
-| dns-guest-fw | dns | segment guest | service resolver | allow | tcp/53 udp/53 | normal | router, host |
-| admin-updates | egress | segment admin | internet | allow | any | normal | router, host |
-| egress-office | egress | segment office | internet | allow | any | normal | router, host |
-| egress-guest | egress | segment guest | internet | allow | any | normal | router, host |
-| fieldbus | field | host hv1 | interface desk1/fb0 | allow | any | normal | router, host |
-| forward-proxy-any | forward-internet | group any | service proxy | allow | tcp/443 | normal | host |
-| forward-pages-partner | forward-internet | foreign partner | service pages | allow | tcp/8080 | normal | host |
-| ping-admin-fw | gateway-echo | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| ping-office-fw | gateway-echo | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| ping-guest-fw | gateway-echo | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| ping-remote-fw | gateway-echo | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | normal | router, host |
-| manage | general | group operators | segment admin | allow | any | normal | router, host |
-| visitors-to-bastion | general | group visitors | service bastion | allow | icmp icmpv6 tcp/22 | normal | router, host |
-| staff-to-files | general | group staff | service files | allow | tcp/2049 | normal | router, host |
-| scrape | general | group operators | service node-metrics | allow | tcp/9100 | normal | router, host |
-| visitors-not-admin | general | group visitors | segment admin | deny | any | early | router, host |
-| ping-wiki | general | group staff | service wiki | allow | icmp echo-request tcp/8443 | normal | router, host |
-| admin-ssh | general | group admin-sources | segment admin | allow | any | normal | router, host |
-| admin-bastion | general | group admin-sources | service bastion | allow | icmp icmpv6 tcp/22 | normal | router, host |
-| visitors-time | general | group visitors | service time | allow | udp/123 | normal | router, host |
-| nodes-to-wiki | general | segment nodes | service wiki | allow | icmp echo-request tcp/8443 | normal | router, host |
-| visitors-not-partner | general | group visitors | foreign partner | deny | any | early | router, host |
-| operators-office | general | group operators | segment office | allow | any | normal | router |
-| visitors-demo | general | group visitors | segment office | allow | tcp/8443 | normal | router, host |
-| mdns-office | general | segment office | multicast 224.0.0.251 | allow | udp/5353 | normal | router, host |
-| visitors-not-tracker | general | group visitors | fqdn tracker.example.net | deny | any | late | router, host |
-| office-mirror | general | segment office | fqdn mirror.example.org | allow | tcp/443 | normal | router, host |
-| office-logs | general | segment office | service logs | allow | tcp/514 tcp/6514 | normal | router, host |
-| portal-wiki | general | portal guest | service wiki | allow | icmp echo-request tcp/8443 | normal | router |
-| idp-federation | idp-federation | host store | service directory | allow | tcp/636 | normal | router, host |
-| listener-wg-listen | listener | group any | service wg-listen | allow | udp/51820 | normal | router, host |
-| ntp-office-fw | ntp | segment office | service time | allow | udp/123 | normal | router, host |
-| oidc-handbook | oidc | host store | service proxy | allow | tcp/443 | normal | router, host |
-| proxy-proxy-handbook | proxy | host jump | service handbook | allow | tcp/8445 | normal | router, host |
-| proxy-proxy-login | proxy | host jump | service login | allow | tcp/8080 | normal | router, host |
-| scrape-store-node-metrics | scrape | host store | service node-metrics | allow | tcp/9100 | normal | router, host |
-| scrape-store-metrics | scrape | host store | service metrics | allow | tcp/9090 | normal | router, host |
-| scrape-store-directory | scrape | host store | service directory | allow | tcp/9105 | normal | router, host |
-| syslog-logs-managed | syslog | class managed | service logs | allow | tcp/6514 | normal | router, host |
+| command-cert-push-spoke1-acme1 | command-account | host acme1 | service sshd | allow | tcp/22 | normal | router fw; host spoke1 |
+| command-anchor-sync-anchor1-spoke1 | command-account | host spoke1 | service sshd | allow | tcp/22 | normal | router fw; host anchor1 |
+| command-diag-agent-anchor1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | host anchor1 |
+| command-diag-agent-desk1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw; host desk1 |
+| command-diag-agent-dir1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw; host dir1 |
+| command-diag-agent-hv1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw |
+| command-diag-agent-spoke1 | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw; host spoke1 |
+| command-diag-agent-store | command-account | segment admin | service sshd | allow | tcp/22 | normal | router fw; host store |
+| dhcp-admin-fw | dhcp | segment admin | service dhcp | allow | udp/67 | normal | router fw |
+| dhcp-office-fw | dhcp | segment office | service dhcp | allow | udp/67 | normal | router fw |
+| dhcp-guest-fw | dhcp | segment guest | service dhcp | allow | udp/67 | normal | router fw |
+| directory-directory-directory-client | directory | class directory-client | service directory | allow | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | normal | host dir1 |
+| dns-office-fw | dns | segment office | service resolver | allow | tcp/53 udp/53 | normal | router fw |
+| dns-guest-fw | dns | segment guest | service resolver | allow | tcp/53 udp/53 | normal | router fw |
+| admin-updates | egress | segment admin | internet | allow | any | normal | router fw |
+| egress-office | egress | segment office | internet | allow | any | normal | router fw |
+| egress-guest | egress | segment guest | internet | allow | any | normal | router fw |
+| fieldbus | field | host hv1 | interface desk1/fb0 | allow | any | normal | host desk1 |
+| forward-proxy-any | forward-internet | group any | service proxy | allow | tcp/443 | normal | host jump |
+| forward-pages-partner | forward-internet | foreign partner | service pages | allow | tcp/8080 | normal | host spoke1 |
+| ping-admin-fw | gateway-echo | segment admin | segment admin | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| ping-office-fw | gateway-echo | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| ping-guest-fw | gateway-echo | segment guest | segment guest | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| ping-remote-fw | gateway-echo | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | normal | router fw |
+| manage | general | group operators | segment admin | allow | any | normal | router fw; host anchor1 |
+| visitors-to-bastion | general | group visitors | service bastion | allow | icmp icmpv6 tcp/22 | normal | router fw; host jump |
+| staff-to-files | general | group staff | service files | allow | tcp/2049 | normal | router fw; host store |
+| scrape | general | group operators | service node-metrics | allow | tcp/9100 | normal | router fw; 6 hosts |
+| visitors-not-admin | general | group visitors | segment admin | deny | any | early | router fw; host anchor1 |
+| ping-wiki | general | group staff | service wiki | allow | icmp echo-request tcp/8443 | normal | router fw; host jump |
+| admin-ssh | general | group admin-sources | segment admin | allow | any | normal | router fw; host anchor1 |
+| admin-bastion | general | group admin-sources | service bastion | allow | icmp icmpv6 tcp/22 | normal | router fw; host jump |
+| visitors-time | general | group visitors | service time | allow | udp/123 | normal | router fw |
+| nodes-to-wiki | general | segment nodes | service wiki | allow | icmp echo-request tcp/8443 | normal | host jump |
+| visitors-not-partner | general | group visitors | foreign partner | deny | any | early | router fw |
+| operators-office | general | group operators | segment office | allow | any | normal | router fw |
+| visitors-demo | general | group visitors | segment office | allow | tcp/8443 | normal | router fw; host desk1, dir1, jump, store |
+| mdns-office | general | segment office | multicast 224.0.0.251 | allow | udp/5353 | normal | router fw |
+| visitors-not-tracker | general | group visitors | fqdn tracker.example.net | deny | any | late | router fw |
+| office-mirror | general | segment office | fqdn mirror.example.org | allow | tcp/443 | normal | router fw |
+| office-logs | general | segment office | service logs | allow | tcp/514 tcp/6514 | normal | router fw; host store |
+| portal-wiki | general | portal guest | service wiki | allow | icmp echo-request tcp/8443 | normal | router fw |
+| idp-federation | idp-federation | host store | service directory | allow | tcp/636 | normal | host dir1 |
+| listener-wg-listen | listener | group any | service wg-listen | allow | udp/51820 | normal | router fw |
+| ntp-office-fw | ntp | segment office | service time | allow | udp/123 | normal | router fw |
+| oidc-handbook | oidc | host store | service proxy | allow | tcp/443 | normal | host jump |
+| proxy-proxy-handbook | proxy | host jump | service handbook | allow | tcp/8445 | normal | host store |
+| proxy-proxy-login | proxy | host jump | service login | allow | tcp/8080 | normal | host store |
+| scrape-store-node-metrics | scrape | host store | service node-metrics | allow | tcp/9100 | normal | router fw; 6 hosts |
+| scrape-store-metrics | scrape | host store | service metrics | allow | tcp/9090 | normal | host store |
+| scrape-store-directory | scrape | host store | service directory | allow | tcp/9105 | normal | host dir1 |
+| syslog-logs-managed | syslog | class managed | service logs | allow | tcp/6514 | normal | router fw; host store |
 
 ## Covered, rendered nowhere
 
@@ -450,6 +473,8 @@ Implicit flows whose source is every address.
 # Flows: listener
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -464,11 +489,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| listener-wg-listen | group any | service wg-listen | allow | udp/51820 | router, host | listener | The internet reaches wg-listen. |
+| listener-wg-listen | group any | service wg-listen | allow | udp/51820 | router fw | listener | The internet reaches wg-listen. |
 <!-- flows/ntp.md -->
 # Flows: ntp
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -483,11 +510,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| ntp-office-fw | segment office | service time | allow | udp/123 | router, host | ntp | Clients on office reach their ntp provider. |
+| ntp-office-fw | segment office | service time | allow | udp/123 | router fw | ntp | Clients on office reach their ntp provider. |
 <!-- flows/oidc.md -->
 # Flows: oidc
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -502,11 +531,13 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| oidc-handbook | host store | service proxy | allow | tcp/443 | router, host | oidc | handbook reaches the IdP's public front. |
+| oidc-handbook | host store | service proxy | allow | tcp/443 | host jump | oidc | handbook reaches the IdP's public front. |
 <!-- flows/proxy.md -->
 # Flows: proxy
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -523,12 +554,14 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| proxy-proxy-handbook | host jump | service handbook | allow | tcp/8445 | router, host | proxy | The proxy proxy reaches handbook. |
-| proxy-proxy-login | host jump | service login | allow | tcp/8080 | router, host | proxy | The proxy proxy reaches login. |
+| proxy-proxy-handbook | host jump | service handbook | allow | tcp/8445 | host store | proxy | The proxy proxy reaches handbook. |
+| proxy-proxy-login | host jump | service login | allow | tcp/8080 | host store | proxy | The proxy proxy reaches login. |
 <!-- flows/scrape.md -->
 # Flows: scrape
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -547,13 +580,15 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| scrape-store-node-metrics | host store | service node-metrics | allow | tcp/9100 | router, host | scrape | The metrics server scrapes node-metrics. |
-| scrape-store-metrics | host store | service metrics | allow | tcp/9090 | router, host | scrape | The metrics server scrapes metrics. |
-| scrape-store-directory | host store | service directory | allow | tcp/9105 | router, host | scrape | The metrics server scrapes directory. |
+| scrape-store-node-metrics | host store | service node-metrics | allow | tcp/9100 | router fw; 6 hosts | scrape | The metrics server scrapes node-metrics. |
+| scrape-store-metrics | host store | service metrics | allow | tcp/9090 | host store | scrape | The metrics server scrapes metrics. |
+| scrape-store-directory | host store | service directory | allow | tcp/9105 | host dir1 | scrape | The metrics server scrapes directory. |
 <!-- flows/syslog.md -->
 # Flows: syslog
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
+"At" is where its rules are enforced: the appliance whose converge writes them (router), the
+hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
@@ -568,4 +603,4 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| syslog-logs-managed | class managed | service logs | allow | tcp/6514 | router, host | syslog | The managed hosts deliver their logs to logs. |
+| syslog-logs-managed | class managed | service logs | allow | tcp/6514 | router fw; host store | syslog | The managed hosts deliver their logs to logs. |
