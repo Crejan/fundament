@@ -7,15 +7,6 @@ table inet fundament_uplink
 delete table inet fundament_uplink
 
 table inet fundament_uplink {
-	# Every segment of the site and the home ranges: nothing leaves for them through the uplink.
-	set never {
-		type ipv4_addr
-		flags interval
-{% if roaming_uplink_never %}
-		elements = { {{ roaming_uplink_never | join(', ') }} }
-{% endif %}
-	}
-
 	# The segments the node masquerades; nothing else is forwarded out.
 	set sources {
 		type ipv4_addr
@@ -37,16 +28,12 @@ table inet fundament_uplink {
 		iifgroup {{ roaming_uplink_group }} ct state established,related accept
 		iifgroup {{ roaming_uplink_group }} drop
 		oifgroup {{ roaming_uplink_group }} meta nfproto ipv6 drop
-		oifgroup {{ roaming_uplink_group }} ip daddr @never limit rate 10/minute log prefix "fundament-uplink never: "
-		oifgroup {{ roaming_uplink_group }} ip daddr @never drop
 		oifgroup {{ roaming_uplink_group }} ip saddr != @sources drop
 	}
 
 	chain output {
 		type filter hook output priority filter; policy accept;
 		oifgroup {{ roaming_uplink_group }} meta nfproto ipv6 drop
-		oifgroup {{ roaming_uplink_group }} ip daddr @never limit rate 10/minute log prefix "fundament-uplink never: "
-		oifgroup {{ roaming_uplink_group }} ip daddr @never drop
 	}
 
 	chain postrouting {

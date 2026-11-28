@@ -657,10 +657,10 @@ class CloudPlacement:
 @dataclass(frozen=True)
 class RoamingUplink:
     """A travelling node's egress uplink: whatever appears, taken on site, never a model value
-    per venue. `never` names foreign rows no traffic leaves for through it."""
-    wired: bool  # any USB Ethernet port or tether the interfaces table does not name
+    per venue."""
+    wired: bool  # any USB Ethernet port or tether but the home ports
     wireless: bool  # any radio, its network joined on site
-    never: tuple[str, ...]
+    away: bool  # the home default route's bridge releases its port to the wired match
 
 
 @dataclass(frozen=True)

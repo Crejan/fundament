@@ -88,7 +88,7 @@ from .hostnet import (
     accept_ra,
     default_of,
     default_route,
-    physical_ports,
+    released_port,
     roaming_uplink,
     routes,
     uplink_of,
@@ -749,8 +749,10 @@ def proxmox_network(site: Site, host: str) -> dict[str, Any]:
     """The rows /etc/network/interfaces is rendered from: ports, bonds, vlans, bridges and
     the leasing ports, each in declared order. A radio gets none: on a node with a roaming
     uplink iwd joins it. There the default route's bridge is `linkdown`: its routes are
-    ignored without carrier, so the uplink's default route takes over."""
+    ignored without carrier, so the uplink's default route takes over; `away`, the bridge's
+    port is left out, so networkd leases on it."""
     h = require_host(site, host)
+    released = released_port(site, host)
     addrs = {a.interface: a for a in reversed(host_addresses(site_addresses(site), host))}
     default = default_route(site, host)
     ra = accept_ra(site, host)
@@ -770,7 +772,7 @@ def proxmox_network(site: Site, host: str) -> dict[str, Any]:
         return gateway(site, default.segment)
 
     plain = [i for i in ifaces if i.type == "ethernet" and i.name != BMC_INTERFACE
-             and not (i.match or {}).get("wireless")]
+             and not (i.match or {}).get("wireless") and i.name != released]
     by_name = {i.name: i for i in ifaces}
 
     def bridge_mac(iface: Any) -> str | None:
@@ -785,7 +787,8 @@ def proxmox_network(site: Site, host: str) -> dict[str, Any]:
         "bonds": [{"name": i.name, "members": list(i.members), "mode": i.mode or "",
                    "primary": i.primary or ""} for i in ifaces if i.type == "bond"],
         "vlans": [{"name": i.name, "raw": i.parent or ""} for i in ifaces if i.type == "vlan"],
-        "bridges": [_bridge_row(i, [p.name for p in ifaces if p.bridge == i.name],
+        "bridges": [_bridge_row(i, [p.name for p in ifaces
+                                    if p.bridge == i.name and p.name != released],
                                 bridge_mac(i), addrs.get(i.name), gw(i.name),
                                 routed(addrs.get(i.name)), i.name in ra,
                                 h.roaming_uplink is not None and default is not None
@@ -2692,13 +2695,13 @@ def bind_interface_pinning(site: Site, host: str) -> dict[str, Any]:
 def bind_lldp(site: Site, host: str) -> dict[str, Any]:
     """The advertised description, the kit's textfile directory, and the pattern leaving out the
     ports the model gives a role: a mis-patched fieldbus link stays invisible by design. On a
-    node with a roaming uplink the pattern lists the table's physical ports instead, so a port
-    the table does not know (a venue's) never speaks LLDP."""
+    node with a roaming uplink the pattern lists its home ports instead, so a port the table
+    does not know (a venue's), or the one `away` releases, never speaks LLDP."""
     h = require_host(site, host)
     left_out = [i.name for i in h.interfaces or () if i.role]
     pattern = ["*", *(f"!{n}" for n in left_out)]
     if h.roaming_uplink is not None:
-        pattern = [n for n in physical_ports(h) if n not in left_out] or ["!*"]
+        pattern = [n for n in roaming_uplink(site, host).ports if n not in left_out] or ["!*"]
     return {"lldp_system_description": f"{site.info.name} {host}",
             "lldp_textfile_dir": _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir"),
             "lldp_interface_pattern": ",".join(pattern)}
@@ -2706,11 +2709,10 @@ def bind_lldp(site: Site, host: str) -> dict[str, Any]:
 
 def bind_roaming_uplink(site: Site, host: str) -> dict[str, Any]:
     """A travelling node's roaming uplink (`hostnet.roaming_uplink`): which kinds it takes,
-    the table's physical ports the wired match leaves out, the never-set the fence drops and
-    DHCP refuses servers in, and the sources it masquerades."""
+    the home ports the wired match leaves out, and the sources it masquerades."""
     found = roaming_uplink(site, host)
     return {"roaming_uplink_wired": found.wired, "roaming_uplink_wireless": found.wireless,
-            "roaming_uplink_ports": list(found.ports), "roaming_uplink_never": list(found.never),
+            "roaming_uplink_ports": list(found.ports),
             "roaming_uplink_sources": list(found.sources)}
 
 

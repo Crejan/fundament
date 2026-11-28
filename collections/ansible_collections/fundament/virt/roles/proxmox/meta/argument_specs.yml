@@ -20,7 +20,8 @@ argument_specs:
         default: {}
         description: The rows of /etc/network/interfaces, keys ports, leases, bonds, vlans,
           bridges; a bridge row's linkdown ignores its routes without carrier (the default
-          route's bridge of a node with a roaming uplink). Bound.
+          route's bridge of a node with a roaming uplink, port-less when the node is away).
+          Bound.
       proxmox_dns_servers:
         type: list
         elements: str

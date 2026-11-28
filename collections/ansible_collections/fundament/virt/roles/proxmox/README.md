@@ -11,7 +11,8 @@ Inputs: bound from the model (`bind_proxmox`); `proxmox_zfs_arc_max`, `proxmox_p
 
 Traps: never `systemctl restart networking` (it detaches every guest; `ifreload -a` is the handler).
 On a node with a roaming uplink the default route's bridge ignores its routes without carrier, so
-the uplink's route takes over (`fundament.network.roaming_uplink`).
+the uplink's route takes over (`fundament.network.roaming_uplink`); `away`, that bridge has no port
+and its port no stanza.
 Handlers run in definition order: initramfs before `proxmox-boot-tool refresh`. Every function of an
 IOMMU group or none. The role never reboots and never upgrades. `fundament-guests-up` has not run
 on a host; `pvenode startall --force --vms` is from the manual. Interface pins are

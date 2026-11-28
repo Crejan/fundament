@@ -4,33 +4,28 @@ argument_specs:
   main:
     short_description: A travelling node's egress uplink, whatever appears
     description:
-      - systemd-networkd leases IPv4 on any USB Ethernet port or tether the interfaces table does
-        not name and on any radio iwd joins on site; one nft table, loaded by its own oneshot
-        unit, admits nothing new from the uplink, drops the never-set toward it and masquerades
-        the node's NAT sources out of it. No converge per venue; the interfaces file stays
+      - systemd-networkd leases IPv4 on any USB Ethernet port or tether but the node's home ports
+        and on any radio iwd joins on site; one nft table, loaded by its own oneshot unit, admits
+        nothing new from the uplink and masquerades the node's NAT sources out of it, the only
+        traffic forwarded there. No converge per venue; the interfaces file stays
         fundament.virt.proxmox's.
     options:
       roaming_uplink_wired:
         type: bool
         default: false
-        description: Take any USB Ethernet port or tether the table does not name. Bound.
+        description: Take any USB Ethernet port or tether but the home ports; installs usbmuxd,
+          which pairs an iPhone. Bound.
       roaming_uplink_wireless:
         type: bool
         default: false
-        description: Take any radio, its network joined on site with iwctl; installs iwd and the
-          radio's firmware packages. Bound.
+        description: Take any radio, its network joined on site with iwctl; installs iwd,
+          wireless-regdb and the radio's firmware packages. Bound.
       roaming_uplink_ports:
         type: list
         elements: str
         default: []
-        description: The table's physical ports, which the wired match leaves out (the home
-          dongle among them). Bound.
-      roaming_uplink_never:
-        type: list
-        elements: str
-        required: true
-        description: IPv4 prefixes nothing leaves for through the uplink, and whose DHCP servers
-          it refuses (DenyList); every segment's prefix and the named foreign rows'. Bound.
+        description: The home ports, which the wired match leaves out; the table's physical
+          ports, but the one a node away releases. Bound.
       roaming_uplink_sources:
         type: list
         elements: str
@@ -58,8 +53,3 @@ argument_specs:
         description: The packages carrying the radio's firmware, installed with wireless. On a
           Proxmox node pve-firmware, which conflicts with Debian's firmware-* packages; the
           install fails rather than remove a package.
-      roaming_uplink_firmware_release:
-        type: str
-        default: ""
-        description: The archive the firmware packages come from (apt -t), like a backports
-          pocket among the node's sources; empty is the node's own release.

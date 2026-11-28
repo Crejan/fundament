@@ -4,5 +4,4 @@ bound:
   - roaming_uplink_wired
   - roaming_uplink_wireless
   - roaming_uplink_ports
-  - roaming_uplink_never
   - roaming_uplink_sources

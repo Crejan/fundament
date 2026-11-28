@@ -538,10 +538,10 @@ def _reach(c: Check, raw: Any, where: str) -> str | None:
 
 def _roaming(c: Check, raw: Any, where: str) -> RoamingUplink | None:
     here = f"{where} roaming_uplink"
-    if raw is None or not c.mapping(raw, here, (), ("wired", "wireless", "never")):
+    if raw is None or not c.mapping(raw, here, (), ("wired", "wireless", "away")):
         return None
     found = RoamingUplink(c.flag(raw, "wired", here), c.flag(raw, "wireless", here),
-                          c.names(raw, "never", here, pattern=NAME))
+                          c.flag(raw, "away", here))
     if not (found.wired or found.wireless):
         c.add(f"{here}: says neither wired nor wireless; an uplink of neither kind takes nothing")
     return found

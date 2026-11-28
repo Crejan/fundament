@@ -5,10 +5,8 @@ keeper stands in at)."""
 
 from __future__ import annotations
 
-import ipaddress
 import os
 import shutil
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,8 +15,6 @@ from fundament_cli import doc
 from fundament_cli.converge import targets
 from fundament_cli.converge.errors import Refused
 from fundament_model import ModelError, inventory, load_site
-from fundament_model.entities import RoamingUplink
-from fundament_model.hostnet import roaming_uplink
 from fundament_model.profile_table import Param, level_values
 from fundament_model.query import addresses, fqdn
 from fundament_model.secret_slots import derive
@@ -226,13 +222,3 @@ def test_a_stand_in_has_one_home(repo, rel, old, new, problem):
         _edit(path, old, new)
     problems = _problems(repo / "example-away")
     assert any(problem in p for p in problems), problems
-
-
-def test_roaming_uplink_never_reaches_the_origins_segments(away):
-    """A travelling node of a site with an origin never sends traffic for the origin's
-    segments out of the venue's uplink: they are in its never-set beside its own."""
-    case = replace(away.hosts["case"], roaming_uplink=RoamingUplink(True, False, ()))
-    never = [ipaddress.ip_network(n) for n in roaming_uplink(
-        replace(away, hosts={**away.hosts, "case": case}), "case").never]
-    for segment in (*away.segments.values(), *away.origin.segments.values()):
-        assert any(segment.prefix.subnet_of(n) for n in never), segment.name

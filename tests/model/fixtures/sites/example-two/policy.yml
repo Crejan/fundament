@@ -5,9 +5,6 @@ groups:
 # The mesh's peers: a foreign row until the provider states the mesh's prefix.
 foreign:
   overlay-peers: {prefix: 203.0.113.128/26, description: The mesh's peers.}
-  # What a travelling node never reaches through its roaming uplink; it overlaps the site's own
-  # segments, as a home plan restated at a venue does.
-  home-ranges: {prefixes: [198.18.0.0/15, 192.0.2.0/24], description: The home network's ranges.}
 flows:
   clients-resolve: {from: clients, to: {service: resolver}, action: allow}
   clients-time: {from: clients, to: {service: time}, action: allow}

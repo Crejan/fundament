@@ -1,6 +1,7 @@
 ---
-# networkd ships in Debian's systemd package (bookworm, trixie); no package of its own.
-_roaming_uplink_packages: "{{ ['nftables'] + (['iwd'] if roaming_uplink_wireless else []) }}"
+# networkd ships in Debian's systemd package (bookworm, trixie); no package of its own. usbmuxd pairs
+# an iPhone, without which ipheth brings up no tether; wireless-regdb is the radio's regulatory.db.
+_roaming_uplink_packages: "{{ ['nftables'] + (['usbmuxd'] if roaming_uplink_wired else []) + (['iwd', 'wireless-regdb'] if roaming_uplink_wireless else []) }}"
 # One .network per kind; the one switched off is removed.
 _roaming_uplink_networks:
   - {kind: wired, metric: "{{ roaming_uplink_wired_metric }}", wanted: "{{ roaming_uplink_wired }}"}

@@ -506,7 +506,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "cloud": {"provider": h.cloud.provider, "type": h.cloud.instance_type,
                   "location": h.cloud.location} if h.cloud else None,
         "roaming": {"kinds": [k for k in ("wired", "wireless") if getattr(h.roaming_uplink, k)],
-                    "never": list(h.roaming_uplink.never)} if h.roaming_uplink else None,
+                    "away": h.roaming_uplink.away} if h.roaming_uplink else None,
         "guests": [g.name for g in containers(site, name)],
         "interfaces": [{"name": i.name, "type": i.type, "mac": i.mac or "", "key": i.key or "",
                         "parent": i.parent or i.bridge or ", ".join(i.members),

@@ -29,8 +29,7 @@ class Roaming:
     """What a travelling node's roaming uplink takes and fences (`roaming_uplink`)."""
     wired: bool
     wireless: bool
-    ports: tuple[str, ...]  # the table's physical ports: never an uplink, lldp's only ports
-    never: tuple[str, ...]  # IPv4 prefixes nothing leaves for through the uplink, collapsed
+    ports: tuple[str, ...]  # the home ports: never an uplink, lldp's only ports
     sources: tuple[str, ...]  # IPv4 prefixes the node masquerades out of it, collapsed
 
 
@@ -204,12 +203,33 @@ def guest_bridges(site: Site, node: Host, addrs: list[Address]) -> set[str]:
     return out
 
 
+def _released(site: Site, host: Host, addrs: list[Address]) -> str | None:
+    """The one Ethernet port beneath the home default route's bridge, which `away` releases."""
+    default = default_of(site, host, addrs)
+    table = {i.name: i for i in host.interfaces or ()}
+    bridge = table.get(default.interface) if default is not None else None
+    if bridge is None or bridge.type != "bridge":
+        return None
+    ports = [i.name for i in table.values() if i.bridge == default.interface]
+    return ports[0] if len(ports) == 1 and ports[0] in physical_ports(host) else None
+
+
+def released_port(site: Site, host: str) -> str | None:
+    """The home port a node `away` hands to its roaming uplink; None at home."""
+    h = _host(site, host)
+    if h.roaming_uplink is None or not h.roaming_uplink.away:
+        return None
+    return _released(site, h, site_addresses(site))
+
+
 def _roaming_problems(site: Site, host: Host, addrs: list[Address]) -> list[str]:
     from .profile_table import runs_row  # profile_table imports the bindings, which import us
 
     where = f"{host.kind} {host.name}: roaming_uplink"
-    out = [f"{where}: never names {name}, which is no foreign row of policy.yml"
-           for name in host.roaming_uplink.never if name not in site.foreign]
+    out = []
+    if host.roaming_uplink.away and _released(site, host, addrs) is None:
+        out.append(f"{where}: away releases the home default route's port, and the default "
+                   "route's bridge is over no single Ethernet port of the table")
     if not (host.network_managed and runs_row(site, host.name, PROXMOX)):
         out.append(f"{where}: only on a node whose /etc/network/interfaces {PROXMOX} writes "
                    "(a hypervisor whose network is managed); networkd beside another writer "
@@ -238,21 +258,18 @@ def _v4(nets: list) -> tuple[str, ...]:
 
 
 def roaming_uplink(site: Site, host: str) -> Roaming:
-    """A travelling node's roaming uplink: the table's physical ports (the wired match leaves
-    them out), the never-set (every segment's prefix, its origin's too, and the named foreign
-    rows', IPv4) and the masquerade sources (the segments the node masquerades). IPv6 never
-    leaves by it."""
+    """A travelling node's roaming uplink: the home ports (the table's physical ports but the
+    one `away` releases; the wired match leaves them out) and the masquerade sources (the
+    segments the node masquerades). IPv6 never leaves by it."""
     from .policy import nat  # the policy layer reads this module
 
     h = _host(site, host)
     if h.roaming_uplink is None:
         raise ModelError([f"host {host}: no roaming_uplink"])
-    origin = site.origin.segments.values() if site.origin is not None else ()
-    never = [s.prefix for s in (*site.segments.values(), *origin)]
-    never += [p for name in h.roaming_uplink.never for p in site.foreign[name].prefixes]
+    released = released_port(site, host)
     sources = [n.source for n in nat(site, host) if n.kind == "masquerade"]
     return Roaming(h.roaming_uplink.wired, h.roaming_uplink.wireless,
-                   tuple(physical_ports(h)), _v4(never), _v4(sources))
+                   tuple(p for p in physical_ports(h) if p != released), _v4(sources))
 
 
 def routes(site: Site, host: str) -> tuple[Route, ...]:

@@ -1,5 +1,5 @@
-# Managed by fundament.network.roaming_uplink: any {{ item.kind }} uplink the interfaces table does
-# not name, leased by networkd, fenced by the table inet fundament_uplink.
+# Managed by fundament.network.roaming_uplink: any {{ item.kind }} uplink but the node's home ports,
+# leased by networkd, fenced by the table inet fundament_uplink.
 [Match]
 {% if item.kind == 'wired' %}
 Type=ether
@@ -29,9 +29,6 @@ UseDomains=no
 UseNTP=no
 UseHostname=no
 SendHostname=no
-# Implies RapidCommit=no: with a rapid commit DenyList filters nothing.
 Anonymize=yes
 UseRoutes=no
 UseGateway=yes
-# By the offer's server identifier, not by the address it offers.
-DenyList={{ roaming_uplink_never | join(' ') }}

@@ -25,7 +25,7 @@
 | Cloud | {{ h.cloud.provider }}, {{ h.cloud.type }}, {{ h.cloud.location }} |
 {% endif %}
 {% if h.roaming %}
-| Roaming uplink | {{ h.roaming.kinds | join(", ") }}; never {{ h.roaming.never | join(", ") or "-" }} and the site's segments |
+| Roaming uplink | {{ h.roaming.kinds | join(", ") }}{% if h.roaming.away %}; away: the home port is the uplink's{% endif %} |
 {% endif %}
 {% if h.guests %}
 | Guests | {{ link.many("host", h.guests) }} |

@@ -1,9 +1,9 @@
 ---
-# Established tools only: networkd leases any uplink the interfaces table does not name, iwd joins
-# a radio on site, one nft table fences and masquerades. Nothing here is per venue, and the
-# interfaces file stays fundament.virt.proxmox's.
+# Established tools only: networkd leases any uplink but the home ports, iwd joins a radio on site,
+# one nft table fences and masquerades. Nothing here is per venue, and the interfaces file stays
+# fundament.virt.proxmox's.
 
-- name: Install nftables and, for a radio, iwd
+- name: Install nftables, for a tether usbmuxd, for a radio iwd and the regulatory database
   ansible.builtin.apt:
     name: "{{ _roaming_uplink_packages }}"
     state: present
@@ -14,7 +14,6 @@
 - name: Install the radio's firmware
   ansible.builtin.apt:
     name: "{{ roaming_uplink_firmware_packages }}"
-    default_release: "{{ roaming_uplink_firmware_release | default(omit, true) }}"
     state: present
     fail_on_autoremove: true
   when: roaming_uplink_wireless and roaming_uplink_firmware_packages | length > 0

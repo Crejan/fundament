@@ -250,7 +250,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Classes | hypervisor (implies managed) |
 | OS | debian-12 |
 | Hardware | [generic-server](../site-catalogue.md#hardware-generic-server): Sample Works SW-R7, 131072 MiB |
-| Roaming uplink | wired, wireless; never home-ranges and the site's segments |
+| Roaming uplink | wired, wireless |
 | Provides | [cloud-names](../services.md#service-cloud-names), [lab-names](../services.md#service-lab-names), [signer](../services.md#service-signer), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge <site-dir> --limit hv2`; `fundament ssh <site-dir> hv2` |
