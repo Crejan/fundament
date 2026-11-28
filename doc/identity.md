@@ -247,7 +247,7 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
 - **onboard** (`-e person=<login>`, a `persons.yml` row): creates the user with the primary mail
   `<login>@<base domain>` (or the row's `mail` in that domain), the name, the one-time password
   from `person/<ref_entity(login)>/initial-password` (generated when absent; the provider asks for a new one
-  at first sign-in; the run prints the route, `fundament secret SITE get <ref> FILE`). It
+  at first sign-in; the run prints the route, `fundament secret SITE get <ref> --print`). It
   allocates the uid: the user's own if it lies in the provider's `id_range`, else the row's pin
   (refused when another user holds it), else one above the highest in the range, never a retired
   uid; a full range is refused. It writes `posixAccounts` (the login, uid, gid = uid,

@@ -28,8 +28,8 @@ class ActionModule(SecretAction):
             if plan["create"]:
                 directory = site_dir(task_vars)
                 out["password_route"] = (
-                    f"fundament secret {directory} get {inputs['password_ref']} FILE, handed "
-                    "to the person out of band; the provider asks for a new one at first "
+                    f"fundament secret {directory} get {inputs['password_ref']} --print, "
+                    "handed to the person out of band; the provider asks for a new one at first "
                     "sign-in")
             if self._task.check_mode or not steps:
                 return out

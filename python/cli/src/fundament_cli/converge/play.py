@@ -17,11 +17,12 @@ is refused in an agent session before the site loads, as `fundament ssh` is.
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import sys
 from pathlib import Path
 from typing import Any
+
+from fundament_secrets.provider import AGENT_SESSION, agent_session
 
 from . import release
 from .ansible_cfg import PLAY_VARS, playbook_argv
@@ -39,11 +40,10 @@ PLAY_VAR = "fundament_play"
 # them, as it never runs `fundament ssh`.
 OPERATOR_PLAYS = {"network.mesh_inventory": "it reads the mesh account with its management "
                                             "token"}
-AGENT_SESSION = "CLAUDECODE"
 
 
 def agent_refusal(playbook: str) -> str | None:
-    if playbook in OPERATOR_PLAYS and os.environ.get(AGENT_SESSION) == "1":
+    if playbook in OPERATOR_PLAYS and agent_session():
         return (f"fundament play {playbook} is the operator's: {OPERATOR_PLAYS[playbook]}, and "
                 f"an agent session ({AGENT_SESSION}=1) never runs it")
     return None

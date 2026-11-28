@@ -61,9 +61,9 @@ group.
 - **Operator, local:** `fundament converge SITE --limit <class> --check`, then the real run, for
   each class whose access the role group is in. The gate generates `person/<login>/password`
   where the login uses a password, and `local_accounts` sets it on every host that admits the
-  person. The handover: `fundament secret SITE get person/<login>/password --to-file <file>`,
-  the file's content to the person out of band (in person or by a channel the site trusts),
-  then the file removed. There is no first-login change: the stored value is the password,
+  person. The handover: `fundament secret SITE get person/<login>/password --print` on the
+  operator's terminal, the value to the person out of band (in person or by a channel the
+  site trusts), then the scrollback cleared. There is no first-login change: the stored value is the password,
   and a `passwd` on a host is undone by the next converge. SSH takes no password, so a
   `login: password` person logs in at a console or desktop. A person with `login: key` or
   `none` has the password field locked on every host: the first converge with this release
@@ -74,7 +74,7 @@ group.
   ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand));
   a certificate: `fundament play SITE identity.issue_certificate -e host=<directory server> -e person=<login>`.
 - **Operator, hosted-ldap:** `fundament play SITE identity.onboard -e person=<login> --check`, then
-  without `--check`; the run names the initial password's ref to read with `get --to-file`
+  without `--check`; the run names the initial password's ref to read with `get --print`
   ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
 
 ## Concept page

@@ -18,8 +18,10 @@ rotated: [../model/secrets.md](../model/secrets.md).
 ## The agent boundary
 
 Nothing in the store tells an agent from a person: whoever can run `fundament
-secret` or a play against the store can read every value and write any. On a
-controller that also runs agents, two boundaries keep agents out.
+secret` or a play against the store can read every value and write any. `get
+--print` refuses an agent session, a guard against a capture by mistake
+([cli.md#rules](cli.md#rules)), not a boundary. On a controller that also runs
+agents, two boundaries keep agents out.
 
 ### Boundary 1: the path rule
 
@@ -269,7 +271,8 @@ elsewhere: the converge's snapshot
 Operations:
 
 - `get(ref, kind=None)` - the one plaintext read; its callers (the lookup,
-  `secret_file`, `get --to-file`) are the only plaintext exits.
+  `secret_file`, `get --to-file`, `get --print` to a terminal) are the only
+  plaintext exits.
 - `exists`, `list(prefix)` (the union over every provider), `status(remote=)`
   (per provider type).
 - `derived(ref) -> Slot` - the ref's slot, or `RefError` "no slot derives

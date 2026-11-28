@@ -24,7 +24,15 @@ REQUIRED = object()
 # The store's one precondition on a controller that also runs agents (decision 34): every
 # local store path lies under a segment of this name, which the agent sandbox denies.
 SANDBOX_SEGMENT = "secrets"
+# The variable an agent harness sets in every shell it starts; its guard refuses a command
+# that unsets or changes it. The operator's verbs (`fundament ssh`, an operator play,
+# `secret get --print`) refuse it; the path rule above stays the boundary.
+AGENT_SESSION = "CLAUDECODE"
 _TRUE, _FALSE = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
+
+
+def agent_session() -> bool:
+    return os.environ.get(AGENT_SESSION) == "1"
 
 
 @dataclass(frozen=True)

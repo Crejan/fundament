@@ -11,13 +11,16 @@ its git dir, the settings file, the exported key) is its own real path under the
 home, below a directory spelled `secrets` on disk, which the agent sandbox denies
 (`~/**/secrets/**`, read and write); `check` refuses a store path that is not. Whoever can
 run this program against the store can read every value (`get` is ungated) and write any;
-nothing here tells an agent from a person.
+only `get --print` refuses an agent session, as `fundament ssh` does.
 
-No value on argv, in a prompt or on stdout: `put` and `import` read files, `get --to-file`
-is the only plaintext exit. `init` fills a `generate` slot through the slot's generator and
-prints only the public part. `rm` and every `--replace` ask for the ref typed back on a
-terminal: a typo guard against overwriting the wrong value, not a security control (any
-pseudo-terminal passes it). One stderr line per call: `secret <op> <ref> <outcome>`.
+No value on argv or in a prompt: `put` and `import` read files. The plaintext exits are
+`get --to-file` and `get --print` to a terminal; stdout holds no value on any other path.
+`--print` is refused when stdout is no terminal, so a pipe, a file or a log never holds the
+value; a pseudo-terminal passes, so it stops a capture by mistake, not a person. `init`
+fills a `generate` slot through the slot's generator and prints only the public part. `rm`
+and every `--replace` ask for the ref typed back on a terminal: a typo guard against
+overwriting the wrong value, not a security control (any pseudo-terminal passes it). One
+stderr line per call: `secret <op> <ref> <outcome>`.
 
 Exit: 0 ok, 1 failure, 2 usage or refused, 3 missing, 4 locked, denied or unreachable.
 """
@@ -44,7 +47,7 @@ from .errors import (
 from .generators import generator
 from .kinds import KINDS, encode, normalise
 from .modes import secret_mode
-from .provider import SANDBOX_SEGMENT
+from .provider import AGENT_SESSION, SANDBOX_SEGMENT, agent_session
 from .refs import parse_ref
 from .site import SiteView, load_view, site_directory
 from .store import PUBLIC_DIR, Store, open_store
@@ -94,6 +97,16 @@ def _mode(text: str) -> int:
     if warning:
         print(f"secret get: warning: --{warning}", file=sys.stderr, flush=True)
     return mode
+
+
+def _refuse_print() -> None:
+    """`get --print`'s guards, before the store opens."""
+    if agent_session():
+        raise Refused(f"--print is the operator's: an agent session ({AGENT_SESSION}=1) never "
+                      "shows a value")
+    if not sys.stdout.isatty():
+        raise Refused("--print writes only to a terminal, never into a pipe or a file; "
+                      "use --to-file F")
 
 
 def _in_repository(path: Path) -> Path | None:
@@ -158,11 +171,18 @@ def cmd_put(store: Store, args) -> str:
     return "replaced" if args.replace else "created"
 
 
-def cmd_get(store: Store, args) -> str:
+def cmd_get(store: Store, args) -> str | None:
     ref = parse_ref(args.ref)
-    mode = _mode(args.mode)
+    mode = None if args.print else _mode(args.mode)
     kind = store.kind_of(ref, args.kind)
     data = encode(kind, store.get(ref, kind), ref=ref)
+    if args.print:
+        # The call's line before the value, so the value ends the output: no newline is
+        # added, and the next prompt follows it.
+        _log("get", args.ref, "printed to the terminal")
+        sys.stdout.buffer.write(data)
+        sys.stdout.flush()
+        return None
     _write_exclusive(Path(args.to_file), data, mode, args.owner, args.group)
     return f"written to {args.to_file}"
 
@@ -366,12 +386,20 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--from-file", required=True)
     s.add_argument("--kind", choices=KINDS)
     s.add_argument("--replace", action="store_true")
-    s = sub.add_parser("get", help="write a value to a new file, the only plaintext exit")
+    s = sub.add_parser("get", help="write a value to a new file or show it on a terminal, "
+                       "the plaintext exits")
     s.add_argument("ref")
-    s.add_argument("--to-file", required=True)
-    s.add_argument("--mode", default="0600")
-    s.add_argument("--owner")
-    s.add_argument("--group")
+    out = s.add_mutually_exclusive_group(required=True)
+    out.add_argument("--to-file", metavar="F",
+                     help="a new file, never an existing path, a link, a device or a path in "
+                          "a checkout")
+    out.add_argument("--print", action="store_true",
+                     help="the value on stdout as its kind encodes it, no newline added; "
+                          "refused when stdout is no terminal and in an agent session; clear "
+                          "the scrollback afterwards")
+    s.add_argument("--mode", default="0600", help="the file's mode (--to-file)")
+    s.add_argument("--owner", help="the file's owner (--to-file, root)")
+    s.add_argument("--group", help="the file's group (--to-file, root)")
     s.add_argument("--kind", choices=KINDS)
     s = sub.add_parser("exists", help="exit 0 when present, 3 when absent")
     s.add_argument("ref")
@@ -403,6 +431,8 @@ def main(argv: list[str] | None = None) -> int:
         return int(exc.code or 0)
     ref = getattr(args, "ref", None) or getattr(args, "prefix", None) or ""
     try:
+        if getattr(args, "print", False):
+            _refuse_print()
         if ref and args.op != "list":
             parse_ref(ref)
         try:
@@ -419,5 +449,6 @@ def main(argv: list[str] | None = None) -> int:
             return USAGE
         _log(args.op, ref, f"failed: {exc}")
         return _code(exc)
-    _log(args.op, ref, outcome)
+    if outcome is not None:
+        _log(args.op, ref, outcome)
     return OK

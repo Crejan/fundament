@@ -37,6 +37,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fundament_secrets.provider import AGENT_SESSION, agent_session
+
 from .converge import boundary, cli, release, report, snapshot, ssh
 from .converge.ansible_cfg import AGENT, SSH_CONFIG, tool_env
 from .converge.errors import USAGE, Missing, Refused
@@ -53,9 +55,6 @@ from .converge.settings import (
     stale_sessions,
 )
 
-# The variable an agent harness sets in every shell it starts; its guard refuses a command
-# that unsets or changes it.
-AGENT_SESSION = "CLAUDECODE"
 # Signals that end a session: each raises into the teardown. While ssh runs, INT and QUIT
 # are its own (`Live.run`).
 ENDING = (signal.SIGHUP, signal.SIGTERM)
@@ -64,7 +63,7 @@ RECORD = "report.json"
 
 
 def agent_refusal(verb: str) -> str | None:
-    if os.environ.get(AGENT_SESSION) == "1":
+    if agent_session():
         return (f"fundament {verb} is the operator's: it holds the site's automation key, "
                 f"root on every host, and an agent session ({AGENT_SESSION}=1) never runs it; "
                 "fundament ssh-config shows what a session pins")

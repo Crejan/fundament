@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import io
 import os
+import pty
+import select
 import stat
+import tty
 from pathlib import Path
 
 import pytest
 from secret_fakes import home_at
 
 from fundament_secrets import cli
-from fundament_secrets.provider import Status
+from fundament_secrets.provider import AGENT_SESSION, Status
 
 
 class Terminal(io.StringIO):
@@ -86,6 +89,62 @@ def test_get_refuses_existing_paths_devices_and_repositories(run, store, tmp_pat
     code, _, err = run("get", "site/x", "--kind", "text", "--to-file", str(repo / "sub" / "v"))
     assert code == 2 and "repository checkout" in err
     assert not (repo / "sub" / "v").exists()
+
+
+def _a_pty_can_be_opened() -> bool:
+    try:
+        for fd in pty.openpty():
+            os.close(fd)
+    except OSError:
+        return False
+    return True
+
+
+def test_get_print_is_refused_into_a_pipe(run, store, monkeypatch):
+    monkeypatch.delenv(AGENT_SESSION, raising=False)
+    store.put("site/x", b"value", "text")
+    read, write = os.pipe()
+    with os.fdopen(write, "w") as pipe:
+        monkeypatch.setattr("sys.stdout", pipe)
+        code, _, err = run("get", "site/x", "--kind", "text", "--print")
+    with os.fdopen(read, "rb") as piped:
+        assert piped.read() == b""
+    assert code == 2 and err.count("\n") == 1 and "--to-file" in err and "value" not in err
+
+
+def test_get_print_is_refused_in_an_agent_session(run, monkeypatch):
+    """Refused first: on a terminal too, and before the store opens."""
+    monkeypatch.setenv(AGENT_SESSION, "1")
+    monkeypatch.setattr(cli, "open_store", lambda site: pytest.fail("the store was opened"))
+    terminal = Terminal()
+    monkeypatch.setattr("sys.stdout", terminal)
+    code, _, err = run("get", "site/x", "--kind", "text", "--print")
+    assert code == 2 and f"{AGENT_SESSION}=1" in err and "--to-file" not in err
+    assert terminal.getvalue() == ""
+
+
+@pytest.mark.skipif(not _a_pty_can_be_opened(), reason="no pty in this environment")
+def test_get_print_writes_the_value_to_a_pty_as_its_kind_encodes_it(run, store, monkeypatch):
+    monkeypatch.delenv(AGENT_SESSION, raising=False)
+    store.put("site/x", b"value", "text")
+    master, slave = pty.openpty()
+    tty.setraw(slave)  # no output processing: the bytes as written
+    with open(slave, "w") as terminal:
+        monkeypatch.setattr("sys.stdout", terminal)
+        code, _, err = run("get", "site/x", "--kind", "text", "--print")
+        ready, _, _ = select.select([master], [], [], 5)
+        shown = os.read(master, 1024) if ready else b""
+    os.close(master)
+    assert code == 0 and shown == b"value"
+    assert err == "secret get site/x printed to the terminal\n"
+
+
+def test_get_print_and_to_file_exclude_each_other(run, store, tmp_path):
+    store.put("site/x", b"value", "text")
+    dest = tmp_path / "v"
+    code, out, err = run("get", "site/x", "--kind", "text", "--print", "--to-file", str(dest))
+    assert code == 2 and out == "" and "not allowed with" in err and "value" not in err
+    assert not dest.exists()
 
 
 def test_replace_and_rm_ask_for_the_ref_typed_back(run, store, tmp_path):

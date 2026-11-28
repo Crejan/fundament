@@ -269,8 +269,9 @@ the specification it comes from, are `catalogue/service-types.yml` and
 A class flagged `encrypted` must declare the host slot `disk-passphrase`
 with the generator `password`; the catalogue load refuses it otherwise. The
 default is therefore one passphrase per host: one leaked value must not open
-every disk. The operator's break-glass read is `fundament secret get
---to-file` ([../secret-store/cli.md](../secret-store/cli.md)).
+every disk. The operator's break-glass read is `fundament secret SITE get
+<ref> --print` on a terminal, or `--to-file`
+([../secret-store/cli.md](../secret-store/cli.md)).
 
 ## Pointers
 

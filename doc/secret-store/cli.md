@@ -32,6 +32,7 @@ The command is the operator's; an agent never runs it against a store
 | `init <ref>` | fill a `generate` slot through the slot's generator; prints only the public fields and the public file's path |
 | `put <ref> --from-file F [--kind K] [--replace]` | import a value from a file, create-only unless `--replace`; an identical replace reports `unchanged`; `--kind` names the kind of a ref no slot derives; into a slot with a pair generator it writes the public half and prints the file to commit ([index.md#public-halves](index.md#public-halves)); `--replace` on a `pinned` slot is refused before the prompt, exit 2, naming the rotation procedure where the product has one ([index.md#slots-and-gates](index.md#slots-and-gates)) |
 | `get <ref> --to-file F [--mode M] [--owner U] [--group G] [--kind K]` | write the value to a new file |
+| `get <ref> --print [--kind K]` | write the value to stdout when it is a terminal; refused into a pipe or a file and in an agent session ([Rules](#rules)) |
 | `exists <ref>` | exit 0 when present, 3 when absent |
 | `list [prefix]` | the refs under a prefix |
 | `rm <ref>` | remove the ref and its public file |
@@ -54,8 +55,21 @@ when the store is opened, with the "store unavailable" exit code
 
 ## Rules
 
-- **No value on argv, in a prompt or on stdout.** `put` and `import` read
-  files; `get --to-file` is the one plaintext exit.
+- **No value on argv or in a prompt.** `put` and `import` read files.
+- **The plaintext exits are `get --to-file` and `get --print` to a
+  terminal.** The stdout ban holds for every other path.
+- **`get --print` writes only to a terminal**: with stdout no terminal
+  (`isatty`), into a pipe or a file, it is refused with exit 2 and one line
+  naming `--to-file`, so a script or a log never holds the value. An agent
+  session (`CLAUDECODE=1`) is refused first, before the store opens, as
+  `fundament ssh` refuses it; behind that stands the path rule. A
+  pseudo-terminal passes `isatty`: the guard stops a capture by mistake,
+  not a person who wants the value out. `--print` and `--to-file` exclude
+  each other. The value is written exactly as its kind encodes it, no
+  newline added; a value that holds its own trailing newline (a `record`)
+  keeps it.
+- **The scrollback holds a printed value.** Clear it afterwards (`clear`
+  and the terminal's own clear-scrollback); the command does not.
 - **`rm` and every `--replace` ask for the ref typed back** on a terminal;
   without a terminal on stdin they refuse. This is a typo guard against
   overwriting or removing the wrong value, never a security control: any
@@ -77,7 +91,9 @@ when the store is opened, with the "store unavailable" exit code
   The rule is one library function, `fundament_secrets.secret_mode`
   (`ModeError` on refusal), which `secret_file` applies too
   ([ansible.md#secret_file](ansible.md#secret_file)).
-- **One stderr line per call**: `secret <op> <ref> <outcome>`.
+- **One stderr line per call**: `secret <op> <ref> <outcome>`. For
+  `get --print` the line comes before the value, so the value ends the
+  output and the next prompt follows it.
 
 Exit codes are the table in the `fundament_secrets.cli` docstring: success,
 failure, usage or refusal, missing, and store unavailable (locked, denied,
