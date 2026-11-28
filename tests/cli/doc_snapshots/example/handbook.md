@@ -480,7 +480,7 @@ the store or a play, unless the site states a source for one there too (a value 
 a host key adopted from a live host): that row names both. "Read by" names the hosts whose
 run renders the slot and the plays (`fundament play`) that read it on the controller; "every
 converge" is a site-wide slot each run checks; empty: the model names no reader. Words such
-as slot, ref and gate: [the terms page](product/model/terms.md). Rotating one:[Rotate a secret](product/operate/rotate-secret.md).
+as slot, ref and gate: [the terms page](product/model/terms.md). Rotating one: [Rotate a secret](product/operate/rotate-secret.md).
 
 ## stop
 
