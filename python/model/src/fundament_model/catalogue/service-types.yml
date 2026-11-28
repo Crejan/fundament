@@ -736,7 +736,8 @@ zulip:
 
 # Approvals (doc/model/approvals.md): the broker and the services that offer actions to agents.
 # The approval tools name the units, the service name and the two ports; the roles take the
-# TLS files as paths and the release as a controller path or an https URL with its sha256.
+# release as a controller path or an https URL with its sha256, and listen with the host's TLS
+# pair from the site CA.
 approval-broker:
   description: The approval broker; joins services and persons' machines and weighs each request against the site's rule.
   user_text: Weighs what your agents ask to do against the site's rule and asks you to approve it.

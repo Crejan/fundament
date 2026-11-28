@@ -89,9 +89,8 @@ box's own configuration backup or history, by hand.
 - No report or removal of hand-made filter rules and aliases, and no removal of a
   hand-made item that clashes with no derived one (`foreign, left alone`).
 - No pruning of items the model stopped deriving, and no rollback.
-- No takeover of hand-made IPsec or trust items: without a site CA both areas are inactive and the
-  box's own stay; with one, a site keeping hand-made IPsec leaves both out of
-  `opnsense_converge_areas`.
+- No takeover of hand-made IPsec or trust items: a site keeping hand-made IPsec leaves both out
+  of `opnsense_converge_areas`, and the box's own stay.
 
 ## Who does what
 

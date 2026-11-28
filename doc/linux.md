@@ -26,7 +26,7 @@ variables, so no site value replaces them.
 | `auditd` | `base`, predicate `kernel_audit`, `harden` | [auditd](#auditd) |
 | `disk_encryption` | `base`, predicate `encrypted_layout`, last | [disk_encryption](#disk_encryption) |
 | `ca_trust` | `base`, predicate `realm_ca_consumer`, `identity` | [ca_trust](#ca_trust) |
-| `ssh_host_cert` | `base`, predicate `site_ca`, `harden`, after `ssh_server` | [ssh_host_cert](#ssh_host_cert) |
+| `ssh_host_cert` | `base`, `harden`, after `ssh_server` | [ssh_host_cert](#ssh_host_cert) |
 | `host_tls` | `base`, predicate `host_tls`, `identity` | [host_tls](#host_tls) |
 | `identity_client` | `directory-client`, predicate `realm_member`, `identity` | [identity_client](#identity_client) |
 | `login_gate` | `directory-client`, predicate `realm_member`, `identity` | [login_gate](#login_gate) |
@@ -1040,7 +1040,7 @@ environment and result (valid for that commit only). From the site checkout:
    `G presented SHA256:...`. Check that fingerprint on the console, then
    `fundament converge SITE --limit G --rekey G`: expect `host key accepted for G: the key it
    presented, for this run only (--rekey)`, exit 0; then step 3 again.
-5. On a site with its own CA, a host `C` converged after step 1's switch: `ssh-keygen -Lf
+5. A host `C` converged after step 1's switch: `ssh-keygen -Lf
    /etc/ssh/ssh_host_ed25519_key-cert.pub` on `C` names the new key's fingerprint
    (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), issued in the same run.
 6. The guest of the `player` service: its converge passes `Refuse a host whose live host key is
@@ -1059,9 +1059,9 @@ environment and result (valid for that commit only). From the site checkout:
 
 ## ssh_host_cert
 
-On a site with its own CA (`site.yml` `site_ca: true`), every converged host's ed25519 host key
-signed by the SSH CA on the controller (`fundament.core.site_ca_sign`), installed as
-`/etc/ssh/ssh_host_ed25519_key-cert.pub`, and the drop-in `10-host-certificate.conf` naming it.
+Every converged host's ed25519 host key, signed by the site's SSH CA on the controller
+(`fundament.core.site_ca_sign`), installed as `/etc/ssh/ssh_host_ed25519_key-cert.pub`, and the
+drop-in `10-host-certificate.conf` naming it.
 Principals: the model name and every name resolving to the host, no BMC name
 (`bindings.ca_names`). A client appends `public/site/ca/ssh.pub`, the line
 `@cert-authority * <key>`, to its `known_hosts`, narrowing the pattern if it wants; the
@@ -1076,8 +1076,10 @@ validated with `sshd -t` after the certificate is written; sshd loads both throu
 
 A host's TLS certificate for its own DNS name from the site's authority, for every service on the
 host that listens with TLS and every client that must verify it. Turned on by the class
-`tls-host` (per host: give the host the class; per class: a site class implies it), and on every
-end of an `xprtsec` share, whose tlshd presents it ([storage.md#nfs_tls](storage.md#nfs_tls)).
+`tls-host` (per host: give the host the class; per class: a site class implies it), on every
+end of an `xprtsec` share, whose tlshd presents it ([storage.md#nfs_tls](storage.md#nfs_tls)),
+and on every provider of an approval service, whose unit takes the key by systemd
+`LoadCredential=` ([model/approvals.md#tls-from-the-site-ca](model/approvals.md#tls-from-the-site-ca)).
 Predicate `host_tls`, binding `bind_host_tls`.
 
 | File | Owner, mode | What |
@@ -1096,12 +1098,13 @@ its own certificate's dates.
 
 A service reads the pair as files, its account a member of `host_tls_group` (default
 `fundament-tls`, a system group the role makes; the service's role adds the account), or takes it
-by systemd `LoadCredential=` with `host_tls_group: root`. A service that re-reads the files on
-its own needs nothing on renewal; one that reads them only at start is named in
-`host_tls_reload` (bound: `tlshd.service` on an NFS end) and try-restarted at converge and by the
-renewal hook.
+by systemd `LoadCredential=`, which copies the key at the unit's start. A service that re-reads
+the files on its own needs nothing on renewal; one that reads them only at start, or takes the key
+as a credential, is named in `host_tls_reload` (bound: `tlshd.service` on an NFS end,
+`page.service` and `p-layer-agents.service` on an approval service's provider) and try-restarted
+at converge and by the renewal hook.
 
-Refusals, not half values: `host_tls_names` on a site without `site_ca`, and on a `tls-host`
+Refusals, not half values: `host_tls_names` on a `tls-host` or an approval service's provider
 without a DNS name (an NFS end without one keeps its model name as subject);
 `host_tls_ca_url` under `daemon` renewal on a site without a `ca` service.
 
@@ -1209,8 +1212,9 @@ Traps:
 
 - `public/site/automation-key.pub`, committed: `fundament secret init site/automation-key` or
   the import of the key the hosts trust writes it. Without it every target is refused.
-- `site.yml`: `timezone`, `locale`, `mirrors` per family; `site_ca: true` for SSH host
-  certificates, and `public/site/ca/ssh.pub`, committed after the gate wrote it.
+- `site.yml`: `timezone`, `locale`, `mirrors` per family.
+- `public/site/ca/ssh.pub` and `x509.pub`, the site CA's halves, committed after the gate or
+  `fundament secret init` wrote them: every host's SSH host certificate is the site CA's.
 - An `ntp` service the hosts reach, with `upstream` on its providers.
 - `maintenance.yml` windows; `kernel_hold` on a host whose board needs it.
 - The `admin-sources` group in `policy.yml`, including the controller's source.

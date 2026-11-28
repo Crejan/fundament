@@ -105,7 +105,8 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
   ([identity.md](identity.md#the-online-signer-step_ca)).
 - `kind: root`: re-issues a root made with path length 0 with its key, subject and expiry and
   path length 1 (`identity.ca_root`); a root that already allows an intermediate is left alone.
-- Refused when no slot derives the CA's ref: on a site without `site_ca` for `x509`, `ssh`,
-  `intermediate` and `root`; for `ssh_user` only when the slot `ca` names is not derived. No host scope holds the
+- Refused when no slot derives the CA's ref: for `intermediate` on a site without a `ca`
+  service; for `ssh_user` when the slot `ca` names is not derived. `site/ca/x509` and
+  `site/ca/ssh` derive on every site. No host scope holds the
   CA refs, so the lookup never renders them; any task may ask for a signature, which is the
   product's and the site roles' own code on the controller.

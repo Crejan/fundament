@@ -137,10 +137,11 @@ once the service half has made `player-svc` and the group `player-change`) is va
 settings file is written, its keys are checked against the release's `keys: player <path>` line
 in `BUILD-INFO`, and a release without that line is refused
 ([model/approvals.md](model/approvals.md#which-commit-a-release-names)). The service half makes `player-svc` and `player-change`, writes the daemon's settings
-again with the change socket's keys, stops until the hand-made TLS files are in place,
-refuses a host whose live host key is not the committed half, writes `/etc/player.json` and the
-CA's public half, runs `player service setup --if-due`, and enables the service and its renewal
-timer; its handler chain checks as `player-svc`, restarts and waits for `player service status`.
+again with the change socket's keys, refuses a host whose live host key is not the committed
+half, writes `/etc/player.json`, the CA's public half and the drop-in that hands the service the
+host's TLS key from the site CA by `LoadCredential=`, runs `player service setup --if-due`, and enables the service and its renewal
+timer; its handler chain checks as `player-svc` in a transient unit given the same key,
+restarts and waits for `player service status`.
 The hardening drop-ins are not installed. Order of work, the converges and the hand check:
 [model/approvals.md](model/approvals.md#the-player-role).
 

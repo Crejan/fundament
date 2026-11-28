@@ -9,7 +9,7 @@ and starts none; current, update or upgrade pending, or unknown with the reason
 (`plugins/filter/opnsense_firmware.py`). A failed, refused or stale read never reads as current;
 the check runs on the appliance's own cron job "Firmware update check", set by hand.
 
-Inputs: bound items, settings, patches, subnets and the inactive areas (`fundament_model.opnsense`), the URL, the API
+Inputs: bound items, settings, patches and subnets (`fundament_model.opnsense`), the URL, the API
 pair, `disposable`, the site's time zone; per host `opnsense_converge_areas`, `_delegate`, `_validate_certs`,
 `_seed_prefix`, `_sequence_base`; by level `_cert_days`, `_cert_renew_days`; given with `-e`:
 `_target_confirmed`, `_takeover`, `_owner` (one host's reservations and names alone, the
@@ -39,8 +39,8 @@ A Kea subnet that stands by a derived one's prefix is adopted under its uuid (Ke
 subnet of one prefix), its reservations kept; the first rewrite is a takeover.
 
 `trust` and `ipsec` need OPNsense 25.7 or later (the remote's `cacerts`); an older box is refused
-before any write (`tasks/probe.yml`). Without a site CA both are inactive, reported, and the
-box's own IPsec is left alone. `trust` imports the site CA as an authority and gives the
+before any write (`tasks/probe.yml`). A box that keeps its own IPsec leaves both out of its
+areas. `trust` imports the site CA as an authority and gives the
 IKEv2 server its certificate: the box makes the key and a request (`external`), the site CA signs
 it on the controller (`fundament.core.site_ca_sign`), the box takes it back (`import_csr`). The key
 never leaves the appliance; renewal is the next run inside `_cert_renew_days`. A trust item's

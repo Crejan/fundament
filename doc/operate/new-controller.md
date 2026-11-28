@@ -100,7 +100,7 @@ A file goes the same way, with owner and mode set on the host
 ([../converge/index.md#fundament-cp](../converge/index.md#fundament-cp)):
 
 ```
-fundament cp SITE host.key <host>:/etc/player/tls/host.key --owner player-svc:player-svc --mode 0600
+fundament cp SITE service.key <host>:/etc/<service>/service.key --owner <account>:<account> --mode 0600
 fundament cp SITE <host>:/var/log/syslog ./syslog
 ```
 

@@ -112,8 +112,8 @@ which hosts. Listed only. [people.md#grants](people.md#grants).
 ### Unauthenticated NFS share
 
 `load_storage.open_nfs_shares`: on a site without a directory, an NFS share with
-`sec: sys` and no transport security. Listed only; on a site with the site CA the line adds
-that `xprtsec: mtls` closes it.
+`sec: sys` and no transport security. Listed only; the line adds that `xprtsec: mtls`
+closes it.
 [storage.md#transport-security](storage.md#transport-security).
 
 <a id="finding-unadmitted-forward"></a>

@@ -290,9 +290,7 @@ case, digits, hyphens).
 `release` (the product release the site is written against: the major.minor
 of the `fundament-cli` version, quoted, `"0.6"`; a number is refused, since
 YAML reads `0.10` as `0.1`; `doc/converge/index.md#the-release-pin`),
-optional `site_ca` (false; true: the site's own X.509 and SSH CA in the secret
-store, `../doc/model/secrets.md#the-site-ca`; a host of the product class `tls-host`
-gets a TLS certificate for its DNS name from it, `../doc/linux.md#host_tls`), `timezone` (default `Etc/UTC`), `locale` (default `C.UTF-8`),
+`timezone` (default `Etc/UTC`), `locale` (default `C.UTF-8`),
 `contact` (the site's role address: the ACME account, vendor installers that
 ask for an administrator), `mirrors` (OS family `debian` or `rhel` -> package
 mirror URL; none: the distribution's own), `providers` (name -> `{type,
@@ -1112,7 +1110,7 @@ like a group a product role creates (`product_groups`, the player role's
   `clients` is a group or `{segment: <name>}`, `mount` is `{path, options?,
   classes}`: the hosts of those classes mount it there. NFS: `sec` (`sys`,
   `krb5`, `krb5i`, `krb5p`, required), `xprtsec` (`none` default, `tls`, `mtls`:
-  RPC-with-TLS from the site CA, which it needs; without a directory
+  RPC-with-TLS from the site CA; without a directory
   `sec: sys` is a check finding unless `mtls` (`tls` alone is refused), and a host where a person has full root by a grant
   (`commands: [ALL]`) may not mount an `mtls` share unless the grant's role group has it on
   the server too; `../doc/model/storage.md#transport-security`) and `options` (`rw`, `sync`,

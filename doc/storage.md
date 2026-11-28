@@ -324,7 +324,7 @@ What the source does and the product does not yet, each by hand or a later step:
 | `datasets.<path>.scratch` | `quota` per person; `compression`, `dedup`, `dedup_table_quota` | A scratch area; a share of it with `mount.path: /scratch` on the homes' classes |
 | `observability.yml` `packs.nfs-server` | `scratch_quota_warn_ratio` | Optional, default `0.9` |
 | `shares.<name>` | `service`, `export`, `clients`, `sec`; `dataset`, `options`, `owner`, `group`, `mode`, `xprtsec` | Every NFS share |
-| `site.yml` `site_ca: true` | The site CA; the gate generates `site/ca/x509`, commit `public/site/ca/` | An `xprtsec` share (`mtls` closes a plain `sec: sys` share on a site without a directory) |
+| `public/site/ca/x509.pub` | The site CA every site has; the gate generates `site/ca/x509`, commit `public/site/ca/` | An `xprtsec` share (`mtls` closes a plain `sec: sys` share on a site without a directory) |
 | `shares.<name>.export` | The dataset's mountpoint where the serving host is the pool's own; no mount row onto it | A share served from the pool host |
 | `entries.<name>.source` | `{tree: [absolute paths]}`, none a dataset's mountpoint | What is no dataset: read live |
 | `shares.<name>.mount` | `path`, `classes`, `options` | A share a class mounts |

@@ -162,11 +162,11 @@ credential. The upgrade path is the source's: change `keycloak_version` and `key
 
 ## The online signer (step_ca)
 
-A site with `site_ca: true` signs its leaves on the controller at converge
+Every site signs its leaves with its own CA on the controller at converge
 ([core.md#site_ca_sign](core.md#site_ca_sign)). A `ca` service adds an online signer: smallstep
 `step-ca` on the service's host, so a person's device can get and renew a short-lived certificate
 on its own and the site can revoke. One `ca` service per site, on one host; the load refuses a
-second one, a `ca` without `site_ca`, and `oidc: true` (the default) on a site without an issuer
+second one and `oidc: true` (the default) on a site without an issuer
 (neither an `idp` service nor an `oidc-issuer` provider).
 
 **The chain.** The root is the site CA, `site/ca/x509`, and never leaves the controller. The

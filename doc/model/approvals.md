@@ -20,12 +20,9 @@ callers itself (`own_auth`). Parameters:
 |---|---|---|
 | `waiting_per_agent`, `max_connections`, `max_connections_per_address` | int, 5, 512, 64 | the tool's limits, its own defaults |
 | `administrators_group` | str, empty | an identity group whose members administer the broker |
-| `tls_key`, `tls_cert`, `tls_root` | path, `/etc/page/tls/host.key`, `host.pem`, `ca.pem` | the TLS files on the provider, the tool's own paths; the role reads the paths, never the key |
 | `release` | record, required, `role_only` | the archive: exactly one of `path` (on the controller) and `url` (https), and its `sha256` |
 
-Neither approval type implies the class `tls-host`, and nothing here needs
-`site_ca`: until a site has a TLS authority the operator places the three
-TLS files by hand, the key owned by the service account at 0600.
+Its TLS is the host's from the site CA ([below](#tls-from-the-site-ca)).
 
 ## A service for agents
 
@@ -40,7 +37,6 @@ endpoint `https` on 8444. Parameters:
 | Param | Type | Meaning |
 |---|---|---|
 | `groups` | list, required | identity groups whose agents use it, never defaulted |
-| `tls_key`, `tls_cert`, `tls_root` | path, `/etc/player/tls/host.key`, `host.pem`, `ca.pem` | the service process's TLS files, the tool's own paths; `tls_root` is the root the broker's certificate is verified with |
 | `max_waiting` | int, 16 | calls rated, waiting or performed at once, the tool's default |
 | `release` | record, required, `role_only` | as above |
 
@@ -51,6 +47,30 @@ no parameter either: the type contributes the entitlement `rt-tuning`
 (group `ent-rt-tuning`, the right `thread-scheduling`), and the site states
 its members, and on a local site the group's gid
 ([groups.md#entitlements](groups.md#entitlements)).
+
+## TLS from the site CA
+
+Both types listen with the host's TLS pair from the site CA, which every site has
+([../adr/every-site-has-its-own-ca.md](../adr/every-site-has-its-own-ca.md)). Their provider
+holds the certificate `fundament.linux.host_tls` makes for its DNS name, the name a person's
+machine and a service dial (`bind_host_tls`; a provider without a DNS name is refused it,
+[../linux.md#host_tls](../linux.md#host_tls)). The key, `/etc/fundament/tls/host.key`, stays
+root's. A drop-in `tls.conf` of the listening unit (`page.service`, `p-layer-agents.service`)
+hands it over with systemd's `LoadCredential=tls.key:/etc/fundament/tls/host.key`: at each start
+systemd, as root, copies it into the unit's credentials directory for the unit's user alone, and
+the settings name that copy, `/run/credentials/<unit>/tls.key`, as `tls_key`. The certificate,
+`/etc/fundament/tls/host.pem`, and the root a service verifies the broker by,
+`/etc/fundament/tls/ca.pem` (`broker.tls_root`), are read in place. A new pair restarts the unit
+(`host_tls_reload`), since the copy is made only at its start; a renewed certificate for the same
+key reaches the service by that restart too. That the copy passes the tools' secret rule (a
+regular file owned by the account or root, no bit for group or others) is hand check
+[H10](#hand-check-h10).
+
+A unit's credentials exist only while it runs, so the check before a restart runs the tool's
+`check` in a transient unit given the same credential (`systemd-run`, `page-check.service` or
+`player-check.service`, as the account), on settings that differ from the unit's only in the
+key's path (`/etc/page/check.json`, `/etc/player/check.json`). The hand-made TLS files of
+earlier releases (`/etc/page/tls`, `/etc/player/tls`) are no longer read.
 
 ## Before the archive exists
 
@@ -100,8 +120,8 @@ The broker's type derives two slots while it is bound:
 
 - `site/ca/approvals`, the approvals CA: an Ed25519 key from the `ssh-key`
   generator, `pinned` (services and persons' machines trust its public half,
-  so a replace in one step is refused). It derives from the binding, not from
-  `site_ca`, and no host's scope holds it; `fundament.core.site_ca_sign`
+  so a replace in one step is refused). It derives from the binding and is no
+  part of the site CA; no host's scope holds it; `fundament.core.site_ca_sign`
   kind `ssh_user` signs with it in the controller. Its public half
   `public/site/ca/approvals.pub` is a bare key line, read at load into
   `Site.approval_ca_public`.
@@ -175,7 +195,7 @@ commit `4e7d0e7`; this page does not repeat it. What the site states for it:
   `broker.address` is the broker's DNS name and https port (`host:port`, no
   path), `broker.server_name` that name, `broker.site_ca` the line of
   `public/site/ca/approvals.pub`. `tls_root` and `broker.tls_root` are the
-  root the hand-made TLS files are issued from, as PEM text.
+  site CA's certificate, `public/site/ca/x509.pub`, as PEM text.
 
 ## Names
 
@@ -252,16 +272,7 @@ the tools' install document's (section 9):
    baseline installs it only for a grant) and `openssh-client`, and refuses a
    host whose `/usr/bin/ssh-keygen` is not an executable file (the broker runs
    it by that path, never from PATH), makes the group and account
-   `page-svc`, then stops before anything else is fetched, installed, written
-   or started until the three TLS files are in place: each a regular file,
-   the key owned by `page-svc` with no bit for group or others (0600), each
-   readable by `page-svc` (`test -r` as the account). The tools' own rule
-   also accepts a root-owned key, but `page-svc` cannot open a root-owned
-   0600 key, so the product requires the account as owner. The one message
-   names the three paths, what is needed, and what it found per file
-   (missing, not a regular file, or owner and mode, and whether `page-svc`
-   can read it), and ends "Place them, then converge this host again". It
-   reads the files' metadata only, never the key's content.
+   `page-svc`.
 3. The release, through `fundament.linux.release_archive` (its shape is
    refused at the start, in step 1): a `path` is copied from the controller, a
    `url` fetched on the host, both to `/usr/local/lib/releases/<archive>` and
@@ -274,10 +285,11 @@ the tools' install document's (section 9):
 4. `/etc/page`, `/etc/page/certificates` (root, 0755), `/etc/page/private`
    (`page-svc`, 0700), the drop-in directory; `/var/lib/page` as `page-svc`,
    0700, only where it is absent, and never stated again.
-5. The settings `/etc/page.json` (paths, the listener from the `https`
-   endpoint on `0.0.0.0`, `"log": "stderr"`, the limits, the administrators'
-   group where set), `site.json`, `directory.json` and `site-ca.pub`, all
-   root 0644.
+5. The settings `/etc/page.json` (paths, the TLS pair as
+   [above](#tls-from-the-site-ca), the listener from the `https` endpoint on
+   `0.0.0.0`, `"log": "stderr"`, the limits, the administrators' group where
+   set), the check's `/etc/page/check.json`, `site.json`, `directory.json`
+   and `site-ca.pub`, all root 0644.
 6. The broker's key from `service/<broker>/signing-key` (`page-svc`, 0600,
    `secret_file`, no_log), its public half beside it and its certificate
    `broker-cert.pub`: principal and key id `broker`, 90 days, renewed under 60
@@ -289,14 +301,16 @@ the tools' install document's (section 9):
    removed. The broker holds them and carries them to the person's pledge;
    nothing is written to the person's machine. The running broker reads them
    again within a minute, so they notify nothing.
-8. `page.service.d/administrators.conf` with `SupplementaryGroups=` where the
+8. `page.service.d/tls.conf` with `LoadCredential=`, and
+   `page.service.d/administrators.conf` with `SupplementaryGroups=` where the
    binding sets `administrators_group`, removed where it does not.
 9. `page init` as `page-svc` where `register.json` is absent (it reads the
    settings, so it comes after them); the unit enabled. A broker that is not
    running is started through the chain.
 
 Every write of 3, 5, 6 and 8 notifies one handler chain, in order: `page
-check` as `page-svc`; restart; `page status` until it no longer exits 3 (no
+check` as `page-svc` in a transient unit given the TLS key
+([above](#tls-from-the-site-ca)); restart; `page status` until it no longer exits 3 (no
 broker answers); then exit 0 and the line `directory: source model, as of`
 are asserted, and a failure prints the tool's lines (5 no valid
 `directory.json` or register, 6 a person without a valid certificate, 7 no
@@ -368,77 +382,73 @@ Then the service, in the order of the install document's section 10, step 4:
    root's, group `player-change`, 0660, and admits exactly `player-svc`'s uid.
    Every request on it is answered 404 `not_built` at `cdf9039`; the service
    process names no change socket in its settings.
-7. The TLS stop, before anything of the service is written: the three bound
-   paths exist as regular files, the key is owned by `player-svc` with no bit
-   for group or others (0600), and `player-svc` can read all three (`test -r`
-   as the account). One message names the three paths, what is needed, what
-   it found per file, that the role never writes them, and ends "Place them,
-   then converge this host again". Only metadata is read, never the key.
-8. The host key: the public half of `/etc/ssh/ssh_host_ed25519_key` (the
+7. The host key: the public half of `/etc/ssh/ssh_host_ed25519_key` (the
    `.pub` beside it, never the key) is compared by type and blob with the
    committed half the binding states. On a difference the host is refused
    with both SHA256 fingerprints (`ssh-keygen -l -E sha256`), that the
    committed half must be the key the host presents, and that
    `fundament.linux.ssh_host_key` installs it earlier in the same converge (a
    `--tags` run that skips that role refuses here).
-9. `/etc/player` and `/var/lib/player` (root, 0755); `/var/lib/player/used`
-   as `player-svc`, 0700, only where it is absent (serve sets 0700 itself and
+8. `/etc/player`, `/var/lib/player` and the drop-in directory of
+   `p-layer-agents.service` (root, 0755); `/var/lib/player/used` as
+   `player-svc`, 0700, only where it is absent (serve sets 0700 itself and
    cannot make it under a root-owned parent).
-10. `/etc/player/site-ca.pub` (the approvals CA's line) and `/etc/player.json`,
-    root 0644, with exactly the members of the tools' example: `host` (the
-    model's host name), `service_key`, `used_dir`, `listen`
-    (`0.0.0.0:<https port>`), `tls_cert`, `tls_key`, `max_waiting`, `broker`
-    (`address` the broker host's DNS name and its https port, `server_name`
-    that DNS name, `tls_root`, `site_ca`), `daemon_socket`, `host_key`, its
-    keys checked against the release first. No `validate:`: check needs the
-    key setup makes, and setup reads this file.
-11. `player service setup --if-due --config /etc/player.json` as root: the
+9. `/etc/player/site-ca.pub` (the approvals CA's line) and `/etc/player.json`,
+   root 0644, with exactly the members of the tools' example: `host` (the
+   model's host name), `service_key`, `used_dir`, `listen`
+   (`0.0.0.0:<https port>`), `tls_cert`, `tls_key` (the TLS pair as
+   [above](#tls-from-the-site-ca)), `max_waiting`, `broker` (`address` the
+   broker host's DNS name and its https port, `server_name` that DNS name,
+   `tls_root` the site root, `site_ca`), `daemon_socket`, `host_key`, its
+   keys checked against the release first; the check's
+   `/etc/player/check.json` beside it, and the drop-in
+   `p-layer-agents.service.d/tls.conf` with `LoadCredential=`. No `validate:`:
+   check needs the key setup makes, and setup reads this file.
+10. `player service setup --if-due --config /etc/player.json` as root: the
     key and a certificate of 30 days as `player@<host>` on the first run, a
     renewal at 10 or fewer days left; it reports a change unless it prints
     `Not due`. Then the key (0600) and its certificate (0644) are given to
     `player-svc`; setup makes both root's, and a renewal gives the
     certificate to the key's owner, so this holds afterwards.
-12. `p-layer-agents.service`, `p-layer-agents-setup.service` and
+11. `p-layer-agents.service`, `p-layer-agents-setup.service` and
     `p-layer-agents-setup.timer` from the release unchanged, by content; the
     timer enabled and started, the service's unit enabled. The two hardening
     drop-ins are not installed. A service not running is started through its
     chain.
 
-The settings, the CA file, the binary, the service's unit and a new key
-(the ownership task changes exactly then) notify the service's chain, in
-order: `player service check` as `player-svc`; restart; `player service
-status` as `player-svc` until exit 0, else the host fails with the tool's
-lines (exit 3 names the first thing not ready). A renewal notifies nothing:
-the service reads its certificate at every signature. Handlers run in file
-order, so on a new binary the daemon restarts first; the service's unit is
-`After=` the daemon's.
+The settings, the drop-in, the CA file, the binary, the service's unit and a
+new key (the ownership task changes exactly then) notify the service's chain,
+in order: `player service check` as `player-svc` in a transient unit given the
+TLS key ([above](#tls-from-the-site-ca)); restart; `player service status` as
+`player-svc` until exit 0, else the host fails with the tool's lines (exit 3
+names the first thing not ready). A renewal of the service's certificate
+notifies nothing: the service reads it at every signature. Handlers run in
+file order, so on a new binary the daemon restarts first; the service's unit
+is `After=` the daemon's.
 
-The converge forces handlers. A fresh guest's first converge installs and
-starts the daemon (its chain runs although the play stops), makes the account
-and the change socket's group, writes the settings again with the change
-socket's keys and stops at the TLS files; the daemon's chain restarts it onto
-both sockets, the service's chain is skipped, since no file of it was written.
-The host then holds the release, the daemon running with its settings and the
-change socket, `sudo`, `openssh-client`, the account and group `player-svc`,
-the group `player-change`, and nothing of the service. A release whose
-`BUILD-INFO` has no keys line (built before `cdf9039`) is refused by the
-keys check before the first write of `/etc/p-layer.toml`.
+The converge forces handlers. A run that stops at the host key has installed
+and started the daemon (its chain runs although the play stops), made the
+account and the change socket's group and written the settings again with the
+change socket's keys; the service's chain is skipped, since no file of it was
+written. A release whose `BUILD-INFO` has no keys line (built before
+`cdf9039`) is refused by the keys check before the first write of
+`/etc/p-layer.toml`.
 
 A dry run on a fresh host announces the archive, the units, the account, the
 service's files and the setup, and needs no binary; `validate:` does not run
-in check mode. On a host stopped at the TLS files it announces the same and
-stops again at the TLS check.
+in check mode.
 
-## Two converges
+## The order of runs
 
-Each guest's TLS key must be owned by its service account (`page-svc`,
-`player-svc`), which that guest's first converge makes; and the site file's
-`hosts` holds the service guests with their host keys, which the guest's
-converge installs from the slot. So the runs go in this order:
+The site file's `hosts` holds the service guests with their host keys, which
+the guest's converge installs from the slot; the TLS pairs come from the site
+CA in each guest's own converge. So the runs go in this order:
 
-1. `fundament secret init site/ca/approvals` and
+1. The site CA's halves, `public/site/ca/x509.pub` and `ssh.pub`, are
+   committed ([secrets.md#the-site-ca](secrets.md#the-site-ca)).
+   `fundament secret init site/ca/approvals` and
    `fundament secret init service/<broker>/signing-key`; commit both public
-   halves (both bindings refuse their host without the CA's).
+   halves (both bindings refuse their host without the approvals CA's).
 2. Make the service guest's host key (`fundament secret <site> init
    host/<h>/ssh-host-key`) and commit the half, before the node's run that
    creates the guest: a container guest is then born with its slot key
@@ -451,44 +461,18 @@ converge installs from the slot. So the runs go in this order:
    guest that already exists with its own key (created before its half was
    committed) is refused by the probe at this first contact: check its
    fingerprint on the console, add `--rekey <h>`, and the run installs the
-   slot key. The converge installs and starts the root daemon, makes
-   the group and account `player-svc` and the group `player-change`, restarts
-   the daemon onto its change socket, and stops at the TLS files, naming the
-   three paths: the expected end of this run.
-6. Converge the broker guest. It installs `sudo` and `openssh-client`, makes
-   the group and account `page-svc`, and stops at the TLS files, naming the
-   three paths. That is the expected end of this run: the host then holds
-   the account, its group and the two packages, nothing else of the role.
-7. Place the hand-made TLS files on the broker guest: the key owned by
-   `page-svc`, 0600; the certificate and the root root-owned, 0644
-   ([../converge/index.md#fundament-cp](../converge/index.md#fundament-cp)):
-   ```
-   fundament ssh SITE <broker> -- install -d -m 0755 /etc/page/tls
-   fundament cp SITE host.key <broker>:/etc/page/tls/host.key --owner page-svc:page-svc --mode 0600
-   fundament cp SITE host.pem <broker>:/etc/page/tls/host.pem --mode 0644
-   fundament cp SITE ca.pem <broker>:/etc/page/tls/ca.pem --mode 0644
-   ```
-8. Converge the broker guest again: it writes `site.json` with the service
-   guest and starts.
-9. Place the hand-made TLS files on the service guest under `/etc/player/tls`:
-   `host.key` owned by `player-svc`, 0600; `host.pem` (naming the guest's DNS
-   name, the one a person's machine dials) and `ca.pem` (the same root as the
-   broker's) root-owned, 0644:
-   ```
-   fundament ssh SITE <service> -- install -d -m 0755 /etc/player/tls
-   fundament cp SITE host.key <service>:/etc/player/tls/host.key --owner player-svc:player-svc --mode 0600
-   fundament cp SITE host.pem <service>:/etc/player/tls/host.pem --mode 0644
-   fundament cp SITE ca.pem <service>:/etc/player/tls/ca.pem --mode 0644
-   ```
-10. Converge the service guest again: it compares its live host key with the
-    committed half, writes the service's files, runs setup, installs the
-    units and starts the service.
+   slot key. The converge makes the host's TLS pair (`host_tls`, phase
+   `identity`), installs and starts the root daemon, writes the service's
+   files, runs setup, installs the units and starts the service.
+6. Converge the broker guest: its TLS pair, then the broker with `site.json`
+   listing the service guest, started.
 
 The broker may also be converged first with an empty `hosts` list, and again
 after the half is committed; the service does not reach the broker before a
 call, so its readiness does not wait on the broker either. A service guest
 whose live host key differs from the committed half stops before its files
-are written, naming both fingerprints.
+are written, naming both fingerprints. Hand check [H10](#hand-check-h10)
+follows the first converge of each guest.
 
 ## A hand check
 
@@ -518,7 +502,8 @@ On the broker guest, as root, after the first converge of the broker:
 7. `/usr/local/bin/page --version`: `page 0.0.0 (built from <commit12>)`,
    the tools' commit the release was built from (`ccc563d` or later).
 
-On the service guest, as root, after its second converge (step 10 above):
+On the service guest, as root, after its converge (step 5 of
+[The order of runs](#the-order-of-runs)):
 
 1. `systemctl status p-layer.service --no-pager`: `active (running)`.
 2. `curl --unix-socket /run/p-layer/p-layer.sock http://localhost/api/host`:
@@ -541,9 +526,9 @@ On the service guest, as root, after its second converge (step 10 above):
    exactly `player@<host>` (the model's host name), `Critical Options:
    (none)`, `Extensions: (none)`, a validity of 30 days.
 8. `ls -l /etc/player/service-key /etc/player/service-key-cert.pub
-   /etc/player/tls/host.key`: the key `-rw------- player-svc player-svc`, the
-   certificate `-rw-r--r-- player-svc player-svc`, the TLS key
-   `-rw------- player-svc`.
+   /etc/fundament/tls/host.key`: the key `-rw------- player-svc player-svc`,
+   the certificate `-rw-r--r-- player-svc player-svc`, the TLS key
+   `-rw-r----- root fundament-tls` (the unit gets its copy, H10).
 9. `ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub` and the same on the
    committed `public/host/<host>/ssh-host-key.pub` in the site: one
    fingerprint.
@@ -555,3 +540,81 @@ On the service guest, as root, after its second converge (step 10 above):
     <commit12>)`, the tools' commit the release was built from (`cdf9039` or
     later); `grep '^binary: player' /usr/local/lib/releases/<archive less
     .tar.gz>/BUILD-INFO` shows `features: service`.
+
+<a id="hand-check-h10"></a>
+### Hand check H10: the TLS key systemd hands a service passes the tools' secret rule
+
+Property: `approval_tls_key_passes_the_secret_rule`. The key a unit gets by
+`LoadCredential=` with `User=` is a regular file owned by the unit's account or
+root with no permission bit for group or others, the rule the approval tools
+apply to a TLS key (`check_secret_owner_and_mode` in their `p-ermit` crate);
+and it lies where the settings name it, `/run/credentials/<unit>/tls.key`.
+Whether systemd delivers it owned by the account at 0400 or root-owned with an
+access list for the account (which shows as a group bit) depends on its version
+and on the guest, so it is seen, not assumed.
+
+Who and when: the operator, by hand, on the service guest and on the broker
+guest of the site, after the first converge of each at the commit that renders
+the `tls.conf` drop-ins (the repin to the release where every site has its own
+CA), and before persons rely on approvals over TLS from the site CA. Valid for
+that commit and that guest only; again after a release upgrade of the guest's
+Debian. Record: the property, the date, the site commit and the product commit
+the converge ran from, the environment (the guest, `systemd-detect-virt`, the
+first line of `systemctl --version`, `/etc/debian_version`) and each result.
+
+On the service guest, as root:
+
+1. `systemd-detect-virt; systemctl --version | head -1; cat /etc/debian_version`:
+   record the three lines (`lxc` for a container guest, `systemd 257` or later
+   on Debian 13).
+2. `systemctl cat p-layer-agents.service | grep LoadCredential`: the line
+   `LoadCredential=tls.key:/etc/fundament/tls/host.key`.
+3. `stat -c '%U %G %a' /etc/fundament/tls/host.key`: `root fundament-tls 640`.
+4. The copy a unit of the account gets:
+   ```
+   systemd-run --wait --pipe --collect --quiet --unit=h10-check.service \
+     --uid=player-svc --gid=player-svc \
+     --property=LoadCredential=tls.key:/etc/fundament/tls/host.key \
+     /usr/bin/stat -c '%n %U %G %a' /run/credentials/h10-check.service/tls.key
+   ```
+   It passes with `/run/credentials/h10-check.service/tls.key player-svc player-svc 400`
+   (or `root root 400`). It fails with a group or other bit in the mode (`440`:
+   an access list for the account), and with `No such file`: the directory lies
+   elsewhere; then run the same with `/usr/bin/printenv CREDENTIALS_DIRECTORY`
+   in place of the `stat` and record the path it prints.
+5. Where the package `acl` is installed (`dpkg -s acl`), the same command with
+   `/usr/bin/getfacl -p /run/credentials/h10-check.service/tls.key` in place of
+   the `stat`: record the entries; a `user:player-svc:r--` line means the
+   access-list form.
+6. The tools' own verdict, the converge's check run by hand:
+   ```
+   systemd-run --wait --pipe --collect --quiet --unit=player-check.service \
+     --uid=player-svc --gid=player-svc --working-directory=/ \
+     --property=LoadCredential=tls.key:/etc/fundament/tls/host.key \
+     /usr/local/bin/player service check --config /etc/player/check.json; echo "exit $?"
+   ```
+   The line ``player service check: `player service serve` would start with
+   /etc/player/check.json``, the line `player service check: not checked: ...`
+   and `exit 0`. A line naming `tls_key` and a nonzero exit is the rule
+   refusing the copy: H10 fails.
+7. `systemctl status p-layer-agents.service --no-pager`: `active (running)`;
+   `journalctl -u p-layer-agents.service -o cat --no-pager -n 20` holds no line
+   `Failed to set up credentials` (a guest that cannot make the credentials
+   directory: H10 fails).
+8. From the broker guest, the service's listener under the site root:
+   ```
+   openssl s_client -connect <service DNS name>:8444 -servername <service DNS name> \
+     -CAfile /etc/fundament/tls/ca.pem -verify_return_error -brief </dev/null
+   ```
+   `Protocol version: TLSv1.3` and `Verification: OK`.
+
+On the broker guest, as root: steps 1 to 5 with `page.service` and `page-svc` in
+place of the service's names; then `systemctl status page.service --no-pager`:
+`active (running)`, and `/usr/local/bin/page status; echo "exit $?"`: `exit 0`;
+and from the service guest step 8 against `<broker DNS name>:8443`. The broker
+applies no owner or mode rule to its key today, so step 6 has no broker form.
+
+A failure is recorded, not worked around. The second choice, should the copy
+fail the rule, is a per-service copy of the key made by the service's role at
+converge and at host_tls's renewal hook; the tools' rule is not widened. That
+choice is the operator's.

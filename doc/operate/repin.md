@@ -38,6 +38,43 @@ commit it was read against, not its README
 major.minor moves no pin: where the site adapts to one all the same, its commit says
 `repinned to <commit>` too.
 
+## What a repin brings
+
+What a release asks of a site beyond the table above, by the change that brought it.
+
+### Every site has its own CA
+
+From the release where every site has its own CA
+([../adr/every-site-has-its-own-ca.md](../adr/every-site-has-its-own-ca.md)), `site.yml` holds
+no `site_ca` (the load refuses it as an unknown key: delete the line), and every site derives
+the two slots `site/ca/x509` and `site/ca/ssh`. `fundament secret SITE slots` lists both; the
+operator makes them once, on the controller in the site checkout (an agent never runs `init`):
+
+| Command | Expect |
+|---|---|
+| `fundament secret SITE init site/ca/x509` | `public file: .../public/site/ca/x509.pub` and `created`; on a site that had the CA, `site/ca/x509: exists; init is create-only`, nothing to do but commit the half if it is not |
+| `fundament secret SITE init site/ca/ssh` | the same for `public/site/ca/ssh.pub`, one `@cert-authority * <key>` line |
+| `git -C <site checkout> add SITE/public/site/ca/x509.pub SITE/public/site/ca/ssh.pub`, then commit | `git status` clean |
+
+Without the two `init`s the next converge's gate makes both slots and writes the halves, and the
+run after it is refused until they are committed
+([../converge/index.md#the-boundary](../converge/index.md#the-boundary)). `fundament check`
+passes without them, but an appliance whose `opnsense_converge_areas` name `trust` (the default)
+is refused its converge with the finding `host <box>: the trust area imports the site CA and
+public/site/ca/x509.pub is missing; run the secret gate and commit the public half` until
+`x509.pub` is committed; after that its run imports the site CA as an authority. A box that
+keeps its own trust store and IPsec leaves `trust` and `ipsec` out of its areas.
+
+At each host's next converge: `ssh_host_cert` on every converged host (an SSH host certificate
+and an sshd drop-in, `sshd -t` checked), `host_tls` on the providers of `approval-broker` and
+`player` (the host's TLS pair; the services take its key by systemd credential and no longer
+read the hand-made files under `/etc/page/tls` and `/etc/player/tls`, which the operator
+removes after hand check H10, [../model/approvals.md#hand-check-h10](../model/approvals.md#hand-check-h10)).
+No converge is forced. The plain-NFS finding of a site without a directory now ends
+`; xprtsec mtls closes it` on every site: acknowledged entries under the old text show as
+`no such finding any more`, and the new lines are acknowledged again
+([read-findings.md](read-findings.md)).
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

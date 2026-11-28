@@ -601,12 +601,12 @@ rsync it finds, as information; without one a file streams and a directory is re
 owner, the mode, the way (`rsync` or `stream`) and per file its target path, size and sha256, never
 the content. rsync runs without `-v`, so no file list reaches a log.
 
-Placing TLS files on a container guest, a key for a service account and a certificate:
+Placing files on a container guest, a key for a service account and a certificate:
 
 ```
-fundament ssh SITE <guest> -- install -d -m 0755 /etc/player/tls
-fundament cp SITE host.key <guest>:/etc/player/tls/host.key --owner player-svc:player-svc --mode 0600
-fundament cp SITE host.pem <guest>:/etc/player/tls/host.pem --mode 0644
+fundament ssh SITE <guest> -- install -d -m 0755 /etc/<service>
+fundament cp SITE service.key <guest>:/etc/<service>/service.key --owner <account>:<account> --mode 0600
+fundament cp SITE service.pem <guest>:/etc/<service>/service.pem --mode 0644
 ```
 
 Measured: the stream into `pct exec` passes stdin whole (`ssh root@<node> 'pct exec <vmid> -- sh -c

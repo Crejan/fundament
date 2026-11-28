@@ -478,7 +478,7 @@ expands it from the directory. One membership home per backend, as for
 persons.
 `vpn_identity(site, login)` (site-ca) is the subject and name of a person's VPN client
 certificate: the login and the person's mail (else `<login>@<base domain>`), for an enabled
-person a vpn segment admits, on a site with `site_ca`.
+person a vpn segment admits.
 
 ## Login fields
 

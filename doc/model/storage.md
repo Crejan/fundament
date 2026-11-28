@@ -154,16 +154,15 @@ fallback) and the identity client (no `mkhomedir`; a shared ticket where
 
 An NFS share states `xprtsec`: `none` (the default), `tls` (the channel is encrypted, the
 server proves its name) or `mtls` (the client proves itself too, by its certificate). Both
-take the site CA (`site.yml` `site_ca: true`), which signs every host's certificate
+take the site CA, which signs every host's certificate
 ([secrets.md#the-site-ca](secrets.md#the-site-ca)); the export carries `xprtsec=tls:mtls` or
 `xprtsec=mtls`, the mount `xprtsec=<mode>` and an ordering on `tlshd`.
 
 On a site without a directory there is no Kerberos. `sec: sys` inside `mtls` is the safe
 form there: the server trusts the uid a client sends only because the client is an enrolled
 host, and a person on that host cannot become another uid. A plain `xprtsec: none` share
-loads on every such site, with or without the site CA, so a site can switch the CA on and
-move its shares to `mtls` one at a time; each plain one stays a finding (below). Two load
-rules hold the rest:
+loads on every such site, so a site can move its shares to `mtls` one at a time; each plain
+one stays a finding (below). Two load rules hold the rest:
 
 - `sec: sys` with `xprtsec: tls` is refused where `backend(site)` is not `directory`: the
   channel is encrypted but no client is admitted;
@@ -181,8 +180,8 @@ rules hold the rest:
 
 A plain `sec: sys` share on a site without Kerberos (a home network's media clients) loads,
 and `fundament check` lists each as a finding, `load_storage.open_nfs_shares`:
-unauthenticated, unencrypted NFS, any host on the client set may mount as any uid. On a site
-with the site CA the finding adds that `xprtsec: mtls` closes it.
+unauthenticated, unencrypted NFS, any host on the client set may mount as any uid; the
+finding adds that `xprtsec: mtls` closes it.
 
 `bindings.tls_shares(site, host)` gives the xprtsec shares a host serves and mounts;
 `bind_host_tls` the names of its one certificate, a server's with every name its clients mount

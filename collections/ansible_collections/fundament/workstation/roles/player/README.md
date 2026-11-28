@@ -44,4 +44,4 @@ line for the file, naming the file and the floor, and a key the line does not li
 key. At `cdf9039` the change socket answers `not_built` to every request, `player check`
 prints one line about `user_group` (absent, empty or naming no group: nobody may change
 anything) and exits 0, and a malformed non-empty group refuses the daemon's start. Order of
-runs: `doc/model/approvals.md#two-converges`.
+runs: `doc/model/approvals.md#the-order-of-runs`.

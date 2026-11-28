@@ -405,9 +405,10 @@ one), which the converge's upsert by derived uuid cannot write
 
 `opnsense_converge_areas` names what the model owns; `trust` and `ipsec` stand for the rows above
 and need OPNsense 25.7 or later, which a read of the IPsec remote's defaults checks before any
-write. They derive only on a site with `site_ca`: elsewhere the run reports them `inactive: no site
-CA` and leaves the appliance's own IPsec and trust store as they are. With `site_ca`, an IPsec
-segment on an appliance without a public name does not load. `outbound` and `forward` need OPNsense
+write. Every site has its CA, so they derive wherever an appliance's areas name them, and the
+run is refused until `public/site/ca/x509.pub` is committed; an appliance that keeps its own IPsec
+and trust store leaves both out of its areas. An IPsec segment on an appliance without a public
+name does not load. `outbound` and `forward` need OPNsense
 26.1 or later (source NAT's mode on the API, the port forwards' controller), which a read of the source
 NAT settings checks before any search. An appliance whose converge leaves `outbound` out, or runs no role, configures no source NAT: where the model still derives tunnel NAT rows for it, a check finding says so and the rules that admit its tunnel address rest on a hand-made state. Without `subnet4` the subnets are hand-made: found by
 prefix, and only their boot fields patched. With it a subnet that stands by a derived one's prefix is
@@ -517,9 +518,8 @@ certificate that is still good.
 
 The router's IPsec trusts the site CA's certificate, `public/site/ca/x509.pub`: the converge's
 `trust` area imports it and `ipsec` limits the IKEv2 clients to it
-([The appliance](#the-appliance)). On a site without a site CA both areas are inactive and an
-appliance's hand-made IPsec stays; a site with one whose appliance keeps hand-made IPsec leaves
-both out of `opnsense_converge_areas` and imports the CA by hand (System, Trust, Authorities,
+([The appliance](#the-appliance)). A site whose appliance keeps hand-made IPsec leaves both
+out of `opnsense_converge_areas` and imports the CA by hand (System, Trust, Authorities,
 without its key). The controller path has no revocation: a departed person's certificate stays
 valid until it expires, so keep `days` short. A site with a `ca` service issues short-lived
 certificates from the online signer instead ([identity.md](identity.md#the-online-signer-step_ca)):
@@ -569,7 +569,7 @@ refreshes it, and nothing alerts on the box's copy.
 | `key` on every interface that gateways a segment | interface | `wan`, `lan`, `opt<N>` | a missing one fails the load |
 | a `wireguard` or `ipsec` interface with a `key`, no MAC | `hosts/<fw>.yml` | interface | the gateway row of a VPN segment the appliance terminates; `enc0` on an `ipsec` one |
 | a `public: true` name of the appliance | `hosts/<fw>.yml` `names` | model | what IKEv2 clients dial and the server certificate's names; the first is its identity |
-| `site_ca: true`, `public/site/ca/x509.pub` | `site.yml`, site | flag, file | the authority `trust` imports and IPsec admits by |
+| `public/site/ca/x509.pub` | site, committed | file | the authority `trust` imports and IPsec admits by |
 | `opnsense_converge_cert_days`, `_cert_renew_days` | level | int | the server certificate's validity and renewal |
 | `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |
