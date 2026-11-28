@@ -110,7 +110,9 @@ backs up, an operating system pool or a dump target, marks that tree
 `snapshot_root: true`. The two ways stay explicit because the sites differ:
 one keeps container root filesystems out of its snapshots under a pool-wide
 policy, the other snapshots every pool whole. A tree left out of sanoid keeps
-the snapshots it has; nothing prunes them any more.
+the snapshots it has; nothing prunes them any more. `backup_plan.sanoid_counts(site,
+dataset)` reads what sanoid keeps of a dataset from the sections it renders; the
+"Kept" of the handbook and the user guide states that, and no snapshots elsewhere.
 
 ## Volumes
 

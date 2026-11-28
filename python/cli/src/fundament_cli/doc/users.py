@@ -32,8 +32,8 @@ from fundament_model import (
     realm,
     rendered_flows,
     seat_manager_seats,
-    snapshot_policy,
 )
+from fundament_model.backup_plan import sanoid_counts
 from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Share, Site
 from fundament_model.entitlements import entitlement_hosts, entitlements
 from fundament_model.errors import ModelError
@@ -292,15 +292,19 @@ def calendar_words(spec: str) -> str:
 
 
 def kept(site: Site, dataset: str | None) -> str:
-    """How the dataset under a share is kept, in words: its snapshots and its backups."""
+    """How the dataset under a share is kept, in words: the snapshots sanoid keeps of it, as
+    its host's configuration renders them, and its backups. Not stated where that rendering
+    refuses."""
     if dataset is None or dataset not in site.storage.datasets:
         return ""
+    try:
+        counts = sanoid_counts(site, dataset) or {}
+    except ModelError:
+        return ""
     parts = []
-    policy = snapshot_policy(site, dataset)
-    if policy is not None and (counts := [f"{n} {unit}" for unit, n in (
-            ("hourly", policy.hourly), ("daily", policy.daily), ("monthly", policy.monthly),
-            ("yearly", policy.yearly)) if n]):
-        parts.append(f"snapshots kept: {', '.join(counts)}")
+    if words := [f"{counts[unit]} {unit}" for unit in ("hourly", "daily", "monthly", "yearly")
+                 if counts.get(unit)]:
+        parts.append(f"snapshots kept: {', '.join(words)}")
     for entry in sorted(site.backups.entries.values(), key=lambda e: e.name):
         kind, roots = entry.source
         if kind == "zfs" and any(dataset == r or dataset.startswith(f"{r}/") for r in roots):

@@ -240,7 +240,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Dataset | Kept |
 |---|---|
 | tank/family | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up daily to an off-site repository |
-| tank/scratch | snapshots kept: 24 hourly, 30 daily, 3 monthly |
+| tank/scratch | no snapshots and no backup |
 <!-- hosts/hv2.md -->
 # hv2
 
@@ -584,7 +584,7 @@ Served by this host; [storage](../storage.md) lists every share.
 |---|---|---|---|---|---|
 | family | smb | /srv/family | segment [office](../network/office.md) |  | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up daily to an off-site repository |
 | family-nfs | nfs | /srv/family | segment [office](../network/office.md) | /srv/family | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up daily to an off-site repository |
-| scratch | nfs | /srv/scratch | segment [office](../network/office.md) | /scratch | snapshots kept: 24 hourly, 30 daily, 3 monthly |
+| scratch | nfs | /srv/scratch | segment [office](../network/office.md) | /scratch | no snapshots and no backup |
 <!-- hosts/ups1.md -->
 # ups1
 

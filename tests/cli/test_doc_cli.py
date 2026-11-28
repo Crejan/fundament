@@ -466,6 +466,15 @@ def test_a_share_off_home_naming_no_dataset_takes_no_homes_parent(tmp_path):
     assert users.share_dataset(site, share) is None
 
 
+def test_a_dataset_outside_the_snapshot_roots_is_stated_without_snapshots(sites):
+    """sanoid takes the backup roots and the trees snapshotted whole, never the pool's policy
+    alone: `tank/scratch` lies beside the one root on a pool with a policy."""
+    site = sites["example-two"]
+    assert site.storage.pools["tank"].snapshots and not site.storage.pools["tank"].snapshot_root
+    assert users.kept(site, "tank/scratch") == "no snapshots and no backup"
+    assert users.kept(site, "tank/family").startswith("snapshots kept: ")
+
+
 def test_every_site_catalogue_entry_has_a_line_on_its_page(sites):
     """A site's own class, type, profile, hardware row and role each have an entry the page
     anchors, and a host page links the class and the role it names."""

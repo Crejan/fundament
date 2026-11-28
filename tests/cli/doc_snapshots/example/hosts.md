@@ -426,7 +426,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | tank/certs |  | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up hourly to rotating backup disks |
 | tank/guests |  | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up hourly to rotating backup disks |
 | tank/homes | 200G | snapshots kept: 48 hourly, 14 daily; backed up daily to an off-site repository; backed up hourly to rotating backup disks |
-| tank/received |  | backed up hourly to rotating backup disks |
+| tank/received |  | snapshots kept: 24 hourly, 30 daily, 3 monthly; backed up hourly to rotating backup disks |
 | vault/vms |  | no snapshots and no backup |
 <!-- hosts/index.md -->
 # Hosts

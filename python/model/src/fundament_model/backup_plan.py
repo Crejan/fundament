@@ -396,6 +396,21 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
             "schedule": f"*:{10 if offset is None else offset:02d}:00"}
 
 
+def sanoid_counts(site: Site, dataset: str) -> dict[str, int] | None:
+    """The snapshot counts sanoid keeps of the dataset on its host: those of the nearest of
+    `sanoid`'s sections at or above it, each passing its settings down (`recursive`). None
+    where the host renders no sanoid (`bind_backup`), no section covers the dataset, or the
+    nearest takes no snapshots."""
+    zfs = zfs_dataset(site, dataset)
+    if not any(e.source[0] == "zfs" for e in backups_on(site, zfs.host)):
+        return None
+    plan = sanoid(site, zfs.host)
+    covering = [s for s in (*plan["sources"], *plan["excluded"], *plan["destinations"])
+                if zfs.name == s or zfs.name.startswith(f"{s}/")]
+    policy = plan["sources"].get(max(covering, key=len)) if covering else None
+    return plan["policies"][policy] if policy else None
+
+
 def status_inputs(site: Site, host: str) -> dict[str, Any]:
     return _zfs_roots(site, host)
 
