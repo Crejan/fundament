@@ -62,7 +62,10 @@ tank/data/homes/someone:
 
 The share that exports that tree may name no `dataset`, since its directory is
 the guest's own and the homes arrive through mount rows; the server's snapshot
-primer then has no home root (`nfs_server_home_root` empty). The login keeps
+primer then has no home root (`nfs_server_home_root` empty). The handbook and
+the user guide state how such a share mounted at `/home` is kept from the
+homes parent on a pool its server could mount (its own, or a container's
+node's) where there is exactly one, and "not stated" otherwise. The login keeps
 its realm's spelling in the path ([people.md](people.md#logins)). A received
 home's source must exist before the guest starts: `lxc_container` refuses until it
 has arrived ([../virt.md#lxc_container](../virt.md#lxc_container)).

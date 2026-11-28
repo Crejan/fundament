@@ -425,6 +425,47 @@ def test_a_backup_schedule_reads_in_words_and_an_unknown_one_stays_quoted(spec, 
     assert users.calendar_words(spec) == words
 
 
+def _home_line(site_dir: Path) -> str:
+    page = doc.user_tree(load_site(site_dir), site_dir)[0]["profiles/staff.md"]
+    return next(line for line in page.splitlines() if line.startswith("- **Your home**"))
+
+
+def _homes_share_naming_no_dataset(tmp_path: Path) -> Path:
+    """`example` with the homes share naming no dataset: its server binds the per-person
+    children of the homes parent outside the product."""
+    site_dir = tmp_path / "example"
+    shutil.copytree(SITES / "example", site_dir)
+    storage = site_dir / "storage.yml"
+    text = storage.read_text()
+    assert text.count("    dataset: tank/homes\n") == 1
+    storage.write_text(text.replace("    dataset: tank/homes\n", ""))
+    return site_dir
+
+
+def test_a_homes_share_naming_no_dataset_is_kept_as_the_homes_parent_its_server_reaches(
+        tmp_path):
+    named = _home_line(SITES / "example")
+    assert "Kept: snapshots kept: " in named and "backed up" in named
+    assert _home_line(_homes_share_naming_no_dataset(tmp_path)) == named
+
+
+def test_a_server_reaching_two_homes_parents_leaves_its_homes_share_not_stated(tmp_path):
+    site_dir = _homes_share_naming_no_dataset(tmp_path)
+    storage = site_dir / "storage.yml"
+    storage.write_text(storage.read_text()
+                       .replace("pools:\n", "pools:\n  own:\n    host: store\n    key: none\n")
+                       .replace("datasets:\n", "datasets:\n  own/homes: {homes: {quota: 10G}}\n"))
+    assert _home_line(site_dir).endswith("Kept: not stated.")
+
+
+def test_a_share_off_home_naming_no_dataset_takes_no_homes_parent(tmp_path):
+    """`scratch` is served by the homes server, mounted off /home and names no dataset."""
+    site = load_site(_homes_share_naming_no_dataset(tmp_path))
+    share = site.storage.shares["scratch"]
+    assert share.dataset is None and not share.mount_path.startswith("/home")
+    assert users.share_dataset(site, share) is None
+
+
 def test_every_site_catalogue_entry_has_a_line_on_its_page(sites):
     """A site's own class, type, profile, hardware row and role each have an entry the page
     anchors, and a host page links the class and the role it names."""

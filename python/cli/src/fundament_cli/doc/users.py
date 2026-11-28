@@ -34,7 +34,7 @@ from fundament_model import (
     seat_manager_seats,
     snapshot_policy,
 )
-from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Site
+from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Share, Site
 from fundament_model.entitlements import entitlement_hosts, entitlements
 from fundament_model.errors import ModelError
 from fundament_model.people import active_grants, converged, delivery_blocks, profile_quotas
@@ -309,6 +309,25 @@ def kept(site: Site, dataset: str | None) -> str:
     return "; ".join(parts) or "no snapshots and no backup"
 
 
+def share_dataset(site: Site, share: Share) -> str | None:
+    """The dataset a share serves: the one it names; for a homes share (`_home`) that names
+    none, the one homes parent on a pool its server could mount, its own or a container's
+    node's (`check_storage`'s mount rule): the server binds that parent's per-person children
+    outside the product. None where there is no such single dataset."""
+    if share.dataset is not None or not _home(share.mount_path):
+        return share.dataset
+    svc = site.services.get(share.service)
+    host = site.hosts.get(svc.provider_host) if svc and svc.provider_host else None
+    if host is None:
+        return None
+    reach = {host.name}
+    if host.kind != "vm" and host.placement is not None:
+        reach.add(host.placement.parent)
+    found = [ds.name for ds in site.storage.datasets.values() if ds.homes is not None
+             and (pool := site.storage.pools.get(ds.name.split("/")[0])) and pool.host in reach]
+    return found[0] if len(found) == 1 else None
+
+
 def _server(site: Site, share: Any) -> str:
     """The name a client mounts from; none where the server has only an address."""
     try:
@@ -340,7 +359,7 @@ def data(site: Site, name: str, hosts: list[str]) -> dict[str, Any]:
         svc = site.services[share.service]
         row = {"share": share.name, "path": share.mount_path or "",
                "classes": ", ".join(share.classes), "server": _server(site, share),
-               "protocol": svc.type, "kept": kept(site, share.dataset)}
+               "protocol": svc.type, "kept": kept(site, share_dataset(site, share))}
         mounted = bool(share.mount_path and expand_classes(site.catalogue, share.classes)
                        & classes)
         if mounted and ((ds is not None and ds.homes is not None) or _home(share.mount_path)):

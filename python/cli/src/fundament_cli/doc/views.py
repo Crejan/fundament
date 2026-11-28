@@ -53,7 +53,7 @@ from fundament_model.vulns import findings_files
 from .links import FLOWS, Linker, category, slug
 from .mermaid import Diagram
 from .reach import entries
-from .users import kept
+from .users import kept, share_dataset
 
 APPLIANCE_ROLE = "fundament.network.opnsense_converge"
 
@@ -471,7 +471,7 @@ def host_serves(site: Site, name: str, link: Linker) -> dict[str, list[dict[str,
     each with how it is kept; both are listed on the storage page."""
     exports = [{"share": s.name, "protocol": site.services[s.service].type, "export": s.export,
                 "admits": link.ref(s.clients), "mount": s.mount_path or "",
-                "kept": kept(site, s.dataset)}
+                "kept": kept(site, share_dataset(site, s))}
                for s in sorted(site.storage.shares.values(), key=lambda s: s.name)
                if s.service in site.services and name in providers(site, s.service)]
     datasets = [{"name": d.name, "quota": d.quota or "", "kept": kept(site, d.name)}
