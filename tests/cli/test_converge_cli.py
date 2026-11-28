@@ -74,7 +74,7 @@ def world(monkeypatch):
     site = top / "example"
     shutil.copytree(EXAMPLE, site)
     private, public = SshKey().generate({})
-    (site / "public" / "site").mkdir(parents=True)
+    (site / "public" / "site").mkdir(parents=True, exist_ok=True)
     (site / "public" / "site" / "automation-key.pub").write_bytes(public.public_half + b"\n")
     git(site, "init", "-q", "--template=", "-b", "main")
     git(site, "add", "-A")

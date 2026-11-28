@@ -546,7 +546,7 @@ def signer_crl(site: Site, tag: str, prefix: str, areas: list[str]) -> dict[str,
     Empty without a ca service or a trust area."""
     from .ca import crl_url, signer
 
-    if "trust" not in areas or not site.info.site_ca or signer(site) is None:
+    if "trust" not in areas or signer(site) is None:
         return {}
     return {"caref": intermediate_ref(prefix), "url": crl_url(site),
             "root": site.site_ca_cert or "", "descr": f"{tag} online signer CRL"}
@@ -556,7 +556,7 @@ def trust_authorities(site: Site, tag: str, prefix: str) -> list[dict[str, Any]]
     """The site CA's certificate as an authority, without its key. `existing` is what the
     appliance reads back for an authority with a certificate, so it compares clean."""
     # The public half is read after the load's checks; the binding refuses a run without it.
-    if not site.info.site_ca or site.site_ca_cert is None:
+    if site.site_ca_cert is None:
         return []
     from .ca import signer
 
@@ -584,7 +584,7 @@ def server_certificates(site: Site, host: str, tag: str, prefix: str) -> list[di
     """The IKEv2 server's certificate, where the box terminates IPsec: its key and request
     are made on the appliance (`external`), the site CA signs the request on the controller
     for the box's public names. `fields` is the request; `names` what the signature carries."""
-    if not site.info.site_ca or not ipsec_segments(site, host):
+    if not ipsec_segments(site, host):
         return []
     names = public_names(site, host)
     if not names:
@@ -622,7 +622,7 @@ def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[s
     authentication, client certificates of the site CA as remote, one child. Who is admitted
     is who holds a certificate: the issuance (vpn_client_cert) checks the members group."""
     segments = ipsec_segments(site, host)
-    if not site.info.site_ca or not segments:
+    if not segments:
         return {}
     names = public_names(site, host)
     conn = opnsense_uuid(f"{prefix}ipsec-connection")
@@ -654,23 +654,9 @@ def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[s
     }
 
 
-# An area a site names in opnsense_converge_areas -> the endpoints it owns.
-AREA_GROUPS = {"trust": ("ca", "cert"), "ipsec": ("ipsec_pool", "ipsec_connection",
-                                                   "ipsec_local", "ipsec_remote", "ipsec_child")}
-
-
-def inactive(site: Site, areas: list[str]) -> list[str]:
-    """The grouped areas a site names that derive nothing on it, and why: without a site CA
-    `trust` and `ipsec` stay off, and IPsec made by hand on the appliance stays as it is."""
-    if site.info.site_ca:
-        return []
-    return [f"{area}: inactive: no site CA" for area in areas if area in AREA_GROUPS]
-
-
 def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dict[str, Any]:
     """Area -> its items, of the areas the model owns on this box. `trust` and `ipsec` stand
-    for several endpoints each, derive only on a site with a CA and are left out where they
-    derive nothing."""
+    for several endpoints each and are left out where they derive nothing."""
     shared: dict[str, dict[str, Any]] = {}
     rules, _ = rules_and_aliases(site, host, tag, prefix, shared)
     every = {"rule": rules,
@@ -684,8 +670,7 @@ def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dic
              "reservation": reservations(site, host, tag, prefix)}
     every["alias"] = list(shared.values())
     out = {area: every[area] for area in areas if area in every}
-    if site.info.site_ca and "ipsec" in areas and ipsec_segments(site, host) \
-            and "trust" not in areas:
+    if "ipsec" in areas and ipsec_segments(site, host) and "trust" not in areas:
         raise ModelError([f"host {host}: the ipsec area needs the trust area (its "
                           "certificates)"])
     if "trust" in areas:

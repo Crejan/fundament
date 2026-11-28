@@ -102,7 +102,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm", "release"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller", "search", SITE_ROLES, "site_ca", "policy",
+                      "shared_slots", "controller", "search", SITE_ROLES, "policy",
                       ORIGIN)):
         return None
     name = c.text(data, "name", where, pattern=NAME)
@@ -155,7 +155,6 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         release=release or "",
         controller=controller, search=c.names(data, "search", where, pattern=DOTTED),
         site_roles=c.text(data, SITE_ROLES, where, default=None),
-        site_ca=c.flag(data, "site_ca", where),
         policy=modes_of(c, data.get("policy"), where),
         origin=c.text(data, ORIGIN, where, default=None))
 

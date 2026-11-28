@@ -37,7 +37,7 @@ def site(tmp_path: Path) -> Path:
     with (tmp_path / "example" / "hosts" / "hv1.yml").open("a") as handle:
         handle.write(f'params:\n{node}enable: node\n{node}hand_check: "2026-12-01"\n')
     half = tmp_path / "example" / "public" / "site" / "automation-key.pub"
-    half.parent.mkdir(parents=True)
+    half.parent.mkdir(parents=True, exist_ok=True)
     half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
     for host in inventory.host_key_findings(load_site(tmp_path / "example")):
         path = tmp_path / "example" / "public" / "host" / host / "ssh-host-key.pub"

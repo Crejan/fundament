@@ -38,25 +38,15 @@ def test_sys_without_kerberos_needs_mtls(copy_two):
     fails(copy_two, "share family-nfs: sec sys on a site without Kerberos needs xprtsec mtls")
 
 
-def test_plain_sys_share_loads_as_a_finding_where_the_site_ca_is(copy_two):
+def test_plain_sys_share_loads_as_a_finding_not_a_refusal(copy_two):
     copy_two.replace("storage.yml", "    xprtsec: mtls\n", "")
     assert "share family-nfs: unauthenticated, unencrypted NFS: any host on the client set " \
-        "may mount as any uid; the site CA is on: xprtsec mtls closes it" \
-        in copy_two.load().findings
+        "may mount as any uid; xprtsec mtls closes it" in copy_two.load().findings
 
 
-def test_sys_without_kerberos_or_site_ca_is_a_finding(copy_two):
-    copy_two.replace("storage.yml", "    xprtsec: mtls\n", "")
-    copy_two.replace("site.yml", "site_ca: true", "site_ca: false")
-    copy_two.replace("services.yml", "  type: ca\n", "  type: http-app\n")
-    copy_two.replace("services.yml", "  params: {oidc: false}\n", "")
-    assert "share family-nfs: unauthenticated, unencrypted NFS: any host on the client set " \
-        "may mount as any uid" in copy_two.load().findings
-
-
-def test_xprtsec_needs_the_site_ca(copy_two):
-    copy_two.replace("site.yml", "site_ca: true", "site_ca: false")
-    fails(copy_two, "share family-nfs: xprtsec mtls needs the site CA")
+def test_a_site_file_that_still_names_the_flag_is_refused(copy_two):
+    copy_two.append("site.yml", "site_ca: true\n")
+    fails(copy_two, "unknown key(s) site_ca")
 
 
 def test_no_mtls_client_where_a_person_has_root(copy_two):

@@ -33,11 +33,3 @@ def test_without_the_authority_a_refusal_not_a_half_value(copy_two):
     copy_two.replace("services.yml", "  params: {oidc: false}\n", "")
     bound = bind_host_tls(tls_host(copy_two), "quorum")
     assert isinstance(bound["host_tls_ca_url"], Refusal)
-
-
-def test_without_the_site_ca_the_names_are_refused(copy_two):
-    copy_two.replace("storage.yml", "    xprtsec: mtls\n", "")
-    copy_two.replace("site.yml", "site_ca: true", "site_ca: false")
-    copy_two.replace("services.yml", "  type: ca\n", "  type: http-app\n")
-    copy_two.replace("services.yml", "  params: {oidc: false}\n", "")
-    assert isinstance(bind_host_tls(tls_host(copy_two), "quorum")["host_tls_names"], Refusal)

@@ -106,7 +106,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Network](network/index.md) | 7 segments |
 | [Services](services.md) | 21 services |
 | [Flows](flows/index.md) | 59 flows |
-| [Secrets](secrets.md) | 79 slots |
+| [Secrets](secrets.md) | 81 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
@@ -357,6 +357,8 @@ controller-side one of a collection the site runs. Each runs as
 | cloud.web_deploy | Build a static site from its repository and mirror it onto its web-hosting provider: a dry run first, its differences in the report, then the mirror (not in check mode). |
 | edge.publish_docs | Publish a built static site: pack on the controller, unpack into the portal's incoming tree, call the promote program, which is what every other publisher must use too. |
 | enroll.pxe_disarm | Remove a host's armed files and per-host user-data; the same tasks enroll runs first. |
+| identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
+| identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
 | identity.export_realm | Read-only capture of the live realm into `dest` on the controller, for a diff. |
 | identity.hbac_enforce | Turns the scoped HBAC rules into enforcement; never part of a converge. |
 | identity.issue_certificate | Issues one person's certificate: `host` the directory server, `person` the login. |
@@ -364,6 +366,7 @@ controller-side one of a collection the site runs. Each runs as
 | identity.restore_directory | Restores a full archive that already lies on this server's backup storage. |
 | identity.rotate_certificate | Revokes a person's live certificates (reason 4, superseded) and reissues. |
 | network.opnsense_portal | Upload the captive portal templates. |
+| network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 
 ## The release pin
@@ -562,6 +565,8 @@ Where a run finds no value: the store makes the value.
 | `site/automation-key` | blob | ssh-key | yes | `public/site/automation-key.pub` missing | every converge |  |  |
 | `site/backup/offsite/key` | blob | ssh-key | yes | `public/site/backup/offsite/key.pub` missing | [hv1](hosts/hv1.md), [jump](hosts/jump.md) |  |  |
 | `site/backup/offsite/password` | text | password | yes |  | [hv1](hosts/hv1.md), [jump](hosts/jump.md) |  |  |
+| `site/ca/ssh` | blob | ssh-ca | yes | `public/site/ca/ssh.pub` committed | every converge |  |  |
+| `site/ca/x509` | record | x509-ca | yes | `public/site/ca/x509.pub` committed | every converge |  |  |
 | `site/disk-passphrase` | text | password | yes |  | [desk1](hosts/desk1.md) | `host/desk1/disk-passphrase` |  |
 | `site/estate/lab/node-key` | blob | ssh-key | yes | `public/site/estate/lab/node-key.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
 | `site/portal/guest/oidc-client-secret` | text | token | yes |  | [store](hosts/store.md) |  |  |

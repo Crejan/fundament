@@ -508,9 +508,6 @@ class SiteInfo:
     # fix-3: a collections directory the sites of one repository share, relative to the
     # site (`../collections`); None: the site's own `collections/`.
     site_roles: str | None = None
-    # site-ca: the site's own CA in the secret store, an X.509 and an SSH one, signing on the
-    # controller: hosts' TLS and SSH host certificates, VPN client certificates.
-    site_ca: bool = False
     policy: PolicyModes = field(default_factory=PolicyModes)
     # The site of its repository this one takes hosts and identity from, relative to the
     # site (`../lab`), with `origin.yml` saying what; None: no origin.

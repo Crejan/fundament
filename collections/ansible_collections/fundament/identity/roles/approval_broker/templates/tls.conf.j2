@@ -1,0 +1,4 @@
+# The host's TLS key from the site CA (fundament.identity.approval_broker): systemd copies it at
+# each start into the unit's credentials directory, readable by the broker's account alone.
+[Service]
+LoadCredential={{ approval_broker_credential }}:{{ approval_broker_tls_source }}

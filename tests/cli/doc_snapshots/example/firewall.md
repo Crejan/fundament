@@ -80,8 +80,6 @@ renderer has them.
 The plan of the appliance [fw](../hosts/fw.md) as its converge derives it
 (`fundament.network.opnsense_converge`): rules in sequence, first match wins.
 
-Inactive: trust: inactive: no site CA; ipsec: inactive: no site CA
-
 ## Rules
 
 | # | Action | Interface | Family | Proto | Source | Destination | Port | ICMP | Log | Flow | Origin | Item |

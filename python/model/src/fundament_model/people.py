@@ -621,8 +621,6 @@ def vpn_identity(site: Site, login: str) -> tuple[str, list[str]]:
     found = [p for p in site.persons.values() if p.login == login]
     if not found or not found[0].enabled:
         raise ModelError([f"no enabled person {login} in site {site.info.name}"])
-    if not site.info.site_ca:
-        raise ModelError([f"site {site.info.name}: no site CA (site.yml site_ca: true)"])
     # Where the directory holds the members (None), the router's identity list decides.
     admitted = [s.name for s in site.segments.values() if s.members is not None
                 and ((admits := vpn_identities(site, s.name)[1]) is None or login in admits)]

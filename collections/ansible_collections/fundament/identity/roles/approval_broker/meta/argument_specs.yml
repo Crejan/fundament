@@ -6,12 +6,13 @@ argument_specs:
     description:
       - The broker of the approval tools on the provider of the site's approval-broker service,
         in the order of the tools' install document. Refuses before it starts anything when the
-        hand-made TLS files are missing or open to others, or the host's clock is behind the
-        pinned site commit. Installs the binary and the unit from the checksummed archive,
-        writes the settings, the site file, directory.json, the approvals CA's public half, the
-        broker's key and certificate and the persons' certificates, and makes the state
-        directory and the register once. Every change is checked by `page check` as the
-        broker's account before the restart.
+        host's clock is behind the pinned site commit. Installs the binary and the unit from the
+        checksummed archive, writes the settings, the site file, directory.json, the approvals
+        CA's public half, the broker's key and certificate, the persons' certificates and the
+        drop-in that hands the unit the host's TLS key from the site CA as a systemd
+        credential, and makes the state directory and the register once. Every change is
+        checked by `page check` as the broker's account, with the same credential, before the
+        restart.
     options:
       approval_broker_release:
         type: dict
@@ -38,20 +39,6 @@ argument_specs:
         elements: str
         required: true
         description: The broker's listeners, `host:port`, from the service's https endpoint. Bound.
-      approval_broker_tls_key:
-        type: path
-        required: true
-        description: >-
-          The TLS key, placed by hand: owned by the broker's account, no bit for group or
-          others. Never read by the role. Bound.
-      approval_broker_tls_cert:
-        type: path
-        required: true
-        description: The TLS certificate chain, placed by hand. Bound.
-      approval_broker_tls_root:
-        type: path
-        required: true
-        description: The TLS root, placed by hand; the broker does not read it. Bound.
       approval_broker_administrators_group:
         type: str
         required: true

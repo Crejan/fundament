@@ -1,6 +1,6 @@
 """step-ca: the site's online signer under the site CA, as the model derives it.
 
-One `ca` service per site, on one host, on a site whose CA is on. Its provisioners derive:
+One `ca` service per site, on one host, under the site's CA. Its provisioners derive:
 `login` (OIDC at the site's issuer, a person's first VPN certificate), renewal by mTLS
 (step-ca's own, nothing to state), `acme` (on, unused until a site points a client at it) and
 `revoke` (a key on the CA host that signs revocation tokens and nothing else). Its CRL reaches
@@ -131,8 +131,7 @@ def client_config(site: Site) -> dict[str, Any]:
 
 
 def check_ca(site: Site) -> list[str]:
-    """One ca per site, on one host, under the site CA; a login provisioner needs an
-    issuer."""
+    """One ca per site, on one host; a login provisioner needs an issuer."""
     from .idp import has_issuer
 
     problems: list[str] = []
@@ -141,8 +140,6 @@ def check_ca(site: Site) -> list[str]:
         problems.append(f"services {', '.join(s.name for s in services)}: one ca per site")
     for svc in services:
         where = f"service {svc.name}"
-        if not site.info.site_ca:
-            problems.append(f"{where}: a ca signs under the site CA; site.yml site_ca: true")
         if len(providers(site, svc.name)) != 1:
             problems.append(f"{where}: one host provides a ca (provided_by: {{host: ...}})")
         if svc.params["oidc"] and not has_issuer(site):

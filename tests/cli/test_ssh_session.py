@@ -194,7 +194,7 @@ def world(monkeypatch):
     site = top / "example"
     shutil.copytree(EXAMPLE, site)
     private, public = SshKey().generate({})
-    (site / "public" / "site").mkdir(parents=True)
+    (site / "public" / "site").mkdir(parents=True, exist_ok=True)
     (site / "public" / "site" / "automation-key.pub").write_bytes(public.public_half + b"\n")
     half = site / "public" / "host" / "hv1" / "ssh-host-key.pub"
     half.parent.mkdir(parents=True)

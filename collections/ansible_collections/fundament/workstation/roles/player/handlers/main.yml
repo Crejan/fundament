@@ -44,16 +44,31 @@
 
 # The service's chain, after the daemon's (handlers run in this file's order), so a new binary
 # restarts the daemon first; the service's unit is After= the daemon's. The converge forces
-# handlers: a run that stopped before the service's files (at the TLS files or the host key)
-# skips the chain, which would only check files that are not there. As the chain's first
-# handler, a failed check ends it before the service is restarted onto files it refuses.
+# handlers: a run that stopped before the service's files (at the host key) skips the chain,
+# which would only check files that are not there. As the chain's first handler, a failed check
+# ends it before the service is restarted onto files it refuses. The check runs as the account
+# in a transient unit that systemd hands the TLS key as the service's unit gets it, so the
+# tools' secret rule judges the key as the service will. The argv is literal: a wrapped program
+# takes no templated word (vars/main.yml names the same).
 - name: "player: check the service's files as its account"
   listen: "player: check and restart the service"
   ansible.builtin.command:
-    argv: [/usr/local/bin/player, service, check, --config, "{{ player_service_settings }}"]
-    chdir: /
-  become: true
-  become_user: "{{ player_service_account }}"
+    argv:
+      - systemd-run
+      - --quiet
+      - --wait
+      - --pipe
+      - --collect
+      - --unit=player-check.service
+      - --uid=player-svc
+      - --gid=player-svc
+      - --working-directory=/
+      - --property=LoadCredential=tls.key:/etc/fundament/tls/host.key
+      - /usr/local/bin/player
+      - service
+      - check
+      - --config
+      - /etc/player/check.json
   changed_when: false
   when: player_service_reached | default(false)
 

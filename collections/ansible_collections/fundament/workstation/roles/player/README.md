@@ -9,31 +9,32 @@ where set; `listen` left out; `change_socket_account` `player-svc` and `change_s
 `player-change` once both exist) validated by `player check`, the unit started. Before each
 settings file is written, its keys are checked against the release (`tasks/keys.yml`). The service
 `player service serve` beside it: `sudo`, `openssh-client`, the account `player-svc`, the group
-`player-change` with it as member, the settings again with the change socket's keys, the TLS
-stop, the host key comparison,
-`/etc/player`, `/var/lib/player/used` (once, the account's, 0700), `/etc/player/site-ca.pub`,
-`/etc/player.json`, `player service setup --if-due` as root, key and certificate given to
-`player-svc`, `p-layer-agents.service` enabled, `p-layer-agents-setup.timer` enabled and started.
-Two handler chains, the daemon's first: restart and `GET /api/host` on the view socket; then
-`player service check` as `player-svc`, restart, `player service status` until exit 0.
+`player-change` with it as member, the settings again with the change socket's keys, the host
+key comparison, `/etc/player`, `/var/lib/player/used` (once, the account's, 0700),
+`/etc/player/site-ca.pub`, `/etc/player.json`, `player service setup --if-due` as root, key and
+certificate given to `player-svc`, `p-layer-agents.service` with the drop-in `tls.conf`,
+`p-layer-agents-setup.timer` enabled and started. TLS is the host's pair from the site CA
+(`fundament.linux.host_tls`): the key reaches the unit with `LoadCredential=` and the settings
+name it under `/run/credentials/p-layer-agents.service/`; the certificate and the root the
+broker is verified with are read in place. Two handler chains, the daemon's first: restart and
+`GET /api/host` on the view socket; then `player service check` as `player-svc` in a transient
+unit given the same credential (`/etc/player/check.json`, the settings but that path), restart,
+`player service status` until exit 0.
 
 Inputs: all bound by `bind_player` (release, host name, listener, broker address and name, the
-CA's and the host key's public lines, TLS paths, `max_waiting`, `user_group`: the group of the
+CA's and the host key's public lines, `max_waiting`, `user_group`: the group of the
 entitlement that brings `thread-scheduling` here, `ent-rt-tuning` unless the site maps it);
 mechanism defaults for `sample_interval` and the readiness wait.
 
 Traps: `user_group` empty, or a group the host lacks (on a local site, no local user holds it),
-admits nobody, root included; a value that is no group name stops the daemon. Two steps on a
-fresh guest: the first converge installs and starts the daemon without the change socket,
-makes `player-svc` and `player-change`, rewrites the settings with the keys (the forced
-handlers restart the daemon onto `/run/p-layer/change.sock`) and stops at the TLS files, naming
-them; place them (key owned by `player-svc`,
-0600), then converge again. The live host key must be the committed half: the host's converge
-installs the slot key (`fundament.linux.ssh_host_key`, phase `access`) before this role, which
-compares them before setup and refuses with both fingerprints, so a `--tags` run that skips
-that role refuses here. A replaced
-TLS pair is read again by the service within a minute; a replaced root needs
-`systemctl restart p-layer-agents.service` by hand (the role cannot see either). The hardening
+admits nobody, root included; a value that is no group name stops the daemon. The tools' secret
+rule judges the credential systemd delivers (owner and mode, hand check H10,
+`doc/model/approvals.md#hand-check-h10`); the check refuses it before a restart. The live host
+key must be the committed half: the host's converge installs the slot key
+(`fundament.linux.ssh_host_key`, phase `access`) before this role, which compares them before
+setup and refuses with both fingerprints, so a `--tags` run that skips that role refuses here.
+A new TLS pair restarts the service through `host_tls_reload`, since its key is copied only at
+start; a renewed certificate under the same key is read again within a minute. The hardening
 drop-ins are not installed (they need nesting in a container). The timer renews the
 certificate (30 days, at 10 left) without a restart. The release is built from the tools'
 commit `cdf9039` or later, which knows `user_group`, `change_socket_account` and

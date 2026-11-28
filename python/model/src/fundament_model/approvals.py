@@ -27,6 +27,9 @@ BROKER_KEY = "signing-key"  # service/<broker>/signing-key
 # Names the approval tools refuse for a person: the broker's own principal and the signed
 # hosts list's.
 RESERVED_NAMES = ("broker", "hosts")
+# Per approval type, the unit that listens with TLS: it takes the host's key from the site CA
+# (fundament.linux.host_tls) as a systemd credential at its start.
+TLS_UNITS = {APPROVAL_BROKER: "page.service", "player": "p-layer-agents.service"}
 # The forms the built broker reads (stage 2 of the approval tools).
 SITE_FILE_VERSION = 1
 DIRECTORY_SOURCE = "model"
@@ -117,6 +120,13 @@ def agent_services(site: Site) -> list[AgentService]:
            if svc.type in types and types[svc.type].agents
            for host in providers(site, svc.name)]
     return sorted(out, key=lambda a: (a.type, a.host, a.service))
+
+
+def approval_tls_units(site: Site, host: str) -> list[str]:
+    """The units of the approval services the host provides, each listening with the host's
+    certificate from the site CA (doc/model/approvals.md#tls-from-the-site-ca)."""
+    return sorted({TLS_UNITS[s.type] for s in site.services.values()
+                   if s.type in TLS_UNITS and host in providers(site, s.name)})
 
 
 def approval_groups(site: Site) -> list[str]:

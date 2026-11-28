@@ -102,6 +102,7 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         RoleEntry("fundament.network.lldp", "observe", ()),
         RoleEntry("example.site.site_diag", "observe", ()),  # after the PSU exporter, by phase
         RoleEntry("fundament.linux.unattended_updates", "harden", ()),
+        RoleEntry("fundament.linux.ssh_host_cert", "harden", ()),  # every site has its CA
         RoleEntry("fundament.linux.fail2ban", "harden", ()),
         RoleEntry("fundament.linux.auditd", "harden", ()),  # no encrypted class: no disk role
         RoleEntry("fundament.virt.proxmox_firewall", "harden", ()))
@@ -123,7 +124,8 @@ def test_a_host_role_list_in_phase_then_table_order(site):
         "fundament.workstation.user_proxy", "fundament.network.workstation_network",
         "fundament.network.ptp", "fundament.network.lldp", "fundament.linux.unattended_updates",
         "fundament.linux.ufw_base",
-        "fundament.linux.ssh_server", "fundament.linux.fail2ban", "fundament.linux.auditd",
+        "fundament.linux.ssh_server", "fundament.linux.ssh_host_cert", "fundament.linux.fail2ban",
+        "fundament.linux.auditd",
         "fundament.linux.disk_encryption"]
     assert role_list(site, "desk1")[12].tags == ("drivers",)
     assert profiles(site, "desk1") == ("base", "directory-client", "workstation", "storage",

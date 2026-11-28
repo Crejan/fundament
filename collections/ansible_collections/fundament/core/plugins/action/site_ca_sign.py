@@ -60,12 +60,12 @@ class ActionModule(SecretAction):
         if not names:
             return {"failed": True, "msg": "site_ca_sign: names is empty"}
         if args["kind"] == "x509":
-            store.derived(X509_REF)  # no slot: the site CA is off, refused here
+            store.derived(X509_REF)
             ca = store.get(X509_REF, "record")
             cert, changed = _x509(ca, args, names, now)
             return {"changed": changed, "certificate": cert, "ca": ca["certificate"]}
         ref = _ssh_ca(args)
-        store.derived(ref)  # no slot: the site CA or the caller's CA is off, refused here
+        store.derived(ref)  # no slot: the caller's CA is not bound, refused here
         key = serialization.load_ssh_private_key(store.get(ref, "blob"), None)
         cert, changed = _ssh(key, args, names, now)
         line = key.public_key().public_bytes(serialization.Encoding.OpenSSH,

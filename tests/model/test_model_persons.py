@@ -247,7 +247,7 @@ def test_a_persons_approval_keys_are_four_different_keys_and_no_login_key(copy):
     persons["bob"]["approval_keys"] = _approval_keys(*[_public() for _ in range(4)])
     copy.write("persons.yml", persons)
     held = copy.root / "public" / "site" / "automation-key.pub"
-    held.parent.mkdir(parents=True)
+    held.parent.mkdir(parents=True, exist_ok=True)
     held.write_text(four[3] + "\n")
     fails(copy, "person alice approval_keys connection: the same key as the automation key")
 

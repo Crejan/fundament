@@ -116,7 +116,7 @@ def test_the_two_views_have_the_shape_of_the_tools_stage_2_files(copy_two):
         approval_directory(site, "2026-11-24 10:15")
 
 
-def test_the_approvals_ca_derives_without_the_site_ca(copy):
+def test_the_approvals_ca_derives_from_the_broker_binding(copy):
     from collection_loader import init_collections
 
     from fundament_secrets.generators import generator
@@ -126,12 +126,10 @@ def test_the_approvals_ca_derives_without_the_site_ca(copy):
 
     _bind(copy, "anchor1", "store", ["admins"])
     site = copy.load()
-    assert not site.info.site_ca
     slots = {d.ref: d.slot for d in derive(site)[0]}
     ca = slots["site/ca/approvals"]
     assert (ca.generator, ca.pinned) == ("ssh-key", True)
     assert "service/approvals/signing-key" in slots
-    assert not {"site/ca/ssh", "site/ca/x509"} & set(slots)
 
     class Store:  # the store calls the action makes, over the fixture's derived refs
         values = {"site/ca/approvals": generator("ssh-key").generate()[0]}
@@ -149,6 +147,22 @@ def test_the_approvals_ca_derives_without_the_site_ca(copy):
             "renew_days": 60, "person": "", "common_name": ""}
     out = site_ca_sign.ActionModule.act(None, Store(), args, {})
     assert out["changed"] and out["certificate"].startswith("ssh-ed25519-cert-v01@openssh.com")
+
+
+def test_an_approval_service_listens_with_the_host_certificate_from_the_site_ca(copy_two):
+    """Each provider holds the host's certificate for the DNS name its clients dial, and a new
+    pair restarts the unit that listens, whose key systemd copies only at its start."""
+    from fundament_model.bindings import bind_host_tls
+    from fundament_model.profile_table import role_list
+    from fundament_model.query import fqdn
+
+    _bind(copy_two, "jump", "quorum", ["team"])
+    site = copy_two.load()
+    for host, unit in (("jump", "page.service"), ("quorum", "p-layer-agents.service")):
+        assert "fundament.linux.host_tls" in [e.role for e in role_list(site, host)]
+        bound = bind_host_tls(site, host)
+        assert bound["host_tls_names"][0] == fqdn(site, host)
+        assert unit in bound["host_tls_reload"]
 
 
 def test_a_person_an_agents_service_admits_has_an_account_on_its_hosts(copy_two):

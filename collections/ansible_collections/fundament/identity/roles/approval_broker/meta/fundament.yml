@@ -3,9 +3,6 @@
 bound:
   - approval_broker_release
   - approval_broker_listen
-  - approval_broker_tls_key
-  - approval_broker_tls_cert
-  - approval_broker_tls_root
   - approval_broker_administrators_group
   - approval_broker_waiting_per_agent
   - approval_broker_max_connections

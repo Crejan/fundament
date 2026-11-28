@@ -29,10 +29,19 @@ player_ssh_keygen: /usr/bin/ssh-keygen
 player_ssh_keygen_package:
   Debian: openssh-client
 
-player_tls_files:
-  - "{{ player_tls_key }}"
-  - "{{ player_tls_cert }}"
-  - "{{ player_tls_root }}"
+# The host's TLS pair from the site CA (fundament.linux.host_tls, phase identity). The key
+# reaches the service's unit as a systemd credential: systemd, as root, copies it at each start
+# into the unit's credentials directory for the unit's user alone. The certificate and the
+# root, which the broker's certificate is verified with, are read in place.
+player_tls_source: /etc/fundament/tls/host.key
+player_tls_cert: /etc/fundament/tls/host.pem
+player_tls_root: /etc/fundament/tls/ca.pem
+player_credential: tls.key
+player_credentials: /run/credentials/p-layer-agents.service
+# `player service check` reads the key too, and a unit's credentials exist only while it runs:
+# the check runs in a transient unit handed the same credential (handlers/main.yml), with
+# settings that differ only in the key's path, /etc/player/check.json.
+player_check_unit: player-check.service
 
 # What each settings file is written with: its template renders the mapping, and tasks/keys.yml
 # checks the same mapping's keys against the release, so the keys checked are the keys written.
@@ -50,7 +59,7 @@ player_service_config:
   used_dir: "{{ player_service_used_dir }}"
   listen: "{{ player_listen }}"
   tls_cert: "{{ player_tls_cert }}"
-  tls_key: "{{ player_tls_key }}"
+  tls_key: "{{ player_credentials }}/{{ player_credential }}"
   max_waiting: "{{ player_max_waiting | int }}"
   broker:
     address: "{{ player_broker_address }}"

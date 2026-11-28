@@ -10,5 +10,6 @@ placement:
   storage: rack-ct
   chassis: {memory: 1024, vcpus: 1, disk: 8}
 params:
-  # Its host certificate comes from this site's own CA; the visiting site runs none.
-  fundament.linux.ssh_host_cert.ssh_host_cert_days: 90
+  # A jail guards its sshd here, where a flow reaches it from beyond its segment; the visiting
+  # site's flows do not, so it runs none there.
+  fundament.linux.fail2ban.fail2ban_maxretry: 5

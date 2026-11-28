@@ -88,6 +88,7 @@
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ufw_base](../reference/roles/linux/ufw_base.md) | harden |
 | [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 
@@ -174,6 +175,7 @@
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ufw_base](../reference/roles/linux/ufw_base.md) | harden |
 | [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 | [fundament.linux.disk_encryption](../reference/roles/linux/disk_encryption.md) | harden |
@@ -245,6 +247,7 @@
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 
 ## Flows
@@ -394,6 +397,7 @@ The one hypervisor; its guests stop with it.
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
 | [example.site.site_diag](../site-catalogue.md#role-example-site-site-diag) | observe |
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
+| [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 | [fundament.virt.proxmox_firewall](../reference/roles/virt/proxmox_firewall.md) | harden |
@@ -527,6 +531,7 @@ Machines that left the model; their names are never handed out again.
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 
 ## Flows
@@ -628,6 +633,7 @@ Machines that left the model; their names are never handed out again.
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ufw_base](../reference/roles/linux/ufw_base.md) | harden |
 | [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 
@@ -699,6 +705,7 @@ Machines that left the model; their names are never handed out again.
 | [fundament.observability.diag](../reference/roles/observability/diag.md) | observe |
 | [fundament.linux.unattended_updates](../reference/roles/linux/unattended_updates.md) | harden |
 | [fundament.linux.ssh_server](../reference/roles/linux/ssh_server.md) | harden |
+| [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.fail2ban](../reference/roles/linux/fail2ban.md) | harden |
 
 ## Flows

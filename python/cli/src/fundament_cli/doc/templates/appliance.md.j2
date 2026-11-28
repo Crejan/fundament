@@ -6,10 +6,6 @@ The plan of the appliance {{ link("host", host) }} as its converge derives it
 
 The converge refuses this appliance: {{ plan.refusal }}
 {% else %}
-{% if plan.inactive %}
-
-Inactive: {{ plan.inactive | join("; ") }}
-{% endif %}
 
 ## Rules
 

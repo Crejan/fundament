@@ -12,6 +12,27 @@
     mode: "0644"
   notify: "approval_broker: check and restart"
 
+# The same settings but the key's path, which names the check unit's credentials directory.
+- name: Write the settings the check reads
+  ansible.builtin.template:
+    src: page.json.j2
+    dest: /etc/page/check.json
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    approval_broker_credentials: "/run/credentials/{{ approval_broker_check_unit }}"
+  notify: "approval_broker: check and restart"
+
+- name: Hand the broker the host's TLS key as a credential
+  ansible.builtin.template:
+    src: tls.conf.j2
+    dest: /etc/systemd/system/page.service.d/tls.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "approval_broker: check and restart"
+
 - name: Write the site file
   ansible.builtin.template:
     src: site.json.j2

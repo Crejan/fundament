@@ -2,14 +2,27 @@
 # One chain on one topic, in this order. The converge forces handlers, so a restart notified
 # beside a failed task would still run; as the chain's first handler, a failed check ends it for
 # the host before the broker is restarted onto files it refuses. The running broker keeps what
-# it read at its last start.
+# it read at its last start. The check runs as the broker's account in a transient unit that
+# systemd hands the TLS key as the broker's unit gets it, so it reads the key as the broker will.
+# The argv is literal: a wrapped program takes no templated word (vars/main.yml names the same).
 - name: "approval_broker: check the files as the broker's account"
   listen: "approval_broker: check and restart"
   ansible.builtin.command:
-    argv: [/usr/local/bin/page, check, --config, "{{ approval_broker_settings_file }}"]
-    chdir: /
-  become: true
-  become_user: "{{ approval_broker_account }}"
+    argv:
+      - systemd-run
+      - --quiet
+      - --wait
+      - --pipe
+      - --collect
+      - --unit=page-check.service
+      - --uid=page-svc
+      - --gid=page-svc
+      - --working-directory=/
+      - --property=LoadCredential=tls.key:/etc/fundament/tls/host.key
+      - /usr/local/bin/page
+      - check
+      - --config
+      - /etc/page/check.json
   changed_when: false
 
 - name: "approval_broker: restart the broker"

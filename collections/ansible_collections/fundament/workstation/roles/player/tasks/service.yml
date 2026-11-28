@@ -1,17 +1,17 @@
 ---
 # The service `player service serve`, in the order of the install document (section 10, step 4):
-# account, TLS files, host key, directories and files, setup, units, start. Every change
-# notifies one handler chain: `player service check` as the account, restart, `player service
-# status` until ready.
+# account, host key, directories and files, setup, units, start. TLS is the host's pair from
+# the site CA (fundament.linux.host_tls): a drop-in hands the service's unit the key as a
+# systemd credential. Every change notifies one handler chain: `player service check` as the
+# account with the same credential, restart, `player service status` until ready.
 
 # Ansible's become runs a command as the service's account through sudo.
-- name: Install sudo, through which the checks run as the service's account
+- name: Install sudo, through which the status runs as the service's account
   ansible.builtin.apt:
     name: sudo
     state: present
     update_cache: true
     cache_valid_time: 3600
-  register: player_sudo
 
 # `player service` signs and verifies with /usr/bin/ssh-keygen by that fixed path, and setup
 # certifies the service's key with it.
@@ -72,75 +72,16 @@
     system: true
     shell: /usr/sbin/nologin
     create_home: false
-  register: player_service_user
 
 # Both names exist now: the settings gain the change socket's keys where main.yml left them out,
 # and the daemon's chain restarts it onto the socket; the converge forces handlers, so this holds
-# on a run that then stops at the TLS files.
+# on a run that then stops at the host key.
 - name: Note that the settings name the change socket's account and group
   ansible.builtin.set_fact:
     player_change_socket_bound: true
 
 - name: The daemon's settings with the change socket
   ansible.builtin.import_tasks: settings.yml
-
-# The three TLS files are the operator's, made by hand once the account exists: a fresh host's
-# first converge installs and starts the daemon (the converge forces its handlers), makes the
-# account and stops here, naming them. The role writes none of them and reads only their
-# metadata, never the key's content. Nothing of the service is written before this passes.
-- name: Look at the TLS files
-  ansible.builtin.stat:
-    path: "{{ item }}"
-    get_checksum: false
-    get_mime: false
-    get_attributes: false
-  loop: "{{ player_tls_files }}"
-  register: player_tls
-
-- name: Say that the real run makes the account, then checks the TLS files
-  ansible.builtin.debug:
-    msg: >-
-      check mode: {{ player_service_account }} or sudo is new; the real run makes the account,
-      then requires {{ player_tls_key }} owned by {{ player_service_account }} with no bit for
-      group or others (0600), and {{ player_tls_cert }} and {{ player_tls_root }} readable by
-      it; it stops there until they are placed
-  when: ansible_check_mode and (player_service_user is changed or player_sudo is changed)
-
-- name: Ask whether the service's account can read the TLS files
-  ansible.builtin.command:
-    argv: [test, -r, "{{ item }}"]
-  become: true
-  become_user: "{{ player_service_account }}"
-  loop: "{{ player_tls_files }}"
-  register: player_tls_read
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  when: not (ansible_check_mode and (player_service_user is changed or player_sudo is changed))
-
-# The shared service layer takes a key owned by root or the running user with no bit for group
-# or others; the account cannot open a root-owned 0600 key, so the product requires player-svc.
-- name: Stop until the TLS files are in place for the service's account
-  ansible.builtin.assert:
-    that:
-      - player_tls.results | selectattr('stat.isreg', 'defined') | selectattr('stat.isreg')
-        | list | length == player_tls_files | length
-      - player_tls.results[0].stat.pw_name | default('') == player_service_account
-      - player_tls.results[0].stat.mode | default('') is match('[0-7]{2}00\Z')
-      - player_tls_read.results | selectattr('rc', 'defined')
-        | rejectattr('rc', 'equalto', 0) | list | length == 0
-    fail_msg: >-
-      The service's TLS files are made by hand; this role never writes them. Needed:
-      {{ player_tls_key }} owned by {{ player_service_account }}, mode 0600 (no bit for group
-      or others); {{ player_tls_cert }} and {{ player_tls_root }} readable by
-      {{ player_service_account }} (root, 0644). Found:
-      {% for r in player_tls.results %}{{ r.item }}: {% if not r.stat.exists
-      %}missing{% elif not r.stat.isreg %}not a regular file{% else %}owner {{ r.stat.pw_name
-      }}, mode {{ r.stat.mode }}{{ '' if (player_tls_read.results[loop.index0].rc
-      | default(0)) == 0 else ', not readable by ' ~ player_service_account }}{% endif %}{{
-      '; ' if not loop.last else '.' }}{% endfor %} Place them, then converge this host again.
-    quiet: true
-  when: not (ansible_check_mode and (player_service_user is changed or player_sudo is changed))
 
 # setup certifies the service's key with the live host key, and the broker verifies the service
 # against the half its site file lists, the committed one. Compared before anything of the
@@ -200,6 +141,7 @@
   loop:
     - "{{ player_service_dir }}"
     - "{{ player_service_state_dir }}"
+    - "/etc/systemd/system/{{ player_service_unit }}.d"
   register: player_service_dirs
 
 # Made once, as the account: serve sets its mode to 0700 itself and cannot make it under a
@@ -254,6 +196,29 @@
     group: root
     mode: "0644"
   notify: "player: check and restart the service"
+
+# The same settings but the key's path, which names the check unit's credentials directory.
+- name: Write the settings the check reads
+  ansible.builtin.template:
+    src: player.json.j2
+    dest: /etc/player/check.json
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    player_credentials: "/run/credentials/{{ player_check_unit }}"
+  notify: "player: check and restart the service"
+  when: not (ansible_check_mode and player_service_dirs is changed)
+
+- name: Hand the service the host's TLS key as a credential
+  ansible.builtin.template:
+    src: tls.conf.j2
+    dest: "/etc/systemd/system/{{ player_service_unit }}.d/tls.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "player: check and restart the service"
+  when: not (ansible_check_mode and player_service_dirs is changed)
 
 - name: Look at the service's key
   ansible.builtin.stat:

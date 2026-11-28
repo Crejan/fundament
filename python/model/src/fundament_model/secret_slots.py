@@ -343,13 +343,12 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
         for cert in site.identity.certificates.values():
             for row in rows.get("certificate", ()):
                 add(SITE, None, _keyed(row, cert.name), f"certificate {cert.name}")
-    if site.info.site_ca:
-        for row in rows.get("site-ca", ()):
-            add(SITE, None, row.slot, "site CA")
-        # step-ca: the online signer's slot, while a ca service exists.
-        if any(s.type == "ca" for s in site.services.values()):
-            for row in rows.get("ca", ()):
-                add(SITE, None, row.slot, "online signer")
+    for row in rows.get("site-ca", ()):
+        add(SITE, None, row.slot, "site CA")
+    # step-ca: the online signer's slot, while a ca service exists.
+    if any(s.type == "ca" for s in site.services.values()):
+        for row in rows.get("ca", ()):
+            add(SITE, None, row.slot, "online signer")
     for person in site.persons.values():
         for row in rows.get("person", ()):
             # A departed person is told no first password and gets no new one; their

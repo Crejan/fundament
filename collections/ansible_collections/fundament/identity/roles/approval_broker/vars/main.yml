@@ -25,7 +25,30 @@ approval_broker_principal: broker
 # The one time form directory.json carries; the host's clock is read in it.
 approval_broker_time_format: "%Y-%m-%dT%H:%M:%SZ"
 
-approval_broker_tls_files:
-  - "{{ approval_broker_tls_key }}"
-  - "{{ approval_broker_tls_cert }}"
-  - "{{ approval_broker_tls_root }}"
+# The host's TLS pair from the site CA (fundament.linux.host_tls, phase identity). The key
+# reaches the unit as a systemd credential: systemd, as root, copies it at each start into the
+# unit's credentials directory for the unit's user alone. The certificate is read in place.
+approval_broker_tls_source: /etc/fundament/tls/host.key
+approval_broker_tls_cert: /etc/fundament/tls/host.pem
+approval_broker_credential: tls.key
+approval_broker_credentials: /run/credentials/page.service
+# `page check` reads the key too, and a unit's credentials exist only while it runs: the check
+# runs in a transient unit handed the same credential (handlers/main.yml), with settings that
+# differ only in the key's path, /etc/page/check.json.
+approval_broker_check_unit: page-check.service
+# The settings of the tools' example (crates/p-age/contrib/page.json) but the key's path,
+# which each settings file names under its own unit's credentials directory.
+approval_broker_settings: >-
+  {{ {"site": approval_broker_site_file,
+      "listen": approval_broker_listen,
+      "tls_cert": approval_broker_tls_cert,
+      "broker_key": approval_broker_key_file,
+      "site_ca": approval_broker_ca_file,
+      "certificates": approval_broker_certificates_dir,
+      "state_dir": approval_broker_state_dir,
+      "log": "stderr",
+      "waiting_per_agent": approval_broker_waiting_per_agent | int,
+      "max_connections": approval_broker_max_connections | int,
+      "max_connections_per_address": approval_broker_max_connections_per_address | int}
+     | combine({"administrators_group": approval_broker_administrators_group}
+               if approval_broker_administrators_group else {}) }}

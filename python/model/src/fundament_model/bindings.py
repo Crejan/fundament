@@ -29,6 +29,7 @@ from .approvals import (
     approval_directory,
     approval_principals,
     approval_signers,
+    approval_tls_units,
     approval_view,
     host_key_missing,
 )
@@ -2766,14 +2767,13 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
     items: Any = opnsense.items(site, host, tag, prefix, areas)
     # The CA's public half is read after the load's checks: a site that has not run the gate
     # loads, and the run is refused.
-    if "trust" in areas and site.info.site_ca and site.site_ca_cert is None:
+    if "trust" in areas and site.site_ca_cert is None:
         items = Refusal(f"host {host}: the trust area imports the site CA and "
                         "public/site/ca/x509.pub is missing; run the secret gate and commit "
                         "the public half")
     from .ca import signer
 
-    if "trust" in areas and site.info.site_ca and signer(site) is not None \
-            and site.site_ca_intermediate is None:
+    if "trust" in areas and signer(site) is not None and site.site_ca_intermediate is None:
         items = Refusal(f"host {host}: the trust area imports the online signer and "
                         "public/site/ca/intermediate.pub is missing; run `fundament play SITE "
                         "identity.ca_intermediate` and commit the public half")
@@ -2786,7 +2786,6 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         "opnsense_converge_settings": opnsense.settings(site, host, areas),
         "opnsense_converge_patches": opnsense.patches(site, host, areas),
         "opnsense_converge_subnets": opnsense.subnet_prefixes(site, host, prefix),
-        "opnsense_converge_inactive": opnsense.inactive(site, areas),
         "opnsense_converge_owned": opnsense.owned(site, host, prefix),
         "opnsense_converge_crl": opnsense.signer_crl(site, tag, prefix, areas),
         "opnsense_converge_timezone": site.info.timezone,
@@ -3524,27 +3523,29 @@ TLS_HOST_CLASS = "tls-host"
 
 def host_tls(site: Site, host: str) -> bool:
     """A converged host that holds a TLS certificate from the site's authority: one of the
-    class tls-host, or an end of an xprtsec share, whose tlshd presents it."""
+    class tls-host, an end of an xprtsec share, whose tlshd presents it, or a provider of an
+    approval service, which listens with it."""
     return converged(site, host) and (
-        TLS_HOST_CLASS in classes_of(site, host) or any(tls_shares(site, host)))
+        TLS_HOST_CLASS in classes_of(site, host) or any(tls_shares(site, host))
+        or bool(approval_tls_units(site, host)))
 
 
 def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
     """The certificate's names, the host's DNS name its subject (a server of an xprtsec
-    share adds what its clients mount it by); the signer a host renews at; tlshd restarted
-    on a new pair where it runs."""
+    share adds what its clients mount it by); the signer a host renews at; the units that
+    read the pair at their start restarted on a new one: tlshd where it runs, an approval
+    service's, whose key is a credential systemd copies at the start."""
     from .ca import signer
 
     require_host(site, host)
     dns = fqdn(site, host)
     served, mounted = tls_shares(site, host)
+    approvals = approval_tls_units(site, host)
     names: list[str] | Refusal
-    if not site.info.site_ca:
-        names = Refusal(f"host {host}: a host certificate is signed by the site CA; "
-                        "site.yml site_ca: true")
-    elif dns is None and TLS_HOST_CLASS in classes_of(site, host):
-        names = Refusal(f"host {host}: a tls-host's certificate names the host's DNS name and "
-                        "the host has none (an address on a segment with a zone)")
+    if dns is None and (TLS_HOST_CLASS in classes_of(site, host) or approvals):
+        names = Refusal(f"host {host}: a listener's certificate names the host's DNS name, "
+                        "the name its clients dial, and the host has none (an address on a "
+                        "segment with a zone)")
     else:
         # An NFS end without a DNS name keeps its model name: tlshd checks a client's
         # certificate against the CA alone.
@@ -3561,7 +3562,7 @@ def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
             "host_tls_ca_url": url,
             "host_tls_ca_days": site.services[found.service].params["host_days"]
             if found else 30,
-            "host_tls_reload": ["tlshd.service"] if served or mounted else []}
+            "host_tls_reload": (["tlshd.service"] if served or mounted else []) + approvals}
 
 
 # --- dns-zone: names a source fills, served by the zone's host, forwarded by the resolvers ---
@@ -3657,9 +3658,10 @@ def _release(site: Site, host: str, svc: Any) -> Any:
 
 
 def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
-    """The broker's release, listeners, TLS paths and limits, the site file and directory.json,
-    the approvals CA's and its own key's public halves, its key's slot, and the persons'
-    certificates the CA issues (doc/model/approvals.md)."""
+    """The broker's release, listeners and limits, the site file and directory.json, the
+    approvals CA's and its own key's public halves, its key's slot, and the persons'
+    certificates the CA issues (doc/model/approvals.md). Its TLS pair is the host's from the
+    site CA (host_tls), named by the role."""
     require_host(site, host)
     svc = _service_on(site, host, APPROVAL_BROKER)
     params = svc.params
@@ -3674,9 +3676,6 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
     return {
         "approval_broker_release": release,
         "approval_broker_listen": [f"0.0.0.0:{_port(svc, 'https')}"],
-        "approval_broker_tls_key": params["tls_key"],
-        "approval_broker_tls_cert": params["tls_cert"],
-        "approval_broker_tls_root": params["tls_root"],
         "approval_broker_administrators_group": params["administrators_group"],
         "approval_broker_waiting_per_agent": params["waiting_per_agent"],
         "approval_broker_max_connections": params["max_connections"],
@@ -3704,8 +3703,8 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
 
 def bind_player(site: Site, host: str) -> dict[str, Any]:
     """The root daemon's release and the service process's settings: the host's model name
-    (the site file's, byte for byte), its listener, the broker's DNS name and port, the TLS
-    paths, the approvals CA's public line, the host key half the role compares the live
+    (the site file's, byte for byte), its listener, the broker's DNS name and port, the
+    approvals CA's public line, the host key half the role compares the live
     key with (doc/model/approvals.md), and the group whose entitlement brings the right to
     have the daemon change the scheduling of one's own threads."""
     require_host(site, host)
@@ -3730,9 +3729,6 @@ def bind_player(site: Site, host: str) -> dict[str, Any]:
             f"{APPROVAL_CA}` writes it; commit the file"),
         "player_host_key_public": (" ".join(key.split()[:2]) if key
                                    else Refusal(host_key_missing(host))),
-        "player_tls_key": svc.params["tls_key"],
-        "player_tls_cert": svc.params["tls_cert"],
-        "player_tls_root": svc.params["tls_root"],
         "player_max_waiting": svc.params["max_waiting"],
         # The tools read an empty value as nobody, as they read no entitlement in force here.
         "player_user_group": right_group(site, host, "thread-scheduling") or "",

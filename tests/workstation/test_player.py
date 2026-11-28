@@ -174,3 +174,25 @@ def test_the_player_binding_refuses_what_is_not_committed(tmp_path):
     assert isinstance(key, Refusal) and "init host/quorum/ssh-host-key" in key.why
     assert sum("init host/quorum/ssh-host-key" in f for f in site.findings) == 1
     assert key.why in site.findings
+
+
+def test_the_service_takes_the_key_host_tls_makes_as_a_systemd_credential(tmp_path):
+    """The service listens with host_tls's pair and verifies the broker by its root: the key is
+    the unit's credential copy, the check's differs in that path alone, and the check's
+    literal argv hands the same credential."""
+    variables = _variables(_bound(_site(tmp_path)))
+    service = json.loads(_render("player.json.j2", _bound(_site(tmp_path / "a"))))
+    assert service["tls_key"] == "/run/credentials/p-layer-agents.service/tls.key"
+    assert (service["tls_cert"], service["broker"]["tls_root"]) == (
+        "/etc/fundament/tls/host.pem", "/etc/fundament/tls/ca.pem")
+    check = json.loads(_render("player.json.j2", {
+        **_bound(_site(tmp_path / "b")),
+        "player_credentials": f"/run/credentials/{variables['player_check_unit']}"}))
+    assert check == {**service, "tls_key": "/run/credentials/player-check.service/tls.key"}
+    handler = next(h for h in _load("handlers/main.yml")
+                   if h["name"] == "player: check the service's files as its account")
+    argv = [str(a) for a in handler["ansible.builtin.command"]["argv"]]
+    assert f"--unit={variables['player_check_unit']}" in argv
+    assert f"--property=LoadCredential={variables['player_credential']}:" \
+           f"{variables['player_tls_source']}" in argv
+    assert argv[-1] == "/etc/player/check.json"

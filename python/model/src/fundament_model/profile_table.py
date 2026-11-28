@@ -222,15 +222,12 @@ PREDICATES: dict[str, Predicate] = {
     "network_homes": Predicate(
         "A managed host that mounts /home, or a path below it, from a share another host "
         "serves.", network_homes),
-    "site_ca": Predicate(
-        "A managed host of a site that runs its own CA.",
-        lambda site, host: site.info.site_ca and converged(site, host)),
     "nfs_tls": Predicate(
         "The host serves or mounts an NFS share that asks for TLS (xprtsec).",
         lambda site, host: any(bindings.tls_shares(site, host))),
     "host_tls": Predicate(
         "A managed host with a TLS certificate from the site's authority: of class tls-host, "
-        "or an end of an xprtsec share.", bindings.host_tls),
+        "an end of an xprtsec share, or a provider of an approval service.", bindings.host_tls),
     "ca_provider": _provider_of("ca"),
     "approval_broker_provider": _provider_of("approval-broker"),
     "player_provider": _provider_of("player"),

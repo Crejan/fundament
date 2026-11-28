@@ -86,11 +86,6 @@ def test_the_client_contract(second):
     assert config["provisioners"] == {"person": "", "acme": "acme"}
 
 
-def test_a_ca_needs_the_site_ca(copy_two):
-    copy_two.replace("site.yml", "site_ca: true", "site_ca: false")
-    fails(copy_two, "service signer: a ca signs under the site CA; site.yml site_ca: true")
-
-
 def test_one_ca_per_site(copy_two):
     copy_two.append("services.yml", "second-signer:\n  type: ca\n  provided_by: {host: hv1}\n"
                                     "  params: {oidc: false}\n")

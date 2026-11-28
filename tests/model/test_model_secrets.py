@@ -45,6 +45,8 @@ EXAMPLE_REFS = {
     "site/bmc/factory", "host/hv1/bmc-admin-password",
     "service/netboot/install-passphrase", "service/netboot/install-root-hash",
     "site/provider/vault-box/probe-key",
+    # the site's own CA, which every site has
+    "site/ca/x509", "site/ca/ssh",
     # the IdP: its own slots, its bind account, every confidential client's secret
     *(f"service/login/{k}" for k in ("db-password", "admin-password", "bootstrap-password")),
     "account/idp-bind/password", "service/handbook/oidc-client-secret",

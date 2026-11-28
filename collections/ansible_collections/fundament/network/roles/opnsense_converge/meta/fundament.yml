@@ -8,7 +8,6 @@ bound:
   - opnsense_converge_settings
   - opnsense_converge_patches
   - opnsense_converge_subnets
-  - opnsense_converge_inactive
   - opnsense_converge_owned
   - opnsense_converge_crl
   - opnsense_converge_timezone

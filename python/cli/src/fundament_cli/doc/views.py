@@ -585,7 +585,6 @@ def appliance_plan(site: Site, host: str, link: Linker) -> dict[str, Any]:
                                for a in items.get("alias", [])), key=lambda a: a["name"]),
             "outbound": [readable(i["fields"]) for i in items.get("outbound", [])],
             "forward": [readable(i["fields"]) for i in items.get("forward", [])],
-            "inactive": bound["opnsense_converge_inactive"],
             "areas": sorted(k for k in items)}
 
 

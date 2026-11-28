@@ -356,19 +356,19 @@ def runs_on(site: Site, play: dict[str, Any], host: str) -> bool:
 
 
 # Controller modules that act on a part of the model only some sites have, by the profile
-# predicate that holds on a host of such a site: the site CA, a hosted directory, a mesh
-# with a driver.
-MODULE_NEEDS = {"fundament.core.site_ca_sign": "site_ca",
-                "fundament.identity.workspace_person": "ldap_client",
+# predicate that holds on a host of such a site: a hosted directory, a mesh with a driver.
+MODULE_NEEDS = {"fundament.identity.workspace_person": "ldap_client",
                 "fundament.network.netbird_info": "mesh_peer"}
+# Controller modules that act on what every site has: the site CA.
+EVERY_SITE = frozenset({"fundament.core.site_ca_sign"})
 
 
 def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """The playbooks that apply to the site: one whose module acts on a part of the model the
-    site has (`MODULE_NEEDS`), one that targets the providers of a service type the site has,
-    one whose profile roles some host carries all of, the guest play where a guest's run is
-    the operator's, and one that names no profile role and targets no type, of a collection
-    the site runs."""
+    site has (`MODULE_NEEDS`) or every site has (`EVERY_SITE`), one that targets the providers
+    of a service type the site has, one whose profile roles some host carries all of, the
+    guest play where a guest's run is the operator's, and one that names no profile role and
+    targets no type, of a collection the site runs."""
     live = [h for h in sorted(site.hosts) if not site.hosts[h].parked]
     types = {s.type for s in site.services.values() if providers(site, s.name)}
     used = {_collection(r.role) for h in live for r in input_roles(site, h)}
@@ -379,6 +379,8 @@ def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, di
     def applies(play: str, p: dict[str, Any]) -> bool:
         if needs := {MODULE_NEEDS[m] for m in p["modules"] if m in MODULE_NEEDS}:
             return needs <= has
+        if EVERY_SITE & set(p["modules"]):
+            return True
         if p["types"]:
             return bool(set(p["types"]) & types)
         if set(p["roles"]) & profile_roles:

@@ -10,10 +10,10 @@ argument_specs:
         the service, before it installs anything. Installs the daemon, its unit and settings
         (`user_group` among them, validated by `player check`) and starts it; then makes the
         account player-svc and the group player-change, writes the change socket's keys into
-        the daemon's settings once both exist, stops
-        until the hand-made TLS files are in place, refuses a host whose live host key is not
-        the committed half, writes the service's settings and the approvals CA's public half,
-        runs `player service setup --if-due`, installs the service's units and the renewal
+        the daemon's settings once both exist, refuses a host whose live host key is not the
+        committed half, writes the service's settings, the approvals CA's public half and the
+        drop-in that hands the service's unit the host's TLS key from the site CA as a systemd
+        credential, runs `player service setup --if-due`, installs the service's units and the renewal
         timer, and after every change checks, restarts and waits for `player service status`.
     options:
       player_release:
@@ -64,20 +64,6 @@ argument_specs:
         description: >-
           The committed public half of the host's SSH host key, `<type> <blob>`; the live key
           must be this one. Bound.
-      player_tls_key:
-        type: path
-        required: true
-        description: >-
-          The TLS key, placed by hand: owned by player-svc, no bit for group or others. Never
-          read by the role. Bound.
-      player_tls_cert:
-        type: path
-        required: true
-        description: The TLS certificate chain, placed by hand. Bound.
-      player_tls_root:
-        type: path
-        required: true
-        description: The TLS root the broker's certificate is verified with, placed by hand. Bound.
       player_max_waiting:
         type: int
         required: true

@@ -14,8 +14,8 @@ description:
   - Idempotent. C(current), the certificate the target holds, is kept while it is the CA's,
     for the same key, names, key id and usage, and valid for more than C(renew_days);
     otherwise a new one is signed and C(changed) is true.
-  - A slot no rule derives is refused. The site CA's slots are derived where site.yml has
-    C(site_ca); C(ssh_user) needs only the slot it names.
+  - A slot no rule derives is refused. The site CA's slots derive on every site; C(ssh_user)
+    needs only the slot it names.
   - C(intermediate) (a C(ca) service, step-ca) keeps the online signer's key and certificate
     in C(site/ca/intermediate), path length 0, signed by the root; its key is made once and a
     renewal re-signs it. Its certificate lands in C(public/site/ca/intermediate.pub).

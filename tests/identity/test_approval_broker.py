@@ -78,8 +78,10 @@ def _render(name: str, bound: dict) -> dict:
     from ansible.parsing.dataloader import DataLoader
     from ansible.template import Templar, trust_as_template
 
-    variables = {**yaml.safe_load((ROLE / "defaults" / "main.yml").read_text()),
-                 **yaml.safe_load((ROLE / "vars" / "main.yml").read_text()), **bound}
+    def load(rel: str) -> dict:  # as a role's files load: their strings are templates
+        return DataLoader().load_from_file(str(ROLE / rel), trusted_as_template=True)
+
+    variables = {**load("defaults/main.yml"), **load("vars/main.yml"), **bound}
     text = Templar(loader=DataLoader(), variables=variables).template(
         trust_as_template((ROLE / "templates" / name).read_text()))
     return json.loads(text)
@@ -122,3 +124,32 @@ def test_the_broker_binding_carries_the_converges_as_of_and_refuses_a_left_out_r
     release = bound_values(site, "jump")[0][f"{PREFIX}approval_broker_release"].value
     assert isinstance(release, Refusal) and release.why in site.findings
     assert sum("leaves out param release" in f and "jump" in f for f in site.findings) == 1
+
+
+def test_the_broker_takes_the_key_host_tls_makes_as_a_systemd_credential(tmp_path):
+    """The TLS pair is host_tls's: the drop-in hands its key to the unit, the settings name the
+    copy in the unit's credentials directory, and the check's settings differ in that path
+    alone, under the transient check unit's."""
+    tls = yaml.safe_load((ROLE.parents[2] / "linux" / "roles" / "host_tls" / "tasks"
+                          / "main.yml").read_text())
+    made = next(t for t in tls if "community.crypto.openssl_privatekey" in t)
+    variables = yaml.safe_load((ROLE / "vars" / "main.yml").read_text())
+    assert variables["approval_broker_tls_source"] == made[
+        "community.crypto.openssl_privatekey"]["path"]
+    bound = _bound(_site(tmp_path))
+    settings = _render("page.json.j2", bound)
+    assert settings["tls_key"] == "/run/credentials/page.service/tls.key"
+    assert settings["tls_cert"] == "/etc/fundament/tls/host.pem"
+    check = _render("page.json.j2", {**bound, "approval_broker_credentials":
+                                     "/run/credentials/page-check.service"})
+    assert check == {**settings, "tls_key": "/run/credentials/page-check.service/tls.key"}
+    dropin = (ROLE / "templates" / "tls.conf.j2").read_text()
+    assert "LoadCredential={{ approval_broker_credential }}:{{ approval_broker_tls_source }}" \
+        in dropin
+    # The check's argv is literal; it names the same unit, credential and settings.
+    handler = yaml.safe_load((ROLE / "handlers" / "main.yml").read_text())[0]
+    argv = handler["ansible.builtin.command"]["argv"]
+    assert f"--unit={variables['approval_broker_check_unit']}" in argv
+    assert "--property=LoadCredential=" + variables["approval_broker_credential"] + ":" \
+        + variables["approval_broker_tls_source"] in argv
+    assert argv[-1] == "/etc/page/check.json"

@@ -763,10 +763,6 @@ approval-broker:
     max_connections_per_address: {type: int, default: 64}
     # An identity group whose members administer the broker; empty: none.
     administrators_group: {type: str, default: ""}
-    # Placed on the provider by hand until the site has a TLS authority; the tool's own paths.
-    tls_key: {type: path, default: /etc/page/tls/host.key}
-    tls_cert: {type: path, default: /etc/page/tls/host.pem}
-    tls_root: {type: path, default: /etc/page/tls/ca.pem}
     # Exactly one of path (on the controller) and url; left out until the archive is built,
     # its provider then carries a finding and does not converge.
     release:
@@ -797,11 +793,6 @@ player:
   params:
     # Whose agents may use it: identity groups, declared, never defaulted.
     groups: {type: list}
-    # The service process's TLS files, placed by hand until the site has a TLS authority; the
-    # tool's own paths.
-    tls_key: {type: path, default: /etc/player/tls/host.key}
-    tls_cert: {type: path, default: /etc/player/tls/host.pem}
-    tls_root: {type: path, default: /etc/player/tls/ca.pem}
     # Calls rated, waiting or performed at once; the tool's default.
     max_waiting: {type: int, default: 16}
     release:

@@ -177,14 +177,6 @@ def test_an_install_keeps_the_key_the_box_made():
                     "crt_payload": "PEM"}
 
 
-def test_without_a_site_ca_trust_and_ipsec_are_inactive(site):
-    assert not site.info.site_ca
-    assert model.inactive(site, ["rule", "trust", "ipsec"]) == [
-        "trust: inactive: no site CA", "ipsec: inactive: no site CA"]
-    assert not {"ca", "cert", "ipsec_pool"} & set(model.items(site, "fw", "[t]", "",
-                                                             ["trust", "ipsec"]))
-
-
 # opnsense-rules: the whole appliance policy from the model
 
 def _rules(site, host="fw"):

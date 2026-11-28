@@ -176,8 +176,8 @@ def test_stand_in_keeps_its_origin_fqdn(away):
     assert "host/vault/ssh-host-key" in {d.ref for d in derive(away)[0]}
     assert there.params and not vault.params
     assert [f for f in away.findings if f.startswith("stand-in vault:")] == [
-        "stand-in vault: 1 value(s) of origin example-home for fundament.linux.ssh_host_cert, "
-        "which it does not run here, dropped (fundament.linux.ssh_host_cert.ssh_host_cert_days)"]
+        "stand-in vault: 1 value(s) of origin example-home for fundament.linux.fail2ban, "
+        "which it does not run here, dropped (fundament.linux.fail2ban.fail2ban_maxretry)"]
 
 
 def test_stand_in_page_says_what_it_does_here(repo):
