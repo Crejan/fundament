@@ -2,7 +2,7 @@
 id: vulnerabilities-scanned-centrally-by-an-established-scanner
 title: Known vulnerabilities are found by one pinned established scanner beside the metrics server
 date: 2026-11-27
-status: proposed
+status: accepted
 ---
 
 # Known vulnerabilities are found by one pinned established scanner beside the metrics server

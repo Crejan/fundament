@@ -6,7 +6,7 @@ A site may take hosts, catalogue and identity from another site of its own repos
 origin: the machines that travel to it from there, the origin hosts it runs a copy of, the
 origin's catalogue, and the origin's realm, groups, accounts, access and grants. The origin is
 read at load and composed into the site before validation; nothing is generated, and nothing of
-the site writes to the origin. The decision draft:
+the site writes to the origin. The decision:
 [../adr/site-takes-hosts-and-identity-from-an-origin.md](../adr/site-takes-hosts-and-identity-from-an-origin.md).
 Code: `fundament_model.origin` (the mapping, the composition, the findings),
 `catalogue.OriginLayer` (the catalogue layer), `loader._origin` (the load),

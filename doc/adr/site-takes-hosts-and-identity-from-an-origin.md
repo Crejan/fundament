@@ -2,7 +2,7 @@
 id: site-takes-hosts-and-identity-from-an-origin
 title: A site may take hosts and identity from an origin site of its own repository
 date: 2026-11-27
-status: proposed
+status: accepted
 ---
 
 # A site may take hosts and identity from an origin site of its own repository

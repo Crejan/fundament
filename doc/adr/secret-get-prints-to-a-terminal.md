@@ -2,7 +2,7 @@
 id: secret-get-prints-to-a-terminal
 title: fundament secret get --print shows a value only on a terminal, never in an agent session
 date: 2026-11-27
-status: proposed
+status: accepted
 ---
 
 # fundament secret get --print shows a value only on a terminal, never in an agent session
