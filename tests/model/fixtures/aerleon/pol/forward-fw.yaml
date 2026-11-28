@@ -251,14 +251,6 @@ filters:
     destination-port: flow-command-inventory-pull-anchor1-store-tcp
     protocol: tcp
     action: accept
-  - name: command-inventory-pull-hv1-store-office-tcp
-    comment: Callers of inventory-pull reach hv1.
-    source-interface: vlan20
-    source-address: host-store
-    destination-address: flow-command-inventory-pull-hv1-store
-    destination-port: flow-command-inventory-pull-hv1-store-tcp
-    protocol: tcp
-    action: accept
   - name: command-inventory-pull-spoke1-store-admin-tcp
     comment: Callers of inventory-pull reach spoke1.
     source-interface: vlan10
@@ -492,14 +484,6 @@ filters:
     source-address: host-store
     destination-address: flow-command-inventory-pull-anchor1-store
     destination-port: flow-command-inventory-pull-anchor1-store-tcp
-    protocol: tcp
-    action: accept
-  - name: command-inventory-pull-hv1-store-office-tcp
-    comment: Callers of inventory-pull reach hv1.
-    source-interface: vlan20
-    source-address: host-store
-    destination-address: flow-command-inventory-pull-hv1-store
-    destination-port: flow-command-inventory-pull-hv1-store-tcp
     protocol: tcp
     action: accept
   - name: command-inventory-pull-spoke1-store-office-tcp

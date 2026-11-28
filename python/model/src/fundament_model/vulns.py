@@ -9,6 +9,7 @@ an acknowledgement past its `until` (`expired_lines`), and the scanner drops it 
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -17,9 +18,14 @@ from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
-from .entities import Site, VulnerabilityAck
+from .entities import Ref, Site, VulnerabilityAck
+from .memo import per_site
+from .query import endpoint_segments, fqdn, fqdn_attachment, providers, ssh_service
+from .resolve import Address, host_addresses, router, site_addresses
+from .sources import ref_sources
 
 FILE = "vulnerabilities.yml"
+SCANNER_TYPE = "prometheus"  # the scanner runs beside the metrics server
 # An advisory id as a scanner reports it: CVE-2024-1234, GHSA-xxxx-xxxx-xxxx, USN-7000-1.
 ADVISORY = re.compile(r"[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9][A-Za-z0-9._:-]*")
 # The scanner host's architecture: the prometheus role, beside which it runs, refuses others.
@@ -140,9 +146,26 @@ def active_pins(site: Site) -> list[dict[str, Any]]:
     return rows
 
 
-def inventory_hosts(site: Site) -> list[str]:
-    """The hosts whose package inventory the scanner pulls: every unparked host that carries
-    the inventory account, so none at a site without a metrics server (no caller)."""
+@dataclass(frozen=True)
+class PullPath:
+    """How a scanner reaches a host's ssh for the pull: `address`, the attachment it lands on;
+    `dial`, what it connects to (the FQDN where that names the attachment, else the address);
+    `jump`, the parent it goes through, else None. `why` is empty, or why there is no path."""
+    address: Address | None
+    dial: str = ""
+    jump: str | None = None
+    why: str = ""
+
+
+def scanners(site: Site) -> list[str]:
+    """The scanners: the metrics server's providers, the inventory account's callers."""
+    return list(dict.fromkeys(h for s in site.services.values() if s.type == SCANNER_TYPE
+                              for h in providers(site, s.name)))
+
+
+@per_site
+def _carriers(site: Site) -> list[str]:
+    """Every unparked host that carries the inventory account."""
     from .people import account_hosts, command_blocks
 
     return sorted({h for entry, block in command_blocks(site) for name, acct in block.items()
@@ -150,19 +173,136 @@ def inventory_hosts(site: Site) -> list[str]:
                    if not site.hosts[h].parked})
 
 
+@per_site
+def _reached(site: Site, scanner: str) -> frozenset[str]:
+    """The segments the scanner's packets reach without a hop: its own; every routed one where
+    it holds one; and through the gateway host of a masqueraded segment it holds, unless it
+    declares its default route on another, that host's own and, where the host's default
+    route is on a routed one, every routed one (`policy.gateway_nat` translates the packet
+    there)."""
+    from .hostnet import default_of
+    from .policy import routed_segments
+
+    addrs = site_addresses(site)
+    routed = set(routed_segments(site))
+    own = {a.segment for a in host_addresses(addrs, scanner)}
+    out = own | (routed if own & routed else set())
+    declared = site.hosts[scanner].default_route
+    for seg in own:
+        if not site.segments[seg].masquerade or declared not in (None, seg):
+            continue
+        gate = router(site, addrs, seg)
+        if gate is None or gate.owner == scanner:
+            continue
+        out |= {a.segment for a in host_addresses(addrs, gate.owner)}
+        onward = default_of(site, site.hosts[gate.owner], addrs)
+        if onward is not None and onward.segment in routed:
+            out |= routed
+    return frozenset(out)
+
+
+def _ssh_segments(site: Site, host: str) -> list[str]:
+    """The segments of the host's ssh endpoint; none without one."""
+    svc = ssh_service(site, host)
+    if svc is None:
+        return []
+    ep = next(e for e in site.services[svc].endpoints if e.name == "ssh")
+    return endpoint_segments(site_addresses(site), ep, host)
+
+
+def _direct(site: Site, scanner: str, host: str) -> Address | None:
+    """The host's attachment on its ssh endpoint the scanner reaches without a hop: one on a
+    segment of the scanner's own first, then one through routes; its FQDN's first in each."""
+    addrs = site_addresses(site)
+    segs = _ssh_segments(site, host)
+    mine = {a.segment for a in host_addresses(addrs, scanner)}
+    named = fqdn_attachment(site, host)
+    found = [a for a in host_addresses(addrs, host)
+             if a.segment in segs and a.segment in _reached(site, scanner)]
+    found.sort(key=lambda a: (a.segment not in mine, a != named))
+    return found[0] if found else None
+
+
+@per_site
+def pull_path(site: Site, scanner: str, host: str) -> PullPath:
+    """The scanner's way to the host: direct (`_direct`); else, for a guest, through its
+    parent where the parent carries the account, is reached directly and shares a segment of
+    the guest's ssh endpoint (the hop the controller takes, `guests.connection`); else none,
+    and why."""
+    rec = _direct(site, scanner, host)
+    if rec is not None:
+        named = fqdn_attachment(site, host) == rec
+        return PullPath(rec, fqdn(site, host) if named else rec.address)
+    h = site.hosts[host]
+    parent = h.placement.parent if h.placement is not None else None
+    addrs = site_addresses(site)
+    segs = _ssh_segments(site, host)
+    why = (f"{scanner} reaches none of the segments of {host}'s ssh "
+           f"({', '.join(segs) or 'none'})")
+    if not parent:
+        return PullPath(None, why=why)
+    if parent not in _carriers(site):
+        return PullPath(None, why=f"{why}, and its parent {parent} carries no inventory "
+                                  "account to hop through")
+    if _direct(site, scanner, parent) is None:
+        return PullPath(None, why=f"{why}, nor those of its parent {parent}")
+    carrier = {a.segment for a in host_addresses(addrs, parent)}
+    rec = next((a for a in host_addresses(addrs, host)
+                if a.segment in segs and a.segment in carrier), None)
+    if rec is None:
+        return PullPath(None, why=f"{why}, and its parent {parent} holds none of them")
+    return PullPath(rec, rec.address, parent)
+
+
+def inventory_hosts(site: Site) -> list[str]:
+    """The hosts whose package inventory a scanner pulls: every unparked host that carries the
+    inventory account and that some scanner has a path to (`pull_path`), so none at a site
+    without a metrics server (no caller)."""
+    return [h for h in _carriers(site)
+            if any(not pull_path(site, s, h).why for s in scanners(site))]
+
+
+def unpulled_findings(site: Site) -> list[str]:
+    """The hosts that carry the inventory account and that a scanner has no path to: it pulls
+    and scans nothing of them, and no alert stands for it."""
+    return [f"host {h}: the vulnerability scanner {s} has no path to it ({path.why}); its "
+            "package inventory is neither pulled nor scanned"
+            for h in _carriers(site) for s in scanners(site)
+            if (path := pull_path(site, s, h)).why]
+
+
+def pull_arrivals(site: Site, scanner: str, host: str) -> list[str]:
+    """The prefixes the scanner's pull arrives at the host as, the `from=` of its key line:
+    the scanner's own, or through a hop the parent's address on the segment both hold, each
+    as the host sees it after a gateway host's masquerade and an appliance's tunnel NAT
+    (`masquerade.arrival`). Empty where the scanner has no path."""
+    from .masquerade import arrival
+
+    path = pull_path(site, scanner, host)
+    if path.address is None:
+        return []
+    ref = (Ref("host", scanner) if path.jump is None
+           else Ref("address", f"{path.jump}/{path.address.segment}"))
+    dest = ipaddress.ip_network(path.address.address)
+    found: set[Any] = set()
+    for src in ref_sources(site, ref):
+        found |= (arrival(site, host, src.network, dest) if src.network.version == 4
+                  else {src.network} if path.address.address6 else set())
+    return [str(n) for n in sorted(found, key=lambda n: (n.version, n))]
+
+
 def findings_files(site: Site, host: str) -> list[tuple[str, str]]:
     """Where each scanner lists the host's findings, (scanner, file): the scanner's
     `vuln_scan_findings_dir`, one `<host>.tsv`. None for a host whose inventory no scanner
     pulls. The controller holds no findings: the generated host page names this file."""
-    from .bindings import providers_of
     from .profile_table import level_values
 
     if host not in inventory_hosts(site):
         return []
     out = []
-    for scanner in providers_of(site, "prometheus"):
+    for scanner in scanners(site):
         found = level_values(site, scanner)[0].get(f"{SCAN_ROLE}.vuln_scan_findings_dir")
-        if found is not None:
+        if found is not None and not pull_path(site, scanner, host).why:
             out.append((scanner, f"{found.value}/{host}.tsv"))
     return out
 

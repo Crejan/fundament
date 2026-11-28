@@ -48,15 +48,13 @@ groups:
       # A failed scan publishes 0 and no counts, never zero findings; an inventory past its
       # bound is a scanner, a pull or a host's collector that stopped; an absent file is a scan
       # that never ran, gated on the scanner being scraped so a down host reports HostDown. A
-      # host that is not always up (presence on-demand or ephemeral) is left out of the first
-      # two: its inventory is as old as its last hour up, and it may never have been pulled.
+      # host that is not always up (presence on-demand or ephemeral) has no success line until
+      # its first pull, and its inventory, as old as its last hour up, carries its presence:
+      # its age is a metric, never this alert. A pin's carries none.
       - alert: VulnerabilityScanFailed
         expr: |
-          (
-            fundament_vuln_scan_success{instance="{{ item.value.host }}"} == 0
-            or (time() - fundament_vuln_inventory_timestamp_seconds{instance="{{ item.value.host }}"}) > {{ item.value.vuln_inventory_stale_seconds }}
-          )
-          unless on(target) label_replace(up{job="node", instance!~"{{ prometheus_expected_up | join('|') }}"}, "target", "$1", "instance", "(.*)")
+          fundament_vuln_scan_success{instance="{{ item.value.host }}"} == 0
+          or (time() - fundament_vuln_inventory_timestamp_seconds{instance="{{ item.value.host }}", presence=~"always|"}) > {{ item.value.vuln_inventory_stale_seconds }}
           or (absent(fundament_vuln_db_built_timestamp_seconds{instance="{{ item.value.host }}"})
               and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1)
         for: {{ item.value.vuln_scan_failed_for }}

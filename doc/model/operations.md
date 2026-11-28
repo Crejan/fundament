@@ -133,13 +133,18 @@ predicate `metrics_server`) is bound from three parts; the role and the metrics:
 - **The hosts** (`vulns.inventory_hosts`): every unparked host that carries the command account
   `inventory-pull` of class `managed` ([people.md](people.md#command-accounts)), so every
   managed host with an `ssh` endpoint, and none at a site without a `prometheus` provider: an
-  account `from: {type}` whose type nobody provides is inactive (`people.command_blocks`). The
-  scanner gets each with how it reaches it (`_reach`: the FQDN, else the first address) and the
-  account's private key; such a host runs `package_inventory` (predicate `inventory_source`) and
-  serves the inventory through `pull_source` (predicate `pull_source`, which also serves
-  `log-pull` on a log-source). The account derives the caller flow from each `prometheus`
-  provider to each such host's `ssh` endpoint, its own included. A host named as an active pin
-  refuses the hosts.
+  account `from: {type}` whose type nobody provides is inactive (`people.command_blocks`); of
+  those, the hosts a scanner has a path to (`vulns.pull_path`). The path is the host's address
+  on a segment the scanner holds, else one it reaches through routes or its gateway host's
+  masquerade (the FQDN where that names it, else the address), else for a guest its parent's
+  hop, the parent pulled itself; a host without one is a finding
+  (`vulns.unpulled_findings`). The scanner gets each with what it dials, the hop where there is
+  one, its presence and the account's private key; such a host runs `package_inventory`
+  (predicate `inventory_source`) and serves the inventory through `pull_source` (predicate
+  `pull_source`, which also serves `log-pull` on a log-source) with `from=` what the pull
+  arrives as (`vulns.pull_arrivals`), and a parent `permitopen` for each guest pulled through it.
+  The account derives one caller flow per scanner and host on the path's segment, from the
+  parent's address there through a hop. A host named as an active pin refuses the hosts.
 - **The acknowledgements** (`vulns.acknowledgement_rows`): each entry of `vulnerabilities.yml`
   ([../../model/README.md#vulnerabilitiesyml](../../model/README.md#vulnerabilitiesyml)) with
   its reason on one line and its `until`, and per host with a `kernel_hold` one rule on that

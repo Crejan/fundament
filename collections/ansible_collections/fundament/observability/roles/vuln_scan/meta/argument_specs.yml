@@ -31,9 +31,11 @@ argument_specs:
         type: list
         elements: dict
         description: >-
-          Every host whose package inventory the scan pulls, {name, host, port, user}: name
-          the target label, host how the scanner reaches it, user the read-only account that
-          serves the inventory. Bound.
+          Every host whose package inventory the scan pulls, {name, host, port, user,
+          presence, jump}: name the target label, host how the scanner reaches it, user the
+          read-only account that serves the inventory, presence whether the host is expected
+          up (always, on-demand, ephemeral), jump the {host, port, user} the pull goes through
+          to a guest nothing else routes to, else null. Bound.
         default: []
       vuln_scan_inventory_key_ref:
         type: str

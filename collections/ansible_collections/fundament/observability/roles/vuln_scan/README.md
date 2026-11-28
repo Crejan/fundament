@@ -20,8 +20,12 @@ Traps:
   beside it.
 - An acknowledgement past its `until` is dropped by the program on every run, not by a converge.
 - A failed scan writes `fundament_vuln_scan_success 0` and no counts: never zero findings. A host
-  never pulled fails its scan; a host's inventory time is the age its collector stamped, so a
-  stopped pull or collector reads as stale.
+  expected up (`presence` always) never pulled fails its scan; one up only now and then has no
+  success line until its first pull. A host's inventory time is the age its collector stamped,
+  labelled with its presence, so a stopped pull or collector reads as stale, and the rule pack
+  alerts on that age for the hosts expected up only.
+- A guest no route reaches is pulled through its parent: an `ssh -W` ProxyCommand with the same
+  key, since ProxyJump would hand the hop neither `-i` nor `-o`.
 - An Ubuntu inventory is scanned twice, Grype's ESM channel off and on: a fix only the second
   run has is `fix="esm"` (no Ubuntu Pro), counted and listed, never an alert.
 - The first pull pins a host's key (`accept-new`); a reinstalled host's new key fails its pull

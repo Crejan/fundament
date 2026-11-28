@@ -204,6 +204,12 @@ def _arrives(site: Site, host: str, source: Any, dest: Any,
     return hits | {at} | through
 
 
+def arrival(site: Site, host: str, source: Any, dest: Any) -> set[Any]:
+    """What an IPv4 source arrives as at the host's address `dest`, no forward on the way
+    (`_arrives`): what a key's `from=` must name beside the host's firewall."""
+    return _arrives(site, host, source, dest)
+
+
 @per_site
 def forward_arrivals(site: Site, fwd: Forward) -> tuple[tuple[Ref, tuple[Any, ...]], ...]:
     """Per entry of a forward's `from`, the IPv4 addresses it arrives at the via host's

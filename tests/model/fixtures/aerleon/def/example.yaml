@@ -363,7 +363,6 @@ networks:
   flow-command-inventory-pull-anchor1-store:
     values:
     - address: 192.0.2.20/32
-    - address: 198.51.100.65/32
     - address: 2001:db8:0:10::20/128
   flow-command-inventory-pull-desk1-store:
     values:
@@ -375,10 +374,7 @@ networks:
     - address: 2001:db8:0:20::68/128
   flow-command-inventory-pull-hv1-store:
     values:
-    - address: 192.0.2.10/32
     - address: 192.0.2.69/32
-    - address: 198.51.100.1/32
-    - address: 2001:db8:0:10::10/128
     - address: 2001:db8:0:20::69/128
   flow-command-inventory-pull-jump-store:
     values:
@@ -386,13 +382,11 @@ networks:
     - address: 2001:db8:0:20::a/128
   flow-command-inventory-pull-spoke1-store:
     values:
-    - address: 198.51.100.66/32
     - address: 198.51.100.138/32
     - address: 2001:db8:0:40::138/128
   flow-command-inventory-pull-store-store:
     values:
     - address: 192.0.2.66/32
-    - address: 198.51.100.2/32
     - address: 2001:db8:0:20::66/128
   flow-proxy-proxy-handbook:
     values:

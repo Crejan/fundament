@@ -1,4 +1,5 @@
-"""vulnerabilities.yml: an acknowledgement says why and until when, and names what it covers."""
+"""vulnerabilities.yml: an acknowledgement says why and until when, and names what it covers.
+The inventory pull reaches a guest behind its parent's masquerade through the parent."""
 
 from __future__ import annotations
 
@@ -7,7 +8,10 @@ from datetime import date
 import pytest
 
 from fundament_model import ModelError
-from fundament_model.vulns import expired_lines
+from fundament_model.bindings import bind_pull_source, bind_vuln_scan
+from fundament_model.derived import rendered_flows
+from fundament_model.entities import Ref
+from fundament_model.vulns import expired_lines, unpulled_findings
 
 ENTRY = """
 - id: CVE-2026-1000
@@ -46,3 +50,39 @@ def test_vuln_acknowledgement_needs_reason_and_expiry(copy):
     assert expired_lines(site, date(2026, 12, 1)) == []
     assert expired_lines(site, date(2026, 12, 2)) == [
         "vulnerabilities.yml: CVE-2026-1000 for keycloak, store expired on 2026-12-01"]
+
+
+def test_a_masqueraded_guest_is_pulled_through_its_hop(copy):
+    """A guest on a segment nothing routes to, the scanner on none of its segments and routed
+    through the appliance: the pull goes through the guest's parent as the controller does. The
+    parent's own key line opens that one forward, the flow to the guest comes from the parent's
+    address there, and the guest's from= names what arrives; no flow from the scanner stands
+    that nothing carries."""
+    copy.replace("hosts/store.yml", "classes: [file-server, idp-server]\n",
+                 "classes: [file-server, idp-server]\ndefault_route: office\n")
+    copy.append("segments.yml", "inner:\n  masquerade: true\n  role: backend\n"
+                                "  prefix: 198.51.100.96/28\n  gateway: 1\n")
+    copy.write("attachments/inner.yml", {1: {"owner": "hv1", "interface": "vmbr9", "static": True},
+                                         4: {"owner": "box1", "interface": "net0",
+                                             "static": True}})
+    copy.replace("hosts/hv1.yml", "  - {name: vmbr1, type: bridge,",
+                 "  - {name: vmbr9, type: bridge}\n  - {name: vmbr1, type: bridge,")
+    copy.replace("services.yml", "monitoring: {via: [admin, office, remote]}",
+                 "monitoring: {via: [admin, office, remote, inner]}")
+    copy.write("hosts/box1.yml", {
+        "kind": "container", "os": "debian-12", "classes": ["managed"],
+        "interfaces": [{"name": "net0", "type": "ethernet"}],
+        "placement": {"parent": "hv1", "vmid": 209, "storage": "guests",
+                      "chassis": {"memory": 512, "vcpus": 1, "disk": 4}}})
+    site = copy.load()
+    hosts = {h["name"]: h for h in bind_vuln_scan(site, "store")["vuln_scan_hosts"]}
+    assert (hosts["box1"]["host"], hosts["box1"]["jump"]) == (
+        "198.51.100.100", {"host": hosts["hv1"]["host"], "port": 22, "user": "inventory-pull"})
+    accounts = {h: bind_pull_source(site, h)["pull_source_accounts"]["inventory-pull"]
+                for h in ("hv1", "box1")}
+    assert accounts["hv1"]["forward"] == ["198.51.100.100:22"]
+    assert (accounts["box1"]["from"], accounts["box1"]["forward"]) == ("198.51.100.97/32", [])
+    (flow,) = [f for f in rendered_flows(site) if f.name.startswith("command-inventory-pull-box1")]
+    assert (flow.name, flow.source, flow.segments) == (
+        "command-inventory-pull-box1-hv1", Ref("address", "hv1/inner"), ("inner",))
+    assert not unpulled_findings(site)

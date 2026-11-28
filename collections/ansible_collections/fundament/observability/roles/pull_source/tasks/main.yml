@@ -70,7 +70,10 @@
     label: "{{ item.key }}"
 
 # restrict drops pty, forwarding and rc files; command= replaces whatever the caller asked
-# for. Root-owned: the authorized_key module would put the file under the account.
+# for. A `forward` hands back port forwarding to those guests' ssh alone (permitopen), the hop
+# a scanner takes; sshd's AllowTcpForwarding local keeps -R off. One line per key: sshd takes
+# the first line whose key matches. Root-owned: the authorized_key module would put the file
+# under the account.
 - name: Bind each key to a read-only rsync in its directory
   ansible.builtin.template:
     src: authorized_keys.j2

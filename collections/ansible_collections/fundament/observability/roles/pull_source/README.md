@@ -11,5 +11,8 @@ may set `pull_source_read_groups` for an account that must join a group to read 
 Traps:
 
 - rrsync is the whole access control: its absence stops the role.
+- A `forward` adds `port-forwarding` and one `permitopen` per guest to the same line, after
+  `restrict`: sshd takes the first line whose key matches, so a second line for the hop would
+  never be read. Remote forwards stay off by sshd's `AllowTcpForwarding local`.
 - The homes and the key lines are root's: an account must not edit its own key.
 - The read is proved at converge, not found out as a failed pull later.

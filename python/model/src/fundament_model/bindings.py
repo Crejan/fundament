@@ -97,7 +97,7 @@ from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, id
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
 from .masquerade import host_rules
 from .netconfig import netplan, pins
-from .operations import install_layout
+from .operations import install_layout, presence
 from .people import (
     active_accounts,
     active_grants,
@@ -161,6 +161,9 @@ from .vulns import (
     acknowledgement_rows,
     active_pins,
     inventory_hosts,
+    pull_arrivals,
+    pull_path,
+    scanners,
 )
 
 
@@ -3237,7 +3240,8 @@ def pull_accounts(site: Site, host: str) -> list[str]:
 def bind_pull_source(site: Site, host: str) -> dict[str, Any]:
     """Each read-only pull account of the host with the one directory it serves (the
     log-source service's, the published package inventory), its key line, callers and
-    expiry."""
+    expiry. The inventory account's callers are what each scanner's pull arrives as
+    (`pull_arrivals`), and `forward` the guests' ssh a scanner hops to through this host."""
     require_host(site, host)
     accounts = {}
     for name in pull_accounts(site, host):
@@ -3245,8 +3249,16 @@ def bind_pull_source(site: Site, host: str) -> dict[str, Any]:
         directory = (_service_on(site, host, "log-source").params["directory"]
                      if name == LOG_PULL_ACCOUNT
                      else _level_value(site, host, f"{INVENTORY_ROLE}.package_inventory_dir"))
+        sources, forward = list(acct.sources), []
+        if name == INVENTORY_ACCOUNT:
+            sources = list(dict.fromkeys(n for s in scanners(site)
+                                         for n in pull_arrivals(site, s, host)))
+            forward = sorted({f"{p.address.address}:{_SSH_PORT}" for g in inventory_hosts(site)
+                              for s in scanners(site)
+                              if (p := pull_path(site, s, g)).jump == host and p.address})
         accounts[name] = {"dir": directory, "key": site.account_public.get(name, ""),
-                          "from": ",".join(acct.sources), "expiry_days": acct.expiry_days}
+                          "from": ",".join(sources), "expiry_days": acct.expiry_days,
+                          "forward": forward}
     return {"pull_source_accounts": accounts}
 
 
@@ -3267,8 +3279,13 @@ def bind_vuln_scan(site: Site, host: str) -> dict[str, Any]:
                 for p in pins if p["problem"]]
     keys = ("target", "artifact", "version", "url", "sha256", "form", "archive", "unpacked",
             "members")
-    hosts = [{"name": h, "host": _reach(site, h), "port": _SSH_PORT, "user": INVENTORY_ACCOUNT}
-             for h in inventory_hosts(site)]
+
+    def entry(dial: str) -> dict[str, Any]:
+        return {"host": dial, "port": _SSH_PORT, "user": INVENTORY_ACCOUNT}
+
+    hosts = [{"name": h, **entry(path.dial), "presence": presence(site, h),
+              "jump": entry(pull_path(site, host, path.jump).dial) if path.jump else None}
+             for h in inventory_hosts(site) if not (path := pull_path(site, host, h)).why]
     # One `target` label per target: a host named as a pin would merge two scans.
     clash = sorted({h["name"] for h in hosts} & {p["target"] for p in pins})
     return {

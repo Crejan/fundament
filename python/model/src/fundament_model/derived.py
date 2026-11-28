@@ -56,6 +56,7 @@ from .relations import (
 )
 from .resolve import Address, router, site_addresses
 from .sources import ref_sources
+from .vulns import INVENTORY_ACCOUNT, pull_path
 
 # The product types whose providers a host is pointed at (resolver, time server).
 SERVER_TYPES = ("dns", "ntp")
@@ -187,8 +188,25 @@ def _scrapes(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
                 description=f"The metrics server scrapes {svc.name}.")
 
 
+def _pull(site: Site, scanner: str, host: str) -> tuple[str, dict] | None:
+    """The inventory pull's flow from a scanner to a host: on the one segment its path lands
+    on, from the parent's address there where it hops (`vulns.pull_path`); None without a
+    path, so no flow stands that nothing carries."""
+    path = pull_path(site, scanner, host)
+    if path.address is None:
+        return None
+    seg = path.address.segment
+    if path.jump is None:
+        return scanner, dict(source=Ref("host", scanner), segments=(seg,),
+                             description=f"Callers of {INVENTORY_ACCOUNT} reach {host}.")
+    return path.jump, dict(source=Ref("address", f"{path.jump}/{seg}"), segments=(seg,),
+                           description=f"Callers of {INVENTORY_ACCOUNT} reach {host} through "
+                                       f"{path.jump}.")
+
+
 def _callers(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
-    """A command account's callers to the account's host, on its ssh endpoint."""
+    """A command account's callers to the account's host, on its ssh endpoint; the inventory
+    pull's on its path (`_pull`)."""
     for entry, accounts in command_blocks(site):
         for acct in accounts.values():
             if acct.source.kind != "type":  # the group or segment the site names
@@ -200,12 +218,19 @@ def _callers(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
                 svc = ssh_service(site, host)
                 if svc is None:
                     continue  # refused by the identity check
+                found: dict[str, dict] = {}
                 for source in dict.fromkeys(sources):
                     suffix = f"-{source.name}" if source.kind == "host" else ""
-                    yield f"command-{acct.name}-{host}{suffix}", dict(
-                        source=source, target=Ref("service", svc), origin=COMMAND_ORIGIN,
-                        hosts=(host,), endpoints=("ssh",),
-                        description=f"Callers of {acct.name} reach {host}.")
+                    spec = dict(source=source,
+                                description=f"Callers of {acct.name} reach {host}.")
+                    if acct.name == INVENTORY_ACCOUNT:
+                        if (pull := _pull(site, source.name, host)) is None:
+                            continue
+                        suffix, spec = f"-{pull[0]}", pull[1]
+                    found.setdefault(f"command-{acct.name}-{host}{suffix}", spec)
+                for name, spec in found.items():
+                    yield name, dict(target=Ref("service", svc), origin=COMMAND_ORIGIN,
+                                     hosts=(host,), endpoints=("ssh",), **spec)
 
 
 def _proxies(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:

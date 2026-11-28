@@ -7,25 +7,25 @@ pull_source); this side builds the rsync it dials with. Two callers: the log mir
 A job is a mapping: `user`, `host`, `port`, `remote` (the path below the served directory),
 `dest`, `key`, `known_hosts`, `connect_timeout`, `io_timeout`, and optionally
 `host_key_checking` (`yes`, the default; `accept-new` pins a host's key on its first pull),
-`include` (an allow-list), `exclude` (refused first), `inplace`, `owner` and `group`
-(`--chown`), `dir_mode` and `file_mode`.
+`jump` (the {host, port, user} the connection goes through), `include` (an allow-list),
+`exclude` (refused first), `inplace`, `owner` and `group` (`--chown`), `dir_mode` and
+`file_mode`.
 """
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Mapping
 from typing import Any
 
 SSH = "/usr/bin/ssh"
 
 
-def ssh_command(job: Mapping[str, Any], ssh: str = SSH) -> str:
-    """rsync's `-e`. BatchMode so a prompt is an error, the job's own known_hosts so a changed
-    host key stops the pull, IdentitiesOnly so no agent or default key is tried instead."""
-    return " ".join([
+def _ssh(job: Mapping[str, Any], ssh: str, port: Any) -> list[str]:
+    return [
         ssh,
         "-i", job["key"],
-        "-p", str(job.get("port", 22)),
+        "-p", str(port),
         "-o", "IdentitiesOnly=yes",
         "-o", "BatchMode=yes",
         "-o", f"StrictHostKeyChecking={job.get('host_key_checking', 'yes')}",
@@ -33,7 +33,22 @@ def ssh_command(job: Mapping[str, Any], ssh: str = SSH) -> str:
         "-o", f"ConnectTimeout={int(job.get('connect_timeout', 15))}",
         "-o", "ServerAliveInterval=15",
         "-o", "ServerAliveCountMax=4",
-    ])
+    ]
+
+
+def ssh_command(job: Mapping[str, Any], ssh: str = SSH) -> str:
+    """rsync's `-e`. BatchMode so a prompt is an error, the job's own known_hosts so a changed
+    host key stops the pull, IdentitiesOnly so no agent or default key is tried instead. A
+    `jump` ({host, port, user}) is a ProxyCommand with the same key and options, `ssh -W` to
+    the far side: ProxyJump hands its hop neither -i nor -o. rsync keeps a double-quoted word
+    whole, and the shell ssh runs the command with reads the quoted words."""
+    argv = _ssh(job, ssh, job.get("port", 22))
+    if job.get("jump"):
+        hop = job["jump"]
+        inner = [*_ssh(job, ssh, hop.get("port", 22)), "-W", "%h:%p",
+                 f"{hop['user']}@{hop['host']}"]
+        argv += ["-o", '"ProxyCommand=' + " ".join(shlex.quote(w) for w in inner) + '"']
+    return " ".join(argv)
 
 
 def rsync_args(job: Mapping[str, Any], ssh: str = SSH) -> list[str]:

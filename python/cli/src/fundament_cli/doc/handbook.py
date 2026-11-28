@@ -485,6 +485,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
                               "visitor-ssh-unadmitted", None),),
     "stand_in_findings": (("What a stand-in leaves in its origin", "stand-in-left-behind",
                            None),),
+    "unpulled_findings": (("Hosts the vulnerability scanner has no path to",
+                           "inventory-unpulled", None),),
 }
 
 

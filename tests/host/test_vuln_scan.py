@@ -1,6 +1,7 @@
 """fundament-vuln-scan: an acknowledgement past its until counts open again, a failed scan
-never reads as clean, a fix only Ubuntu Pro carries raises no alert, and a stale or missing
-host inventory never reads as clean.
+never reads as clean, a fix only Ubuntu Pro carries raises no alert, a stale or missing
+inventory of a host expected up never reads as clean, a host up only now and then fails
+nothing before its first pull, and a pull through a hop carries its key.
 
 Grype stands in as a function that applies the ignore rules of the config it is handed the
 way Grype v0.122.1 does (grype/match/ignore.go): every criterion a rule names must hold, the
@@ -206,3 +207,53 @@ def test_stale_inventory_never_reads_as_clean(tmp_path):
     for family in (vulns.OPEN, vulns.FIXABLE, vulns.INVENTORY):
         assert not samples(found, family, target="never"), family
     assert not (tmp_path / "findings" / "never.tsv").exists()
+
+
+def test_a_missing_inventory_of_an_ephemeral_host_is_no_failure(tmp_path):
+    """A host up only now and then that was never pulled is no target yet: no success line, no
+    counts. One pulled long ago is scanned on what it has, its inventory time labelled with its
+    presence, which the rule pack leaves out of the stale clause; an always-present host never
+    pulled still fails."""
+    stamped = float(int(time.time()) - 40 * 86400)
+    given = host_settings(tmp_path, ["builder", "seat", "core"])
+    for host, presence in zip(given["hosts"], ("ephemeral", "on-demand", "always"), strict=True):
+        host["presence"] = presence
+    inventory(Path(given["hosts"][1]["path"]), stamped)
+
+    def run(argv: list[str], timeout: float) -> Result:
+        if argv[1:3] == ["db", "status"]:
+            return db_status()
+        doc = {"distro": {"name": "debian", "version": "13"}, "ignoredMatches": [],
+               "matches": [package("libold1", "CVE-2026-4000", {"state": "not-fixed"})]}
+        return Result(0, json.dumps(doc), "", False, True)
+
+    found, failed = vulns.scan_all(given, TODAY, run)
+    assert failed == ["core"]
+    for family in (vulns.SUCCESS, vulns.OPEN, vulns.INVENTORY):
+        assert not samples(found, family, target="builder"), family
+    assert samples(found, vulns.SUCCESS, target="seat")[0].value == 1
+    (age,) = samples(found, vulns.INVENTORY, target="seat")
+    assert (age.value, age.labels["presence"]) == (stamped, "on-demand")
+    assert samples(found, vulns.SUCCESS, target="core")[0].value == 0
+
+
+def test_a_hop_carries_the_pull_key(tmp_path):
+    """Through a parent, the pull's ssh is a ProxyCommand with the job's own key, known_hosts and
+    timeouts: ProxyJump would hand the hop neither."""
+    given = host_settings(tmp_path, ["guest"])
+    given["hosts"][0] |= {"host": "198.51.100.10",
+                          "jump": {"host": "hv1.example.org", "port": 22, "user": "inventory-pull"}}
+    pulls: list[list[str]] = []
+
+    def run(argv: list[str], timeout: float) -> Result:
+        pulls.append(argv)
+        return Result(0, "", "", False, True)
+
+    assert vulns.pull_all(given, run) == []
+    (argv,) = pulls
+    shell = argv[argv.index("-e") + 1]
+    assert argv[-2] == "inventory-pull@198.51.100.10:/"
+    assert shell.count("-i /root/.ssh/id_inventory_pull") == 2
+    assert shell.count("UserKnownHostsFile=/root/.ssh/known_hosts_inventory_pull") == 2
+    assert shell.endswith('-W %h:%p inventory-pull@hv1.example.org"')
+    assert '-o "ProxyCommand=/usr/bin/ssh -i ' in shell

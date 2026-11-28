@@ -1,3 +1,3 @@
 {% if item.value.key %}
-command="{{ pull_source_rrsync }} -ro {{ item.value.dir }}",restrict,expiry-time="{{ now(utc=true, fmt='%Y') | int + (item.value.expiry_days | int // 365) }}1231"{% if item.value.from %},from="{{ item.value.from }}"{% endif %} {{ item.value.key }}
+command="{{ pull_source_rrsync }} -ro {{ item.value.dir }}",restrict{% if item.value.forward | default([]) %},port-forwarding{% for to in item.value.forward %},permitopen="{{ to }}"{% endfor %}{% endif %},expiry-time="{{ now(utc=true, fmt='%Y') | int + (item.value.expiry_days | int // 365) }}1231"{% if item.value.from %},from="{{ item.value.from }}"{% endif %} {{ item.value.key }}
 {% endif %}

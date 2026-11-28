@@ -10,7 +10,7 @@
   ],
   "hosts": [
 {% for h in vuln_scan_hosts %}
-    {"name": {{ h.name | to_json }}, "path": {{ (vuln_scan_inventory_dir ~ '/' ~ h.name) | to_json }}, "host": {{ h.host | to_json }}, "port": {{ h.port | int }}, "user": {{ h.user | to_json }}}{{ "," if not loop.last else "" }}
+    {"name": {{ h.name | to_json }}, "path": {{ (vuln_scan_inventory_dir ~ '/' ~ h.name) | to_json }}, "host": {{ h.host | to_json }}, "port": {{ h.port | int }}, "user": {{ h.user | to_json }}, "presence": {{ h.presence | default('always') | to_json }}, "jump": {{ h.jump | default(none) | to_json }}}{{ "," if not loop.last else "" }}
 {% endfor %}
   ],
   "pull": {

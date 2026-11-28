@@ -6,9 +6,10 @@ argument_specs:
       pull_source_accounts:
         type: dict
         description: >-
-          Account -> {dir, key, from, expiry_days}: the one directory it serves, the caller's
-          public key line (empty leaves no key), from= of the line (comma-separated) and its
-          lifetime in days. Bound.
+          Account -> {dir, key, from, expiry_days, forward}: the one directory it serves, the
+          caller's public key line (empty leaves no key), from= of the line (comma-separated),
+          its lifetime in days, and the host:port each a caller may forward to through this
+          host (permitopen; empty forwards nothing). Bound.
         default: {}
       pull_source_home_root:
         type: path

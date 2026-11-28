@@ -3,11 +3,14 @@
 Grype matches; this program runs it per target and counts. A target is a product pin
 (unpacked by the role) or a host, whose package inventory (os-release and dpkg's status or
 rpm's rpmdb.sqlite, laid out as on the host) `--pull` mirrors read-only over the inventory
-account (`fundament_host.pull`), every hour, so a host that is up only now and then is pulled
-while it is. Grype reads the tree as a root file system and matches the packages against the
-distribution's own tracker. A host's inventory time is the age of those files, which the
-host's collector stamps on every run: a pull or a collector that stopped reads as stale, never
-as clean, and a host never pulled fails its scan.
+account (`fundament_host.pull`, through the host's parent where nothing else routes to it),
+every hour, so a host that is up only now and then is pulled while it is. Grype reads the tree
+as a root file system and matches the packages against the distribution's own tracker. A
+host's inventory time is the age of those files, which the host's collector stamps on every
+run: a pull or a collector that stopped reads as stale, never as clean. A host expected up
+(`presence` always) that was never pulled fails its scan; one up only now and then is left out
+until its first pull, and its inventory time carries its presence, which the rule pack reads
+to report that age without alerting on it.
 
 Ubuntu without Pro: Grype is run twice on an Ubuntu inventory, its ESM channel off (what the
 host can install) and on (what Ubuntu Pro would install). A finding the first run has no fix
@@ -49,7 +52,7 @@ SCHEMA: dict[str, Any] = {
     "findings_dir": (str, ""),
     "target_timeout_sec": (int, 1800),
     "targets": (list, []),  # {name, artifact, path}
-    "hosts": (list, []),  # {name, path, host, port, user}
+    "hosts": (list, []),  # {name, path, host, port, user, presence, jump}
     "pull": (dict, {}),  # {key, known_hosts, connect_timeout, io_timeout, rsync_command, ...}
     "acknowledgements": (list, []),  # {id, targets, package, fix_state, reason, until}
 }
@@ -66,7 +69,8 @@ HELP = {
     FIXABLE: "A high or critical vulnerability with a fix, not acknowledged; always 1.",
     DB_BUILT: "Unix time the scanner's database was built; -1 when it cannot be read.",
     SUCCESS: "1 when the target's last scan succeeded, 0 when it failed.",
-    INVENTORY: "Unix time of the inventory the target's last successful scan read.",
+    INVENTORY: "Unix time of the inventory the target's last successful scan read; a host's "
+               "carries its presence.",
 }
 # Every rule this program hands Grype carries it: an ignore that is Grype's own is no
 # acknowledgement of the site's.
@@ -232,7 +236,7 @@ def pull(host: Mapping[str, Any], settings: Mapping[str, Any], runner: Runner = 
     given = settings["pull"]
     try:
         job = {"user": host["user"], "host": host["host"], "port": host.get("port", 22),
-               "remote": "/", "dest": host["path"], "key": given["key"],
+               "jump": host.get("jump"), "remote": "/", "dest": host["path"], "key": given["key"],
                "known_hosts": given["known_hosts"], "host_key_checking": "accept-new",
                "connect_timeout": given.get("connect_timeout", 15),
                "io_timeout": given.get("io_timeout", 300), "exclude": [f"{TEMP_PREFIX}*"]}
@@ -271,6 +275,11 @@ def pull_all(settings: Mapping[str, Any], runner: Runner = _run) -> list[str]:
     return failed
 
 
+def expected(host: Mapping[str, Any]) -> bool:
+    """The host is expected up: a missing inventory is a failure, not a host still off."""
+    return host.get("presence", "always") == "always"
+
+
 def scan_host(settings: Mapping[str, Any], host: Mapping[str, Any],
               acks: list[Mapping[str, Any]], runner: Runner = _run) -> tuple[Any, str]:
     """((counts, fixable, rows, inventory time), "") for one host's last pulled inventory, or
@@ -294,15 +303,18 @@ def scan_host(settings: Mapping[str, Any], host: Mapping[str, Any],
     return (*count(doc, esm), published), ""
 
 
-def metrics(built: float, results: Mapping[str, Any]) -> list[Metric]:
+def metrics(built: float, results: Mapping[str, Any],
+            presence: Mapping[str, str] | None = None) -> list[Metric]:
     """`results` is target -> (counts, fixable, rows, inventory time) or None for a failed
-    scan."""
+    scan; `presence` is host target -> its presence, a label of its inventory time."""
+    presence = presence or {}
     out = [metric(DB_BUILT, HELP[DB_BUILT], built)]
     for name in sorted(results):
         out.append(metric(SUCCESS, HELP[SUCCESS], results[name] is not None, {"target": name}))
     for name in sorted(results):
         if results[name] is not None:
-            out.append(metric(INVENTORY, HELP[INVENTORY], results[name][3], {"target": name}))
+            labels = {"target": name} | ({"presence": presence[name]} if name in presence else {})
+            out.append(metric(INVENTORY, HELP[INVENTORY], results[name][3], labels))
     out.append(metric(OPEN, HELP[OPEN], None))
     for name in sorted(results):
         if results[name] is None:
@@ -343,7 +355,8 @@ def write_findings(directory: str, results: Mapping[str, Any]) -> None:
 
 def scan_all(settings: Mapping[str, Any], today: date, runner: Runner = _run,
              clock: Callable[[], float] = time.time) -> tuple[list[Metric], list[str]]:
-    """Every pin and every host scanned; the metrics and the targets that failed."""
+    """Every pin and every host scanned; the metrics and the targets that failed. A host
+    not expected up that was never pulled is no target yet: no success line, no counts."""
     acks = holding(settings["acknowledgements"], today)
     results: dict[str, Any] = {}
     whys: dict[str, str] = {}
@@ -352,6 +365,9 @@ def scan_all(settings: Mapping[str, Any], today: date, runner: Runner = _run,
                                          settings["target_timeout_sec"], runner)
         results[target["name"]] = None if doc is None else (*count(doc), clock())
     for host in settings["hosts"]:
+        if not expected(host) and inventory_time(host["path"]) is None:
+            _log.info("%s: not pulled yet, %s: nothing to scan", host["name"], host["presence"])
+            continue
         results[host["name"]], whys[host["name"]] = scan_host(settings, host, acks, runner)
     failed = []
     for name, result in results.items():
@@ -359,10 +375,12 @@ def scan_all(settings: Mapping[str, Any], today: date, runner: Runner = _run,
             failed.append(name)
             _log.error("%s: %s", name, whys[name])
         else:
-            _log.info("%s: %d finding(s), %d fixable high or critical", name,
-                      sum(result[0].values()), len(result[1]))
+            _log.info("%s: %d finding(s), %d fixable high or critical, inventory of %s", name,
+                      sum(result[0].values()), len(result[1]),
+                      datetime.fromtimestamp(result[3]).isoformat(timespec="minutes"))
     write_findings(settings["findings_dir"], results)
-    return metrics(db_built(settings["grype"], runner), results), failed
+    presence = {h["name"]: h.get("presence", "always") for h in settings["hosts"]}
+    return metrics(db_built(settings["grype"], runner), results, presence), failed
 
 
 def main(argv: list[str] | None = None) -> int:

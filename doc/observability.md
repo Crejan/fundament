@@ -213,17 +213,28 @@ two); the appliance's firmware is step three, a line of the appliance's play, no
   under `/var/lib/fundament-package-inventory`, laid out as on the host, and stamps their times
   on every run. No format of ours: Grype reads the tree as a root file system. `pull_source`
   serves the directory to the command account `inventory-pull` (class `managed`, `from: {type:
-  prometheus}`): `rrsync -ro` in that one directory, with `from=` the scanner's addresses. The
-  account derives the caller flow from the scanner to each host's ssh, its own included; at a
-  site without a metrics server it is inactive, so nothing lands there
+  prometheus}`): `rrsync -ro` in that one directory, with `from=` what the scanner's pull arrives
+  as there, after its gateway host's masquerade and the appliance's tunnel NAT. At a site
+  without a metrics server the account is inactive, so nothing lands there
   ([model/operations.md#vulnerabilities](model/operations.md#vulnerabilities)).
+- **The path.** `vulns.pull_path` takes the host's address on a segment the scanner holds first,
+  then one it reaches through routes or through its own gateway host's masquerade, the FQDN's
+  first in each; the caller flow from the scanner is derived on that one segment. A guest on a
+  segment nothing routes to (behind its parent's masquerade) is pulled through its parent, as
+  the controller reaches it: the parent, pulled itself, carries `port-forwarding` and
+  `permitopen="<guest>:22"` on its own `inventory-pull` line, so its key opens that one forward
+  beside `rrsync` and no shell; the flow to the guest comes from the parent's address there,
+  and the guest's `from=` names that address. A host with neither path is left out, its
+  account, flow and scan included, and named by a finding
+  ([model/findings.md#finding-inventory-unpulled](model/findings.md#finding-inventory-unpulled)).
 - **The pull.** `fundament-vuln-pull.timer` (hourly, up to 5 minutes later) runs
   `fundament-vuln-scan --pull`: per host one rsync over ssh with the account's key
   (`/root/.ssh/id_inventory_pull`, placed by `fundament.core.secret_file`) into
   `/var/lib/fundament-vuln-scan/inventories/<host>`, written beside and renamed, never in place.
   It is the log mirror's pull (`fundament_host.pull`, which `log_pull` uses), with the host's key
-  pinned at the first pull (`accept-new`). Hourly, so a host that is up only now and then is
-  pulled while it is; a host that is off fails its pull and keeps its last tree.
+  pinned at the first pull (`accept-new`); through a hop, an `ssh -W` ProxyCommand with the same
+  key and options. Hourly, so a host that is up only now and then is pulled while it is; a host
+  that is off fails its pull and keeps its last tree.
 - **The scan.** `fundament-vuln-scan.timer` (05:00) runs `fundament-vuln-scan --settings
   /etc/fundament/vuln-scan.json`, one `grype dir:<path>` per pin and per host with its own ignore
   rules and a time limit, and writes `fundament_vuln.prom` into the textfile directory and
@@ -248,8 +259,8 @@ two); the appliance's firmware is step three, a line of the appliance's play, no
 | `fundament_vuln_open` | `target` (a pin or a host), `kind` (Grype's package type: `deb`, `rpm` for a host), `vuln_severity`, `fix` (`available`, `esm`, `none`), `acknowledged` | a count of findings, one per vulnerability and package version |
 | `fundament_vuln_fixable_info` | `target`, `package`, `installed`, `fixed_in`, `vuln_id`, `vuln_severity`, `kev` | 1 per finding with a fix the target can install (`available`), high or critical, not acknowledged; `kev` is CISA's catalogue on the id or an alias |
 | `fundament_vuln_db_built_timestamp_seconds` | | when the database was built; -1 when it cannot be read |
-| `fundament_vuln_scan_success` | `target` | 0 when the target's scan failed, a host never pulled included: then it has no counts, never zero |
-| `fundament_vuln_inventory_timestamp_seconds` | `target` | a pin: when its last successful scan read it; a host: when its collector last stamped the inventory that scan read |
+| `fundament_vuln_scan_success` | `target` | 0 when the target's scan failed, a host expected up and never pulled included: then it has no counts, never zero; none for a host not expected up until its first pull |
+| `fundament_vuln_inventory_timestamp_seconds` | `target`, `presence` (a host's) | a pin: when its last successful scan read it; a host: when its collector last stamped the inventory that scan read |
 
 The rule pack `vulnerabilities` (on the `prometheus` type) alerts `VulnerabilityFixAvailable`
 (warning, high or critical with a fix, for 3d), `VulnerabilityExploitedFixAvailable` (critical,
@@ -258,7 +269,9 @@ The rule pack `vulnerabilities` (on the `prometheus` type) alerts `Vulnerability
 file, for 6h). Severity alone routes them; no `delivery` label. `fix="esm"` and `fix="none"` raise
 no alert: the generated host page names the scanner's findings file, which lists them, and
 `fundament_vuln_open` counts them. A host whose presence is not `always` raises no
-`VulnerabilityScanFailed` for a failed scan or a stale inventory: it is pulled when it is up.
+`VulnerabilityScanFailed` for a missing or a stale inventory: it is pulled when it is up, and its
+inventory's age is `fundament_vuln_inventory_timestamp_seconds` with its `presence`; a scan of
+an inventory it has that fails does alert.
 `SecurityUpdatesPending` stays the floor for distribution packages. Acknowledging:
 [operate/accept-vulnerability.md](operate/accept-vulnerability.md).
 

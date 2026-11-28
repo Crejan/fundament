@@ -260,6 +260,17 @@ on a segment this site lacks (left out). One line each per stand-in. Listed only
 dropped is the origin's to keep, and a value the site wants is its own on a class or the
 role's row. [origin.md#stand-ins](origin.md#stand-ins).
 
+<a id="finding-inventory-unpulled"></a>
+### Hosts the vulnerability scanner has no path to
+
+`vulns.unpulled_findings`: a host that carries the `inventory-pull` account and that a scanner
+(a `prometheus` provider) reaches neither directly, on a segment of its own, through routes or
+through its gateway host's masquerade, nor through the host's parent, as the controller reaches
+a guest (`vulns.pull_path`). One line per host and scanner, with why. The scanner pulls and
+scans nothing of it, so no alert stands for it, and no flow is derived for it; a path in the
+model (an address the scanner reaches, or a parent that is pulled itself) takes it in. Listed
+only. [../observability.md](../observability.md).
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:
