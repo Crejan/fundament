@@ -85,6 +85,56 @@
   loop_control:
     label: "{{ item.key }}"
 
+# sshd -t needs the privilege separation directory, which only a running sshd creates.
+- name: Create sshd's runtime directory for the validation
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The key line's port-forwarding is a hop's whole purpose; sshd decides the rest. Before
+# ssh_server's 99-hardening.conf, which a host carrying guests has not got at all: among the
+# Match blocks that hold, sshd applies the first instance of a keyword (sshd_config(5)), so a
+# forwarding-open source hands these accounts no remote forward.
+- name: Keep the pull accounts to local forwards
+  ansible.builtin.template:
+    src: sshd_pull_source.conf.j2
+    dest: /etc/ssh/sshd_config.d/50-pull-source.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: "pull_source: check and reload sshd"
+
+# From each account's own callers, where a Match Address block would take effect. Check mode
+# wrote nothing to read.
+- name: Read each account's effective forwarding
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T, -C, "user={{ item.key }},host=localhost,addr={{ (item.value.from.split(',') | first or '127.0.0.1').split('/') | first }}"]
+  register: pull_source_forwarding
+  changed_when: false
+  loop: "{{ pull_source_accounts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: not ansible_check_mode
+
+- name: Refuse an account sshd hands more than local forwards
+  ansible.builtin.assert:
+    that:
+      - item.stdout_lines is contains('allowtcpforwarding local')
+      - item.stdout_lines is contains('allowstreamlocalforwarding no')
+      - item.stdout_lines is contains('permittunnel no')
+      - item.stdout_lines is contains('gatewayports no')
+    fail_msg: >-
+      sshd gives {{ item.item.key }} more than local forwards; an earlier drop-in in
+      /etc/ssh/sshd_config.d sets a forwarding keyword for it first.
+  loop: "{{ pull_source_forwarding.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: not ansible_check_mode
+
 # Group membership decides whether an account can list its directory at all.
 - name: Prove each account can read its directory
   ansible.builtin.command:

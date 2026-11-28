@@ -1,0 +1,8 @@
+# Managed by fundament (pull_source). The read-only pull accounts: no remote forward, no Unix
+# socket, no tunnel; a key's permitopen narrows what local forward is left. Sorted before
+# ssh_server's 99-hardening.conf, whose forwarding-open Match block would come second.
+Match User {{ pull_source_accounts | list | join(',') }}
+    AllowTcpForwarding local
+    AllowStreamLocalForwarding no
+    PermitTunnel no
+    GatewayPorts no

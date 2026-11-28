@@ -1,0 +1,6 @@
+---
+# The test, the move off systemd's socket and the reload are sshd_service's (the sshd role's
+# README); a reload re-executes sshd on the whole configuration, so no restart is needed.
+- name: "pull_source: check and reload sshd"
+  fundament.linux.sshd_service:
+    reload: true

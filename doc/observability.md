@@ -224,8 +224,11 @@ two); the appliance's firmware is step three, a line of the appliance's play, no
   the controller reaches it: the parent, pulled itself, carries `port-forwarding` and
   `permitopen="<guest>:22"` on its own `inventory-pull` line, so its key opens that one forward
   beside `rrsync` and no shell; the flow to the guest comes from the parent's address there,
-  and the guest's `from=` names that address. A host with neither path is left out, its
-  account, flow and scan included, and named by a finding
+  and the guest's `from=` names that address. On every host `pull_source` matches the pull
+  accounts in sshd to local forwards alone (`AllowTcpForwarding local`, no Unix socket, tunnel
+  or gateway port), in a drop-in read before the hardening's forwarding-open block, since
+  among Match blocks sshd applies a keyword's first instance. A host with neither path is
+  left out, its account, flow and scan included, and named by a finding
   ([model/findings.md#finding-inventory-unpulled](model/findings.md#finding-inventory-unpulled)).
 - **The pull.** `fundament-vuln-pull.timer` (hourly, up to 5 minutes later) runs
   `fundament-vuln-scan --pull`: per host one rsync over ssh with the account's key
