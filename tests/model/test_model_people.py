@@ -3,6 +3,7 @@ backends, forced-command accounts."""
 
 from __future__ import annotations
 
+import ipaddress
 import re
 
 import pytest
@@ -92,6 +93,32 @@ def test_local_users_follow_access_on_a_site_without_a_directory(site, second):
         LocalUser("runner", "service", 2100, (("team", 2001),),
                   ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAISampleKeyRunner runner",),
                   "/bin/bash", "/srv/runner", ())]
+
+
+def test_a_command_key_admits_what_its_callers_arrive_as(site):
+    """The from= of a bound command key holds every source the host's own firewall admits for
+    the account's caller flow: a caller behind a gateway host's masquerade arrives as that
+    host's address, through the appliance's tunnel NAT as the tunnel address, and sshd refuses
+    a key whose from= names only the caller's own."""
+    from fundament_model.bindings import anchor_estate, bind_node_anchor, bind_pull_source
+    from fundament_model.masquerade import host_rules
+
+    keys = {}
+    for host in sorted(site.hosts):
+        if site.hosts[host].kind in ("device", "appliance") or site.hosts[host].parked:
+            continue
+        for name, acct in bind_pull_source(site, host)["pull_source_accounts"].items():
+            keys[(host, name)] = acct["from"]
+        if anchor_estate(site, host) is not None:
+            keys[(host, "anchor-sync")] = bind_node_anchor(site, host)["node_anchor_from"]
+    assert {name for _, name in keys} == {"inventory-pull", "anchor-sync"}
+    for (host, name), given in keys.items():
+        allowed = [ipaddress.ip_network(n) for n in given.split(",")]
+        for rule in host_rules(site, host):
+            if rule.flow.startswith(f"command-{name}-{host}"):
+                for source in map(ipaddress.ip_network, rule.sources):
+                    assert any(source.version == a.version and source.subnet_of(a)
+                               for a in allowed), (host, name, str(source))
 
 
 def test_command_accounts_and_their_flow(site):

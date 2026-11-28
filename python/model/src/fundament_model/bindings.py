@@ -95,7 +95,7 @@ from .hostnet import (
 )
 from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
-from .masquerade import host_rules
+from .masquerade import host_rules, ssh_arrivals
 from .netconfig import netplan, pins
 from .operations import install_layout, presence
 from .people import (
@@ -1719,7 +1719,8 @@ def anchor_estate(site: Site, host: str) -> Any:
 def bind_node_anchor(site: Site, host: str) -> dict[str, Any]:
     """The anchor's side of the booking peer push: its interface on the estate's tunnel, the
     pool node /32s come from, the tunnel's own rows no node may take, and the command account
-    the booking host calls with its key line, whose missing public half is a finding."""
+    the booking host calls with its key line, whose missing public half is a finding, and
+    from= what the callers arrive as (`masquerade.ssh_arrivals`)."""
     require_host(site, host)
     estate = anchor_estate(site, host)
     if estate is None:
@@ -1742,7 +1743,8 @@ def bind_node_anchor(site: Site, host: str) -> dict[str, Any]:
             f"host {host}: no command account for the cloud-booking callers lives here"),
         "node_anchor_key": _caller_key(site, host, name, "the booking host's push")
                            if acct is not None else "",
-        "node_anchor_from": ",".join(acct.sources) if acct is not None else "",
+        "node_anchor_from": ",".join(ssh_arrivals(site, host, acct.sources))
+                            if acct is not None else "",
         "node_anchor_expiry_days": acct.expiry_days if acct is not None else 365,
     }
 
@@ -3240,8 +3242,9 @@ def pull_accounts(site: Site, host: str) -> list[str]:
 def bind_pull_source(site: Site, host: str) -> dict[str, Any]:
     """Each read-only pull account of the host with the one directory it serves (the
     log-source service's, the published package inventory), its key line, callers and
-    expiry. The inventory account's callers are what each scanner's pull arrives as
-    (`pull_arrivals`), and `forward` the guests' ssh a scanner hops to through this host."""
+    expiry. Its callers are what they arrive as (`masquerade.ssh_arrivals`), the inventory
+    account's what each scanner's pull arrives as on its path (`pull_arrivals`); `forward` is
+    the guests' ssh a scanner hops to through this host."""
     require_host(site, host)
     accounts = {}
     for name in pull_accounts(site, host):
@@ -3249,13 +3252,14 @@ def bind_pull_source(site: Site, host: str) -> dict[str, Any]:
         directory = (_service_on(site, host, "log-source").params["directory"]
                      if name == LOG_PULL_ACCOUNT
                      else _level_value(site, host, f"{INVENTORY_ROLE}.package_inventory_dir"))
-        sources, forward = list(acct.sources), []
         if name == INVENTORY_ACCOUNT:
             sources = list(dict.fromkeys(n for s in scanners(site)
                                          for n in pull_arrivals(site, s, host)))
             forward = sorted({f"{p.address.address}:{_SSH_PORT}" for g in inventory_hosts(site)
                               for s in scanners(site)
                               if (p := pull_path(site, s, g)).jump == host and p.address})
+        else:
+            sources, forward = ssh_arrivals(site, host, acct.sources), []
         accounts[name] = {"dir": directory, "key": site.account_public.get(name, ""),
                           "from": ",".join(sources), "expiry_days": acct.expiry_days,
                           "forward": forward}

@@ -9,6 +9,7 @@ admits the source and the tunnel address."""
 from __future__ import annotations
 
 import ipaddress
+from collections.abc import Iterable
 from dataclasses import replace
 from typing import Any
 
@@ -18,6 +19,7 @@ from .entities import ANY, TUNNEL_TYPES, Forward, Ref, Site
 from .hostnet import default_of
 from .memo import per_site
 from .policy import Rule, flows_between_segments, flows_to, gateway_nat
+from .query import endpoint_segments, ssh_service
 from .relations import FORWARD_INTERNET
 from .resolve import host_addresses, router, site_addresses
 from .sources import peer_addresses
@@ -208,6 +210,28 @@ def arrival(site: Site, host: str, source: Any, dest: Any) -> set[Any]:
     """What an IPv4 source arrives as at the host's address `dest`, no forward on the way
     (`_arrives`): what a key's `from=` must name beside the host's firewall."""
     return _arrives(site, host, source, dest)
+
+
+def ssh_arrivals(site: Site, host: str, sources: Iterable[str]) -> list[str]:
+    """A command account's `from=` prefixes as they arrive at the host's ssh addresses
+    (`arrival`), the sources its caller flow's firewall rows admit: behind a gateway host's
+    masquerade as that host's address, through the appliance's tunnel NAT as the tunnel address
+    beside its own; an IPv6 prefix as it is. Without an ssh address, the prefixes as given:
+    an empty from= would admit anyone."""
+    svc = ssh_service(site, host)
+    ep = next((e for e in site.services[svc].endpoints if e.name == "ssh"), None) if svc else None
+    addrs = site_addresses(site)
+    segs = endpoint_segments(addrs, ep, host) if ep is not None else []
+    dests = [ipaddress.ip_network(a.address) for a in host_addresses(addrs, host)
+             if a.segment in segs]
+    if not dests:
+        return list(sources)
+    found: set[Any] = set()
+    for prefix in sources:
+        net = ipaddress.ip_network(prefix)
+        found |= ({n for d in dests for n in arrival(site, host, net, d)} if net.version == 4
+                  else {net})
+    return [str(n) for n in sorted(found, key=lambda n: (n.version, n))]
 
 
 @per_site

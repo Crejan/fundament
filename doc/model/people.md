@@ -616,7 +616,12 @@ An account `from: {type}` whose type no host of the site provides is inactive
 the same way: it has no caller.
 
 `command_accounts(site, host)` gives each account in effect on a host with
-its `from=` prefixes.
+its callers' own prefixes. A binding writes into the key's `from=` what they
+arrive as at the host's ssh (`masquerade.ssh_arrivals`), the sources the
+host's own firewall rows of the caller flow admit: behind a gateway host's
+masquerade its address, through the appliance's tunnel NAT the tunnel address
+beside the caller's own. The pull and anchor keys take these; the inventory
+pull's are those of its path (`vulns.pull_arrivals`).
 
 `command` starts with a kit program's name, which the converge resolves
 against the kit prefix (a role input), or with an absolute path.
