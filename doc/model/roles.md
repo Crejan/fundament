@@ -185,13 +185,21 @@ host's role list, the bindings of its earliest row, merged, and returns
 each value as `Param(value, "binding")`. It refuses a key set other than the role's
 `bound` set, a value that fails its option, a `Lookup` outside the host's
 slots, and any string at any depth, keys included, that holds a control
-character: no bound value spans a line of a configuration file. A binding
+character: no bound value spans a line of a configuration file. A PEM
+certificate is the one exception, as a full match: certificate blocks whose
+lines are each a marker or base64 characters alone, each ended by a
+newline. No line of it can carry a directive, a separator or template
+syntax, and the roles that take one write it whole, as a file or an API
+field. A binding
 never reads another bound option, only resolved level values
 (`profile_table.level_values`): an order among bindings would be a second
 table. `profile_table.input_refusals(site, host)` lists the refusals, a
 binding's and a required option's no level sets, as `<role>.<option>` -> why. The load runs `bound_values` for every host, so
 a malformed site value a binding reads (a window, an upstream name) is a
-load problem.
+load problem, and runs it again once the public halves are read, so a value
+a binding takes from a half (a certificate) is checked the same way. A
+bound input reaches the inventory whole or the load names its host, role
+and option: `params_for` raises a problem rather than leave the option out.
 
 The bindings, their outputs and sources: the docstrings in
 `bindings.py`, and per role the pages under

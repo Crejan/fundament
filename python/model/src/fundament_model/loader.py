@@ -637,6 +637,9 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
                            c, site_dir, f"host/{h}/config-push-key"))})
     if not c.problems:  # the public halves are read just above
         c.problems += check_approval_keys(site)
+        # The bindings again, with the halves they carry: what they bind reaches the
+        # inventory whole or is named here.
+        c.problems += check_table(site)
     if c.problems:
         raise ModelError(c.problems)
     loaded = replace(site, findings=check_findings(site))

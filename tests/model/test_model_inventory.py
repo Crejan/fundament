@@ -17,6 +17,7 @@ from fundament_model import (
     hosts_with_class,
     hubs_of,
     inventory,
+    load_site,
     reboot_tiers,
     role_list,
     tier_of,
@@ -312,3 +313,23 @@ def test_a_value_that_is_not_plain_data_is_a_projection_defect(site, monkeypatch
     with pytest.raises(ModelError, match=re.escape(
             "host desk1: base_fqdn carries a frozenset, which no inventory holds")):
         inventory(site)
+
+
+def test_a_bound_input_is_never_dropped_from_the_inventory(sites_dir, copy_two):
+    # Every option of every role a host runs is in the inventory: a value, a lookup or a
+    # refusal. The site CA's PEM, read after the load's first table check, included.
+    for found in sorted(sites_dir.glob("*/site.yml")):
+        site = load_site(found.parent)
+        for host, given in inventory(site).hosts.items():
+            have = set(given.get("fundament_params", {}))
+            for entry in given.get("fundament_roles", []):
+                role = site.catalogue.roles[entry["role"]]
+                assert {f"{role.name}.{o}" for o in role.params} <= have, (found, host)
+    # A value the bindings refuse that only a half brings is a load problem, named: the
+    # loader and cryptography read a certificate with a space at a line's end.
+    half = copy_two.root / "public" / "site" / "ca" / "x509.pub"
+    half.write_text(half.read_text().replace("\n", " \n", 2))
+    with pytest.raises(ModelError) as refused:
+        copy_two.load()
+    assert any(p.startswith("host hv2 fundament.identity.step_ca binding step_ca: step_ca_root: ")
+               for p in refused.value.problems)

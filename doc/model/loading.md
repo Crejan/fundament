@@ -130,8 +130,10 @@ and carries it.
    A later stage on a broken earlier one would report consequences instead of
    causes.
 6. **The storage checks.** They run whatever stage 5 found.
-7. **The public halves** ([below](#the-public-halves)); the approval keys are
-   checked against them when nothing before failed.
+7. **The public halves** ([below](#the-public-halves)); when nothing before
+   failed, the approval keys are checked against them and the profile table
+   runs again, so a value a binding takes from a half is checked as every
+   bound value is ([roles.md#bindings](roles.md#bindings)).
 8. **The findings.** The loaded site's `findings`
    (`inventory.check_findings`): what loads but a converge or a play refuses,
    and what no converge refuses but a reader should see. Each source, with
@@ -207,10 +209,10 @@ and where the certificate comes from, and the pre-flight refuses every
 realm member and every realm CA consumer as a target
 ([../linux.md#identity_client](../linux.md#identity_client)). `layout_reads` admits the
 path, so a git-ignored file is refused by the converge's ignored-file
-check rather than loading as missing. Why one string per certificate: no
-bound value may hold a control character
-([roles.md#bindings](roles.md#bindings)); the consumers wrap it at 64
-columns.
+check rather than loading as missing. One base64 string per certificate:
+the consumers check each against a base64 pattern and wrap it at 64
+columns; the site CA's halves travel as PEM text instead, the one bound
+string that may span lines ([roles.md#bindings](roles.md#bindings)).
 
 ## Whole-name patterns
 

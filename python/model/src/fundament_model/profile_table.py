@@ -53,8 +53,12 @@ from .secret_slots import derive, host_slots, parse_ref
 
 LEVELS = ("binding", "host", "hardware", "cpu", "site-class", "origin-class", "product-class",
           "default")
-# No bound string spans a line of a configuration file (design note base-roles 1.1).
+# No bound string spans a line of a configuration file (design note base-roles 1.1). A PEM
+# certificate does, and only it: each line a marker or base64 carries no directive, and its
+# roles write it whole, as a file or an API field.
 _PLAIN = re.compile(r"[^\x00-\x1f\x7f]*")
+_PEM = re.compile(r"(?:-----BEGIN CERTIFICATE-----\n(?:[A-Za-z0-9+/=]+\n)+"
+                  r"-----END CERTIFICATE-----\n)+")
 
 
 @dataclass(frozen=True)
@@ -546,14 +550,16 @@ def _delegate_ok(site: Site, name: Any) -> bool:
             and converged(site, name))
 
 
-def _control(value: Any) -> bool:
+def _control(value: Any) -> str | None:
+    """The first string at any depth, keys included, that holds a control character and is
+    no PEM certificate."""
     if isinstance(value, str):
-        return not _PLAIN.fullmatch(value)
+        return None if _PLAIN.fullmatch(value) or _PEM.fullmatch(value) else value
     if isinstance(value, dict):
-        return any(_control(k) or _control(v) for k, v in value.items())
+        value = [x for kv in value.items() for x in kv]
     if isinstance(value, list | tuple):
-        return any(_control(v) for v in value)
-    return False
+        return next((s for s in map(_control, value) if s is not None), None)
+    return None
 
 
 def _secret_ref(site: Site, host: str, key: str) -> str | None:
@@ -725,8 +731,8 @@ def _site_row_problems(site: Site, host: str) -> list[str]:
 def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
     """The bound options of every role the host runs, from the earliest row's binding,
     and the problems: a binding's keys other than the role's `bound` set, a value that
-    does not fit the option, a control character in any string, a `Lookup` outside the
-    host's slots, a site value the binding refuses."""
+    does not fit the option, a control character in any string but a PEM certificate, a
+    `Lookup` outside the host's slots, a site value the binding refuses."""
     cat = site.catalogue
     rows = {}
     for row in _rows(site, host):
@@ -777,8 +783,9 @@ def bound_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                     continue
                 out[key] = Param(value, "binding")
                 continue
-            if _control(value):
-                c.add(f"{where}: {option}: {value!r} holds a control character")
+            if (spans := _control(value)) is not None:
+                c.add(f"{where}: {option}: {spans!r} holds a control character and is no "
+                      "PEM certificate")
                 continue
             filled = check_value(c, role.params[option], value, f"{where} {option}")
             if not lookup_problem(c, filled, f"{where} {option}"):
@@ -817,9 +824,13 @@ def unstated_params(site: Site, host: str) -> dict[str, str]:
 
 
 def params_for(site: Site, host: str) -> dict[str, Param]:
-    """`<role>.<option>` -> Param(value, level) for every role the host runs."""
+    """`<role>.<option>` -> Param(value, level) for every role the host runs. A problem is
+    raised, never dropped: the option it leaves out would fail its role at converge."""
     require_host(site, host)
-    return resolve(site, host)[0]
+    values, problems = resolve(site, host)
+    if problems:
+        raise ModelError(problems)
+    return values
 
 
 def _os_problems(site: Site, host: str) -> list[str]:
@@ -843,7 +854,8 @@ def _os_problems(site: Site, host: str) -> list[str]:
 
 
 def check_table(site: Site) -> list[str]:
-    """Every host's role list and values resolve; run once by the loader."""
+    """Every host's role list and values resolve; run by the loader, and again once the
+    public halves a binding carries are read."""
     return [p for host in sorted(site.hosts)
             for p in (*_os_problems(site, host), *_site_row_problems(site, host),
                       *resolve(site, host)[1])]

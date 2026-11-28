@@ -5,8 +5,8 @@ names (`profile-table.md` 3.4); the profile row names it and the loader refuses 
 whose binding does not exist here. It returns exactly the options its role declares
 `bound` in `meta/fundament.yml`, and no level may set those (design note base-roles 1.1):
 `profile_table.bound_values` runs it, checks the keys, the types, the slot scope of every
-`Lookup` and refuses a control character in any string. A binding is pure and raises
-ModelError on a site value it cannot emit.
+`Lookup` and refuses a control character in any string but a PEM certificate. A binding is
+pure and raises ModelError on a site value it cannot emit.
 """
 
 from __future__ import annotations
