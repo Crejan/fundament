@@ -179,6 +179,22 @@ def test_stand_in_keeps_its_origin_fqdn(away):
         "which it does not run here, dropped (fundament.linux.ssh_host_cert.ssh_host_cert_days)"]
 
 
+def test_stand_in_page_says_what_it_does_here(repo):
+    """A stand-in's origin note tells of its origin host's roles: it goes where the stand-in
+    runs fewer of them here (the keeper signs no host certificate here), and a note its
+    `origin.yml` entry gives takes its place. The origin's own host keeps its note."""
+    there = "Signs the bench team's host certificates."
+    _edit(repo / "example-home" / "hosts" / "vault.yml", "kind: container\n",
+          f"kind: container\nnote: {there}\n")
+    away = load_site(repo / "example-away")
+    assert (away.origin.hosts["vault"].note, away.hosts["vault"].note) == (there, None)
+    _edit(repo / "example-away" / "origin.yml", "hosts: [vault]",
+          "hosts: [{vault: {note: Keeps the bench team's files.}}]")
+    away = load_site(repo / "example-away")
+    assert (away.origin.hosts["vault"].note, away.hosts["vault"].note) == (
+        there, "Keeps the bench team's files.")
+
+
 def test_site_row_never_redefines_origin_row(repo, away):
     """The origin's catalogue lies between the product's and the site's: its classes serve the
     site's stand-in unrestated, its class values are a level under the site's, and a site row

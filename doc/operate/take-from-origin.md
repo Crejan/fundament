@@ -21,12 +21,14 @@ changes nothing.
       <segment>: {offset: <n>}
   stand_ins:
     placement: {parent: <host of this site>, storage: <storage of virt.yml>}
-    hosts: [<origin guest>, ...]
+    hosts: [<origin guest> | {<origin guest>: {note: <text>}}, ...]
   ```
 
   `classes` the origin's classes whose machines travel (implied ones count); `segments` each
   segment both sites hold under one zone, with the offset the site adds to the origin index;
-  `stand_ins` the origin's guests the site runs a copy of, on its own parent and storage.
+  `stand_ins` the origin's guests the site runs a copy of, on its own parent and storage, each
+  with the note its page carries here where the origin note tells of roles it does not run
+  ([../model/origin.md#stand-ins](../model/origin.md#stand-ins)).
 - Deleted: the host file and the attachments of every machine that is now a visitor and of
   every guest that is now a stand-in; `identity.yml` with `identity: origin`; every row of
   `catalogue/` named like a row of the origin's catalogue (a class with its profiles, a

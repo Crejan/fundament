@@ -38,10 +38,28 @@ SSH = "ssh"  # the product service type and endpoint a visitor's own sshd answer
 @dataclass(frozen=True)
 class StandIns:
     """`origin.yml stand_ins`: the origin hosts converged here, each placed on this site's
-    `parent` with its root disk on `storage` (None: the parent's default)."""
+    `parent` with its root disk on `storage` (None: the parent's default), and the note an
+    entry gives in place of its origin note."""
     parent: str
     storage: str | None
     hosts: tuple[str, ...]
+    notes: dict[str, str] = field(default_factory=dict)
+
+
+def _stand_in_hosts(c: Check, raw: dict, where: str) -> tuple[tuple[str, ...], dict[str, str]]:
+    """`hosts`: each entry an origin guest's name, or `{<name>: {note}}`."""
+    entries, notes = raw.get("hosts"), {}
+    if isinstance(entries, list):
+        names = []
+        for entry in entries:
+            if isinstance(entry, dict) and len(entry) == 1:
+                [(entry, spec)] = entry.items()
+                here = f"{where} hosts {entry}"
+                if c.mapping(spec, here, ("note",)) and (note := c.text(spec, "note", here)):
+                    notes[str(entry)] = note
+            names.append(entry)
+        entries = names
+    return c.names({"hosts": entries}, "hosts", where, pattern=NAME), notes
 
 
 @dataclass(frozen=True)
@@ -58,14 +76,14 @@ def _stand_ins(c: Check, raw: Any) -> StandIns | None:
     where = f"{ORIGIN_FILE} stand_ins"
     if raw is None or not c.mapping(raw, where, ("placement", "hosts")):
         return None
-    hosts = c.names(raw, "hosts", where, pattern=NAME)
+    hosts, notes = _stand_in_hosts(c, raw, where)
     here = f"{where} placement"
     placement = raw["placement"]
     if not c.mapping(placement, here, ("parent",), ("storage",)):
         return None
     parent = c.text(placement, "parent", here, pattern=NAME)
     storage = c.text(placement, "storage", here, default=None, pattern=NAME)
-    return StandIns(parent, storage, hosts) if parent else None
+    return StandIns(parent, storage, hosts, notes) if parent else None
 
 
 def mapping_of(c: Check, data: Any) -> Mapping:
@@ -187,8 +205,9 @@ def _first_zoned(site: Site, rows: tuple[Row, ...]) -> str | None:
 
 def stand_ins(c: Check, site: Site, origin: Site, mapping: Mapping
               ) -> tuple[dict[str, Host], tuple[Row, ...]]:
-    """The origin hosts `stand_ins` names, each whole with this site's parent and storage, and
-    their origin attachments on the segments this site holds (index, static, plain kept)."""
+    """The origin hosts `stand_ins` names, each whole with this site's parent, storage and
+    note where its entry gives one, and their origin attachments on the segments this site
+    holds (index, static, plain kept)."""
     spec = mapping.stand_ins
     if spec is None:
         return {}, ()
@@ -217,8 +236,9 @@ def stand_ins(c: Check, site: Site, origin: Site, mapping: Mapping
                   "origin; a stand-in keeps its origin FQDN, so its zoned segment is this site's "
                   "under the same zone and base domain")
             continue
-        hosts[host] = replace(h, stand_in=name, placement=replace(
-            h.placement, parent=spec.parent, storage=spec.storage, efi_storage=None))
+        hosts[host] = replace(h, stand_in=name, note=spec.notes.get(host, h.note),
+                              placement=replace(h.placement, parent=spec.parent,
+                                                storage=spec.storage, efi_storage=None))
         rows += carried
     return hosts, tuple(rows)
 
@@ -265,18 +285,23 @@ def compose(c: Check, site: Site, origin: Site, mapping: Mapping, identity: Iden
     return replace(out, identity=replace(identity or Identity({}, {}), origin=name))
 
 
-def settle(site: Site) -> Site:
+def settle(site: Site, mapping: Mapping) -> Site:
     """The validated site with each stand-in's origin values (`params`) for a role it does not
-    run here dropped (the booking values of a service the site does not provide): which roles
-    it runs is known once the site validates. `stand_in_findings` names what went."""
+    run here dropped (the booking values of a service the site does not provide), and its
+    origin note unless it runs every role its origin host runs, since the note may tell of
+    one it does not: which roles it runs is known once the site validates. A note its
+    `origin.yml` entry gives stays. `stand_in_findings` names the values that went."""
+    noted = mapping.stand_ins.notes if mapping.stand_ins else {}
     hosts = dict(site.hosts)
     for name, h in site.hosts.items():
-        if h.stand_in is None or not h.params:
+        if h.stand_in is None:
             continue
         runs = {e.role for e in input_roles(site, name)}
-        kept = {k: v for k, v in h.params.items() if split_key(k)[0] in runs}
-        if kept != h.params:
-            hosts[name] = replace(h, params=kept)
+        params = {k: v for k, v in h.params.items() if split_key(k)[0] in runs}
+        whole = runs >= {e.role for e in input_roles(site.origin, name)}
+        note = h.note if name in noted or whole else None
+        if (params, note) != (h.params, h.note):
+            hosts[name] = replace(h, params=params, note=note)
     return replace(site, hosts=hosts) if hosts != site.hosts else site
 
 

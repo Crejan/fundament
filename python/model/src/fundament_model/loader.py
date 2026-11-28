@@ -602,7 +602,7 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         c.problems += check_reach(site)
     check_storage(c, site)
     if not c.problems and site.origin is not None:
-        site = settle(site)
+        site = settle(site, mapping)
     node_keys = {name: _automation_public(c, site_dir, f"site/estate/{name}/node-key")
                  for name in site.cloud.estates}
     # home-fix-b: a cluster member's root identity toward the cluster, and every managed

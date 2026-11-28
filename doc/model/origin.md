@@ -44,7 +44,7 @@ visitors:
     <segment>: {offset: <n>}
 stand_ins:
   placement: {parent: <host of this site>, storage: <storage of virt.yml>}
-  hosts: [<guest of the origin>, ...]
+  hosts: [<guest of the origin> | {<guest of the origin>: {note: <text>}}, ...]
 ```
 
 Every key is optional. `identity: origin` takes the origin's identity; `visitors` names the
@@ -102,6 +102,11 @@ A stand-in is a host of the site in every other respect: an inventory host and a
 target, a `--limit` names it, its slots are the site's own (its own host key in the site's
 store, never the origin's), and its classes and values resolve against the site's catalogue,
 the origin's lying beneath it. Its host page names its origin.
+
+**Its note.** The `note` its `hosts` entry gives is its note here. Without one, its origin
+host's note stays only where it runs every role its origin host runs (`origin.settle`), since
+that note may tell of a role it does not run here; otherwise its page carries none, and its
+roles and services say what it does here. The origin's own pages keep the origin note.
 
 **What it leaves behind.** Its values (`params`) for a role it does not run here, the booking
 values of a service the site does not provide, say, are dropped once the site validates

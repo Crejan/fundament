@@ -337,7 +337,8 @@ to the collections directory the sites of one repository share, in place of the 
 the repository, under the rules of `site_roles`, whose catalogue lies beneath the site's and
 that the site takes visitors, stand-ins and identity from as `origin.yml` says:
 `{identity?: origin, visitors?: {classes, segments: {<segment>: {offset?}}}, stand_ins?:
-{placement: {parent, storage?}, hosts}}`; `doc/model/origin.md`) and `policy` (`{mode?, kinds?}`: how the
+{placement: {parent, storage?}, hosts}}`, each `hosts` entry a name or `{<name>: {note}}`, the
+stand-in's note here in place of its origin note; `doc/model/origin.md`) and `policy` (`{mode?, kinds?}`: how the
 implicit (derived) flows of a kind apply; `mode` `auto`, `check` or `manual`, absent:
 each kind's product default, `derived.DEFAULT_MODES`; `kinds` a kind (a derived flow's origin, `derived.KINDS`) -> its mode where it differs;
 `dhcp` and `egress` are always auto; an unknown kind or mode is refused;

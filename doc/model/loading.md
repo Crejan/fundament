@@ -106,7 +106,8 @@ and carries it.
    origin. After parsing, the origin's visitors, stand-ins and, where
    `origin.yml` says, its identity are composed into the site, and everything
    after validates the composed site. Once it validates, each stand-in's origin
-   values for roles it does not run here are dropped (`origin.settle`)
+   values for roles it does not run here are dropped, and its origin note where
+   it does not run every role of its origin host (`origin.settle`)
    ([origin.md](origin.md)).
 4. **Resolution.** Hosts and consoles are validated, addresses and names
    resolve, then the network, guest, mount, cloud, service, DHCP and policy
