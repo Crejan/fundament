@@ -141,12 +141,6 @@ the site as they serve the origin; the site does not restate them.
   share one directory, its roles are both sites' and are read once. The converge checks the
   origin's directory's tree too and the snapshot carries it ([The converge](#the-converge)).
 
-## A travelling node
-
-A roaming uplink on a site with an origin never sends traffic for the origin's segments
-out of the venue's uplink: the never-set holds the origin's segment prefixes beside the site's
-own ([../network.md#roaming_uplink](../network.md#roaming_uplink)).
-
 ## Identity
 
 `identity: origin` takes the origin's `identity.yml` whole: realm, groups, access, grants,

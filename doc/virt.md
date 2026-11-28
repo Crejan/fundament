@@ -40,7 +40,7 @@ the NFS settings; the post-boot command; the report of a pending reboot.
 
 Inputs, bound by `bind_proxmox`: `proxmox_network_managed`, `proxmox_network` (the rows of
 `/etc/network/interfaces`: ports, leases, bonds, vlans, bridges; on a node with a roaming uplink the
-default route's bridge ignores its routes without carrier, the one line the uplink needs here,
+default route's bridge ignores its routes without carrier, and `away` it gives up its port,
 [network.md#roaming_uplink](network.md#roaming_uplink)), `proxmox_dns_servers`,
 `proxmox_dns_search`, `proxmox_ha_off` (no cluster, or a cluster without `ha`), `proxmox_passthrough`,
 `proxmox_pool_properties`, `proxmox_nat` (masquerades of the backend segments it gateways, forwards
@@ -643,7 +643,7 @@ An LXC guest without `memory`, `vcpus` or `swap` takes Proxmox's own default.
   it. Give it any free number.
 - **A travelling node's uplink at a venue is joined on site, never modelled per venue:** the node's
   `roaming_uplink` takes whatever appears ([network.md#roaming_uplink](network.md#roaming_uplink)),
-  the steps are [operate/take-node-to-venue.md](operate/take-node-to-venue.md). The home dongle
+  the steps are [operate/take-node-to-venue.md](operate/take-node-to-venue.md). The home port
   re-plugged at home comes back outside its bridge: `ifreload -a` on the node, or a reboot. A
   `forwards` row stays as it is: away from home it matches nothing, and the uplink's fence drops
   anything new arriving from it.

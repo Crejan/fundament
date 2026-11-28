@@ -57,5 +57,4 @@ has one home: a site host or attachment a visitor or a stand-in would take is re
 - A load of the site also loads the origin, and a controller of the site holds the whole
   repository. The converge's boundary and snapshot take the origin's directory beside the site,
   and a site role of the origin's layer runs from the origin's roles directory.
-- A travelling node's roaming uplink never carries traffic for the origin's segments.
 - Implemented in `fundament_model.origin`, `catalogue.OriginLayer` and `loader._origin`.
