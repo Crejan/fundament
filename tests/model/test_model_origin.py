@@ -6,6 +6,7 @@ keeper stands in at)."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -213,6 +214,41 @@ def test_site_row_never_redefines_origin_row(repo, away):
     problems = _problems(repo / "example-away")
     assert any("class keeper is a row of origin example-home; a site adds rows under its own "
                "names and never redefines one" in p for p in problems), problems
+
+
+_LINK = re.compile(r"\]\(([^)#\s]+)(?:#([^)\s]+))?\)")
+
+
+def _anchors(text: str) -> set[str]:
+    """The ids of a page: its explicit anchors and its headings, slugged as the build does."""
+    ids = set(re.findall(r'<a id="([^"]+)"></a>', text))
+    return ids | {re.sub(r"[-\s]+", "-", re.sub(r"[^\w\s-]", "", h).strip().lower())
+                  for h in re.findall(r"^#+ (.+)$", text, re.M)}
+
+
+def test_every_link_on_a_site_catalogue_page_with_an_origin_resolves(repo):
+    """The site catalogue page of a site with an origin links the origin's rows it takes to
+    the tree's catalogue reference, which carries them: the origin's class a site value lands
+    on, and the origin's profile that runs a role of the roles directory both sites share (the
+    trap: the site lists the role as its own, the profile is no product row)."""
+    role = Path("ansible_collections", "example", "site", "roles", "realtime")
+    shutil.copytree(SITES / "example" / "collections" / role, repo / "collections" / role)
+    for name in (HOME.name, AWAY.name):
+        site_yml = repo / name / "site.yml"
+        site_yml.write_text(site_yml.read_text() + "site_roles: ../collections\n")
+    (repo / HOME.name / "catalogue" / "profiles.yml").write_text(
+        (repo / HOME.name / "catalogue" / "profiles.yml").read_text()
+        + "profiles:\n  bench-tune:\n    - {role: example.site.realtime, phase: os}\n")
+    _edit(repo / HOME.name / "catalogue" / "classes.yml", "  implies: [managed]\nkeeper:",
+          "  implies: [managed]\n  profiles: [bench-tune]\nkeeper:")
+    site_dir = repo / AWAY.name
+    pages = doc.pages(load_site(site_dir), site_dir, [], ROOT / "collections", None)
+    page = pages["site-catalogue.md"]
+    assert "(reference/catalogue/profiles.md#bench-tune)" in page
+    assert "(reference/catalogue/classes.md#keeper)" in page
+    for path, fragment in _LINK.findall(page):
+        assert path in pages, path
+        assert not fragment or fragment in _anchors(pages[path]), f"{path}#{fragment}"
 
 
 @pytest.mark.parametrize("rel, old, new, problem", [

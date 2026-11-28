@@ -6,7 +6,7 @@ The site's catalogue is the merged one (`site.catalogue`) less the product's
 layers merge product first and refuse a site row named like a product or origin row, so every
 entry here is an addition; only a class value a site sets on a product or origin class can
 override, and says so with the value beneath. Each entry names the product entry it builds on
-and links its reference page.
+and links its reference page, which carries the origin's rows too (`links.beneath`).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from fundament_model.loader import site_roles_root
 from fundament_model.profile_table import site_role_list
 
 from . import catalogue
-from .links import Linker, anchor
+from .links import Linker, anchor, beneath
 
 REFERENCE = "reference/catalogue/"
 _BASE = {"classes": "classes", "types": "service-types", "profiles": "profiles"}
@@ -34,7 +34,7 @@ def role_anchor(role: str) -> str:
     return anchor("role", role)
 
 
-def _product_ref(kind: str, name: str) -> str:
+def _reference(kind: str, name: str) -> str:
     return f"[{name}]({REFERENCE}{_BASE[kind]}.md#{name})"
 
 
@@ -66,37 +66,31 @@ def _role_text(root: Path, role: str) -> str:
     return " ".join(str(text).split()) if text else _readme(where / "README.md")
 
 
-def _link_names(text: str, kind: str, link: Linker, base: Catalogue) -> str:
+def _link_names(text: str, kind: str, link: Linker, under: Catalogue) -> str:
     """The names of `text` that are classes or profiles (`kind`), as links: the site's own to
-    this page, the product's to its reference page."""
-    product = base.classes if kind == "class" else base.profiles
+    this page, those beneath it (`under`) to their reference page."""
+    rows = under.classes if kind == "class" else under.profiles
 
     def one(m: re.Match[str]) -> str:
         name = m.group(0)
         if link.target(kind, name):
             return link(kind, name)
-        return _product_ref("classes" if kind == "class" else "profiles", name) \
-            if name in product else name
+        return _reference("classes" if kind == "class" else "profiles", name) \
+            if name in rows else name
     return re.sub(r"[A-Za-z0-9][A-Za-z0-9_.-]*", one, text)
 
 
-def _under(site: Site, base: Catalogue) -> Catalogue:
-    """The catalogue beneath the site's own rows: its origin's (over the product's), else the
-    product's."""
-    return site.origin.catalogue if site.origin is not None else base
-
-
 def _classes(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
-    cat = site.catalogue
-    mine = {n: c for n, c in cat.classes.items() if n not in _under(site, base).classes}
+    cat, under = site.catalogue, beneath(site)
+    mine = {n: c for n, c in cat.classes.items() if n not in under.classes}
     shown = {c["name"]: c for c in catalogue.classes(cat) if c["name"] in mine}
     out = []
     for name, cls in mine.items():
         implied = [i for i in cls.implies if i in base.classes]
         kinds = {"Implies": "class", "All implied": "class", "Profiles": "profile",
                  "Profiles through implied classes": "profile"}
-        facts = [(label, _link_names(text, kinds[label], link, base) if label in kinds else text)
-                 for label, text in shown[name]["facts"]]
+        facts = [(label, _link_names(text, kinds[label], link, under) if label in kinds
+                  else text) for label, text in shown[name]["facts"]]
         roles = list(dict.fromkeys(
             r.role for p in catalogue._class_profiles(cls) for r in cat.profiles.get(p, ())))
         if roles:
@@ -107,7 +101,7 @@ def _classes(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
             "name": name, "anchor": anchor("class", name),
             "adds": "Adds a class to the product's" + (
                 "; implies the product class " + ", ".join(
-                    _product_ref("classes", i) for i in implied) if implied else ""),
+                    _reference("classes", i) for i in implied) if implied else ""),
             "description": cls.description, "facts": facts,
             "hosts": link.many("host", carriers)})
     return out
@@ -116,7 +110,7 @@ def _classes(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
 def _types(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
     cat = site.catalogue
     shown = {t["name"]: t for t in catalogue.service_types(cat)
-             if t["name"] not in _under(site, base).service_types}
+             if t["name"] not in beneath(site).service_types}
     out = []
     for name, t in shown.items():
         services = sorted(s.name for s in site.services.values() if s.type == name)
@@ -131,7 +125,7 @@ def _profiles(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]
     cat = site.catalogue
     out = []
     for p in catalogue.profiles(cat, "reference"):
-        if p["name"] in _under(site, base).profiles:
+        if p["name"] in beneath(site).profiles:
             continue
         rows = [{**r, "role": link("role", r["role"].strip("`")) if r["role"].startswith("`")
                  and link.target("role", r["role"].strip("`")) else r["role"]}
@@ -147,7 +141,7 @@ def _profiles(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]
 def _hardware(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
     out = []
     for name, hw in sorted(site.catalogue.hardware.items()):
-        if name in _under(site, base).hardware:
+        if name in beneath(site).hardware:
             continue
         users = sorted(h for h, host in site.hosts.items() if host.hardware == name)
         out.append({"name": f'<a id="{anchor("hardware", name)}"></a>{name}',
@@ -161,17 +155,17 @@ def _hardware(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]
 def _values(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
     """The site's class values; one on a key the origin's class values set too wins over the
     origin's, and says which it replaces."""
-    cat = site.catalogue
+    cat, under = site.catalogue, beneath(site)
     origin = site.origin.info.name if site.origin is not None else None
     out = []
     for cls, values in sorted(cat.site_class_params.items()):
         for key, value in sorted(values.items()):
             product = base.class_params.get(cls, {})
-            beneath = cat.origin_class_params.get(cls, {})
-            if key in beneath:
+            origins = cat.origin_class_params.get(cls, {})
+            if key in origins:
                 effect = (f"overrides origin {origin}'s value "
-                          f"{catalogue._value(beneath[key])}")
-            elif cls not in _under(site, base).classes:
+                          f"{catalogue._value(origins[key])}")
+            elif cls not in under.classes:
                 effect = "adds, on the site's own class"
             elif key in product:
                 effect = f"overrides the product's value {catalogue._value(product[key])}"
@@ -180,13 +174,13 @@ def _values(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
             else:
                 effect = f"adds, on a class of origin {origin}"
             out.append({"cls": link("class", cls) if link.target("class", cls)
-                        else _product_ref("classes", cls) if cls in base.classes else cls,
+                        else _reference("classes", cls) if cls in under.classes else cls,
                         "key": key, "value": catalogue._value(value), "effect": effect})
     return out
 
 
 def _entitlements(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
-    under = _under(site, base)
+    under = beneath(site)
     mine = {f"class {n}" for n in site.catalogue.classes if n not in under.classes} | {
         f"service type {n}" for n in site.catalogue.service_types
         if n not in under.service_types}
@@ -218,7 +212,7 @@ def _roles(site: Site, site_dir: Path, link: Linker, base: Catalogue) -> list[di
             "what": _role_text(root, name), "inputs": inputs,
             "profiles": ", ".join(
                 link("profile", p) if link.target("profile", p)
-                else f"[{p}]({REFERENCE}profiles.md#{p})" for p in profiles),
+                else _reference("profiles", p) for p in profiles),
             "hosts": link.many("host", carriers.get(name, []))})
     return out
 

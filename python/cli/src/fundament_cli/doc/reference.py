@@ -48,10 +48,10 @@ def _cell(value: Any) -> str:
     return " ".join(_text(value).split()).replace("|", "\\|")
 
 
-def roles(collections: Path) -> list[dict[str, Any]]:
+def roles(collections: Path, cat: Catalogue | None = None) -> list[dict[str, Any]]:
     """Every role of the product's namespace with its entry points' options and the profile
-    rows that run it, sorted."""
-    run_by = _run_by(product_catalogue())
+    rows of `cat` (the product's catalogue unless it names another) that run it, sorted."""
+    run_by = _run_by(cat if cat is not None else product_catalogue())
     out = []
     for spec in sorted((collections / "ansible_collections" / NAMESPACE).glob(
             "*/roles/*/meta/argument_specs.yml")):
@@ -115,11 +115,13 @@ def _run_by(cat: Catalogue) -> dict[str, list[dict[str, Any]]]:
 
 
 def catalogue_pages(env: Environment, cat: Catalogue | None = None,
-                    roles: int | None = None, site_page: bool = False) -> dict[str, str]:
+                    roles: int | None = None, site_page: bool = False,
+                    origin: str | None = None) -> dict[str, str]:
     """The catalogue reference, of the product's catalogue unless `cat` names another;
-    `site_page`: its index points at the site catalogue page of the tree."""
+    `site_page`: its index points at the site catalogue page of the tree; `origin`: the site
+    whose rows `cat` holds beside the product's."""
     return catalogue.pages(env, cat if cat is not None else product_catalogue(), roles,
-                           site_page)
+                           site_page, origin)
 
 
 def _leading_comment(text: str) -> str:

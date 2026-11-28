@@ -18,7 +18,7 @@ from typing import Any
 
 from fundament_model import all_flows, persons, product_catalogue, rendered_flows
 from fundament_model.derived import implicit_flows
-from fundament_model.entities import Ref, Site
+from fundament_model.entities import Catalogue, Ref, Site
 from fundament_model.notes import LINK, URL
 
 from .reference import NAMESPACE
@@ -60,11 +60,17 @@ def site_markdown(text: str, page: str) -> str:
     return LINK.sub(one, text)
 
 
+def beneath(site: Site) -> Catalogue:
+    """The catalogue beneath the site's own rows, which the tree's catalogue reference
+    renders: its origin's (over the product's), else the product's."""
+    return site.origin.catalogue if site.origin is not None else product_catalogue()
+
+
 def catalogue_homes(site: Site) -> dict[tuple[str, str], str]:
     """The site's own class, type, profile, hardware row and site role, on the catalogue
     page: the entries the merged catalogue holds beyond the product's and its origin's."""
     own = site.catalogue
-    base = site.origin.catalogue if site.origin is not None else product_catalogue()
+    base = beneath(site)
     out = {}
     for kind, mine, product in (("class", own.classes, base.classes),
                                 ("type", own.service_types, base.service_types),

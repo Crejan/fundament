@@ -210,9 +210,12 @@ GENERATORS: dict[str, Callable[[Environment, Site], Pages]] = {
 
 
 def product_reference(env: Environment, collections: Path, doc: Path | None,
-                      site_page: bool = False, doc_at: str = handbook.PRODUCT) -> Pages:
-    """`doc_at`: where the product docs lie from the tree's root, which the role pages link."""
-    roles = reference.roles(collections)
+                      site: Site | None = None, doc_at: str = handbook.PRODUCT) -> Pages:
+    """`doc_at`: where the product docs lie from the tree's root, which the role pages link.
+    With `site`, the catalogue is the one beneath the site's own rows, its origin's included,
+    and the index points at the site catalogue page."""
+    cat = links.beneath(site) if site is not None else None
+    roles = reference.roles(collections, cat)
     contract = reference.contracts(doc, doc_at)
     pages = {f"reference/roles/{r['collection']}/{r['name']}.md": _render(
         env, "role.md.j2", r=r, contract=contract.get(r["fqcn"])) for r in roles}
@@ -225,7 +228,9 @@ def product_reference(env: Environment, collections: Path, doc: Path | None,
                                               playbooks=reference.playbooks(collections))
     pages["reference/drift.md"] = _render(
         env, "drift.md.j2", drift=reference.drift(doc, roles) if doc else None)
-    pages.update(reference.catalogue_pages(env, roles=len(roles), site_page=site_page))
+    origin = site.origin.info.name if site is not None and site.origin is not None else None
+    pages.update(reference.catalogue_pages(env, cat, roles=len(roles),
+                                           site_page=site is not None, origin=origin))
     return pages
 
 
@@ -439,7 +444,7 @@ def pages(site: Site, site_dir: Path, findings: list[str],
     out: Pages = {}
     for generate in GENERATORS.values():
         out.update(generate(env, site))
-    out.update(product_reference(env, collections, doc, site_page=True))
+    out.update(product_reference(env, collections, doc, site))
     product = product_docs(doc, set(out))
     out.update(product)
     own = {path: site_page(src, site_dir) for path, src in handwritten(site_dir).items()}

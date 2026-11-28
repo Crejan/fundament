@@ -145,6 +145,9 @@ the site as they serve the origin; the site does not restate them.
   the origin, else its `collections/`, `RoleSpec.origin` naming the origin); where both sites
   share one directory, its roles are both sites' and are read once. The converge checks the
   origin's directory's tree too and the snapshot carries it ([The converge](#the-converge)).
+- `fundament doc SITE` writes the catalogue reference of the origin's catalogue, its rows
+  beside the product's, so the site catalogue page links an origin row the site takes to its
+  entry there.
 
 ## Identity
 
