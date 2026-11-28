@@ -83,6 +83,20 @@ slot, and a `--limit` naming it is refused naming its origin
 firewall, resolver and network configuration are the origin's, converged from there; the
 site's store holds nothing of it. Its host page names its origin.
 
+<a id="trust-in-a-visitor"></a>
+**Trust in a visitor.** A visitor keeps the host certificates its origin's CA signs; the site
+has its own CA ([../adr/every-site-has-its-own-ca.md](../adr/every-site-has-its-own-ca.md)).
+`origin.visitor_trust` reads the origin's committed halves (`Site.origin.ssh_ca_public`,
+`site_ca_cert`) into two renderings beside the site's own: the origin's root after the site's in
+`/etc/fundament/tls/ca.pem` of every host here with a TLS certificate (`host_tls_roots`,
+[../linux.md#host_tls](../linux.md#host_tls); refused while the origin lacks
+`public/site/ca/x509.pub`), and the origin's `@cert-authority` line, its patterns every name a
+visitor is reached by here and no other, on the handbook's hosts page for an ssh client to append
+beside the site's `public/site/ca/ssh.pub`. The site renders no `@cert-authority` line of its own
+for its hosts or its controller, which pins host keys, never a visitor's. A stand-in answers
+under its origin name with a certificate of the site's CA, so the SSH line leaves it out; the
+root takes no scope, so a certificate the origin signed for that name verifies here over TLS.
+
 **The finding.** Where a visitor's own firewall is on in the origin and admits a prefix of the
 site's `admin-sources` to its sshd by no rule, the site's controller cannot reach it where it
 visits: [findings.md#finding-visitor-ssh-unadmitted](findings.md#finding-visitor-ssh-unadmitted).

@@ -5,17 +5,22 @@ keeper stands in at)."""
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
+from cryptography import x509
 
 from fundament_cli import doc
 from fundament_cli.converge import targets
 from fundament_cli.converge.errors import Refused
 from fundament_model import ModelError, inventory, load_site
+from fundament_model.bindings import bind_host_tls, ca_names
+from fundament_model.origin import visitor_trust
 from fundament_model.profile_table import Param, level_values
 from fundament_model.query import addresses, fqdn
 from fundament_model.secret_slots import derive
@@ -82,6 +87,40 @@ def test_visitor_is_never_a_converge_target(away):
     for name in visitors:
         with pytest.raises(Refused, match=f"--limit {name}: a visitor from origin example-home"):
             targets.targets(away, inv, [name])
+
+
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="needs ssh-keygen")
+def test_a_visitors_host_certificate_verifies_at_the_site(repo):
+    """A visitor keeps the host certificates its origin's CA signs. A client here holding the
+    site's own `@cert-authority *` line and the origin's line finds the origin's CA for every
+    name a visitor is reached by, and for no host of the site: the trap is the stand-in, which
+    answers under its origin name with a certificate of the site's CA. The hosts here with a
+    TLS certificate carry the origin's root after the site's."""
+    _edit(repo / "example-away" / "hosts" / "kiosk.yml", "classes: [managed]",
+          "classes: [tls-host]")
+    away = load_site(repo / "example-away")
+    origin = away.origin
+    trust = visitor_trust(away)
+    assert away.ssh_ca_public.split()[1] != origin.ssh_ca_public.split()[1]
+    known = repo / "known_hosts"
+    known.write_text(f"@cert-authority * {away.ssh_ca_public}\n{trust.ssh}\n")
+
+    def cas(name: str) -> set[str]:
+        found = subprocess.run(["ssh-keygen", "-F", name, "-f", str(known)],
+                               capture_output=True, text=True, check=False).stdout
+        return {line.split()[3] for line in found.splitlines()
+                if line.startswith("@cert-authority ")}
+
+    own, theirs = away.ssh_ca_public.split()[1], origin.ssh_ca_public.split()[1]
+    assert set(ca_names(away, "vault")) == set(ca_names(origin, "vault"))
+    for host in away.hosts:
+        for name in ca_names(away, host):
+            assert cas(name) == ({own, theirs} if away.hosts[host].origin else {own}), name
+    assert bind_host_tls(away, "kiosk")["host_tls_roots"] == [trust.root]
+    assert x509.load_der_x509_certificate(base64.b64decode(trust.root)) \
+        == x509.load_pem_x509_certificate(origin.site_ca_cert.encode()) \
+        != x509.load_pem_x509_certificate(away.site_ca_cert.encode())
+    assert visitor_trust(origin) is None
 
 
 def _outside(repo: Path, tmp_path: Path) -> str:

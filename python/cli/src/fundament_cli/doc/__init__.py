@@ -41,6 +41,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from fundament_model import ModelError, load_site, persons
 from fundament_model.entities import Site
 from fundament_model.firewalls import firewall_role
+from fundament_model.origin import visitor_trust
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import site_directory
 
@@ -174,6 +175,7 @@ def hosts(env: Environment, site: Site) -> Pages:
     pages["hosts/index.md"] = _render(env, "hosts.md.j2", rows=views.host_rows(site),
                                       retired=[{"name": n, "went": w} for n, w in
                                                sorted(site.names.retired.items())],
+                                      trust=visitor_trust(site),
                                       link=entries.at("hosts/index.md"))
     return pages
 

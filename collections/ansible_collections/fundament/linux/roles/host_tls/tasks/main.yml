@@ -101,14 +101,29 @@
         mode: '0644'
       notify: Restart what reads the pair
 
-    - name: Install the site CA certificate
-      ansible.builtin.copy:
-        content: "{{ host_tls_signed.ca }}"
-        dest: "/etc/fundament/tls/ca.pem"
-        owner: root
-        group: root
-        mode: '0644'
-      notify: Restart what reads the pair
+# The bundle a client here verifies by: the site root, then host_tls_roots. A certificate that
+# daemon renewal keeps is not re-signed, so the site root is then the bundle's first block,
+# which a signing wrote.
+- name: Read the root bundle the host holds
+  ansible.builtin.slurp:
+    src: "/etc/fundament/tls/ca.pem"
+  register: host_tls_held_roots
+  failed_when: false
+  when: host_tls_signed is skipped
+
+- name: Install the root bundle
+  ansible.builtin.template:
+    src: ca.pem.j2
+    dest: "/etc/fundament/tls/ca.pem"
+    owner: root
+    group: root
+    mode: '0644'
+  vars:
+    host_tls_site_root: >-
+      {{ host_tls_signed.ca if host_tls_signed is not skipped
+         else host_tls_held_roots.content | b64decode | community.crypto.split_pem | first }}
+  when: host_tls_signed is not skipped or host_tls_held_roots.content is defined
+  notify: Restart what reads the pair
 
 # What step ca renew runs after each renewal: the modes the converge sets, then the units
 # that read the pair only at start.

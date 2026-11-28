@@ -52,8 +52,7 @@ and the origin's store is never opened (`doc/model/origin.md`). The site's trust
 origin's root by those committed halves, which the load already reads as the origin's
 (`Site.origin.site_ca_cert`, `Site.origin.ssh_ca_public`): a visitor keeps the certificates its
 origin signs, a stand-in gets the site's own, and a client that verifies a visitor on the site
-takes the origin's `@cert-authority` line and root beside the site's. Nothing renders that pair
-yet; the first role or bundle that needs it reads it from there.
+takes the origin's `@cert-authority` line and root beside the site's.
 
 Not chosen: keeping the switch (a bundle then needs a TLS root made by hand and carries a hosts
 list, so a new service host means a new bundle per person); taking the origin's CA (a run of one
@@ -73,6 +72,13 @@ its role).
 - The plain-NFS finding reads the same on every site, so a site that acknowledged it under the
   old text acknowledges it again.
 - The hand-made TLS files under `/etc/page/tls` and `/etc/player/tls` are no longer read.
+- A site whose origin's machines visit it renders that pair from the origin's committed halves
+  (`origin.visitor_trust`, [../model/origin.md#trust-in-a-visitor](../model/origin.md#trust-in-a-visitor)):
+  the origin's root after the site's in `/etc/fundament/tls/ca.pem` of its hosts with a TLS
+  certificate, refused while the origin has not committed it, and the origin's `@cert-authority`
+  line for the visitors' names alone on the handbook's hosts page, where an ssh client takes it
+  beside the site's own. The root takes no name scope. A site without an origin renders as
+  before.
 
 Not verified: a converge with the site CA on a site that had none; the credential's owner and
 mode on the sites' guests (H10); the gate's generation into a git-crypt store.
