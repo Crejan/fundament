@@ -75,24 +75,35 @@ No converge is forced. The plain-NFS finding of a site without a directory now e
 `no such finding any more`, and the new lines are acknowledged again
 ([read-findings.md](read-findings.md)).
 
-### A store goes by name and base domain
+### A site goes by name and base domain
 
-From the release where a store goes by its site's name and base domain
-([../adr/store-goes-by-name-and-base-domain.md](../adr/store-goes-by-name-and-base-domain.md)),
-every command that opens the store of a site set up before is refused with exit 4 until the
-operator has moved it, once per site and controller. The site's files do not change. With no run,
-`fundament ssh` or `fundament cp` of the site open on the controller:
+From the release where what a site keeps on a controller goes by its name and base domain
+([../adr/store-goes-by-name-and-base-domain.md](../adr/store-goes-by-name-and-base-domain.md)), a
+site set up before is refused with exit 4 until the operator has moved it, once per site and
+controller: the store, the converge's settings, the run state with its run lock and the carried
+`known_hosts`. `secret` is refused for the store alone, every run, session and
+`import-known-hosts` for all three. The site's files do not change. Below, `KEY` is
+`<site>.<base domain>`, `SECRETS` is `~/.config/fundament/secrets` and `STATE` is
+`~/.local/state/fundament`. With no run, `fundament ssh` or `fundament cp` of the site open on the
+controller:
 
 | Command | Expect |
 |---|---|
-| `fundament secret SITE status` | exit 4 and `store <site>.<base domain>: ... lies under the bare name`, the old paths, and the commands, one per line; nothing is moved |
-| the printed commands, in their order | no output; after each, `fundament secret SITE status` prints what is left |
-| `fundament secret SITE status` | `usable` and the checkout's path |
+| `fundament controller SITE check` | exit 1 and the findings `converge settings: run state KEY: ...` and `store: store KEY: ...`, each with the old paths and then its commands, one per line; nothing is moved. `a run or a session is open` instead and no command: [below](#a-run-that-is-open) |
+| the printed commands, in their order, the converge's before the store's | no output; after each, `fundament controller SITE check` prints what is left |
+| `fundament controller SITE check` | `ok: converge settings:` with the state at `STATE/KEY` or where the settings say, `ok: store clone:` (a keychain store: `ok: store keychain:`), and under `host trust` the hosts this controller carried a key for as `carried` |
 | `fundament secret SITE check` | what it listed before the repin |
 
-Which commands are printed depends on where the controller keeps the store; `SECRETS` is
-`~/.config/fundament/secrets`, `KEY` is `<site>.<base domain>`, and the last command is the same in
-every row: it appends `[site] repository` to `SECRETS/KEY.toml`, making the file where there is none.
+Which commands are printed depends on what the controller has. For the converge:
+
+| The controller has | Printed |
+|---|---|
+| `STATE/<site>`, and no `state` in the converge's settings | `mv STATE/<site> STATE/KEY` |
+| `STATE/secrets/<site>`, the place of the state before it left `secrets`, and no `STATE/<site>` and no `state` | `mv STATE/secrets/<site> STATE/KEY` |
+| `SECRETS/converge/<site>.toml` | `mv SECRETS/converge/<site>.toml SECRETS/converge/KEY.toml`; a `state` it names stays at its path. An `output` it names below `STATE/<site>` is named in a line of its own: correct it by hand |
+
+For the store; the last command is the same in every row: it appends `[site] repository` to
+`SECRETS/KEY.toml`, making the file where there is none.
 
 | The controller has | Printed before the last command |
 |---|---|
@@ -104,18 +115,37 @@ every row: it appends `[site] repository` to `SECRETS/KEY.toml`, making the file
 
 A path under the bare name may be another site's: that of a site of the same name in another
 repository, or a checkout the settings file of another site names. The refusal cannot tell. Such a
-path is not moved from here: run the other site's commands first, or here the last command alone.
-The wrong `mv` is undone by the reverse `mv`; a checkout of a site of another name is refused
-afterwards by its sentinel, one of the same name is not.
+path is not moved from here: run the other site's commands first. Only where the other site is to
+keep it, for the store run here the last command alone, and for the converge make an empty
+directory `STATE/KEY` (mode 700) or an empty file `SECRETS/converge/KEY.toml` (mode 600): this
+site's own, with no carried host key. The wrong `mv` is undone by the reverse `mv`, before any
+run. A checkout of a site of another name is refused afterwards by its sentinel, one of the same
+name is not, and another site's `known_hosts` is not either.
 
-A site with no store yet has nothing to move: `init-store` makes it under the new name and records
-the repository. An origin is a site of its own with its own store, and moves by its own commands. A
-keychain store reads the service `fundament/<site>.<base domain>` from then on, and the items of
-the old service are neither read nor moved. What names an old path outside the product (a backup's
-or a dotfile sync's exclusion) is the operator's to adapt. The converge's settings
-(`SECRETS/converge/<site>.toml`) and the run state (`~/.local/state/fundament/<site>`) keep the
-bare name and do not move. A site whose origin is named like it is refused at load: one of the two
-is renamed first ([../model/origin.md#the-origin](../model/origin.md#the-origin)).
+What else to know:
+
+- Where `STATE/secrets/<site>/known_hosts` exists and the state that was moved holds no
+  `known_hosts`: `fundament controller SITE import-known-hosts STATE/secrets/<site>/known_hosts`,
+  after the moves and before a run; otherwise a host trusted only there is trusted on first use
+  again. What is left under `STATE/secrets/<site>` is read by nothing.
+- A site with no store yet has none to move: `init-store` makes it under the new name and records
+  the repository. An origin is a site of its own, and moves by its own commands.
+- A keychain store reads the service `fundament/<site>.<base domain>` from then on, and the items
+  of the old service are neither read nor moved.
+- What names an old path outside the product (a backup's or a dotfile sync's exclusion) is the
+  operator's to adapt. A release before knows the bare name only: going back to it takes the
+  reverse `mv` of every one, or its next run starts with no carried host key.
+- A site whose origin is named like it is refused at load: one of the two is renamed first
+  ([../model/origin.md#the-origin](../model/origin.md#the-origin)).
+
+#### A run that is open
+
+The state never moves under a run, so a run lock or a session's that is held, or an agent that
+answers on the socket of a run or session of the old state, is refused first, with exit 4 and no
+command. Wait for it or stop it. An agent whose runner was killed answers too, and holds the key
+for at most `agent_key_lifetime`: the `pkill -f` the line prints stops it. A socket that cannot be
+told from an open run's (a sandboxed shell, a file that is none) is refused as well: run the check
+in the operator's own shell; where no run is open, remove the socket the line names.
 
 ## Who does what
 

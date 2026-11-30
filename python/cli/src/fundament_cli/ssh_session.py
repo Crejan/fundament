@@ -37,6 +37,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fundament_secrets.errors import OperatorStep, StoreDenied
 from fundament_secrets.provider import AGENT_SESSION, agent_session
 
 from .converge import boundary, cli, release, report, snapshot, ssh
@@ -179,11 +180,18 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
     """The converge's steps up to its agent, for one host: the boundary, the snapshot, the
     model, the store, the host keys, the session's directory, configuration and agent;
     the teardown on every exit."""
-    from fundament_model import ModelError, host_keys, load_site
+    from fundament_model import ModelError, host_keys, load_site, load_site_info
     from fundament_model.entities import MANAGED
     from fundament_model.inventory import inventory
     from fundament_model.secret_site import view
     from fundament_secrets import open_store
+
+    def loaded(load: Callable[[Path], Any], directory: Path) -> Any:
+        try:
+            return load(directory)
+        except ModelError as exc:
+            raise Refused(f"{site_dir}: the model does not load: "
+                          + "; ".join(exc.problems)) from None
 
     began = time.monotonic()
     site_dir = cli.site_path(site_text)
@@ -200,7 +208,10 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
             raise Refused(refusal)
     with timed(record, "settings"):
         outside = tuple(Path(p) for p in (top, product) if p)
-        settings = load_run_settings(site_dir.name, outside=outside)
+        info = loaded(load_site_info, site_dir)
+        if refusal := release.pin_refusal(info.release):
+            raise Refused(refusal)
+        settings = load_run_settings(info, site_dir, outside=outside)
         tools = ssh.resolve_tools()
     sid = run_id()
     out: Path | None = None
@@ -218,13 +229,8 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
                 snap = snapshot.export_site(top, prefix, shared, commit,
                                             path / snapshot.SNAPSHOT_DIR, site_dir.name)
             with timed(record, "load"):
-                try:
-                    site = load_site(snap)
-                except ModelError as exc:
-                    raise Refused(f"{site_dir}: the model does not load: "
-                                  + "; ".join(exc.problems)) from None
-                if refusal := release.pin_refusal(site.info.release):
-                    raise Refused(refusal)
+                site = loaded(load_site, snap)
+                cli.same_site(site.info, info)
             with timed(record, "inventory"):
                 inv = inventory(site)
                 way = reach(site, inv, host)
@@ -310,8 +316,9 @@ def run_session_verb(verb: str, body: Callable[[dict[str, Any]], int]) -> int:
 
             code = cli._code(exc)
             known = isinstance(exc, cli.ConvergeError | SecretError | OSError)
-            print(report.escaped(f"refused: {exc}" if known else
-                                 f"error: {type(exc).__name__}: {exc}"), file=sys.stderr)
+            for line in report.refusal(exc) if known else [
+                    report.escaped(f"error: {type(exc).__name__}: {exc}")]:
+                print(line, file=sys.stderr)
     finally:
         for s, handler in previous.items():
             signal.signal(s, handler)
@@ -403,14 +410,16 @@ def config_lines(site_dir: Path) -> list[str]:
     top = boundary.toplevel(site_dir)
     product = release.product_checkout()
     try:
-        settings = load_run_settings(name, outside=tuple(Path(p) for p in (top, product) if p),
-                                     create=False)
+        settings = load_run_settings(site.info, site_dir, create=False,
+                                     outside=tuple(Path(p) for p in (top, product) if p))
         state = settings.state
         carried, _hashed = ssh.carried_lines(ssh.carried_text(state), set(site.hosts))
         where = f"the lines carried in {state / ssh.KNOWN_HOSTS}"
-    except (Refused, OSError) as exc:
+    except (cli.ConvergeError, StoreDenied, OSError) as exc:
         state, carried = Path("<state>"), {}
-        where = f"no carried file ({exc})"
+        why = (f"the run state lies under the bare site name: fundament controller {site_dir} "
+               "check") if isinstance(exc, OperatorStep) else exc
+        where = f"no carried file ({why})"
     modes = ssh.session_modes(inv, strict, halves, carried)
     session = state / SESSIONS / "s-<id>"
     try:

@@ -380,14 +380,15 @@ FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
   opens, `status` reports it, and every operation on it fails.
 
 The converge keeps its own controller-local file beside this one, for its
-state and output directories, under the same rules
+state and output directories, under the same name and rules
 ([../converge/index.md#controller-settings](../converge/index.md#controller-settings)).
 
 ## Whose store it is
 
 A controller names a site's store by the site's name and base domain,
-`<site>.<base domain>`: the settings file, the default checkout, the keychain
-service. Every site has both (`site.yml` requires them), a name holds no dot,
+`<site>.<base domain>` (`site.site_key`): the settings file, the default
+checkout, the keychain service. The converge's settings and the run state go by
+the same key and ask the same record (`owner.belongs`). Every site has both (`site.yml` requires them), a name holds no dot,
 and a site and its origin, which may share the base domain, differ in name
 ([../model/origin.md#the-origin](../model/origin.md#the-origin)). The exported
 key is the operator's and the product reads it nowhere; where it lies beside

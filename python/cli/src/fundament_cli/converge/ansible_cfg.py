@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from importlib.resources import files
 from pathlib import Path
 
-from .settings import socket_dir
+from .settings import AGENT, socket_dir
 
 CONFIG = "ansible.cfg"
 NONE = "none"  # <run>/none: the path every search path setting names, never created
@@ -29,7 +29,6 @@ RUN_VARS = "run.yml"
 PLAY_VARS = "play.yml"
 LIMIT = "limit"
 SSH_CONFIG = "ssh_config"
-AGENT = "a"
 PLAY_REPORT = "play.json"
 LOG = "ansible.log"
 

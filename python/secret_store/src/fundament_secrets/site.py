@@ -37,6 +37,13 @@ def site_directory(argument: str | os.PathLike | None, cwd: str | os.PathLike | 
     raise SettingsError(f"no {SITE_FILE} at or above {here}; name the site directory")
 
 
+def site_key(name: str, base_domain: str) -> str:
+    """What a site goes by on a controller: its store, its converge settings, its run state. A
+    path component, made here alone and never taken apart. A site name holds no dot, so two
+    different pairs never make one key: sites of one name meet only under one base domain."""
+    return f"{name}.{base_domain}"
+
+
 @dataclass(frozen=True)
 class SiteView:
     name: str
@@ -51,9 +58,7 @@ class SiteView:
 
     @property
     def key(self) -> str:
-        """What the site's store goes by on a controller. A site name holds no dot, so the two
-        read back as one pair: sites of one name meet here only under one base domain."""
-        return f"{self.name}.{self.base_domain}"
+        return site_key(self.name, self.base_domain)
 
 
 def load_view(site_dir: str | Path) -> SiteView:

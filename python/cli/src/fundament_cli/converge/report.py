@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from fundament_secrets.errors import OperatorStep
+
 from . import ssh
 from .errors import FAILED, OK
 
@@ -39,6 +41,12 @@ def _escaped(match: re.Match[str]) -> str:
 def escaped(line: str) -> str:
     """One output line with every control character escaped."""
     return _CONTROL.sub(_escaped, line)
+
+
+def refusal(exc: Exception) -> list[str]:
+    """The refusal's printed lines: an OperatorStep's commands a line each."""
+    first, *steps = exc.lines if isinstance(exc, OperatorStep) else (str(exc),)
+    return [escaped(line) for line in (f"refused: {first}", *steps)]
 
 
 def read_play(path: Path) -> dict[str, Any] | None:
@@ -88,6 +96,7 @@ def text(report: dict[str, Any]) -> str:
         lines.append(f"refused: {line}")
     for line in report.get("refusals", []):
         lines.append(f"refused: {line}")
+    lines += report.get("steps", [])
     for line in sorted(set(pre.get("warnings", []) + report.get("warnings", []))):
         lines.append(f"warning: {line}")
     gate = play.get("gate") or {}

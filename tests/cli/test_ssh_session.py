@@ -211,9 +211,9 @@ def world(monkeypatch):
     monkeypatch.setattr(release, "product_checkout", lambda: None)
     settings = top / ".config" / "fundament" / "secrets" / "converge"
     settings.mkdir(parents=True)
-    (settings / "example.toml").write_text("agent_key_lifetime = 600\n")
-    (settings / "example.toml").chmod(0o600)
-    state = top / ".local" / "state" / "fundament" / "example"
+    (settings / "example.example.org.toml").write_text("agent_key_lifetime = 600\n")
+    (settings / "example.example.org.toml").chmod(0o600)
+    state = top / ".local" / "state" / "fundament" / "example.example.org"
     yield {"top": top, "site": site, "state": state, "private": private}
     shutil.rmtree(top, ignore_errors=True)
 

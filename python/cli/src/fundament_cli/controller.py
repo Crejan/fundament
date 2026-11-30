@@ -26,12 +26,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from fundament_secrets.errors import OperatorStep, SecretError, StoreDenied
+
 from .converge import boundary, release, report, ssh
 from .converge.cli import shared_dirs, site_path
-from .converge.errors import FAILED, OK, USAGE, ConvergeError, Refused
+from .converge.errors import FAILED, OK, UNAVAILABLE, USAGE, ConvergeError, Refused
 from .converge.settings import (
     RunLock,
     RunSettings,
+    StateInUse,
     holder,
     load_run_settings,
     settings_file,
@@ -57,12 +60,20 @@ TRUST = {
 class Line:
     what: str
     text: str
-    fix: str | None = None  # a finding's; None: ok
+    fix: str | None = None  # a finding's, "" where the steps say it; None: ok
+    steps: tuple[str, ...] = ()  # an OperatorStep's, a printed line each
 
     def __str__(self) -> str:
         if self.fix is None:
             return f"ok: {self.what}: {self.text}"
-        return f"finding: {self.what}: {self.text}; fix: {self.fix}"
+        return f"finding: {self.what}: {self.text}" + (f"; fix: {self.fix}" if self.fix else "")
+
+
+def _refusal(what: str, exc: Exception, fix: str) -> Line:
+    if isinstance(exc, OperatorStep):
+        first, *steps = exc.lines
+        return Line(what, first, "", tuple(steps))
+    return Line(what, str(exc), fix)
 
 
 class NotLoaded(Exception):
@@ -89,7 +100,7 @@ def import_known_hosts(site_dir: Path, file: Path) -> list[str]:
     """FILE's plain lines of model hosts merged into this controller's carried file, under
     the site's run lock: a converge's merge-back would otherwise overwrite them."""
     site, top, product = _load(site_dir)
-    settings = load_run_settings(site_dir.name,
+    settings = load_run_settings(site.info, site_dir,
                                  outside=(Path(top), *([product] if product else [])))
     text = file.read_text(encoding="utf-8", errors="replace")
     with RunLock(settings.state, holder("controller import-known-hosts")):
@@ -104,11 +115,15 @@ def check(site_dir: Path) -> list[Line]:
     """Every prerequisite of a converge of `site_dir` on this controller, in the order a
     converge meets them; after the release, the docs extra the site's `make doc` runs."""
     site, top, product = _load(site_dir)
+    try:
+        settings, found = _settings(site, site_dir,
+                                    (Path(top), *([product] if product else [])))
+    except StateInUse as exc:  # no line of the store, whose commands move it under the run
+        return [_release(site), Line("converge settings", str(exc), "wait for it or stop it; "
+                                     "nothing else is checked until then")]
     store = _open(site_dir)
-    types = [] if isinstance(store, str) else store.view.config.types
-    lines = [_release(site), _docs(), *_tools(types)]
-    settings, found = _settings(site_dir, (Path(top), *([product] if product else [])))
-    lines += found
+    types = [] if isinstance(store, SecretError) else store.view.config.types
+    lines = [_release(site), _docs(), *_tools(types), *found]
     lines += _store(site_dir, store, settings)
     lines += _site(site_dir, top, product)
     if settings is not None:
@@ -118,12 +133,12 @@ def check(site_dir: Path) -> list[Line]:
 
 def _open(site_dir: Path) -> Any:
     """The site's store from the working tree, or why it does not open."""
-    from fundament_secrets import SecretError, open_store
+    from fundament_secrets import open_store
 
     try:
         return open_store(site_dir)
     except SecretError as exc:
-        return str(exc)
+        return exc
 
 
 def _release(site) -> Line:
@@ -179,13 +194,15 @@ def _rsync() -> Line:
     return Line("tool rsync", f"{found} ({version}), for fundament cp")
 
 
-def _settings(site_dir: Path, outside: tuple[Path, ...]
+def _settings(site, site_dir: Path, outside: tuple[Path, ...]
               ) -> tuple[RunSettings | None, list[Line]]:
-    file = settings_file(site_dir.name)
+    file = settings_file(site.info.key)
     try:
-        settings = load_run_settings(site_dir.name, outside=outside, create=False)
+        settings = load_run_settings(site.info, site_dir, outside=outside, create=False)
     except Refused as exc:
         return None, [Line("converge settings", str(exc), f"correct {file}")]
+    except StoreDenied as exc:
+        return None, [_refusal("converge settings", exc, "as the store's line says")]
     lines = [Line("converge settings", f"{settings.file or f'the defaults (no {file})'}: "
                   f"state {settings.state}, output {settings.output}")]
     lines.append(Line("store refresh", "on: a converge brings the store's clone to its "
@@ -202,11 +219,10 @@ def _settings(site_dir: Path, outside: tuple[Path, ...]
 
 
 def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Line]:
-    from fundament_secrets import SecretError
     from fundament_secrets.gitcrypt import GitCrypt
 
-    if isinstance(store, str):
-        return [Line("store", store, f"fundament secret {site_dir} status names the cause")]
+    if isinstance(store, SecretError):
+        return [_refusal("store", store, f"fundament secret {site_dir} status names the cause")]
     lines = []
     for type_, provider in sorted(store.providers.items()):
         # A clone's remote is read once, by its position.
@@ -359,9 +375,12 @@ def main(argv: list[str] | None = None) -> int:
         for problem in exc.problems:
             print(report.escaped(f"model: {problem}"), file=sys.stderr)
         return USAGE
-    except (ConvergeError, OSError) as exc:
-        print(report.escaped(f"refused: {exc}"), file=sys.stderr)
-        return exc.code if isinstance(exc, ConvergeError) else USAGE
+    except (ConvergeError, StoreDenied, OSError) as exc:
+        for text in report.refusal(exc):
+            print(text, file=sys.stderr)
+        return (exc.code if isinstance(exc, ConvergeError) else
+                UNAVAILABLE if isinstance(exc, StoreDenied) else USAGE)
     for line in lines:
-        print(report.escaped(str(line)))
+        for text in (str(line), *(line.steps if isinstance(line, Line) else ())):
+            print(report.escaped(text))
     return code

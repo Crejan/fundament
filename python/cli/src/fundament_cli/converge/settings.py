@@ -1,13 +1,14 @@
 """Controller-local converge settings and the run directory (runner design note 2).
 
-`~/.config/fundament/secrets/converge/<site>.toml`, optional, held to the store's settings
+`~/.config/fundament/secrets/converge/<key>.toml`, optional, held to the store's settings
 rule: it names where the carried `known_hosts` and the run directories live, and the file
-the child's configuration is read from is in a run directory.
+the child's configuration is read from is in a run directory. The key is the store's
+(`SiteInfo.key`): what a run trusts is one site's alone.
 
-    state = "/home/op/.local/state/fundament/example"         # default
-    output = "/home/op/.local/state/fundament/example/out"    # default: <state>/out
-    agent_key_lifetime = 7200                                  # seconds, default
-    store_refresh = true                                       # default; false: offline
+    state = "/home/op/.local/state/fundament/<key>"         # default
+    output = "/home/op/.local/state/fundament/<key>/out"    # default: <state>/out
+    agent_key_lifetime = 7200                               # seconds, default
+    store_refresh = true                                    # default; false: offline
 
 The state holds no secret: logs, snapshots, the carried known_hosts and the lock (fix-8).
 It is not under a `secrets` segment, so every tool can read a run's log; the agent socket,
@@ -21,19 +22,24 @@ import hashlib
 import os
 import pwd
 import secrets
+import shlex
 import shutil
 import socket
 import tomllib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
-from fundament_secrets import provider
-from fundament_secrets.errors import StoreDenied
+from fundament_secrets import owner, provider
+from fundament_secrets.errors import OperatorStep, SettingsError, StoreDenied
 from fundament_secrets.provider import outside_sandbox
-from fundament_secrets.settings import _trusted
+from fundament_secrets.settings import _trusted, settings_path
 
 from .errors import Refused, Unavailable
+
+if TYPE_CHECKING:
+    from fundament_model.entities import SiteInfo
 
 # The backstop against a SIGKILLed runner: the agent drops the key after this, whatever
 # happens to the run (2 h: a run's bound, not a working day).
@@ -48,10 +54,9 @@ _KEYS = {"state": str, "output": str, "agent_key_lifetime": int, "store_refresh"
 # the default state, under the store's path rule: short whatever the state setting, so a
 # macOS home fits sun_path. The leading dot keeps it apart from every site's state.
 SOCKET_ROOT = (".local", "state", "fundament", "secrets", ".s")
+AGENT = "a"  # the agent's socket in the socket directory of its run or session
 # The default state of a site: beside the store's own `secrets/` (fix-8).
 STATE_ROOT = (".local", "state", "fundament")
-# The default of the releases before fix-8, left alone and named once in a run's report.
-OLD_STATE_ROOT = (".local", "state", "fundament", "secrets")
 
 
 def path_refusal(text: str) -> str | None:
@@ -87,18 +92,27 @@ class RunSettings:
     store_refresh: bool = True
 
 
-def settings_file(site: str) -> Path:
-    return caller_home() / ".config" / "fundament" / "secrets" / "converge" / f"{site}.toml"
+def settings_file(key: str) -> Path:
+    return caller_home() / ".config" / "fundament" / "secrets" / "converge" / f"{key}.toml"
 
 
-def _read(file: Path) -> dict:
+def _read(file: Path) -> dict[str, Any]:
+    """The file's settings, held to the path rule; no file is none."""
+    if not os.path.lexists(file):
+        return {}
     try:
         _trusted(file)
-        return tomllib.loads(file.read_text(encoding="utf-8"))
+        data = tomllib.loads(file.read_text(encoding="utf-8"))
     except StoreDenied as exc:
         raise Refused(str(exc)) from None
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise Refused(f"{file}: unreadable: {exc}") from None
+    for key, value in data.items():
+        if key not in _KEYS:
+            raise Refused(f"{file}: unknown setting {key!r} (known: {', '.join(_KEYS)})")
+        if type(value) is not _KEYS[key]:
+            raise Refused(f"{file}: {key} must be a {_KEYS[key].__name__}")
+    return data
 
 
 def _place(name: str, text: str, outside: tuple[Path, ...], create: bool = True) -> Path:
@@ -140,40 +154,119 @@ def _real(what: str, path: Path) -> None:
                       "path, so a link cannot place it inside a checkout")
 
 
-def load_run_settings(site: str, *, outside: tuple[Path, ...] = (),
-                      file: Path | None = None, create: bool = True) -> RunSettings:
-    """The run's settings for `site`; `outside` names the checkouts (site, product) no
-    directory setting may lie in. Without `create` no directory is made (a check)."""
+def load_run_settings(site: SiteInfo, site_dir: Path, *, outside: tuple[Path, ...] = (),
+                      create: bool = True) -> RunSettings:
+    """The run's settings for `site`, whose directory is `site_dir`; `outside` names the
+    checkouts (site, product) no directory setting may lie in. Without `create` no directory
+    is made (a check). StoreDenied where the store of the key is another repository's, before
+    anything that goes by the key is read; OperatorStep while something of a release before
+    lies under the bare name (`_require_moved`)."""
     try:
         home = caller_home()
-        file = settings_file(site) if file is None else file
+        file = settings_file(site.key)
     except StoreDenied as exc:
         raise Refused(str(exc)) from None
-    data = _read(file) if os.path.lexists(file) else {}
-    for key, value in data.items():
-        if key not in _KEYS:
-            raise Refused(f"{file}: unknown setting {key!r} (known: {', '.join(_KEYS)})")
-        if type(value) is not _KEYS[key]:
-            raise Refused(f"{file}: {key} must be a {_KEYS[key].__name__}")
+    try:
+        owner.belongs(site.key, settings_path(site.key), site_dir)
+    except SettingsError as exc:
+        raise Refused(str(exc)) from None
+    default = home.joinpath(*STATE_ROOT, site.key)
+    _require_moved(site, site_dir, file, default)
+    data = _read(file)
     lifetime = data.get("agent_key_lifetime", AGENT_KEY_LIFETIME)
     if lifetime <= 0:
         raise Refused(f"{file}: agent_key_lifetime must be positive seconds")
-    if "state" not in data and site == OLD_STATE_ROOT[-1]:
-        raise Refused(f"site {site!r}: its default state would be the secret store's own "
-                      f"directory; set state in {file}")
     resolved = tuple(Path(os.path.realpath(c)) for c in outside)
-    state = _place("state", data.get("state", str(home.joinpath(*STATE_ROOT, site))), resolved,
-                   create)
+    state = _place("state", data.get("state", str(default)), resolved, create)
     output = _place("output", data.get("output", str(state / "out")), resolved, create)
     return RunSettings(state, output, lifetime, file if data else None,
                        data.get("store_refresh", True))
 
 
-def old_state(site: str) -> Path | None:
-    """The state directory a release before fix-8 used by default, when it exists: left
-    alone, named in the report."""
-    path = caller_home().joinpath(*OLD_STATE_ROOT, site)
-    return path if path.is_dir() else None
+class StateInUse(Unavailable):
+    """A run or a session may be open on what is about to move: no command is printed."""
+
+
+def _require_moved(site: SiteInfo, site_dir: Path, file: Path, state: Path) -> None:
+    """OperatorStep while the settings, or the state where they name none, lie under the bare
+    site name of a release before; StateInUse first, while a run may be open there. The
+    operator moves them: no code does."""
+    bare = file.with_name(f"{site.name}.toml")
+    unmoved = os.path.lexists(bare) and not os.path.lexists(file)
+    data = _read(bare if unmoved else file)
+    sockets = caller_home().joinpath(*SOCKET_ROOT)
+    # The newest first: before fix-8 it lay beside the sockets, whose directory is no state.
+    old = [path for path in (state.with_name(site.name), sockets.with_name(site.name))
+           if path != sockets.parent]
+    moves = []
+    if "state" in data:
+        old = [Path(data["state"])]  # stays where the settings say
+    elif not os.path.lexists(state):
+        moves += [(path, state) for path in old if os.path.lexists(path)][:1]
+    if unmoved:
+        moves.append((bare, file))
+    if not moves:
+        return
+    for path in old:
+        if problem := _in_use(path):
+            raise StateInUse(
+                f"run state {site.key}: {problem}. What site {site.name} keeps here still lies "
+                "under its bare name, and nothing moves under a run: wait for it or stop it, "
+                "then run this again for the operator's commands")
+    lines = [f"run state {site.key}: a site's converge settings and run state go by its name "
+             "and base domain, and these lie under the bare name: "
+             f"{', '.join(str(path) for path, _new in moves)}; nothing was moved. If they are "
+             f"those of {site_dir}, run:"]
+    lines += [f"  mv {shlex.quote(str(path))} {shlex.quote(str(new))}" for path, new in moves]
+    if Path(data.get("output", "/")).is_relative_to(moves[0][0]):
+        lines.append(f"The setting output names a path under {moves[0][0]}: correct it in {file}.")
+    lines.append(
+        f"If they are another site's (a site {site.name} of another repository), run that "
+        "site's commands first. Only where it is to keep them, make here instead, empty: "
+        + ", ".join(f"the file {new} (mode 600)" if new == file
+                    else f"the directory {new} (mode 700)" for _path, new in moves))
+    raise OperatorStep(lines)
+
+
+def _in_use(state: Path) -> str | None:
+    """Why a run or a session may be open on `state`, or None. The flocks tell one from its
+    first moment; the agent's socket, found by the hash of its run's path, also tells an agent
+    that outlived its runner: after the move no sweep finds it, and it holds the key."""
+    sessions = _entries(state / SESSIONS, "s-")
+    for lock in (state / "lock", state / SESSIONS / "lock", *(s / "lock" for s in sessions)):
+        try:
+            fd = os.open(lock, os.O_RDONLY | os.O_NOFOLLOW)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError as exc:
+            return f"whether a run or a session holds {lock} cannot be told ({exc.strerror})"
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return f"a run or a session is open and holds {lock}"
+        finally:
+            os.close(fd)
+    for path in (*_entries(state / "run"), *sessions):
+        agent = socket_dir(path) / AGENT
+        with socket.socket(socket.AF_UNIX) as probe:
+            probe.settimeout(1)
+            try:
+                probe.connect(str(agent))
+            except (FileNotFoundError, NotADirectoryError, ConnectionRefusedError):
+                continue  # none, or a dead agent's
+            except OSError as exc:
+                return (f"the agent socket {agent} of {path} cannot be told from an open run's "
+                        f"({exc}); where none is open, remove it")
+        return (f"an agent answers on {agent}, the socket of {path}: a run or a session is open, "
+                f"or died and left it (pkill -f {shlex.quote(str(agent))} stops it)")
+    return None
+
+
+def _entries(folder: Path, prefix: str = "") -> list[Path]:
+    try:
+        return sorted(path for path in folder.iterdir() if path.name.startswith(prefix))
+    except (FileNotFoundError, NotADirectoryError):
+        return []
 
 
 def run_id(now: datetime | None = None) -> str:
@@ -188,7 +281,7 @@ def socket_refusal(sockets: Path) -> str | None:
         return f"the run's socket directory: {problem}"
     for name, length in (("control path", len(str(sockets / "c")) + CONTROL_SUFFIX),
                          ("persistent control path", len(str(sockets / "pc")) + CONTROL_SUFFIX),
-                         ("agent socket", len(str(sockets / "a")))):
+                         ("agent socket", len(str(sockets / AGENT)))):
         if length > SUN_PATH:
             return (f"the socket directory {sockets} is too long for the {name} ({length} "
                     f"bytes, a socket path holds {SUN_PATH}); the home directory's path is "

@@ -223,8 +223,8 @@ quoted, since YAML reads an unquoted `0.10` as `0.1`; the loader refuses a numbe
 site's files were written for, and last checked against, that release: another minor
 may read a field differently, run other roles or need a value the site does not
 have. Every verb compares (`release.pin_refusal`): `converge` and `play` refuse another
-major.minor with exit 2 right after the load, before any role check and before the store
-opens, naming the pin and the installed version; `check` lists it as a finding. The same
+major.minor with exit 2 as soon as `site.yml` is read, before the controller settings and the
+store, naming the pin and the installed version; `check` lists it as a finding. The same
 major.minor with another patch passes.
 
 A site moves its pin by hand: install the release, read its changes, adapt the site,
@@ -307,10 +307,11 @@ In order, each step refusing before the next:
 2. The installed `ansible-core` at least `release.ANSIBLE_MIN`.
 3. [The boundary](#the-boundary) on the site checkout, which pins the commit; on
    the [product checkout](#the-product-checkout) when running from source.
-4. [Settings](#controller-settings), the ssh programs, the [run lock](#the-run-lock),
+4. `site.yml`: the [release pin](#the-release-pin) and the key of what comes next, the
+   [settings](#controller-settings). Then the ssh programs, the [run lock](#the-run-lock),
    stale runs cleared, the [run directory](#the-run-directory).
 5. [The snapshot](#the-snapshot) of the pinned commit; every reader reads it.
-6. `load_site`; the [release pin](#the-release-pin); targets, tier role orders, the
+6. `load_site`, its key and pin still those of step 4; targets, tier role orders, the
    tier plan.
 7. Every role of every tier resolved in the release, the site's own roles checked
    ([Roles from the release](#roles-from-the-release)), `--tags` against the site,
@@ -337,7 +338,7 @@ and the key lifetime bounds the agent.
 | 1 | a host failed or was unreachable, the play failed, the model does not load, the agent holds another key, a signal ended the run, the merge-back failed, an unexpected error |
 | 2 | usage, or refused: a path, the boundary, the snapshot, the settings, the site's release pin, a role outside the release, a tag, a site word the writer refuses, an unreadable public half, the pre-flight |
 | 3 | missing: the automation key, a `stop` slot, a play target's host key; or a host key the probe refused |
-| 4 | the store is locked, denied or unreachable, its [refresh](#the-store-refresh) was refused, or another run holds the site's [run lock](#the-run-lock) |
+| 4 | the store is locked, denied or unreachable, its [refresh](#the-store-refresh) was refused, another run holds the site's [run lock](#the-run-lock), or the [settings or the state](#controller-settings) lie under the bare site name or are another repository's |
 
 The code comes first from phase 0, else from `ansible-playbook`.
 
@@ -414,7 +415,10 @@ provider's status; the automation key by `exists` only, never its value; the sit
 from source; and per trust word the hosts whose key a converge would accept now
 ([Host keys](#host-keys): `ssh.trust` over the committed halves and the carried file, no probe).
 The store's clone and the site checkout are two clones of two remotes, each reported from its own
-configuration. Each freshness is one `ls-remote`, no fetch: the line says `(ls-remote)`. The
+configuration. A refusal that prints commands (a store, settings or a state under the bare site
+name) prints them below its finding, one per line; while a run is open on that state, nothing but
+the release and that finding is printed.
+Each freshness is one `ls-remote`, no fetch: the line says `(ls-remote)`. The
 site's remote is read from a configuration its worktrees share with agents, so only ssh and a
 local path are contacted, and a configuration that rewrites URLs or allows a protocol is not
 contacted at all. A site checkout without an upstream is stated, not checked. Exit 0 ready, 1
@@ -443,13 +447,14 @@ operator is read or written. One session, built only from the converge's own par
 
 1. The site path and the [boundary](#the-boundary) (`checked_commit`): the site checkout on `main`,
    clean, outside every agent worktree; the product checkout too when run from source.
-2. A session directory `<state>/ssh/s-<id>`, 0700, holding a flock for its life. Each start first
+2. The [release pin](#the-release-pin) and the [settings](#controller-settings), then a session
+   directory `<state>/ssh/s-<id>`, 0700, holding a flock for its life. Each start first
    clears every session directory whose flock is free (`ssh.clear_stale`: the agent emptied and
    stopped, the directory removed). It never lies under `<state>/run`, so a converge's sweep of
    dead runs never takes a live session, and it takes no run lock: a session writes nothing a
    converge reads, so it may run beside one.
-3. The [snapshot](#the-snapshot) of the checked commit into the session directory, the site's
-   [release pin](#the-release-pin), the model, the inventory.
+3. The [snapshot](#the-snapshot) of the checked commit into the session directory, the model, the
+   inventory.
 4. The host: one the inventory lists in `unreachable` is refused naming its finding; a parked host,
    a device or an unknown name is refused.
 5. The store, opened on the model just loaded (its view derives from it; the snapshot is not loaded
@@ -513,8 +518,8 @@ since both log in with the automation key; this record is the one place that can
 ends with one stderr line naming the host, its exit and the record.
 
 **Where the time goes.** `timing` in the record has one field per phase, in seconds: before
-anything connects `boundary` (git checks of the checkout), `settings`, `sweep` (stale sessions),
-`snapshot`, `load` (the model and the release pin), `inventory`, `store_open`, `host_keys` (the
+anything connects `boundary` (git checks of the checkout), `settings` (with the release pin),
+`sweep` (stale sessions), `snapshot`, `load` (the model), `inventory`, `store_open`, `host_keys` (the
 slot reads), `known_hosts` (files and `ssh_config`), `agent_start`, `key_load` (the key from the
 store into the agent), `agent_verify`, and `before_connect`, their sum from the start of the
 session to the record's `start`; then `ssh` (`cp`: `probe`, `transfer`, `digest`) and `teardown`.
@@ -713,13 +718,18 @@ pre-flight's recheck from the child. An installed release has no such window.
 
 ## Controller settings
 
-`~/.config/fundament/secrets/converge/<site>.toml`, optional, held to the same path
+`~/.config/fundament/secrets/converge/<site>.<base domain>.toml`, optional, held to the same path
 rule, owner and mode as the store's settings file, since it decides where the run's
 configuration and the carried `known_hosts` live. Keys and defaults:
-`settings.load_run_settings`.
+`settings.load_run_settings`. File and default state go by the store's key (`SiteInfo.key`, the
+site's name and base domain), so two sites of one name share neither the run lock nor the carried
+host keys. Where the store's settings file records another repository under that key, both are
+refused before they are read
+([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
 
 - `state` - the run lock, the carried `known_hosts`, the run directories; default
-  `~/.local/state/fundament/<site>`.
+  `~/.local/state/fundament/<site>.<base domain>`. A site that names one shares it with every
+  site that names the same.
 - `output` - the kept outputs of each run; default `<state>/out`.
 - `agent_key_lifetime` - how long the agent holds the key: a run's bound.
 - `store_refresh` - default `true`: every run brings the store's clone to its remote's tip
@@ -728,14 +738,15 @@ configuration and the carried `known_hosts` live. Keys and defaults:
 
 Both directories are absolute, their own real path, under the caller's home and outside
 the site and product checkouts. They hold no secret, so they lie outside the store's
-`secrets` segment and every tool can read a run's log; the secret store keeps its own
-state under `~/.local/state/fundament/secrets/`, and a site named `secrets` must set
-`state`.
+`secrets` segment and every tool can read a run's log; only the sockets lie under
+`~/.local/state/fundament/secrets/`.
 
-A state under `~/.local/state/fundament/secrets/<site>`, the default of earlier releases, is
-left alone: each run names it in one `warning:` line, and copies its
-`known_hosts` into a new state that has none, so a host trusted on first use there is not
-trusted on first use again. Remove it once nothing in it is needed.
+Settings or a state under the bare site name, the place of earlier releases, are never used. They
+are refused with exit 4, the old paths and the operator's `mv` commands, one per line; nothing is
+moved. While a run or a session may be open there, by its lock or by its agent's socket, the
+refusal says so instead and prints no command. `fundament controller SITE check` prints the same
+with the store's commands:
+[../operate/repin.md#a-site-goes-by-name-and-base-domain](../operate/repin.md#a-site-goes-by-name-and-base-domain).
 
 ## The run directory
 

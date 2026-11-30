@@ -1,5 +1,5 @@
-"""`fundament controller SITE check|import-known-hosts`: what the check never reads, and the
-import's refusal of a contradicting carried line."""
+"""`fundament controller SITE check|import-known-hosts`: what the check never reads, the import's
+refusal of a contradicting carried line, and what two sites of one name do not share."""
 
 from __future__ import annotations
 
@@ -13,7 +13,10 @@ from secret_fakes import MemoryProvider, build_store, derived, home_at, ssh_key
 
 from fundament_cli import controller
 from fundament_cli.converge import release
+from fundament_cli.converge.settings import RunLock
 from fundament_cli.converge.ssh import fingerprint, key_of
+from fundament_secrets.errors import OperatorStep
+from fundament_secrets.owner import root_commit
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
@@ -29,17 +32,25 @@ class NoValue(MemoryProvider):
         raise AssertionError(f"the controller check read the value of {ref}")
 
 
+def repository(base: Path, base_domain: str) -> Path:
+    """A site `example` in a repository of its own, of a root commit of its own."""
+    site = base / "example"
+    shutil.copytree(EXAMPLE, site)
+    for file in site.rglob("*.yml"):
+        file.write_text(file.read_text().replace("example.org", base_domain))
+    for args in (("init", "-q", "--template=", "-b", "main"), ("add", "-A"),
+                 ("commit", "-qm", str(site))):
+        subprocess.run(["git", *args], cwd=site, env={**os.environ, **GIT_ENV}, check=True,
+                       capture_output=True)
+    return site
+
+
 @pytest.fixture
 def site(tmp_path, monkeypatch) -> Path:
     """The fixture site, a clean checkout on main, its automation key in a store that holds
     it but never gives it out."""
     home_at(monkeypatch, tmp_path)
-    site = tmp_path / "example"
-    shutil.copytree(EXAMPLE, site)
-    for args in (("init", "-q", "--template=", "-b", "main"), ("add", "-A"),
-                 ("commit", "-qm", "site")):
-        subprocess.run(["git", *args], cwd=site, env={**os.environ, **GIT_ENV}, check=True,
-                       capture_output=True)
+    site = repository(tmp_path, "example.org")
     store = build_store(tmp_path / "store-view", slots=(
         derived("site/automation-key", "blob", "stop"),),
         entities={"host": None, "service": None, "account": None, "person": None})
@@ -64,7 +75,7 @@ def test_an_import_contradicting_a_carried_line_writes_nothing(site, tmp_path, c
     its key. Both fingerprints are named and nothing is merged, the other host's line
     neither."""
     carried_key, other_key, spoke_key = (ssh_key(bytes([n]) * 32)[1] for n in (1, 2, 3))
-    state = tmp_path / ".local" / "state" / "fundament" / "example"
+    state = tmp_path / ".local" / "state" / "fundament" / "example.example.org"
     state.mkdir(parents=True)
     (state / "known_hosts").write_text(f"anchor1 {carried_key}\n")
     before = (state / "known_hosts").read_bytes()
@@ -76,3 +87,66 @@ def test_an_import_contradicting_a_carried_line_writes_nothing(site, tmp_path, c
             f"{fingerprint(key_of(other_key))} in the file") in err
     assert "nothing was written" in err
     assert (state / "known_hosts").read_bytes() == before
+
+
+def test_two_sites_of_one_name_share_no_lock_no_known_hosts_no_settings(site, tmp_path, capsys):
+    """In two repositories on one controller: each carries its own host keys, imports while a
+    run of the other holds its lock, and reads its own settings. A third of the first's base
+    domain too is refused before it reads or writes anything of the first's."""
+    other = repository(tmp_path / "b", "example.com")
+    third = repository(tmp_path / "c", "example.org")
+    states = tmp_path / ".local" / "state" / "fundament"
+    secrets = tmp_path / ".config" / "fundament" / "secrets"
+    (secrets / "converge").mkdir(parents=True)
+    settings = secrets / "converge" / "example.example.org.toml"
+    settings.write_text("store_refresh = false\n")
+    settings.chmod(0o600)
+    files = []
+    for n in (1, 2):
+        files.append(tmp_path / f"known_hosts-{n}")
+        files[-1].write_text(f"anchor1 {key_of(ssh_key(bytes([n]) * 32)[1])}\n")
+
+    def imported(directory: Path, file: Path) -> int:
+        return controller.main([str(directory), "import-known-hosts", str(file)])
+
+    assert imported(site, files[0]) == 0
+    with RunLock(states / "example.example.org"):
+        assert imported(other, files[1]) == 0, capsys.readouterr().err
+        assert imported(site, files[0]) == 4
+    carried = {path.name: (path / "known_hosts").read_text() for path in states.iterdir()}
+    assert carried == {"example.example.org": files[0].read_text(),
+                       "example.example.com": files[1].read_text()}
+    capsys.readouterr()
+    controller.main([str(site), "check"])
+    assert f"store refresh: off (store_refresh = false in {settings})" in capsys.readouterr().out
+    controller.main([str(other), "check"])
+    assert "ok: store refresh: on" in capsys.readouterr().out
+
+    recorded = secrets / "example.example.org.toml"
+    recorded.write_text(f'[site]\nrepository = "{root_commit(site)}"\n')
+    recorded.chmod(0o600)
+    settings.write_text("read by the third, this would be refused as no settings file\n")
+    assert imported(third, files[1]) == 4
+    assert "it belongs to the repository with root commit" in capsys.readouterr().err
+    assert (states / "example.example.org" / "known_hosts").read_text() == files[0].read_text()
+
+
+def test_the_check_prints_every_command_of_the_repin_and_none_under_a_run(
+        site, tmp_path, monkeypatch, capsys):
+    """The converge's and the store's, a line each. While a run is open the store's are not
+    printed either: they move the store under it."""
+    def denied(site_dir):
+        raise OperatorStep(["store x: run:", "  mv a b", "If not, not."])
+
+    monkeypatch.setattr("fundament_secrets.open_store", denied)
+    bare = tmp_path / ".local" / "state" / "fundament" / "example"
+    bare.mkdir(parents=True)
+    assert controller.main([str(site), "check"]) == 1
+    out = capsys.readouterr().out.splitlines()
+    assert out.index(f"  mv {bare} {bare}.example.org") < out.index("  mv a b")
+    assert "finding: store: store x: run:" in out
+    with RunLock(bare):
+        assert controller.main([str(site), "check"]) == 1
+    out = capsys.readouterr().out
+    assert "finding: converge settings: run state example.example.org: a run or a session" in out
+    assert "  mv " not in out

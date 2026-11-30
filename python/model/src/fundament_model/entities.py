@@ -13,6 +13,7 @@ from datetime import date
 from typing import Any
 
 from fundament_secrets.routes import StoreConfig
+from fundament_secrets.site import site_key
 from fundament_secrets.slots import Slot
 
 # Vocabularies code selects on. Product-level, so they live here and not in a
@@ -512,6 +513,10 @@ class SiteInfo:
     # The site of its repository this one takes hosts and identity from, relative to the
     # site (`../lab`), with `origin.yml` saying what; None: no origin.
     origin: str | None = None
+
+    @property
+    def key(self) -> str:
+        return site_key(self.name, self.base_domain)
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 
 class SecretError(Exception):
     """Every failure of the store; the CLI maps the subclasses to its exit codes."""
@@ -37,6 +39,15 @@ class StoreLocked(SecretError):
 
 class StoreDenied(SecretError):
     """The platform refused: a missing entitlement, no UI session, an unreadable sentinel."""
+
+
+class OperatorStep(StoreDenied):
+    """Refused until the operator ran the commands of the text. `lines`: the text by its lines,
+    a command's indented, for a printer that escapes a newline within one."""
+
+    def __init__(self, lines: Iterable[str]) -> None:
+        self.lines = tuple(lines)
+        super().__init__("\n".join(self.lines))
 
 
 class StoreUnreachable(SecretError):

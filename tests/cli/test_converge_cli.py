@@ -12,6 +12,8 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,7 +24,7 @@ from secret_fakes import build_store, derived, home_at
 from fundament_cli.converge import cli, release
 from fundament_cli.converge import play as play_module
 from fundament_cli.converge.ansible_cfg import PLAY_VARS
-from fundament_cli.converge.settings import socket_dir
+from fundament_cli.converge.settings import RunLock, SessionLock, socket_dir
 from fundament_cli.converge.targets import params_yaml
 from fundament_model.inventory import PCT_CONNECTION
 from fundament_secrets.generators import SshKey
@@ -92,9 +94,9 @@ def world(monkeypatch):
     settings = top / ".config" / "fundament" / "secrets" / "converge"
     settings.mkdir(parents=True)
     # The default state (it overflowed sun_path on a macOS home).
-    (settings / "example.toml").write_text("agent_key_lifetime = 600\n")
-    (settings / "example.toml").chmod(0o600)
-    state = top / ".local" / "state" / "fundament" / "example"
+    (settings / "example.example.org.toml").write_text("agent_key_lifetime = 600\n")
+    (settings / "example.example.org.toml").chmod(0o600)
+    state = top / ".local" / "state" / "fundament" / "example.example.org"
     yield {"top": top, "site": site, "state": state, "private": private}
     shutil.rmtree(top, ignore_errors=True)
 
@@ -594,20 +596,54 @@ def test_a_release_without_the_host_kit_is_refused_before_any_play(world, fake_c
     assert not (world["state"] / "seen.json").exists()
 
 
-def test_the_old_state_is_left_alone_and_its_known_hosts_carried(world, fake_child, capsys):
-    """fix-8: the state left the store's secrets/; the old one is named, never changed."""
-    old = world["top"] / ".local" / "state" / "fundament" / "secrets" / "example"
-    (old / "out").mkdir(parents=True)
-    (old / "known_hosts").write_text("anchor1 ssh-ed25519 AAAA\n")
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+def test_a_run_never_goes_on_with_the_state_of_another_key(world, fake_child, monkeypatch, capsys):
+    """The key is read before the snapshot: a site.yml edited in between gave it a state that
+    is not the state of the site it converges."""
+    import fundament_model
+
+    read = fundament_model.load_site_info
+    monkeypatch.setattr("fundament_model.load_site_info",
+                        lambda d: replace(read(d), base_domain="example.com"))
+    monkeypatch.setattr("fundament_secrets.open_store",
+                        lambda *a, **k: pytest.fail("store opened"))
+    assert converge(str(world["site"]), "--limit", "anchor1") == 2
+    assert "site.yml changed under the run" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("left", ["run lock", "session", "agent", "unclear", "dead agent"])
+def test_no_command_moves_a_state_a_run_may_be_open_on(world, fake_child, capsys, left):
+    """Under the bare name: a run before its agent, a session, an agent alone (its runner was
+    killed), and a socket that cannot be told from one are refused first. A dead agent's
+    socket is nobody's: the operator's commands follow, a line each."""
+    root = world["top"] / ".local" / "state" / "fundament"
+    bare = root / "example"
+    place = bare / ("ssh/s-1" if left == "session" else "run/1")
+    place.mkdir(parents=True)
+    agent = socket_dir(place) / "a"
+    with ExitStack() as held:
+        if left == "run lock":
+            held.enter_context(RunLock(bare))
+        elif left == "session":
+            held.enter_context(SessionLock(place / "lock"))
+        elif left == "unclear":
+            agent.parent.mkdir(parents=True)
+            agent.write_text("")
+        else:
+            agent.parent.mkdir(parents=True)
+            listener = held.enter_context(socket.socket(socket.AF_UNIX))
+            listener.bind(str(agent))
+            if left == "agent":
+                listener.listen()
+            else:
+                listener.close()
+        assert converge(str(world["site"]), "--limit", "anchor1") == 4
     err = capsys.readouterr().err
-    assert f"warning: {old} is the state directory of a release before fix-8" in err
-    assert "its known_hosts was copied" in err
-    assert "anchor1 ssh-ed25519 AAAA" in (world["state"] / "known_hosts").read_text()
-    assert sorted(p.name for p in old.iterdir()) == ["known_hosts", "out"]
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
-    err = capsys.readouterr().err
-    assert err.count(str(old)) == 1 and "copied" not in err
+    assert bare.is_dir() and not world["state"].exists()
+    if left == "dead agent":
+        assert f"\n  mv {bare} {world['state']}\n" in err
+    else:
+        assert "refused: run state example.example.org: " in err and "mv " not in err
+        assert str(agent if left in ("agent", "unclear") else "lock") in err
 
 
 @pytest.mark.skipif(shutil.which("git-crypt") is None, reason="git-crypt is not installed")
@@ -640,7 +676,8 @@ def test_converge_refuses_a_store_that_cannot_reach_its_remote(world, fake_child
     assert f"store refresh: the store's remote origin ({remote}): git fetch failed" in err
     assert "store_refresh = false in " in err
     assert not (world["state"] / "seen.json").exists()
-    settings = top / ".config" / "fundament" / "secrets" / "converge" / "example.toml"
+    settings = top / ".config" / "fundament" / "secrets" / "converge" / \
+        "example.example.org.toml"
     settings.write_text("store_refresh = false\n")
     assert converge(str(world["site"]), "--limit", "anchor1") == 0
     assert f"store refresh: skipped: store_refresh = false in {settings}" in \

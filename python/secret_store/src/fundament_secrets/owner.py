@@ -9,7 +9,8 @@ commit: the same in every clone and worktree of a repository, another in any oth
 
 `init-store` records it; for a store made elsewhere the operator appends it. A guard against a
 mix-up, not a boundary: whoever writes the settings file writes the line. Nothing here moves or
-removes a store; every refusal prints the operator's commands.
+removes a store; every refusal prints the operator's commands. The run state and the converge
+settings go by the same key and ask the same record (`belongs`).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import shlex
 from collections.abc import Mapping
 from pathlib import Path
 
-from .errors import StoreDenied
+from .errors import OperatorStep, StoreDenied
 from .provider import Provider, outside_sandbox
 from .settings import OWNER, OWNER_KEY, load_settings, recorded_owner, settings_path
 from .site import SiteView
@@ -90,20 +91,28 @@ def _bare(view: SiteView, providers: Mapping[str, Provider], env: Mapping[str, s
     return _unmoved([*pairs, (old, new)])
 
 
+def belongs(key: str, file: Path, checkout: Path) -> bool:
+    """Whether `file`, the settings of what goes by `key`, records the repository holding
+    `checkout`; False where it records none, StoreDenied where it records another."""
+    recorded = recorded_owner(file)
+    if recorded is None:
+        return False
+    root = root_commit(checkout)
+    if root != recorded:
+        raise StoreDenied(
+            f"store {key}: it belongs to the repository with root commit {recorded} "
+            f"({file}, [{OWNER}] {OWNER_KEY}), and {checkout} lies in the repository with "
+            f"root commit {root}. Two sites never share a store: give this site a name or a "
+            "base domain of its own (site.yml). Only where the line is wrong about the "
+            f"store, correct it in {file}")
+    return True
+
+
 def require(view: SiteView, file: Path, providers: Mapping[str, Provider], checkout: Path,
             env: Mapping[str, str]) -> None:
     """StoreDenied unless the store under the view's key belongs to the repository holding
     `checkout`, the site directory there; a store not made yet belongs to none and passes."""
-    recorded = recorded_owner(file)
-    if recorded is not None:
-        root = root_commit(checkout)
-        if root != recorded:
-            raise StoreDenied(
-                f"store {view.key}: it belongs to the repository with root commit {recorded} "
-                f"({file}, [{OWNER}] {OWNER_KEY}), and {checkout} lies in the repository with "
-                f"root commit {root}. Two sites never share a store: give this site a name or a "
-                "base domain of its own (site.yml). Only where the line is wrong about the "
-                f"store, correct it in {file}")
+    if belongs(view.key, file, checkout):
         return
     bare = _bare(view, providers, env) if file == settings_path(view.key) else []
     if not bare and not any(p.present() for p in providers.values()):
@@ -127,7 +136,9 @@ def require(view: SiteView, file: Path, providers: Mapping[str, Provider], check
         lines.append(f"If it is another site's (a site {view.name} of another repository, or a "
                      "checkout another settings file names), run that site's commands first, or "
                      "here the last command alone.")
+        lines.append(f"fundament controller {shlex.quote(str(checkout))} check prints these with "
+                     "those of the run state, and none while a run or a session may be open.")
         if "keychain" in providers:
             lines.append(f"The keychain service is fundament/{view.key}; items under "
                          f"fundament/{view.name} are not read and not moved.")
-    raise StoreDenied("\n".join(lines))
+    raise OperatorStep(lines)

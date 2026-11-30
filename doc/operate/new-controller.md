@@ -15,8 +15,8 @@ Paths under the real passwd home, per site:
 | The store's settings | `~/.config/fundament/secrets/<site>.<base domain>.toml`: the repository the store belongs to, and what differs from the defaults | `init-store`, or the operator ([../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings)) |
 | The git-crypt store checkout | `~/.config/fundament/secrets/<site>.<base domain>`, or the settings' `[git-crypt] checkout` | [../secret-store/providers.md#git-crypt](../secret-store/providers.md#git-crypt) |
 | The exported key, where it is kept on this controller | `~/.config/fundament/secrets/<site>.<base domain>.key` | the operator; the product reads it nowhere |
-| The converge's settings | `~/.config/fundament/secrets/converge/<site>.toml` (optional): `state`, `output`, `agent_key_lifetime`, `store_refresh` | [../converge/index.md#controller-settings](../converge/index.md#controller-settings) |
-| Run lock, carried `known_hosts`, run directories | `state`, default `~/.local/state/fundament/<site>` | the converge settings |
+| The converge's settings | `~/.config/fundament/secrets/converge/<site>.<base domain>.toml` (optional): `state`, `output`, `agent_key_lifetime`, `store_refresh` | [../converge/index.md#controller-settings](../converge/index.md#controller-settings) |
+| Run lock, carried `known_hosts`, run directories | `state`, default `~/.local/state/fundament/<site>.<base domain>` | the converge settings |
 | Kept run outputs | `output`, default `<state>/out` | the converge settings |
 | The ssh agent's socket, a run's or a `fundament ssh` or `fundament cp` session's | `~/.local/state/fundament/secrets/.s/` | fixed |
 | `fundament ssh` and `fundament cp` sessions | `<state>/ssh/s-<id>`, removed when the session ends; the record in `<output>/<id>` | the converge settings |
@@ -71,7 +71,8 @@ configuration.
    the automation key, the site checkout, the host keys). Exit 0 ready, 1 findings, 2 the site
    does not load. It writes nothing; every fix that creates or imports is a command it names.
 5. Import the carried `known_hosts` of the first controller (its `<state>/known_hosts`, by default
-   `~/.local/state/fundament/<site>/known_hosts`, which holds no secret), copied over as a file:
+   `~/.local/state/fundament/<site>.<base domain>/known_hosts`, which holds no secret), copied over
+   as a file:
    ```
    fundament controller SITE import-known-hosts <copy of the first controller's known_hosts>
    ```

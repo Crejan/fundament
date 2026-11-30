@@ -28,7 +28,7 @@ from typing import Any
 from fundament_model.entities import PHASES
 from fundament_model.inventory import PCT_CONNECTION
 from fundament_model.profile_table import ANSIBLE_TAGS
-from fundament_secrets.errors import SettingsError
+from fundament_secrets.errors import OperatorStep, SettingsError
 from fundament_secrets.site import site_directory
 
 from . import boundary, release, report
@@ -48,7 +48,6 @@ from .settings import (
     RunLock,
     holder,
     load_run_settings,
-    old_state,
     path_refusal,
     remove_run_dir,
     run_dir,
@@ -286,27 +285,16 @@ def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts,
     return refused
 
 
-def carry_old_state(site: str, state: Path, facts: dict[str, Any]) -> None:
-    """The default state before fix-8 lay under the store's `secrets/`: it is left alone and
-    named once; its carried known_hosts seeds a state that has none, so a host trusted on
-    first use there is not trusted on first use again."""
-    from . import ssh
-
-    old = old_state(site)
-    if old is None or old == state:
-        return
-    source, target = old / ssh.KNOWN_HOSTS, state / ssh.KNOWN_HOSTS
-    carried = source.is_file() and not target.exists()
-    if carried:
-        target.write_bytes(source.read_bytes())
-        os.chmod(target, 0o600)
-    facts.setdefault("warnings", []).append(
-        f"{old} is the state directory of a release before fix-8, unused now"
-        + (f"; its known_hosts was copied to {state}" if carried else "")
-        + f"; runs and outputs live under {state}; remove it once nothing there is needed")
+def same_site(read, checked) -> None:
+    """The snapshot's site is the one whose key and pin decided what the run uses, read from
+    the worktree: before the snapshot there is no directory to write one to."""
+    if (read.key, read.release) != (checked.key, checked.release):
+        raise Refused(f"site.yml changed under the run: {checked.key} at release "
+                      f"{checked.release} when it began, {read.key} at {read.release} in the "
+                      "commit; run it again")
 
 
-def refresh_store(store, site: str, facts: dict[str, Any]) -> None:
+def refresh_store(store, key: str, facts: dict[str, Any]) -> None:
     """The store's clones brought to their remotes' tips before anything of the run reads
     the store: the host-key slots, the automation key and the gate in the child (G5). A
     remote out of reach, or a clone that diverged from it, refuses the run with exit 4; a
@@ -319,7 +307,7 @@ def refresh_store(store, site: str, facts: dict[str, Any]) -> None:
         raise Unavailable(
             f"store refresh: {exc}; the run is refused before the secret gate, which would "
             "read a clone that may lag its remote. A controller that works alone offline sets "
-            f"store_refresh = false in {settings_file(site)}") from None
+            f"store_refresh = false in {settings_file(key)}") from None
     except TransactionConflict as exc:
         raise Unavailable(f"store refresh: {exc}") from None
 
@@ -356,12 +344,20 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     """One run of a playbook of the release against a site: the boundary, the lock, the run
     directory, the snapshot, the model, the agent, the host keys, the report and the teardown,
     the same for every verb; `facts` collects what the report shows, also on a failure."""
-    from fundament_model import ModelError, host_keys, load_site
+    from fundament_model import ModelError, host_keys, load_site, load_site_info
     from fundament_model.entities import MANAGED
     from fundament_model.inventory import inventory
     from fundament_secrets import open_store
 
     from . import snapshot, ssh
+
+    def loaded(load: Callable[[Path], Any], directory: Path) -> Any:
+        try:
+            return load(directory)
+        except ModelError as exc:
+            facts["refusals"] = [f"model: {p}" for p in exc.problems]
+            raise ConvergeError(f"{site_dir}: the model does not load "
+                                f"({len(exc.problems)} problem(s))") from None
 
     site_dir = site_path(site_text)
     facts["site"] = str(site_dir)
@@ -380,12 +376,13 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     if product is not None and (refusal := boundary.checkout_refusal(product, "product")):
         raise Refused(refusal)
     outside = tuple(Path(p) for p in (top, product) if p)
-    # The model refuses a site whose name differs from its directory: the settings' name.
-    settings = load_run_settings(site_dir.name, outside=outside)
+    info = loaded(load_site_info, site_dir)
+    if refusal := release.pin_refusal(info.release):
+        raise Refused(refusal)
+    settings = load_run_settings(info, site_dir, outside=outside)
     if not settings.store_refresh:
         facts["store_refresh"] = (f"skipped: store_refresh = false in {settings.file}; the "
                                   "store's clone is read as it is")
-    carry_old_state(site_dir.name, settings.state, facts)
     tools = ssh.resolve_tools()
     facts["executables"] = {"python": sys.executable, **tools}
     rid = run_id()
@@ -406,15 +403,9 @@ def run_playbook(site_text: str, facts: dict[str, Any],
         try:
             snap = snapshot.export_site(top, prefix, shared, commit,
                                         run / snapshot.SNAPSHOT_DIR, site_dir.name)
-            try:
-                site = load_site(snap)
-            except ModelError as exc:
-                facts["refusals"] = [f"model: {p}" for p in exc.problems]
-                raise ConvergeError(f"{site_dir}: the model does not load "
-                                    f"({len(exc.problems)} problem(s))") from None
+            site = loaded(load_site, snap)
             facts["site"] = site.info.name
-            if refusal := release.pin_refusal(site.info.release):
-                raise Refused(refusal)
+            same_site(site.info, info)
             inv = inventory(site)
             root = release.collection_root()
             if problems := release.dependency_refusals(root):
@@ -433,7 +424,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             # The view from the snapshot; public halves the gate writes go to the checkout.
             store = open_store(snap, public_root=site_dir / "public", checkout=site_dir)
             if settings.store_refresh:
-                refresh_store(store, site_dir.name, facts)
+                refresh_store(store, info.key, facts)
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
             seed, halves, empty = _seed(site, snap, store, strict, keys, plan.hosts)
             prepared = ssh.KnownHosts(run, settings.state)
@@ -577,8 +568,11 @@ def run_verb(body: Callable[[dict[str, Any]], int], verb: str = "converge") -> i
 
             code = _code(exc)
             known = isinstance(exc, ConvergeError | SecretError | OSError)
-            facts.setdefault("refusals", []).append(
-                str(exc) if known else f"error: {type(exc).__name__}: {exc}")
+            if isinstance(exc, OperatorStep):
+                text, *facts["steps"] = exc.lines
+            else:
+                text = str(exc) if known else f"error: {type(exc).__name__}: {exc}"
+            facts.setdefault("refusals", []).append(text)
     finally:
         for s, handler in previous.items():
             signal.signal(s, handler)
