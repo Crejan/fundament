@@ -159,9 +159,10 @@
 
 - name: Note whether the service enters itself in the broker's list
   ansible.builtin.set_fact:
+    # An empty why renders as None, not ''.
     player_service_entry: >-
-      {{ player_url | length > 0 and player_host_cert_why | length == 0 }}
-    player_service_entry_why: "{{ player_host_cert_why }}"
+      {{ player_url | length > 0 and player_host_cert_why | default('', true) | length == 0 }}
+    player_service_entry_why: "{{ player_host_cert_why | default('', true) }}"
   vars:
     player_cert_lines: "{{ player_host_cert_said.stdout | default('') }}"
     player_live_print: "{{ (player_host_key_print.stdout | default('')).split()[1:2] }}"
