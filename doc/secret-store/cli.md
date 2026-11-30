@@ -70,6 +70,9 @@ site name ([index.md#whose-store-it-is](index.md#whose-store-it-is)).
   each other. The value is written exactly as its kind encodes it, no
   newline added; a value that holds its own trailing newline (a `record`)
   keeps it.
+- **`fundament person invite` shows a value too**, the one-time code it has
+  just stored, under the same two rules: a terminal, no agent session
+  ([../model/approvals.md#a-persons-machine](../model/approvals.md#a-persons-machine)).
 - **The scrollback holds a printed value.** Clear it afterwards (`clear`
   and the terminal's own clear-scrollback); the command does not.
 - **`rm` and every `--replace` ask for the ref typed back** on a terminal;

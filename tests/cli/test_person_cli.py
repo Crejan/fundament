@@ -1,0 +1,416 @@
+"""`fundament person invite` and `enrol`: the code on a terminal and nowhere else, and what enrol
+refuses before a key is written. A site and persons that are invented, a store in memory, a clock
+and a random source that are fixed; ssh-keygen makes the signatures, and the expected tags come
+from openssl and from another HMAC than the command's."""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import shutil
+import subprocess
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+import yaml
+from cryptography.hazmat.primitives import hashes, hmac, serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
+from secret_fakes import MemoryProvider, home_at
+
+from fundament_cli import enrolment, person
+from fundament_model import load_site
+from fundament_model.secret_site import view
+from fundament_secrets import Store, StoreConfig
+from fundament_secrets.generators import SshCa, SshKey, X509Ca
+from fundament_secrets.provider import AGENT_SESSION
+
+ROOT = Path(__file__).resolve().parents[2]
+SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
+NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+# The fixed random source: the first code is bytes 0 to 9, the second 10 to 19.
+CODE, KEY = "AAAQ-EAYE-AUDA-OCAJ", bytes(range(10))
+SECOND_KEY = bytes(range(10, 20))
+SLOT = "person/carol/setup-code"
+PURPOSES = ("confirmed", "automatic", "delegation", "connection")
+ONE = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIqI4910CfGV/VLbLTy6XXLKZwm/HZQSG/N0iAG0D29c"
+TWO = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIE5dw6ofRdfVqNUZsNMfszLjYqRtO43ol32D1uPybOU"
+BUNDLE = "pledge-setup-v1@procession"
+REQUEST = "enrolment-v1@procession"
+
+
+def tag(label: str, key: bytes, doc: bytes) -> bytes:
+    made = hmac.HMAC(key, hashes.SHA256())
+    made.update(label.encode() + b"\x00" + doc)
+    return made.finalize()
+
+
+def b64(data: bytes) -> str:
+    return base64.b64encode(data).decode()
+
+
+def line(data: dict) -> bytes:
+    return json.dumps(data, separators=(",", ":")).encode()
+
+
+def public() -> str:
+    return ed25519.Ed25519PrivateKey.generate().public_key().public_bytes(
+        serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
+
+
+class Terminal(io.StringIO):
+    def isatty(self) -> bool:
+        return True
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory) -> Path:
+    """The site without a directory, with a broker, its pinned release and the three anchors."""
+    site = tmp_path_factory.mktemp("sites") / "example-two"
+    shutil.copytree(SITES / "example-two", site)
+    services = yaml.safe_load((site / "services.yml").read_text())
+    services["approvals"] = {
+        "type": "approval-broker", "provided_by": {"host": "jump"},
+        "params": {"release": {"path": "/srv/tools.tar.gz", "sha256": "0" * 64},
+                   "client_release": {"tag": "v1.2.3", "sha256": "f" * 64}}}
+    (site / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    for ref, made in (("x509", X509Ca()), ("ssh", SshCa()), ("approvals", SshKey())):
+        half = made.generate({})[1].public_half
+        path = site / "public" / "site" / "ca" / f"{ref}.pub"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(half.rstrip(b"\n") + b"\n")
+    with (site / "persons.yml").open("a") as handle:
+        handle.write("# The end of the people.\n")
+    return site
+
+
+@pytest.fixture(scope="module")
+def key_file(tmp_path_factory) -> Path:
+    """The connection key of carol's machine, a throwaway."""
+    path = tmp_path_factory.mktemp("keys") / "connection"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f", str(path)],
+                   check=True)
+    return path
+
+
+class World:
+    def __init__(self, site: Path, work: Path, key_file: Path, monkeypatch, capsys) -> None:
+        self.site, self.work, self.key_file = site, work, key_file
+        self.monkeypatch, self.capsys = monkeypatch, capsys
+        self.provider = MemoryProvider()
+        self.opened = 0
+        monkeypatch.setattr(person, "open_store", self._open)
+
+    def _open(self, path, view):
+        self.opened += 1
+        return Store(replace(view, config=StoreConfig("memory", ())), {"memory": self.provider})
+
+    def run(self, *argv: str, terminal: bool = True) -> tuple[int, str, str]:
+        out = Terminal() if terminal else io.StringIO()
+        with self.monkeypatch.context() as m:
+            m.setattr("sys.stdout", out)
+            code = person.main(list(argv))
+        return code, out.getvalue(), self.capsys.readouterr().err
+
+    def invite(self, *argv: str) -> dict:
+        code, _out, err = self.run("invite", str(self.site), "carol", "--out", str(self.work),
+                                   *argv)
+        assert code == 0, err
+        return self.bundle()
+
+    @property
+    def bundle_file(self) -> Path:
+        return self.work / "carol-example-two.pledge"
+
+    def bundle(self) -> dict:
+        return json.loads(base64.b64decode(json.loads(self.bundle_file.read_bytes())["doc"]))
+
+    def document(self, **changes) -> dict:
+        """The request that answers the bundle written last."""
+        doc = base64.b64decode(json.loads(self.bundle_file.read_bytes())["doc"])
+        said = json.loads(doc)
+        digest = hashes.Hash(hashes.SHA256())
+        digest.update(doc)
+        keys = {p: public() for p in PURPOSES[:3]}
+        keys["connection"] = self.key_file.with_suffix(".pub").read_text().strip()
+        return {"v": 1, "type": "enrolment", "site": said["site"], "person": said["person"],
+                "invite": said["invite"], "bundle": f"sha256:{digest.finalize().hex()}",
+                "at": "2026-11-30T12:00:00Z", "keys": keys, **changes}
+
+    def sign(self, doc: bytes, key: Path | None = None) -> bytes:
+        return subprocess.run(
+            ["ssh-keygen", "-q", "-Y", "sign", "-n", REQUEST, "-f", str(key or self.key_file)],
+            input=doc, capture_output=True, check=True).stdout
+
+    def request(self, doc: bytes | dict, *, key: bytes = KEY, label: str = REQUEST,
+                signature: bytes | None = None) -> Path:
+        doc = line(doc) if isinstance(doc, dict) else doc
+        path = self.work / "carol.enrolment"
+        path.write_bytes(line({"doc": b64(doc), "doc_sig": b64(signature or self.sign(doc)),
+                               "mac": b64(tag(label, key, doc))}) + b"\n")
+        return path
+
+    def enrol(self, file: Path, *argv: str) -> tuple[int, str]:
+        code, out, err = self.run("enrol", str(self.site), str(file), *argv, terminal=False)
+        return code, out + err
+
+    def state(self) -> tuple[bytes, dict]:
+        return (self.site / "persons.yml").read_bytes(), dict(self.provider.data)
+
+    def refuses(self, file: Path, why: str) -> None:
+        before = self.state()
+        code, said = self.enrol(file)
+        assert code == 2 and why in said, said
+        assert self.state() == before
+
+
+@pytest.fixture
+def world(template, key_file, tmp_path, monkeypatch, capsys) -> World:
+    home_at(monkeypatch, tmp_path)
+    monkeypatch.delenv(AGENT_SESSION, raising=False)
+    site = tmp_path / "example-two"
+    shutil.copytree(template, site)
+    work = tmp_path / "work"
+    work.mkdir()
+    random = iter(range(256))
+    monkeypatch.setattr("secrets.token_bytes", lambda n: bytes(next(random) for _ in range(n)))
+    ids = iter(range(1, 256))
+    monkeypatch.setattr("uuid.uuid4", lambda: UUID(int=next(ids), version=4))
+    monkeypatch.setattr(person, "now", lambda: NOW)
+    return World(site, work, key_file, monkeypatch, capsys)
+
+
+@pytest.fixture
+def invited(world, template, monkeypatch) -> World:
+    """carol has an open invitation; the model is loaded once, for what is refused before a
+    key is written."""
+    loaded = load_site(template)
+    monkeypatch.setattr(person, "load_site", lambda path: loaded)
+    world.invite()
+    return world
+
+
+# -- the formats -------------------------------------------------------------------------------
+
+
+def test_the_bundle_has_the_formats_bytes_and_openssls_tag():
+    said = {
+        "release": {"sha256": f"sha256:{'0' * 62}ff", "tag": "v1.2.3"}, "ssh_ca": TWO,
+        "broker": {"address": "broker.example.net:8443", "server_name": "broker.example.net"},
+        "tls_root": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+        "approvals_ca": ONE, "site": "moorhen", "person": "quill",
+        "invite": "00000000-0000-4000-8000-00000000000a", "expires": "2026-12-07T12:00:00Z"}
+    doc = enrolment.bundle_document(said)
+    assert doc == (
+        b'{"v":1,"type":"pledge-setup","site":"moorhen","person":"quill",'
+        b'"invite":"00000000-0000-4000-8000-00000000000a","expires":"2026-12-07T12:00:00Z",'
+        b'"broker":{"address":"broker.example.net:8443","server_name":"broker.example.net"},'
+        b'"tls_root":"-----BEGIN CERTIFICATE-----\\nMIIB\\n-----END CERTIFICATE-----\\n",'
+        b'"approvals_ca":"' + ONE.encode() + b'","ssh_ca":"' + TWO.encode() + b'",'
+        b'"release":{"tag":"v1.2.3","sha256":"sha256:' + b"0" * 62 + b'ff"}}')
+    assert enrolment.document_hash(doc) == (
+        "sha256:2f25ecc009bd1ddc217f770738df8f9998519426072db5070f1a052be242e4d5")
+    assert enrolment.bundle_file(doc, CODE) == (
+        b'{"doc":"' + b64(doc).encode()
+        + b'","mac":"vEhCGUX+CSlNThn4N+cU3fxCDFWhU9gZqTg/eBNkkIU="}\n')
+    assert enrolment.tag(enrolment.REQUEST, CODE, doc).hex() == (
+        "1e8e5825ad7e2642202d18d1c24f33ce7a1e3b9e5cf4f9097552c6f7ee6d0253")
+    for member in ("vpn", "note"):  # no member the table does not have
+        with pytest.raises(enrolment.Invalid, match="and no other"):
+            enrolment.bundle_document({**said, member: "AAAA"})
+
+
+def test_a_tag_of_one_kind_never_verifies_as_the_other(invited):
+    invited.refuses(invited.request(invited.document(), label=BUNDLE), "the tag verifies under no")
+
+
+# -- the code ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("verb", ["invite", "enrol"])
+def test_an_agent_session_is_refused_before_the_site_loads_and_the_store_opens(
+        world, monkeypatch, verb):
+    monkeypatch.setenv(AGENT_SESSION, "1")
+    monkeypatch.setattr(person, "load_site", lambda path: pytest.fail("the site was loaded"))
+    code, out, err = world.run(verb, str(world.site), "carol")
+    assert (code, out, world.opened) == (2, "", 0)
+    assert f"fundament person {verb} is the operator's" in err and f"{AGENT_SESSION}=1" in err
+
+
+def test_the_code_reaches_no_pipe(world, monkeypatch):
+    monkeypatch.setattr(person, "load_site", lambda path: pytest.fail("the site was loaded"))
+    code, out, err = world.run("invite", str(world.site), "carol", "--out", str(world.work),
+                               terminal=False)
+    assert (code, out, world.opened) == (2, "", 0) and "only to a terminal" in err
+    assert world.provider.data == {} and list(world.work.iterdir()) == []
+
+
+def test_the_code_reaches_the_terminal_and_no_file_log_argument_or_environment(
+        world, monkeypatch):
+    started = []
+    run = subprocess.run
+    monkeypatch.setattr("subprocess.run", lambda *a, **k: started.append((a, k)) or run(*a, **k))
+    code, out, err = world.run("invite", str(world.site), "carol", "--out", str(world.work))
+    assert code == 0 and out == f"{CODE}\n"
+    file = world.bundle_file.read_bytes()
+    assert list(world.work.iterdir()) == [world.bundle_file]
+    document = world.request(world.document())
+    said = world.enrol(document)
+    assert said[0] == 0
+    spoken = [err, said[1], file.decode(), base64.b64decode(json.loads(file)["doc"]).decode(),
+              repr(started), repr(dict(os.environ))]
+    for spelling in (CODE, CODE.replace("-", ""), KEY.hex(), repr(KEY)):
+        assert not any(spelling in text or spelling.lower() in text for text in spoken)
+
+
+def test_the_bundle_names_the_site_for_seven_days_and_the_slot_keeps_what_it_is_for(world):
+    said = world.invite()
+    assert (said["site"], said["person"], said["expires"]) == (
+        "example-two", "carol", "2026-12-07T12:00:00Z")
+    assert said["release"] == {"tag": "v1.2.3", "sha256": f"sha256:{'f' * 64}"}
+    assert json.loads(world.provider.data[SLOT])["code"] == CODE
+    assert "vpn" not in said
+
+
+def test_a_new_invitation_voids_the_one_before(invited):
+    first = invited.request(invited.document()).read_bytes()
+    invited.invite()
+    again = invited.work / "first.enrolment"
+    again.write_bytes(first)
+    invited.refuses(again, "the tag verifies under no open invitation")
+    assert list(invited.provider.data) == [SLOT]
+
+
+# -- enrol: refusals, none of which changes anything -------------------------------------------
+
+
+def test_a_wrong_code_refuses_before_the_document_is_read(invited, monkeypatch):
+    for read in ("read_document", "verify"):
+        monkeypatch.setattr(enrolment, read, lambda *a: pytest.fail("the document was read"))
+    invited.refuses(invited.request(b"not JSON", key=SECOND_KEY), "the tag verifies under no")
+
+
+@pytest.mark.parametrize(("member", "value"), [
+    ("site", "other"), ("person", "dave"), ("invite", "00000000-0000-4000-8000-0000000000ff"),
+    ("bundle", f"sha256:{'0' * 64}")])
+def test_a_request_for_another_invitation_is_refused(invited, member, value):
+    invited.refuses(invited.request(invited.document(**{member: value})),
+                    f"the request's {member} is not the one its code was made for")
+
+
+def test_a_request_is_refused_from_the_moment_its_invitation_ends(invited, monkeypatch):
+    monkeypatch.setattr(person, "now", lambda: NOW + timedelta(days=7))
+    invited.refuses(invited.request(invited.document()), "the invitation ended")
+
+
+def test_enrol_refuses_a_disabled_person(invited, monkeypatch):
+    loaded = load_site(invited.site)
+    left = replace(loaded.persons["carol"], enabled=False, left="2026-11-29")
+    gone = replace(loaded, persons={**loaded.persons, "carol": left})
+    monkeypatch.setattr(person, "load_site", lambda path: gone)
+    invited.refuses(invited.request(invited.document()), "carol: not enabled")
+
+
+def test_one_key_under_two_purposes_is_refused(invited):
+    keys = invited.document()["keys"]
+    keys["automatic"] = keys["confirmed"]
+    invited.refuses(invited.request(invited.document(keys=keys)), "four different keys")
+
+
+def test_the_signature_is_the_connection_keys_own_and_carries_no_certificate(invited):
+    doc = line(invited.document())
+    other, ca = invited.work / "other", invited.work / "ca"
+    for path in (other, ca):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(path)],
+                       check=True)
+    for path in (other, ca):
+        invited.refuses(invited.request(doc, signature=invited.sign(doc, path)),
+                        "the signature does not verify")
+    mine = invited.work / "mine"
+    shutil.copy(invited.key_file, mine)
+    shutil.copy(invited.key_file.with_suffix(".pub"), mine.with_suffix(".pub"))
+    subprocess.run(["ssh-keygen", "-q", "-s", str(ca), "-I", "x", "-n", "carol",
+                    str(mine.with_suffix(".pub"))], check=True)
+    certified = invited.sign(doc, invited.work / "mine-cert.pub")
+    invited.refuses(invited.request(doc, signature=certified), "the signature does not verify")
+
+
+@pytest.mark.parametrize(("change", "why"), [
+    (lambda d: d[:-1] + b',"v":1}', "a member twice"),
+    (lambda d: d.replace(b'"keys":{', b'"keys":{"confirmed":"x",'), "a member twice"),
+    (lambda d: d[:-1] + b',"note":"x"}', "and no other"),
+    (lambda d: d.replace(b'"at":"2026-11-30T12:00:00Z",', b""), "with the members v, type"),
+    (lambda d: d.replace(b'"v":1', b'"v":true'), "the member v"),
+    (lambda d: d.replace(b'"confirmed":"ssh-ed25519 ', b'"confirmed":"ssh-ed25519  '),
+     "keys.confirmed"),
+    (lambda d: d.replace(b'"person":"carol"', b'"person":"../carol"'), "the member person"),
+    (lambda d: d.replace(b'"carol"', b'"carol\\u0000"'), "the member person"),
+    (lambda d: b"[" * 4000, "not JSON"),
+    (lambda d: d + b" " * 4096, "more than 4096 bytes"),
+])
+def test_a_document_is_read_strictly(invited, change, why):
+    invited.refuses(invited.request(change(line(invited.document()))), why)
+
+
+def test_the_file_is_a_bounded_regular_file_and_no_link(invited, tmp_path):
+    file = invited.request(invited.document())
+    link = tmp_path / "link.enrolment"
+    link.symlink_to(file)
+    invited.refuses(link, "never a link")
+    file.write_bytes(file.read_bytes() + b" " * enrolment.MAX_FILE)
+    invited.refuses(file, "more than 16384 bytes")
+
+
+def test_a_key_the_site_holds_already_leaves_the_file_and_the_code_as_they_were(world):
+    world.invite()
+    document = world.document()
+    persons = yaml.safe_load((world.site / "persons.yml").read_text())
+    persons["dave"]["approval_keys"] = {
+        p: {"key": document["keys"]["confirmed"] if p == "automatic" else public()}
+        for p in PURPOSES}
+    (world.site / "persons.yml").write_text(yaml.safe_dump(persons, sort_keys=False))
+    world.refuses(world.request(document), "the site does not load with these keys")
+
+
+# -- enrol: what it does -----------------------------------------------------------------------
+
+
+def test_enrol_writes_the_four_keys_and_takes_an_invitation_once(world):
+    world.invite()
+    document = world.document()
+    file = world.request(document)
+    code, said = world.enrol(file)
+    assert code == 0, said
+    loaded = load_site(world.site).persons["carol"]
+    assert {p: r.key for p, r in loaded.approval_keys.items()} == document["keys"]
+    assert {r.verified_on for r in loaded.approval_keys.values()} == {None}
+    text = (world.site / "persons.yml").read_text()
+    assert text.endswith("# The end of the people.\n") and "&id" not in text
+    assert world.provider.data == {}
+    world.refuses(file, "a request that was taken already")
+
+
+def test_in_person_records_the_day_on_every_key_and_replaces_the_last_machines(world):
+    for day, flag in ((30, "--in-person"), (30, None)):
+        world.invite()
+        key = KEY if flag else SECOND_KEY
+        document = world.document()
+        code, said = world.enrol(world.request(document, key=key), *filter(None, [flag]))
+        assert code == 0, said
+        rows = load_site(world.site).persons["carol"].approval_keys
+        assert {p: r.key for p, r in rows.items()} == document["keys"]
+        assert {r.verified_on for r in rows.values()} == {f"2026-11-{day}" if flag else None}
+
+
+def test_the_slot_is_the_persons_alone_and_no_gate_asks_for_it(template):
+    from fundament_model.secret_slots import host_slots, run_slots
+
+    site = load_site(template)
+    slots = {d.ref: d.slot for d in view(site, template).slots}
+    assert (slots[SLOT].kind, slots[SLOT].required) == ("record", False)
+    assert SLOT not in run_slots(site, site.hosts)
+    assert not any(SLOT in host_slots(site, host) for host in site.hosts)

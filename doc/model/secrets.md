@@ -232,6 +232,10 @@ the specification it comes from, are `catalogue/service-types.yml` and
   the store's slot carries no field contract, so the field list is a
   comment on the `slots.yml` row that the delivery and its readers agree
   on.
+- On a site with an approval broker every person has `setup-code`, a `record`
+  that holds an open invitation and nothing else: `fundament person` writes and
+  deletes it, no gate asks for it, no host reads it
+  ([approvals.md#the-slots](approvals.md#the-slots)).
 - A delivery parameter counts for a person only while the person is
   enabled and the profile switches the delivery on; a parameter switched on
   under a delivery that is off derives nothing. A departed person

@@ -4,8 +4,9 @@
 
 What the model says about the approval tools: the broker `page`, a service
 that offers actions to agents (the root daemon `p-layer`, service name
-`player`), the approvals CA, and the two files the broker reads. Queries and
-checks are `approvals.py`; the person's field is
+`player`), the approvals CA, the two files the broker reads, and how a
+person's machine is set up. Queries and checks are `approvals.py`; the
+person's field is
 [people.md#approval-keys](people.md#approval-keys). The tools' own
 reference is their install document and the example files the broker's
 crate ships (`site.json`, `directory.json`, `page.json`).
@@ -21,6 +22,7 @@ callers itself (`own_auth`). Parameters:
 | `waiting_per_agent`, `max_connections`, `max_connections_per_address` | int, 5, 512, 64 | the tool's limits, its own defaults |
 | `administrators_group` | str, empty | an identity group whose members administer the broker |
 | `release` | record, required, `role_only` | the archive: exactly one of `path` (on the controller) and `url` (https), and its `sha256` |
+| `client_release` | record, empty | the release of `pledge` the site has pinned for its persons' machines: `tag` (a letter or digit, then letters, digits, `.`, `_` or `-`, at most 64), the package's `sha256`, and `url`, where a person gets it (https, optional, for the user guide). Left out, nobody is invited |
 
 Its TLS is the host's from the site CA ([below](#tls-from-the-site-ca)).
 
@@ -116,7 +118,8 @@ and the line. The line cannot show a changed meaning of a key.
 
 ## The slots
 
-The broker's type derives two slots while it is bound:
+While a broker is bound its type derives two slots, and each person one
+(the third):
 
 - `site/ca/approvals`, the approvals CA: an Ed25519 key from the `ssh-key`
   generator, `pinned` (services and persons' machines trust its public half,
@@ -128,6 +131,12 @@ The broker's type derives two slots while it is bound:
 - `service/<broker>/signing-key`, the broker's own key, Ed25519, in the
   broker's host scope; its public half, read into `Site.broker_key_public`,
   is what the CA certifies under `broker`.
+- `person/<login>/setup-code` (`slots.yml`, gate `mint`, not required): while
+  the person has an open invitation, its one-time code and what it was made
+  for, a `record` of `code`, `site`, `person`, `invite`, `bundle` (the hash of
+  the bundle's document) and `expires`. `fundament person` alone writes and
+  deletes it. No gate asks for it and no host's scope holds it, whatever a
+  site role declares.
 
 ## The site file
 
@@ -173,29 +182,71 @@ an empty map, which the role refuses: no stand-in time is ever written.
 
 ## A person's machine
 
-<!-- docs-lint: ignore doc/a-persons-approval-keys.md -- a path in the approval tools' repository, not in this one -->
+<!-- docs-lint: ignore doc/approval-formats.md -- a path in the approval tools' repository, not in this one -->
 
-How a person makes the four approval keys with `pledge`, what each is for,
-and the whole `config.json` of `pledge` are the approval tools' document
-`doc/a-persons-approval-keys.md` in their repository, checked against their
-commit `4e7d0e7`; this page does not repeat it. What the site states for it:
+A person's four approval keys are made on their machine by `pledge` and stay
+there. One invitation carries the site's anchors to the machine and the public
+halves back: a bundle, a one-time code by another channel, an enrolment
+request. Their forms are the approval tools' document `doc/approval-formats.md`
+(sections 2 and 10 to 12), checked against their commit `df0d6ba`; the code is
+`fundament_cli.enrolment`. Both commands are the operator's: an agent session
+(`CLAUDECODE=1`) is refused before the site loads and before the store opens.
 
-- The four public lines of each person, one per purpose, as the person's
-  `approval_keys` ([people.md#approval-keys](people.md#approval-keys)). The
-  broker's converge reads them, has the approvals CA certify `confirmed` and
-  `automatic` (the broker's role, step 7) and writes all four into the site
-  file.
-- What the person's `config.json` takes from the site, which the site's
-  operator hands over; the product writes none of that file. `person` is the
-  login. `hosts` holds, per host of the site file's `hosts`, its name and
-  key. `services` holds one entry per service for agents, `{host: <the
-  provider's model name>, name: player, url: https://<the provider's DNS
-  name>:<its https port>/mcp}`: the path `/mcp` is part of the URL, since the
-  agent's client posts to it as given and the service answers only there.
-  `broker.address` is the broker's DNS name and https port (`host:port`, no
-  path), `broker.server_name` that name, `broker.site_ca` the line of
-  `public/site/ca/approvals.pub`. `tls_root` and `broker.tls_root` are the
-  site CA's certificate, `public/site/ca/x509.pub`, as PEM text.
+`fundament person invite [SITE] LOGIN [--days N] [--out DIR]`:
+
+- refuses a stdout that is no terminal, a login that is no enabled person of
+  `persons.yml` or that the tools refuse as a name, and a site that has no
+  bundle yet (`setup_members`: no broker, no DNS name of its host, no
+  `client_release`, a missing public half, two anchors that are one key, an
+  anchor that is the origin's);
+- makes a code of 80 random bits from the system's random source and stores it
+  with what it is for in `person/<login>/setup-code`. An invitation made before
+  is void from then on;
+- writes the bundle `<login>-<site>.pledge` into `DIR` (the working directory):
+  the site, the person, the invitation's id, `expires` (`N` days, 1 to 30, 7 by
+  default), the broker's address and name, the site CA's certificate, the
+  approvals CA's line, the site's own SSH CA as one line and never an origin's,
+  the pinned release's tag and digest. It holds no secret; its tag under the
+  code is what makes it good;
+- shows the code, as the last line and on stdout alone. Shown again, while it is
+  open: `fundament secret SITE get person/<login>/setup-code --print`.
+
+Whoever holds bundle and code can enrol keys of their own as the person, so the
+two travel by different ways.
+
+`fundament person enrol [SITE] FILE [--in-person]` takes the file
+`<login>-<site>.enrolment` the machine sends back. It comes from outside: a
+regular file of at most 16 KiB, no link followed, strict JSON (no member twice,
+none unknown), and a refusal never repeats a value of it. In this order:
+
+1. The tag, in constant time, against the open invitations of the site. Nothing
+   of the document is read before one verifies.
+2. The document: its form, and four different keys.
+3. Its signature by the connection key in it (`ssh-keygen -Y verify`, the plain
+   key, so a signature that carries a certificate is refused).
+4. `site`, `person`, `invite` and `bundle` are those the code was made for.
+5. `expires` is ahead, by the controller's clock.
+6. The person is in `persons.yml` and enabled.
+7. The four rows of `approval_keys` are written, comments and order kept, and
+   `fundament check` runs. A site that does not load with them (a key the site
+   holds already) gets the file back as it was, and the code is kept. Findings
+   do not stop it.
+8. The code is deleted, so a second request finds none.
+
+A refusal changes nothing. `--in-person` writes today as `verified_on` beside
+each key, the date it was compared with its owner; without it the rows have
+none, and a replaced machine's lose theirs. The command prints the four
+fingerprints to compare and never commits.
+
+Then the operator commits `persons.yml` and converges the broker
+(`--limit <broker host> --no-hubs`): the approvals CA certifies `confirmed` and
+`automatic` (the broker's role, step 7), and all four reach the site file.
+
+What an agent reaches a service by is `agent_url`: `https://<the provider's DNS
+name>:<its https port>/mcp`, the path part of the URL, since the agent's client
+posts to it as given and the service answers only there. The user guide names
+it. Neither that URL nor `client_release` is in a settings file of the services:
+the tools' forms at `df0d6ba` have no member for either.
 
 ## Names
 
@@ -218,6 +269,8 @@ On a site that binds a broker or a service for agents, refused at load:
   the product does not converge;
 - a `release` with both or neither of `path` and `url`, a `path` that is no
   canonical absolute path, a `sha256` that is not 64 lowercase hex digits;
+- a `client_release` with a part stated and a `tag` outside its grammar or a
+  `sha256` that is not 64 lowercase hex digits;
 - on a local site: a person a service for agents admits (enabled, with
   approval keys, in one of its groups) without an account on each of its
   hosts (`local_users`); an `administrators_group` no account on the
@@ -255,7 +308,11 @@ DNS name. On a local site, a provider where no local user is in the group of
 `approval_broker(site)` the broker's binding; `agent_services(site)` per
 type and host the binding and its groups; `approval_groups(site)` the groups
 of the site file; `approval_hosts(site)` the hosts with their keys;
-`approval_signers(site)` what the CA certifies per person.
+`approval_signers(site)` what the CA certifies per person;
+`broker_endpoint(site)` the DNS name and port the broker is dialled at;
+`agent_url(site, agent)` the URL an agent reaches a service by;
+`client_release(site)` the pinned release of `pledge`; `setup_members(site)`
+what a site bundle says of the site, or every reason there is none yet.
 
 ## The broker's role
 

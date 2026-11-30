@@ -128,6 +128,9 @@ product's own roles and slots.
 - **Shared passwords.** `known_by` names the group that knows a `shared` account's password; no
   step marks or rotates it. Rotate each such password by hand ([rotate-secret.md](rotate-secret.md)).
 - **Approval keys.** The approval system certifies enabled persons only (`approvals.approval_signers`).
+- **An open invitation** (`person/<login>/setup-code`,
+  [../model/approvals.md#a-persons-machine](../model/approvals.md#a-persons-machine)): it ends by
+  its `expires`, and `fundament person enrol` refuses a disabled person before that.
 
 ## What the product does not do
 

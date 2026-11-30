@@ -274,7 +274,10 @@ from, since the store opens for one repository
 
 - `get(ref, kind=None)` - the one plaintext read; its callers (the lookup,
   `secret_file`, `get --to-file`, `get --print` to a terminal) are the only
-  plaintext exits.
+  plaintext exits. `fundament person enrol` reads the open setup codes in its
+  own process and lets none out; `fundament person invite` shows the code it
+  has just made and stored, under `get --print`'s rules
+  ([../model/approvals.md#a-persons-machine](../model/approvals.md#a-persons-machine)).
 - `exists`, `list(prefix)` (the union over every provider), `status(remote=)`
   (per provider type).
 - `derived(ref) -> Slot` - the ref's slot, or `RefError` "no slot derives

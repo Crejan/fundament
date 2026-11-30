@@ -116,7 +116,8 @@ It writes the operator each command complete: the directory, the command, what t
 `fundament --help` lists the installed commands; each takes `--help`. The site directory defaults
 to the nearest `site.yml` at or above the working directory. `check`, `converge`, `play`, `doc`,
 `clients`, `ca`, `controller`, `ssh`, `ssh-config`, `cp` and `secret` take it as the first
-positional; `names`, `discover`, `adopt`, `flows`, `boot` and `iso build` take `--site DIR`.
+positional, `person` after its verb; `names`, `discover`, `adopt`, `flows`, `boot` and `iso build`
+take `--site DIR`.
 
 | Command | Does | Who |
 |---|---|---|
@@ -138,6 +139,8 @@ positional; `names`, `discover`, `adopt`, `flows`, `boot` and `iso build` take `
 | `fundament adopt [--site SITE] --class CLASS [--apply]` | a new BMC machine into the model; reads the store | operator |
 | `fundament boot [--site SITE] HOST [--to pxe\|bios\|shell] [--list]` | one boot of a host through its BMC | operator |
 | `fundament ca client-config [SITE]`, `fundament ca revoke [SITE] <serial\|person>` | the online signer's enrolment contract (JSON); a revocation through `identity.ca_revoke` | agent; operator |
+| `fundament person invite [SITE] LOGIN [--days N] [--out DIR]` | a one-time code on the terminal and the site bundle for a person's machine ([add-person.md](add-person.md#approval-keys)) | operator; refused in an agent session |
+| `fundament person enrol [SITE] FILE [--in-person]` | the keys a person's machine sent back, checked against the code, into `persons.yml`; runs `fundament check`, never commits | operator; refused in an agent session |
 | `fundament iso build [--site SITE]`, `fundament iso usb [ISO]` | the site's autoinstall ISO; writing it to a stick | operator |
 
-Seventeen commands in the entry-point group `fundament.commands`, plus `--version`.
+Eighteen commands in the entry-point group `fundament.commands`, plus `--version`.

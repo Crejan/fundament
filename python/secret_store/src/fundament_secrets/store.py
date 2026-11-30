@@ -3,7 +3,7 @@
 Every operation the library, the CLI and the Ansible plugins offer goes through `Store`.
 No method returns a generated secret; `get` is the one plaintext read, and its callers
 (the lookup, the delivery action, `get --to-file`, `get --print` to a terminal) are the
-only plaintext exits.
+only plaintext exits; `fundament person` reads and shows setup codes by `get --print`'s rules.
 """
 
 from __future__ import annotations

@@ -11,7 +11,7 @@ its git dir, the settings file, the exported key) is its own real path under the
 home, below a directory spelled `secrets` on disk, which the agent sandbox denies
 (`~/**/secrets/**`, read and write); `check` refuses a store path that is not. Whoever can
 run this program against the store can read every value (`get` is ungated) and write any;
-only `get --print` refuses an agent session, as `fundament ssh` does.
+only `get --print` refuses an agent session, as `fundament ssh` and `fundament person` do.
 
 No value on argv or in a prompt: `put` and `import` read files. The plaintext exits are
 `get --to-file` and `get --print` to a terminal; stdout holds no value on any other path.

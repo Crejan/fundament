@@ -94,7 +94,7 @@ The short form of
 | persons, person profiles, deliveries, the derived backend, grants, accounts, local users | person, login, person profile, delivery, account backend, account kind, converged host, grant, local user, command account | [people.md](people.md) |
 | group tiers, memberships per backend, how a group reaches a host, what it carries there | identity group, group tier, entitlement, membership | [groups.md](groups.md) |
 | the `idp` type, `sso` blocks, relying parties, derived clients | IdP, external issuer, `sso` block, relying party | [idp.md](idp.md) |
-| the approval broker, services for agents, the approvals CA, the broker's two files | broker, service for agents, approvals CA | [approvals.md](approvals.md) |
+| the approval broker, services for agents, the approvals CA, the broker's two files, setting up a person's machine | broker, service for agents, approvals CA, invitation | [approvals.md](approvals.md) |
 | presence, install layout, maintenance, observability, jobs | presence, install layout, reboot tier, contribution, diag identity, receiver, `delivery` label, job | [operations.md](operations.md) |
 | publications, TLS delivery, edge providers, public records | publication, TLS mode, certificate delivery, public record | [edge.md](edge.md) |
 | the secret store's site view: slots, refs, pointers | slot, ref, pointer, site CA | [secrets.md](secrets.md) |

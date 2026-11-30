@@ -192,7 +192,8 @@ queries. A person's secret slots depend on the backend
 `approval_keys` holds the four keys a person approves with, one per purpose:
 `confirmed` and `automatic` (the two the issuer certifies, under the principals
 `<login>:confirmed` and `<login>:automatic`), `delegation` and `connection`.
-Each is a `keys` row, `{key, verified_on?}`. The field is optional; a row
+Each is a `keys` row, `{key, verified_on?}`, which `fundament person enrol` writes
+([approvals.md#a-persons-machine](approvals.md#a-persons-machine)). The field is optional; a row
 carries all four or none, and a replaced machine replaces the block. It is a
 field of its own so that no login path (`local_users`, `root_keys`, the
 directory's or the provider's key list) can reach it. Refused at load:

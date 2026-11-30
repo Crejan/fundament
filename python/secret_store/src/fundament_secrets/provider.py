@@ -26,7 +26,7 @@ REQUIRED = object()
 SANDBOX_SEGMENT = "secrets"
 # The variable an agent harness sets in every shell it starts; its guard refuses a command
 # that unsets or changes it. The operator's verbs (`fundament ssh`, an operator play,
-# `secret get --print`) refuse it; the path rule above stays the boundary.
+# `fundament person`, `secret get --print`) refuse it; the path rule above stays the boundary.
 AGENT_SESSION = "CLAUDECODE"
 _TRUE, _FALSE = {"1", "true", "yes", "on"}, {"0", "false", "no", "off"}
 

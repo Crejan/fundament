@@ -2,8 +2,8 @@
 
 *Task.*
 
-Give a person an account, the logins of their role group and the rights of their entitlements.
-What the site files must say depends on the account backend.
+Give a person an account, the logins of their role group and the rights of their entitlements,
+and their machine its approval keys. What the site files must say depends on the account backend.
 
 ## The backend decides
 
@@ -58,6 +58,7 @@ group.
 ## Who does what
 
 - **Agent:** the rows, the checks, the commit; the operator's list below for the site's backend.
+- **Operator, approval keys:** [below](#approval-keys); an agent session runs neither command.
 - **Operator, local:** `fundament converge SITE --limit <class> --check`, then the real run, for
   each class whose access the role group is in. The gate generates `person/<login>/password`
   where the login uses a password, and `local_accounts` sets it on every host that admits the
@@ -77,6 +78,30 @@ group.
   without `--check`; the run names the initial password's ref to read with `get --print`
   ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
 
+## Approval keys
+
+On a site with an `approval-broker`, for a person whose agents may ask a service. The row above
+comes first; the account backend makes no difference. A new machine and a lost one take the same
+steps, which replace all four keys. The broker's binding states `client_release`, the release of
+`pledge` the person installs
+([../model/approvals.md#the-broker](../model/approvals.md#the-broker)).
+
+| Who | Do | Expect |
+|---|---|---|
+| operator | `fundament person invite SITE <login>` in a directory of their own | `<login>-<site>.pledge` there, and the code as the last line of the terminal |
+| operator | send the file by mail; give the code by another way (in person, by phone), never in the same message; clear the scrollback | |
+| person | installs `pledge` and runs `pledge setup <file>`, as their page of the user guide says | `<login>-<site>.enrolment` beside the file, which they send back |
+| operator | `fundament person enrol SITE <file>`; with the person present, `--in-person`, and compare the four fingerprints it prints with the ones on their screen before the commit | `persons.yml` holds the four keys; `fundament check`'s lines; the code is deleted |
+| operator | commit `persons.yml`; `fundament converge SITE --limit <broker host> --no-hubs` | the broker has the person's certificates; `pledge` connects at its next retry |
+
+- **The code is lost, or its days are over:** `invite` again; file and code before are void.
+- **File and code went out in one message:** `invite` again at once, before any `enrol`: whoever
+  read it can send in keys of their own.
+- **A fingerprint differs:** do not commit; `git -C SITE checkout -- persons.yml`, then `invite`
+  again.
+- **`enrol` refuses:** nothing has changed; the line says which rule. The checks in their order:
+  [../model/approvals.md#a-persons-machine](../model/approvals.md#a-persons-machine).
+
 ## Concept page
 
 [../model/people.md](../model/people.md) for persons and profiles,
@@ -84,4 +109,4 @@ group.
 
 ## Not needed
 
-Accounts, command accounts and approval keys, unless the task names them; the IdP internals.
+Accounts and command accounts, unless the task names them; the IdP internals.
