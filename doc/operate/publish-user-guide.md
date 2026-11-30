@@ -61,11 +61,14 @@ account's flow left out), in this order:
 It names the host by a name of the site's DNS that leads to an address which admits the way, one on
 a segment the profile's people may be on before a management zone's. A host without one is left
 out: nothing on a carrier maps a guest's name, `base` and the node write a host's names into its
-own `/etc/hosts` alone. A guest on a segment without a zone gets a name with a row of its `names`
-(`{name: <name>, at: <segment>}`). A jump logs in where it passes, so a host of the entry that
-`access` does not admit the profile to is no entry for its file: without one left, the file holds
-the direct and the carried ways alone, and the rest is not reachable. A firewall outside the model
-is not judged.
+own `/etc/hosts` alone. A guest on a segment without a zone gets a name with a row in its host
+file, `names: [{name: <label>, at: <the segment the carrier is admitted on>}]`: the guest's own
+name, or another (`<guest>-ssh`) where a publication of a proxy holds that one, since
+`fundament check` then refuses the row with `duplicate name`. The person types the guest's short
+name either way: its block carries both. A jump logs in where it passes, so a host of the entry
+that `access` does not admit the profile to is no entry for its file: without one left, the file
+holds the direct and the carried ways alone, and the rest is not reachable. A firewall outside the
+model is not judged.
 
 ## Commands
 
