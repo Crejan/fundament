@@ -91,7 +91,10 @@ Two shells, both open before the first step: `fundament ssh SITE <directory host
 
 Once the IdP (or the external issuer) is done no new login starts, but an application's own session
 runs on: no type of the product takes a logout from the IdP (`backchannel_logout: false`). By what
-`services.yml` holds; `<mail>` is the directory's `mail`:
+`services.yml` holds; `<mail>` is the directory's `mail`. Not run on a real system either: the
+`dashboards` commands follow Grafana's API and source at 12.2.0 (the product pins no version of it),
+the `zulip` ones the server's source at 12.1 (the product's `zulip_version`), and the other rows the
+product's own roles and slots.
 
 | Type | Do | See |
 |---|---|---|
