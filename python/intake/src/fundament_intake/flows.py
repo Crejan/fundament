@@ -15,6 +15,7 @@ from typing import Any
 
 from ruamel.yaml.comments import CommentedMap
 
+from fundament_cli import yamledit
 from fundament_model import ModelError, load_site
 from fundament_model.derived import implicit_flows, proposed
 from fundament_model.entities import Site
@@ -29,7 +30,6 @@ from fundament_model.policy_lock import (
 )
 from fundament_model.relations import PROPOSED_FILE, ROW_PREFIX, Proposal
 
-from . import yamledit
 from .errors import LOCK_EXISTS, MODEL, NO_LOCK, NOT_PROPOSED, UNCOMMITTED, USAGE, IntakeError
 
 POLICY_FILE = "policy.yml"

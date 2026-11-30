@@ -42,6 +42,9 @@ dependencies = [
     # `fundament doc` renders its pages from templates; already on every controller through
     # the model.
     "Jinja2>=3.1",
+    # `fundament person enrol` edits persons.yml round-trip (as the intake commands edit their
+    # files): comments, order and quoting survive.
+    "ruamel.yaml>=0.18",
 ]
 
 [project.optional-dependencies]

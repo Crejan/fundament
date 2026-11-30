@@ -11,9 +11,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from fundament_cli import yamledit
 from fundament_model.entities import Site
 
-from . import yamledit
 from .errors import NAME_TAKEN, NO_POOL, POOL_EMPTY, USAGE, IntakeError
 from .plan import FileChange, Plan, checked, read_text
 

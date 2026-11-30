@@ -482,6 +482,7 @@ dependencies = [
     { name = "paramiko" },
     { name = "passlib" },
     { name = "pyyaml" },
+    { name = "ruamel-yaml" },
 ]
 
 [package.optional-dependencies]
@@ -501,6 +502,7 @@ requires-dist = [
     { name = "paramiko", specifier = ">=3.0" },
     { name = "passlib", specifier = ">=1.9" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "ruamel-yaml", specifier = ">=0.18" },
     { name = "zensical", marker = "extra == 'docs'", specifier = ">=0.1.2" },
 ]
 provides-extras = ["docs"]

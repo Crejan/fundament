@@ -465,7 +465,7 @@ proposed file is not current ([findings.md#what-fundament-check-prints](findings
 no converge refuses on either.
 
 `--accept` appends the named rows to `policy.yml`'s `flows`, each under its comment, through
-the round-trip YAML of intake (`yamledit`), so the file's comments, order and quoting stay.
+the round-trip YAML of `fundament_cli.yamledit`, so the file's comments, order and quoting stay.
 It refuses a name the model does not propose (a kind in auto: nothing to accept), a name
 `policy.yml` has, a `policy.yml` with uncommitted changes or outside a git work tree, and a
 site that does not load with the rows (`policy.yml` is written back as it was). It prints

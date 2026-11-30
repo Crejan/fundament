@@ -1,4 +1,4 @@
-"""Round-trip YAML for the model files intake edits: comments, order and quoting survive."""
+"""Round-trip YAML for the model files a command edits: comments, order and quoting survive."""
 
 from __future__ import annotations
 

@@ -22,13 +22,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from fundament_cli import yamledit
 from fundament_model.entities import BMC_INTERFACE, HardwareProfile, Site
 from fundament_model.query import serving
 from fundament_model.resolve import site_addresses
 
 from . import discover as disc
 from . import names as pools
-from . import redfish, yamledit
+from . import redfish
 from .errors import (
     BMC_MAC,
     CPU_VARIANT,
