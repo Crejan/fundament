@@ -232,7 +232,17 @@ def _other_release(repo: Path, tmp_path: Path) -> str:
     return "../example-home"
 
 
+def _same_name(repo: Path, tmp_path: Path) -> str:
+    """Beside the site, in a directory of the same name elsewhere in the repository."""
+    (repo / "other").mkdir()
+    shutil.move(repo / "example-home", repo / "other" / "example-away")
+    _edit(repo / "other" / "example-away" / "site.yml", "name: example-home",
+          "name: example-away")
+    return "../other/example-away"
+
+
 @pytest.mark.parametrize("prepare, problem", [
+    (_same_name, "both are named example-away; a site and its origin differ in name"),
     (_outside, "lies outside the site's repository"),
     (_linked, "is a link; no link on the way to the origin"),
     (lambda repo, tmp_path: str(repo / "example-home"), "an absolute path"),

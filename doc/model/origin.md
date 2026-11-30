@@ -29,6 +29,9 @@ no link on the way. Beyond them:
   its load is the site's, each line naming the origin;
 - one level: an origin that names an origin of its own is refused;
 - one release: the origin's `release` equals the site's;
+- two names: the origin's `name` is not the site's, since the two may share a base domain and a
+  controller tells their stores apart by name and base domain
+  ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is));
 - `origin.yml` is the site's mapping, and refused without `origin`.
 
 The origin's findings stay the origin's, and its secret store is never opened: the load reads

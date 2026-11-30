@@ -434,6 +434,10 @@ def _origin(c: Check, site_dir: Path, info: SiteInfo, product: Catalogue | None
     except ModelError as exc:
         c.problems += [f"{where}: {p}" for p in exc.problems]
         return None
+    # A store goes by its site's name and base domain, and an origin's may be the same one.
+    if origin.info.name == info.name:
+        c.add(f"{where}: both are named {info.name}; a site and its origin differ in name, "
+              "which tells their secret stores apart")
     if origin.info.release != info.release:
         c.add(f"{where}: release {origin.info.release}, this site's {info.release}; a site and "
               "its origin pin one release")
