@@ -131,6 +131,59 @@
   ansible.builtin.set_fact:
     player_service_reached: true
 
+# The service enters itself in the broker's list only with a URL and a host certificate that
+# player service check takes: one for the live key, valid now. A certificate for another key or
+# out of its time fails that check in the handlers, which would end the host's run before phase
+# harden renews it; so such a one leaves both members out, and the converge after enters it.
+- name: Read the host certificate the service would send
+  ansible.builtin.command:
+    argv: [ssh-keygen, -L, -f, "{{ player_host_cert }}"]
+  register: player_host_cert_said
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - player_url | length > 0
+    - not (ansible_check_mode and player_ssh_keygen_install is changed)
+
+- name: Read the live host key's fingerprint
+  ansible.builtin.command:
+    argv: [ssh-keygen, -l, -E, sha256, -f, "{{ player_service_host_key }}.pub"]
+  register: player_host_key_print
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - player_url | length > 0
+    - not (ansible_check_mode and player_ssh_keygen_install is changed)
+
+- name: Note whether the service enters itself in the broker's list
+  ansible.builtin.set_fact:
+    player_service_entry: >-
+      {{ player_url | length > 0 and player_host_cert_why | length == 0 }}
+    player_service_entry_why: "{{ player_host_cert_why }}"
+  vars:
+    player_cert_lines: "{{ player_host_cert_said.stdout | default('') }}"
+    player_live_print: "{{ (player_host_key_print.stdout | default('')).split()[1:2] }}"
+    player_cert_print: "{{ player_cert_lines | regex_findall('Public key: \\S+ (SHA256:\\S+)') }}"
+    player_cert_valid: "{{ player_cert_lines | regex_findall('Valid: from (\\S+) to (\\S+)') }}"
+    player_now: "{{ ansible_facts['date_time']['date'] }}T{{ ansible_facts['date_time']['time'] }}"
+    player_host_cert_why: >-
+      {% if player_url | length == 0 %}{% elif player_host_cert_said.rc | default(1) != 0
+      %}{{ player_host_cert }} is not there or ssh-keygen cannot read it{% elif not player_cert_print
+      or player_cert_print != player_live_print %}{{ player_host_cert }} certifies another key than
+      {{ player_service_host_key }}.pub{% elif 'Valid: forever' not in player_cert_lines and not
+      (player_cert_valid and player_cert_valid[0][0] <= player_now < player_cert_valid[0][1])
+      %}{{ player_host_cert }} is not valid now{% endif %}
+
+- name: Say why the service enters itself nowhere this run
+  ansible.builtin.debug:
+    msg: >-
+      {{ player_service_entry_why }}: /etc/player.json leaves url and host_cert out, so no
+      person's pledge learns of the service from the broker. fundament.linux.ssh_host_cert
+      (phase harden, later in this run) signs the live key; the next converge enters it.
+  when: player_url | length > 0 and not player_service_entry | bool
+
 - name: Create the service's directories
   ansible.builtin.file:
     path: "{{ item }}"

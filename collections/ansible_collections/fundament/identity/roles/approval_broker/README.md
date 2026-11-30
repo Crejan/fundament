@@ -14,13 +14,17 @@ given the same credential (`/etc/page/check.json`, the settings but that path), 
 `page status` until it answers, exit 0 with the directory loaded.
 
 Inputs: all bound by `bind_approval_broker` (release, listeners, limits, the two files, the
-public halves, the key's slot, the certificates); mechanism defaults for the clock slack,
-certificate days and the readiness wait.
+public halves, the key's slot, the certificates, `client_release`: the pinned `pledge` as tag
+and `sha256:<hex>`, empty where none); mechanism defaults for the clock slack, certificate days
+and the readiness wait.
 
 Traps: the release is built from the tools' commit the site pins, `cdf9039` or later (one release
 for both roles, `player` enforces the floor); `BUILD-INFO` and `page --version` ("built from
 <commit>") show it, but the role decides by the sha256 alone, so the operator checks the commit
-once when building and stating the release. The credential's owner and mode are systemd's: hand
+once when building and stating the release. `client_release` in the settings needs `06cd3b1`
+or later; the role cannot tell an older archive (a commit id is no order), so `page check`
+refuses it in the handlers (`unknown field`) before the restart, with `/etc/page.json` already
+written. Every person's `pledge` is at that commit before the pin is set. The credential's owner and mode are systemd's: hand
 check H10 (`doc/model/approvals.md#hand-check-h10`). A new pair restarts the broker through
 `host_tls_reload`, since it reads the pair only at start. The run refuses outside a converge
 (no `as_of`) and on a host whose clock is behind the pinned site commit. The state directory is

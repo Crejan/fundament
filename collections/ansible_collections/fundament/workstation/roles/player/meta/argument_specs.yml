@@ -11,7 +11,8 @@ argument_specs:
         (`user_group` among them, validated by `player check`) and starts it; then makes the
         account player-svc and the group player-change, writes the change socket's keys into
         the daemon's settings once both exist, refuses a host whose live host key is not the
-        committed half, writes the service's settings, the approvals CA's public half and the
+        committed half, writes the service's settings (with `url` and `host_cert` where the
+        host has a URL and a valid certificate of its live host key), the approvals CA's public half and the
         drop-in that hands the service's unit the host's TLS key from the site CA as a systemd
         credential, runs `player service setup --if-due`, installs the service's units and the renewal
         timer, and after every change checks, restarts and waits for `player service status`.
@@ -75,6 +76,14 @@ argument_specs:
           The settings' `user_group`: the group whose members may have the daemon change the
           scheduling of their own threads, the group of the entitlement that brings it; empty,
           nobody. Bound.
+      player_url:
+        type: str
+        required: true
+        description: >-
+          Where agents reach the service, `https://<the host's DNS name>:<port>/mcp`; empty
+          where the host has no DNS name. With a host certificate for the live key it is the
+          settings' `url`, beside `host_cert`, and the service enters itself in the broker's
+          list; else both are left out. Bound.
       player_sample_interval:
         type: str
         default: 1s

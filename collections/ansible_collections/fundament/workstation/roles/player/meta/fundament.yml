@@ -2,6 +2,7 @@
 # Options the profile row's binding (bind_player) alone sets; no level may.
 bound:
   - player_release
+  - player_url
   - player_host
   - player_listen
   - player_broker_address

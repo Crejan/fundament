@@ -241,6 +241,16 @@ def client_release(site: Site) -> dict[str, str] | None:
     return dict(broker.params["client_release"])
 
 
+def release_pin(site: Site) -> dict[str, str] | None:
+    """The pinned release as the bundle and the broker's settings carry it: the tag pledge was
+    built from and the package's digest as a hash, `sha256:<hex>`; no url. None where none is
+    pinned."""
+    release = client_release(site)
+    if release is None:
+        return None
+    return {"tag": release["tag"], "sha256": f"sha256:{release['sha256']}"}
+
+
 def _certificate_key(pem: str) -> str | None:
     """A certificate's key as an SSH key line, to compare it with one; None for a key no SSH
     line can hold."""
@@ -268,7 +278,7 @@ def setup_members(site: Site) -> dict[str, Any]:
         raise ModelError([f"site {site.info.name} binds no {APPROVAL_BROKER}; there is nothing "
                           "a person's machine would connect to"])
     problems: list[str] = []
-    dial, release = broker_endpoint(site), client_release(site)
+    dial, release = broker_endpoint(site), release_pin(site)
     if dial is None:
         problems.append(f"service {broker.name}: its host {providers(site, broker.name)[0]} has "
                         "no DNS name, which the broker's TLS certificate names")
@@ -297,7 +307,7 @@ def setup_members(site: Site) -> dict[str, Any]:
     return {"broker": {"address": f"{dial[0]}:{dial[1]}", "server_name": dial[0]},
             "tls_root": site.site_ca_cert, "approvals_ca": anchors["the approvals CA"],
             "ssh_ca": anchors["the SSH CA"],
-            "release": {"tag": release["tag"], "sha256": f"sha256:{release['sha256']}"}}
+            "release": release}
 
 
 def _release(svc: Service) -> list[str]:

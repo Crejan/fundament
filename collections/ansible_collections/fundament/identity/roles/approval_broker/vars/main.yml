@@ -51,4 +51,6 @@ approval_broker_settings: >-
       "max_connections": approval_broker_max_connections | int,
       "max_connections_per_address": approval_broker_max_connections_per_address | int}
      | combine({"administrators_group": approval_broker_administrators_group}
-               if approval_broker_administrators_group else {}) }}
+               if approval_broker_administrators_group else {})
+     | combine({"client_release": approval_broker_client_release}
+               if approval_broker_client_release else {}) }}

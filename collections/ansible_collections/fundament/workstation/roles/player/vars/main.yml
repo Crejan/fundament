@@ -23,6 +23,10 @@ player_service_used_dir: /var/lib/player/used
 # The host key `player service setup` certifies the service's key with; its public half beside it
 # is what the role compares with the committed one, never the private key.
 player_service_host_key: /etc/ssh/ssh_host_ed25519_key
+# That key's certificate from the site's SSH CA, where fundament.linux.ssh_host_cert writes it
+# (phase harden, so after this role on a host's first converge). The service sends it with its
+# entry, and pledge checks it against the bundle's ssh_ca.
+player_host_cert: /etc/ssh/ssh_host_ed25519_key-cert.pub
 # `player service` signs and verifies with ssh-keygen by this fixed path, never from PATH; the
 # package that ships it per OS family.
 player_ssh_keygen: /usr/bin/ssh-keygen
@@ -53,7 +57,13 @@ player_daemon_config: >-
      | combine({'change_socket_account': player_service_account,
                 'change_socket_group': player_change_group}
                if player_change_socket_bound | bool else {}) }}
-player_service_config:
+# With url and host_cert, both or neither, the service enters itself in the broker's list, which
+# is how a person's pledge learns of it; tasks/service.yml sets player_service_entry.
+player_service_config: >-
+  {{ player_service_base
+     | combine({'url': player_url, 'host_cert': player_host_cert}
+               if player_service_entry | default(false) | bool else {}) }}
+player_service_base:
   host: "{{ player_host }}"
   service_key: "{{ player_service_key }}"
   used_dir: "{{ player_service_used_dir }}"

@@ -235,7 +235,12 @@ approvals CA on the controller (`site_ca_sign` kind `ssh_user`), beside its own.
 says of it, the files it reads, its order of work and the hand check:
 [model/approvals.md](model/approvals.md). Every input is bound by `bind_approval_broker`; a
 binding without `release` refuses the host, and so does a missing public half of the approvals CA
-or of the broker's key until `fundament secret init` writes it and the site commits it.
+or of the broker's key until `fundament secret init` writes it and the site commits it. Where the
+site pins `pledge`, the settings carry `client_release` (the tag `pledge --version` names and the
+package's digest, no url), which the broker names to every `pledge`; that needs a release built
+from the tools' commit `06cd3b1` or later, and an older one is refused by `page check` before the
+restart, not by the role
+([model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services](model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services)).
 
 ## People on a hosted directory
 

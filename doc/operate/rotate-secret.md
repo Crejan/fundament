@@ -44,6 +44,11 @@ Whether the new value reaches the host is the consumer's. What the product state
 | a managed host's host key | the product installs no generated private half on a host; the converge accepts the key it carried for the host. No rotation |
 | any other `stop` slot (provider tokens, receiver credentials, imported certificates) | `put --replace`, then the converge or play of its consumer; the product names no per-slot step |
 
+A host key replaced on a host that runs a service for agents is something the persons see: a
+`pledge` whose settings list the host with the old key refuses its requests and `pledge status`
+shows it
+([../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services](../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services)).
+
 ## Commands the agent runs
 
 | Command | Expect |

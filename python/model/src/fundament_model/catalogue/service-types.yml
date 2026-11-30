@@ -772,9 +772,10 @@ approval-broker:
       type: record
       role_only: true
       fields: {path: {type: str, default: ""}, url: {type: url, default: ""}, sha256: {type: str}}
-    # The release of `pledge` the site has pinned for its persons' machines: the tag, the digest
-    # of its package and, for the user guide, where a person gets it. Left out: no person is
-    # invited.
+    # The release of `pledge` the site has pinned for its persons' machines: the tag the source
+    # was built from (what `pledge --version` names, not the page it is published under), the
+    # digest of what a person installs and, for the user guide alone, where they get it. Left
+    # out: no person is invited.
     client_release:
       type: record
       default: {}

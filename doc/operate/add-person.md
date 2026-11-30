@@ -83,18 +83,25 @@ group.
 On a site with an `approval-broker`, for a person whose agents may ask a service. The row above
 comes first; the account backend makes no difference. A new machine and a lost one take the same
 steps, which replace all four keys. The broker's binding states `client_release`, the release of
-`pledge` the person installs
-([../model/approvals.md#the-broker](../model/approvals.md#the-broker)).
+`pledge` the person installs: its `tag` is the one `pledge --version` names, its `url` the place
+the file is published, which may carry another name
+([../model/approvals.md#the-broker](../model/approvals.md#the-broker)). Every person's `pledge` is
+at the tools' commit `06cd3b1` or later before `client_release` is first stated and before the
+first service enters itself; an older one ends its connection at either
+([../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services](../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services)).
 
 | Who | Do | Expect |
 |---|---|---|
 | operator | `fundament person invite SITE <login>` in a directory of their own | `<login>-<site>.pledge` there, and the code as the last line of the terminal |
 | operator | send the file by mail; give the code by another way (in person, by phone), never in the same message; clear the scrollback | |
 | person | installs `pledge` and runs `pledge setup <file>`, as their page of the user guide says | `<login>-<site>.enrolment` beside the file, which they send back |
-| operator | `fundament person enrol SITE <file>`; with the person present, `--in-person`, and compare the four fingerprints it prints with the ones on their screen before the commit | `persons.yml` holds the four keys; `fundament check`'s lines; the code is deleted |
+| operator | `fundament person enrol SITE <file>`; with the person present, `--in-person`, and compare the four fingerprints it prints with the ones on their screen before the commit | `persons.yml` holds the four keys; `fundament check`'s lines; the code is deleted. A key that did not change keeps its `verified_on`, a changed one loses it, `--in-person` dates all four; where nothing changes the file is not written and the last line says so |
 | operator | commit `persons.yml`; `fundament converge SITE --limit <broker host> --no-hubs` | the broker has the person's certificates; `pledge` connects at its next retry |
 
 - **The code is lost, or its days are over:** `invite` again; file and code before are void.
+- **The person sets up again with the same keys** (after a full expiry): `enrol` takes it, keeps
+  the dates and, where nothing changed, writes nothing; the broker's converge is still what
+  makes the new certificates.
 - **File and code went out in one message:** `invite` again at once, before any `enrol`: whoever
   read it can send in keys of their own.
 - **A fingerprint differs:** do not commit; `git -C SITE checkout -- persons.yml`, then `invite`

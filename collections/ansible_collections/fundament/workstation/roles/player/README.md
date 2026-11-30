@@ -21,7 +21,8 @@ broker is verified with are read in place. Two handler chains, the daemon's firs
 unit given the same credential (`/etc/player/check.json`, the settings but that path), restart,
 `player service status` until exit 0.
 
-Inputs: all bound by `bind_player` (release, host name, listener, broker address and name, the
+Inputs: all bound by `bind_player` (release, host name, `url`, empty without a DNS name,
+listener, broker address and name, the
 CA's and the host key's public lines, `max_waiting`, `user_group`: the group of the
 entitlement that brings `thread-scheduling` here, `ent-rt-tuning` unless the site maps it);
 mechanism defaults for `sample_interval` and the readiness wait.
@@ -43,5 +44,12 @@ commit `cdf9039` or later, which knows `user_group`, `change_socket_account` and
 line for the file, naming the file and the floor, and a key the line does not list, naming the
 key. At `cdf9039` the change socket answers `not_built` to every request, `player check`
 prints one line about `user_group` (absent, empty or naming no group: nobody may change
-anything) and exits 0, and a malformed non-empty group refuses the daemon's start. Order of
-runs: `doc/model/approvals.md#the-order-of-runs`.
+anything) and exits 0, and a malformed non-empty group refuses the daemon's start. `url` and
+`host_cert` (`/etc/ssh/ssh_host_ed25519_key-cert.pub`, from `fundament.linux.ssh_host_cert`) go
+into `/etc/player.json` both or neither: only with a URL and a certificate of the live host key
+valid now, else a line says why and the service enters itself in no broker's list, so no
+person's pledge learns of it. A certificate the service's check refuses would stop the run
+before phase `harden` renews it. On a first converge the certificate comes later in the run;
+the next converge enters the service. A release whose keys line lacks the two (before
+`06cd3b1`) is refused by name before the write. Order of runs:
+`doc/model/approvals.md#the-order-of-runs`.

@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 
 from fundament_model import load_site
+from fundament_model.approvals import release_pin
 from fundament_model.bindings import Refusal
 from fundament_model.profile_table import bound_values
 
@@ -107,6 +108,22 @@ def test_the_files_the_role_renders_have_the_shape_of_the_tools_examples(tmp_pat
     # The settings name the administrators' group only where the binding sets one.
     assert set(_render("page.json.j2", _bound(_site(tmp_path / "none", group="")))) == (
         SETTINGS - {"administrators_group"})
+
+
+def test_the_settings_pin_the_tag_pledge_was_built_as_and_no_url(tmp_path):
+    """client_release as the tools' reader takes it (crates/p-age/src/config.rs at 06cd3b1; the
+    example page.json has none): tag and a hash, the two values the bundle carries."""
+    site_dir = _site(tmp_path)
+    services = yaml.safe_load((site_dir / "services.yml").read_text())
+    services["approvals"]["params"]["client_release"] = {
+        "tag": "release-2026-11-30", "sha256": "a" * 64,
+        "url": "https://downloads.example.org/pledge-arm64-darwin.tar.gz"}
+    (site_dir / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    settings = _render("page.json.j2", _bound(site_dir))
+    assert set(settings) == SETTINGS | {"client_release"}
+    # The bundle's release member is the same function's (setup_members).
+    assert settings["client_release"] == release_pin(load_site(site_dir)) == {
+        "tag": "release-2026-11-30", "sha256": f"sha256:{'a' * 64}"}
 
 
 def test_the_broker_binding_carries_the_converges_as_of_and_refuses_a_left_out_release(tmp_path):

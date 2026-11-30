@@ -5,8 +5,8 @@ invite makes a one-time code, keeps it in `person/<login>/setup-code` with what 
 the site bundle `<login>-<site>.pledge` and shows the code on the terminal. The bundle holds no
 secret; the code goes to the person by another channel. A new invitation voids the one before.
 enrol takes the file the person's machine sends back, checks it against the open invitations,
-writes the person's four keys into `persons.yml`, runs `fundament check` and deletes the code. It
-never commits. A refusal changes nothing.
+writes the person's four keys into `persons.yml` and runs `fundament check` where a key or a date
+changes, and deletes the code. It never commits. A refusal changes nothing.
 
 Both are the operator's: an agent session is refused before the site loads and the store opens.
 The code is shown on a terminal only, never on stderr, in a pipe, a file, an argument or an
@@ -230,34 +230,46 @@ def _position(row: CommentedMap) -> int:
     return len(row)
 
 
-def with_keys(text: str, login: str, keys: dict[str, str], verified_on: str | None) -> str:
+def with_keys(text: str, login: str, keys: dict[str, str], verified_on: str | None
+              ) -> str | None:
     """`persons.yml` with the person's four approval keys, what else it says and its comments
-    kept."""
+    kept; None where no key and no date changes. A key line the same as the one held keeps its
+    `verified_on`; a changed one loses it. `verified_on` given sets it on all four. The tools
+    write a key line one way only, so the lines compare exactly."""
     data = yamledit.load(text)
     row = data[login]
+    changed = False
     if row.get(KEYS) is None:
         row.pop(KEYS, None)
         row.insert(_position(row), KEYS, CommentedMap(
             (purpose, yamledit.flow({})) for purpose in APPROVAL_PURPOSES))
+        changed = True
     for purpose in APPROVAL_PURPOSES:
         held = row[KEYS][purpose]
+        same = held.get("key") == keys[purpose]
         held["key"] = keys[purpose]
         if verified_on is not None:
+            same = same and str(held.get("verified_on")) == verified_on
             # A date of its own per row: one object four times is written as an anchor.
             held["verified_on"] = date.fromisoformat(verified_on)
-        elif held.pop("verified_on", None) is not None and "verified_on" in held.ca.items:
+        elif (not same and held.pop("verified_on", None) is not None
+              and "verified_on" in held.ca.items):
             held.ca.items.setdefault("key", held.ca.items.pop("verified_on"))
-    return yamledit.dump(data)
+        changed = changed or not same
+    return yamledit.dump(data) if changed else None
 
 
 def _write_checked(path: Path, login: str, keys: dict[str, str],
-                   verified_on: str | None) -> None:
-    """The key rows, and the site that loads with them; else the file as it was."""
+                   verified_on: str | None) -> bool:
+    """The key rows, and the site that loads with them; else the file as it was. False, and
+    the file untouched, where nothing in it would change."""
     target = path / PERSONS
     old = target.read_bytes()
     mode = stat.S_IMODE(target.stat().st_mode)
-    new = with_keys(old.decode("utf-8"), login, keys, verified_on).encode("utf-8")
-    os.replace(_beside(target, new, mode), target)
+    text = with_keys(old.decode("utf-8"), login, keys, verified_on)
+    if text is None:
+        return False
+    os.replace(_beside(target, text.encode("utf-8"), mode), target)
     try:
         code = check.main([str(path)])
     except BaseException:
@@ -267,6 +279,7 @@ def _write_checked(path: Path, login: str, keys: dict[str, str],
         os.replace(_beside(target, old, mode), target)
         raise Refused(f"the site does not load with these keys; {PERSONS} is as it was and the "
                       "code is kept")
+    return True
 
 
 def enrol(args: argparse.Namespace) -> int:
@@ -282,7 +295,7 @@ def enrol(args: argparse.Namespace) -> int:
     mine = found[0]
     _accept(request, mine, site)
     today = now().astimezone().date().isoformat() if args.in_person else None
-    _write_checked(path, mine.person, request.keys, today)
+    written = _write_checked(path, mine.person, request.keys, today)
     for purpose, line in request.keys.items():
         _say(f"{purpose}: {_fingerprint(line)}")
     try:
@@ -291,8 +304,13 @@ def enrol(args: argparse.Namespace) -> int:
         _say(f"the keys are in {PERSONS}, but the code is still in {mine.ref}: run `fundament "
              f"secret {path} rm {mine.ref}`")
         raise
-    _say(f"person enrol {mine.person}: {PERSONS} holds the four keys, the code is deleted. "
-         f"Commit the file, then {_converge(path, site)}")
+    if written:
+        _say(f"person enrol {mine.person}: {PERSONS} holds the four keys, the code is deleted. "
+             f"Commit the file, then {_converge(path, site)}")
+    else:
+        _say(f"person enrol {mine.person}: nothing changed in {PERSONS}, the four keys and "
+             f"their dates are the ones it holds; the code is deleted. The broker's converge is "
+             f"still what makes new certificates: {_converge(path, site)}")
     return OK
 
 

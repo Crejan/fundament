@@ -190,13 +190,16 @@ An agent that acts for you may ask these services. Each request waits for your a
 ### pledge on your Mac
 
 {% if v.release %}
-The site's release is `{{ v.release.tag }}`{% if v.release.url %}: <{{ v.release.url }}>{% endif %}. Its package has the
-SHA-256 digest `{{ v.release.sha256 }}`.
+The site's release is `{{ v.release.tag }}`: `pledge --version` names it, as
+`(release {{ v.release.tag }}, built from ...)`.{% if v.release.url %} Get it from <{{ v.release.url }}>; the
+file there may carry another name.{% endif %} Its SHA-256 digest is `{{ v.release.sha256 }}`.
+pledge compares the release's name only, never the digest: you compare the digest.
 
 - Your administrator sends you a file, `<login>-{{ v.site }}.pledge`, and gives you a one-time code
   by another way. The two belong together, can be used once and end after some days. Should file
   and code reach you in one message, do not use them and say so.
-- Check the package with `shasum -a 256 <package>`, then open it to install it.
+- Check the file with `shasum -a 256 <file>`: the digest it prints is the one above. Then install
+  it.
 - Run `pledge setup ~/Downloads/<login>-{{ v.site }}.pledge`, type the code and confirm the one
   prompt. It makes your keys, which stay on your Mac, and writes `<login>-{{ v.site }}.enrolment`
   beside the file.
@@ -204,6 +207,12 @@ SHA-256 digest `{{ v.release.sha256 }}`.
   connects by itself.
 - A new Mac, or a code that ended: ask for a new file and a new code. The earlier ones are void
   from then on.
+- When the site names another release than the one you run, pledge tells you so and
+  `pledge status` shows it; install that one as above. To go back to an older pledge, ask your
+  administrator first: it needs a step by hand.
+- The hosts' keys come from the services themselves. If you listed hosts with their keys in
+  pledge's settings by hand, a host that was replaced or got a new key has its requests refused
+  until you change or remove its line; `pledge status` shows which.
 {% else %}
 The site names no release of pledge yet; ask your administrator before you install one.
 {% endif %}

@@ -34,7 +34,7 @@ SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 # The fixed random source: the first code is bytes 0 to 9, the second 10 to 19.
 CODE, KEY = "AAAQ-EAYE-AUDA-OCAJ", bytes(range(10))
-SECOND_KEY = bytes(range(10, 20))
+SECOND_KEY, THIRD_KEY = bytes(range(10, 20)), bytes(range(20, 30))
 SLOT = "person/carol/setup-code"
 PURPOSES = ("confirmed", "automatic", "delegation", "connection")
 ONE = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIqI4910CfGV/VLbLTy6XXLKZwm/HZQSG/N0iAG0D29c"
@@ -394,16 +394,46 @@ def test_enrol_writes_the_four_keys_and_takes_an_invitation_once(world):
     world.refuses(file, "a request that was taken already")
 
 
-def test_in_person_records_the_day_on_every_key_and_replaces_the_last_machines(world):
-    for day, flag in ((30, "--in-person"), (30, None)):
-        world.invite()
-        key = KEY if flag else SECOND_KEY
-        document = world.document()
-        code, said = world.enrol(world.request(document, key=key), *filter(None, [flag]))
-        assert code == 0, said
-        rows = load_site(world.site).persons["carol"].approval_keys
-        assert {p: r.key for p, r in rows.items()} == document["keys"]
-        assert {r.verified_on for r in rows.values()} == {f"2026-11-{day}" if flag else None}
+def _dates(world: World) -> dict[str, str | None]:
+    rows = load_site(world.site).persons["carol"].approval_keys
+    return {p: r.verified_on for p, r in rows.items()}
+
+
+def test_a_repeated_enrolment_of_the_keys_held_leaves_persons_yml_byte_for_byte(world):
+    world.invite()
+    keys = world.document()["keys"]
+    assert world.enrol(world.request(world.document(keys=keys)), "--in-person")[0] == 0
+    # A spelling the editor would normalise: a write of any kind shows.
+    persons = world.site / "persons.yml"
+    persons.write_text(persons.read_text().replace("{key: ", "{ key: "))
+    before = persons.read_bytes()
+    assert b"{ key: " in before
+    world.invite()
+    code, said = world.enrol(world.request(world.document(keys=keys), key=SECOND_KEY))
+    assert code == 0, said
+    assert persons.read_bytes() == before and world.provider.data == {}
+    assert [p for p in PURPOSES if f"{p}: SHA256:" in said] == list(PURPOSES)
+    last = said.splitlines()[-1]
+    assert "nothing changed in persons.yml" in last and "still what makes new certificates" in last
+
+
+def test_a_changed_key_alone_loses_its_date_and_in_person_dates_all_four(world, monkeypatch):
+    world.invite()
+    keys = world.document()["keys"]
+    assert world.enrol(world.request(world.document(keys=keys)), "--in-person")[0] == 0
+    world.invite()
+    keys = {**keys, "delegation": public()}
+    code, said = world.enrol(world.request(world.document(keys=keys), key=SECOND_KEY))
+    assert code == 0, said
+    rows = load_site(world.site).persons["carol"].approval_keys
+    assert {p: r.key for p, r in rows.items()} == keys
+    assert _dates(world) == {p: None if p == "delegation" else "2026-11-30" for p in PURPOSES}
+    monkeypatch.setattr(person, "now", lambda: NOW + timedelta(days=1))
+    world.invite()
+    code, said = world.enrol(world.request(world.document(keys=keys), key=THIRD_KEY),
+                             "--in-person")
+    assert code == 0, said
+    assert _dates(world) == dict.fromkeys(PURPOSES, "2026-12-01")
 
 
 def test_the_slot_is_the_persons_alone_and_no_gate_asks_for_it(template):

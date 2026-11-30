@@ -425,7 +425,8 @@ def test_the_user_guide_names_the_pinned_pledge_to_whom_a_service_for_agents_adm
     assert told and told != set(site.people.profiles)
     for name in site.people.profiles:
         page = tree[f"profiles/{name}.md"]
-        for said in ("`v1.2.3`: <https://releases.example.net/v1.2.3/pledge.pkg>", "f" * 64,
+        for said in ("`v1.2.3`: `pledge --version` names it",
+                     "<https://releases.example.net/v1.2.3/pledge.pkg>", "f" * 64,
                      "pledge setup ~/Downloads/<login>-example-two.pledge", "player@quorum",
                      ":8444/mcp"):
             assert (said in page) == (name in told), (name, said)

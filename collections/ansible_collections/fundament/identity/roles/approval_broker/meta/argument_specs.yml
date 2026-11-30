@@ -86,6 +86,14 @@ argument_specs:
         description: >-
           The persons' certificates the CA issues: per entry `file`, `principal`, `key_id` and
           the certified `key`. Bound.
+      approval_broker_client_release:
+        type: dict
+        required: true
+        description: >-
+          The release of pledge the site pins, as the bundle carries it: `tag`, the tag the
+          source was built from, which `pledge --version` names, and `sha256`, the package's
+          digest as `sha256:<64 hex>`. Empty where the site pins none; set, it is the settings'
+          `client_release` and the broker names it to every pledge. No url. Bound.
       approval_broker_clock_slack:
         type: int
         default: 5

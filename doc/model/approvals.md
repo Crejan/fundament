@@ -22,7 +22,7 @@ callers itself (`own_auth`). Parameters:
 | `waiting_per_agent`, `max_connections`, `max_connections_per_address` | int, 5, 512, 64 | the tool's limits, its own defaults |
 | `administrators_group` | str, empty | an identity group whose members administer the broker |
 | `release` | record, required, `role_only` | the archive: exactly one of `path` (on the controller) and `url` (https), and its `sha256` |
-| `client_release` | record, empty | the release of `pledge` the site has pinned for its persons' machines: `tag` (a letter or digit, then letters, digits, `.`, `_` or `-`, at most 64), the package's `sha256`, and `url`, where a person gets it (https, optional, for the user guide). Left out, nobody is invited |
+| `client_release` | record, empty | the release of `pledge` the site has pinned for its persons' machines: `tag`, the tag the source was built from, the one `pledge --version` names (`0.0.0 (release <tag>, built from <commit12>)`), such as `release-2026-11-30`: a letter or digit, then letters, digits, `.`, `_` or `-`, at most 64; never the name of the page the package is published under. `sha256`, the digest of what a person installs (today the darwin archive of that release), which the person compares by hand; `pledge` compares the tag only. `url`, where a person gets that file (https, optional, for the user guide alone). Left out, nobody is invited |
 
 Its TLS is the host's from the site CA ([below](#tls-from-the-site-ca)).
 
@@ -117,6 +117,42 @@ file and the floor. Every top-level key the role writes into the file must
 be one of the line's words; else the role refuses, naming the file, the key
 and the line. The line cannot show a changed meaning of a key.
 
+### The floor for a site that pins pledge or lists its services
+
+A site that states `client_release`, or whose services for agents enter themselves in the
+broker's list (`url` and `host_cert` in `/etc/player.json`, [below](#the-player-role)), runs a
+release built from the tools' commit `06cd3b1` or later (the first site's release is cut at
+`8a674dd`, which changes nothing the roles write). Before it, both readers refuse every member
+they do not know: at `cdf9039`, the floor above, and at `d387f0b` alike, `page.json` with
+`client_release` and `player.json` with `url` or `host_cert` do not load (`unknown field`). What
+each role does about it:
+
+- `player`: the archive states its keys (`keys: player /etc/player.json ...`), so the role tells
+  by name before it writes. A release whose line lacks `url` and `host_cert` is refused before
+  `/etc/player.json` is written, naming the two keys and `06cd3b1`.
+- `approval_broker`: `page` states no keys, and an archive's name, its `BUILD-INFO` and
+  `page --version` name a commit, not an order, so the role cannot tell an older archive from a
+  newer one. The tools' own check is the refusal: `page check` in the handler chain fails on the
+  unknown field `client_release` before the restart, and the broker keeps running on what it
+  read at its last start. `/etc/page.json` is written by then, so a later start of the unit (a
+  reboot) fails too: state a release at `06cd3b1` or later, or take `client_release` out, and
+  converge again.
+
+The roll-out order, as the tools' install document (section 2) has it:
+
+1. Every person's `pledge` is at `06cd3b1` or later. An older one ends its connection at a
+   standing that names a pinned release and at a service's entry, again at every sign-in.
+2. The broker runs that release before a service enters itself; an older broker answers the
+   entry with `malformed-line`, a line in the service's journal and nothing else.
+3. Only then is `client_release` stated and do the services converge with their entries: the
+   last step of a cutover, after the persons.
+
+With entries, the keys in `hosts` of a person's `config.json` must be the hosts' current ones,
+or that host's requests are refused and `pledge status` shows it; so a replaced host or a
+rotated host key is something a person sees. Going back to an older `pledge` after it has seen a
+pin is a hand step on the person's machine, in the tools' install document, section 2 ("The
+person's Mac").
+
 ## The slots
 
 While a broker is bound its type derives two slots, and each person one
@@ -189,7 +225,8 @@ A person's four approval keys are made on their machine by `pledge` and stay
 there. One invitation carries the site's anchors to the machine and the public
 halves back: a bundle, a one-time code by another channel, an enrolment
 request. Their forms are the approval tools' document `doc/approval-formats.md`
-(sections 2 and 10 to 12), checked against their commit `df0d6ba`; the code is
+(sections 2 and 10 to 12), checked against their commit `06cd3b1` (and `8a674dd`, the first
+site's release, which changes none of them); the code is
 `fundament_cli.enrolment`. Both commands are the operator's: an agent session
 (`CLAUDECODE=1`) is refused before the site loads and before the store opens.
 
@@ -235,9 +272,15 @@ none unknown), and a refusal never repeats a value of it. In this order:
 8. The code is deleted, so a second request finds none.
 
 A refusal changes nothing. `--in-person` writes today as `verified_on` beside
-each key, the date it was compared with its owner; without it the rows have
-none, and a replaced machine's lose theirs. The command prints the four
-fingerprints to compare and never commits.
+each of the four keys, the date it was compared with its owner. Without it a key
+line that is the one the row holds keeps its `verified_on`, and a changed one
+loses it. The lines compare exactly: the tools write a key one way only,
+`<type> <base64>`. A repeated enrolment (after a full expiry the machine names
+the same four keys) where no key and no date changes writes nothing:
+`persons.yml` stays byte for byte, no check runs, and the last line says that
+nothing changed and that the broker's converge is still what makes new
+certificates. The command prints the four fingerprints to compare in every case
+and never commits.
 
 Then the operator commits `persons.yml` and converges the broker
 (`--limit <broker host> --no-hubs`): the approvals CA certifies `confirmed` and
@@ -246,8 +289,13 @@ Then the operator commits `persons.yml` and converges the broker
 What an agent reaches a service by is `agent_url`: `https://<the provider's DNS
 name>:<its https port>/mcp`, the path part of the URL, since the agent's client
 posts to it as given and the service answers only there. The user guide names
-it. Neither that URL nor `client_release` is in a settings file of the services:
-the tools' forms at `df0d6ba` have no member for either.
+it, and the service sends it in its entry in the broker's list (`url` in
+`/etc/player.json`, [below](#the-player-role)), from which `pledge` learns of
+the service. The broker's settings carry the pin (`client_release`: the tag and
+the digest as `sha256:<hex>`, the bundle's two values, no url), and the broker
+names it to every `pledge`, which tells its person when its own tag is another.
+Both need the floor
+[above](#the-floor-for-a-site-that-pins-pledge-or-lists-its-services).
 
 ## Names
 
@@ -322,7 +370,8 @@ what a site bundle says of the site, or every reason there is none yet.
 the tools' install document's (section 9):
 
 1. Refuses, before it makes anything: a release without exactly one of path
-   and https url, a malformed sha256 or archive name; a run without `as_of`
+   and https url, a malformed sha256 or archive name; a `client_release` that is
+   neither empty nor exactly a tag and a `sha256:<64 hex>`; a run without `as_of`
    (outside a converge); a host whose clock is more than
    `approval_broker_clock_slack` (5) seconds behind `as_of`, since the broker
    would refuse `directory.json` and admit nobody.
@@ -346,7 +395,8 @@ the tools' install document's (section 9):
 5. The settings `/etc/page.json` (paths, the TLS pair as
    [above](#tls-from-the-site-ca), the listener from the `https` endpoint on
    `0.0.0.0`, `"log": "stderr"`, the limits, the administrators' group where
-   set), the check's `/etc/page/check.json`, `site.json`, `directory.json`
+   set, `client_release` where the site pins `pledge`: `tag` and `sha256` as
+   `sha256:<hex>`, no url), the check's `/etc/page/check.json`, `site.json`, `directory.json`
    and `site-ca.pub`, all root 0644.
 6. The broker's key from `service/<broker>/signing-key` (`page-svc`, 0600,
    `secret_file`, no_log), its public half beside it and its certificate
@@ -457,9 +507,22 @@ Then the service, in the order of the install document's section 10, step 4:
    (`0.0.0.0:<https port>`), `tls_cert`, `tls_key` (the TLS pair as
    [above](#tls-from-the-site-ca)), `max_waiting`, `broker` (`address` the
    broker host's DNS name and its https port, `server_name` that DNS name,
-   `tls_root` the site root, `site_ca`), `daemon_socket`, `host_key`, its
-   keys checked against the release first; the check's
-   `/etc/player/check.json` beside it, and the drop-in
+   `tls_root` the site root, `site_ca`), `daemon_socket`, `host_key`, and
+   `url` and `host_cert`, both or neither, its keys checked against the release
+   first. `url` is `agent_url`; `host_cert` is
+   `/etc/ssh/ssh_host_ed25519_key-cert.pub`, the certificate of the host key
+   that `fundament.linux.ssh_host_cert` has the site's SSH CA sign, with the
+   model's host name as a principal (root, 0644). Both are written only where
+   the host has a DNS name and that certificate is there, certifies the live
+   key (`ssh-keygen -L` against `ssh-keygen -l`) and is valid now; otherwise a
+   line says which of these fails, and the service enters itself nowhere: no
+   person's `pledge` learns of it from the broker, so it is missing from what
+   `pledge status` lists and from what an agent is given. A certificate the
+   service's check refuses would fail the handlers before phase `harden`
+   renews it, and the host would not converge again; so it is left out. On a
+   host's first converge the certificate comes later in the same run (phase
+   `harden`), and the next converge enters the service. Beside it the check's
+   `/etc/player/check.json`, and the drop-in
    `p-layer-agents.service.d/tls.conf` with `LoadCredential=`. No `validate:`:
    check needs the key setup makes, and setup reads this file.
 10. `player service setup --if-due --config /etc/player.json` as root: the
@@ -513,7 +576,9 @@ CA in each guest's own converge. So the runs go in this order:
    (`bind_player` refuses the host without the half, and the node's run never
    makes it). No import.
 3. The node's run that creates the guests.
-4. State the one release on both bindings (built from `cdf9039` or later).
+4. State the one release on both bindings (built from `cdf9039` or later;
+   `06cd3b1` or later where the site pins `pledge` or its services enter
+   themselves, [above](#the-floor-for-a-site-that-pins-pledge-or-lists-its-services)).
 5. Converge the service guest. A container guest born in step 3 presents its
    half, and its first contact reads `half`: no refusal, no `--rekey`. A
    guest that already exists with its own key (created before its half was
@@ -524,6 +589,11 @@ CA in each guest's own converge. So the runs go in this order:
    files, runs setup, installs the units and starts the service.
 6. Converge the broker guest: its TLS pair, then the broker with `site.json`
    listing the service guest, started.
+7. Once every person's `pledge` is at `06cd3b1` or later: state
+   `client_release` and converge the broker guest, then converge the service
+   guest again. Its host certificate, which phase `harden` of step 5 wrote, is
+   in place now, so `/etc/player.json` gains `url` and `host_cert` and the
+   service enters itself in the broker's list.
 
 The broker may also be converged first with an empty `hosts` list, and again
 after the half is committed; the service does not reach the broker before a
@@ -558,7 +628,12 @@ On the broker guest, as root, after the first converge of the broker:
 6. A second `fundament converge --limit <broker> --no-hubs` from the same
    commit: the role reports no change and no handler runs.
 7. `/usr/local/bin/page --version`: `page 0.0.0 (built from <commit12>)`,
-   the tools' commit the release was built from (`cdf9039` or later).
+   or `(release <tag>, built from <commit12>)` for a release, the tools' commit
+   the release was built from (`cdf9039` or later; `06cd3b1` or later where the
+   site pins `pledge` or its services enter themselves).
+8. Where the site pins `pledge`: `grep -A3 client_release /etc/page.json`: the
+   tag `pledge --version` names on the persons' machines and `sha256:` with the
+   digest the user guide gives, no url.
 
 On the service guest, as root, after its converge (step 5 of
 [The order of runs](#the-order-of-runs)):
@@ -578,7 +653,12 @@ On the service guest, as root, after its converge (step 5 of
 5. `systemctl status p-layer-agents.service --no-pager`: `active (running)`.
 6. `sudo -u player-svc /usr/local/bin/player service status --config
    /etc/player.json; echo "exit $?"`: a line `player service status: ready:
-   ...` and `exit 0`.
+   ...` and `exit 0`; after step 7 of [the order of runs](#the-order-of-runs),
+   a second line that the service is in the broker's list.
+   `grep -E '"(url|host_cert)"' /etc/player.json`: both lines then, the URL
+   the user guide names and `/etc/ssh/ssh_host_ed25519_key-cert.pub`, whose
+   `ssh-keygen -L -f` shows `host certificate`, the model's host name among
+   `Principals:` and a validity that includes now.
 7. `ssh-keygen -L -f /etc/player/service-key-cert.pub`: `Type:
    ssh-ed25519-cert-v01@openssh.com user certificate`, `Principals:` with
    exactly `player@<host>` (the model's host name), `Critical Options:

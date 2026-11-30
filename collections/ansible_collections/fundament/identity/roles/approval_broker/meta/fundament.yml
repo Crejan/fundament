@@ -13,3 +13,4 @@ bound:
   - approval_broker_key_ref
   - approval_broker_key_public
   - approval_broker_certified
+  - approval_broker_client_release

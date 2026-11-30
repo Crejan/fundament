@@ -124,7 +124,7 @@ says so.
 
 p-layer on the provider of a `player` service: the root daemon `player serve` and the service
 process `player service serve` beside it; a row of the base profile, phase `service`, Debian
-only, bound by `bind_player` (the release, the host's model name, the listener, the broker's DNS
+only, bound by `bind_player` (the release, the host's model name, the URL agents reach it by, the listener, the broker's DNS
 name and port, the approvals CA's and the host key's public halves, the TLS paths, and
 `user_group`, the group of the entitlement `rt-tuning` the type contributes,
 [model/groups.md](model/groups.md#entitlements)). The release
@@ -138,7 +138,11 @@ settings file is written, its keys are checked against the release's `keys: play
 in `BUILD-INFO`, and a release without that line is refused
 ([model/approvals.md](model/approvals.md#which-commit-a-release-names)). The service half makes `player-svc` and `player-change`, writes the daemon's settings
 again with the change socket's keys, refuses a host whose live host key is not the committed
-half, writes `/etc/player.json`, the CA's public half and the drop-in that hands the service the
+half, writes `/etc/player.json` (with `url`, the service's `agent_url`, and `host_cert`, the host
+certificate `fundament.linux.ssh_host_cert` writes, both or neither: both only where the host has
+a DNS name and a certificate of its live key valid now; with them the service enters itself in
+the broker's list, from a release built from the tools' commit `06cd3b1` or later), the CA's
+public half and the drop-in that hands the service the
 host's TLS key from the site CA by `LoadCredential=`, runs `player service setup --if-due`, and enables the service and its renewal
 timer; its handler chain checks as `player-svc` in a transient unit given the same key,
 restarts and waits for `player service status`.

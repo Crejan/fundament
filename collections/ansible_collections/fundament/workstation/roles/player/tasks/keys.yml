@@ -11,7 +11,10 @@
     fail_msg: >-
       {% if player_keys_line %}{{ player_keys_file }}: the release's player does not accept
       {{ player_keys_refused | join(', ') }}, which the role writes there; its BUILD-INFO line
-      is `keys: player {{ player_keys_file }}{{ player_keys_line | first }}`.{% else %}A
+      is `keys: player {{ player_keys_file }}{{ player_keys_line | first }}`.{% if
+      player_keys_refused | intersect(['url', 'host_cert']) %} A release built from the tools
+      commit 06cd3b1 or later accepts url and host_cert, with which the service enters itself
+      in the broker's list; state one, or nothing of /etc/player.json is written.{% endif %}{% else %}A
       release built from the tools commit cdf9039 or later states the keys it accepts; this
       one states none for {{ player_keys_file }}.{% endif %}
     quiet: true

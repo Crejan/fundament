@@ -18,9 +18,14 @@
         or approval_broker_administrators_group is match('[a-z_][a-z0-9_-]*\Z')
       - approval_broker_ca_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
       - approval_broker_key_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
+      - not approval_broker_client_release
+        or (approval_broker_client_release | list | sort == ['sha256', 'tag']
+            and approval_broker_client_release.tag is match('[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z')
+            and approval_broker_client_release.sha256 is match('sha256:[0-9a-f]{64}\Z'))
     fail_msg: >-
       the broker needs at least one listener, an administrators' group that is empty or a
-      group name, and the approvals CA's and its own key's public lines
+      group name, the approvals CA's and its own key's public lines, and a client_release
+      that is empty or exactly a tag and a sha256:<64 hex> digest
     quiet: true
 
 # directory.json states the time of the site commit the converge pins; outside a converge the

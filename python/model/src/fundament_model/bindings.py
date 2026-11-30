@@ -25,6 +25,8 @@ from .approvals import (
     APPROVAL_CA,
     BROKER_KEY,
     CERTIFIED,
+    agent_services,
+    agent_url,
     approval_broker,
     approval_directory,
     approval_principals,
@@ -33,6 +35,7 @@ from .approvals import (
     approval_view,
     broker_endpoint,
     host_key_missing,
+    release_pin,
 )
 from .cloud import estate_templates, node_tunnel, provider_credential, tunnel_destinations
 from .datasets import (
@@ -3668,8 +3671,9 @@ def _release(site: Site, host: str, svc: Any) -> Any:
 
 def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
     """The broker's release, listeners and limits, the site file and directory.json, the
-    approvals CA's and its own key's public halves, its key's slot, and the persons'
-    certificates the CA issues (doc/model/approvals.md). Its TLS pair is the host's from the
+    approvals CA's and its own key's public halves, its key's slot, the persons'
+    certificates the CA issues, and the pinned pledge as the bundle carries it
+    (doc/model/approvals.md). Its TLS pair is the host's from the
     site CA (host_tls), named by the role."""
     require_host(site, host)
     svc = _service_on(site, host, APPROVAL_BROKER)
@@ -3704,6 +3708,7 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
             for s in approval_signers(site)
             for purpose, principal in zip(CERTIFIED, approval_principals(s["login"]),
                                           strict=True)],
+        "approval_broker_client_release": release_pin(site) or {},
     }
 
 
@@ -3712,7 +3717,8 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
 
 def bind_player(site: Site, host: str) -> dict[str, Any]:
     """The root daemon's release and the service process's settings: the host's model name
-    (the site file's, byte for byte), its listener, the broker's DNS name and port, the
+    (the site file's, byte for byte), the URL agents reach it by, its listener, the broker's
+    DNS name and port, the
     approvals CA's public line, the host key half the role compares the live
     key with (doc/model/approvals.md), and the group whose entitlement brings the right to
     have the daemon change the scheduling of one's own threads."""
@@ -3727,8 +3733,12 @@ def bind_player(site: Site, host: str) -> dict[str, Any]:
         f"{provider} has none (no attachment on a segment with a zone); the broker's TLS "
         "certificate names that DNS name")
     key = site.host_key_public.get(host)
+    url = next((agent_url(site, a) for a in agent_services(site)
+                if a.host == host and a.service == svc.name), None)
     return {
         "player_release": _release(site, host, svc),
+        # Empty without a DNS name: the service then enters itself nowhere.
+        "player_url": url or "",
         "player_host": host,
         "player_listen": f"0.0.0.0:{_port(svc, 'https')}",
         "player_broker_address": f"{found[0]}:{found[1]}" if found else dial,

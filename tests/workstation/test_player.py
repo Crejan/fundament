@@ -6,7 +6,9 @@ from __future__ import annotations
 import base64
 import json
 import shutil
+import subprocess
 import tomllib
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -33,9 +35,16 @@ EXAMPLE_KEYS = {"socket", "sample_interval", "user_group"}
 # unknown key, and the daemon an account or group the host lacks.
 CHANGE_KEYS = {"change_socket_account": "player-svc", "change_socket_group": "player-change"}
 # The members of the tools' example service settings (crates/p-layer/contrib/player.json at
-# ab530d0), written here rather than vendored; the reader refuses an unknown member.
+# 06cd3b1), written here rather than vendored; the reader refuses an unknown member. url and
+# host_cert are both or neither: with them the service enters itself in the broker's list.
 SERVICE = {"host", "service_key", "used_dir", "listen", "tls_cert", "tls_key", "max_waiting",
            "broker", "daemon_socket", "host_key"}
+ENTRY = {"url", "host_cert"}
+# The service's keys line before url and host_cert, as `player keys` builds it at the tools
+# commit d387f0b.
+SERVICE_KEYS_LINE = ("keys: player /etc/player.json host service_key used_dir listen tls_cert "
+                     "tls_key max_waiting broker broker.address broker.server_name "
+                     "broker.tls_root broker.site_ca daemon_socket host_key\n")
 BROKER = {"address", "server_name", "tls_root", "site_ca"}
 # A BUILD-INFO's head, and the daemon's keys line `player keys` printed at the tools commit
 # cdf9039 (their install document, section 4).
@@ -94,20 +103,24 @@ def _templar(variables: dict):
     return Templar(loader=DataLoader(), variables=variables)
 
 
-def _render(name: str, bound: dict, change_socket: bool = False) -> str:
+def _render(name: str, bound: dict, change_socket: bool = False, **extra) -> str:
     from ansible.template import trust_as_template
 
-    return _templar(_variables(bound, change_socket)).template(
+    return _templar(_variables(bound, change_socket, **extra)).template(
         trust_as_template((ROLE / "templates" / name).read_text()))
 
 
-def _keys_check(bound: dict, build_info: str, change_socket: bool = False) -> str | None:
-    """The release check of tasks/keys.yml as settings.yml imports it for /etc/p-layer.toml:
-    None where it holds, else its message."""
-    imported = next(t for t in _load("tasks/settings.yml") if "import_tasks" in str(t))
+def _keys_check(bound: dict, build_info: str, change_socket: bool = False,
+                tasks: str = "tasks/settings.yml", **extra) -> str | None:
+    """The release check of tasks/keys.yml as `tasks` imports it (settings.yml for
+    /etc/p-layer.toml, service.yml for /etc/player.json): None where it holds, else its
+    message."""
+    imported = next(t for t in _load(tasks)
+                    if t.get("ansible.builtin.import_tasks") == "keys.yml")
     check = _load("tasks/keys.yml")[0]
     content = base64.b64encode(build_info.encode()).decode()
-    variables = _variables(bound, change_socket, player_build_info={"content": content})
+    variables = _variables(bound, change_socket, player_build_info={"content": content},
+                           **extra)
     for name, value in [*imported["vars"].items(), *check["vars"].items()]:
         variables[name] = _templar(variables).template(value)
     assertion = check["ansible.builtin.assert"]
@@ -147,6 +160,74 @@ def test_the_daemon_settings_carry_only_keys_the_release_states_it_accepts(tmp_p
     assert _keys_check(unset, BUILD_INFO) == (
         "A release built from the tools commit cdf9039 or later states the keys it accepts; "
         "this one states none for /etc/p-layer.toml.")
+
+
+def _entry(bound: dict, cert: dict, live: dict) -> tuple[bool, str]:
+    """The decision of tasks/service.yml whether the settings carry url and host_cert, on what
+    ssh-keygen said of the certificate and of the live key."""
+    task = next(t for t in _load("tasks/service.yml")
+                if t.get("name") == "Note whether the service enters itself in the broker's list")
+    now = datetime.now()
+    variables = _variables(bound, player_host_cert_said=cert, player_host_key_print=live,
+                           ansible_facts={
+                               "date_time": {"date": now.strftime("%Y-%m-%d"),
+                                             "time": now.strftime("%H:%M:%S")}})
+    for name, value in task["vars"].items():
+        variables[name] = _templar(variables).template(value)
+    said = {k: _templar(variables).template(v) for k, v in task["ansible.builtin.set_fact"].items()}
+    entry = said["player_service_entry"]
+    return (entry if isinstance(entry, bool) else entry.strip() == "True",
+            said["player_service_entry_why"].strip())
+
+
+def _keygen(*argv: str) -> dict:
+    done = subprocess.run(["ssh-keygen", *argv], capture_output=True, text=True, check=False)
+    return {"rc": done.returncode, "stdout": done.stdout}
+
+
+def test_url_and_host_cert_are_written_both_or_neither(tmp_path):
+    bound = _bound(_site(tmp_path))
+    assert bound["player_url"].startswith("https://") and bound["player_url"].endswith(":8444/mcp")
+    entered = json.loads(_render("player.json.j2", bound, player_service_entry=True))
+    assert set(entered) == SERVICE | ENTRY and set(entered["broker"]) == BROKER
+    assert (entered["url"], entered["host_cert"]) == (
+        bound["player_url"], "/etc/ssh/ssh_host_ed25519_key-cert.pub")
+    assert set(json.loads(_render("player.json.j2", bound))) == SERVICE
+    # The release's keys line must list both, else nothing of the file is written; the message
+    # names the floor.
+    entry_line = SERVICE_KEYS_LINE.replace(" host_key\n", " host_key url host_cert\n")
+    assert _keys_check(bound, BUILD_INFO + entry_line, tasks="tasks/service.yml",
+                       player_service_entry=True) is None
+    message = _keys_check(bound, BUILD_INFO + SERVICE_KEYS_LINE, tasks="tasks/service.yml",
+                          player_service_entry=True)
+    assert message.startswith("/etc/player.json: the release's player does not accept url, "
+                              "host_cert") and "06cd3b1 or later" in message
+
+
+def test_only_a_certificate_of_the_live_host_key_valid_now_enters_the_service(tmp_path):
+    """A certificate player service check refuses would fail the handlers before phase harden
+    renews it, so the host would never converge again: such a one leaves both members out."""
+    for name in ("ca", "host", "other"):
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "", "-f",
+                        str(tmp_path / name)], check=True)
+
+    def certified(key: str, valid: str) -> Path:
+        subprocess.run(["ssh-keygen", "-q", "-s", str(tmp_path / "ca"), "-I", "quorum", "-h",
+                        "-n", "quorum", "-V", valid, str(tmp_path / f"{key}.pub")], check=True)
+        return tmp_path / f"{key}-cert.pub"
+
+    live = _keygen("-l", "-E", "sha256", "-f", str(tmp_path / "host.pub"))
+    bound = _bound(_site(tmp_path / "site"))
+    assert _entry(bound, _keygen("-L", "-f", str(certified("host", "-1d:+1d"))), live) == (
+        True, "")
+    other = _keygen("-L", "-f", str(certified("other", "-1d:+1d")))
+    assert _entry(bound, other, live)[1].endswith("certifies another key than "
+                                                    "/etc/ssh/ssh_host_ed25519_key.pub")
+    lapsed = _keygen("-L", "-f", str(certified("host", "-3d:-1d")))
+    assert _entry(bound, lapsed, live)[1].endswith("is not valid now")
+    missing = _keygen("-L", "-f", str(tmp_path / "none-cert.pub"))
+    assert _entry(bound, missing, live)[1].endswith("is not there or ssh-keygen cannot read it")
+    assert _entry({**bound, "player_url": ""}, {}, {}) == (False, "")
 
 
 def test_the_service_host_is_the_name_the_broker_site_file_lists(tmp_path):
