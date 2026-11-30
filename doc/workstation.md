@@ -244,8 +244,6 @@ names the license service the nodes reach ([model/cloud.md](model/cloud.md#dcv-o
   against an installed package. Compare on the first host.
 - **A `dcv.conf` change drops sessions,** and no seat gate stands before it.
 - **The verifier is not restarted on a new host kit build:** it stays on the old environment until its next restart.
-- **A cloud node's license endpoint** is the provider's FQDN. The source named an address inside the tunnel, which the
-  binding cannot yet produce.
 - **The seat manager's sudo rule** is the site's: a grant in `identity.yml`, since the product cannot name the
   account. Without it the server helpers refuse through sudo, not through `seat.conf`.
 

@@ -8,6 +8,7 @@ bound:
 - prometheus_expected_up
 - prometheus_on_demand
 - prometheus_hypervisors
+- prometheus_nfs_clients
 - prometheus_watched_units
 - prometheus_jobs
 - prometheus_backups

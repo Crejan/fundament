@@ -246,21 +246,28 @@ groups:
           runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-alert.md"
           summary: "nfsd exporter on {{ '{{ $labels.instance }}' }} is stale (>1h)"
 
+{% if prometheus_nfs_clients %}
       - alert: NfsClientMountstatsMissing
         # The mountstats collector is opt-in via node_exporter_extra_args; a
         # node_exporter re-render that drops the flag would take every client
         # NFS alert with it and leave no trace. Fleet-wide by nature: gated on
         # at least one client being scraped, so it cannot fire when the
-        # clients are merely unreachable.
+        # clients are merely unreachable, and not rendered where the model
+        # scrapes none: there is no client metric to miss.
         expr: |
           absent(node_mountstats_nfs_total_read_bytes_total)
-          and on() (count(up{job="workstation"} == 1) > 0)
+          and on() (count(
+{% for job, hosts in prometheus_nfs_clients.items() %}
+            {{ '' if loop.first else 'or ' }}up{job="{{ job }}", instance=~"{{ hosts | join('|') }}"} == 1
+{% endfor %}
+          ) > 0)
         for: 1h
         labels:
           severity: warning
         annotations:
           runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/nfs-slow.md"
           summary: "NFS client mountstats metrics are absent fleet-wide"
+{% endif %}
 
   - name: nfs_storage_alerts
     rules:

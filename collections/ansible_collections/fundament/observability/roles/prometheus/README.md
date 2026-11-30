@@ -2,10 +2,11 @@
 
 The metrics server, its scrape config and the active rule packs.
 
-Inputs: `meta/argument_specs.yml`. Bound from the model: `prometheus_retention`, `prometheus_retention_size`, `prometheus_alertmanager_target`, `prometheus_scrape_jobs`, `prometheus_rule_packs`, `prometheus_expected_up`, `prometheus_on_demand`, `prometheus_hypervisors`, `prometheus_watched_units`, `prometheus_jobs`, `prometheus_backups`, `prometheus_runbook_base`.
+Inputs: `meta/argument_specs.yml`. Bound from the model: `prometheus_retention`, `prometheus_retention_size`, `prometheus_alertmanager_target`, `prometheus_scrape_jobs`, `prometheus_rule_packs`, `prometheus_expected_up`, `prometheus_on_demand`, `prometheus_hypervisors`, `prometheus_nfs_clients`, `prometheus_watched_units`, `prometheus_jobs`, `prometheus_backups`, `prometheus_runbook_base`.
 
 Traps:
 
 - A reload's exit status lies (ExecReload is a HUP): the handler reads prometheus_config_last_reload_successful.
 - A pack with no template in this role is reported, not rendered: its owner has not shipped it yet.
 - absent() takes no regex: a guard pins one instance, so a pack names one host.
+- NfsClientMountstatsMissing fires where no NFS client's exporter runs with `--collector.mountstats` (`node_exporter_extra_args`), and is not rendered where the model scrapes no NFS client.

@@ -2982,7 +2982,11 @@ def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
 
     require_host(site, host)
     jobs: dict[str, Any] = {}
+    nfs_clients: dict[str, list[str]] = {}
     for t in _targets(site):
+        # Only a node exporter publishes a client's mountstats, under whatever job it has.
+        if site.services[t.service].type == "node-exporter" and nfs_mounts(site, t.host):
+            nfs_clients.setdefault(t.job, []).append(t.host)
         labels = {"instance": t.host, "service": t.service,
                   "placement": t.placement or t.host, "class": ",".join(t.classes)}
         if hypervisor(site, t.host):
@@ -3005,6 +3009,7 @@ def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
         "prometheus_expected_up": [h for h in scraped if presence(site, h) == "always"],
         "prometheus_on_demand": [h for h in scraped if presence(site, h) == "on-demand"],
         "prometheus_hypervisors": [h for h in scraped if hypervisor(site, h)],
+        "prometheus_nfs_clients": nfs_clients,
         "prometheus_watched_units": _units_regex(dict.fromkeys(
             u for h in scraped for u in monitored_units(site, h))),
         "prometheus_jobs": {j.name: {

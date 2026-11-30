@@ -46,6 +46,10 @@ argument_specs:
         description: Hosts that may carry guests. Bound.
         elements: str
         default: []
+      prometheus_nfs_clients:
+        type: dict
+        description: Scrape job -> the hosts it scrapes that mount an NFS share. Bound.
+        default: {}
       prometheus_watched_units:
         type: str
         description: Regex of every monitored unit in the site. Bound.
