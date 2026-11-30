@@ -30,7 +30,7 @@ directory holds the memberships ([../converge/index.md#fundament-doc](../converg
 | Section | From |
 |---|---|
 | How you log in | the backend and realm, the login methods of the profile's persons, the `ssh-bastion` entry and the person networks its flows admit, the VPN segments whose `members` the groups hold, the realm's certificate profiles, the captive portals, the IdP's address |
-| How you log in: a config for your ssh (only where it reaches a login host behind the entry) | `ssh/<profile>.conf` and how it is installed: the entry's names without a jump, and each login host of the next section the rules admit a way to, by its name in the site's DNS and its short name; which of them it reaches without the entry and from where, which it leaves out and why |
+| How you log in: a config for your ssh (only where it reaches a login host behind the entry) | `ssh/<profile>.conf` and how it is installed: the entry's names without a jump where the profile logs in there, and each login host of the next section the rules admit a way to, by its name in the site's DNS and its short name; which of them it reaches without the entry and from where, which it leaves out and why |
 | Where you may log in | `access`: each class (or every host) that admits one of the groups, with its converged hosts |
 | What you may do there | the grants naming the groups, as `sudo` commands; the entitlements they stand for (`user_text`); every param of a service that names them (`user_rights`) |
 | Your data | the shares mounted where the profile logs in (home, scratch, others) with the quotas and how their datasets are kept (snapshots, backups); the shares of a server every person has an account on |
@@ -53,7 +53,7 @@ account's flow left out), in this order:
 
 | ssh is admitted | In the file |
 |---|---|
-| from the first host of the entry | through the entry |
+| from the first host of the entry the profile logs in on | through the entry |
 | else from a segment the groups' members may be on or a VPN pool they hold | directly; the page names those networks |
 | else from the carrier of the model's own jump (`guests.connection`: a guest whose segments the controller does not route), where one of the rows above reaches the carrier | through the carrier, by its name in the file |
 | from none of these | not in it; the page says so in a sentence, and whether it is reached from the admin network |
@@ -62,8 +62,10 @@ It names the host by a name of the site's DNS that leads to an address which adm
 a segment the profile's people may be on before a management zone's. A host without one is left
 out: nothing on a carrier maps a guest's name, `base` and the node write a host's names into its
 own `/etc/hosts` alone. A guest on a segment without a zone gets a name with a row of its `names`
-(`{name: <name>, at: <segment>}`). Not judged: a firewall outside the model, and whether `access`
-admits the profile at the entry.
+(`{name: <name>, at: <segment>}`). A jump logs in where it passes, so a host of the entry that
+`access` does not admit the profile to is no entry for its file: without one left, the file holds
+the direct and the carried ways alone, and the rest is not reachable. A firewall outside the model
+is not judged.
 
 ## Commands
 

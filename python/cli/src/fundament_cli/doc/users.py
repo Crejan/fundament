@@ -296,14 +296,14 @@ UNREACHED = "not reachable from where you are"
 
 def ssh_ways(site: Site, groups: set[str], entries: dict[str, list[str]],
              hosts: list[str]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-    """The way ssh takes to each login host behind the entry: through the entry where the rules
-    admit ssh from it; else directly where they admit it from a network a member of the groups
-    may be on; else by the model's own jump, through a carrier reached by either. And why each
-    other host has none."""
-    entry = next(iter(entries))
+    """The way ssh takes to each login host that is no entry: through the first entry where the
+    rules admit ssh from it; else directly where they admit it from a network a member of the
+    groups may be on; else by the model's own jump, through a carrier reached by either. And why
+    each other host has none. `entries` are login hosts too, perhaps none."""
+    entry = next(iter(entries), None)
     mine = [Ref("segment", s) for s in site.segments if on(site, s, groups)]
     admin = [Ref("segment", s.name) for s in site.segments.values() if s.role == "management"]
-    tried = {h: [w for w in (_way(site, h, entry, [Ref("host", entry)], groups),
+    tried = {h: [w for w in (_way(site, h, entry, [Ref("host", entry)], groups) if entry else None,
                              _way(site, h, "", mine, groups)) if w]
              for h in hosts if h not in entries}
     ways = {h: named[0] for h, found in tried.items() if (named := [w for w in found if w["name"]])}
@@ -317,12 +317,12 @@ def ssh_ways(site: Site, groups: set[str], entries: dict[str, list[str]],
                 continue
             tried[h] += [found] if found else []
         left[h] = (UNNAMED if tried[h] else ADMIN_ONLY
-                   if any(_ssh_from(site, s, h) for s in admin) else UNREACHED)
+                   if entry and any(_ssh_from(site, s, h) for s in admin) else UNREACHED)
     return ways, left
 
 
-def ssh_blocks(profile: str, entries: dict[str, list[str]], ways: dict[str, dict[str, Any]],
-               hosts: list[str]) -> list[dict[str, Any]]:
+def ssh_blocks(profile: str, entries: dict[str, list[str]],
+               ways: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """The blocks of a profile's ssh client config: each entry host by its names, which no jump
     leads to; each host with a way by the name it is reached at and its own name, through the
     host on the way by the name that one has in the file. None where no host has a way. A name
@@ -335,7 +335,7 @@ def ssh_blocks(profile: str, entries: dict[str, list[str]], ways: dict[str, dict
     out = [{"host": h, "names": known, "hostname": "", "jump": "none"}
            for h, known in entries.items()]
     out += [{"host": h, "names": [h], "hostname": known[0], "jump": "none"}
-            for h, known in entries.items() if h in hosts and h not in known]
+            for h, known in entries.items() if h not in known]
     out += [{"host": h, "names": _unique([w["name"], h]), "hostname": w["name"],
              "jump": first[w["via"]]} for h, w in sorted(ways.items())]
     held: dict[str, set[str]] = {}
@@ -360,12 +360,14 @@ def ssh_client(site: Site, name: str, groups: set[str], entry: list[dict[str, An
                hosts: list[str]) -> dict[str, Any] | None:
     """The profile's ssh client config, from the entry and the login hosts its page shows, with
     the hosts it reaches without the entry and from where, and those it leaves out and why; None
-    where it has no block."""
-    entries = {h: known for e in entry for h, known in e["hosts"].items()}
-    ways, left = ssh_ways(site, groups, entries, hosts) if entries else ({}, {})
-    blocks = ssh_blocks(name, entries, ways, hosts)
+    where it has no block. A jump logs in where it passes: a host of the entry that is no login
+    host is none for the file."""
+    entries = {h: known for e in entry for h, known in e["hosts"].items() if h in hosts}
+    ways, left = ssh_ways(site, groups, entries, hosts) if entry else ({}, {})
+    blocks = ssh_blocks(name, entries, ways)
     return {"file": f"{SSH}{name}.conf", "site": site.info.name, "blocks": blocks,
             "names": [n for b in blocks for n in b["names"]], "example": blocks[-1]["host"],
+            "entered": bool(entries),
             "direct": _grouped((w["from"], h) for h, w in sorted(ways.items()) if not w["via"]),
             "left": _grouped((why, h) for h, why in sorted(left.items()))} if blocks else None
 
