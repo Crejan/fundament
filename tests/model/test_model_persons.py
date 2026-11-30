@@ -123,6 +123,22 @@ def test_retired_ids_are_never_handed_out(second_copy, old, new, problem):
     fails(second_copy, problem)
 
 
+# A local site locks the account of a retired row on every converged host.
+@pytest.mark.parametrize("uid, login, problem", [
+    (1003, "runner", "account runner: the login is retired"),
+    (2100, "erin", "account runner: uid 2100 is retired (erin)"),
+    (1003, "idp-bind", "account idp-bind: the login is retired"),  # its type is not active here
+    (1003, "cert-push", "people.yml retired_uids: cert-push is a system login or a product's"),
+    (1003, "keycloak", "people.yml retired_uids: keycloak is a system login or a product's"),
+    (65534, "nobody", "people.yml retired_uids: nobody is a system login or a product's"),
+    (1003, "root", "people.yml retired_uids: root is a system login or a product's"),
+    (999, "erin", "people.yml retired uid 0: uid 999 is outside 1000"),
+])
+def test_a_retired_row_is_a_persons(second_copy, uid, login, problem):
+    second_copy.replace("people.yml", "{uid: 1003, login: erin,", f"{{uid: {uid}, login: {login},")
+    fails(second_copy, problem)
+
+
 def test_delivery_contracts(site, second):
     assert list(active_deliveries(site)) == ["cloud", "wiki-account"]  # onboard order
     wiki = active_deliveries(site)["wiki-account"]

@@ -6,15 +6,11 @@ from __future__ import annotations
 
 from ._check import Check
 from .entities import ACCESS_ALL, Site
+from .load_identity import product_accounts
 from .params import bind, check_value, lookup_problem
-from .people import (
-    active_accounts,
-    active_deliveries,
-    delivery_blocks,
-    realm_member,
-    recovery_group,
-)
+from .people import active_deliveries, delivery_blocks, realm_member, recovery_group
 from .query import classes_of
+from .system_accounts import system_accounts
 
 
 def _deliveries(site: Site) -> list[str]:
@@ -137,7 +133,18 @@ def _persons(site: Site, directory: bool) -> list[str]:
             if missing:
                 problems.append(f"{where}: profile {name} seeds {', '.join(missing)}; without "
                                 "a directory the person's groups list them")
-    for acct in active_accounts(site).values():
+    # A local site locks a retired login on every host that has it, so it is a person's: no
+    # account any entry declares, active on this site or not, and no system login.
+    cat, system = site.catalogue, system_accounts()
+    accounts = [*site.identity.accounts.values(), *(
+        a for entry in (*cat.service_types.values(), *cat.classes.values())
+        for a in entry.accounts.values())]
+    not_persons = {*product_accounts(site), *system.product}
+    for login in sorted(retired_logins - {a.name for a in accounts}):
+        if system.login(login) or login in not_persons:
+            problems.append(f"people.yml retired_uids: {login} is a system login or a "
+                            "product's account, never a person's")
+    for acct in accounts:
         if acct.name in retired_logins:
             problems.append(f"account {acct.name}: the login is retired; it is never handed "
                             "out again")
