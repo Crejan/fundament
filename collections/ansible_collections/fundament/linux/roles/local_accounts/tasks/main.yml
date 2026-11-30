@@ -269,27 +269,35 @@
   register: _local_accounts_lock
 
 # The user module reports no change for an account without a shadow line, so its word is no
-# proof of a lock. The entry holds the hash: it is never printed.
-- name: Read the shadow entry of each
-  ansible.builtin.getent:
-    database: shadow
-    key: "{{ item }}"
-    fail_key: false
-  loop: "{{ _local_accounts_gone_users }}"
+# proof of a lock. Login and expiry alone are read: the hash does not leave the host. `-s`
+# drops a line without a colon, which cut would print whole.
+- name: Read the expiry of the host's accounts
+  ansible.builtin.command:
+    argv: [cut, -s, "-d:", "-f1,8", /etc/shadow]
   register: _local_accounts_shadow
+  changed_when: false
+  failed_when: false
+  check_mode: false
   no_log: true
+  when: _local_accounts_gone_users | length > 0
 
 # `expires: 1` is day 0. Before the real run an account to lock has no expiry yet.
-- name: Derive which of them is not locked, and why
+- name: Derive which of them is not known to be locked, and why
   ansible.builtin.set_fact:
     _local_accounts_open: >-
       {%- set out = {} -%}
-      {%- for entry in _local_accounts_shadow.results -%}
-      {%-   set row = entry.ansible_facts.getent_shadow[entry.item] -%}
-      {%-   if not row -%}
-      {%-     set _ = out.update({entry.item: 'no shadow line'}) -%}
-      {%-   elif row[6] != '0' and not ansible_check_mode -%}
-      {%-     set _ = out.update({entry.item: 'the expiry is not set'}) -%}
+      {%- set days = {} -%}
+      {%- for line in (_local_accounts_shadow.stdout | default('')).splitlines() -%}
+      {%-   set part = line.split(':') -%}
+      {%-   set _ = days.update({part[0]: days.get(part[0], []) + part[1:]}) -%}
+      {%- endfor -%}
+      {%- for user in _local_accounts_gone_users -%}
+      {%-   if _local_accounts_shadow.rc | default(1) != 0 -%}
+      {%-     set _ = out.update({user: 'cannot be read'}) -%}
+      {%-   elif user not in days -%}
+      {%-     set _ = out.update({user: 'no shadow line'}) -%}
+      {%-   elif days[user] != ['0'] and not ansible_check_mode -%}
+      {%-     set _ = out.update({user: 'the expiry is not set'}) -%}
       {%-   endif -%}
       {%- endfor -%}
       {{ out }}
@@ -300,7 +308,7 @@
     msg: >-
       {{ inventory_hostname }}: account {{ item.item }}, uid
       {{ ansible_facts.getent_passwd[item.item][1] }}, is no longer in the model and
-      {{ ('the real run cannot lock it: ' if ansible_check_mode else 'is not locked: ')
+      {{ ('the real run fails on it: ' if ansible_check_mode else 'is not known to be locked: ')
            ~ _local_accounts_open[item.item] if item.item in _local_accounts_open
          else 'stays locked' if item is not changed
          else 'the real run locks it' if ansible_check_mode else 'was locked'
@@ -366,11 +374,11 @@
            | difference(_local_accounts_names + (_local_accounts_open.keys() | list)) | sort }}
 
 # After the record: without it a return would unlock nothing this run did lock.
-- name: Fail where an account that has to be locked is not
+- name: Fail where an account to lock is not known to be locked
   ansible.builtin.assert:
     that: _local_accounts_open | length == 0
     fail_msg: >-
-      {{ inventory_hostname }}: not locked:
+      {{ inventory_hostname }}: not known to be locked:
       {% for name, why in _local_accounts_open.items() %}{{ name }} ({{ why }}){{ ', ' if not loop.last else '' }}{% endfor %}
     quiet: true
   when: not ansible_check_mode

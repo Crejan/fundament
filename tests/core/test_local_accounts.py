@@ -26,8 +26,10 @@ ROLE = ROOT / "collections/ansible_collections/fundament/linux/roles/local_accou
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example-two"
 RECORD = "/var/lib/fundament/local-accounts.json"
 HARMLESS = {"ansible.builtin.set_fact", "ansible.builtin.assert", "ansible.builtin.debug"}
+STAND_INS = {"getent", "stat", "slurp", "group", "user", "file", "authorized_key", "package",
+             "template", "command"}
 KEYWORDS = {"name", "register", "when", "loop", "loop_control", "vars", "no_log", "changed_when",
-            "check_mode"}
+            "failed_when", "check_mode"}
 NOBODY = ["x", "65534", "65534", "", "/", ""]
 HASH = "$6$standin$"  # the stand-in's too
 GRANT = {"grants": {"player": {"description": "The player's restart.", "group": "ent-media",
@@ -39,7 +41,7 @@ def _row(uid: int) -> list[str]:
 
 
 def _host(record: dict | None = None, groups: dict | None = None, shadowless: str = "",
-          stuck: str = "", **uids: int) -> dict:
+          stuck: str = "", broken: str = "", **uids: int) -> dict:
     return {"passwd": {"root": _row(0), "nobody": NOBODY,
                        **{name: _row(uid) for name, uid in uids.items()}},
             "group": {"root": ["x", "0", ""],
@@ -48,6 +50,7 @@ def _host(record: dict | None = None, groups: dict | None = None, shadowless: st
             "shadow": {name: [HASH, "20000", "0", "99999", "7", "", "", ""]
                        for name in uids if name != shadowless},
             "stuck": [stuck],  # the lock reports nothing and the expiry does not come
+            "broken": broken,  # no cut, or no /etc/shadow to read
             "files": {**{f"/etc/ssh/admin_keys/{name}": "a key" for name in uids},
                       **({RECORD: json.dumps(record)} if record else {})}}
 
@@ -63,6 +66,7 @@ HOSTS = {
                       {"team": (2001, "olga"), "scanner": (300, "olga")}, dave=1002, olga=1004),
     "shadowless": _host(shadowless="dave", dave=1002, erin=1003),
     "stuck": _host(stuck="dave", dave=1002, erin=1003),
+    "cutless": _host(broken="cut", dave=1002), "unreadable": _host(broken="file", dave=1002),
     "quiet": _host(carol=1001),
     "uid": _host(dave=1502),
     "login": _host(david=1002),
@@ -99,8 +103,9 @@ def _role(tmp: Path) -> None:
     for task in yaml.safe_load(text):
         for key in set(task) - KEYWORDS - HARMLESS:
             namespace, _, module = key.rpartition(".")
-            assert namespace == "stand_in.host", f"{key} would run on this machine"
-            shutil.copy(Path(__file__).with_name("stand_in_host.py"), plugins / f"{module}.py")
+            assert namespace == "stand_in.host" and module in STAND_INS, f"{key}: no stand-in"
+    for module in (*STAND_INS, "dump"):
+        shutil.copy(Path(__file__).with_name("stand_in_host.py"), plugins / f"{module}.py")
     tasks.write_text(text)
 
 
@@ -118,8 +123,10 @@ class Run:
         inventory.write_text(yaml.safe_dump({"all": {
             "hosts": hosts, "vars": {**bound, "stand_in_state": str(tmp / "state")}}}))
         play = tmp / "play.yml"
-        play.write_text(yaml.safe_dump([{"hosts": "all", "connection": "local",
-                                         "gather_facts": False, "roles": ["local_accounts"]}]))
+        play.write_text(yaml.safe_dump([{
+            "hosts": "all", "connection": "local", "gather_facts": False, "tasks": [{
+                "block": [{"ansible.builtin.import_role": {"name": "local_accounts"}}],
+                "always": [{"stand_in.host.dump": {}}]}]}]))
         (tmp / "home").mkdir(exist_ok=True)
         env = {**os.environ, "HOME": str(tmp / "home"), "ANSIBLE_NOCOLOR": "1",
                "ANSIBLE_ROLES_PATH": str(tmp / "roles"),
@@ -132,6 +139,7 @@ class Run:
             pytest.skip("ansible-playbook cannot start in the sandbox; TMPDIR under "
                         "/tmp/claude lets it")
         self.hosts = {h: json.loads((tmp / "state" / f"{h}.json").read_text()) for h in HOSTS}
+        self.held = {h: (tmp / "state" / f"{h}.held").read_text() for h in HOSTS}
 
     def failed(self, host: str) -> str:
         """The host's failure; a host that did not fail has none."""
@@ -244,12 +252,36 @@ def test_a_locked_account_is_out_of_the_roles_groups_and_of_no_other(runs):
 
 
 def test_no_account_is_called_locked_that_is_not(runs):
-    real = runs["real"]
-    for host, why in (("shadowless", "no shadow line"), ("stuck", "the expiry is not set")):
-        assert f"{host}: not locked: dave ({why})" in real.failed(host), real.said
-        assert f"{host}: account dave, uid 1002, is no longer in the model and is not locked: " \
-            f"{why}" in real.said
+    dry, real = runs["dry"], runs["real"]
+    for host, why in (("shadowless", "no shadow line"), ("stuck", "the expiry is not set"),
+                      ("cutless", "cannot be read"), ("unreadable", "cannot be read")):
+        assert f"{host}: not known to be locked: dave ({why})" in real.failed(host), real.said
+        assert f"{host}: account dave, uid 1002, is no longer in the model and is not known " \
+            f"to be locked: {why}" in real.said
+        assert "dave" not in real.record(host)["locked"] and not dry.failed(host)
+        if host != "stuck":
+            assert f"{host}: account dave, uid 1002, is no longer in the model and the real run " \
+                f"fails on it: {why}" in dry.said, dry.said
+    for host in ("shadowless", "stuck"):
         assert real.record(host)["locked"] == real.expired(host) == ["erin"]
-    assert "the real run cannot lock it: no shadow line" in runs["dry"].said
-    assert not runs["dry"].failed("shadowless")
-    assert all(HASH not in run.said for run in runs.values())
+
+
+def test_no_hash_reaches_the_controller(runs):
+    # What is registered: one line per account, its login and its expiry, and nothing more. A
+    # host without an account to lock is not read.
+    read = {"dry": {"adopted": ["carol:", "dave:", "erin:", "zoe:"], "shadowless": ["erin:"],
+                    "unreadable": [], "quiet": None},
+            "real": {"adopted": ["carol:", "dave:0", "erin:0", "zoe:"],
+                     "recorded": ["dave:0", "olga:0"], "shadowless": ["erin:0"],
+                     "stuck": ["dave:", "erin:0"], "cutless": [], "unreadable": [],
+                     "quiet": None}}
+    for name, hosts in read.items():
+        for host, lines in hosts.items():
+            shadow = json.loads(runs[name].held[host])["_local_accounts_shadow"]
+            found = shadow["stdout"].splitlines() if "stdout" in shadow else None
+            assert found is None if lines is None else \
+                [line for line in found if line.split(":")[0] in HOSTS[host]["passwd"]] == lines \
+                and all(line.count(":") == 1 for line in found), (name, host, found)
+    for run in runs.values():  # -v prints every result; held is the registered one and the facts
+        assert HASH not in run.said and "zoe:" not in run.said
+        assert not [host for host, held in run.held.items() if HASH in held]

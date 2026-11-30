@@ -458,10 +458,11 @@ locked there.
   stay. Two memberships of the model's are therefore left to the expiry alone: a primary
   group, also one a grant names, and a group the host had before that no grant names and no
   user on this host is in any more.
-- **A lock that did not hold** is never called one: after it the role reads the account's
-  shadow entry, without printing it. No shadow line, or no expiry there: the run names host
-  and login and ends for that host, after the record, which does not hold the account as
-  locked. A dry run names an account without a shadow line and goes on.
+- **A lock that did not hold** is never called one: after it the role reads login and expiry
+  of the host's shadow lines (the hashes stay on the host). No shadow line, no expiry there,
+  or a file that cannot be read: the run names host, login and reason and ends for that host,
+  after the record, which does not hold the account as locked. A dry run names an account
+  without a shadow line, or a file it cannot read, and goes on.
 - **Only one of the two matches** (the login under another uid, the uid under another login):
   the role changes nothing, and the run ends for that host and names the account, in the dry
   run too. One of the two is wrong and only a human knows which

@@ -72,6 +72,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "od ships with coreutils",
     ("linux.identity_client", "Read the host's canonical name"):
         "hostname ships with the base system",
+    ("linux.local_accounts", "Read the expiry of the host's accounts"):
+        "cut ships with coreutils; failed_when false: a read that fails is named",
     ("linux.site_role", "Run the role in check mode"):
         "its block carries the guard over site_role_package",
     ("linux.site_role", "Run the role against the play target in check mode"):

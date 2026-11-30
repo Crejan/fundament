@@ -24,8 +24,9 @@ or hashing in a task that runs on the host (`openssl passwd`, `mkpasswd`), would
 Traps: a model id held live by another name, or a model name at another id, is refused
 before any change (`usermod -u` re-owns files), and so is an account with a leaver's login or
 uid but not both: it is named, never touched. The user module reports no change for an account
-without a shadow line, so the role reads the entry after the lock and fails the host where the
-expiry is not there, after the record is written. An existing home or mount is never re-owned;
+without a shadow line, so the role reads the expiry after the lock (logins and expiries, no
+hash) and fails the host where it is not there, after the record is written. An existing home
+or mount is never re-owned;
 a person gets no home from the role. Keys are not in the home: a share may squash root.
 A grant's options apply to its command alias, not its rule; `commands: [ALL]` is sudo's
 own every command, carried by the alias as such. A source checkout without passlib stops at
