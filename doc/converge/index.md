@@ -4,9 +4,10 @@
 
 ## The commands
 
-The `fundament` command is a site's interface: one program, the site directory as its
-first positional argument, four subcommands of one shape. A site's `Makefile` is the
-release's fixed text, each target one of these commands
+The `fundament` command is a site's interface: one program
+([every command](../operate/index.md#the-commands)); the nine below take the site directory
+as their first positional argument. A site's `Makefile` is the release's fixed text, each
+target one of these commands
 ([../operate/site-pages.md#the-site-makefile](../operate/site-pages.md#the-site-makefile));
 what the sites' own Makefiles used to glue together is `fundament check`.
 

@@ -43,8 +43,9 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
 | `ca_revoke` | `serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
 
-No role of this collection has run in a play yet: the checks are lexical and the bindings are tested
-against the fixture sites.
+No test runs a role of this collection in a play: the checks read its files or render one, and the
+bindings are tested against the fixture sites. Which roles have run on a site's host is not recorded
+here.
 
 ## freeipa_server
 

@@ -98,11 +98,12 @@ settings key the role writes (`user_group`, `change_socket_account`,
 answers every request with `not_built`; `player check` prints one line about
 `user_group` (absent, empty or naming no group: no person may change
 anything) and exits 0; a malformed non-empty group name refuses the daemon's
-start. It has no change the socket carries out. The `player` role refuses an
-archive whose `BUILD-INFO` does not list `player` with the feature `service`,
-or that lacks the service's units. The archive's `BUILD-INFO` and the binaries' `page
---version` and `player --version` (`... (built from <commit12>)`) show that
-commit. The roles decide by the archive's sha256 alone, so the operator checks
+start. It has no change the socket carries out; from `0904641` on the daemon
+serves `POST /act` on it and answers every other path with `not_built`. The
+`player` role refuses an archive whose `BUILD-INFO` does not list `player` with
+the feature `service`, or that lacks the service's units. The archive's
+`BUILD-INFO` and the binaries' `page --version` and `player --version`
+(`... (built from <commit12>)`) show that commit. The roles decide by the archive's sha256 alone, so the operator checks
 the commit once, when building the archive and stating `release` with its
 digest; the hand check reads it again on each guest.
 
@@ -251,11 +252,11 @@ the tools' forms at `df0d6ba` have no member for either.
 ## Names
 
 A person's name is the login in both files and in the certificates. The
-login grammar lies inside the tools' name rule (`[A-Za-z0-9._-]`, at most
-64), so no login is narrowed further. The tools refuse `broker` and `hosts`
-as a person's name: a person with `approval_keys` under either login is
-refused on a site that binds a broker or a service for agents. The tools'
-service accounts `page-svc` and `player-svc` are product accounts no person
+login grammar is the tools' rule for a person's name
+(`[a-z_][a-z0-9_-]{0,31}`), so no login is narrowed further. The tools refuse
+`broker` and `hosts` as a person's name: a person with `approval_keys` under
+either login is refused on a site that binds a broker or a service for agents.
+The tools' service accounts `page-svc` and `player-svc` are product accounts no person
 takes (`catalogue/system-accounts.yml`).
 
 ## Checks
@@ -557,7 +558,7 @@ On the broker guest, as root, after the first converge of the broker:
 6. A second `fundament converge --limit <broker> --no-hubs` from the same
    commit: the role reports no change and no handler runs.
 7. `/usr/local/bin/page --version`: `page 0.0.0 (built from <commit12>)`,
-   the tools' commit the release was built from (`ccc563d` or later).
+   the tools' commit the release was built from (`cdf9039` or later).
 
 On the service guest, as root, after its converge (step 5 of
 [The order of runs](#the-order-of-runs)):

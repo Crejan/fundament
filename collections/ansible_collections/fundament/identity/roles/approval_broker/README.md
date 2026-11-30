@@ -17,11 +17,11 @@ Inputs: all bound by `bind_approval_broker` (release, listeners, limits, the two
 public halves, the key's slot, the certificates); mechanism defaults for the clock slack,
 certificate days and the readiness wait.
 
-Traps: the release is built from the tools' commit the site pins, `ccc563d` or later (the name
-rule both sides enforce); `BUILD-INFO` and `page --version` ("built from <commit>") show it, but
-the role decides by the sha256 alone, so the operator checks the commit once when building and
-stating the release. The credential's owner and mode are systemd's: hand check H10
-(`doc/model/approvals.md#hand-check-h10`). A new pair restarts the broker through
+Traps: the release is built from the tools' commit the site pins, `cdf9039` or later (one release
+for both roles, `player` enforces the floor); `BUILD-INFO` and `page --version` ("built from
+<commit>") show it, but the role decides by the sha256 alone, so the operator checks the commit
+once when building and stating the release. The credential's owner and mode are systemd's: hand
+check H10 (`doc/model/approvals.md#hand-check-h10`). A new pair restarts the broker through
 `host_tls_reload`, since it reads the pair only at start. The run refuses outside a converge
 (no `as_of`) and on a host whose clock is behind the pinned site commit. The state directory is
 never touched once made. The broker runs `/usr/bin/ssh-keygen` by that path, never from PATH:
