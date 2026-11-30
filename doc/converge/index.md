@@ -144,6 +144,8 @@ DIR/docs/profiles/<profile>.md    per person profile what its groups give: how y
                                   where, what you may do there, your data, desktops and
                                   workstations, your accounts elsewhere, what your agents may
                                   do, web services, whom to ask
+DIR/docs/ssh/<profile>.conf       the profile's ssh client config: the jump through the site's
+                                  entry to the hosts it logs in on
 DIR/docs/site/                    <site>/doc/users/, as it is
 ```
 

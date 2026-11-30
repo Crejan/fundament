@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tomllib
 from dataclasses import replace
@@ -29,6 +30,7 @@ from fundament_model import (
     all_flows,
     backend,
     load_site,
+    names,
     persons,
     product_catalogue,
 )
@@ -425,6 +427,106 @@ def test_the_user_guide_names_the_pinned_pledge_to_whom_a_service_for_agents_adm
                      "pledge setup ~/Downloads/<login>-example-two.pledge", "player@quorum",
                      ":8444/mcp"):
             assert (said in page) == (name in told), (name, said)
+
+
+@pytest.fixture(scope="module")
+def entered(tmp_path_factory):
+    """`example`, behind its SSH entry `jump`, with profiles that log in everywhere, at the
+    entry alone and nowhere: (site, its user tree)."""
+    site_dir = tmp_path_factory.mktemp("entered") / "example"
+    shutil.copytree(SITES / "example", site_dir)
+    people = yaml.safe_load((site_dir / "people.yml").read_text())
+    people["profiles"] |= {name: {"description": "A profile.", "groups": [group],
+                                  "deliveries": {"cloud": False, "wiki-account": False}}
+                           for name, group in (("operator", "admins"), ("porter", "porters"),
+                                               ("outsider", "outsiders"))}
+    (site_dir / "people.yml").write_text(yaml.safe_dump(people, sort_keys=False))
+    identity = yaml.safe_load((site_dir / "identity.yml").read_text())
+    identity["groups"] |= {g: {"tier": "role", "description": "A group."}
+                           for g in ("porters", "outsiders")}
+    identity["access"]["bastion"].append("porters")
+    (site_dir / "identity.yml").write_text(yaml.safe_dump(identity, sort_keys=False))
+    site = load_site(site_dir)
+    return site, doc.user_tree(site, site_dir)[0]
+
+
+# Per profile the hosts behind the entry it logs in on, each by the name ssh connects to; `hv1`
+# stands on the management segment first, `spoke1` in no zone. Not among them: a parked host, an
+# appliance, a device, a host the product does not converge.
+BEHIND = {"staff": {"desk1": "desk1.office.example.org"},
+          "operator": {"anchor1": "anchor1.admin.example.org",
+                       "desk1": "desk1.office.example.org",
+                       "dir1": "dir1.office.example.org", "hv1": "hv1.office.example.org",
+                       "spoke1": "spoke1", "store": "store.example.org"}}
+
+
+def _way(config: Path, typed: str) -> tuple[str, str]:
+    """The host name and the jump ssh takes for what a person types; -G connects nowhere."""
+    said = subprocess.run(["ssh", "-G", "-F", str(config), typed], capture_output=True,
+                          text=True, check=True, timeout=30,
+                          env={"PATH": os.environ["PATH"]}).stdout
+    option = dict(line.split(" ", 1) for line in said.splitlines() if " " in line)
+    return option["hostname"], option.get("proxyjump", "none")
+
+
+@pytest.mark.skipif(shutil.which("ssh") is None, reason="no ssh on PATH")
+@pytest.mark.parametrize("profile", sorted(BEHIND))
+def test_a_typed_host_goes_through_the_entry_where_the_profile_logs_in_and_nowhere_else(
+        entered, tmp_path, profile):
+    """Included before a config of the person's own with a jump for every host: a login host
+    goes through the entry, the entry through nothing, every other host as the person says."""
+    site, tree = entered
+    (tmp_path / "site.conf").write_text(tree[f"ssh/{profile}.conf"])
+    config = tmp_path / "config"
+    config.write_text(f"Include {tmp_path}/site.conf\n\nHost *\n    ProxyJump own.example.net\n")
+    behind = BEHIND[profile]
+    for host in site.hosts:
+        for typed in (host, behind.get(host) or f"{host}.office.example.org"):
+            if host in behind:
+                way = (behind[host], "jump.example.org")
+            elif typed == "jump":
+                way = ("jump.example.org", "none")
+            else:
+                way = (typed, "own.example.net")
+            assert _way(config, typed) == way, typed
+    assert _way(config, "jump.example.org") == ("jump.example.org", "none")
+
+
+@pytest.mark.parametrize("profile", sorted(BEHIND))
+def test_an_ssh_config_holds_no_key_and_no_host_but_the_entry_and_the_login_hosts(
+        entered, profile):
+    site, tree = entered
+    lines = [line.split() for line in tree[f"ssh/{profile}.conf"].splitlines()
+             if line and not line.startswith("#")]
+    assert {line[0] for line in lines} == {"Host", "HostName", "ProxyJump"}
+    written = {word for line in lines for word in line[1:]}
+    others = [h for h in site.hosts if h not in {"jump", *BEHIND[profile]}]
+    assert written & {n for h in others for n in (h, *(n.fqdn for n in names(site, h)))} == set()
+    page = tree[f"profiles/{profile}.md"]
+    assert f"(../ssh/{profile}.conf)" in page and "`Include config.d/*`" in page
+    assert written - {"none"} <= set(re.findall(r"[\w.-]+\w", page))
+
+
+def test_a_profile_with_no_host_behind_an_entry_reads_of_no_ssh_config(entered):
+    site, tree = entered
+    assert sorted(p for p in tree if p.startswith("ssh/")) == [
+        "ssh/operator.conf", "ssh/staff.conf", "ssh/visitor.conf"]
+    without = [tree["profiles/porter.md"], tree["profiles/outsider.md"]]
+    two, _ = doc.user_tree(load_site(SITES / "example-two"), SITES / "example-two")
+    assert [p for p in two if not p.endswith(".md")] == []
+    assert [t for t in (*without, *two.values()) if "config.d" in t] == []
+
+
+def test_a_name_that_would_stand_for_two_hosts_is_refused_with_both(tmp_path, monkeypatch,
+                                                                    capsys):
+    """ssh takes the first of two blocks and the second host is not reached: one file never
+    has both."""
+    monkeypatch.setattr(users, "_dns_name", lambda site, host, groups: "jump.example.org")
+    out = tmp_path / "out"
+    assert doc.main([str(SITES / "example"), "--audience", "users", "--out", str(out)]) == 2
+    assert ("the ssh config of the profile staff: jump.example.org would stand for the hosts "
+            "desk1 and jump") in capsys.readouterr().err
+    assert not out.exists()
 
 
 def test_the_reference_needs_no_site(tmp_path, capsys):

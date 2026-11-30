@@ -1,0 +1,10 @@
+# {{ c.site }}: the ssh client config of the profile {{ profile }}, from the site's model.
+# It goes to ~/.ssh/config.d/{{ c.site }}.conf; its page of the user guide says how.
+{% for b in c.blocks %}
+
+Host {{ b.names | join(" ") }}
+{% if b.hostname %}
+    HostName {{ b.hostname }}
+{% endif %}
+    ProxyJump {{ b.jump }}
+{% endfor %}

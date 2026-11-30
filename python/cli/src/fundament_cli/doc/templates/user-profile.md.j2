@@ -34,6 +34,24 @@ You log in on a host with {{ l.methods | join(" or ") }}.
 
 From there to a host: `ssh -J <login>@{{ l.entry[0].names[0] }} <login>@<host>`.
 {% endif %}
+{% if p.ssh %}
+
+**A config for your ssh.** With [`{{ p.ssh.file }}`](../{{ p.ssh.file }}) you type a host's name
+alone and ssh takes the way through the entry by itself. The file names the entry and the hosts
+you may log in on; it holds no key and no login name.
+
+- Save it as `~/.ssh/config.d/{{ p.ssh.site }}.conf`; a later one replaces it there.
+- Once, put the line `Include config.d/*` at the top of `~/.ssh/config`.
+- Where your login name differs from the one on your own machine, add this to the end of
+  `~/.ssh/config`, with your login name:
+
+```
+Host {{ p.ssh.names | join(" ") }}
+    User <login>
+```
+
+Then `ssh {{ p.ssh.example }}` goes through the entry to {{ p.ssh.example }}.
+{% endif %}
 {% if l.vpn %}
 
 **VPN.**{% if l.vpn_text %} {{ l.vpn_text }}{% endif %} Your groups hold a VPN identity on {{ l.vpn | join(", ") }}{% if l.vpn_via %}; your client connects to `{{ l.vpn_via | join("`, `") }}`{% endif %}.

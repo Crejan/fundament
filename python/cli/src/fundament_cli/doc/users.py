@@ -7,8 +7,9 @@ flows, the addresses and the secret slots. Every fact is a view over the model's
 what a type or a right gives a person is the catalogue's `user_text` or `user_rights`. A
 profile stands for its groups: on a directory site the memberships live in the directory, so
 the guide says what a profile's groups give, never what one person holds. No page per person:
-it would publish names. The site's own pages for its users (`<site>/doc/users/`) are copied in
-by the caller.
+it would publish names. A profile that logs in on a host behind the SSH entry has an ssh client
+config beside its page, which names nothing the page does not. The site's own pages for its
+users (`<site>/doc/users/`) are copied in by the caller.
 """
 
 from __future__ import annotations
@@ -35,12 +36,14 @@ from fundament_model import (
 )
 from fundament_model.approvals import agent_services, agent_url, client_release
 from fundament_model.backup_plan import sanoid_counts
+from fundament_model.bindings import host_name_fqdn
 from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Share, Site
 from fundament_model.entitlements import entitlement_hosts, entitlements
 from fundament_model.errors import ModelError
 from fundament_model.people import active_grants, converged, delivery_blocks, profile_quotas
 from fundament_model.profile_table import params_for
-from fundament_model.query import classes_of, expand_classes, share_server
+from fundament_model.query import classes_of, expand_classes, name_on, share_server
+from fundament_model.resolve import host_addresses, site_addresses
 
 from . import places
 
@@ -51,6 +54,7 @@ OWN = "site/"
 OWN_PAGES = (("getting-an-account.md", "Getting an account"), ("clients.md", "Clients"),
              ("rules.md", "Rules"), ("help.md", "Help"))
 PROFILES = "profiles/"
+SSH = "ssh/"
 DEFAULT_OUT = Path(".cache", "doc-users")
 
 # The types a section of the guide is about.
@@ -161,6 +165,13 @@ def portals(site: Site, groups: set[str]) -> list[dict[str, str]]:
     return out
 
 
+def _entry(site: Site, svc: Service, groups: set[str]) -> dict[str, Any]:
+    by_host = {h: _public_names(site, h) for h in providers(site, svc.name)}
+    return {"service": svc.name, "hosts": by_host,
+            "names": _unique(n for found in by_host.values() for n in found),
+            "from": _reached_from(site, svc.name, groups)}
+
+
 def login(site: Site, name: str, groups: set[str], hosts: list[str]) -> dict[str, Any]:
     """How a member of the profile logs in: where the account lives; where the profile logs in
     on a host, the login methods of its persons and the SSH entry with the networks it is
@@ -176,10 +187,7 @@ def login(site: Site, name: str, groups: set[str], hosts: list[str]) -> dict[str
         "backend": kind, "realm": realm(site).name if kind == "directory" else "",
         "auth_types": list(realm(site).auth_types) if kind == "directory" else [],
         "methods": [METHODS.get(m, m) for m in methods],
-        "entry": [{"service": s.name, "names": _unique(n for h in providers(site, s.name)
-                                                       for n in _public_names(site, h)),
-                   "from": _reached_from(site, s.name, groups)}
-                  for s in _of_type(site, ENTRY)] if hosts else [],
+        "entry": [_entry(site, s, groups) for s in _of_type(site, ENTRY)] if hosts else [],
         "entry_text": _text(site, ENTRY),
         "vpn": vpn,
         "vpn_via": _unique(n for s in _of_type(site, VPN) for h in providers(site, s.name)
@@ -210,6 +218,54 @@ def login_hosts(site: Site, groups: set[str]) -> list[dict[str, Any]]:
         out.append({"class": cls, "what": known.description if known else "",
                     "hosts": [h for h in hosts_with_class(site, cls) if converged(site, h)]})
     return out
+
+
+def _dns_name(site: Site, host: str, groups: set[str]) -> str:
+    """The host's name in the site's DNS: the one it answers to as itself, then its name on each
+    of its segments; of these the first on a segment a member of the groups may be on, so that a
+    management zone is named only where the host has no other. Its own name where it has none."""
+    answered = {n.fqdn: n.segment for n in names(site, host) if not n.retired}
+    own = [n for n in (host_name_fqdn(site, host),
+                       *(name_on(site, host, a.segment)
+                         for a in host_addresses(site_addresses(site), host))) if n in answered]
+    return next((n for n in own if on(site, answered[n], groups)), own[0] if own else host)
+
+
+def ssh_blocks(profile: str, entries: dict[str, list[str]],
+               hosts: dict[str, str]) -> list[dict[str, Any]]:
+    """The blocks of a profile's ssh client config: each entry host by its names, which no jump
+    leads to; each login host (`hosts`, with its DNS name) by that and its own name, through the
+    first entry. None where no login host lies behind an entry. A name that would stand for two
+    hosts is refused: ssh takes the first block and says nothing of the second."""
+    behind = {h: dns for h, dns in hosts.items() if h not in entries}
+    if not entries or not behind:
+        return []
+    jump = next(iter(entries.values()))[0]
+    out = [{"host": h, "names": known, "hostname": "", "jump": "none"}
+           for h, known in entries.items()]
+    out += [{"host": h, "names": [h], "hostname": known[0], "jump": "none"}
+            for h, known in entries.items() if h in hosts and h not in known]
+    out += [{"host": h, "names": _unique([dns, h]), "hostname": dns if dns != h else "",
+             "jump": jump} for h, dns in behind.items()]
+    held: dict[str, set[str]] = {}
+    for block in out:
+        for name in block["names"]:
+            held.setdefault(name.lower(), set()).add(block["host"])
+    if twice := {n: sorted(hs) for n, hs in sorted(held.items()) if len(hs) > 1}:
+        raise ModelError([f"the ssh config of the profile {profile}: {n} would stand for the "
+                          f"hosts {' and '.join(hs)}" for n, hs in twice.items()])
+    return out
+
+
+def ssh_client(site: Site, name: str, groups: set[str], entry: list[dict[str, Any]],
+               hosts: list[str]) -> dict[str, Any] | None:
+    """The profile's ssh client config, from the entry and the login hosts its page shows; None
+    where it has no block."""
+    blocks = ssh_blocks(name, {h: known for e in entry for h, known in e["hosts"].items()},
+                        {h: _dns_name(site, h, groups) for h in hosts})
+    return {"file": f"{SSH}{name}.conf", "site": site.info.name, "blocks": blocks,
+            "names": [n for b in blocks for n in b["names"]],
+            "example": blocks[-1]["host"]} if blocks else None
 
 
 def _sudo(runas: str, command: str) -> str:
@@ -480,12 +536,14 @@ def profile(site: Site, name: str) -> dict[str, Any]:
     where = login_hosts(site, groups)
     hosts = sorted({h for row in where for h in row["hosts"]})
     known = site.identity.groups
+    way = login(site, name, groups, hosts)
     return {
         "name": name, "description": spec.description,
         "default": name == site.people.default_profile,
         "groups": [{"name": g, "what": known[g].description if g in known else ""}
                    for g in spec.groups],
-        "login": login(site, name, groups, hosts), "where": where,
+        "login": way, "where": where,
+        "ssh": ssh_client(site, name, groups, way["entry"], hosts),
         "grants": grants(site, groups, hosts), "rights": rights(site, groups),
         "data": data(site, name, hosts), "desktops": desktops(site, groups),
         "accounts": accounts(site, name, groups), "approvals": approvals(site, groups),
@@ -503,8 +561,9 @@ def _render(env: Environment, template: str, **context: Any) -> str:
 
 
 def pages(env: Environment, site: Site, own: list[tuple[str, str]]) -> dict[str, str]:
-    """The start page and one page per profile; `own` is (title, path) of the site's pages for
-    its users, copied under OWN, which the start page lists, the four named first."""
+    """The start page, one page per profile and the ssh client config of each that has one;
+    `own` is (title, path) of the site's pages for its users, copied under OWN, which the start
+    page lists, the four named first."""
     first = [p for p, _ in OWN_PAGES]
     listed = sorted(own, key=lambda tp: (first.index(tp[1].removeprefix(OWN))
                                          if tp[1].removeprefix(OWN) in first else len(first),
@@ -512,10 +571,14 @@ def pages(env: Environment, site: Site, own: list[tuple[str, str]]) -> dict[str,
     titles = dict(OWN_PAGES)
     own_links = [(titles.get(path.removeprefix(OWN), title), path) for title, path in listed]
     help_page = f"{OWN}help.md" if any(p == f"{OWN}help.md" for _, p in own) else None
-    out = {f"{PROFILES}{name}.md": _render(
-        env, "user-profile.md.j2", p=profile(site, name), contact=contact(site),
-        help=f"../{help_page}" if help_page else None)
-        for name in sorted(site.people.profiles)}
+    out = {}
+    for name in sorted(site.people.profiles):
+        p = profile(site, name)
+        out[f"{PROFILES}{name}.md"] = _render(
+            env, "user-profile.md.j2", p=p, contact=contact(site),
+            help=f"../{help_page}" if help_page else None)
+        if p["ssh"]:
+            out[p["ssh"]["file"]] = _render(env, "user-ssh.conf.j2", profile=name, c=p["ssh"])
     out["index.md"] = _render(
         env, "user-index.md.j2", site=site.info.name, contact=contact(site),
         default=site.people.default_profile, own=own_links, help=help_page,

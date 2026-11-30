@@ -687,7 +687,8 @@ def reference_tree(collections: Path, doc: Path | None) -> tuple[Pages, str]:
 
 def user_tree(site: Site, site_dir: Path) -> tuple[Pages, str]:
     """The user guide and its configuration: the site's pages for its users as they are, a
-    link out of `doc/users/` plain, then the start page and one page per profile."""
+    link out of `doc/users/` plain, then the start page and per profile its page and its ssh
+    client config."""
     root = site_dir / users.OWN_DIR
     own = {f"{users.OWN}{p.relative_to(root).as_posix()}": site_page(p, root)
            for p in sorted(root.rglob("*.md"))} if root.is_dir() else {}
@@ -725,12 +726,13 @@ def main(argv: list[str] | None = None) -> int:
             site = load_site(site_dir)
             acknowledged.entries(site_dir)
         except (SettingsError, ModelError) as exc:
-            for line in getattr(exc, "problems", None) or [str(exc)]:
-                print(f"model: {line}", file=sys.stderr)
-            return USAGE
+            return _refused(exc)
         if args.audience == "users":
             out = _out(args, serve_dir(f"{site_dir.name}-users", site_dir), users.DEFAULT_OUT)
-            all_pages, config = user_tree(site, site_dir)
+            try:
+                all_pages, config = user_tree(site, site_dir)
+            except ModelError as exc:
+                return _refused(exc)
             what = f"doc {site.info.name}, the user guide:"
         else:
             out = _out(args, serve_dir(site_dir.name, site_dir))
@@ -745,10 +747,17 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as exc:
         print(f"doc: cannot write the tree into {out}: {exc}", file=sys.stderr)
         return USAGE
-    print(f"{what} {len(all_pages)} pages in {out}", file=sys.stderr)
+    count = sum(path.endswith(".md") for path in all_pages)
+    print(f"{what} {count} pages in {out}", file=sys.stderr)
     if args.serve:
         return serve(zensical, out, args.port)
     return build(out) if args.build else OK
+
+
+def _refused(exc: SettingsError | ModelError) -> int:
+    for line in getattr(exc, "problems", None) or [str(exc)]:
+        print(f"model: {line}", file=sys.stderr)
+    return USAGE
 
 
 def _out(args: argparse.Namespace, served: Path, default: Path = DEFAULT_OUT) -> Path:
