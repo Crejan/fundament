@@ -6,6 +6,7 @@ through `fundament_secrets`; no plugin writes a secret to the controller's disk.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from functools import cache
 from typing import Any
 
@@ -34,9 +35,16 @@ def open_store(directory: str, public_root: str | None = None, checkout: str | N
     return _open(directory, public_root=public_root, checkout=checkout)
 
 
+def _checkout(variables: dict[str, Any]) -> str | None:
+    """The checkout the runner names; a variable of that name that is no mapping is not the
+    runner's and names none."""
+    runs = (variables.get(name) for name in (RUN_VAR, PLAY_VAR))
+    return next((run["checkout"] for run in runs
+                 if isinstance(run, Mapping) and "checkout" in run), None)
+
+
 def store_for(variables: dict[str, Any], public_root: str | None = None):
-    run = variables.get(RUN_VAR) or variables.get(PLAY_VAR) or {}
-    return open_store(site_dir(variables), public_root, checkout=run.get("checkout"))
+    return open_store(site_dir(variables), public_root, checkout=_checkout(variables))
 
 
 @cache
