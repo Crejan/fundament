@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from fundament_model import addresses, entity_keys, key, names
+import pytest
+
+from fundament_model import ModelError, addresses, entity_keys, key, names
+from fundament_model._check import SITE_NAME
+from fundament_model.loader import load_site_info
 
 
 def test_the_example_site_loads_every_entity(site):
@@ -84,3 +88,14 @@ def test_every_entity_has_one_site_qualified_key(site, second):
     assert entity_keys(second)["example-two/cluster/pair"].master == "hv1"
     assert all(k.startswith("example/") for k in keys)
     assert not set(keys) & set(entity_keys(second))
+
+
+@pytest.mark.parametrize("name", ["1site", "site-", "a" * 33, "a_b", "Site"])
+def test_a_site_name_is_one_a_persons_machine_takes(tmp_path, name):
+    """The approval tools' grammar for a site's name, narrower than a slug."""
+    (tmp_path / name).mkdir()
+    (tmp_path / name / "site.yml").write_text(
+        f'name: "{name}"\nbase_domain: example.org\nrealm: EXAMPLE.ORG\nrelease: "0.6"\n')
+    with pytest.raises(ModelError, match="is no site name"):
+        load_site_info(tmp_path / name)
+    assert SITE_NAME.fullmatch("a" * 32) and SITE_NAME.fullmatch("a")

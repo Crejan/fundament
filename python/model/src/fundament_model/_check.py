@@ -11,6 +11,11 @@ _RANGE = re.compile(r"\d+(-\d+)?")
 _LABEL = r"[a-z0-9]([a-z0-9-]*[a-z0-9])?"
 NAME = re.compile(rf"{_LABEL}")
 DOTTED = re.compile(rf"{_LABEL}(\.{_LABEL})*")
+# A site's name: what a person's machine keeps the site's keys and settings under, the grammar
+# of the approval tools' formats.
+SITE_NAME = re.compile(r"[a-z]([a-z0-9-]{0,30}[a-z0-9])?")
+SITE_NAME_RULE = ("a lowercase letter, then lowercase letters, digits or -, the last no -, at "
+                  "most 32 characters")
 MAC = re.compile(r"([0-9a-f]{2}:){5}[0-9a-f]{2}")
 # lab-fix-a: a cloud provider's region keeps the provider's spelling (upper case, an underscore,
 # a dot); the grammar is the driver's, the model only refuses whitespace and an empty value.
