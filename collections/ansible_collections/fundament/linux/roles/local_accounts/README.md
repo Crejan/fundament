@@ -4,12 +4,14 @@ On a site without a directory: the host's local users (uid, private group at gid
 groups, shell, an account's declared home), the identity groups they need at their gids,
 each user's keys exactly in `/etc/ssh/admin_keys/<user>`, each admitted person's password
 from the store, the other persons' password field locked (`!`), and the host's sudo grants as
-one drop-in validated by `visudo -cf`. A user it created that the model no longer holds is
-locked, a group left; `/var/lib/fundament/local-accounts.json` records what it created.
+one drop-in validated by `visudo -cf`. A leaver's account, whoever created it, and a user it
+created that the model no longer holds are locked, a group left;
+`/var/lib/fundament/local-accounts.json` records what it created and locked.
 
 Inputs, all bound by `bind_local_accounts`: `local_accounts_users`, `local_accounts_groups`,
 `local_accounts_grants`, `local_accounts_passwords` (login -> lazy lookup, `no_log`),
-`local_accounts_locked`.
+`local_accounts_locked` (the password field), `local_accounts_leavers` (who left the site,
+`{name, uid}`, the same list on every host).
 
 The plaintext stays on the controller: the lookup reads it and the filter
 `fundament.core.sha512_crypt` (passlib, SHA-512 crypt, salt from the login's digest, rounds
@@ -19,7 +21,8 @@ task's `no_log: true` keep value and hash out of output and logs. Removing eithe
 or hashing in a task that runs on the host (`openssl passwd`, `mkpasswd`), would break that.
 
 Traps: a model id held live by another name, or a model name at another id, is refused
-before any change (`usermod -u` re-owns files). An existing home or mount is never re-owned;
+before any change (`usermod -u` re-owns files), and so is an account with a leaver's login or
+uid but not both: it is named, never touched. An existing home or mount is never re-owned;
 a person gets no home from the role. Keys are not in the home: a share may squash root.
 A grant's options apply to its command alias, not its rule; `commands: [ALL]` is sudo's
 own every command, carried by the alias as such. A source checkout without passlib stops at

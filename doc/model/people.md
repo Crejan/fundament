@@ -248,10 +248,14 @@ recovery window's length.
 ### Retired ids
 
 `retired_uids` lists uids and logins that left the site for good; neither
-is handed out again, to a person or an account. A uid listed twice is
-refused. Removing a person row
-without the `retire` event is invisible to a loader, which sees only the
-current file, and no product step checks it.
+is handed out again, to a person (a disabled one included) or an account of
+`identity.yml` or a catalogue entry, active on the site or not. A uid listed
+twice, a uid below `entities.FIRST_ID`, and a login that is a system login or
+a product's account are refused: on a local site the account with that login
+and uid is locked on every converged host
+([../linux.md#who-left-is-locked](../linux.md#who-left-is-locked)).
+Removing a person row without the `retire` event is invisible to a loader,
+which sees only the current file, and no product step checks it.
 
 ## Deliveries
 

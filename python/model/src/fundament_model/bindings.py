@@ -111,6 +111,7 @@ from .people import (
     grants_on,
     hbac,
     infopipe_readers,
+    leavers,
     local_grant,
     local_passwords,
     local_users,
@@ -3373,7 +3374,8 @@ def bind_local_accounts(site: Site, host: str) -> dict[str, Any]:
     they need with their gids, and the host's sudo grants (`grants_on`). A person with
     `login: none` carries no key: nothing logs in as that person. A person the host admits
     whose login takes a password gets the lookup of its slot (`local_passwords`); every
-    other person on the host has the password locked."""
+    other person on the host has the password locked. Everyone who left the site is named
+    to every host (`leavers`)."""
     require_host(site, host)
     nologin = {p.login for p in persons(site) if p.login_method == "none"}
     users = local_users(site, host)
@@ -3384,6 +3386,7 @@ def bind_local_accounts(site: Site, host: str) -> dict[str, Any]:
             passwords.items())},
         "local_accounts_locked": sorted(u.name for u in users
                                         if u.kind == "person" and u.name not in passwords),
+        "local_accounts_leavers": [{"name": name, "uid": uid} for name, uid in leavers(site)],
         "local_accounts_users": [
             {"name": u.name, "kind": u.kind, "uid": u.uid, "groups": [g for g, _ in u.groups],
              "keys": [] if u.kind == "person" and u.name in nologin else list(u.keys),

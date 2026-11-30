@@ -1,6 +1,7 @@
 ---
 # local_accounts: read what the host holds, refuse a collision before any change, then the
-# groups, the users, their key files, the grants, and last the record of what it created.
+# groups, the users, their key files, the locks, the grants, and last the record of what it
+# created and locked.
 
 - name: Read the host's users
   ansible.builtin.getent:
@@ -32,12 +33,17 @@
     _local_accounts_wanted_groups: >-
       {{ local_accounts_groups | combine(dict(local_accounts_users | map(attribute='name')
          | zip(local_accounts_users | map(attribute='uid')))) }}
+    _local_accounts_left: >-
+      {{ local_accounts_leavers | map(attribute='name')
+         | zip(local_accounts_leavers | map(attribute='uid')) | map('list') | list }}
     _local_accounts_live_users: "{{ ansible_facts.getent_passwd.keys() | list }}"
     _local_accounts_live_groups: "{{ ansible_facts.getent_group.keys() | list }}"
 
 - name: Derive the collisions and what the model no longer holds
   ansible.builtin.set_fact:
     # usermod -u and groupmod -g re-own files: a name held at another id is refused too.
+    # A leaver's login without the uid, or the uid without the login: one of the two is wrong,
+    # and only a human knows which.
     _local_accounts_collisions: >-
       {%- set out = [] -%}
       {%- set passwd = ansible_facts.getent_passwd -%}
@@ -58,10 +64,25 @@
       {%-     set _ = out.append('group ' ~ g ~ ' has gid ' ~ group[g][1] ~ ', the model ' ~ gid) -%}
       {%-   endif -%}
       {%- endfor -%}
+      {%- for l in local_accounts_leavers -%}
+      {%-   if l.uid < local_accounts_first_uid -%}
+      {%-     set _ = out.append('leaver ' ~ l.name ~ ' has uid ' ~ l.uid ~ ', below ' ~ local_accounts_first_uid ~ ': no person') -%}
+      {%-   elif l.name in _local_accounts_names -%}
+      {%-     set _ = out.append('leaver ' ~ l.name ~ ' is a user of the model on this host') -%}
+      {%-   endif -%}
+      {%-   for name, row in passwd.items()
+              if (name == l.name or row[1] | int == l.uid) and [name, row[1] | int] not in _local_accounts_left -%}
+      {%-     set _ = out.append('account ' ~ name ~ ' has uid ' ~ row[1] ~ ', the leaver ' ~ l.name ~ ' uid ' ~ l.uid) -%}
+      {%-   endfor -%}
+      {%- endfor -%}
       {{ out }}
     _local_accounts_gone_users: >-
-      {{ _local_accounts_prior.users | difference(_local_accounts_names)
-         | intersect(_local_accounts_live_users) | sort }}
+      {%- set out = _local_accounts_prior.users | difference(_local_accounts_names)
+            | intersect(_local_accounts_live_users) -%}
+      {%- for name, row in ansible_facts.getent_passwd.items() if [name, row[1] | int] in _local_accounts_left -%}
+      {%-   set _ = out.append(name) -%}
+      {%- endfor -%}
+      {{ out | unique | sort }}
     _local_accounts_gone_groups: >-
       {{ _local_accounts_prior.groups | difference(_local_accounts_wanted_groups.keys() | list)
          | intersect(_local_accounts_live_groups) | sort }}
@@ -218,18 +239,28 @@
        + _local_accounts_gone_users }}
 
 # Locked, never deleted: its files and its uid stay, and a return unlocks it.
-- name: Lock a user this role created that the model no longer holds
+- name: Lock a leaver's account and a user this role created that the model no longer holds
   ansible.builtin.user:
     name: "{{ item }}"
     expires: 1
   loop: "{{ _local_accounts_gone_users }}"
+  register: _local_accounts_lock
 
-- name: Name the users locked and the groups left
+- name: Name each account locked
   ansible.builtin.debug:
     msg: >-
-      no longer in the model: users {{ _local_accounts_gone_users | join(', ') or 'none' }}
-      (locked), groups {{ _local_accounts_gone_groups | join(', ') or 'none' }} (left in place)
-  when: (_local_accounts_gone_users | length > 0) or (_local_accounts_gone_groups | length > 0)
+      {{ inventory_hostname }}: account {{ item.item }}, uid
+      {{ ansible_facts.getent_passwd[item.item][1] }}, is no longer in the model and
+      {{ 'stays locked' if item is not changed
+         else 'the real run locks it' if ansible_check_mode else 'was locked' }}
+  loop: "{{ _local_accounts_lock.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Name the groups left in place
+  ansible.builtin.debug:
+    msg: "no longer in the model, left in place: groups {{ _local_accounts_gone_groups | join(', ') }}"
+  when: _local_accounts_gone_groups | length > 0
 
 - name: Install sudo for the grants
   ansible.builtin.package:

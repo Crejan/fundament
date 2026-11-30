@@ -5,6 +5,8 @@
 local_accounts_key_dir: /etc/ssh/admin_keys
 # One key per line of a key file; a Jinja literal would carry an escaped newline.
 local_accounts_newline: "\n"
+# The model's FIRST_ID: below it lie root and the distribution's accounts, never a person.
+local_accounts_first_uid: 1000
 # A constant the probe hashes; no secret. Scheme, salt and rounds live in the filter
 # (fundament.core.sha512_crypt).
 local_accounts_hash_probe: fundamentprobe

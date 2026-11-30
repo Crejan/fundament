@@ -176,6 +176,16 @@ def persons(site: Site, enabled: bool = True) -> list[Person]:
     return [p for p in site.persons.values() if p.enabled or not enabled]
 
 
+def leavers(site: Site) -> list[tuple[str, int]]:
+    """On a site without a directory, login and uid of everyone who left it: the disabled rows
+    and the retired ids. The same for every host: an account outlives the access rule that
+    once admitted its person."""
+    if backend(site) != "local":
+        return []
+    return sorted({(p.login, p.uid) for p in persons(site, enabled=False) if not p.enabled}
+                  | {(r.login, r.uid) for r in site.people.retired_uids})
+
+
 def root_keys(site: Site) -> tuple[str, ...]:
     """The break-glass keys in root's key file: every enabled person with `root`."""
     return tuple(k for p in persons(site) if p.root for k in p.keys)

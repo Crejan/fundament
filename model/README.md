@@ -1007,8 +1007,9 @@ one role group and entitlements, no builtin group and not the IdP's recovery
 group; `deliveries` names every active delivery, on or off (no default),
 switches on only active ones; `params` are delivery params. On a site
 without a directory a profile's groups are among each member's `groups`. A
-retired uid or login is never handed out again (person or account); removing
-a person without `retire` is the people converge's check, invisible to a
+retired uid or login is never handed out again (person or account, any entry's)
+and is never a system login's or a product's account; removing a person
+without `retire` is the people converge's check, invisible to a
 loader. `person_profile(site, login)` gives the profile applied: groups,
 deliveries, params (person over profile over default), quotas.
 
@@ -1038,7 +1039,9 @@ with gids, keys, shell, home, slots)`: a person's shell is the realm's
 `default_shell`, an account's its own; `slots` are the user's slot refs. On
 a directory site, none. `local_passwords(site, host)`: login -> the ref of the password
 slot of each person the host's access admits whose login takes a password; the one
-relation the `local_accounts` binding and the host's lookup scope read.
+relation the `local_accounts` binding and the host's lookup scope read. `leavers(site)`: on a
+site without a directory the login and uid of every disabled row and every retired id, whose
+accounts `local_accounts` locks on every converged host.
 
 A login is a slug (lower case, digits, inner hyphens), the same grammar
 as a secret ref segment, because it names the entity's refs

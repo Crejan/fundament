@@ -8,8 +8,11 @@ argument_specs:
         another id, before any change. Then the identity groups and each user's private
         group at their gids, the users (uid, groups, shell, home; a declared home created
         only when missing), each user's key file under /etc/ssh/admin_keys exactly, the
-        grants as one sudoers drop-in validated by visudo. A user it created that the model
-        no longer holds is locked, a group left; both are named.
+        grants as one sudoers drop-in validated by visudo. A leaver's account, whoever
+        created it, and a user it created that the model no longer holds are locked, a group
+        it created is left; each is named, in a dry run too.
+      - An account with a leaver's login and another uid, or a leaver's uid and another
+        login, is named and refused before any change on the host.
       - A person with a password slot gets its SHA-512 crypt hash at every converge, made
         on the controller; a listed person without one has the password field locked.
     options:
@@ -43,3 +46,9 @@ argument_specs:
         default: []
         description: The persons on the host without a password there, whose password field
           is locked; key login stays. Bound.
+      local_accounts_leavers:
+        type: list
+        elements: dict
+        default: []
+        description: Everyone who left the site (disabled rows, retired ids), {name, uid},
+          the same on every host. The account with that name and that uid is locked. Bound.

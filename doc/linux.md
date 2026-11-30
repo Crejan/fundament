@@ -391,7 +391,7 @@ uid, groups, keys, shell, home; no keys for a person with `login: none`),
 `local_accounts_grants` (`grants_on`), `local_accounts_passwords` (`local_passwords`: login ->
 the lazy lookup of `person/<login>/password`, for the persons the host admits whose login
 takes a password; `no_log` in the spec), `local_accounts_locked` (the other persons on the
-host).
+host), `local_accounts_leavers` (`leavers`, [below](#who-left-is-locked)).
 
 What it renders, in order:
 
@@ -416,13 +416,12 @@ What it renders, in order:
   either way (`ssh_server`), so a `login: password` person logs in at a console or desktop.
 - Each user's keys exactly in `/etc/ssh/admin_keys/<user>` (`ansible.posix.authorized_key`,
   `exclusive`); no file for a user without keys or with `login: none`.
+- The locks ([below](#who-left-is-locked)): account expired, key file removed, nothing
+  deleted. The account stays in the host's groups; the expiry is what closes it.
 - The grants as `/etc/sudoers.d/fundament-grants`, validated by `visudo -cf` before it
   lands; `sudo` is installed for it; no grant, no file.
-- `/var/lib/fundament/local-accounts.json` records the users and groups the role created.
-  A recorded user the model no longer holds is locked (account expired, key file
-  removed), never deleted, and unlocked when it returns; a recorded group is left. Both
-  are named in the run and the dry run. A user the role did not create is not its
-  business.
+- `/var/lib/fundament/local-accounts.json` records the users and groups the role created
+  and the users it locked. A recorded group the model no longer holds is left and named.
 
 Traps:
 
@@ -441,6 +440,28 @@ Traps:
   has and writes the same value differently with each. A source checkout without passlib
   stops at the task "Refuse a controller without the hash filter's library", before any
   password task; an installed release carries it.
+
+### Who left is locked
+
+`local_accounts_leavers` (`people.leavers`) is everyone who left the site, login and uid: the
+disabled rows of `persons.yml` and the `retired_uids` of `people.yml`. Every host gets the
+same list, whatever its access admits, and the role runs on every converged host of a local
+site, the one whose last user left included. A parked host is not converged: nothing is
+locked there.
+
+- **Login and uid both match:** the account is locked, whoever created it. So is a user the
+  role created that the model no longer holds, as the record knows it. The run and the dry
+  run name each, with host and uid; an account the model holds again is unlocked.
+- **Only one of the two matches** (the login under another uid, the uid under another login):
+  the role changes nothing, and the run ends for that host and names the account, in the dry
+  run too. One of the two is wrong and only a human knows which
+  ([operate/offboard-person.md#a-login-or-uid-that-does-not-match](operate/offboard-person.md#a-login-or-uid-that-does-not-match)).
+- **Never locked as a leaver:** root, a uid below `entities.FIRST_ID`, an account of
+  `identity.yml` or a catalogue entry, an enabled person. The load refuses a row that would
+  name one ([model/people.md#retired-ids](model/people.md#retired-ids)); the role refuses a
+  leaver below that uid, or one that is its own user, before any change.
+- **Not seen:** an account the role did not create, whose row was deleted without being
+  disabled or retired, is to the role one the model never named, and stays as it is.
 
 ### The password stays on the controller
 

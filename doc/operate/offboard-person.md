@@ -14,7 +14,8 @@ with [the directory and its IdP](#the-directory-and-its-idp-by-hand); everything
   its login and uid; a returning person is enabled again with `left` cleared.
 - Leaving for good: delete the row and add the uid and login to `retired_uids` in `people.yml`,
   so neither is handed out again ([../model/people.md#retired-ids](../model/people.md#retired-ids)).
-  No product step checks that a deleted row was retired.
+  No product step checks that a deleted row was retired, and on a local site the account such a
+  person keeps on a host is locked only where `local_accounts` created it.
 - `identity.yml`: nothing, unless the person was named in a grant or an account's
   `pubkeys_from_group` by a group only they held.
 - `fundament check SITE`, `fundament flows --site SITE` (a VPN segment's `members` or a source
@@ -24,9 +25,9 @@ with [the directory and its IdP](#the-directory-and-its-idp-by-hand); everything
 
 | | `local` | `directory` | `hosted-ldap` |
 |---|---|---|---|
-| The account | each converged host's next converge: `local_accounts` locks the recorded user (account expired, key file removed), never deletes it | by hand: `ipa user-disable` on the directory, then at once [its IdP](#the-directory-and-its-idp-by-hand); `ipa user-del` only after that | `fundament play SITE identity.offboard -e person=<login> --check`, then without `--check`: suspends the user, removes every group membership, signs the user out |
+| The account | each converged host's next converge: `local_accounts` locks the account with the row's or the retired login and uid, whoever created it (account expired, key file removed), never deletes it; `--check` names each first. [One of the two does not match](#a-login-or-uid-that-does-not-match): the host fails | by hand: `ipa user-disable` on the directory, then at once [its IdP](#the-directory-and-its-idp-by-hand); `ipa user-del` only after that | `fundament play SITE identity.offboard -e person=<login> --check`, then without `--check`: suspends the user, removes every group membership, signs the user out |
 | Logins on hosts | gone with the lock | the directory answers; the HBAC rules follow its memberships | the provider answers |
-| Memberships | the row's `groups`, gone with the row's lock | by hand: `ipa group-remove-member` | removed by `identity.offboard` |
+| Memberships | the model's go with the row; on a host the locked account stays in its groups | by hand: `ipa group-remove-member` | removed by `identity.offboard` |
 | Keys | the key file removed by `local_accounts` | no product step wrote them; remove them in the directory by hand | the provider's, with the suspended user |
 | Root's break-glass key (a person with `root`) | removed from `/etc/ssh/admin_keys/root` by `admin_keys` at each host's next converge (root's file is exact) | same | same |
 | Passkeys and web logins | no `idp` is possible; with an `oidc-issuer` provider suspend and sign out at the provider by hand | no product step: [by hand](#the-directory-and-its-idp-by-hand) in the IdP; with an `oidc-issuer` provider suspend and sign out there by hand | `identity.offboard` suspends the user and signs it out at the provider |
@@ -35,7 +36,25 @@ with [the directory and its IdP](#the-directory-and-its-idp-by-hand); everything
 | Certificates of the online signer (`ca` service) | `fundament ca revoke SITE <login>` | `fundament ca revoke SITE <login>` | revoked by `identity.offboard` |
 
 Each converge needs the operator's run: `fundament converge SITE --check`, then without, or with
-`--limit` on the classes whose access admitted the person.
+`--limit` on the classes whose access admitted the person. On a local site run it without `--limit`:
+an account may be on a host whose access never admitted the person, and only a converge of that
+host locks it.
+
+### A login or uid that does not match
+
+For a local site, where a host fails at "Refuse a model id or name the host holds otherwise" with
+`account <name> has uid <n>, the leaver <login> uid <uid>`. The role changed no account there, and
+every run ends for that host at this point until it is settled. On the host, `getent passwd <name>`
+and whose files lie in the home say who it is:
+
+- **The leaver's own account, its login or uid written wrong in the row:** correct the row (or the
+  `retired_uids` entry) to what the host holds and converge again; it is locked.
+- **The leaver's own account, made under another uid or name on this host:** lock it by hand
+  (`usermod -e 1 <name>`, remove `/etc/ssh/admin_keys/<name>`), then give it a login and a uid no row
+  and no retired entry holds, or delete it.
+- **Somebody else's account:** give it another login or uid on the host, one no row and no retired
+  entry holds. Never delete the retired entry to get past this: nothing would lock the leaver's
+  account where it is still open, and its login and uid could be handed out again.
 
 ## The directory and its IdP, by hand
 
