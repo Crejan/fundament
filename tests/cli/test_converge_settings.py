@@ -28,7 +28,7 @@ from fundament_cli.converge.settings import (
     socket_dir,
     stale_runs,
 )
-from fundament_model import load_site_info
+from fundament_model import ModelError, load_site_info
 from fundament_secrets import SiteView
 from fundament_secrets.errors import OperatorStep
 from fundament_secrets.gitcrypt import default_checkout
@@ -153,6 +153,23 @@ def test_the_sockets_directory_is_no_sites_state(home):
     (home / ".local" / "state" / "fundament" / "secrets" / ".s").mkdir(parents=True)
     site = SiteView("secrets", Path("/site/secrets"), None, "example.org")
     assert settings_of(site).state.name == "secrets.example.org"
+
+
+def test_no_site_is_named_like_a_directory_beside_the_stores(home, tmp_path):
+    """The store's refusal takes SECRETS/<site> for the site's old checkout: the converge settings
+    of every site, for a site of that directory's name. STATE/secrets is no site's state (above),
+    so a site may be named so."""
+    beside = settings_file(SITE.key).relative_to(settings_path(SITE.key).parent).parts[:-1]
+    for name in (*beside, "secrets", *(f"{n}-1" for n in beside)):
+        site = tmp_path / "sites" / name
+        site.mkdir(parents=True)
+        (site / "site.yml").write_text(f"name: {name}\nbase_domain: example.org\n"
+                                       'realm: EXAMPLE.ORG\nrelease: "0.6"\n')
+        if name in beside:
+            with pytest.raises(ModelError, match=f"no site is named {name}: .*converge settings"):
+                load_site_info(site)
+        else:
+            assert load_site_info(site).name == name
 
 
 def test_a_directory_inside_a_checkout_is_refused(home):

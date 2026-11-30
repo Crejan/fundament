@@ -22,7 +22,7 @@ from fundament_secrets.refs import parse_ref
 from fundament_secrets.routes import parse_config
 from fundament_secrets.store import PUBLIC_DIR
 
-from ._check import DOTTED, SITE_NAME, SITE_NAME_RULE, Check
+from ._check import DOTTED, SITE_NAME, SITE_NAME_RULE, SITE_NAMES_TAKEN, Check
 from ._parse import data_of, named, ref_of, table, tables_of
 from .approvals import (
     APPROVAL_CA,
@@ -109,6 +109,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     if name and not SITE_NAME.fullmatch(name):
         c.add(f"{where}: name {name!r} is no site name ({SITE_NAME_RULE})")
         name = None
+    if name in SITE_NAMES_TAKEN:
+        c.add(f"{where}: no site is named {name}: {SITE_NAMES_TAKEN[name]}")
     if name and name != site_dir.name:
         c.add(f"{where}: name {name} differs from its directory {site_dir.name}")
     providers = data.get("providers") or {}

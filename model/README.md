@@ -288,7 +288,8 @@ case, digits, hyphens).
 
 `name` (equals the directory name; a lower-case letter, then lower-case letters, digits or
 hyphens, the last no hyphen, at most 32 characters: the approval tools' grammar for a site's
-name), `base_domain` (with the name the site's key on a controller, `SiteInfo.key`: the store, the
+name; not `converge`, the directory of every site's converge settings on a controller),
+`base_domain` (with the name the site's key on a controller, `SiteInfo.key`: the store, the
 converge's settings and the run state go by it), `realm` (upper case),
 `release` (the product release the site is written against: the major.minor
 of the `fundament-cli` version, quoted, `"0.6"`; a number is refused, since
