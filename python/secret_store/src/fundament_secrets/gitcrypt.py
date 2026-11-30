@@ -13,6 +13,10 @@ header before the push. Plaintext is kept from other local users by the checkout
 (0700, the caller's); a ref is read and written as a regular file whose real parent lies
 inside the checkout, never through a symlink. Reads take the store's lock shared, so they
 never see a file a transaction's pull or reset is rewriting in place.
+
+Whoever may push to the remote can commit a blob without the key, and git-crypt passes one
+that is not encrypted through to the checkout. So a value is read only from a blob that was
+encrypted in the commit (`GitCrypt._vouch`), and a refresh looks at what it would bring.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ import socket
 import stat
 import subprocess
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from .errors import (
@@ -39,6 +43,7 @@ from .errors import (
     RefError,
     SecretExists,
     SecretMissing,
+    SecretPlanted,
     SettingsError,
     StoreDenied,
     StoreLocked,
@@ -124,7 +129,7 @@ class _Git:
         self.config = git_config()
 
     def run(self, *args: str, check: bool = True, data: bool = False,
-            env: Mapping[str, str] | None = None, stdin: str | None = None):
+            env: Mapping[str, str] | None = None, stdin: str | bytes | None = None):
         r = subprocess.run(["git", *self.config, *args], cwd=self.cwd,
                            env={**self.env, **(env or {})}, input=stdin,
                            capture_output=True, text=not data, check=False)
@@ -138,6 +143,11 @@ class _Git:
 
     def out(self, *args: str) -> str:
         return self.run(*args).stdout.strip()
+
+    @functools.cached_property
+    def gitdir(self) -> Path:
+        """Asked once per operation: each one locates its checkout anew (`_located`)."""
+        return Path(self.out("rev-parse", "--absolute-git-dir"))
 
 
 def default_checkout(key: str) -> Path:
@@ -330,7 +340,7 @@ class GitCrypt(Provider):
         after a hand abort left the marker has none. `unbound`: a marker, and a rebase
         without its nonce, which is never aborted and never named for --continue: the
         operator's, or the store's killed before its editor ran."""
-        gitdir = Path(git.out("rev-parse", "--absolute-git-dir"))
+        gitdir = git.gitdir
         for name in ("rebase-merge", "rebase-apply"):
             if os.path.lexists(gitdir / name):
                 nonce = _marker(gitdir)
@@ -380,8 +390,7 @@ class GitCrypt(Provider):
         """A marker with no rebase in progress is a run's that died before its rebase began:
         dropped under the lock (no live rebase of the store's runs then), so a later rebase
         of the operator's is never taken for the store's."""
-        gitdir = Path(git.out("rev-parse", "--absolute-git-dir"))
-        if not os.path.lexists(gitdir / REBASING):
+        if not os.path.lexists(git.gitdir / REBASING):
             return
         handle = self._flock(git, fcntl.LOCK_EX if write else fcntl.LOCK_SH)
         try:
@@ -411,8 +420,11 @@ class GitCrypt(Provider):
             return Status("denied", str(exc))
         try:
             _survivors_gone(git, clear=False)
+            clear = _in_clear(git, _refs(git, "HEAD"))
         except StoreDenied as exc:
             return Status("denied", str(exc))
+        if clear:
+            return Status("denied", self._in_the_clear(git, clear, "HEAD"))
         if remote and not self._reachable(git):
             return Status("unreachable", f"git ls-remote {self.settings['remote']} failed")
         return Status("usable", str(self.root))
@@ -510,11 +522,62 @@ class GitCrypt(Provider):
         git, _branch = self._ready()
         with self._shared(git):
             data = _read(self.root, ref)
-        if data is None:
-            raise SecretMissing(f"{ref}: not in the store")
-        if data[:len(HEADER)] == HEADER:
-            raise StoreLocked(f"{ref}: ciphertext in the checkout; git-crypt unlock it")
+            if data is None:
+                raise SecretMissing(f"{ref}: not in the store")
+            if data[:len(HEADER)] == HEADER:
+                raise StoreLocked(f"{ref}: ciphertext in the checkout; git-crypt unlock it")
+            self._vouch(git, ref, data)
         return data
+
+    def _vouch(self, git: _Git, ref: Ref, data: bytes) -> None:
+        """`data`, the file at the ref, is what the ciphertext in the checkout's commit
+        decrypts to, else SecretPlanted. The committed blob's header alone does not say so,
+        and neither way around it needs the key: a `working-tree-encoding` in .gitattributes
+        turns a blob with the header into text that git-crypt passes through, and where the
+        file system folds case another path of the commit is written to the ref's file."""
+        blob = git.run("cat-file", "blob", f"HEAD:{ref}", check=False, data=True)
+        if blob.returncode != 0:
+            raise SecretPlanted(
+                f"{ref}: the checkout has a file there, its commit "
+                f"{git.out('rev-parse', 'HEAD')} has none (untracked, or only staged; git: "
+                f"{blob.stderr.decode(errors='replace').strip()}): not read, nothing changed. "
+                f"Look where it came from: git -C {self.root} status")
+        if blob.stdout[:len(HEADER)] != HEADER:
+            raise SecretPlanted(self._in_the_clear(git, [ref], "HEAD"))
+        if self._decrypted(git, blob.stdout) != data:
+            raise SecretPlanted(
+                f"{ref} (commit {_changed(git, ref, 'HEAD')}): the file in the checkout is not "
+                "what the encrypted blob of its commit decrypts to: edited by hand, or brought "
+                "by a commit that changes .gitattributes or holds a path the file system takes "
+                f"for this one; not read, nothing changed. Look at git -C {self.root} status "
+                f"and git -C {self.root} log --stat")
+
+    def _in_the_clear(self, git: _Git, refs: Iterable[Ref], commit: str) -> str:
+        named = ", ".join(f"{ref} (commit {_changed(git, ref, commit)})" for ref in refs)
+        return (f"{named}: not encrypted in {commit} of {self.root}, so whoever may push to the "
+                "store's remote can have chosen it, without the key; not read, nothing changed. "
+                f"Compare git -C {self.root} log {commit} -- <ref> with who has push access; "
+                "putting the right value back is yours")
+
+    def _decrypted(self, git: _Git, blob: bytes) -> bytes | None:
+        """What git-crypt makes of a ciphertext with the store's key, None when it was
+        tampered with. The key by its file: by name, git-crypt asks git where that is."""
+        name = self.settings["key_name"]
+        key = git.gitdir / "git-crypt" / "keys" / (name or "default")
+        if not key.is_file():
+            raise SettingsError(f"{self.type}.key_name {name!r}: the checkout holds no git-crypt "
+                                f"key {key}")
+        try:
+            r = subprocess.run(["git-crypt", "smudge", f"--key-file={key}"], cwd=self.root,
+                               env=git.env, input=blob, capture_output=True, check=False)
+        except FileNotFoundError:
+            raise SettingsError("git-crypt is not on PATH; a value is read with it") from None
+        return r.stdout if r.returncode == 0 else None
+
+    def planted(self) -> dict[Ref, str]:
+        git, _branch = self._ready()
+        return {ref: self._in_the_clear(git, [ref], "HEAD")
+                for ref in _in_clear(git, _refs(git, "HEAD"))}
 
     def exists(self, ref: Ref) -> bool:
         git, _branch = self._ready()
@@ -551,7 +614,7 @@ class GitCrypt(Provider):
 
     def _flock(self, git: _Git, mode: int):
         """The store's lock file, flocked in `mode` within the wait, else LockBusy."""
-        path = Path(git.out("rev-parse", "--absolute-git-dir")) / LOCK
+        path = git.gitdir / LOCK
         handle = open(path, "a+")
         deadline = time.monotonic() + self.settings["lock_wait_sec"]
         while True:
@@ -718,12 +781,17 @@ class GitCrypt(Provider):
         is a fast-forward. A clone only ahead of its remote (a write whose push failed) holds
         all the remote has and passes, unpushed: the next write pushes it. A clone that
         diverged is refused naming both commits, never merged or reset; a fetch that fails
-        is StoreUnreachable, naming the remote. Returns what was done."""
+        is StoreUnreachable, naming the remote. A ref the clone's commit or the remote's tip
+        does not hold encrypted is SecretPlanted, the checkout as it was. Returns what was
+        done."""
         git, branch = self._ready(write=True)
         remote = self.settings["remote"]
         handle = self._lock(git, "refresh", branch)
         try:
             _survivors_gone(git)
+            held = _refs(git, "HEAD")
+            if clear := _in_clear(git, held):  # a hand pull's; a gate counts it as present
+                raise SecretPlanted(self._in_the_clear(git, clear, "HEAD"))
             if git.out("status", "--porcelain"):
                 raise TransactionConflict(f"{self.root}: the checkout is not clean; nothing "
                                           "changed")
@@ -745,6 +813,9 @@ class GitCrypt(Provider):
                     "holds commits the other lacks; the refresh fast-forwards only, never "
                     f"merges or resets. Resolve by hand in {self.root} (git pull --rebase, "
                     "then git push); nothing changed")
+            if clear := _in_clear(git, {ref: blob for ref, blob in _refs(git, tip).items()
+                                        if held.get(ref) != blob}):
+                raise SecretPlanted(self._in_the_clear(git, clear, tip))
             if not self._replay(git):
                 raise TransactionConflict(f"{self.root}: the fast-forward to {remote}/{branch} "
                                           f"{tip} failed; nothing changed")
@@ -974,6 +1045,40 @@ def _encrypted(git: _Git, commit: str, ref: Ref | None = None) -> bool:
     blob = git.run("cat-file", "blob", commit if ref is None else f"{commit}:{ref}",
                    data=True).stdout
     return blob[:len(HEADER)] == HEADER
+
+
+def _refs(git: _Git, commit: str) -> dict[Ref, str]:
+    """The refs a commit holds and their objects, links included: no value is read of one."""
+    found = {}
+    raw = git.run("ls-tree", "-r", "-z", "--full-tree", commit, data=True).stdout
+    for item in filter(None, raw.decode(errors="surrogateescape").split("\0")):
+        meta, path = item.split("\t", 1)
+        if _ref_shaped(path):
+            found[parse_ref(path)] = meta.split(" ")[2]
+    return found
+
+
+def _in_clear(git: _Git, blobs: Mapping[Ref, str]) -> list[Ref]:
+    """The refs whose object is no ciphertext, asked of one git process."""
+    if not blobs:
+        return []
+    raw = git.run("cat-file", "--batch", data=True,
+                  stdin="".join(f"{blob}\n" for blob in blobs.values()).encode()).stdout
+    clear, at = [], 0
+    for ref in blobs:
+        end = raw.index(b"\n", at)
+        kind, *size = raw[at:end].split()[1:]  # `<id> <type> <size>`, or `<id> missing`
+        at = end + 1
+        stop = at + int(size[0]) if size else at
+        if kind != b"blob" or raw[at:stop][:len(HEADER)] != HEADER:
+            clear.append(ref)
+        at = stop + 1 if size else at
+    return clear
+
+
+def _changed(git: _Git, ref: Ref, commit: str) -> str:
+    """The commit that last changed the ref; by rev-list, which no log.* setting reaches."""
+    return git.out("rev-list", "-1", commit, "--", ref) or "unknown"
 
 
 def _rollback(git: _Git, start: str, ref: Ref) -> None:

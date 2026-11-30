@@ -12,6 +12,9 @@ an interrupted write left, as its `put` would: `Store.put`, `init` and
 those reads see the repaired store; `Store.gate` calls it only when a read
 is refused on a provider that one of its `generate` slots routes to (a gate
 with none stays a read).
+`planted` (none unless the provider overrides it) is the refs whose value
+took no key to put there, for `check`
+([What a read checks](#what-a-read-checks)).
 A `put` that raises did not complete; that does not say whether the value
 was stored (an interrupt after the push leaves it on the remote,
 `NotPushed(committed=True)` leaves it committed locally). A caller that
@@ -28,7 +31,7 @@ types and defaults below are cited from there, not copied.
 | `usable` | operations will run |
 | `locked` | the store holds ciphertext only (git-crypt checkout without its key) |
 | `unreachable` | the remote or the keychain daemon did not answer |
-| `denied` | the platform refused, a local store path breaks the path rule ([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule)), the git-crypt git dir holds a symlink or its git reads configuration other than its own ([The checkout](#the-checkout)), the store is another site's or not a store, the git-crypt checkout is not private, it is mid-rebase, mid-merge or detached ([Interrupted runs](#interrupted-runs)), or a failed expunge left plaintext objects ([Three checks](#three-checks-keep-plaintext-off-the-remote)) |
+| `denied` | the platform refused, a local store path breaks the path rule ([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule)), the git-crypt git dir holds a symlink or its git reads configuration other than its own ([The checkout](#the-checkout)), the store is another site's or not a store, the git-crypt checkout is not private, it is mid-rebase, mid-merge or detached ([Interrupted runs](#interrupted-runs)), a failed expunge left plaintext objects ([Three checks](#three-checks-keep-plaintext-off-the-remote)), or the checkout's commit holds a ref that is not encrypted ([What a read checks](#what-a-read-checks)) |
 | `unconfigured` | a required setting is missing, or a setting names nothing usable (a git-crypt checkout that does not exist or is a worktree), or the controller's git is older than `gitcrypt.MIN_GIT` |
 
 ## git-crypt
@@ -260,7 +263,50 @@ git cat-file -e <blob>
 The `rebase` runs once per named commit; the `cat-file` check must fail
 for every named blob. The next write then pushes the sound commits.
 
-`get` also refuses a file that is still ciphertext in the checkout.
+### What a read checks
+
+Whoever may push to the remote (its host's administrator, a taken push
+credential) can commit any blob over any ref, without the key. git-crypt
+passes a file that is not encrypted through to the unlocked checkout with a
+warning and exit 0, so `git pull` brings it in as a value. They cannot read a
+value that way, they would choose one. So `get` returns a value only when it
+was encrypted in the commit, under the shared lock:
+
+1. the ref is a regular file in the checkout (else `SecretMissing`), and no
+   longer ciphertext (else `StoreLocked`);
+2. the checkout's commit (`HEAD`) holds a blob at the ref: a file that is
+   untracked or only staged is refused;
+3. that blob starts with the git-crypt header;
+4. `git-crypt smudge`, with the store's key, makes of that blob exactly what
+   the file holds.
+
+Check 3 alone would not do. A `.gitattributes` in the commit that sets
+`working-tree-encoding` recodes a blob before the filter, so one that starts
+with the header arrives as text without it, which git-crypt passes through;
+and on a file system that folds case (macOS), a path of the commit that
+differs from the ref in case, or in a letter that folds to the same one, is
+written to the ref's file while the ref's blob stays as it was. Neither takes
+the key. Check 4 also refuses a file edited by hand, and a ciphertext that was
+tampered with. It needs `git-crypt` on `PATH`, and `key_name` where the store
+has a named key (`SettingsError` otherwise).
+
+A refusal is `SecretPlanted`, a `StoreDenied` (exit 4), naming the ref, the
+commit that last changed it and where to look. Nothing is changed or removed:
+what is at the ref is evidence, and the repair is the operator's
+([../operate/failed-converge.md#a-value-that-is-not-encrypted-in-the-commit](../operate/failed-converge.md#a-value-that-is-not-encrypted-in-the-commit)).
+`exists` and `list` do not ask, so a gate counts a planted ref as filled: it
+generates and mints nothing there, and an optional feature with one counts as
+enabled; the value is refused where it is read. A run's
+[refresh](#the-refresh-before-a-run) refuses before the gate. `status` is
+`denied` and `fundament secret check` has a finding per ref while the commit
+holds one that check 3 refuses, read with one `git ls-tree` and one `git
+cat-file --batch`; what check 4 alone refuses is found by the read, which
+`check` does for every slot.
+
+What no read can tell: an older value of the ref brought back, and one ref's
+ciphertext put at another ref. Both were encrypted with the key, and git-crypt
+binds a ciphertext to no path and no time. A ref removed is missing. A value
+that was planted and read by a release without these checks is in use.
 
 ### The transaction
 
@@ -333,7 +379,11 @@ Reads never fetch; a converge, a play and `ca revoke` call `refresh` before anyt
 reads the store ([../converge/index.md#the-store-refresh](../converge/index.md#the-store-refresh)).
 It is steps 1, 2 and 4 of the transaction: the lock (operation `refresh`), the clean tree, the
 fetch, then the rebase under the marker, which on a clone without commits of its own is a
-fast-forward. A fetch that fails is `StoreUnreachable` naming the remote and its URL. A clone only
+fast-forward. Before the clean tree, every ref of the clone's commit must be encrypted there, and
+between the fetch and the rebase every ref that the remote's tip changes, else `SecretPlanted`
+naming the refs and the commit of each, with nothing of the checkout changed
+([What a read checks](#what-a-read-checks)).
+A fetch that fails is `StoreUnreachable` naming the remote and its URL. A clone only
 ahead of its remote holds all the remote has and passes; its commits stay for the next write's
 step 3 to push. A clone that diverged is refused with `TransactionConflict`, naming both commits;
 nothing is pushed, merged or reset, since a pending commit may hold a minted value

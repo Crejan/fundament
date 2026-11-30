@@ -41,6 +41,11 @@ class StoreDenied(SecretError):
     """The platform refused: a missing entitlement, no UI session, an unreadable sentinel."""
 
 
+class SecretPlanted(StoreDenied):
+    """What lies at a ref is not what a commit holds encrypted: it took no key to put it
+    there. Never read; the repair is the operator's."""
+
+
 class OperatorStep(StoreDenied):
     """Refused until the operator ran the commands of the text. `lines`: the text by its lines,
     a command's indented, for a printer that escapes a newline within one."""

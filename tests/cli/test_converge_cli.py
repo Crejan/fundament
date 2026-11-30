@@ -670,6 +670,17 @@ def test_converge_refuses_a_store_that_cannot_reach_its_remote(world, fake_child
     store = fundament_secrets.open_store(None)
     store.providers["git-crypt"] = GitCrypt("example", {"checkout": str(clone)},
                                             key="example.example.org")
+    # A value whoever may push committed without the key: refused before anything is read.
+    blob = subprocess.run(["git", "hash-object", "-w", "--no-filters", "--stdin"], cwd=clone,
+                          input=b"chosen", check=True, capture_output=True).stdout.decode()
+    git(clone, "update-index", "--add", "--cacheinfo", f"100644,{blob.strip()},host/h1/new")
+    tree = git(clone, "write-tree")
+    git(clone, "read-tree", "HEAD")
+    planted = git(clone, "commit-tree", tree, "-p", "HEAD", "-m", "x")
+    git(clone, "push", "-q", "origin", f"{planted}:main")
+    assert converge(str(world["site"]), "--limit", "anchor1") == 4
+    assert f"store refresh: host/h1/new (commit {planted}): not encrypted in {planted}" in \
+        capsys.readouterr().err
     remote.rename(top / "moved.git")
     assert converge(str(world["site"]), "--limit", "anchor1") == 4
     err = capsys.readouterr().err

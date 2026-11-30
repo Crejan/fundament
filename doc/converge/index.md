@@ -814,7 +814,10 @@ Refused with exit 4, nothing changed:
   its remote. A controller that works alone offline sets store_refresh = false in <settings file>`;
 - a clone that diverged from its remote, each holding commits the other lacks, never merged or
   reset: `store refresh: <clone>: HEAD <commit> and origin/main <commit> have diverged, ...`,
-  resolved by hand in the clone (`git pull --rebase`, then `git push`).
+  resolved by hand in the clone (`git pull --rebase`, then `git push`);
+- a ref that the clone's commit holds, or the remote's tip would bring, and that is not encrypted
+  there: `store refresh: <ref> (commit <commit>): not encrypted in <commit> of <clone>, ...`
+  ([../operate/failed-converge.md#a-value-that-is-not-encrypted-in-the-commit](../operate/failed-converge.md#a-value-that-is-not-encrypted-in-the-commit)).
 
 `store_refresh = false` in the [controller settings](#controller-settings) skips the refresh;
 every report then has the line `store refresh: skipped: store_refresh = false in <file>`.

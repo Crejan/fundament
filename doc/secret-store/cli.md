@@ -107,11 +107,13 @@ failure, not "unavailable": the fix is a setting, not an unlock; its
 detail names a settings file left at the old place
 ([index.md#controller-settings](index.md#controller-settings)). `status`
 is `denied` for a store path outside the path rule, a checkout mid-rebase,
-mid-merge or detached and while a failed expunge's plaintext objects are
-still present, naming the repair
+mid-merge or detached, while a failed expunge's plaintext objects are
+still present and while the commit holds a ref that is not encrypted,
+naming the repair
 ([index.md#boundary-1-the-path-rule](index.md#boundary-1-the-path-rule),
 [providers.md#interrupted-runs](providers.md#interrupted-runs),
-[providers.md#three-checks-keep-plaintext-off-the-remote](providers.md#three-checks-keep-plaintext-off-the-remote));
+[providers.md#three-checks-keep-plaintext-off-the-remote](providers.md#three-checks-keep-plaintext-off-the-remote),
+[providers.md#what-a-read-checks](providers.md#what-a-read-checks));
 it changes nothing.
 
 ## Migration

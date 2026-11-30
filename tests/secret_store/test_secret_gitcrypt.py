@@ -19,6 +19,7 @@ from stand_in import stand_in
 from fundament_secrets import (
     LockBusy,
     NotPushed,
+    SecretError,
     SecretExists,
     SecretMissing,
     SettingsError,
@@ -157,6 +158,8 @@ def test_case_a_different_refs_both_land(world, monkeypatch):
     assert set(world.log()[:2]) == {"secret: put host/h1/key", "secret: put host/h2/key"}
     assert world.git(world.root, "--git-dir", str(world.remote), "merge-base", "--is-ancestor",
                      old, "main", check=False).returncode == 0
+    # The push rebased a: what it wrote and what the rebase brought are both read.
+    assert (a.get(R("host/h1/key")), a.get(R("host/h2/key"))) == (b"a", b"b")
 
 
 def test_case_b_same_ref_one_wins_loser_clean(world, monkeypatch):
@@ -268,6 +271,7 @@ def test_store_over_git_crypt(world, tmp_path):
     assert store.get("host/h1/bmc-login") == {"user": "u", "password": "p"}
     result = store.gate()
     assert set(result.generated) == {"service/idp/admin-password"}
+    assert len(store.get("service/idp/admin-password")) == 32  # read right after its write
     assert result.to_mint == ["account/svc-a/keytab"]
     assert {f.ref for f in store.check() if "missing" in f.problem} == {"account/svc-a/keytab"}
 
@@ -596,3 +600,160 @@ def test_init_store_refuses_a_path_off_the_rule_and_a_missing_git_crypt(world, t
     with pytest.raises(SettingsError, match="install the package git-crypt"):
         GitCrypt("example", {}, key=KEY).init_store()
     assert not GitCrypt("example", {}, key=KEY).root.exists()
+
+
+# -- a value planted by whoever may push, without the key ----------------------------
+
+
+def plant(world, files: dict[str, bytes]) -> str:
+    """A commit of blobs as they are, pushed from a clone that never had the key."""
+    c = world.root / "pusher"
+    if not c.exists():
+        world.clone("pusher")
+    world.git(c, "fetch", "-q")
+    world.git(c, "read-tree", "origin/main")
+    for path, data in files.items():
+        blob = subprocess.run(["git", "hash-object", "-w", "--no-filters", "--stdin"], cwd=c,
+                              input=data, capture_output=True, check=True).stdout.decode().strip()
+        world.git(c, "update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+    tree = world.git(c, "write-tree").stdout.strip()
+    commit = world.git(c, "commit-tree", tree, "-p", "origin/main", "-m", "x").stdout.strip()
+    world.git(c, "push", "-q", "origin", f"{commit}:main")
+    return commit
+
+
+def unlocked(world, name: str) -> Path:
+    path = world.clone(name)
+    subprocess.run(["git-crypt", "unlock", str(world.key)], cwd=path, capture_output=True,
+                   check=True)
+    return path
+
+
+def state(world, clone: Path) -> tuple:
+    files = {p.relative_to(clone): p.read_bytes() for p in clone.rglob("*") if p.is_file()}
+    return head(world, clone), world.git(clone, "ls-files", "-s").stdout, files
+
+
+KEY_REF, NEW_REF = R("host/h1/key"), R("host/h1/new")
+ENCODING = "host/h1/key working-tree-encoding=UTF-7\n"
+
+
+@pytest.mark.parametrize("ref, files, opens", [
+    (KEY_REF, {KEY_REF: b"chosen"}, True),
+    (NEW_REF, {NEW_REF: b"chosen"}, True),
+    # The blob has git-crypt's header; git recodes it before the filter, which then finds none.
+    # A fresh clone is dirty with it, and git-crypt refuses to unlock one.
+    (KEY_REF, {KEY_REF: HEADER + b"chosen", ".gitattributes": (ATTRIBUTES + ENCODING).encode()},
+     False),
+], ids=["over a ref", "a new ref", "an encoding"])
+def test_a_value_is_read_only_from_a_blob_that_was_encrypted_in_the_commit(world, ref, files,
+                                                                           opens):
+    """In the clone that pulled it by hand and in a fresh one, the planted text is in the
+    unlocked checkout and no value."""
+    a, b = world.provider(world.a), world.provider(world.b)
+    a.put(KEY_REF, b"right")
+    b.refresh()
+    commit = plant(world, files)
+    world.git(world.b, "pull", "-q", "--ff-only")
+    for clone in (world.b, *([unlocked(world, "fresh")] if opens else [])):
+        assert b"chosen" in (clone / ref).read_bytes() and head(world, clone) == commit
+        with pytest.raises(StoreDenied, match=f"{ref} .*{commit}"):
+            world.provider(clone).get(ref)
+
+
+@pytest.mark.parametrize("path, held", [("host/h1/KEY", True), ("host/h1/\u212aey", False)])
+def test_a_path_the_file_system_takes_for_a_ref_is_not_read_as_it(world, path, held):
+    """Where the file system folds case, the planted path is the ref's own file while the
+    ref's blob stays as it was: over a ref the clone held, or written after one that comes
+    with it. Where it does not, the ref reads as before."""
+    a, b = world.provider(world.a), world.provider(world.b)
+    a.put(KEY_REF, b"right")
+    if held:
+        b.refresh()
+    plant(world, {path: b"chosen"})
+    world.git(world.b, "pull", "-q", "--ff-only")  # no ref of its own: only the read sees it
+    if (world.b / KEY_REF).read_bytes() == b"chosen":
+        with pytest.raises(StoreDenied, match=f"{KEY_REF} .commit .*: the file in the checkout"):
+            b.get(KEY_REF)
+    else:
+        assert b.get(KEY_REF) == b"right"
+
+
+def test_a_refresh_brings_no_ref_that_is_not_encrypted(world):
+    """Refused with the refs and the commit before anything of the checkout changes, and
+    after a hand pull brought them; a repair by hand passes it again."""
+    a, b = world.provider(world.a), world.provider(world.b)
+    a.put(KEY_REF, b"right")
+    b.refresh()
+    good, before = head(world, world.b), state(world, world.b)
+    commit = plant(world, {KEY_REF: b"chosen", NEW_REF: b"chosen"})
+    both = rf"{KEY_REF} \(commit {commit}\), {NEW_REF} \(commit {commit}\)"
+    with pytest.raises(StoreDenied, match=f"{both}: not encrypted in {commit}"):
+        b.refresh()
+    assert state(world, world.b) == before
+    assert b.get(KEY_REF) == b"right" and not b.exists(NEW_REF)
+
+    world.git(world.b, "pull", "-q", "--ff-only")
+    with pytest.raises(StoreDenied, match=f"{both}: not encrypted in HEAD"):
+        b.refresh()
+    assert b.status().state == "denied" and NEW_REF in b.status().detail
+
+    world.git(world.b, "checkout", "-q", good, "--", KEY_REF)
+    world.git(world.b, "rm", "-q", "-f", "--", NEW_REF)
+    world.git(world.b, "commit", "-q", "-m", "restore")
+    assert "the next store write pushes them" in b.refresh()
+    assert b.get(KEY_REF) == b"right" and b.status().state == "usable"
+
+
+def test_a_file_its_commit_does_not_hold_is_no_value(world):
+    a = world.provider(world.a)
+    (world.a / "host/h1").mkdir(parents=True)
+    (world.a / NEW_REF).write_bytes(b"chosen")
+    commit = head(world, world.a)
+    with pytest.raises(StoreDenied, match=f"{NEW_REF}: .*{commit} has none .untracked"):
+        a.get(NEW_REF)
+    world.git(world.a, "add", "--", NEW_REF)
+    with pytest.raises(StoreDenied, match=f"{NEW_REF}: .*{commit} has none .untracked"):
+        a.get(NEW_REF)
+    world.git(world.a, "rm", "-q", "-f", "--", NEW_REF)
+    a.put(KEY_REF, b"right")
+    (world.a / KEY_REF).write_bytes(b"edited")
+    with pytest.raises(StoreDenied, match=f"{KEY_REF} .commit {head(world, world.a)}.: the file"):
+        a.get(KEY_REF)
+    with pytest.raises(SecretMissing):
+        a.get(R("host/h1/absent"))
+
+
+def test_check_names_a_planted_ref_once_and_a_failed_put_leaves_no_public_half(world, tmp_path):
+    """A planted value is none of this put's: the half it wrote goes, as for any other."""
+    from secret_fakes import SLOTS, ssh_key
+
+    from fundament_secrets import SiteView, Store, StoreConfig
+
+    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"), "example.org",
+                    {"host": frozenset({"h1"}), "service": frozenset({"idp"}),
+                     "account": None}, SLOTS)
+    store = Store(view, {"git-crypt": world.provider(world.a)})
+    slot, orphan = "host/h1/ssh-host-key", "site/of-no-slot"
+    commit = plant(world, {slot: b"chosen", orphan: b"chosen"})
+    world.git(world.a, "pull", "-q", "--ff-only")
+    for ref in (slot, orphan):
+        found = [f.problem for f in store.check() if f.ref == ref and commit in f.problem]
+        assert len(found) == 1, (ref, found)
+    with pytest.raises(SecretError):
+        store.put(slot, ssh_key(b"s" * 32)[0])
+    assert not store.public_path(slot).exists()
+    with pytest.raises(SecretMissing):
+        store.get("account/svc-a/keytab")
+
+
+def test_a_store_with_a_named_key_is_read_with_that_key(world, tmp_path):
+    root = tmp_path / "secrets" / "named"
+    remote = tmp_path / "named.git"
+    world.git(tmp_path, "init", "-q", "--bare", str(remote))
+    named = world.provider(root, key_name="ops")
+    named.init_store(str(remote))
+    named.put(KEY_REF, b"right")
+    assert named.get(KEY_REF) == b"right"
+    with pytest.raises(SettingsError, match="key_name ''"):
+        world.provider(root).get(KEY_REF)

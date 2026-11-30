@@ -413,8 +413,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("ref")
     s = sub.add_parser("status", help="each provider's state")
     s.add_argument("--remote", action="store_true", help="also reach the remote")
-    sub.add_parser("check", help="the path rule, then missing, malformed, orphaned and "
-                   "misrouted refs")
+    sub.add_parser("check", help="the path rule, then missing, malformed, planted, orphaned "
+                   "and misrouted refs")
     sub.add_parser("slots", help="the slots the model derives (ref, kind, gate, generator, "
                    "required, public file); reads the site only, never the store")
     s = sub.add_parser("import", help="migrate an old store directory (operator)")

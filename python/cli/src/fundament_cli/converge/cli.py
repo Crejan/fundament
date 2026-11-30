@@ -297,9 +297,11 @@ def same_site(read, checked) -> None:
 def refresh_store(store, key: str, facts: dict[str, Any]) -> None:
     """The store's clones brought to their remotes' tips before anything of the run reads
     the store: the host-key slots, the automation key and the gate in the child (G5). A
-    remote out of reach, or a clone that diverged from it, refuses the run with exit 4; a
-    clone only ahead passes, and a store without a remote of its own is left as it is."""
+    remote out of reach, a clone that diverged from it, or a ref it would bring unencrypted,
+    refuses the run with exit 4; a clone only ahead passes, and a store without a remote of
+    its own is left as it is."""
     from fundament_secrets import StoreUnreachable, TransactionConflict
+    from fundament_secrets.errors import SecretPlanted
 
     try:
         facts["store_refresh"] = store.refresh()
@@ -308,7 +310,7 @@ def refresh_store(store, key: str, facts: dict[str, Any]) -> None:
             f"store refresh: {exc}; the run is refused before the secret gate, which would "
             "read a clone that may lag its remote. A controller that works alone offline sets "
             f"store_refresh = false in {settings_file(key)}") from None
-    except TransactionConflict as exc:
+    except (TransactionConflict, SecretPlanted) as exc:
         raise Unavailable(f"store refresh: {exc}") from None
 
 

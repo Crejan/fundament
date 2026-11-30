@@ -147,6 +147,17 @@ for at most `agent_key_lifetime`: the `pkill -f` the line prints stops it. A soc
 told from an open run's (a sandboxed shell, a file that is none) is refused as well: run the check
 in the operator's own shell; where no run is open, remove the socket the line names.
 
+### A value is read only when its commit holds it encrypted
+
+From the release where the store reads a value only from a blob that was encrypted in the commit
+([../secret-store/providers.md#what-a-read-checks](../secret-store/providers.md#what-a-read-checks)),
+a site has nothing to do. The first run may refuse with exit 4, naming a ref and a commit: somebody
+planted a value there, or it was committed past the filter long ago
+([failed-converge.md#a-value-that-is-not-encrypted-in-the-commit](failed-converge.md#a-value-that-is-not-encrypted-in-the-commit));
+`fundament secret SITE check` names them before a run does. A read runs `git-crypt`, so it is on
+the `PATH` of whoever reads, and a store with a named key has its `key_name` in the settings, which
+only a write asked for until then.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

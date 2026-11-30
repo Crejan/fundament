@@ -129,6 +129,11 @@ class Provider(ABC):
         it; what was done, or None for a provider without such a copy."""
         return None
 
+    def planted(self) -> dict[Ref, str]:
+        """The refs whose stored value could be put there without the store's key, each with
+        why, for `check`; `get` refuses them. None for a provider that has no such way in."""
+        return {}
+
     @abstractmethod
     def status(self, *, remote: bool = False) -> Status: ...
 

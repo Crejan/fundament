@@ -22,6 +22,7 @@ from .errors import (
     RefError,
     SecretError,
     SecretExists,
+    SecretPlanted,
     SettingsError,
     SlotPinned,
     StoreDenied,
@@ -243,9 +244,12 @@ class Store:
     def _stored(provider: Provider, ref: Ref, secret: bytes) -> bool:
         """Whether this put's private value is the one in the store (another writer's
         value that won a race is not); unknown counts as stored: an orphan public file is a
-        check finding, a lost one is not."""
+        check finding, a lost one is not. A planted one is known not to be: what a put stored
+        is encrypted in its commit."""
         try:
             return provider.exists(ref) and provider.get(ref) == secret
+        except SecretPlanted:
+            return False
         except Exception:
             return True
 
@@ -418,7 +422,9 @@ class Store:
     def check(self) -> list[Finding]:
         findings: list[Finding] = []
         stored: dict[str, str] = {}
+        planted: dict[str, str] = {}
         for type_, provider in self.providers.items():
+            planted |= provider.planted()
             for ref in provider.list(""):
                 stored.setdefault(ref, type_)
                 if self.view.config.provider_for(ref) != type_:
@@ -439,12 +445,15 @@ class Store:
                 findings.append(Finding(ref, f"private without public: "
                                         f"{self.public_path(ref)} is missing; derive it from "
                                         "the private half, or rm the ref and init it again"))
+            if ref in planted:
+                continue  # found below, with the planted refs of no slot
             try:
                 decode(slot.kind, self.provider(ref).get(ref), ref=ref)
             except KindError as exc:
                 findings.append(Finding(ref, str(exc)))
             except SecretError as exc:
                 findings.append(Finding(ref, f"unreadable: {exc}"))
+        findings += [Finding(ref, problem) for ref, problem in sorted(planted.items())]
         for ref in sorted(stored):
             try:
                 parsed = parse_ref(ref)

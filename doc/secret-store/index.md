@@ -87,6 +87,17 @@ The site's root checkout, and the product's when the runner runs from source, li
 any agent's write allow. Store git and the converge's Ansible are hermetic, so neither
 configuration runs anything in the process.
 
+## The store's remote
+
+The remote of a git-crypt store holds ciphertext: whoever reads it reads no
+value. Whoever may push to it needs no key to commit something in a value's
+place, so a value is read only from a blob that was encrypted in the commit;
+anything else is refused, exit 4, by the read and by the refresh before a run
+([providers.md#what-a-read-checks](providers.md#what-a-read-checks), which also
+says what that leaves: an older value brought back, a value at another ref, a
+removed one). The keychain has no remote of that kind and no such check. Push
+access to the remote is kept to those who may write the store.
+
 ## The package
 
 `python/secret_store` is the distribution `fundament-secrets`, import name
@@ -303,7 +314,9 @@ from, since the store opens for one repository
 - `delete(ref)` - removes the ref and its public file: a stale public half
   is worse than none.
 - `check()` - findings, never changes: required slots missing, values that
-  break their kind, orphans (stored, no slot), entities not in the model,
+  break their kind, refs not encrypted in the store's commit
+  ([providers.md#what-a-read-checks](providers.md#what-a-read-checks)),
+  orphans (stored, no slot), entities not in the model,
   namespaces not modelled yet, public files without their private ref,
   any link under the public root (the walk is `os.walk` without following
   links, never a glob that would follow one), private keys of a `pair` generator without their public file, refs

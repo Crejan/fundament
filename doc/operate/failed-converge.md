@@ -57,11 +57,42 @@ to do.
   lacks, and the refresh fast-forwards only. In the clone: `git pull --rebase`, then `git push`;
   nothing was changed. A clone only ahead of its remote (a write whose push failed) is no
   refusal: the run goes on, and the next store write pushes those commits.
+- **`<ref> (commit ...): not encrypted in ...`**, **`<ref> (commit ...): the file in the checkout is
+  not what ...`**, **`<ref>: the checkout has a file there, its commit ... has none`:**
+  [below](#a-value-that-is-not-encrypted-in-the-commit).
 - **`another run of this site holds the run lock on this controller (pid ... on ..., user ...:
   converge run ... since ...)`:** the line names the holder, and the `ansible-playbook` pid once the
   play runs. The lock is never stale: it goes with the last process holding it, the runner or, when
   the runner was killed alone, its `ansible-playbook`. Wait for that run, or stop it (`kill <pid>`
   of the runner, else of the `ansible-playbook`). The next run then clears the dead run's directory.
+
+### A value that is not encrypted in the commit
+
+What lies at the ref took no key to put there: somebody pushed it, or somebody wrote the file by
+hand. The product reads no such value and changes nothing, so what is there stays to be looked at
+([../secret-store/providers.md#what-a-read-checks](../secret-store/providers.md#what-a-read-checks)).
+The operator, in the clone, before any other store command:
+
+| Command | Expect |
+|---|---|
+| `git -C <clone> log --format='%H %an %ad %s' <commit> -- <ref>` | who changed the ref and when, `<commit>` as the line names it; the store's own commits are `fundament-secrets`, subject `secret: <op> <ref>`. The author is what the pusher wrote: who had push access, and what the remote's host logged of the push, decides |
+| `git -C <clone> log --stat <last good commit>..<commit>` | what else came with it: other refs, `.gitattributes`, a path spelled like a ref |
+
+Nobody of yours: take the push access away first (the credential, the host), then repair. One's own
+mistake, a value committed past the filter: the value has been on the remote in clear, so it is
+replaced, not restored. Then, with the remote's state in the clone (`git -C <clone> pull --ff-only`
+where the refresh refused it):
+
+| Command | For |
+|---|---|
+| `git -C <clone> checkout <last good commit> -- <ref>` | a ref that had a value: back to its last encrypted one |
+| `git -C <clone> rm -f -- <ref>` | a ref that had none, and a path spelled like a ref (then also `git -C <clone> checkout HEAD -- <ref>`) |
+| `git -C <clone> checkout <last good commit> -- .gitattributes` | a `.gitattributes` that changed; before the ref is checked out |
+| `git -C <clone> commit -m 'restore <ref>'`, `fundament secret SITE check`, `git -C <clone> push` | no finding names the ref; then the remote has it |
+
+A file that is untracked or only staged is removed, or put with `fundament secret SITE put`. Where a
+run of a release before this check read the planted value, it is in use and known to whoever planted
+it: replace it (`fundament secret SITE put --replace`, or the slot's rotation) and converge.
 
 ## By stage
 
