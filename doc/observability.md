@@ -50,8 +50,9 @@ contribution is active when the site has a provider of the type or a host of the
 - **Sign-in.** The `dashboards` type is an `sso` client of the site's issuer: Keycloak's realm
   through Grafana's generic provider, or under an external issuer with `groups_api: google`
   Grafana's own google provider, which reads groups itself
-  ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)). Offboarding logs a user
-  out and disables it through the admin API.
+  ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)). On a hosted directory
+  `identity.offboard` logs a user out and disables it through the admin API; elsewhere the session
+  is ended by hand ([operate/offboard-person.md](operate/offboard-person.md#applications-with-a-session-of-their-own)).
 - **Collectors**: `node_exporter` writes `/etc/node_exporter/collectors/<tier>/<name>`, a wrapper
   running the contributed kit program with `--out <textfile_dir>/<name>.prom`. A role that ships
   its own script links it into a tier directory instead, under a name no contribution uses.

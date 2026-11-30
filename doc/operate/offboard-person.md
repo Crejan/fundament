@@ -4,7 +4,8 @@
 
 A person leaves the site. What the site files say, what the product then does at which run, and
 what stays by hand. The backend decides most of it; read it from the files as in
-[add-person.md](add-person.md#the-backend-decides).
+[add-person.md](add-person.md#the-backend-decides). On a directory site with an `idp` service begin
+with [the directory and its IdP](#the-directory-and-its-idp-by-hand); everything else can wait.
 
 ## Files
 
@@ -23,16 +24,83 @@ what stays by hand. The backend decides most of it; read it from the files as in
 
 | | `local` | `directory` | `hosted-ldap` |
 |---|---|---|---|
-| The account | each converged host's next converge: `local_accounts` locks the recorded user (account expired, key file removed), never deletes it | by hand: `ipa user-disable` or `ipa user-del` on the directory | `fundament play SITE identity.offboard -e person=<login> --check`, then without `--check`: suspends the user, removes every group membership, signs the user out |
+| The account | each converged host's next converge: `local_accounts` locks the recorded user (account expired, key file removed), never deletes it | by hand: `ipa user-disable` on the directory, then at once [its IdP](#the-directory-and-its-idp-by-hand); `ipa user-del` only after that | `fundament play SITE identity.offboard -e person=<login> --check`, then without `--check`: suspends the user, removes every group membership, signs the user out |
 | Logins on hosts | gone with the lock | the directory answers; the HBAC rules follow its memberships | the provider answers |
 | Memberships | the row's `groups`, gone with the row's lock | by hand: `ipa group-remove-member` | removed by `identity.offboard` |
 | Keys | the key file removed by `local_accounts` | no product step wrote them; remove them in the directory by hand | the provider's, with the suspended user |
 | Root's break-glass key (a person with `root`) | removed from `/etc/ssh/admin_keys/root` by `admin_keys` at each host's next converge (root's file is exact) | same | same |
-| Service sessions | none | none | `identity.offboard` ends the dashboards' sessions through their admin API and names the remote console, whose sessions are ended by hand |
+| Passkeys and web logins | no `idp` is possible; with an `oidc-issuer` provider suspend and sign out at the provider by hand | no product step: [by hand](#the-directory-and-its-idp-by-hand) in the IdP; with an `oidc-issuer` provider suspend and sign out there by hand | `identity.offboard` suspends the user and signs it out at the provider |
+| Service sessions | no product step: [by hand](#applications-with-a-session-of-their-own), and a service's own account is removed there | no product step: [by hand](#applications-with-a-session-of-their-own); no logout in the IdP or at an issuer ends them | `identity.offboard` ends the dashboards' sessions through their admin API and names every other `sso` service but the signer, whose sessions are ended by hand |
 | Certificates of the online signer (`ca` service) | `fundament ca revoke SITE <login>` | `fundament ca revoke SITE <login>` | revoked by `identity.offboard` |
 
 Each converge needs the operator's run: `fundament converge SITE --check`, then without, or with
 `--limit` on the classes whose access admitted the person.
+
+## The directory and its IdP, by hand
+
+For a directory site with an `idp` service. A passkey is stored and checked in the IdP and never asks
+the directory, so `ipa user-disable` alone leaves every web login open, and a session outlives it.
+No product step closes them: `identity.offboard` is the hosted directory's, and
+`identity.recovery_window` with `action=close` ends sessions but deletes no passkey. Do all of this in
+one sitting, before memberships, keys, certificates, the site files and any converge.
+
+Not promised: the realm's import gives the federation the filter `(!(nsAccountLock=TRUE))`, but no
+converge pushes it, so a realm not made by that import may lack it. Whether it stops a passkey login
+was never tried on a real IdP: do every step on every realm. The commands follow the engine's admin
+CLI and API; they too were not run on a real IdP.
+
+On the operator's terminal, the two passwords for the prompts below (then clear the scrollback):
+
+```
+fundament secret SITE get service/<identity service>/admin-password --print
+fundament secret SITE get service/<idp service>/admin-password --print
+```
+
+Two shells, both open before the first step: `fundament ssh SITE <directory host>`, and
+`fundament ssh SITE <IdP host>` with `PATH=$PATH:/opt/keycloak/bin`. `<realm>` is the `idp` service's
+`params.realm`.
+
+| Shell | Do | See |
+|---|---|---|
+| IdP | `kcadm.sh config credentials --server http://localhost:8080 --realm master --user admin` | the password prompt, then no error |
+| IdP | before the directory changes: `kcadm.sh get users -r <realm> -q username=<login> -q exact=true --fields id,username,enabled` | one user; its `id` is `<id>` below |
+| directory | `kinit admin`; `ipa user-disable <login>`; with a `recovery_group` `ipa group-remove-member <recovery group> --users=<login>`; `kdestroy` | `Disabled user account` or already disabled; members removed 1, or 0 for no member |
+| IdP | at once: `kcadm.sh create clear-user-cache -r <realm> -s realm=<realm>` | no error; later reads ask the directory |
+| IdP | the local user: `kcadm.sh update users/<id> -r <realm> -s enabled=false` | no error. A refusal (the federation is read-only): go on, the next steps carry the revocation |
+| IdP | the passkeys: `kcadm.sh get users/<id>/credentials -r <realm> --fields id,type`, then for each of type `webauthn-passwordless` or `webauthn` `kcadm.sh delete users/<id>/credentials/<credential id> -r <realm>` | each delete without an error |
+| IdP | the sessions: `kcadm.sh create users/<id>/logout -r <realm> -s realm=<realm> -s user=<id>` | no error |
+| IdP | offline grants, which a logout leaves: `kcadm.sh get users/<id>/consents -r <realm> --fields clientId`, then for each `kcadm.sh delete users/<id>/consents/<clientId> -r <realm>` | `[ ]`, or each delete without an error |
+| IdP | the re-read: `kcadm.sh get users/<id> -r <realm> --fields enabled`, and the same `get` on `users/<id>/credentials`, `/sessions` and `/consents` (without `--fields`) | `enabled` false; no credential of a `webauthn` type; `[ ]`; `[ ]` |
+| IdP | last: `rm ~/.keycloak/kcadm.config` | the admin's tokens are off the host |
+
+- **The re-read shows a passkey, a session or a grant:** the person still gets in. Repeat that step
+  and the re-read; the offboarding is not done before.
+- **`enabled` stays true:** switch the user off in the admin console, the `idp` service's publication
+  with `listen`. Until then a passkey registered later logs in again.
+- **`User not found`, or no user in the first read:** that is no re-read. The import also sets
+  `removeInvalidUsersEnabled`, with which the engine, by its source, deletes a user the filter hides,
+  passkeys included. Disable in the directory, clear the cache, then ask the engine's database in the
+  IdP shell. `(0 rows)`: no local user and no passkey is left; go on with the last row. A row with a
+  `webauthn` type: not done, repeat from the cache step.
+
+  ```
+  runuser -u postgres -- psql keycloak -c "select u.id, u.enabled, c.type from user_entity u left join credential c on c.user_id = u.id where u.username = '<login>'"
+  ```
+
+## Applications with a session of their own
+
+Once the IdP (or the external issuer) is done no new login starts, but an application's own session
+runs on: no type of the product takes a logout from the IdP (`backchannel_logout: false`). By what
+`services.yml` holds; `<mail>` is the directory's `mail`:
+
+| Type | Do | See |
+|---|---|---|
+| `dashboards` | on its host, the password `service/<service>/admin-password` at each prompt: `curl -u admin 'http://127.0.0.1:3000/api/users/lookup?loginOrEmail=<mail>'`, else with `<login>`; `curl -u admin -X POST http://127.0.0.1:3000/api/admin/users/<its id>/logout`; `curl -u admin http://127.0.0.1:3000/api/admin/users/<its id>/auth-tokens` | a user with its `id` (not found by both: never signed in); `User logged out`; `[]` |
+| `zulip` | on its host: `su zulip -c "/home/zulip/deployments/current/manage.py deactivate_user -f -r '<organisation>' <mail>"` (empty for the organisation at the server's own name), then once more without `-f` | `user deactivated`; the dry run lists no active session |
+| `remote-console` | delete the user in its web interface; it has no session API | the user is gone |
+| `seat-manager` | nothing for one person; a new `service/<service>/secret-key` ends everyone's session ([rotate-secret.md](rotate-secret.md#by-gate)) | everyone signs in again |
+| a gate (`auth: oidc`) | its cookie ends by itself after `docs_portal_cookie_expire` (8h by default); sooner with a new `service/<service>/cookie-secret`, everyone's | everyone signs in again |
+| a guest portal with `sso`, a relying party, a site's own type | the session is the appliance's, the party's or the application's: end it there | no session of the person |
 
 ## Slots, certificates, shares, VPN
 
@@ -62,7 +130,10 @@ Each converge needs the operator's run: `fundament converge SITE --check`, then 
 - No `retire` event and no delivery runs: a chat or wiki account, a cloud key the person's profile
   delivered stays where it is (`identity.offboard` on a hosted directory aside).
 - On a directory site: no disabling, no membership removal, no key removal, no certificate
-  revocation in the directory.
+  revocation in the directory; in its IdP no passkey removal, no end of a session, no disabling of
+  the local user.
+- On a directory or local site: no end of an application's own session, and nothing at an external
+  issuer.
 - On a local site: no deletion of the user, its home or files; the lock is the end state.
 - No revocation of a controller-issued VPN certificate.
 - No removal of a person's store refs: `secret check` lists them.
@@ -70,8 +141,10 @@ Each converge needs the operator's run: `fundament converge SITE --check`, then 
 
 ## Who does what
 
-- **Agent:** the row, `retired_uids`, the checks, the commit; the operator's list for the backend.
-- **Operator:** the plays, the revocations, the converges, the directory steps, `secret rm`.
+- **Agent:** the operator's list for the backend, the IdP's steps first; the row, `retired_uids`, the
+  checks, the commit.
+- **Operator:** the directory's and the IdP's steps, the applications' sessions, the plays, the
+  revocations, the converges, `secret rm`.
 
 ## Concept page
 

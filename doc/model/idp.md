@@ -100,7 +100,10 @@ client, an optional service account with its roles (off unless declared), whethe
 offboard ends its sessions. `backchannel_logout` and `session_revoke` are
 one contract (K7): where the client takes no back-channel logout,
 `session_revoke` (by mail or login) is required, and only there, so an
-offboard always has one way to end a person's sessions.
+offboard always has one way to end a person's sessions. Only `identity.offboard`
+on a hosted directory reads it; on a site with its own IdP the sessions are
+ended by hand
+([../operate/offboard-person.md](../operate/offboard-person.md#applications-with-a-session-of-their-own)).
 
 A service account authenticates with a secret, so `public` beside
 `service_account` is refused. Its roles must be among the `idp` type's
