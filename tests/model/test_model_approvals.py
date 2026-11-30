@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 
 from fundament_model import ModelError, approval_directory, approval_view
+from fundament_model.approvals import agent_services, agent_url, setup_members
 from fundament_model.secret_slots import derive
 
 SHA = "0" * 64
@@ -278,3 +280,57 @@ def test_a_broker_that_serves_nobody_is_a_finding(copy_two):
             "(doc/model/approvals.md)") in found
     assert ("service approvals: no service for agents is bound, so nothing ever asks the "
             "broker") in found
+
+
+def _setup(copy):
+    """The second fixture site with a broker, its pinned client and the three anchors."""
+    _bind(copy, "jump", "quorum", ["team"], client_release={"tag": "v1.2.3", "sha256": SHA})
+    site = copy.load()
+    return replace(site, approval_ca_public=f"{_public()} a-comment")
+
+
+def test_the_bundle_names_one_ssh_ca_the_sites_own_and_no_origins(copy_two):
+    site = _setup(copy_two)
+    origin = replace(site, info=replace(site.info, name="elsewhere"), ssh_ca_public=_public(),
+                     approval_ca_public=_public(), site_ca_cert=None)
+    members = setup_members(replace(site, origin=origin))
+    assert members["ssh_ca"] == " ".join(site.ssh_ca_public.split()[:2])
+    assert members["approvals_ca"] == " ".join(site.approval_ca_public.split()[:2])
+    said = json.dumps(members)
+    assert origin.ssh_ca_public not in said and origin.approval_ca_public not in said
+    for theirs in (replace(origin, ssh_ca_public=site.ssh_ca_public),
+                   replace(origin, ssh_ca_public=site.approval_ca_public)):
+        with pytest.raises(ModelError, match="is origin elsewhere's key"):
+            setup_members(replace(site, origin=theirs))
+
+
+def test_the_bundles_anchors_are_three_different_keys(copy_two):
+    site = _setup(copy_two)
+    with pytest.raises(ModelError, match="two of them are one key"):
+        setup_members(replace(site, approval_ca_public=site.ssh_ca_public))
+    with pytest.raises(ModelError, match="public/site/ca/x509.pub is missing"):
+        setup_members(replace(site, site_ca_cert=None))
+
+
+def test_a_site_without_a_pinned_client_has_no_bundle(copy_two):
+    _bind(copy_two, "jump", "quorum", ["team"])
+    with pytest.raises(ModelError, match="client_release states no tag and sha256"):
+        setup_members(replace(copy_two.load(), approval_ca_public=_public()))
+
+
+@pytest.mark.parametrize(("release", "problem"), [
+    ({"tag": "v 1", "sha256": SHA}, "client_release: tag is a letter or digit"),
+    ({"sha256": SHA}, "client_release: tag is a letter or digit"),
+    ({"tag": "v1", "sha256": "sha256:" + SHA}, "client_release: sha256 is the package's digest"),
+])
+def test_a_client_release_has_the_form_the_bundle_carries(copy_two, release, problem):
+    _bind(copy_two, "jump", "quorum", ["team"], client_release=release)
+    fails(copy_two, problem)
+
+
+def test_an_agent_reaches_a_service_by_its_hosts_dns_name_and_path(copy_two):
+    _bind(copy_two, "jump", "quorum", ["team"])
+    site = copy_two.load()
+    [agent] = agent_services(site)
+    url = agent_url(site, agent)
+    assert re.fullmatch(r"https://quorum\.[a-z.-]+\.example\.net:8444/mcp", url), url

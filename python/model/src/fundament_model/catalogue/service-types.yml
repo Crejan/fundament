@@ -772,6 +772,13 @@ approval-broker:
       type: record
       role_only: true
       fields: {path: {type: str, default: ""}, url: {type: url, default: ""}, sha256: {type: str}}
+    # The release of `pledge` the site has pinned for its persons' machines: the tag, the digest
+    # of its package and, for the user guide, where a person gets it. Left out: no person is
+    # invited.
+    client_release:
+      type: record
+      default: {}
+      fields: {tag: {type: str, default: ""}, sha256: {type: str, default: ""}, url: {type: url, default: ""}}
 
 # The root daemon p-layer: a host's threads, processes and interrupts as actions for agents.
 player:

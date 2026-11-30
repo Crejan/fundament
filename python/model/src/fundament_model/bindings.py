@@ -31,6 +31,7 @@ from .approvals import (
     approval_signers,
     approval_tls_units,
     approval_view,
+    broker_endpoint,
     host_key_missing,
 )
 from .cloud import estate_templates, node_tunnel, provider_credential, tunnel_destinations
@@ -3712,7 +3713,8 @@ def bind_player(site: Site, host: str) -> dict[str, Any]:
     broker = approval_broker(site)
     assert broker is not None  # load refuses a service for agents without a broker
     provider = providers(site, broker.name)[0]
-    dial = fqdn(site, provider) or Refusal(
+    found = broker_endpoint(site)
+    dial = found[0] if found else Refusal(
         f"host {host}: the service dials the broker on {provider} by its DNS name, and "
         f"{provider} has none (no attachment on a segment with a zone); the broker's TLS "
         "certificate names that DNS name")
@@ -3721,8 +3723,7 @@ def bind_player(site: Site, host: str) -> dict[str, Any]:
         "player_release": _release(site, host, svc),
         "player_host": host,
         "player_listen": f"0.0.0.0:{_port(svc, 'https')}",
-        "player_broker_address": (dial if isinstance(dial, Refusal)
-                                  else f"{dial}:{_port(broker, 'https')}"),
+        "player_broker_address": f"{found[0]}:{found[1]}" if found else dial,
         "player_broker_server_name": dial,
         "player_ca_public": site.approval_ca_public or Refusal(
             f"host {host}: public/{APPROVAL_CA}.pub is missing; `fundament secret init "

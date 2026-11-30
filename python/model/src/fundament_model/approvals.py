@@ -1,6 +1,7 @@
 """Approvals: a person's approval keys against every other key the site holds, what the
 issuer of approval certificates certifies, the broker and the services that offer actions to
-agents, and the two files the broker reads (doc/model/approvals.md)."""
+agents, the two files the broker reads, and what a person's machine is set up with
+(doc/model/approvals.md)."""
 
 from __future__ import annotations
 
@@ -9,13 +10,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from cryptography import x509
+from cryptography.exceptions import UnsupportedAlgorithm
+
 from fundament_secrets.generators import ssh_line, ssh_public_key
 
-from .entities import APPROVAL_PURPOSES, Service, Site
+from .entities import APPROVAL_KEY_TYPES, APPROVAL_PURPOSES, Service, Site
 from .errors import ModelError
 from .params import path_problem
 from .people import active_accounts, backend, converged, local_users, persons
-from .query import providers
+from .query import fqdn, providers
 
 # The purposes the issuer certifies, each under the principal `<login>:<purpose>`.
 CERTIFIED = ("confirmed", "automatic")
@@ -24,6 +28,12 @@ APPROVAL_BROKER = "approval-broker"
 # line the broker's and the services' `site_ca` file holds.
 APPROVAL_CA = "site/ca/approvals"
 BROKER_KEY = "signing-key"  # service/<broker>/signing-key
+# A person's slot while an invitation of theirs is open: the one-time code and what it was made
+# for. Written and deleted by `fundament person` alone; no gate asks for it and no host's scope
+# holds it (`secret_slots`).
+SETUP_CODE = "setup-code"
+# Where an agent's client posts to on a service for agents.
+AGENT_PATH = "/mcp"
 # Names the approval tools refuse for a person: the broker's own principal and the signed
 # hosts list's.
 RESERVED_NAMES = ("broker", "hosts")
@@ -34,6 +44,8 @@ TLS_UNITS = {APPROVAL_BROKER: "page.service", "player": "p-layer-agents.service"
 SITE_FILE_VERSION = 1
 DIRECTORY_SOURCE = "model"
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+# A release of pledge by its tag, as a site bundle carries it.
+RELEASE_TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _AS_OF = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -198,6 +210,96 @@ def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
                         for g in approval_groups(site)}}
 
 
+def _https_port(svc: Service) -> int | None:
+    return next((e.ports.first for e in svc.endpoints if e.name == "https" and e.ports), None)
+
+
+def broker_endpoint(site: Site) -> tuple[str, int] | None:
+    """The DNS name and port a service and a person's machine dial the broker at; None without
+    a broker, or while its host has no DNS name (its TLS certificate names that name)."""
+    broker = approval_broker(site)
+    if broker is None:
+        return None
+    name, port = fqdn(site, providers(site, broker.name)[0]), _https_port(broker)
+    return (name, port) if name and port else None
+
+
+def agent_url(site: Site, agent: AgentService) -> str | None:
+    """The URL an agent reaches the service by, what the service says of itself: https, the
+    host's DNS name (its TLS certificate's), the path included; None without a DNS name or an
+    https endpoint."""
+    name, port = fqdn(site, agent.host), _https_port(site.services[agent.service])
+    return f"https://{name}:{port}{AGENT_PATH}" if name and port else None
+
+
+def client_release(site: Site) -> dict[str, str] | None:
+    """The release of `pledge` the site has pinned, `{tag, sha256, url}` (`url` may be empty);
+    None where the broker's binding states none."""
+    broker = approval_broker(site)
+    if broker is None or not broker.params["client_release"]["tag"]:
+        return None
+    return dict(broker.params["client_release"])
+
+
+def _certificate_key(pem: str) -> str | None:
+    """A certificate's key as an SSH key line, to compare it with one; None for a key no SSH
+    line can hold."""
+    try:
+        return ssh_line(x509.load_pem_x509_certificate(pem.encode()).public_key())
+    except (ValueError, UnsupportedAlgorithm):
+        return None
+
+
+def _anchors(site: Site) -> dict[str, str]:
+    """The site's anchors by what they are, each as the key line it compares by; one the site
+    has not committed, or whose key no SSH line holds, is left out."""
+    cert = _certificate_key(site.site_ca_cert) if site.site_ca_cert else None
+    lines = {"the TLS root": cert, "the approvals CA": site.approval_ca_public,
+             "the SSH CA": site.ssh_ca_public}
+    return {what: _bare(line) for what, line in lines.items() if line}
+
+
+def setup_members(site: Site) -> dict[str, Any]:
+    """What a site bundle says of the site, in the bundle's order: the broker's address and
+    name, the three anchors, the pinned release. The SSH CA is the site's own, one line, and no
+    anchor is an origin's. Raises ModelError with every reason the site has no bundle yet."""
+    broker = approval_broker(site)
+    if broker is None:
+        raise ModelError([f"site {site.info.name} binds no {APPROVAL_BROKER}; there is nothing "
+                          "a person's machine would connect to"])
+    problems: list[str] = []
+    dial, release = broker_endpoint(site), client_release(site)
+    if dial is None:
+        problems.append(f"service {broker.name}: its host {providers(site, broker.name)[0]} has "
+                        "no DNS name, which the broker's TLS certificate names")
+    if release is None:
+        problems.append(f"service {broker.name} param client_release states no tag and sha256; "
+                        "a bundle names the release of pledge the site has pinned")
+    for what, ref, held in (("the TLS root", "site/ca/x509", site.site_ca_cert),
+                            ("the approvals CA", APPROVAL_CA, site.approval_ca_public),
+                            ("the SSH CA", "site/ca/ssh", site.ssh_ca_public)):
+        if held is None:
+            problems.append(f"public/{ref}.pub is missing, {what} of the bundle; `fundament "
+                            f"secret init {ref}` writes it; commit the file")
+    anchors = _anchors(site)
+    for what in ("the approvals CA", "the SSH CA"):
+        if what in anchors and anchors[what].split()[0] not in APPROVAL_KEY_TYPES:
+            problems.append(f"{what}: its key is none of {', '.join(APPROVAL_KEY_TYPES)}")
+    if len(set(anchors.values())) != len(anchors):
+        problems.append(f"{', '.join(anchors)}: two of them are one key; each says something "
+                        "else, so one never stands in for another")
+    theirs = _anchors(site.origin).values() if site.origin is not None else ()
+    problems += [f"{what} is origin {site.origin.info.name}'s key; a bundle carries nothing of "
+                 "another site" for what, line in anchors.items() if line in theirs]
+    if problems:
+        raise ModelError(problems)
+    assert dial is not None and release is not None  # a problem above otherwise
+    return {"broker": {"address": f"{dial[0]}:{dial[1]}", "server_name": dial[0]},
+            "tls_root": site.site_ca_cert, "approvals_ca": anchors["the approvals CA"],
+            "ssh_ca": anchors["the SSH CA"],
+            "release": {"tag": release["tag"], "sha256": f"sha256:{release['sha256']}"}}
+
+
 def _release(svc: Service) -> list[str]:
     """`release: {path | url, sha256}`, in shape only: the role fetches and checks."""
     where = f"service {svc.name} param release"
@@ -211,6 +313,21 @@ def _release(svc: Service) -> list[str]:
         out.append(f"{where} path {rel['path']!r}: {why}")
     if not _SHA256.fullmatch(rel["sha256"]):
         out.append(f"{where}: sha256 is the archive's digest, 64 lowercase hex digits")
+    return out
+
+
+def _client_release(svc: Service) -> list[str]:
+    """`client_release: {tag, sha256, url?}`, left out or in the form a bundle carries."""
+    rel = svc.params["client_release"]
+    if not any(rel.values()):
+        return []
+    where = f"service {svc.name} param client_release"
+    out = []
+    if not RELEASE_TAG.fullmatch(rel["tag"]):
+        out.append(f"{where}: tag is a letter or digit, then letters, digits, ., _ or -, at "
+                   "most 64 characters")
+    if not _SHA256.fullmatch(rel["sha256"]):
+        out.append(f"{where}: sha256 is the package's digest, 64 lowercase hex digits")
     return out
 
 
@@ -260,7 +377,7 @@ def check_approvals(site: Site) -> list[str]:
                             "(provided_by: {host: ...})")
         group = svc.params["administrators_group"]
         problems += _groups(site, svc, [group] if group else [], "administrators_group")
-        problems += _release(svc)
+        problems += _release(svc) + _client_release(svc)
     for name in sorted({a.service for a in agents}):
         svc = site.services[name]
         if not svc.params["groups"]:

@@ -164,6 +164,10 @@ person:
      when: {estate: automation_keys, param: cloud.automation_key}}
   - {ns: person, key: automation-key-previous, kind: blob, gate: mint, required: false,
      when: {estate: automation_keys, param: cloud.automation_key}}
+  # The one-time code of an open invitation with what it was made for (`fundament person invite`);
+  # `fundament person enrol` deletes it. No gate and no host reads it.
+  - {ns: person, key: setup-code, kind: record, gate: mint, required: false,
+     when: {active: approval-broker}}
 
 account:
   bind:
