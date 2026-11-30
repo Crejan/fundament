@@ -416,8 +416,8 @@ What it renders, in order:
   either way (`ssh_server`), so a `login: password` person logs in at a console or desktop.
 - Each user's keys exactly in `/etc/ssh/admin_keys/<user>` (`ansible.posix.authorized_key`,
   `exclusive`); no file for a user without keys or with `login: none`.
-- The locks ([below](#who-left-is-locked)): account expired, key file removed, nothing
-  deleted. The account stays in the host's groups; the expiry is what closes it.
+- The locks ([below](#who-left-is-locked)): account expired, key file removed, out of the
+  role's groups, nothing deleted.
 - The grants as `/etc/sudoers.d/fundament-grants`, validated by `visudo -cf` before it
   lands; `sudo` is installed for it; no grant, no file.
 - `/var/lib/fundament/local-accounts.json` records the users and groups the role created
@@ -451,7 +451,17 @@ locked there.
 
 - **Login and uid both match:** the account is locked, whoever created it. So is a user the
   role created that the model no longer holds, as the record knows it. The run and the dry
-  run name each, with host and uid; an account the model holds again is unlocked.
+  run name each, with host, uid and the groups it leaves; an account the model holds again
+  is unlocked and back in the model's groups.
+- **The groups it leaves** are the role's: the groups of the users on this host, those the
+  record holds and those a grant on this host names. Its primary group and every other group
+  stay. Two memberships of the model's are therefore left to the expiry alone: a primary
+  group, also one a grant names, and a group the host had before that no grant names and no
+  user on this host is in any more.
+- **A lock that did not hold** is never called one: after it the role reads the account's
+  shadow entry, without printing it. No shadow line, or no expiry there: the run names host
+  and login and ends for that host, after the record, which does not hold the account as
+  locked. A dry run names an account without a shadow line and goes on.
 - **Only one of the two matches** (the login under another uid, the uid under another login):
   the role changes nothing, and the run ends for that host and names the account, in the dry
   run too. One of the two is wrong and only a human knows which

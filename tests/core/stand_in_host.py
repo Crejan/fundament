@@ -10,6 +10,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.action import ActionBase
 from ansible.template import trust_as_template
 
+HASH = "$6$standin$"
+
 
 class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars=None):
@@ -25,7 +27,12 @@ class ActionModule(ActionBase):
         return result
 
     def getent(self, host, args):
-        return {"ansible_facts": {f"getent_{args['database']}": host[args["database"]]}}
+        rows = host[args["database"]]
+        if "key" in args:
+            rows = {args["key"]: rows.get(args["key"])}
+            if args.get("fail_key", True) and None in rows.values():
+                raise AnsibleError(f"{args['key']}: no such key")
+        return {"ansible_facts": {f"getent_{args['database']}": rows}}
 
     def stat(self, host, args):
         return {"stat": {"exists": args["path"] in host["files"]}}
@@ -42,10 +49,22 @@ class ActionModule(ActionBase):
             if "uid" not in args:
                 raise AnsibleError(f"{name}: no such user")
             host["passwd"][name] = ["x", str(args["uid"]), str(args["uid"]), "", "", ""]
-        if int(args.get("expires", 0)) < 0:
-            host["expires"].pop(name, None)
-        elif "expires" in args:
-            host["expires"][name] = int(args["expires"])
+            host["shadow"][name] = [HASH, "20000", "0", "99999", "7", "", "", ""]
+        # As the module: without a shadow line it takes the expiry for day 0 and changes nothing.
+        if "expires" in args and name in host["shadow"] and name not in host["stuck"]:
+            days = int(args["expires"]) // 86400
+            host["shadow"][name][6] = "" if days < 0 else str(days)
+        if "groups" in args:
+            unknown = set(args["groups"]) - set(host["group"])
+            if unknown:
+                raise AnsibleError(f"no such group: {unknown}")
+            for group, row in host["group"].items():
+                members = set(filter(None, row[2].split(",")))
+                if group in args["groups"]:
+                    members.add(name)
+                elif not args.get("append"):
+                    members.discard(name)
+                row[2] = ",".join(sorted(members))
 
     def file(self, host, args):
         if args["state"] == "absent":

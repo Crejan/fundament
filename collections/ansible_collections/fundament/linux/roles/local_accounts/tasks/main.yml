@@ -1,7 +1,7 @@
 ---
 # local_accounts: read what the host holds, refuse a collision before any change, then the
-# groups, the users, their key files, the locks, the grants, and last the record of what it
-# created and locked.
+# groups, the users, their key files, the locks, the grants, the record of what it created and
+# locked, and last a failure where a lock did not hold.
 
 - name: Read the host's users
   ansible.builtin.getent:
@@ -238,21 +238,75 @@
     {{ (local_accounts_users | rejectattr('keys') | map(attribute='name') | list)
        + _local_accounts_gone_users }}
 
-# Locked, never deleted: its files and its uid stay, and a return unlocks it.
+# The drop-in names groups: a grant's group is the model's even where the host had it before
+# and no user of the model here is in it any more.
+- name: Derive the role's own groups and the groups of each account to lock
+  ansible.builtin.set_fact:
+    _local_accounts_own_groups: >-
+      {{ (_local_accounts_wanted_groups.keys() | list) + _local_accounts_prior.groups
+         + (local_accounts_grants | map(attribute='group') | select | list) }}
+    _local_accounts_memberships: >-
+      {%- set out = {} -%}
+      {%- for user in _local_accounts_gone_users -%}
+      {%-   set held = [] -%}
+      {%-   for name, row in ansible_facts.getent_group.items()
+              if user in (row[2] | default('', true)).split(',') -%}
+      {%-     set _ = held.append(name) -%}
+      {%-   endfor -%}
+      {%-   set _ = out.update({user: held | sort}) -%}
+      {%- endfor -%}
+      {{ out }}
+
+# Locked, never deleted: its files, its uid, its primary group and another role's groups
+# stay, and a return unlocks it.
 - name: Lock a leaver's account and a user this role created that the model no longer holds
   ansible.builtin.user:
     name: "{{ item }}"
     expires: 1
+    groups: "{{ _local_accounts_memberships[item] | difference(_local_accounts_own_groups) }}"
+    append: false
   loop: "{{ _local_accounts_gone_users }}"
   register: _local_accounts_lock
+
+# The user module reports no change for an account without a shadow line, so its word is no
+# proof of a lock. The entry holds the hash: it is never printed.
+- name: Read the shadow entry of each
+  ansible.builtin.getent:
+    database: shadow
+    key: "{{ item }}"
+    fail_key: false
+  loop: "{{ _local_accounts_gone_users }}"
+  register: _local_accounts_shadow
+  no_log: true
+
+# `expires: 1` is day 0. Before the real run an account to lock has no expiry yet.
+- name: Derive which of them is not locked, and why
+  ansible.builtin.set_fact:
+    _local_accounts_open: >-
+      {%- set out = {} -%}
+      {%- for entry in _local_accounts_shadow.results -%}
+      {%-   set row = entry.ansible_facts.getent_shadow[entry.item] -%}
+      {%-   if not row -%}
+      {%-     set _ = out.update({entry.item: 'no shadow line'}) -%}
+      {%-   elif row[6] != '0' and not ansible_check_mode -%}
+      {%-     set _ = out.update({entry.item: 'the expiry is not set'}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ out }}
+  no_log: true
 
 - name: Name each account locked
   ansible.builtin.debug:
     msg: >-
       {{ inventory_hostname }}: account {{ item.item }}, uid
       {{ ansible_facts.getent_passwd[item.item][1] }}, is no longer in the model and
-      {{ 'stays locked' if item is not changed
-         else 'the real run locks it' if ansible_check_mode else 'was locked' }}
+      {{ ('the real run cannot lock it: ' if ansible_check_mode else 'is not locked: ')
+           ~ _local_accounts_open[item.item] if item.item in _local_accounts_open
+         else 'stays locked' if item is not changed
+         else 'the real run locks it' if ansible_check_mode else 'was locked'
+      }}{{ ', out of the groups ' ~ _left | join(', ') if _left else '' }}
+  vars:
+    _left: "{{ _local_accounts_memberships[item.item] | intersect(_local_accounts_own_groups) | sort }}"
   loop: "{{ _local_accounts_lock.results }}"
   loop_control:
     label: "{{ item.item }}"
@@ -309,4 +363,14 @@
             | difference(_local_accounts_live_groups))) | unique | sort }}
       locked: >-
         {{ (_local_accounts_prior.locked + _local_accounts_gone_users) | unique
-           | difference(_local_accounts_names) | sort }}
+           | difference(_local_accounts_names + (_local_accounts_open.keys() | list)) | sort }}
+
+# After the record: without it a return would unlock nothing this run did lock.
+- name: Fail where an account that has to be locked is not
+  ansible.builtin.assert:
+    that: _local_accounts_open | length == 0
+    fail_msg: >-
+      {{ inventory_hostname }}: not locked:
+      {% for name, why in _local_accounts_open.items() %}{{ name }} ({{ why }}){{ ', ' if not loop.last else '' }}{% endfor %}
+    quiet: true
+  when: not ansible_check_mode

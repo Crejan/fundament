@@ -25,9 +25,9 @@ with [the directory and its IdP](#the-directory-and-its-idp-by-hand); everything
 
 | | `local` | `directory` | `hosted-ldap` |
 |---|---|---|---|
-| The account | each converged host's next converge: `local_accounts` locks the account with the row's or the retired login and uid, whoever created it (account expired, key file removed), never deletes it; `--check` names each first. [One of the two does not match](#a-login-or-uid-that-does-not-match): the host fails | by hand: `ipa user-disable` on the directory, then at once [its IdP](#the-directory-and-its-idp-by-hand); `ipa user-del` only after that | `fundament play SITE identity.offboard -e person=<login> --check`, then without `--check`: suspends the user, removes every group membership, signs the user out |
+| The account | each converged host's next converge: `local_accounts` locks the account with the row's or the retired login and uid, whoever created it (account expired, key file removed, out of the role's groups), never deletes it; `--check` names each first. A host that fails with `not locked: <login>` holds an account [the lock did not close](#an-account-that-is-not-locked). [One of the two does not match](#a-login-or-uid-that-does-not-match): the host fails | by hand: `ipa user-disable` on the directory, then at once [its IdP](#the-directory-and-its-idp-by-hand); `ipa user-del` only after that | `fundament play SITE identity.offboard -e person=<login> --check`, then without `--check`: suspends the user, removes every group membership, signs the user out |
 | Logins on hosts | gone with the lock | the directory answers; the HBAC rules follow its memberships | the provider answers |
-| Memberships | the model's go with the row; on a host the locked account stays in its groups | by hand: `ipa group-remove-member` | removed by `identity.offboard` |
+| Memberships | the model's go with the row; on a host the lock takes the account out of the role's groups, never out of its primary group ([which groups](../linux.md#who-left-is-locked)) | by hand: `ipa group-remove-member` | removed by `identity.offboard` |
 | Keys | the key file removed by `local_accounts` | no product step wrote them; remove them in the directory by hand | the provider's, with the suspended user |
 | Root's break-glass key (a person with `root`) | removed from `/etc/ssh/admin_keys/root` by `admin_keys` at each host's next converge (root's file is exact) | same | same |
 | Passkeys and web logins | no `idp` is possible; with an `oidc-issuer` provider suspend and sign out at the provider by hand | no product step: [by hand](#the-directory-and-its-idp-by-hand) in the IdP; with an `oidc-issuer` provider suspend and sign out there by hand | `identity.offboard` suspends the user and signs it out at the provider |
@@ -55,6 +55,14 @@ and whose files lie in the home say who it is:
 - **Somebody else's account:** give it another login or uid on the host, one no row and no retired
   entry holds. Never delete the retired entry to get past this: nothing would lock the leaver's
   account where it is still open, and its login and uid could be handed out again.
+
+### An account that is not locked
+
+For a local site, where a host fails at "Fail where an account that has to be locked is not". The
+account is in `/etc/passwd` and the lock did not take: it has no line in `/etc/shadow`
+(`no shadow line`), or the line has no expiry (`the expiry is not set`). It is open until somebody
+closes it. On the host `pwck -r` shows what is wrong with the files; `pwconv` makes a missing line.
+Then converge the host again.
 
 ## The directory and its IdP, by hand
 

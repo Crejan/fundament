@@ -29,26 +29,40 @@ HARMLESS = {"ansible.builtin.set_fact", "ansible.builtin.assert", "ansible.built
 KEYWORDS = {"name", "register", "when", "loop", "loop_control", "vars", "no_log", "changed_when",
             "check_mode"}
 NOBODY = ["x", "65534", "65534", "", "/", ""]
+HASH = "$6$standin$"  # the stand-in's too
+GRANT = {"grants": {"player": {"description": "The player's restart.", "group": "ent-media",
+                               "commands": ["/usr/bin/true"]}}}
 
 
 def _row(uid: int) -> list[str]:
     return ["x", str(uid), str(uid), "", "", ""]
 
 
-def _host(record: dict | None = None, **uids: int) -> dict:
+def _host(record: dict | None = None, groups: dict | None = None, shadowless: str = "",
+          stuck: str = "", **uids: int) -> dict:
     return {"passwd": {"root": _row(0), "nobody": NOBODY,
                        **{name: _row(uid) for name, uid in uids.items()}},
-            "group": {"root": ["x", "0", ""]}, "expires": {},
+            "group": {"root": ["x", "0", ""],
+                      **{name: ["x", str(gid), members]
+                         for name, (gid, members) in (groups or {}).items()}},
+            "shadow": {name: [HASH, "20000", "0", "99999", "7", "", "", ""]
+                       for name in uids if name != shadowless},
+            "stuck": [stuck],  # the lock reports nothing and the expiry does not come
             "files": {**{f"/etc/ssh/admin_keys/{name}": "a key" for name in uids},
                       **({RECORD: json.dumps(record)} if record else {})}}
 
 
 # On every host dave (1002) has left by a disabled row and erin (1003) is retired; carol
 # (1001) and the account runner (2100) are users of the model. No record: all were adopted.
+# scanner is another role's group; nobody but dave is in ent-media, which a grant names.
 HOSTS = {
-    "adopted": _host(carol=1001, dave=1002, erin=1003, zoe=1500),
+    "adopted": _host(None, {"team": (2001, "carol,erin"), "family": (2000, "carol,dave"),
+                            "ent-media": (2002, "dave"), "scanner": (300, "dave,zoe")},
+                     carol=1001, dave=1002, erin=1003, zoe=1500),
     "recorded": _host({"users": ["dave", "olga"], "groups": [], "locked": []},
-                      dave=1002, olga=1004),
+                      {"team": (2001, "olga"), "scanner": (300, "olga")}, dave=1002, olga=1004),
+    "shadowless": _host(shadowless="dave", dave=1002, erin=1003),
+    "stuck": _host(stuck="dave", dave=1002, erin=1003),
     "quiet": _host(carol=1001),
     "uid": _host(dave=1502),
     "login": _host(david=1002),
@@ -63,6 +77,8 @@ FORGED = {"root": ("root", 0), "low": ("old", FIRST_ID - 1),
 
 def _site(path: Path, dave_left: bool):
     shutil.copytree(EXAMPLE, path)
+    with (path / "identity.yml").open("a") as handle:
+        handle.write(yaml.safe_dump(GRANT))
     if dave_left:
         rows = yaml.safe_load((path / "persons.yml").read_text())
         rows["dave"] |= {"enabled": False, "left": "2026-02-01"}
@@ -108,8 +124,8 @@ class Run:
         env = {**os.environ, "HOME": str(tmp / "home"), "ANSIBLE_NOCOLOR": "1",
                "ANSIBLE_ROLES_PATH": str(tmp / "roles"),
                "ANSIBLE_COLLECTIONS_PATH": str(tmp / "collections")}
-        done = subprocess.run(
-            [str(Path(sys.executable).parent / "ansible-playbook"), "-i", str(inventory),
+        done = subprocess.run(  # -v prints every result, so what must not be printed shows
+            [str(Path(sys.executable).parent / "ansible-playbook"), "-v", "-i", str(inventory),
              str(play), *args], cwd=tmp, capture_output=True, text=True, env=env, check=False)
         self.said = done.stdout + done.stderr
         if "Local RPC server did not start" in self.said:
@@ -124,7 +140,11 @@ class Run:
         return found[0] if found else ""
 
     def expired(self, host: str) -> list[str]:
-        return sorted(self.hosts[host]["expires"])
+        return sorted(n for n, row in self.hosts[host]["shadow"].items() if row[6] == "0")
+
+    def groups(self, host: str, name: str) -> list[str]:
+        return sorted(g for g, row in self.hosts[host]["group"].items()
+                      if name in row[2].split(","))
 
     def record(self, host: str) -> dict:
         return json.loads(self.hosts[host]["files"][RECORD])
@@ -192,7 +212,8 @@ def test_an_enabled_person_is_never_locked(runs):
 def test_an_account_the_model_never_named_is_not_touched(runs):
     real = runs["real"].hosts["adopted"]
     assert real["passwd"]["zoe"] == HOSTS["adopted"]["passwd"]["zoe"]
-    assert "zoe" not in real["expires"] and "/etc/ssh/admin_keys/zoe" in real["files"]
+    assert real["shadow"]["zoe"] == HOSTS["adopted"]["shadow"]["zoe"]
+    assert "/etc/ssh/admin_keys/zoe" in real["files"]
 
 
 def test_the_dry_run_names_each_account_it_would_lock_and_changes_nothing(runs):
@@ -209,3 +230,26 @@ def test_a_return_unlocks_an_adopted_account(runs):
     assert not back.failed("adopted"), back.said
     assert back.expired("adopted") == ["erin"]
     assert back.record("adopted")["locked"] == ["erin"]
+    assert back.groups("adopted", "dave") == ["ent-media", "family", "scanner"]
+
+
+def test_a_locked_account_is_out_of_the_roles_groups_and_of_no_other(runs):
+    real = runs["real"]
+    assert real.groups("adopted", "dave") == real.groups("recorded", "olga") == ["scanner"]
+    assert real.groups("adopted", "erin") == []
+    assert real.groups("adopted", "zoe") == ["scanner"]
+    for name, groups in (("dave", "ent-media, family"), ("erin", "team")):
+        assert re.search(rf"account {name}, .* the real run locks it, out of the groups {groups}\"",
+                         runs["dry"].said), runs["dry"].said
+
+
+def test_no_account_is_called_locked_that_is_not(runs):
+    real = runs["real"]
+    for host, why in (("shadowless", "no shadow line"), ("stuck", "the expiry is not set")):
+        assert f"{host}: not locked: dave ({why})" in real.failed(host), real.said
+        assert f"{host}: account dave, uid 1002, is no longer in the model and is not locked: " \
+            f"{why}" in real.said
+        assert real.record(host)["locked"] == real.expired(host) == ["erin"]
+    assert "the real run cannot lock it: no shadow line" in runs["dry"].said
+    assert not runs["dry"].failed("shadowless")
+    assert all(HASH not in run.said for run in runs.values())

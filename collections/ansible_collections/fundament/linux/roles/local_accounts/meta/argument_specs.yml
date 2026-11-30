@@ -9,8 +9,9 @@ argument_specs:
         group at their gids, the users (uid, groups, shell, home; a declared home created
         only when missing), each user's key file under /etc/ssh/admin_keys exactly, the
         grants as one sudoers drop-in validated by visudo. A leaver's account, whoever
-        created it, and a user it created that the model no longer holds are locked, a group
-        it created is left; each is named, in a dry run too.
+        created it, and a user it created that the model no longer holds are locked (expired,
+        key file removed, out of the role's groups), a group it created is left; each is
+        named, in a dry run too. A lock that did not hold fails the host at the end.
       - An account with a leaver's login and another uid, or a leaver's uid and another
         login, is named and refused before any change on the host.
       - A person with a password slot gets its SHA-512 crypt hash at every converge, made
