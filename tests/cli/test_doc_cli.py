@@ -36,7 +36,7 @@ from fundament_model import (
 )
 from fundament_model.bindings import bind_opnsense_converge
 from fundament_model.inventory import FINDING_SOURCES
-from fundament_model.people import converged
+from fundament_model.people import converged, local_users
 from fundament_model.profile_table import PREDICATES
 from fundament_model.secret_site import view
 
@@ -447,18 +447,24 @@ ENTERED_FLOWS = """
 """
 
 
-def _entered(tmp_path: Path, flows: str = "") -> Path:
+def _edit(path: Path, change) -> None:
+    data = yaml.safe_load(path.read_text())
+    change(data)
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+
+
+def _entered(tmp_path: Path, flows: str = "",
+             members: tuple[str, ...] = ("anchor1", "hv1", "cell1", "cell2")) -> Path:
     """`example`, behind its SSH entry `jump`, with flows that open ssh, two guests on the
     hypervisor's host-only bridge, which has no zone (`cell1` has a name in the DNS there,
     `cell2` none), and profiles that log in everywhere, on what they do not reach (one at the
-    entry too, one not there), at the entry alone and nowhere."""
+    entry too, one not there), at the entry alone and nowhere. `members` join the realm beside
+    the desk, the entry and the file server, whose classes do."""
     site_dir = tmp_path / "example"
     shutil.copytree(SITES / "example", site_dir)
 
     def edit(name: str, change) -> None:
-        data = yaml.safe_load((site_dir / name).read_text())
-        change(data)
-        (site_dir / name).write_text(yaml.safe_dump(data, sort_keys=False))
+        _edit(site_dir / name, change)
 
     def append(name: str, text: str) -> None:
         (site_dir / name).write_text((site_dir / name).read_text() + text)
@@ -490,6 +496,8 @@ def _entered(tmp_path: Path, flows: str = "") -> Path:
                           "image": "debian-ct"}}))
         append("attachments/backend.yml",
                f"{20 + n}: {{owner: {name}, interface: net0, static: true}}\n")
+    for name in members:
+        edit(f"hosts/{name}.yml", lambda d: d["classes"].append("directory-client"))
     services = site_dir / "services.yml"
     text = services.read_text()
     via = "monitoring: {via: [admin, office, remote]}"
@@ -511,8 +519,8 @@ DIRECT = "none"
 # Per profile the hosts of its file: what ssh connects to and the jump it takes. `tenant` logs
 # in on what `keeper` does but not at the entry, so it reaches its desk from the office. `hv1`
 # stands on the management segment first; the directory server admits no one's ssh; `spoke1`
-# is in no zone. Never among them: a parked host, an appliance, a device, a host the product
-# does not converge.
+# has no account of anyone. Never among them: a parked host, an appliance, a device, a host the
+# product does not converge.
 DESK = {"jump": (ENTRY, DIRECT), "desk1": ("desk1.office.example.org", ENTRY)}
 REACHED = {
     "staff": DESK,
@@ -528,8 +536,8 @@ LEFT = {
     "tenant": "Not in the file: cell1, cell2, hv1 (not reachable from where you are).",
     "keeper": "Not in the file: cell1, cell2 (not reachable from where you are); hv1 (reached "
               "from the admin network, not through the entry).",
-    "operator": "Not in the file: cell2 (no name in the site's DNS leads to it); dir1, spoke1 "
-                "(not reachable from where you are)."}
+    "operator": "Not in the file: cell2 (no name in the site's DNS leads to it); dir1 (not "
+                "reachable from where you are)."}
 # The lines that name what it reaches from the person's own networks.
 FROM = {"operator": ["From remote, without the entry: anchor1, hv1."],
         "tenant": ["From office: desk1."]}
@@ -575,6 +583,7 @@ def test_an_ssh_config_holds_no_key_and_no_host_but_those_the_profile_logs_in_on
     assert written & {n for h in others for n in (h, *(n.fqdn for n in names(site, h)))} == set()
     page = tree[f"profiles/{profile}.md"]
     assert f"(../ssh/{profile}.conf)" in page and "`Include config.d/*`" in page
+    assert "An older file for this site" in page
     assert written - {"none"} <= set(re.findall(r"[\w.-]+\w", page))
 
 
@@ -607,6 +616,59 @@ Host desk1.office.example.org desk1
 """
     assert [entered[1][f"ssh/{p}.conf"] for p in ("staff", "visitor")] == [
         text.format(p) for p in ("staff", "visitor")]
+
+
+def _logs_in(page: str) -> set[str]:
+    """The hosts of the page's table of where the profile logs in."""
+    table = page.split("## Where you may log in\n")[1].split("\n## ")[0]
+    rows = [line.split(" | ")[-1].rstrip(" |") for line in table.splitlines()
+            if line.startswith("| ")][1:]
+    return {host for row in rows for host in row.split(", ")}
+
+
+def test_on_a_directory_site_a_login_host_is_a_realm_member_or_the_directory_server(tmp_path):
+    """`access: all` admits a group everywhere, but a host outside the realm has no account of
+    the group's people: two such hosts that admit the profile's ssh stand neither on its page,
+    nor in its file, nor among the hosts of its sudo rules."""
+    site_dir = _entered(tmp_path, """
+  entry-directory: {from: {host: jump}, to: {class: directory-server},
+                    ports: [{proto: tcp, port: 22}], action: allow}
+""", members=())
+    site = load_site(site_dir)
+    tree = doc.user_tree(site, site_dir)[0]
+    page = tree["profiles/operator.md"]
+    assert _logs_in(page) == {"desk1", "dir1", "jump", "store"}
+    assert re.findall(r"^Host (\S+)", tree["ssh/operator.conf"], re.M) == [
+        ENTRY, "jump", "desk1.office.example.org", "dir1.office.example.org",
+        "store.example.org"]
+    outside = {"anchor1", "cell1", "cell2", "hv1", "spoke1"}
+    assert all(converged(site, h) for h in outside)
+    assert outside & set(re.findall(r"[\w-]+", page)) == set()
+    # A class entry asks the same: the tenants' hypervisor is none of their hosts.
+    assert _logs_in(tree["profiles/tenant.md"]) == {"desk1"}
+    # A directory server the product does not converge is none either.
+    _edit(site_dir / "hosts" / "dir1.yml", lambda d: d.update({"classes": []}))
+    assert _logs_in(doc.user_tree(load_site(site_dir), site_dir)[0]["profiles/operator.md"]) == {
+        "desk1", "jump", "store"}
+
+
+@pytest.mark.parametrize("name, groups, hosts", [
+    ("example-two", {"team"}, {"desk1", "hv1", "hv2", "jump", "quorum", "store"}),
+    ("example-two", {"family"}, {"desk1"}),
+    ("example-hosted", {"admins-it"}, {"desk1", "docs"}),
+    ("example-hosted", {"engineers"}, {"desk1"})])
+def test_on_a_site_without_a_directory_a_login_host_is_one_that_renders_or_reads_its_people(
+        tmp_path, name, groups, hosts):
+    shutil.copytree(SITES / name, tmp_path / name)
+    (tmp_path / name / "hosts" / "spare.yml").write_text(yaml.safe_dump(
+        {"kind": "machine", "os": "debian-12", "classes": ["workstation"], "parked": True}))
+    site = load_site(tmp_path / name)
+    found = {h for row in users.login_hosts(site, groups) for h in row["hosts"]}
+    assert found == hosts
+    if backend(site) == "local":  # the model's own answer, for the persons it has
+        of = {p.login for p in persons(site) if groups & set(p.groups)}
+        assert of and found <= {h for h in site.hosts
+                                if of & {u.name for u in local_users(site, h)}}
 
 
 def test_a_declared_deny_takes_the_host_and_what_lies_behind_it_out(tmp_path):

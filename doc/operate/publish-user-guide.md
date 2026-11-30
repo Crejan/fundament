@@ -31,7 +31,7 @@ directory holds the memberships ([../converge/index.md#fundament-doc](../converg
 |---|---|
 | How you log in | the backend and realm, the login methods of the profile's persons, the `ssh-bastion` entry and the person networks its flows admit, the VPN segments whose `members` the groups hold, the realm's certificate profiles, the captive portals, the IdP's address |
 | How you log in: a config for your ssh (only where it reaches a login host behind the entry) | `ssh/<profile>.conf` and how it is installed: the entry's names without a jump where the profile logs in there, and each login host of the next section the rules admit a way to, by its name in the site's DNS and its short name; which of them it reaches without the entry and from where, which it leaves out and why |
-| Where you may log in | `access`: each class (or every host) that admits one of the groups, with its converged hosts |
+| Where you may log in | `access`: each class (or every host) that admits one of the groups, with its converged hosts that have the site's accounts: on a directory site the realm's members and the directory server, else those that render the local users or run the hosted directory's client |
 | What you may do there | the grants naming the groups, as `sudo` commands; the entitlements they stand for (`user_text`); every param of a service that names them (`user_rights`) |
 | Your data | the shares mounted where the profile logs in (home, scratch, others) with the quotas and how their datasets are kept (snapshots, backups); the shares of a server every person has an account on |
 | Desktops and workstations | the `dcv` seats whose seat group the groups hold (with a `seat-manager`, only the seats it offers: providers on its trusted segments, a booking estate's node class aside; `seat_manager_seats`), the `seat-manager` they may reserve at, the booking estates whose group they hold |
@@ -69,6 +69,9 @@ name either way: its block carries both. A jump logs in where it passes, so a ho
 that `access` does not admit the profile to is no entry for its file: without one left, the file
 holds the direct and the carried ways alone, and the rest is not reachable. A firewall outside the
 model is not judged.
+
+A person who has an older ssh file for the site (from before the guide, or written by hand) removes
+it or has it come after this one; the page says so, since ssh takes the first value for a keyword.
 
 ## Commands
 

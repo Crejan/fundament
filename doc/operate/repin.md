@@ -158,6 +158,16 @@ for at most `agent_key_lifetime`: the `pkill -f` the line prints stops it. A soc
 told from an open run's (a sandboxed shell, a file that is none) is refused as well: run the check
 in the operator's own shell; where no run is open, remove the socket the line names.
 
+### The user guide gives a profile an ssh config
+
+From the release where the user guide carries `ssh/<profile>.conf`
+([publish-user-guide.md](publish-user-guide.md#what-a-profile-page-says)), nothing is asked of the
+site's files. A site that gave its people an ssh file of its own with the jumps tells them, with the
+new guide, to remove it: one that sorts before `<site>.conf` in `~/.ssh/config.d/`, or stands above
+the `Include`, keeps its jump for every host both name, since ssh takes the first value for a
+keyword. What else such a file set (an agent, a login name, hosts outside the site) it keeps in a
+file that comes after the new one, or in `<site>/doc/users/clients.md`.
+
 ### A value is read only when its commit holds it encrypted
 
 From the release where the store reads a value only from a blob that was encrypted in the commit

@@ -44,7 +44,7 @@ from fundament_model.entitlements import entitlement_hosts, entitlements
 from fundament_model.errors import ModelError
 from fundament_model.memo import per_site
 from fundament_model.people import active_grants, converged, delivery_blocks, profile_quotas
-from fundament_model.profile_table import params_for
+from fundament_model.profile_table import PREDICATES, params_for
 from fundament_model.query import (
     classes_of,
     endpoint_segments,
@@ -215,21 +215,33 @@ def login(site: Site, name: str, groups: set[str], hosts: list[str]) -> dict[str
     }
 
 
+# The predicates of the profile rows that give a host the site's people: the directory's client
+# and server, the local users, the hosted directory's client.
+ACCOUNTS = ("realm_member", "directory_provider", "local_accounts", "ldap_client")
+
+
+def _has_accounts(site: Site, host: str) -> bool:
+    """Whether a person `access` admits has an account on the host: without one the login is
+    root's alone."""
+    return (converged(site, host) and not site.hosts[host].parked
+            and any(PREDICATES[p](site, host) for p in ACCOUNTS))
+
+
 def login_hosts(site: Site, groups: set[str]) -> list[dict[str, Any]]:
-    """Per access entry that admits one of the groups: the class, what it is, its hosts."""
-    managed = [h for h in sorted(site.hosts) if not site.hosts[h].parked and converged(site, h)]
+    """Per access entry that admits one of the groups: the class, what it is, its hosts with the
+    site's accounts; an entry of none is left out."""
     out = []
     for cls, admitted in sorted(site.identity.access.items()):
         if not set(admitted) & groups:
             continue
         if cls == ACCESS_ALL:
-            out.append({"class": "every host", "what": "Every host the site manages.",
-                        "hosts": managed})
+            out.append({"class": "every host", "what": "Every host with the site's accounts.",
+                        "hosts": [h for h in sorted(site.hosts) if _has_accounts(site, h)]})
             continue
         known = site.catalogue.classes.get(cls)
         out.append({"class": cls, "what": known.description if known else "",
-                    "hosts": [h for h in hosts_with_class(site, cls) if converged(site, h)]})
-    return out
+                    "hosts": [h for h in hosts_with_class(site, cls) if _has_accounts(site, h)]})
+    return [row for row in out if row["hosts"]]
 
 
 @per_site

@@ -42,6 +42,9 @@ it holds no key and no login name.
 
 - Save it as `~/.ssh/config.d/{{ p.ssh.site }}.conf`; a later one replaces it there.
 - Once, put the line `Include config.d/*` at the top of `~/.ssh/config`.
+- An older file for this site, there or in `~/.ssh/config`, goes, or comes after this one: ssh
+  reads `config.d` by name and takes the first value it finds, so the older jump would win for
+  every host both name.
 - Where your login name differs from the one on your own machine, add this to the end of
   `~/.ssh/config`, with your login name:
 
