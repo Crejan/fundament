@@ -1,6 +1,6 @@
 """`fundament converge` end to end with a stand-in for ansible-playbook: argument refusals,
 the boundary, the run directory, the agent's lifetime on success, failure and SIGTERM, the
-report. The real play runs only where a local port binds (`can_bind`)."""
+report. The real play skips only where ansible-playbook says it cannot start."""
 
 from __future__ import annotations
 
@@ -277,17 +277,6 @@ def test_this_worktree_is_refused_as_the_product(world, monkeypatch, capsys):
     assert "the product checkout" in err
 
 
-def can_bind() -> bool:
-    sock = socket.socket()
-    try:
-        sock.bind(("127.0.0.1", 0))
-    except OSError:
-        return False
-    finally:
-        sock.close()
-    return True
-
-
 PLANTED = '''from ansible.plugins.callback import CallbackBase
 open(__file__ + ".ran", "w").close()
 class CallbackModule(CallbackBase):
@@ -297,9 +286,7 @@ class CallbackModule(CallbackBase):
 '''
 
 
-@pytest.mark.skipif(not can_bind(), reason="ansible-playbook's RPC manager binds a local "
-                    "port, which this sandbox refuses (can_bind); run unsandboxed: make test")
-def test_live_the_play_runs_phase_0_once_and_no_planted_plugin(world, monkeypatch, capsys):
+def test_live_the_play_runs_phase_0_once_and_no_planted_plugin(world, monkeypatch, capfd):
     """The real ansible-playbook against the fixture: phase 0 runs (pre-flight, the gate
     once under 5 forks), the planted plugins in the home and the working directory never
     load; the hosts are unreachable documentation addresses, so the run ends 1 or 2."""
@@ -312,7 +299,10 @@ def test_live_the_play_runs_phase_0_once_and_no_planted_plugin(world, monkeypatc
     monkeypatch.setenv("ANSIBLE_CALLBACK_PLUGINS", str(plant))
     monkeypatch.chdir(world["top"])
     code = converge(str(world["site"]))
-    capsys.readouterr()
+    said = capfd.readouterr()  # the child writes to the descriptors
+    if "Local RPC server did not start" in said.out + said.err:
+        pytest.skip("ansible-playbook cannot start in the sandbox; TMPDIR under /tmp/claude, "
+                    "where it allows a socket, lets it")
     assert not (plant / "evil.py.ran").exists()
     [out] = (world["state"] / "out").iterdir()
     play = json.loads((out / "play.json").read_text())
