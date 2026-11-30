@@ -97,7 +97,9 @@ def test_open_store_binds_view_settings_and_providers(monkeypatch, tmp_path):
     import fundament_secrets.store as store_mod
     from fundament_secrets import SiteView
 
-    view = SiteView("example", tmp_path, StoreConfig("memory", (Route("host", "files"),)))
+    view = SiteView("example", tmp_path, StoreConfig("memory", (Route("host", "files"),)),
+                    "example.org")
+    monkeypatch.setattr(store_mod, "require", lambda *args: None)  # test_secret_owner.py
     monkeypatch.setattr(store_mod, "load_view", lambda site_dir: view)
     monkeypatch.setattr(store_mod, "provider_class", lambda t: MemoryProvider)
     monkeypatch.setattr("fundament_secrets.provider.provider_types", lambda: ["memory", "files"])
@@ -113,7 +115,8 @@ def test_open_store_without_a_binding(monkeypatch, tmp_path):
     import fundament_secrets.store as store_mod
     from fundament_secrets import SiteView
 
-    monkeypatch.setattr(store_mod, "load_view", lambda d: SiteView("example", tmp_path, None))
+    monkeypatch.setattr(store_mod, "load_view",
+                        lambda d: SiteView("example", tmp_path, None, "example.org"))
     with pytest.raises(SettingsError, match="no secrets"):
         store_mod.open_store(tmp_path)
 

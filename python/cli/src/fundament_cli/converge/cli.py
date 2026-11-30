@@ -431,7 +431,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             write_config(run, out, root, tools["ssh"])
             plan.write(run)
             # The view from the snapshot; public halves the gate writes go to the checkout.
-            store = open_store(snap, public_root=site_dir / "public")
+            store = open_store(snap, public_root=site_dir / "public", checkout=site_dir)
             if settings.store_refresh:
                 refresh_store(store, site_dir.name, facts)
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))

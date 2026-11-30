@@ -32,6 +32,7 @@ import os
 import sys
 from pathlib import Path
 
+from . import owner
 from .errors import (
     ModeError,
     RefError,
@@ -349,12 +350,14 @@ def _import_public(store: Store, ref, path: Path, apply: bool) -> str:
 
 
 def cmd_init_store(store: Store, args) -> str:
-    """The git-crypt store created at the controller's checkout path; its refusals (the path
-    rule, no git-crypt, a directory in use) are the caller's to fix: exit 2."""
+    """The git-crypt store created at the controller's checkout path, the settings file naming
+    the repository it belongs to before the store is there; its refusals (the path rule, no
+    git-crypt, a directory in use) are the caller's to fix: exit 2."""
     provider = store.providers.get("git-crypt")
     if provider is None:
         raise Refused("init-store creates a git-crypt store; this site's secrets are of "
                       f"type(s) {', '.join(store.providers) or 'none'}")
+    owner.record(store.view)
     try:
         return provider.init_store(args.remote)
     except SettingsError as exc:
@@ -377,8 +380,9 @@ def parser() -> argparse.ArgumentParser:
                        "public part")
     s.add_argument("ref")
     s = sub.add_parser("init-store", help="create the git-crypt store at the controller's "
-                       "checkout path (default ~/.config/fundament/secrets/<site>): git init, "
-                       "git-crypt init, the attributes, the sentinel, one commit")
+                       "checkout path (default ~/.config/fundament/secrets/<site>.<base "
+                       "domain>): git init, git-crypt init, the attributes, the sentinel, one "
+                       "commit; the settings file records the repository it belongs to")
     s.add_argument("--remote", metavar="URL",
                    help="the store's remote, added and pushed with the branch tracking it")
     s = sub.add_parser("put", help="import a value from a file (operator, create-only)")

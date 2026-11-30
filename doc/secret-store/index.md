@@ -267,8 +267,10 @@ existence-checked and walked. It must be its own real path, no link on
 the way to it, or the store refuses to open (`StoreDenied`). `public_root`
 is for a caller that loads the view from
 elsewhere: the converge's snapshot
-([../converge/index.md#the-snapshot](../converge/index.md#the-snapshot)).
-Operations:
+([../converge/index.md#the-snapshot](../converge/index.md#the-snapshot)),
+which also names `checkout`, the site directory the snapshot was taken
+from, since the store opens for one repository
+([Whose store it is](#whose-store-it-is)). Operations:
 
 - `get(ref, kind=None)` - the one plaintext read; its callers (the lookup,
   `secret_file`, `get --to-file`, `get --print` to a terminal) are the only
@@ -336,17 +338,22 @@ secrets:
 
 The site says which provider; only the controller knows where its checkout
 or keychain group is. Per controller and site:
-`~/.config/fundament/secrets/<site>.toml` under the real path of the
+`~/.config/fundament/secrets/<site>.<base domain>.toml` (`SiteView.key`,
+`site.yml` `name` and `base_domain`) under the real path of the
 passwd home (`settings.settings_path`), so a symlinked home still finds
 its file under the path rule, and a disagreeing `$HOME` is refused as in
 [Boundary 1](#boundary-1-the-path-rule); one table per provider type, keys from
-the provider's settings schema ([providers.md](providers.md)). A run
-overrides one key with `FUNDAMENT_SECRETS_<TYPE>_<KEY>` (type upper case,
-hyphens as underscores; the longest type token matches first).
+the provider's settings schema ([providers.md](providers.md)), and `[site]`
+([Whose store it is](#whose-store-it-is)). A run
+overrides one key of a provider with `FUNDAMENT_SECRETS_<TYPE>_<KEY>` (type
+upper case, hyphens as underscores; the longest type token matches first).
 
 ```
 [git-crypt]
 checkout = "/home/admin/secrets/example-store"
+
+[site]
+repository = "<root commit of the site's repository>"
 ```
 
 ```
@@ -354,7 +361,7 @@ FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
 ```
 
 - No file is no settings, not an error. `[git-crypt]` without `checkout`
-  takes the default beside this file, `~/.config/fundament/secrets/<site>`,
+  takes the default beside this file, `~/.config/fundament/secrets/<site>.<base domain>`,
   which `fundament secret SITE_DIR init-store` creates
   ([providers.md#creating-a-store](providers.md#creating-a-store)); a
   dotfile sync or backup of `~/.config` must leave it out, since the
@@ -373,9 +380,52 @@ The converge keeps its own controller-local file beside this one, for its
 state and output directories, under the same rules
 ([../converge/index.md#controller-settings](../converge/index.md#controller-settings)).
 
+## Whose store it is
+
+A controller names a site's store by the site's name and base domain,
+`<site>.<base domain>`: the settings file, the default checkout, the keychain
+service. Every site has both (`site.yml` requires them), a name holds no dot,
+and a site and its origin, which may share the base domain, differ in name
+([../model/origin.md#the-origin](../model/origin.md#the-origin)). The exported
+key is the operator's and the product reads it nowhere; where it lies beside
+them it is `<site>.<base domain>.key`.
+
+Two repositories can still hold a site of one name and one base domain. So the
+settings file records the repository the store belongs to, by its root commit
+(`owner.root_commit`: the first commit of `HEAD`'s first-parent line, the same
+in every clone and worktree, unchanged by a history merged in later):
+
+```
+[site]
+repository = "<root commit>"
+```
+
+`init-store` records it before it makes the store. For a store made otherwise
+(a clone on a second controller, a keychain group) the operator appends it, by
+the command the refusal prints. `open_store` compares it on every open
+(`owner.require`), before any provider is read, and refuses with `StoreDenied`:
+
+| Found | The refusal names |
+|---|---|
+| another root commit recorded | the store's name, both root commits, the settings file and the site directory; next step: a name or base domain of the site's own |
+| a store here and no repository recorded | the command that records this one |
+| no repository recorded, and a settings file or a default checkout under the bare site name, of a release before | the old paths and, in order, the `mv` of each and the command that records the repository |
+| the site directory in no repository, without a commit, or in a shallow clone | what git said, `fetch --unshallow` for the last |
+
+Nothing is moved or removed by the product. The recording command comes last,
+so a move broken off in the middle is refused again with what is left of it. A
+checkout that the settings or the environment name stays where they say, the
+bare name included. A store not made yet (no checkout, nothing under the bare
+name) belongs to no repository, and every command opens it as before.
+
+It is a guard against a mix-up, not a boundary: whoever writes the settings
+file writes the line. A fork shares its repository's root commit and counts as
+that repository, and so do two sites of one name and one base domain in one
+repository, which are not told apart.
+
 ## Site view
 
-`SiteView(name, site_dir, config, entities, slots, shared)`
+`SiteView(name, site_dir, config, base_domain, entities, slots, shared)`
 (`fundament_secrets.site`) is everything the store knows of the model,
 loaded through the one registration in `fundament.secrets.site`; without
 it the store fails naming `fundament-model`. The model registers
@@ -383,7 +433,7 @@ it the store fails naming `fundament-model`. The model registers
 package's catalogue (a load problem, a name the ref grammar refuses
 included, raises the model's `ModelError`, never a `RefError`) and
 returns the name, the directory, the `secrets` binding (`SiteInfo.secrets`,
-`None` for a site without a store), the entity names of every namespace,
+`None` for a site without a store), the base domain, the entity names of every namespace,
 the derived slots and the pointers (`shared`: pointing ref -> owner ref).
 How the model derives slots, refs and pointers:
 [../model/secrets.md](../model/secrets.md).

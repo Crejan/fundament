@@ -25,7 +25,7 @@ def store(tmp_path, monkeypatch):
     from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
 
     s = build_store(tmp_path / "site")
-    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None, **kw: s)
     # The fake store's refs belong to no model host; the host scope is tested on the real
     # fixture site in test_projection_trust.py.
     monkeypatch.setattr(secret_store, "scope_refusal", lambda variables, ref: None)
@@ -37,6 +37,17 @@ VARS = {"fundament_site_dir": "/sites/example"}
 
 def mem(store):
     return store.providers["memory"]
+
+
+@pytest.mark.parametrize("run", ["fundament_run", "fundament_play"])
+def test_a_run_opens_the_store_for_the_checkout_of_its_snapshot(monkeypatch, run):
+    """The site directory of a run is a snapshot, which lies in no repository: without the
+    checkout every lookup of the run would be refused as another repository's."""
+    from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
+
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d, **kw: (d, kw["checkout"]))
+    assert secret_store.store_for({**VARS, run: {"checkout": "/checkout/example"}}) == (
+        "/sites/example", "/checkout/example")
 
 
 # -- lookup ----------------------------------------------------------------------------
@@ -236,7 +247,7 @@ def test_secret_gate_names_every_missing_ref_in_one_failure(store, tmp_path, mon
         derived("host/h1/bmc-login", "record", "stop"),
         derived("site/vendor-licence", "blob", "stop"),
         derived("service/idp/admin-password", "text", "generate", generator="password")])
-    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None, **kw: s)
     result = action("secret_gate", {}).run(task_vars=VARS)
     assert result["failed"]
     assert "host/h1/bmc-login" in result["msg"] and "site/vendor-licence" in result["msg"]
@@ -267,7 +278,7 @@ def test_secret_gate_in_check_mode_creates_generate_slots_and_stops_on_stop(stor
     assert set(result["generated"]) == {"host/h1/ssh-host-key", "service/idp/admin-password"}
     assert "service/idp/admin-password" in mem(store).data
     s = build_store(tmp_path / "two", slots=[derived("site/vendor-licence", "blob", "stop")])
-    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None, **kw: s)
     result = action("secret_gate", {}, check_mode=True).run(task_vars=VARS)
     assert result["failed"] and result["missing"] == ["site/vendor-licence"]
     assert result["fundament_exit"] == 3
@@ -330,7 +341,7 @@ def scoped_store(tmp_path, monkeypatch, ref: str, readable: bool) -> tuple[objec
 
     s = build_store(tmp_path / "site", slots=(derived(ref, "blob", "stop"),),
                     entities={"host": None, "service": None, "account": None, "person": None})
-    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None: s)
+    monkeypatch.setattr(secret_store, "open_store", lambda directory, public_root=None, **kw: s)
     reads: list[str] = []
     get = mem(s).get
 

@@ -38,6 +38,10 @@ to do.
 - **`denied`:** the path rule, the clone's mode or state
   ([../secret-store/providers.md#the-checkout](../secret-store/providers.md#the-checkout)); the line
   names the repair, for the mode `chmod 700 <clone>`.
+- **`store <site>.<base domain>: ...`:** the store belongs to another repository, records none, or
+  lies under the bare site name; the line prints the commands or the next step
+  ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is), at a
+  repin [repin.md](repin.md#a-store-goes-by-name-and-base-domain)).
 - **`store refresh: the store's remote ... git fetch failed`:** the run brings the store's clone to
   its remote's tip before the secret gate and could not reach the remote. Restore the network or the
   remote. A controller that works alone and offline sets `store_refresh = false` in

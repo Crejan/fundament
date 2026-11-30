@@ -140,13 +140,13 @@ class _Git:
         return self.run(*args).stdout.strip()
 
 
-def default_checkout(site: str) -> Path:
+def default_checkout(key: str) -> Path:
     """Where a controller's store checkout lies when its settings name none:
-    `~/.config/fundament/secrets/<site>` under the real passwd home, beside the settings
+    `~/.config/fundament/secrets/<key>` under the real passwd home, beside the settings
     file and under the path rule (cli-iface). A named `checkout` wins."""
     from .settings import settings_path
 
-    return settings_path(site).parent / site
+    return settings_path(key).parent / key
 
 
 class GitCrypt(Provider):
@@ -165,7 +165,7 @@ class GitCrypt(Provider):
     @property
     def root(self) -> Path:
         self.require()
-        root = Path(self.settings["checkout"] or default_checkout(self.site))
+        root = Path(self.settings["checkout"] or default_checkout(self.key))
         if not root.is_absolute():
             raise SettingsError(f"{self.type}.checkout {root}: not an absolute path")
         return root
@@ -184,6 +184,15 @@ class GitCrypt(Provider):
         if not dirs or any(outside_sandbox(d) for d in dirs):
             return tuple(dict.fromkeys((self.root, *dirs)))
         return tuple(dict.fromkeys((self.root, *dirs, *_contents(dirs[-1]))))
+
+    def present(self) -> bool:
+        """A checkout there, or anything in its place; an empty directory is init-store's."""
+        try:
+            return bool(os.listdir(self.settings["checkout"] or default_checkout(self.key)))
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return True
 
     def _git(self) -> _Git:
         return _Git(self.root)

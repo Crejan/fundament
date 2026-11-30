@@ -1,8 +1,10 @@
 """Controller-local settings: where this controller finds the site's store.
 
-`~/.config/fundament/secrets/<site>.toml`, one table per provider type; a run overrides a
-key with `FUNDAMENT_SECRETS_<TYPE>_<KEY>` (type upper case, hyphens as underscores). The site
-repository says which provider; only the controller knows where its checkout sits.
+`~/.config/fundament/secrets/<key>.toml`, the key being the site's name and base domain
+(`SiteView.key`): one table per provider type and `[site]`, whose store it is (`owner`). A run
+overrides a provider's key with `FUNDAMENT_SECRETS_<TYPE>_<KEY>` (type upper case, hyphens as
+underscores). The site repository says which provider; only the controller knows where its
+checkout sits.
 
 The file says where the store is, so it is held to the store's path rule (decision 40): an
 agent that could rewrite it could point the operator's next write at a store it reads.
@@ -11,6 +13,7 @@ agent that could rewrite it could point the operator's next write at a store it 
 from __future__ import annotations
 
 import os
+import re
 import stat
 import tomllib
 from collections.abc import Iterable, Mapping
@@ -20,6 +23,9 @@ from typing import Any
 from .errors import SettingsError, StoreDenied
 
 ENV_PREFIX = "FUNDAMENT_SECRETS_"
+# The one table that is no provider type: whose store the settings are for (`owner`).
+OWNER, OWNER_KEY = "site", "repository"
+_COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 def _home() -> Path:
@@ -30,17 +36,8 @@ def _home() -> Path:
     return caller_home()
 
 
-def settings_path(site: str) -> Path:
-    return _home() / ".config" / "fundament" / "secrets" / f"{site}.toml"
-
-
-def moved_settings(site: str) -> str | None:
-    """A hint when only the 0.2.0 settings file exists: it is not read, nothing migrates."""
-    old = _home() / ".config" / "fundament" / f"{site}.toml"
-    if os.path.lexists(old) and not os.path.lexists(settings_path(site)):
-        return (f"{old} is the settings file's place before fundament-secrets 0.3.0 and is "
-                f"not read; move it to {settings_path(site)}")
-    return None
+def settings_path(key: str) -> Path:
+    return _home() / ".config" / "fundament" / "secrets" / f"{key}.toml"
 
 
 def _trusted(file: Path) -> None:
@@ -58,7 +55,31 @@ def _trusted(file: Path) -> None:
                             f"by uid {os.getuid()} and not group or other writable")
 
 
-def load_settings(site: str, *, path: str | os.PathLike | None = None,
+def _read(file: Path) -> dict[str, Any]:
+    """The file's tables, held to the path rule; no file is none."""
+    try:
+        if not os.path.lexists(file):
+            return {}
+        _trusted(file)
+        return tomllib.loads(file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise SettingsError(f"{file}: unreadable: {exc}") from None
+    except tomllib.TOMLDecodeError as exc:
+        raise SettingsError(f"{file}: not TOML: {exc}") from None
+
+
+def recorded_owner(file: Path) -> str | None:
+    """The root commit the settings file records, None where it records none."""
+    table = _read(file).get(OWNER)
+    if table is None:
+        return None
+    root = table.get(OWNER_KEY) if isinstance(table, dict) and len(table) == 1 else None
+    if not isinstance(root, str) or not _COMMIT.fullmatch(root):
+        raise SettingsError(f'{file}: [{OWNER}] is {OWNER_KEY} = "<root commit>", alone')
+    return root
+
+
+def load_settings(key: str, *, path: str | os.PathLike | None = None,
                   env: Mapping[str, str] = os.environ,
                   types: Iterable[str] | None = None) -> dict[str, dict[str, Any]]:
     """The settings per provider type; no file is no settings (the provider is unconfigured)."""
@@ -67,25 +88,17 @@ def load_settings(site: str, *, path: str | os.PathLike | None = None,
 
         types = provider_types()
     types = list(types)
-    file = Path(path) if path is not None else settings_path(site)
+    file = Path(path) if path is not None else settings_path(key)
     out: dict[str, dict[str, Any]] = {}
-    try:
-        if os.path.lexists(file):
-            _trusted(file)
-            data = tomllib.loads(file.read_text(encoding="utf-8"))
-        else:
-            data = {}
-    except (OSError, UnicodeDecodeError) as exc:
-        raise SettingsError(f"{file}: unreadable: {exc}") from None
-    except tomllib.TOMLDecodeError as exc:
-        raise SettingsError(f"{file}: not TOML: {exc}") from None
-    for key, table in data.items():
-        if key not in types:
-            raise SettingsError(f"{file}: [{key}] is not a provider type "
+    for type_, table in _read(file).items():
+        if type_ == OWNER:
+            continue
+        if type_ not in types:
+            raise SettingsError(f"{file}: [{type_}] is not a provider type "
                                 f"(known: {', '.join(types) or 'none'})")
         if not isinstance(table, dict):
-            raise SettingsError(f"{file}: {key} is a table of settings")
-        out[key] = dict(table)
+            raise SettingsError(f"{file}: {type_} is a table of settings")
+        out[type_] = dict(table)
     tokens = {t.upper().replace("-", "_"): t for t in types}
     for name, value in env.items():
         if not name.startswith(ENV_PREFIX):

@@ -68,7 +68,8 @@ def fake():
 
 @pytest.fixture
 def chain(fake):
-    return Keychain("example", {"max_bytes": 4096, "access_group": "TEAM.example.group"}, fake)
+    return Keychain("example", {"max_bytes": 4096, "access_group": "TEAM.example.group"}, fake,
+                    key="example.example.org")
 
 
 def test_registered_as_a_provider():
@@ -76,9 +77,10 @@ def test_registered_as_a_provider():
 
 
 def test_operations_on_service_account_group(chain, fake):
+    assert chain.service == "fundament/example.example.org"
     assert chain.status().state == "usable"
     chain.put(R("host/h1/key"), b"v1")
-    assert ("add", "fundament/example", "host/h1/key", "TEAM.example.group") in fake.calls
+    assert ("add", chain.service, "host/h1/key", "TEAM.example.group") in fake.calls
     assert chain.get(R("host/h1/key")) == b"v1"
     assert chain.exists(R("host/h1/key")) and not chain.exists(R("host/h1/other"))
     with pytest.raises(SecretExists):
@@ -86,7 +88,7 @@ def test_operations_on_service_account_group(chain, fake):
     chain.put(R("host/h1/key"), b"v2", replace=True)
     chain.put(R("host/h1/new"), b"n", replace=True)
     assert chain.get(R("host/h1/key")) == b"v2"
-    fake.items["fundament/example", "not a ref", "TEAM.example.group"] = b"x"
+    fake.items["fundament/example.example.org", "not a ref", "TEAM.example.group"] = b"x"
     assert chain.list() == ["host/h1/key", "host/h1/new"]
     chain.delete(R("host/h1/key"))
     with pytest.raises(SecretMissing):

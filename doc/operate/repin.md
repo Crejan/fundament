@@ -75,6 +75,48 @@ No converge is forced. The plain-NFS finding of a site without a directory now e
 `no such finding any more`, and the new lines are acknowledged again
 ([read-findings.md](read-findings.md)).
 
+### A store goes by name and base domain
+
+From the release where a store goes by its site's name and base domain
+([../adr/store-goes-by-name-and-base-domain.md](../adr/store-goes-by-name-and-base-domain.md)),
+every command that opens the store of a site set up before is refused with exit 4 until the
+operator has moved it, once per site and controller. The site's files do not change. With no run,
+`fundament ssh` or `fundament cp` of the site open on the controller:
+
+| Command | Expect |
+|---|---|
+| `fundament secret SITE status` | exit 4 and `store <site>.<base domain>: ... lies under the bare name`, the old paths, and the commands, one per line; nothing is moved |
+| the printed commands, in their order | no output; after each, `fundament secret SITE status` prints what is left |
+| `fundament secret SITE status` | `usable` and the checkout's path |
+| `fundament secret SITE check` | what it listed before the repin |
+
+Which commands are printed depends on where the controller keeps the store; `SECRETS` is
+`~/.config/fundament/secrets`, `KEY` is `<site>.<base domain>`, and the last command is the same in
+every row: it appends `[site] repository` to `SECRETS/KEY.toml`, making the file where there is none.
+
+| The controller has | Printed before the last command |
+|---|---|
+| `SECRETS/<site>`, no settings file | `mv SECRETS/<site> SECRETS/KEY` |
+| `SECRETS/<site>` and `SECRETS/<site>.toml`, which names no `checkout` | `mv SECRETS/<site> SECRETS/KEY`, `mv SECRETS/<site>.toml SECRETS/KEY.toml` |
+| `SECRETS/<site>.toml`, which names a `checkout` | `mv SECRETS/<site>.toml SECRETS/KEY.toml`; the checkout stays at the path the file names, `SECRETS/<site>` or a name of its own |
+| `SECRETS/<site>.key` beside one of these | also `mv SECRETS/<site>.key SECRETS/KEY.key`; an exported key under another name is the operator's to rename, the product reads it nowhere |
+| a store that is at its place already, with no repository recorded (a keychain, a second controller's clone) | nothing |
+
+A path under the bare name may be another site's: that of a site of the same name in another
+repository, or a checkout the settings file of another site names. The refusal cannot tell. Such a
+path is not moved from here: run the other site's commands first, or here the last command alone.
+The wrong `mv` is undone by the reverse `mv`; a checkout of a site of another name is refused
+afterwards by its sentinel, one of the same name is not.
+
+A site with no store yet has nothing to move: `init-store` makes it under the new name and records
+the repository. An origin is a site of its own with its own store, and moves by its own commands. A
+keychain store reads the service `fundament/<site>.<base domain>` from then on, and the items of
+the old service are neither read nor moved. What names an old path outside the product (a backup's
+or a dotfile sync's exclusion) is the operator's to adapt. The converge's settings
+(`SECRETS/converge/<site>.toml`) and the run state (`~/.local/state/fundament/<site>`) keep the
+bare name and do not move. A site whose origin is named like it is refused at load: one of the two
+is renamed first ([../model/origin.md#the-origin](../model/origin.md#the-origin)).
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

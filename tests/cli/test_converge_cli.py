@@ -84,7 +84,7 @@ def world(monkeypatch):
         derived("site/automation-key", "blob", "stop"),),
         entities={"host": None, "service": None, "account": None, "person": None})
     store.put("site/automation-key", private, "blob")
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d, public_root=None: store)
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d, public_root=None, **kw: store)
     monkeypatch.setattr(release, "product_checkout", lambda: None)
     # A copy of the collections: a test may take a role out of it.
     fixture_root = fixture_release(top)
@@ -364,7 +364,7 @@ def test_a_release_without_a_dependency_is_refused_before_the_store(world, monke
     root = release.collection_root()
     shutil.rmtree(root / "ansible_collections" / "community" / "general")
     monkeypatch.setattr("fundament_secrets.open_store",
-                        lambda d, public_root=None: pytest.fail("store opened"))
+                        lambda d, public_root=None, **kw: pytest.fail("store opened"))
     assert converge(str(world["site"]), "--limit", "anchor1") == 2
     err = capsys.readouterr().err
     assert "refused: collection community.general >=" in err
@@ -377,7 +377,7 @@ def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypat
     root = release.collection_root()
     shutil.rmtree(root / "ansible_collections" / "fundament" / "linux" / "roles" / "site_role")
     monkeypatch.setattr("fundament_secrets.open_store",
-                        lambda d, public_root=None: pytest.fail("store opened"))
+                        lambda d, public_root=None, **kw: pytest.fail("store opened"))
     assert converge(str(world["site"]), "--limit", "anchor1") == 2
     err = capsys.readouterr().err
     assert "refused: example.site.journal: role fundament.linux.site_role: no role directory" in err
@@ -642,7 +642,8 @@ def test_converge_refuses_a_store_that_cannot_reach_its_remote(world, fake_child
     git(clone, "push", "-q", "-u", "origin", "HEAD:main")
     clone.chmod(0o700)
     store = fundament_secrets.open_store(None)
-    store.providers["git-crypt"] = GitCrypt("example", {"checkout": str(clone)})
+    store.providers["git-crypt"] = GitCrypt("example", {"checkout": str(clone)},
+                                            key="example.example.org")
     remote.rename(top / "moved.git")
     assert converge(str(world["site"]), "--limit", "anchor1") == 4
     err = capsys.readouterr().err

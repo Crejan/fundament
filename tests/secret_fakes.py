@@ -30,8 +30,9 @@ class MemoryProvider(Provider):
     type = "memory"
     settings_schema = {"max_bytes": (int, 0)}
 
-    def __init__(self, site="example", settings=None, type_="memory"):
-        super().__init__(site, settings or {})
+    def __init__(self, site="example", settings=None, type_="memory", *,
+                 key="example.example.org"):
+        super().__init__(site, settings or {}, key=key)
         self.type = type_
         self.data: dict[str, bytes] = {}
         self.state = Status("usable")
@@ -115,7 +116,7 @@ def build_store(site_dir: Path, slots=SLOTS, routes=(), entities=None, shared=No
     from fundament_secrets.routes import Route
 
     view = SiteView(
-        name="example", site_dir=site_dir,
+        name="example", site_dir=site_dir, base_domain="example.org",
         config=StoreConfig("memory", tuple(Route(p, t) for p, t in routes)),
         entities=entities if entities is not None else {
             "host": frozenset({"h1"}), "service": frozenset({"idp"}), "account": None,

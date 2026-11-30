@@ -38,9 +38,9 @@ an unlocked checkout of the store repository, one transaction per write.
 
 Settings (`GitCrypt.settings_schema`): `checkout` (absolute; the top of a
 checkout whose branch tracks a branch of `remote`; when the settings file
-names none, `gitcrypt.default_checkout`: `~/.config/fundament/secrets/<site>`
-under the real passwd home, beside the settings file, under the path rule as
-any; a named one wins; a missing directory or a worktree is `unconfigured`,
+names none, `gitcrypt.default_checkout`: `~/.config/fundament/secrets/<site>.<base domain>`
+([index.md#whose-store-it-is](index.md#whose-store-it-is)) under the real
+passwd home, beside the settings file, under the path rule as any; a named one wins; a missing directory or a worktree is `unconfigured`,
 and every operation raises `SettingsError`; a path outside the rule is
 `denied`), `remote`, `lock_wait_sec`, `key_name` (empty for the default key,
 else the name given to `git-crypt init -k`). Ref `a/b/c` is the file `<checkout>/a/b/c`, mode
@@ -127,8 +127,12 @@ write is `O_NOFOLLOW` and set to 0600 on its descriptor.
 fundament secret SITE_DIR init-store [--remote URL]
 ```
 
-`GitCrypt.init_store` makes the store at `checkout` (the default when the
-settings file names none, its parents created beside the settings file):
+The command first records the site's repository in the settings file, made
+where there is none (`owner.record`,
+[index.md#whose-store-it-is](index.md#whose-store-it-is)), so no store is made
+without one; then `GitCrypt.init_store` makes the store at `checkout` (the
+default when the settings file names none, its parents created beside the
+settings file):
 
 1. The path passes the rule; `git-crypt` is on `PATH` (else the refusal
    names the package); git is at least `MIN_GIT`.
@@ -493,8 +497,8 @@ Each controller holds an unlocked clone and names it in its settings file.
 
 `fundament_secrets.keychain.Keychain`, type `keychain`, macOS only: one
 generic-password item per ref in a shared Apple Passwords group, so a second
-admin's Mac receives it by sync. Service `fundament/<site>`, account the
-ref, always in the data-protection keychain and synchronisable, in the
+admin's Mac receives it by sync. Service `fundament/<site>.<base domain>`
+([index.md#whose-store-it-is](index.md#whose-store-it-is)), account the ref, always in the data-protection keychain and synchronisable, in the
 access group when one is set.
 
 Settings (`Keychain.settings_schema`): `access_group` (optional) and

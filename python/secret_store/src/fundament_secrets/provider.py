@@ -73,11 +73,10 @@ class Provider(ABC):
 
     type: ClassVar[str]
     settings_schema: ClassVar[dict[str, tuple[type, Any]]] = {}
-    # Why the settings may be missing, named in the unconfigured status (a moved file).
-    hint: str = ""
 
-    def __init__(self, site: str, settings: Mapping[str, Any]) -> None:
+    def __init__(self, site: str, settings: Mapping[str, Any], *, key: str) -> None:
         self.site = site
+        self.key = key  # what the store goes by on a controller (`SiteView.key`)
         unknown = sorted(set(settings) - set(self.settings_schema))
         if unknown:
             raise SettingsError(f"{self.type}: unknown setting(s) {', '.join(unknown)} "
@@ -95,7 +94,7 @@ class Provider(ABC):
     def unconfigured(self) -> Status | None:
         if self.missing:
             return Status("unconfigured", f"{self.type}: missing setting(s) "
-                          f"{', '.join(self.missing)}" + (f"; {self.hint}" if self.hint else ""))
+                          f"{', '.join(self.missing)}")
         return None
 
     def require(self) -> None:
@@ -115,6 +114,10 @@ class Provider(ABC):
         """The paths on this controller that hold plaintext or a key; `check` holds each to
         the store's path rule. A provider without a local path has none."""
         return ()
+
+    def present(self) -> bool:
+        """Whether there is a store to open here: one not made yet belongs to no repository."""
+        return self.unconfigured() is None
 
     def prepare_write(self) -> None:
         """Repair what an interrupted write left, as `put` would, so that the reads a caller

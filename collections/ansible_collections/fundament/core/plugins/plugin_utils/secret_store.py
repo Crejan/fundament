@@ -15,6 +15,8 @@ SITE_VAR = "fundament_site_dir"
 # `fundament play`'s own variable; its `controller_refs` are the provider slots the play's
 # controller tasks read (`fundament_model.controller_refs`). A converge sets none.
 PLAY_VAR = "fundament_play"
+# The converge's own; each names the `checkout` the run's snapshot was taken from.
+RUN_VAR = "fundament_run"
 CONTROLLER = "localhost"
 _SPEC_KEYS = ("type", "required", "default", "choices", "elements", "no_log")
 
@@ -26,14 +28,15 @@ def site_dir(variables: dict[str, Any]) -> str:
     return str(value)
 
 
-def open_store(directory: str, public_root: str | None = None):
+def open_store(directory: str, public_root: str | None = None, checkout: str | None = None):
     from fundament_secrets import open_store as _open
 
-    return _open(directory, public_root=public_root)
+    return _open(directory, public_root=public_root, checkout=checkout)
 
 
 def store_for(variables: dict[str, Any], public_root: str | None = None):
-    return open_store(site_dir(variables), public_root)
+    run = variables.get(RUN_VAR) or variables.get(PLAY_VAR) or {}
+    return open_store(site_dir(variables), public_root, checkout=run.get("checkout"))
 
 
 @cache

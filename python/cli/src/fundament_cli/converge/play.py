@@ -169,9 +169,11 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
             variables: dict[str, Any] = dict(extra)
             # The output directory: where a play's own report goes, never the site. The
             # provider slots the play's controller tasks read, the only ones the secret lookup
-            # renders on the controller.
-            runner: dict[str, Any] = {"site_roles": carried, "controller_refs": sorted(
-                controller_refs(ctx.site).get(args.playbook, ()))}
+            # renders on the controller. The site directory the snapshot was taken from, whose
+            # repository the store opens for.
+            runner: dict[str, Any] = {
+                "checkout": str(ctx.site_dir), "site_roles": carried,
+                "controller_refs": sorted(controller_refs(ctx.site).get(args.playbook, ()))}
             if ctx.output is not None:
                 runner["output"] = str(ctx.output)
             if carried:

@@ -30,9 +30,11 @@ from .errors import (
 )
 from .generators import Public, generator
 from .kinds import decode, normalise
+from .owner import require
 from .provider import Provider, Status, outside_sandbox, provider_class
 from .refs import Ref, entity_check, parse_prefix, parse_ref, under
-from .settings import load_settings, moved_settings
+from .settings import load_settings
+from .settings import settings_path as default_settings
 from .site import SiteView, load_view
 from .slots import DerivedSlot, Slot
 
@@ -586,17 +588,20 @@ def open_dir(path: str | os.PathLike, *, create: bool = False) -> int:
 def open_store(site_dir: str | os.PathLike, *, settings_path: str | os.PathLike | None = None,
                env: Mapping[str, str] = os.environ,
                public_root: str | os.PathLike | None = None,
-               view: SiteView | None = None) -> Store:
+               view: SiteView | None = None,
+               checkout: str | os.PathLike | None = None) -> Store:
     """The site's store: its view from the model, its providers from this controller's
     settings; public halves under `public_root` (default `<site_dir>/public`). A caller that
-    holds the model loaded passes the `view` it derived, which saves a second load."""
+    holds the model loaded passes the `view` it derived, which saves a second load. A caller
+    whose `site_dir` is a snapshot names the site directory it was taken from, `checkout`: the
+    store opens for the repository it belongs to (`owner`), and a snapshot lies in none."""
     view = load_view(site_dir) if view is None else view
     if view.config is None:
         raise SettingsError(f"site {view.name}: site.yml has no secrets: {{type}}")
     classes = {t: provider_class(t) for t in view.config.types}
-    settings = load_settings(view.name, path=settings_path, env=env)
-    providers = {t: cls(view.name, settings.get(t, {})) for t, cls in classes.items()}
-    hint = moved_settings(view.name) if settings_path is None else None
-    for provider in providers.values():
-        provider.hint = hint or ""
+    file = default_settings(view.key) if settings_path is None else Path(settings_path)
+    settings = load_settings(view.key, path=file, env=env)
+    providers = {t: cls(view.name, settings.get(t, {}), key=view.key)
+                 for t, cls in classes.items()}
+    require(view, file, providers, Path(view.site_dir if checkout is None else checkout), env)
     return Store(view, providers, None if public_root is None else Path(public_root))

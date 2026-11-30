@@ -54,7 +54,8 @@ class ActionModule(ActionBase):
                     "refusals": lines, "warnings": [], "msg": "preflight: " + "; ".join(lines)}
         try:
             # The view from the run's snapshot, the public halves' walk in the checkout.
-            store = open_store(run["site_dir"], public_root=Path(run["checkout"]) / "public")
+            store = open_store(run["site_dir"], public_root=Path(run["checkout"]) / "public",
+                               checkout=run["checkout"])
             found = preflight.check(site, inv, hosts, run, site_dirs=site_dirs,
                                     host_tiers=host_tiers, snapshot=None,
                                     checkouts=preflight.checkout_refusals(), store=store)

@@ -317,7 +317,8 @@ def test_site_directory_resolves_against_the_working_directory_and_walks_up(tmp_
         site_directory(None, cwd=tmp_path)
 
 
-def test_init_store_runs_the_git_crypt_providers_and_its_refusals_are_exit_2(run, store):
+def test_init_store_runs_the_git_crypt_providers_and_its_refusals_are_exit_2(run, store,
+                                                                             monkeypatch):
     """cli-iface: the op reaches the git-crypt provider; a site on another provider type and
     every refusal of the provider (the rule, no git-crypt, a directory in use) are usage."""
     from types import SimpleNamespace
@@ -334,6 +335,7 @@ def test_init_store_runs_the_git_crypt_providers_and_its_refusals_are_exit_2(run
             raise SettingsError("x: exists and is not empty")
         return "created x"
     store.providers["git-crypt"] = SimpleNamespace(init_store=init_store)
+    monkeypatch.setattr(cli.owner, "record", lambda view: None)  # test_secret_owner.py
     code, _out, err = run("init-store")
     assert code == 2 and "exists and is not empty" in err
     code, _out, err = run("init-store", "--remote", "ssh://git.example.org/store.git")

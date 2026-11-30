@@ -42,11 +42,18 @@ class SiteView:
     name: str
     site_dir: Path
     config: StoreConfig | None
+    base_domain: str
     # namespace -> entity names; None: the model does not model the namespace yet.
     entities: Mapping[str, frozenset[str] | None] = field(default_factory=dict)
     slots: tuple[DerivedSlot, ...] = ()
     # pointer ref -> the owning ref it shares.
     shared: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def key(self) -> str:
+        """What the site's store goes by on a controller. A site name holds no dot, so the two
+        read back as one pair: sites of one name meet here only under one base domain."""
+        return f"{self.name}.{self.base_domain}"
 
 
 def load_view(site_dir: str | Path) -> SiteView:

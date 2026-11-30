@@ -28,7 +28,7 @@ The command is the operator's; an agent never runs it against a store
 
 | Op | Does |
 |---|---|
-| `init-store [--remote URL]` | create the git-crypt store at the controller's checkout path, the default `~/.config/fundament/secrets/<site>` when the settings file names none: `git init`, `git-crypt init`, the attributes, the sentinel, one commit; with `--remote` the remote added and pushed with the branch tracking it ([providers.md#creating-a-store](providers.md#creating-a-store)); refused (exit 2) on a path off the rule, without git-crypt, on a directory that is not empty, and on a site whose store is not git-crypt |
+| `init-store [--remote URL]` | create the git-crypt store at the controller's checkout path, the default `~/.config/fundament/secrets/<site>.<base domain>` when the settings file names none: `git init`, `git-crypt init`, the attributes, the sentinel, one commit, the repository it belongs to recorded in the settings file before; with `--remote` the remote added and pushed with the branch tracking it ([providers.md#creating-a-store](providers.md#creating-a-store)); refused (exit 2) on a path off the rule, without git-crypt, on a directory that is not empty, and on a site whose store is not git-crypt |
 | `init <ref>` | fill a `generate` slot through the slot's generator; prints only the public fields and the public file's path |
 | `put <ref> --from-file F [--kind K] [--replace]` | import a value from a file, create-only unless `--replace`; an identical replace reports `unchanged`; `--kind` names the kind of a ref no slot derives; into a slot with a pair generator it writes the public half and prints the file to commit ([index.md#public-halves](index.md#public-halves)); `--replace` on a `pinned` slot is refused before the prompt, exit 2, naming the rotation procedure where the product has one ([index.md#slots-and-gates](index.md#slots-and-gates)) |
 | `get <ref> --to-file F [--mode M] [--owner U] [--group G] [--kind K]` | write the value to a new file |
@@ -51,7 +51,9 @@ that breaks the rule or its owner and mode check, a `$HOME` that
 disagrees with the passwd home and a uid without a passwd entry fail
 every subcommand, `check` included,
 when the store is opened, with the "store unavailable" exit code
-([index.md#controller-settings](index.md#controller-settings)).
+([index.md#controller-settings](index.md#controller-settings)); so do a store
+of another repository, one that records none, and one still under the bare
+site name ([index.md#whose-store-it-is](index.md#whose-store-it-is)).
 
 ## Rules
 

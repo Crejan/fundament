@@ -21,7 +21,8 @@ def view(site: Site, site_dir: Path) -> SiteView:
     if problems:
         raise ModelError(problems)
     return SiteView(name=site.info.name, site_dir=site_dir, config=site.info.secrets,
-                    entities=entities(site), slots=tuple(slots), shared=shared)
+                    base_domain=site.info.base_domain, entities=entities(site),
+                    slots=tuple(slots), shared=shared)
 
 
 def load(site_dir: Path) -> SiteView:

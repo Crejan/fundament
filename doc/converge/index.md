@@ -374,7 +374,10 @@ the mesh inventory its mesh provider's management token, the cloud plays their a
 and the public zone's, the deploy its deploy key, the people plays the hosted directory's admin
 key. On the controller the secret lookup and the secret actions render a slot from that list
 alone; a converge declares none
-([../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret)).
+([../secret-store/ansible.md#lookup-secret](../secret-store/ansible.md#lookup-secret)). Every play
+also gets `fundament_play.checkout`, as a converge gets `fundament_run.checkout`: the site
+directory the snapshot was taken from, whose repository the store opens for
+([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
 
 What it does not do:
 

@@ -207,7 +207,7 @@ def world(monkeypatch):
         entities={"host": None, "service": None, "account": None, "person": None})
     store.put("site/automation-key", private, "blob")
     monkeypatch.setattr("fundament_secrets.open_store",
-                        lambda d, public_root=None, view=None: store)
+                        lambda d, public_root=None, view=None, checkout=None: store)
     monkeypatch.setattr(release, "product_checkout", lambda: None)
     settings = top / ".config" / "fundament" / "secrets" / "converge"
     settings.mkdir(parents=True)

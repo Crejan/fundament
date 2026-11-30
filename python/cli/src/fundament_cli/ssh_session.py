@@ -235,7 +235,8 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
             with timed(record, "store_open"):
                 # The model is loaded already: the store's view derives from it, not from a
                 # second load of the snapshot.
-                store = open_store(snap, public_root=site_dir / "public", view=view(site, snap))
+                store = open_store(snap, public_root=site_dir / "public", view=view(site, snap),
+                                   checkout=site_dir)
             with timed(record, "host_keys"):
                 seed, halves, empty = cli._seed(site, snap, store, strict, keys, contacted,
                                                 read=frozenset(contacted))

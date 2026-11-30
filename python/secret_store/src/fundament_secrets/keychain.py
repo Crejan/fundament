@@ -1,7 +1,7 @@
 """The keychain provider: a shared Apple Passwords group (decision 16).
 
-Service `fundament/<site>`, account the ref. The operations here are the contract; the
-transport (`keychain_transport`) is the one module a signed helper would replace.
+Service `fundament/<key>` (`SiteView.key`), account the ref. The operations here are the
+contract; the transport (`keychain_transport`) is the one module a signed helper would replace.
 """
 
 from __future__ import annotations
@@ -36,10 +36,10 @@ class Keychain(Provider):
         "max_bytes": (int, REQUIRED),
     }
 
-    def __init__(self, site, settings, transport: Transport | None = None) -> None:
-        super().__init__(site, settings)
+    def __init__(self, site, settings, transport: Transport | None = None, *, key: str) -> None:
+        super().__init__(site, settings, key=key)
         self._transport = transport
-        self.service = f"fundament/{site}"
+        self.service = f"fundament/{key}"
 
     @property
     def transport(self) -> Transport:

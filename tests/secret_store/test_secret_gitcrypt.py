@@ -41,6 +41,7 @@ README !filter !diff
 site/plain/** !filter !diff
 """
 R = parse_ref
+KEY = "example.example.org"
 
 
 class World:
@@ -68,7 +69,7 @@ class World:
                         "main").stdout.splitlines()
 
     def provider(self, clone: Path, **settings) -> GitCrypt:
-        return GitCrypt("example", {"checkout": str(clone), **settings})
+        return GitCrypt("example", {"checkout": str(clone), **settings}, key=KEY)
 
 
 @pytest.fixture
@@ -227,16 +228,16 @@ def test_plaintext_blob_is_caught_after_commit(world, monkeypatch):
 
 
 def test_another_sites_store_and_bad_settings(world):
-    assert GitCrypt("other", {"checkout": str(world.a)}).status().state == "denied"
+    assert GitCrypt("other", {"checkout": str(world.a)}, key=KEY).status().state == "denied"
     # cli-iface: the default checkout, not made yet, is no store and no boundary finding.
-    assert GitCrypt("example", {}).status().state == "unconfigured"
-    assert "init-store" in GitCrypt("example", {}).status().detail
-    assert GitCrypt("example", {}).paths() == ()
-    assert GitCrypt("example", {"checkout": "relative"}).status().state == "unconfigured"
-    assert GitCrypt("example", {"checkout": str(world.a / "host")}).status().state == \
+    assert GitCrypt("example", {}, key=KEY).status().state == "unconfigured"
+    assert "init-store" in GitCrypt("example", {}, key=KEY).status().detail
+    assert GitCrypt("example", {}, key=KEY).paths() == ()
+    assert GitCrypt("example", {"checkout": "relative"}, key=KEY).status().state == "unconfigured"
+    assert GitCrypt("example", {"checkout": str(world.a / "host")}, key=KEY).status().state == \
         "unconfigured"
     with pytest.raises(SettingsError):
-        GitCrypt("example", {}).get(R("site/x"))
+        GitCrypt("example", {}, key=KEY).get(R("site/x"))
 
 
 def test_dirty_tree_and_busy_lock(world):
@@ -258,7 +259,7 @@ def test_store_over_git_crypt(world, tmp_path):
 
     from fundament_secrets import SiteView, Store, StoreConfig
 
-    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"),
+    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"), "example.org",
                     {"host": frozenset({"h1"}), "service": frozenset({"idp"})}, SLOTS)
     store = Store(view, {"git-crypt": world.provider(world.a)})
     public = store.init("host/h1/ssh-host-key")
@@ -280,7 +281,7 @@ def test_a_run_on_another_clone_sees_what_was_written_through_the_first(world, t
     from fundament_secrets import SiteView, Store, StoreConfig
 
     ref, minted = "host/h1/bmc-login", "account/svc-a/keytab"
-    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"),
+    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"), "example.org",
                     {"host": frozenset({"h1"}), "account": None},
                     (derived(ref, "record", "stop"), derived(minted, "blob", "mint")))
     a = world.provider(world.a)
@@ -332,7 +333,7 @@ def test_a_put_after_an_interrupted_write_repairs_and_stores(world, tmp_path):
 
     from fundament_secrets import SiteView, Store, StoreConfig
 
-    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"),
+    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"), "example.org",
                     {"host": frozenset({"h1"}), "service": frozenset({"idp"}),
                      "account": None}, SLOTS)
     provider = world.provider(world.a)
@@ -407,7 +408,7 @@ def test_a_gate_after_an_interrupted_write_repairs_and_generates(world, tmp_path
 
     from fundament_secrets import SiteView, Store, StoreConfig
 
-    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"),
+    view = SiteView("example", tmp_path / "site", StoreConfig("git-crypt"), "example.org",
                     {"host": frozenset({"h1"}), "service": frozenset({"idp"}),
                      "account": None}, SLOTS)
     store = Store(view, {"git-crypt": world.provider(world.a)})
@@ -544,19 +545,19 @@ def test_the_checkout_defaults_beside_the_settings_file(tmp_path, monkeypatch):
     from secret_fakes import home_at
 
     home_at(monkeypatch, tmp_path)
-    default = GitCrypt("example", {})
-    assert default.root == tmp_path / ".config" / "fundament" / "secrets" / "example"
-    named = GitCrypt("example", {"checkout": str(tmp_path / "secrets" / "s")})
+    default = GitCrypt("example", {}, key=KEY)
+    assert default.root == tmp_path / ".config" / "fundament" / "secrets" / KEY
+    named = GitCrypt("example", {"checkout": str(tmp_path / "secrets" / "s")}, key=KEY)
     assert named.root == tmp_path / "secrets" / "s"
-    assert GitCrypt("example", {}).unconfigured() is None
+    assert GitCrypt("example", {}, key=KEY).unconfigured() is None
 
 
 def test_init_store_creates_a_store_the_provider_opens(world, tmp_path):
     """Without a remote the store is committed and waits for one; with it, usable at once.
     The world's home is the temp directory, so the default lies under it."""
-    provider = GitCrypt("example", {})
+    provider = GitCrypt("example", {}, key=KEY)
     root = provider.root
-    assert root == tmp_path / ".config" / "fundament" / "secrets" / "example"
+    assert root == tmp_path / ".config" / "fundament" / "secrets" / KEY
     outcome = provider.init_store()
     assert outcome.startswith(f"created {root} without a remote")
     assert "push -u origin main" in outcome
@@ -582,16 +583,16 @@ def test_init_store_creates_a_store_the_provider_opens(world, tmp_path):
     provider.put(R("host/h1/bmc-login"), b'{"a": "b"}')
     log = world.git(tmp_path, "--git-dir", str(remote), "log", "--format=%s", "main").stdout
     assert log.splitlines() == ["secret: put host/h1/bmc-login", "store: init example"]
-    assert GitCrypt("other", {"checkout": str(root)}).status().state == "denied"
+    assert GitCrypt("other", {"checkout": str(root)}, key=KEY).status().state == "denied"
 
 
 def test_init_store_refuses_a_path_off_the_rule_and_a_missing_git_crypt(world, tmp_path,
                                                                         monkeypatch):
-    off = GitCrypt("example", {"checkout": str(tmp_path / "plain")})
+    off = GitCrypt("example", {"checkout": str(tmp_path / "plain")}, key=KEY)
     with pytest.raises(SettingsError, match="has no 'secrets' path segment"):
         off.init_store()
     assert not (tmp_path / "plain").exists()
     monkeypatch.setattr("fundament_secrets.gitcrypt.shutil.which", lambda name: None)
     with pytest.raises(SettingsError, match="install the package git-crypt"):
-        GitCrypt("example", {}).init_store()
-    assert not GitCrypt("example", {}).root.exists()
+        GitCrypt("example", {}, key=KEY).init_store()
+    assert not GitCrypt("example", {}, key=KEY).root.exists()

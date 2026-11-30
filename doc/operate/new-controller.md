@@ -12,8 +12,9 @@ Paths under the real passwd home, per site:
 
 | What | Default path | Set by |
 |---|---|---|
-| The store's settings | `~/.config/fundament/secrets/<site>.toml` (optional) | [../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings) |
-| The git-crypt store checkout | `~/.config/fundament/secrets/<site>`, or the settings' `[git-crypt] checkout` | [../secret-store/providers.md#git-crypt](../secret-store/providers.md#git-crypt) |
+| The store's settings | `~/.config/fundament/secrets/<site>.<base domain>.toml`: the repository the store belongs to, and what differs from the defaults | `init-store`, or the operator ([../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings)) |
+| The git-crypt store checkout | `~/.config/fundament/secrets/<site>.<base domain>`, or the settings' `[git-crypt] checkout` | [../secret-store/providers.md#git-crypt](../secret-store/providers.md#git-crypt) |
+| The exported key, where it is kept on this controller | `~/.config/fundament/secrets/<site>.<base domain>.key` | the operator; the product reads it nowhere |
 | The converge's settings | `~/.config/fundament/secrets/converge/<site>.toml` (optional): `state`, `output`, `agent_key_lifetime`, `store_refresh` | [../converge/index.md#controller-settings](../converge/index.md#controller-settings) |
 | Run lock, carried `known_hosts`, run directories | `state`, default `~/.local/state/fundament/<site>` | the converge settings |
 | Kept run outputs | `output`, default `<state>/out` | the converge settings |
@@ -54,13 +55,16 @@ configuration.
 2. Clone the store's remote with git into the checkout path (a clone, not a worktree), unlock it
    with the exported key, and set the checkout root to mode 0700:
    ```
-   git clone <store remote> ~/.config/fundament/secrets/<site>
-   cd ~/.config/fundament/secrets/<site> && git-crypt unlock <exported key file>
-   chmod 700 ~/.config/fundament/secrets/<site>
+   git clone <store remote> ~/.config/fundament/secrets/<site>.<base domain>
+   cd ~/.config/fundament/secrets/<site>.<base domain> && git-crypt unlock <exported key file>
+   chmod 700 ~/.config/fundament/secrets/<site>.<base domain>
    ```
    A clone at another path goes into the store's settings file as `[git-crypt] checkout`.
-3. Clone the site repository's remote (`git clone <site remote>`) and stay on `main`; `SITE` below
-   is the site directory in that clone.
+3. Clone the site repository's remote (`git clone <site remote>`, not shallow) and stay on `main`;
+   `SITE` below is the site directory in that clone. `fundament secret SITE status` then refuses
+   with exit 4, `does not record the repository the store belongs to`, and prints one command: it
+   appends the repository to the store's settings file. Run it
+   ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
 4. `fundament controller SITE check`, or `make init` in the site directory, which runs it once
    `fundament` is on `PATH`: one line per prerequisite, `ok:` or `finding:` with its fix (the
    release at the pin, the docs extra, the tools, the converge settings, the store and its clone,
