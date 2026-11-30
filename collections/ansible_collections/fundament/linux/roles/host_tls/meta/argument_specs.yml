@@ -28,13 +28,6 @@ argument_specs:
         default: []
         description: Units that read the pair only at start, try-restarted when it changes,
           at converge and after a renewal. Bound.
-      host_tls_roots:
-        type: list
-        elements: str
-        default: []
-        description: Further roots, each its DER as one base64 string, that ca.pem carries
-          after the site root, so a client here verifies their certificates too; the
-          origin's on a site its machines visit. Bound.
       host_tls_renewal:
         type: str
         choices: [converge, daemon]

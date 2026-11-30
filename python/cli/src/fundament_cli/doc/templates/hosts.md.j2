@@ -29,7 +29,5 @@ names alone:
 None yet: site {{ trust.origin }} has not committed its `public/site/ca/ssh.pub`.
 {% endif %}
 
-Every host here with a TLS certificate carries {{ trust.origin }}'s root after this site's in
-`/etc/fundament/tls/ca.pem` (`fundament.linux.host_tls`){% if not trust.root %}, once site
-{{ trust.origin }} commits its `public/site/ca/x509.pub`; until then that role is refused{% endif %}.
+Over TLS this site trusts its own root alone: no visitor's certificate verifies here.
 {% endif %}

@@ -101,28 +101,27 @@
         mode: '0644'
       notify: Restart what reads the pair
 
-# The bundle a client here verifies by: the site root, then host_tls_roots. A certificate that
-# daemon renewal keeps is not re-signed, so the site root is then the bundle's first block,
-# which a signing wrote.
-- name: Read the root bundle the host holds
+# The site root alone, whatever the file held: its readers verify hosts of this site, and a
+# further root could sign for their names. A certificate that daemon renewal keeps is not
+# re-signed, so the root is then the file's first block, which a signing wrote.
+- name: Read the root the host holds
   ansible.builtin.slurp:
     src: "/etc/fundament/tls/ca.pem"
-  register: host_tls_held_roots
+  register: host_tls_held_ca
   failed_when: false
   when: host_tls_signed is skipped
 
-- name: Install the root bundle
-  ansible.builtin.template:
-    src: ca.pem.j2
+- name: Install the site CA certificate
+  ansible.builtin.copy:
+    content: >-
+      {{ host_tls_signed.ca if host_tls_signed is not skipped
+         else host_tls_held_ca.content | b64decode | community.crypto.split_pem | first }}
     dest: "/etc/fundament/tls/ca.pem"
     owner: root
     group: root
     mode: '0644'
-  vars:
-    host_tls_site_root: >-
-      {{ host_tls_signed.ca if host_tls_signed is not skipped
-         else host_tls_held_roots.content | b64decode | community.crypto.split_pem | first }}
-  when: host_tls_signed is not skipped or host_tls_held_roots.content is defined
+  register: host_tls_ca
+  when: host_tls_signed is not skipped or host_tls_held_ca.content is defined
   notify: Restart what reads the pair
 
 # What step ca renew runs after each renewal: the modes the converge sets, then the units
@@ -172,11 +171,13 @@
       renewal daemon
   when: ansible_check_mode and (host_tls_step_install is changed or host_tls_renew_unit is changed)
 
+# It reads the root at its start only.
 - name: Run the renewal daemon
   ansible.builtin.systemd_service:
     name: fundament-cert-renew.service
     enabled: true
-    state: "{{ 'restarted' if host_tls_renew_unit is changed else 'started' }}"
+    state: "{{ 'restarted' if host_tls_renew_unit is changed or host_tls_ca is changed
+               else 'started' }}"
     daemon_reload: "{{ host_tls_renew_unit is changed }}"
   when:
     - host_tls_renewal == 'daemon'

@@ -6,6 +6,7 @@ keeper stands in at)."""
 from __future__ import annotations
 
 import base64
+import configparser
 import os
 import re
 import shutil
@@ -13,15 +14,16 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from cryptography import x509
 
 from fundament_cli import doc
 from fundament_cli.converge import targets
 from fundament_cli.converge.errors import Refused
 from fundament_model import ModelError, inventory, load_site
-from fundament_model.bindings import bind_host_tls, ca_names
+from fundament_model.bindings import ca_names
 from fundament_model.origin import visitor_trust
-from fundament_model.profile_table import Param, level_values
+from fundament_model.profile_table import Param, bound_values, level_values
 from fundament_model.query import addresses, fqdn
 from fundament_model.secret_slots import derive
 
@@ -94,10 +96,7 @@ def test_a_visitors_host_certificate_verifies_at_the_site(repo):
     """A visitor keeps the host certificates its origin's CA signs. A client here holding the
     site's own `@cert-authority *` line and the origin's line finds the origin's CA for every
     name a visitor is reached by, and for no host of the site: the trap is the stand-in, which
-    answers under its origin name with a certificate of the site's CA. The hosts here with a
-    TLS certificate carry the origin's root after the site's."""
-    _edit(repo / "example-away" / "hosts" / "kiosk.yml", "classes: [managed]",
-          "classes: [tls-host]")
+    answers under its origin name with a certificate of the site's CA."""
     away = load_site(repo / "example-away")
     origin = away.origin
     trust = visitor_trust(away)
@@ -116,11 +115,100 @@ def test_a_visitors_host_certificate_verifies_at_the_site(repo):
     for host in away.hosts:
         for name in ca_names(away, host):
             assert cas(name) == ({own, theirs} if away.hosts[host].origin else {own}), name
-    assert bind_host_tls(away, "kiosk")["host_tls_roots"] == [trust.root]
-    assert x509.load_der_x509_certificate(base64.b64decode(trust.root)) \
-        == x509.load_pem_x509_certificate(origin.site_ca_cert.encode()) \
-        != x509.load_pem_x509_certificate(away.site_ca_cert.encode())
     assert visitor_trust(origin) is None
+
+
+COLLECTIONS = ROOT / "collections" / "ansible_collections" / "fundament"
+HOST_TLS = COLLECTIONS / "linux" / "roles" / "host_tls"
+NFS_TLS = COLLECTIONS / "storage" / "roles" / "nfs_tls"
+
+
+def _tls_site(site: Path) -> None:
+    """The kiosk, a tls-host, provides the service for agents and serves the office an mtls
+    share the keeper mounts; the keeper, a stand-in whose names its origin host has too,
+    provides the broker."""
+    _edit(site / "hosts" / "kiosk.yml", "classes: [managed]", "classes: [tls-host]")
+    release = {"url": "https://releases.example.org/tools.tar.gz", "sha256": "0" * 64}
+    with (site / "services.yml").open("a") as services:
+        yaml.safe_dump({
+            "files": {"type": "nfs", "provided_by": {"host": "kiosk"}, "segments": ["office"]},
+            "approvals": {"type": "approval-broker", "provided_by": {"host": "vault"},
+                          "params": {"release": dict(release)}},
+            "agents": {"type": "player", "provided_by": {"host": "kiosk"},
+                       "params": {"groups": ["bench-team"], "release": dict(release)}},
+        }, services)
+    (site / "storage.yml").write_text(yaml.safe_dump({"shares": {"files": {
+        "service": "files", "export": "/srv/files", "clients": {"segment": "office"},
+        "sec": "sys", "xprtsec": "mtls",
+        "mount": {"path": "/srv/files", "classes": ["keeper"]}}}}))
+
+
+def _written(role: Path, dest: str, site, host: str, held: str = "", **variables) -> str:
+    """What the role's task for `dest` writes, through Ansible's own templar, given the
+    host's bound inputs, what earlier tasks registered, and the file the host holds where the
+    role reads it back."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar, trust_as_template
+    from collection_loader import init_collections
+
+    init_collections()
+    loader = DataLoader()
+    tasks = [t for b in loader.load_from_file(str(role / "tasks" / "main.yml"),
+                                              trusted_as_template=True)
+             for t in b.get("block", [b])]
+    [(task, args)] = [(t, t[m]) for t in tasks for m in ("ansible.builtin.copy",
+                      "ansible.builtin.template") if t.get(m, {}).get("dest") == dest]
+    read = {t["register"]: {"content": base64.b64encode(held.encode()).decode()}
+            for t in tasks if t.get("ansible.builtin.slurp", {}).get("src") == dest}
+    values, problems = bound_values(site, host)
+    assert problems == []
+    prefix = f"fundament.{role.parents[1].name}.{role.name}."
+    variables |= read | {k.removeprefix(prefix): p.value for k, p in values.items()
+                         if k.startswith(prefix)}
+    templar = Templar(loader=loader, variables=variables)
+    variables |= {k: templar.template(v) for k, v in task.get("vars", {}).items()}
+    source = args.get("content") or trust_as_template(
+        (role / "templates" / args["src"]).read_text())
+    return Templar(loader=loader, variables=variables).template(source)
+
+
+def _certs(pem: str) -> list[x509.Certificate]:
+    return x509.load_pem_x509_certificates(pem.encode())
+
+
+def _player_root() -> str:
+    role = COLLECTIONS / "workstation" / "roles" / "player"
+    return yaml.safe_load((role / "vars" / "main.yml").read_text())["player_tls_root"]
+
+
+@pytest.mark.parametrize("signed", [True, False])
+def test_approval_tls_trusts_the_sites_root_alone(repo, signed):
+    """The broker's TLS is verified by the site's root and no other, on a site with visitors
+    too: the origin's CA signs the broker's very names for the host the broker's host stands in
+    for, and a root has no name scope. A widened file narrows, also where daemon renewal keeps
+    the certificate and nothing is signed."""
+    _tls_site(repo / "example-away")
+    away = load_site(repo / "example-away")
+    assert set(ca_names(away, "vault")) == set(ca_names(away.origin, "vault"))
+    own, theirs = away.site_ca_cert, away.origin.site_ca_cert
+    assert _certs(own) != _certs(theirs)
+    for host in ("kiosk", "vault"):
+        written = _written(HOST_TLS, _player_root(), away, host, held=own + theirs,
+                           host_tls_signed={"ca": own} if signed else {"skipped": True})
+        assert _certs(written) == _certs(own)
+
+
+def test_tlshd_verifies_both_its_ends_by_the_sites_root(repo):
+    """A server and a client of an xprtsec share on a site with visitors: the file both
+    sections name is the one held to the site root above."""
+    _tls_site(repo / "example-away")
+    away = load_site(repo / "example-away")
+    assert visitor_trust(away) is not None
+    for host in ("kiosk", "vault"):
+        conf = configparser.ConfigParser()
+        conf.read_string(_written(NFS_TLS, "/etc/tlshd.conf", away, host))
+        assert {conf[f"authenticate.{end}"]["x509.truststore"]
+                for end in ("client", "server")} == {_player_root()}
 
 
 def _outside(repo: Path, tmp_path: Path) -> str:

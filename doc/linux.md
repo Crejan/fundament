@@ -1086,14 +1086,14 @@ Predicate `host_tls`, binding `bind_host_tls`.
 |---|---|---|
 | `/etc/fundament/tls/host.key` | `root:<host_tls_group>` 0640 | P-256, made on the host, never leaves it |
 | `/etc/fundament/tls/host.pem` | `root:root` 0644 | the certificate, server and client usage, subject the host's DNS name |
-| `/etc/fundament/tls/ca.pem` | `root:root` 0644 | the site root (`public/site/ca/x509.pub`), then `host_tls_roots`: what a client verifies the host's listeners and its peers by |
+| `/etc/fundament/tls/ca.pem` | `root:root` 0644 | the site root alone (`public/site/ca/x509.pub`), what a client verifies the host's listeners by |
 
-`host_tls_roots` is empty but on a site whose origin's machines visit it: there it carries the
-origin's root (`<origin>/public/site/ca/x509.pub`), since a visitor keeps the certificates its
-origin signs ([model/origin.md#trust-in-a-visitor](model/origin.md#trust-in-a-visitor)). A root
-takes no name scope, so a certificate the origin's CA signed for a stand-in's name verifies here
-too. Where daemon renewal keeps the certificate and nothing is signed, the bundle's first block,
-which a signing wrote, stands for the site root.
+`ca.pem` carries no further root on a site with an origin either: a root has no name scope, and the
+origin's CA signs names that hosts of this site answer to
+([model/origin.md#trust-in-a-visitor](model/origin.md#trust-in-a-visitor)). Where daemon renewal
+keeps the certificate and nothing is signed, the file's first block, which a signing wrote, stands
+for the site root, and what follows it goes; the renewal daemon, which reads it at its start only,
+restarts on a change.
 
 The first certificate is signed on the controller (`fundament.core.site_ca_sign`). Renewal,
 `host_tls_renewal`: `daemon`, the class `tls-host`'s value, leaves it to `step ca renew --daemon`
@@ -1113,8 +1113,7 @@ at converge and by the renewal hook.
 
 Refusals, not half values: `host_tls_names` on a `tls-host` or an approval service's provider
 without a DNS name (an NFS end without one keeps its model name as subject);
-`host_tls_ca_url` under `daemon` renewal on a site without a `ca` service; `host_tls_roots` on a
-site with visitors whose origin has not committed `public/site/ca/x509.pub`.
+`host_tls_ca_url` under `daemon` renewal on a site without a `ca` service.
 
 Traps: the renewal hook (`/usr/local/sbin/fundament-host-tls-renewed`) restores the
 certificate's mode, since what step writes back is not the converge's concern.

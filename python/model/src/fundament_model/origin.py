@@ -14,13 +14,9 @@ people stay the site's.
 
 from __future__ import annotations
 
-import base64
 import ipaddress
 from dataclasses import dataclass, field, replace
 from typing import Any
-
-from cryptography import x509
-from cryptography.hazmat.primitives.serialization import Encoding
 
 from ._check import NAME, Check
 from ._parse import named
@@ -365,31 +361,27 @@ def visitor_ssh_findings(site: Site) -> list[str]:
 
 @dataclass(frozen=True)
 class VisitorTrust:
-    """What a client here takes beside the site's own trust to verify a visitor, whose host
-    certificates its origin's CA signs: the origin's SSH CA as one known_hosts line for the
-    visitors' names, and the origin's root, its DER as one base64 string as a bound value
-    carries a certificate. Either is None where the origin has not committed its half."""
+    """What an ssh client here takes beside the site's own line to verify a visitor, whose host
+    certificates its origin's CA signs: that CA as one known_hosts line for the visitors' names,
+    None where the origin has not committed its half."""
     origin: str
     ssh: str | None
-    root: str | None
 
 
 def visitor_trust(site: Site) -> VisitorTrust | None:
-    """The origin's CA halves for this site's visitors, from the origin's committed files
-    (`Site.origin.ssh_ca_public`, `site_ca_cert`); None without an origin or a visitor. The
-    line's patterns are the names each visitor is reached by here and no other, so the
-    origin's CA vouches for no host of this site, a stand-in under its origin name included.
-    A root takes no pattern: it verifies whatever its CA signed."""
+    """The origin's SSH CA for this site's visitors, from the origin's committed half
+    (`Site.origin.ssh_ca_public`); None without an origin or a visitor. The line's patterns are
+    the names each visitor is reached by here and no other, so the origin's CA vouches for no
+    host of this site, a stand-in under its origin name included. Its root is not given: a root
+    takes no pattern, so over TLS the site trusts its own alone."""
     origin = site.origin
     if origin is None:
         return None
-    visitors = sorted(n for n, h in site.hosts.items() if h.origin == origin.info.name)
-    if not visitors:
+    visiting = sorted(n for n, h in site.hosts.items() if h.origin == origin.info.name)
+    if not visiting:
         return None
-    key, pem = origin.ssh_ca_public, origin.site_ca_cert
-    patterns = ",".join(n for v in visitors for n in ca_names(site, v))
+    key = origin.ssh_ca_public
+    patterns = ",".join(n for v in visiting for n in ca_names(site, v))
     return VisitorTrust(
         origin=origin.info.name,
-        ssh=f"@cert-authority {patterns} {' '.join(key.split()[:2])}" if key else None,
-        root=base64.b64encode(x509.load_pem_x509_certificate(pem.encode("ascii")).public_bytes(
-            Encoding.DER)).decode("ascii") if pem else None)
+        ssh=f"@cert-authority {patterns} {' '.join(key.split()[:2])}" if key else None)

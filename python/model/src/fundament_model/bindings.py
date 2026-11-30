@@ -3534,10 +3534,8 @@ def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
     """The certificate's names, the host's DNS name its subject (a server of an xprtsec
     share adds what its clients mount it by); the signer a host renews at; the units that
     read the pair at their start restarted on a new one: tlshd where it runs, an approval
-    service's, whose key is a credential systemd copies at the start; on a site with
-    visitors, their origin's root, which a client here verifies them by beside the site's."""
+    service's, whose key is a credential systemd copies at the start."""
     from .ca import signer
-    from .origin import visitor_trust  # origin imports this module
 
     require_host(site, host)
     dns = fqdn(site, host)
@@ -3560,18 +3558,11 @@ def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
     if renewal == "daemon" and found is None:
         url = Refusal(f"host {host}: host_tls_renewal daemon renews at the site's ca service "
                       "and the site has none")
-    trust = visitor_trust(site)
-    roots: list[str] | Refusal = []
-    if trust is not None:
-        roots = [trust.root] if trust.root else Refusal(
-            f"host {host}: the visitors from origin {trust.origin} present certificates its CA "
-            f"signed, and {trust.origin}/public/site/ca/x509.pub is missing; commit it there")
     return {"host_tls_names": names,
             "host_tls_ca_url": url,
             "host_tls_ca_days": site.services[found.service].params["host_days"]
             if found else 30,
-            "host_tls_reload": (["tlshd.service"] if served or mounted else []) + approvals,
-            "host_tls_roots": roots}
+            "host_tls_reload": (["tlshd.service"] if served or mounted else []) + approvals}
 
 
 # --- dns-zone: names a source fills, served by the zone's host, forwarded by the resolvers ---
