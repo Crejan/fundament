@@ -75,6 +75,17 @@ No converge is forced. The plain-NFS finding of a site without a directory now e
 `no such finding any more`, and the new lines are acknowledged again
 ([read-findings.md](read-findings.md)).
 
+### Who left is locked
+
+From the release where a leaver's account is locked whoever made it
+([../linux.md#who-left-is-locked](../linux.md#who-left-is-locked)), a converge of a site without a
+directory locks the account of everyone who left on every converged host that has it under that
+login and that uid, and takes it out of the role's groups. Run `fundament converge SITE --check`
+first: it names each account it would lock, with host, login, uid and the groups it leaves, and
+changes nothing. Where a lock did not hold or cannot be told, the real run ends for that host and
+names the account as `not known to be locked`
+([offboard-person.md#an-account-not-known-to-be-locked](offboard-person.md#an-account-not-known-to-be-locked)).
+
 ### A site goes by name and base domain
 
 From the release where what a site keeps on a controller goes by its name and base domain
