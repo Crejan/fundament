@@ -13,7 +13,8 @@ ExecStart=/usr/local/bin/node_exporter \
   --collector.cpu.info \
   --collector.bonding{% if node_exporter_systemd_units %} \
   --collector.systemd \
-  --collector.systemd.unit-include={{ node_exporter_systemd_units }}{% endif %}{% for arg in node_exporter_extra_args %} \
+  --collector.systemd.unit-include={{ node_exporter_systemd_units }}{% endif %}{% if node_exporter_mountstats %} \
+  --collector.mountstats{% endif %}{% for arg in node_exporter_extra_args %} \
   {{ arg }}{% endfor %}
 
 {% if node_exporter_restart | length > 0 %}

@@ -9,4 +9,4 @@ Traps:
 - A reload's exit status lies (ExecReload is a HUP): the handler reads prometheus_config_last_reload_successful.
 - A pack with no template in this role is reported, not rendered: its owner has not shipped it yet.
 - absent() takes no regex: a guard pins one instance, so a pack names one host.
-- NfsClientMountstatsMissing fires where no NFS client's exporter runs with `--collector.mountstats` (`node_exporter_extra_args`), and is not rendered where the model scrapes no NFS client.
+- NfsClientMountstatsMissing fires per scraped NFS client that is up and reports no successful mountstats collector (`node_scrape_collector_success`), never on a client that is off or mounts nothing at the moment; not rendered where the model scrapes no NFS client.

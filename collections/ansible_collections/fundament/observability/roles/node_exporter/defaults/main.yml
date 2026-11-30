@@ -8,6 +8,7 @@ node_exporter_systemd_units: ''
 node_exporter_listen_address: :9100
 node_exporter_restart: ''
 node_exporter_collectors: {}
+node_exporter_mountstats: false
 node_exporter_extra_args: []
 node_exporter_after: network-online.target
 node_exporter_wants: network-online.target

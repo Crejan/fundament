@@ -180,6 +180,19 @@ planted a value there, or it was committed past the filter long ago
 the `PATH` of whoever reads, and a store with a named key has its `key_name` in the settings, which
 only a write asked for until then.
 
+### The mountstats collector follows the NFS mounts
+
+From the release where the node exporter of a scraped host that mounts NFS runs the mountstats
+collector by its binding ([../observability.md](../observability.md)), a site that gave
+`--collector.mountstats` itself deletes it from every
+`fundament.observability.node_exporter.node_exporter_extra_args` it sets, on a class in
+`catalogue/profiles.yml`, a hardware or cpu row, or a host; the `--no-` form too. The load refuses
+the value by name until it is gone: node_exporter refuses a flag given twice and does not start.
+An option left empty by the deletion goes as well. At the next converge of each such host its
+exporter restarts with the collector, and of the metrics host the alert
+`NfsClientMountstatsMissing` is per client: it names a client that is up and reports no working
+collector for an hour, and no longer fires where every client is off or mounts nothing.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

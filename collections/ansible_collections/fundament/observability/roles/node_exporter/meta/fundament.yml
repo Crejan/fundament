@@ -7,3 +7,4 @@ bound:
 - node_exporter_listen_address
 - node_exporter_restart
 - node_exporter_collectors
+- node_exporter_mountstats

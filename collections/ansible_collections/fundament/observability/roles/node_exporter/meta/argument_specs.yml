@@ -36,9 +36,14 @@ argument_specs:
         type: dict
         description: Collector name -> {tier, entry}, entry a kit program taking --out. Bound.
         default: {}
+      node_exporter_mountstats:
+        type: bool
+        description: Run the mountstats collector; true on a scraped host that mounts NFS. Bound.
+        default: false
       node_exporter_extra_args:
         type: list
-        description: Extra exporter arguments, such as filesystem excludes on a pool host.
+        description: Extra exporter arguments, such as filesystem excludes on a pool host;
+          never a collector flag the role gives.
         elements: str
         default: []
       node_exporter_after:

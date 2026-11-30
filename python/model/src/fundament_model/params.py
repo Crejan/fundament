@@ -38,6 +38,12 @@ ROLE_ONLY = "role_only"
 _LOOKUP_NAMES = frozenset({"lookup", "query", "q"})
 _OVERRIDE = "#jinja2:"
 SECRET_PLUGIN = "fundament.core.secret"
+# An argument list option and the flags its role's binding gives: a level giving one as well
+# starts the program with it twice, which node_exporter's flag parser refuses (it exits).
+_BOUND_FLAGS = {
+    "fundament.observability.node_exporter.node_exporter_extra_args":
+        re.compile(r"--(no-)?collector\.mountstats(=.*)?"),
+}
 
 
 # By value: an alias is one string, and each use reaches here (a full load budget of aliased
@@ -390,6 +396,12 @@ def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str) -> d
             continue
         filled = check_value(c, spec.params[option], value, here)
         if lookup_problem(c, filled, here):  # after filling: a record's field defaults too
+            continue
+        flag = _BOUND_FLAGS.get(str(key))
+        given = [a for a in filled if isinstance(a, str) and flag.fullmatch(a)] if flag else []
+        if given:
+            c.add(f"{here}: {', '.join(given)} is given by role {role}'s binding on every "
+                  "scraped host that mounts NFS; delete it from the value")
             continue
         out[str(key)] = filled
     return out

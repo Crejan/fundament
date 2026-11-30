@@ -2949,9 +2949,17 @@ def _targets(site: Site) -> list[Any]:
     return scrape_targets(site)
 
 
+def _mountstats_target(site: Site, t: Any) -> bool:
+    """A node exporter on a host that mounts NFS: it runs the mountstats collector and the
+    alert on that collector watches it. Only a node exporter publishes a client's mountstats,
+    under whatever job it has."""
+    return site.services[t.service].type == "node-exporter" and bool(nfs_mounts(site, t.host))
+
+
 def bind_node_exporter(site: Site, host: str) -> dict[str, Any]:
-    """The kit's paths, the host's monitored units and collectors, the scrape sources, and a
-    cloud VM's listener on its scrape address: its port is invisible on the public one."""
+    """The kit's paths, the host's monitored units and collectors, the scrape sources, the
+    mountstats collector of a scraped NFS client, and a cloud VM's listener on its scrape
+    address: its port is invisible on the public one."""
     from .operations import host_collectors, monitored_units
 
     h = require_host(site, host)
@@ -2966,6 +2974,8 @@ def bind_node_exporter(site: Site, host: str) -> dict[str, Any]:
         "node_exporter_listen_address": f"{target.address}:{target.port}" if bind_one else ":9100",
         "node_exporter_restart": "on-failure" if bind_one else "",
         "node_exporter_collectors": host_collectors(site, host),
+        "node_exporter_mountstats": any(
+            _mountstats_target(site, t) for t in _targets(site) if t.host == host),
     }
 
 
@@ -2987,8 +2997,7 @@ def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
     jobs: dict[str, Any] = {}
     nfs_clients: dict[str, list[str]] = {}
     for t in _targets(site):
-        # Only a node exporter publishes a client's mountstats, under whatever job it has.
-        if site.services[t.service].type == "node-exporter" and nfs_mounts(site, t.host):
+        if _mountstats_target(site, t):
             nfs_clients.setdefault(t.job, []).append(t.host)
         labels = {"instance": t.host, "service": t.service,
                   "placement": t.placement or t.host, "class": ",".join(t.classes)}

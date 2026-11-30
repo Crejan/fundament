@@ -419,7 +419,7 @@ last column says what the source did, in words.
 | `diag_wheel`, `diag_wheel_sha256` | role options, str | the package release, a controller path or https URL | empty: no dispatcher on the host | a copied verb tree |
 | `diag_policy` | role option, map, per host | the site's keys of the package's policy (its README, "What the site supplies") | none | role variables |
 | `syslog_client_forward_mode` | role option | `all` or `security`; class `workstation` sets `security` | `all` | per group |
-| `node_exporter_extra_args` | role option, per host | such as excludes on a pool host whose guests report those paths | none | per host |
+| `node_exporter_extra_args` | role option, per host | such as excludes on a pool host whose guests report those paths; never `--collector.mountstats`, which the binding gives a scraped host that mounts NFS (the load refuses it) | none | per host |
 | `node_exporter_after`, `node_exporter_wants` | role options, per host | the tunnel unit a cloud VM's listener starts after | `network-online.target` | per host |
 | `pull_source_read_groups` | role option, per host, account -> groups | what a pull account joins to read its directory | none | per group |
 | `topology_exporter_iface_prefixes` | role option | managed interface name prefixes | `lan,sfp,qsfp` | the site's names |
