@@ -37,8 +37,8 @@ From there to a host: `ssh -J <login>@{{ l.entry[0].names[0] }} <login>@<host>`.
 {% if p.ssh %}
 
 **A config for your ssh.** With [`{{ p.ssh.file }}`](../{{ p.ssh.file }}) you type a host's name
-alone and ssh takes the way through the entry by itself. The file names the entry and the hosts
-you may log in on; it holds no key and no login name.
+alone and ssh takes the way there by itself. The file names the entry and the hosts you may log
+in on and reach; it holds no key and no login name.
 
 - Save it as `~/.ssh/config.d/{{ p.ssh.site }}.conf`; a later one replaces it there.
 - Once, put the line `Include config.d/*` at the top of `~/.ssh/config`.
@@ -50,7 +50,13 @@ Host {{ p.ssh.names | join(" ") }}
     User <login>
 ```
 
-Then `ssh {{ p.ssh.example }}` goes through the entry to {{ p.ssh.example }}.
+Then `ssh {{ p.ssh.example }}` takes you to {{ p.ssh.example }}.
+{% for networks, hosts in p.ssh.direct %}
+From {{ networks | join(" or ") }}, without the entry: {{ hosts | join(", ") }}.
+{% endfor %}
+{% if p.ssh.left %}
+Not in the file: {% for why, hosts in p.ssh.left %}{{ hosts | join(", ") }} ({{ why }}){{ "" if loop.last else "; " }}{% endfor %}.
+{% endif %}
 {% endif %}
 {% if l.vpn %}
 

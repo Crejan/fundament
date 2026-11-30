@@ -30,7 +30,7 @@ directory holds the memberships ([../converge/index.md#fundament-doc](../converg
 | Section | From |
 |---|---|
 | How you log in | the backend and realm, the login methods of the profile's persons, the `ssh-bastion` entry and the person networks its flows admit, the VPN segments whose `members` the groups hold, the realm's certificate profiles, the captive portals, the IdP's address |
-| How you log in: a config for your ssh (only where the profile logs in on a host behind the entry) | `ssh/<profile>.conf` and how it is installed: the entry's names without a jump, and each login host of the next section, by its name in the site's DNS and its short name, through the entry's first name |
+| How you log in: a config for your ssh (only where it reaches a login host behind the entry) | `ssh/<profile>.conf` and how it is installed: the entry's names without a jump, and each login host of the next section the rules admit a way to, by its name in the site's DNS and its short name; which of them it reaches without the entry and from where, which it leaves out and why |
 | Where you may log in | `access`: each class (or every host) that admits one of the groups, with its converged hosts |
 | What you may do there | the grants naming the groups, as `sudo` commands; the entitlements they stand for (`user_text`); every param of a service that names them (`user_rights`) |
 | Your data | the shares mounted where the profile logs in (home, scratch, others) with the quotas and how their datasets are kept (snapshots, backups); the shares of a server every person has an account on |
@@ -43,11 +43,27 @@ directory holds the memberships ([../converge/index.md#fundament-doc](../converg
 A section the model has nothing for says so in a sentence. What the model cannot say (how to get
 an account, how to set up a client, the house rules) belongs in the site's pages above.
 
-A profile's ssh config is as public as its page and holds no more: no key, no login name, no host
-the page does not name, nothing that runs a program. Of a host's names in the site's DNS it takes
-one on a segment the profile's people may be on; a management zone's only where the host has no
-other. Whether the entry reaches that name on ssh is the site's flows, not the file. Where one name
-in it would stand for two hosts, the command refuses with both and writes no tree.
+A profile's ssh config is as public as its page and holds no more: no key, no login name, no
+address, no host the page does not name, nothing that runs a program. Where one name in it would
+stand for two hosts, the command refuses with both and writes no tree.
+
+The way to each login host is what the rules admit to its `ssh` endpoint, judged as the controller's
+connection is (the host's own firewall and the appliance's, a deny included, a forced-command
+account's flow left out), in this order:
+
+| ssh is admitted | In the file |
+|---|---|
+| from the first host of the entry | through the entry |
+| else from a segment the groups' members may be on or a VPN pool they hold | directly; the page names those networks |
+| else from the carrier of the model's own jump (`guests.connection`: a guest whose segments the controller does not route), where one of the rows above reaches the carrier | through the carrier, by its name in the file |
+| from none of these | not in it; the page says so in a sentence, and whether it is reached from the admin network |
+
+It names the host by a name of the site's DNS that leads to an address which admits the way, one on
+a segment the profile's people may be on before a management zone's. A host without one is left
+out: nothing on a carrier maps a guest's name, `base` and the node write a host's names into its
+own `/etc/hosts` alone. A guest on a segment without a zone gets a name with a row of its `names`
+(`{name: <name>, at: <segment>}`). Not judged: a firewall outside the model, and whether `access`
+admits the profile at the entry.
 
 ## Commands
 

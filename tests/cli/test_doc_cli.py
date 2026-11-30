@@ -429,35 +429,104 @@ def test_the_user_guide_names_the_pinned_pledge_to_whom_a_service_for_agents_adm
             assert (said in page) == (name in told), (name, said)
 
 
+ENTERED_FLOWS = """
+  # From the entry to the workstations and the file server, as a site's employees go.
+  entry-desks: {from: {host: jump}, to: {class: workstation}, ports: [{proto: tcp, port: 22}],
+                action: allow}
+  entry-files: {from: {host: jump}, to: {class: file-server}, ports: [{proto: tcp, port: 22}],
+                action: allow}
+  # A desk is reached from its own network too.
+  office-desks: {from: {segment: office}, to: {class: workstation},
+                 ports: [{proto: tcp, port: 22}], action: allow}
+  # The admins' pool reaches the hypervisor on both its zones (`admin-ssh` is the other).
+  pool-hypervisor: {from: {segment: remote}, to: {class: hypervisor},
+                    ports: [{proto: tcp, port: 22}], action: allow}
+  # An address of the entry its packets to the office never carry.
+  backend-directory: {from: {host: jump, segment: backend}, to: {class: directory-server},
+                      ports: [{proto: tcp, port: 22}], action: allow}
+"""
+
+
+def _entered(tmp_path: Path, flows: str = "") -> Path:
+    """`example`, behind its SSH entry `jump`, with flows that open ssh, two guests on the
+    hypervisor's host-only bridge, which has no zone (`cell1` has a name in the DNS there,
+    `cell2` none), and profiles that log in everywhere, on what they do not reach, at the entry
+    alone and nowhere."""
+    site_dir = tmp_path / "example"
+    shutil.copytree(SITES / "example", site_dir)
+
+    def edit(name: str, change) -> None:
+        data = yaml.safe_load((site_dir / name).read_text())
+        change(data)
+        (site_dir / name).write_text(yaml.safe_dump(data, sort_keys=False))
+
+    def append(name: str, text: str) -> None:
+        (site_dir / name).write_text((site_dir / name).read_text() + text)
+
+    roles = {"operator": "admins", "tenant": "tenants", "porter": "porters",
+             "outsider": "outsiders"}
+    edit("people.yml", lambda d: d["profiles"].update(
+        {name: {"description": "A profile.", "groups": [group],
+                "deliveries": {"cloud": False, "wiki-account": False}}
+         for name, group in roles.items()}))
+
+    def identity(data) -> None:
+        data["groups"].update({g: {"tier": "role", "description": "A group."}
+                               for g in ("tenants", "porters", "outsiders")})
+        data["access"].update({"cell": ["tenants"]})
+        for cls in ("workstation", "hypervisor"):
+            data["access"][cls].append("tenants")
+        data["access"]["bastion"].append("porters")
+    edit("identity.yml", identity)
+    edit("catalogue/classes.yml", lambda d: d.update(
+        {"cell": {"description": "A guest of a tenant.", "kinds": ["container"],
+                  "implies": ["managed"], "profiles": []}}))
+    for n, name in enumerate(("cell1", "cell2")):
+        (site_dir / "hosts" / f"{name}.yml").write_text(yaml.safe_dump({
+            "kind": "container", "os": "debian-12", "classes": ["cell"],
+            "interfaces": [{"name": "net0", "type": "ethernet"}],
+            **({"names": [{"name": "cell1", "at": "backend"}]} if name == "cell1" else {}),
+            "placement": {"parent": "hv1", "vmid": 220 + n, "storage": "guests",
+                          "image": "debian-ct"}}))
+        append("attachments/backend.yml",
+               f"{20 + n}: {{owner: {name}, interface: net0, static: true}}\n")
+    services = site_dir / "services.yml"
+    text = services.read_text()
+    via = "monitoring: {via: [admin, office, remote]}"
+    assert text.count(via) == 1
+    services.write_text(text.replace(via, "monitoring: {via: [admin, office, remote, backend]}"))
+    append("policy.yml", ENTERED_FLOWS + flows)
+    return site_dir
+
+
 @pytest.fixture(scope="module")
 def entered(tmp_path_factory):
-    """`example`, behind its SSH entry `jump`, with profiles that log in everywhere, at the
-    entry alone and nowhere: (site, its user tree)."""
-    site_dir = tmp_path_factory.mktemp("entered") / "example"
-    shutil.copytree(SITES / "example", site_dir)
-    people = yaml.safe_load((site_dir / "people.yml").read_text())
-    people["profiles"] |= {name: {"description": "A profile.", "groups": [group],
-                                  "deliveries": {"cloud": False, "wiki-account": False}}
-                           for name, group in (("operator", "admins"), ("porter", "porters"),
-                                               ("outsider", "outsiders"))}
-    (site_dir / "people.yml").write_text(yaml.safe_dump(people, sort_keys=False))
-    identity = yaml.safe_load((site_dir / "identity.yml").read_text())
-    identity["groups"] |= {g: {"tier": "role", "description": "A group."}
-                           for g in ("porters", "outsiders")}
-    identity["access"]["bastion"].append("porters")
-    (site_dir / "identity.yml").write_text(yaml.safe_dump(identity, sort_keys=False))
+    site_dir = _entered(tmp_path_factory.mktemp("entered"))
     site = load_site(site_dir)
     return site, doc.user_tree(site, site_dir)[0]
 
 
-# Per profile the hosts behind the entry it logs in on, each by the name ssh connects to; `hv1`
-# stands on the management segment first, `spoke1` in no zone. Not among them: a parked host, an
-# appliance, a device, a host the product does not converge.
-BEHIND = {"staff": {"desk1": "desk1.office.example.org"},
-          "operator": {"anchor1": "anchor1.admin.example.org",
-                       "desk1": "desk1.office.example.org",
-                       "dir1": "dir1.office.example.org", "hv1": "hv1.office.example.org",
-                       "spoke1": "spoke1", "store": "store.example.org"}}
+ENTRY = "jump.example.org"
+DIRECT = "none"
+# Per profile the hosts its file reaches: what ssh connects to and the jump it takes. `hv1`
+# stands on the management segment first; the directory server admits no one's ssh; `spoke1`
+# is in no zone. Never among them: a parked host, an appliance, a device, a host the product
+# does not converge.
+DESK = {"desk1": ("desk1.office.example.org", ENTRY)}
+REACHED = {
+    "staff": DESK,
+    "tenant": DESK,
+    "operator": {**DESK, "store": ("store.example.org", ENTRY),
+                 "anchor1": ("anchor1.admin.example.org", DIRECT),
+                 "hv1": ("hv1.office.example.org", DIRECT),
+                 "cell1": ("cell1.example.org", "hv1.office.example.org")}}
+# The sentence of the page that names what the file leaves out.
+LEFT = {
+    "staff": None,
+    "tenant": "Not in the file: cell1, cell2 (not reachable from where you are); hv1 (reached "
+              "from the admin network, not through the entry).",
+    "operator": "Not in the file: cell2 (no name in the site's DNS leads to it); dir1, spoke1 "
+                "(not reachable from where you are)."}
 
 
 def _way(config: Path, typed: str) -> tuple[str, str]:
@@ -470,61 +539,111 @@ def _way(config: Path, typed: str) -> tuple[str, str]:
 
 
 @pytest.mark.skipif(shutil.which("ssh") is None, reason="no ssh on PATH")
-@pytest.mark.parametrize("profile", sorted(BEHIND))
-def test_a_typed_host_goes_through_the_entry_where_the_profile_logs_in_and_nowhere_else(
+@pytest.mark.parametrize("profile", sorted(REACHED))
+def test_a_typed_host_takes_the_way_the_rules_admit_and_no_other_host_is_touched(
         entered, tmp_path, profile):
-    """Included before a config of the person's own with a jump for every host: a login host
-    goes through the entry, the entry through nothing, every other host as the person says."""
+    """Included before a config of the person's own with a jump for every host: a host the entry
+    is admitted to goes through it, one the person's own network is admitted to goes directly,
+    one behind a carrier goes through that; the entry through nothing, every other host as the
+    person says."""
     site, tree = entered
     (tmp_path / "site.conf").write_text(tree[f"ssh/{profile}.conf"])
     config = tmp_path / "config"
     config.write_text(f"Include {tmp_path}/site.conf\n\nHost *\n    ProxyJump own.example.net\n")
-    behind = BEHIND[profile]
+    reached = {**REACHED[profile], "jump": (ENTRY, DIRECT)}
+    if profile == "tenant":  # it may not log in at the entry, so its page names no such host
+        del reached["jump"]
     for host in site.hosts:
-        for typed in (host, behind.get(host) or f"{host}.office.example.org"):
-            if host in behind:
-                way = (behind[host], "jump.example.org")
-            elif typed == "jump":
-                way = ("jump.example.org", "none")
-            else:
-                way = (typed, "own.example.net")
-            assert _way(config, typed) == way, typed
-    assert _way(config, "jump.example.org") == ("jump.example.org", "none")
+        for typed in (host, reached[host][0] if host in reached else f"{host}.office.example.org"):
+            assert _way(config, typed) == reached.get(host, (typed, "own.example.net")), typed
+    assert _way(config, ENTRY) == (ENTRY, DIRECT)
 
 
-@pytest.mark.parametrize("profile", sorted(BEHIND))
-def test_an_ssh_config_holds_no_key_and_no_host_but_the_entry_and_the_login_hosts(
+@pytest.mark.parametrize("profile", sorted(REACHED))
+def test_an_ssh_config_holds_no_key_and_no_host_but_the_entry_and_the_hosts_it_reaches(
         entered, profile):
     site, tree = entered
     lines = [line.split() for line in tree[f"ssh/{profile}.conf"].splitlines()
              if line and not line.startswith("#")]
     assert {line[0] for line in lines} == {"Host", "HostName", "ProxyJump"}
     written = {word for line in lines for word in line[1:]}
-    others = [h for h in site.hosts if h not in {"jump", *BEHIND[profile]}]
+    others = [h for h in site.hosts if h not in {"jump", *REACHED[profile]}]
     assert written & {n for h in others for n in (h, *(n.fqdn for n in names(site, h)))} == set()
     page = tree[f"profiles/{profile}.md"]
     assert f"(../ssh/{profile}.conf)" in page and "`Include config.d/*`" in page
     assert written - {"none"} <= set(re.findall(r"[\w.-]+\w", page))
 
 
-def test_a_profile_with_no_host_behind_an_entry_reads_of_no_ssh_config(entered):
-    site, tree = entered
+@pytest.mark.parametrize("profile", sorted(LEFT))
+def test_a_page_names_the_login_hosts_its_ssh_config_does_not_carry(entered, profile):
+    """In one sentence, with the reason and no segment; where it goes directly, from which of
+    the person's own networks."""
+    page = entered[1][f"profiles/{profile}.md"].splitlines()
+    assert [line for line in page if line.startswith("Not in the file")] == (
+        [LEFT[profile]] if LEFT[profile] else [])
+    assert [line for line in page if "without the entry" in line] == (
+        ["From remote, without the entry: anchor1, hv1."] if profile == "operator" else [])
+
+
+def test_an_employees_ssh_config_is_the_entry_and_the_desks(entered):
+    """The whole file, as it was before the rules were asked."""
+    text = """\
+# example: the ssh client config of the profile {}, from the site's model.
+# It goes to ~/.ssh/config.d/example.conf; its page of the user guide says how.
+
+Host jump.example.org
+    ProxyJump none
+
+Host jump
+    HostName jump.example.org
+    ProxyJump none
+
+Host desk1.office.example.org desk1
+    HostName desk1.office.example.org
+    ProxyJump jump.example.org
+"""
+    assert [entered[1][f"ssh/{p}.conf"] for p in ("staff", "visitor")] == [
+        text.format(p) for p in ("staff", "visitor")]
+
+
+def test_a_declared_deny_takes_the_host_and_what_lies_behind_it_out(tmp_path):
+    """The entry's way is denied on the host, the pool's on the appliance: no one is told a way
+    the rules refuse, and no guest of a host the file does not reach."""
+    site_dir = _entered(tmp_path, """
+  deny-entry: {from: {host: jump}, to: {class: file-server}, action: deny, order: early}
+  deny-pool: {from: {segment: remote}, to: {segment: office}, action: deny, order: early,
+              at: [router]}
+  deny-admin: {from: {segment: remote}, to: {segment: admin}, action: deny, order: early,
+               at: [router]}
+""")
+    tree = doc.user_tree(load_site(site_dir), site_dir)[0]
+    blocks = re.findall(r"^Host (\S+)", tree["ssh/operator.conf"], re.M)
+    assert blocks == [ENTRY, "jump", "desk1.office.example.org"]
+
+
+def test_a_profile_the_file_reaches_nothing_for_reads_of_no_ssh_config(entered):
+    """A profile at the entry alone or nowhere, a site without an entry, a site no flow of which
+    opens ssh to a login host."""
+    _, tree = entered
     assert sorted(p for p in tree if p.startswith("ssh/")) == [
-        "ssh/operator.conf", "ssh/staff.conf", "ssh/visitor.conf"]
+        f"ssh/{p}.conf" for p in ("operator", "staff", "tenant", "visitor")]
     without = [tree["profiles/porter.md"], tree["profiles/outsider.md"]]
-    two, _ = doc.user_tree(load_site(SITES / "example-two"), SITES / "example-two")
-    assert [p for p in two if not p.endswith(".md")] == []
-    assert [t for t in (*without, *two.values()) if "config.d" in t] == []
+    for name in ("example", "example-two"):
+        closed, _ = doc.user_tree(load_site(SITES / name), SITES / name)
+        assert [p for p in closed if not p.endswith(".md")] == []
+        without += closed.values()
+    assert [t for t in without if "config.d" in t] == []
 
 
 def test_a_name_that_would_stand_for_two_hosts_is_refused_with_both(tmp_path, monkeypatch,
                                                                     capsys):
     """ssh takes the first of two blocks and the second host is not reached: one file never
     has both."""
-    monkeypatch.setattr(users, "_dns_name", lambda site, host, groups: "jump.example.org")
-    out = tmp_path / "out"
-    assert doc.main([str(SITES / "example"), "--audience", "users", "--out", str(out)]) == 2
-    assert ("the ssh config of the profile staff: jump.example.org would stand for the hosts "
+    site_dir, out = _entered(tmp_path), tmp_path / "out"
+    monkeypatch.setattr(users, "ssh_ways", lambda site, groups, entries, hosts: (
+        {"desk1": {"name": ENTRY, "via": "jump", "from": ()}}, {}))
+    assert doc.main([str(site_dir), "--audience", "users", "--out", str(out)]) == 2
+    assert ("the ssh config of the profile operator: jump.example.org would stand for the hosts "
             "desk1 and jump") in capsys.readouterr().err
     assert not out.exists()
 

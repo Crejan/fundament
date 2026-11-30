@@ -8,8 +8,8 @@ what a type or a right gives a person is the catalogue's `user_text` or `user_ri
 profile stands for its groups: on a directory site the memberships live in the directory, so
 the guide says what a profile's groups give, never what one person holds. No page per person:
 it would publish names. A profile that logs in on a host behind the SSH entry has an ssh client
-config beside its page, which names nothing the page does not. The site's own pages for its
-users (`<site>/doc/users/`) are copied in by the caller.
+config beside its page: the way the rules admit to each such host, and nothing the page does not
+name. The site's own pages for its users (`<site>/doc/users/`) are copied in by the caller.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from jinja2 import Environment
 
 from fundament_model import (
     backend,
+    connection,
     grants_on,
     hosts_with_class,
     names,
@@ -37,13 +38,24 @@ from fundament_model import (
 from fundament_model.approvals import agent_services, agent_url, client_release
 from fundament_model.backup_plan import sanoid_counts
 from fundament_model.bindings import host_name_fqdn
+from fundament_model.derived import COMMAND_ORIGIN
 from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Share, Site
 from fundament_model.entitlements import entitlement_hosts, entitlements
 from fundament_model.errors import ModelError
+from fundament_model.memo import per_site
 from fundament_model.people import active_grants, converged, delivery_blocks, profile_quotas
 from fundament_model.profile_table import params_for
-from fundament_model.query import classes_of, expand_classes, name_on, share_server
-from fundament_model.resolve import host_addresses, site_addresses
+from fundament_model.query import (
+    classes_of,
+    endpoint_segments,
+    expand_classes,
+    name_on,
+    share_server,
+    ssh_service,
+)
+from fundament_model.resolve import Address, host_addresses, site_addresses
+from fundament_model.servers import verdict
+from fundament_model.sources import ref_sources
 
 from . import places
 
@@ -220,33 +232,112 @@ def login_hosts(site: Site, groups: set[str]) -> list[dict[str, Any]]:
     return out
 
 
-def _dns_name(site: Site, host: str, groups: set[str]) -> str:
-    """The host's name in the site's DNS: the one it answers to as itself, then its name on each
-    of its segments; of these the first on a segment a member of the groups may be on, so that a
-    management zone is named only where the host has no other. Its own name where it has none."""
-    answered = {n.fqdn: n.segment for n in names(site, host) if not n.retired}
-    own = [n for n in (host_name_fqdn(site, host),
-                       *(name_on(site, host, a.segment)
-                         for a in host_addresses(site_addresses(site), host))) if n in answered]
-    return next((n for n in own if on(site, answered[n], groups)), own[0] if own else host)
-
-
-def ssh_blocks(profile: str, entries: dict[str, list[str]],
-               hosts: dict[str, str]) -> list[dict[str, Any]]:
-    """The blocks of a profile's ssh client config: each entry host by its names, which no jump
-    leads to; each login host (`hosts`, with its DNS name) by that and its own name, through the
-    first entry. None where no login host lies behind an entry. A name that would stand for two
-    hosts is refused: ssh takes the first block and says nothing of the second."""
-    behind = {h: dns for h, dns in hosts.items() if h not in entries}
-    if not entries or not behind:
+@per_site
+def _ssh_from(site: Site, source: Ref, host: str) -> list[Address]:
+    """The host's attachments of its ssh endpoint the rules admit ssh to from the source, a
+    segment or a host, as the controller's connection judges: a forced-command account's caller
+    flow opens no session. A host goes out at its attachment on the target's own segment, where
+    it has one."""
+    svc = ssh_service(site, host)
+    if svc is None:
         return []
-    jump = next(iter(entries.values()))[0]
+    addrs = site_addresses(site)
+    ep = next(e for e in site.services[svc].endpoints if e.name == "ssh")
+    segs = endpoint_segments(addrs, ep, host)
+    flows = tuple(f for f in rendered_flows(site) if f.origin != COMMAND_ORIGIN)
+    out = [s for s in ref_sources(site, source) if s.segment and s.network.version == 4]
+    return [a for a in host_addresses(addrs, host) if a.segment in segs and any(
+        verdict(site, s.network, s.segment, host, a.address, a.segment, ep.proto, ep.ports.first,
+                flows) is None for s in [n for n in out if n.segment == a.segment] or out)]
+
+
+def _dns_names(site: Site, host: str) -> dict[str, Address]:
+    """The host's names in the site's DNS, each with the attachment it leads to: the one the host
+    answers to as itself, its name on each of its segments, its further ones; no BMC's and no
+    publication's."""
+    own = {a.address: a for a in host_addresses(site_addresses(site), host)}
+    known = {n.fqdn: own[n.address] for n in names(site, host)
+             if not n.retired and n.address in own}
+    return {n: known[n] for n in (host_name_fqdn(site, host),
+                                  *(name_on(site, host, a.segment) for a in own.values()),
+                                  *places.typed_names(site, host)) if n in known}
+
+
+def _way(site: Site, host: str, via: str, sources: list[Ref],
+         groups: set[str]) -> dict[str, Any] | None:
+    """The host's name at an attachment that admits ssh from one of the sources, and which do;
+    the first on a segment a member of the groups may be on, so that a management zone is named
+    only where no other name leads there; empty without one. None where no source is admitted."""
+    at = {s.name: _ssh_from(site, s, host) for s in sources}
+    if not any(at.values()):
+        return None
+    known = {n: a for n, a in _dns_names(site, host).items()
+             if any(a in found for found in at.values())}
+    name = next((n for n, a in known.items() if on(site, a.segment, groups)),
+                next(iter(known), ""))
+    return {"name": name, "via": via,
+            "from": tuple(s for s, found in at.items() if known.get(name) in found)}
+
+
+def _carrier(site: Site, host: str) -> str | None:
+    """The host the model's own jump to this one goes through (`guests.connection`)."""
+    try:
+        conn = connection(site, host)
+    except ModelError:
+        return None
+    return conn.via if conn.method == "ssh" else None
+
+
+# Why the ssh client config has no block for a login host.
+UNNAMED = "no name in the site's DNS leads to it"
+ADMIN_ONLY = "reached from the admin network, not through the entry"
+UNREACHED = "not reachable from where you are"
+
+
+def ssh_ways(site: Site, groups: set[str], entries: dict[str, list[str]],
+             hosts: list[str]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    """The way ssh takes to each login host behind the entry: through the entry where the rules
+    admit ssh from it; else directly where they admit it from a network a member of the groups
+    may be on; else by the model's own jump, through a carrier reached by either. And why each
+    other host has none."""
+    entry = next(iter(entries))
+    mine = [Ref("segment", s) for s in site.segments if on(site, s, groups)]
+    admin = [Ref("segment", s.name) for s in site.segments.values() if s.role == "management"]
+    tried = {h: [w for w in (_way(site, h, entry, [Ref("host", entry)], groups),
+                             _way(site, h, "", mine, groups)) if w]
+             for h in hosts if h not in entries}
+    ways = {h: named[0] for h, found in tried.items() if (named := [w for w in found if w["name"]])}
+    reached = {*entries, *ways}
+    left = {}
+    for h in (h for h in tried if h not in ways):
+        if (via := _carrier(site, h)) in reached:
+            found = _way(site, h, via, [Ref("host", via)], groups)
+            if found and found["name"]:
+                ways[h] = found
+                continue
+            tried[h] += [found] if found else []
+        left[h] = (UNNAMED if tried[h] else ADMIN_ONLY
+                   if any(_ssh_from(site, s, h) for s in admin) else UNREACHED)
+    return ways, left
+
+
+def ssh_blocks(profile: str, entries: dict[str, list[str]], ways: dict[str, dict[str, Any]],
+               hosts: list[str]) -> list[dict[str, Any]]:
+    """The blocks of a profile's ssh client config: each entry host by its names, which no jump
+    leads to; each host with a way by the name it is reached at and its own name, through the
+    host on the way by the name that one has in the file. None where no host has a way. A name
+    that would stand for two hosts is refused: ssh takes the first block and says nothing of the
+    second."""
+    if not ways:
+        return []
+    first = {**{h: w["name"] for h, w in ways.items()},
+             **{h: known[0] for h, known in entries.items()}, "": "none"}
     out = [{"host": h, "names": known, "hostname": "", "jump": "none"}
            for h, known in entries.items()]
     out += [{"host": h, "names": [h], "hostname": known[0], "jump": "none"}
             for h, known in entries.items() if h in hosts and h not in known]
-    out += [{"host": h, "names": _unique([dns, h]), "hostname": dns if dns != h else "",
-             "jump": jump} for h, dns in behind.items()]
+    out += [{"host": h, "names": _unique([w["name"], h]), "hostname": w["name"],
+             "jump": first[w["via"]]} for h, w in sorted(ways.items())]
     held: dict[str, set[str]] = {}
     for block in out:
         for name in block["names"]:
@@ -257,15 +348,26 @@ def ssh_blocks(profile: str, entries: dict[str, list[str]],
     return out
 
 
+def _grouped(rows: Iterable[tuple[Any, str]]) -> list[tuple[Any, list[str]]]:
+    """(key, host) rows as each key's hosts, in order."""
+    out: dict[Any, list[str]] = {}
+    for key, host in rows:
+        out.setdefault(key, []).append(host)
+    return list(out.items())
+
+
 def ssh_client(site: Site, name: str, groups: set[str], entry: list[dict[str, Any]],
                hosts: list[str]) -> dict[str, Any] | None:
-    """The profile's ssh client config, from the entry and the login hosts its page shows; None
+    """The profile's ssh client config, from the entry and the login hosts its page shows, with
+    the hosts it reaches without the entry and from where, and those it leaves out and why; None
     where it has no block."""
-    blocks = ssh_blocks(name, {h: known for e in entry for h, known in e["hosts"].items()},
-                        {h: _dns_name(site, h, groups) for h in hosts})
+    entries = {h: known for e in entry for h, known in e["hosts"].items()}
+    ways, left = ssh_ways(site, groups, entries, hosts) if entries else ({}, {})
+    blocks = ssh_blocks(name, entries, ways, hosts)
     return {"file": f"{SSH}{name}.conf", "site": site.info.name, "blocks": blocks,
-            "names": [n for b in blocks for n in b["names"]],
-            "example": blocks[-1]["host"]} if blocks else None
+            "names": [n for b in blocks for n in b["names"]], "example": blocks[-1]["host"],
+            "direct": _grouped((w["from"], h) for h, w in sorted(ways.items()) if not w["via"]),
+            "left": _grouped((why, h) for h, why in sorted(left.items()))} if blocks else None
 
 
 def _sudo(runas: str, command: str) -> str:
