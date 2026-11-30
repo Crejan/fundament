@@ -2,7 +2,7 @@
 id: travelling-node-takes-whatever-uplink-appears
 title: A travelling node's egress uplink is whatever appears, taken by established tools
 date: 2026-11-27
-status: proposed
+status: accepted
 ---
 
 # A travelling node's egress uplink is whatever appears, taken by established tools
