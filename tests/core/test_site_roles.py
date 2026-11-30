@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import home_guard
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
@@ -305,14 +306,18 @@ def test_live_site_role_on_a_local_target_with_the_canary(tmp_path):
                  "site_role_params": str(params), "site_role_stage": str(stage),
                  "site_role_log": str(log)},
         "tasks": [{"ansible.builtin.import_role": {"name": "fundament.linux.site_role"}}]}]))
+    # The store opens in the child, whose passwd home only the guard can pin.
+    (tmp_path / "home").mkdir()
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+           "HOME": str(tmp_path / "home"),
            "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections"),
            "ANSIBLE_PYTHON_INTERPRETER": sys.executable,
            # site_params sends the params through the module's argument, never a file.
            "ANSIBLE_PIPELINING": "true"}
     done = subprocess.run(
-        [str(bin_dir / "ansible-playbook"), "-i", "canary-host,", str(play),
-         "--start-at-task", "Remove any old stage"],  # past the install: this is no apt host
+        home_guard.under([
+            str(bin_dir / "ansible-playbook"), "-i", "canary-host,", str(play),
+            "--start-at-task", "Remove any old stage"]),  # past the install: no apt host
         capture_output=True, text=True, env=env, check=False)
     if "Local RPC server did not start" in done.stdout + done.stderr:
         pytest.skip("ansible-playbook cannot start in the sandbox (no local port)")

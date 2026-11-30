@@ -83,7 +83,7 @@ def probe(tmp_path, *arguments, settings=None, sample=True, **environment):
     table.update(settings or {})
     (tmp_path / "settings.json").write_text(json.dumps(table))
     env = {"PATH": os.environ["PATH"], "PYTHONPATH": os.pathsep.join(sys.path),
-           "FAKE_SAMPLE_LOG": str(tmp_path / "told")}
+           "HOME": os.environ["HOME"], "FAKE_SAMPLE_LOG": str(tmp_path / "told")}
     env.update(environment)
     argv = [sys.executable, "-c", RUN,
             "--settings", str(tmp_path / "settings.json")]

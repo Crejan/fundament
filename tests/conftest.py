@@ -3,15 +3,34 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
+import home_guard
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 FIXTURES = ROOT / "tests" / "model" / "fixtures"
+# Before any test module is imported: one may look as it is collected.
+HOME = tempfile.mkdtemp(prefix="home-")
+home_guard.arm(HOME)
+
+
+def pytest_unconfigure():
+    shutil.rmtree(HOME, ignore_errors=True)
+
+
+@pytest.fixture(autouse=True)
+def no_test_looks_below_the_operators_secrets():
+    """The look itself raises; this fails the test that swallowed it."""
+    home_guard.reached.clear()
+    yield
+    if home_guard.reached:
+        pytest.fail(f"reached the operator's secrets: {home_guard.reached}", pytrace=False)
 
 
 def _run_tool(name: str, *args: str, stdin: str = "", env: dict | None = None,

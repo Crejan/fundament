@@ -166,7 +166,7 @@ def staged(tmp_path, *, settings=SETTINGS):
             f"gate.CCACHE_DIR = {str(tmp_path)!r}; sys.exit(gate.main())")
 
     def run(user):
-        env = {} if user is None else {"PAM_USER": user}
+        env = {"HOME": os.environ["HOME"], **({} if user is None else {"PAM_USER": user})}
         return subprocess.run([sys.executable, "-I", "-c", code], env=env, capture_output=True,
                               text=True, timeout=30)
     return run

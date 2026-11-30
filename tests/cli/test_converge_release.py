@@ -145,7 +145,7 @@ def test_the_wheel_records_the_commit_it_was_built_from(wheel, tmp_path):
     r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
                         "from fundament_cli.converge import release; print(release.identity())",
                         str(tmp_path)], capture_output=True, text=True, check=True,
-                       env={"PATH": os.environ["PATH"]})
+                       env={k: os.environ[k] for k in ("PATH", "HOME")})
     assert r.stdout.startswith(f"fundament {release.installed()} (built from {head}")
 
 
@@ -161,7 +161,7 @@ def test_fundament_doc_links_the_task_pages_of_the_packaged_docs(wheel, tmp_path
         archive.extractall(site_packages)
     r = subprocess.run([sys.executable, "-c", DOC_PROBE, str(site_packages)],
                        capture_output=True, text=True, check=True,
-                       env={"PATH": os.environ["PATH"]})
+                       env={k: os.environ[k] for k in ("PATH", "HOME")})
     root = Path(r.stdout.strip())
     assert root == site_packages / "fundament_cli" / "product" / "doc"
     site_dir = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
@@ -183,7 +183,7 @@ def test_an_installed_release_finds_its_collection_as_package_data(wheel, tmp_pa
     with zipfile.ZipFile(wheel) as archive:
         archive.extractall(site)
     r = subprocess.run([sys.executable, "-c", PROBE, str(site)], capture_output=True,
-                       text=True, check=True, env={"PATH": os.environ["PATH"]})
+                       text=True, check=True, env={k: os.environ[k] for k in ("PATH", "HOME")})
     root, checkout, refusals = r.stdout.splitlines()
     assert root == str(site / "fundament_cli" / "collections") and checkout == "None"
     assert refusals == "[]"
