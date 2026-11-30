@@ -23,6 +23,7 @@
   vars:
     approval_broker_credentials: "/run/credentials/{{ approval_broker_check_unit }}"
   notify: "approval_broker: check and restart"
+  when: approval_broker_config_dir not in approval_broker_dirs_new
 
 - name: Hand the broker the host's TLS key as a credential
   ansible.builtin.template:
@@ -32,6 +33,7 @@
     group: root
     mode: "0644"
   notify: "approval_broker: check and restart"
+  when: approval_broker_dropin_dir not in approval_broker_dirs_new
 
 - name: Write the site file
   ansible.builtin.template:
@@ -41,6 +43,7 @@
     group: root
     mode: "0644"
   notify: "approval_broker: check and restart"
+  when: approval_broker_config_dir not in approval_broker_dirs_new
 
 - name: Write directory.json
   ansible.builtin.template:
@@ -50,6 +53,7 @@
     group: root
     mode: "0644"
   notify: "approval_broker: check and restart"
+  when: approval_broker_config_dir not in approval_broker_dirs_new
 
 - name: Write the approvals CA's public half
   ansible.builtin.template:
@@ -59,6 +63,7 @@
     group: root
     mode: "0644"
   notify: "approval_broker: check and restart"
+  when: approval_broker_config_dir not in approval_broker_dirs_new
 
 # A blob, placed without its bytes passing through a variable.
 - name: Place the broker's signing key
@@ -71,6 +76,7 @@
     on_differ: replace
   no_log: true
   notify: "approval_broker: check and restart"
+  when: approval_broker_private_dir not in approval_broker_dirs_new
 
 - name: Write the broker's public half
   ansible.builtin.template:
@@ -80,6 +86,7 @@
     group: "{{ approval_broker_account }}"
     mode: "0644"
   notify: "approval_broker: check and restart"
+  when: approval_broker_private_dir not in approval_broker_dirs_new
 
 - name: Read the broker's certificate
   ansible.builtin.slurp:
@@ -109,6 +116,7 @@
     group: "{{ approval_broker_account }}"
     mode: "0644"
   notify: "approval_broker: check and restart"
+  when: approval_broker_private_dir not in approval_broker_dirs_new
 
 # The persons' approval certificates: held by the broker, which carries them to the person's
 # pledge; the running broker reads them again within a minute, so no restart.
@@ -146,6 +154,7 @@
   loop: "{{ approval_broker_person_cert.results }}"
   loop_control:
     label: "{{ item.item.item.file }}"
+  when: approval_broker_certificates_dir not in approval_broker_dirs_new
 
 - name: Find the certificates the broker holds
   ansible.builtin.find:
@@ -172,7 +181,9 @@
     group: root
     mode: "0644"
   notify: "approval_broker: check and restart"
-  when: approval_broker_administrators_group | length > 0
+  when:
+    - approval_broker_administrators_group | length > 0
+    - approval_broker_dropin_dir not in approval_broker_dirs_new
 
 - name: Remove the drop-in of a group the settings no longer name
   ansible.builtin.file:

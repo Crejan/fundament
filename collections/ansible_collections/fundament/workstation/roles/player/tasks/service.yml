@@ -184,18 +184,35 @@
       (phase harden, later in this run) signs the live key; the next converge enters it.
   when: player_url | length > 0 and not player_service_entry | bool
 
+# A dry run writes nothing into a directory that is not there yet; each file is skipped for its
+# own directory alone, so one new directory (the drop-in's, which came with the TLS credential)
+# leaves the diff of the others' files in place.
+- name: Look at the service's directories
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    get_checksum: false
+    get_mime: false
+  loop: "{{ player_service_dirs }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: player_service_dirs_held
+
+- name: Note the service's directories a dry run cannot write into
+  ansible.builtin.set_fact:
+    player_service_dirs_new: >-
+      {{ player_service_dirs_held.results | rejectattr('stat.exists') | map(attribute='item')
+         | list if ansible_check_mode else [] }}
+
 - name: Create the service's directories
   ansible.builtin.file:
-    path: "{{ item }}"
+    path: "{{ item.path }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
-  loop:
-    - "{{ player_service_dir }}"
-    - "{{ player_service_state_dir }}"
-    - "/etc/systemd/system/{{ player_service_unit }}.d"
-  register: player_service_dirs
+  loop: "{{ player_service_dirs }}"
+  loop_control:
+    label: "{{ item.path }}"
 
 # Made once, as the account: serve sets its mode to 0700 itself and cannot make it under a
 # root-owned /var/lib/player.
@@ -215,14 +232,13 @@
     mode: "0700"
   when: not player_used.stat.exists
 
-# A dry run cannot write into directories it did not make.
-- name: Say that the real run writes the service's files
+- name: Say what the dry run cannot show in the new directories
   ansible.builtin.debug:
     msg: >-
-      check mode: {{ player_service_dir }} is new; the real run writes the approvals CA's
-      public half and the settings, makes the service's key with player service setup and
-      installs the service's units
-  when: ansible_check_mode and player_service_dirs is changed
+      check mode: {{ player_service_dirs_new | map(attribute='path') | join(', ') }} not there
+      yet; the real run writes into it what this run does not show:
+      {{ player_service_dirs_new | map(attribute='holds') | join('; ') }}
+  when: player_service_dirs_new | length > 0
 
 - name: Write the approvals CA's public half
   ansible.builtin.template:
@@ -232,7 +248,7 @@
     group: root
     mode: "0644"
   notify: "player: check and restart the service"
-  when: not (ansible_check_mode and player_service_dirs is changed)
+  when: player_service_dir not in player_service_dirs_new | map(attribute='path')
 
 - name: Check the service's settings keys against the release
   ansible.builtin.import_tasks: keys.yml
@@ -261,17 +277,17 @@
   vars:
     player_credentials: "/run/credentials/{{ player_check_unit }}"
   notify: "player: check and restart the service"
-  when: not (ansible_check_mode and player_service_dirs is changed)
+  when: player_service_dir not in player_service_dirs_new | map(attribute='path')
 
 - name: Hand the service the host's TLS key as a credential
   ansible.builtin.template:
     src: tls.conf.j2
-    dest: "/etc/systemd/system/{{ player_service_unit }}.d/tls.conf"
+    dest: "{{ player_service_dropin_dir }}/tls.conf"
     owner: root
     group: root
     mode: "0644"
   notify: "player: check and restart the service"
-  when: not (ansible_check_mode and player_service_dirs is changed)
+  when: player_service_dropin_dir not in player_service_dirs_new | map(attribute='path')
 
 - name: Look at the service's key
   ansible.builtin.stat:

@@ -230,6 +230,32 @@ def test_only_a_certificate_of_the_live_host_key_valid_now_enters_the_service(tm
     assert _entry({**bound, "player_url": ""}, {}, {}) == (False, "")
 
 
+def test_a_dry_run_skips_a_file_for_its_own_new_directory_alone(tmp_path):
+    """The service's directory exists and only the drop-in's is new (it came with the TLS
+    credential): the dry run still shows the settings it can compare and announces no
+    install."""
+    tasks = {t.get("name"): t for t in _load("tasks/service.yml")}
+    variables = _variables(_bound(_site(tmp_path)), ansible_check_mode=True)
+    dirs = _templar(variables).template(variables["player_service_dirs"])
+    variables["player_service_dirs_held"] = {"results": [
+        {"item": d, "stat": {"exists": not d["path"].endswith(".service.d")}} for d in dirs]}
+    noted = tasks["Note the service's directories a dry run cannot write into"]
+    variables["player_service_dirs_new"] = _templar(variables).template(
+        noted["ansible.builtin.set_fact"]["player_service_dirs_new"])
+
+    def runs(name: str) -> bool:
+        return _templar(variables).evaluate_conditional(tasks[name]["when"])
+
+    assert runs("Write the approvals CA's public half")
+    assert runs("Write the settings the check reads")
+    assert not runs("Hand the service the host's TLS key as a credential")
+    said = tasks["Say what the dry run cannot show in the new directories"]
+    assert runs(said["name"])
+    message = _templar(variables).template(said["ansible.builtin.debug"]["msg"])
+    assert message.startswith("check mode: /etc/systemd/system/p-layer-agents.service.d not there")
+    assert "tls.conf" in message and "/etc/player:" not in message
+
+
 def test_the_service_host_is_the_name_the_broker_site_file_lists(tmp_path):
     site_dir = _site(tmp_path)
     bound = _bound(site_dir)

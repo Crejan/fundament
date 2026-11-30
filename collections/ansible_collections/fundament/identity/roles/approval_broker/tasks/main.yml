@@ -161,6 +161,24 @@
   notify: "approval_broker: check and restart"
   when: not (ansible_check_mode and approval_broker_release_new is changed)
 
+# A dry run writes nothing into a directory that is not there yet; each file is skipped for its
+# own directory alone, so one new directory leaves the diff of the others' files in place.
+- name: Look at the broker's directories
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    get_checksum: false
+    get_mime: false
+  loop: "{{ approval_broker_dirs }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: approval_broker_dirs_held
+
+- name: Note the broker's directories a dry run cannot write into
+  ansible.builtin.set_fact:
+    approval_broker_dirs_new: >-
+      {{ approval_broker_dirs_held.results | rejectattr('stat.exists') | map(attribute='item')
+         | map(attribute='path') | list if ansible_check_mode else [] }}
+
 - name: Create the broker's directories
   ansible.builtin.file:
     path: "{{ item.path }}"
@@ -168,14 +186,9 @@
     owner: "{{ item.owner }}"
     group: "{{ item.owner }}"
     mode: "{{ item.mode }}"
-  loop:
-    - {path: "{{ approval_broker_config_dir }}", owner: root, mode: "0755"}
-    - {path: "{{ approval_broker_certificates_dir }}", owner: root, mode: "0755"}
-    - {path: "{{ approval_broker_private_dir }}", owner: "{{ approval_broker_account }}", mode: "0700"}
-    - {path: /etc/systemd/system/page.service.d, owner: root, mode: "0755"}
+  loop: "{{ approval_broker_dirs }}"
   loop_control:
     label: "{{ item.path }}"
-  register: approval_broker_dirs
 
 # Made once, as the account; never touched again: the running broker hands it to the
 # administrators' group at 0710, and a stated mode would cut them off until the next start.
@@ -195,18 +208,17 @@
     mode: "0700"
   when: not approval_broker_state.stat.exists
 
-# A dry run cannot write into directories it did not make.
-- name: Say that the real run writes the broker's files
+- name: Say what the dry run cannot show in the new directories
   ansible.builtin.debug:
     msg: >-
-      check mode: the broker's directories are new; the real run writes the settings, the
-      site file, directory.json, the approvals CA's public half, the broker's key and
-      certificate, the persons' certificates and the drop-in
-  when: ansible_check_mode and approval_broker_dirs is changed
+      check mode: {{ approval_broker_dirs_new | join(', ') }} not there yet; the real run
+      writes into it what this run does not show:
+      {{ approval_broker_dirs | selectattr('path', 'in', approval_broker_dirs_new)
+         | map(attribute='holds') | join('; ') }}
+  when: approval_broker_dirs_new | length > 0
 
 - name: Write the broker's files, keys and certificates
   ansible.builtin.include_tasks: files.yml
-  when: not (ansible_check_mode and approval_broker_dirs is changed)
 
 # A missing register refuses every start, and page init refuses an existing one. It reads the
 # settings, so it comes after them.

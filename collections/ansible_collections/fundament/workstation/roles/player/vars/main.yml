@@ -19,6 +19,17 @@ player_service_key: /etc/player/service-key
 player_service_cert: /etc/player/service-key-cert.pub
 player_service_ca_file: /etc/player/site-ca.pub
 player_service_state_dir: /var/lib/player
+player_service_dropin_dir: "/etc/systemd/system/{{ player_service_unit }}.d"
+# The directories the service half makes, and what of the run a dry run cannot show where one
+# is not there yet.
+player_service_dirs:
+  - path: "{{ player_service_dir }}"
+    holds: >-
+      {{ player_service_dir }}: the approvals CA's public half and the check's settings
+  - path: "{{ player_service_state_dir }}"
+    holds: "{{ player_service_state_dir }}: the used-identifier directory under it"
+  - path: "{{ player_service_dropin_dir }}"
+    holds: "{{ player_service_dropin_dir }}: the drop-in tls.conf with the TLS credential"
 player_service_used_dir: /var/lib/player/used
 # The host key `player service setup` certifies the service's key with; its public half beside it
 # is what the role compares with the committed one, never the private key.

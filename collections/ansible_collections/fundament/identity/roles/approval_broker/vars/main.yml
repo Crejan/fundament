@@ -12,6 +12,28 @@ approval_broker_private_dir: /etc/page/private
 approval_broker_key_file: /etc/page/private/broker
 approval_broker_state_dir: /var/lib/page
 approval_broker_register_file: /var/lib/page/register.json
+approval_broker_dropin_dir: /etc/systemd/system/page.service.d
+# The directories the role makes, and what of the run a dry run cannot show where one is not
+# there yet.
+approval_broker_dirs:
+  - path: "{{ approval_broker_config_dir }}"
+    owner: root
+    mode: "0755"
+    holds: >-
+      {{ approval_broker_config_dir }}: the check's settings, the site file, directory.json and
+      the approvals CA's public half
+  - path: "{{ approval_broker_certificates_dir }}"
+    owner: root
+    mode: "0755"
+    holds: "{{ approval_broker_certificates_dir }}: the persons' certificates"
+  - path: "{{ approval_broker_private_dir }}"
+    owner: "{{ approval_broker_account }}"
+    mode: "0700"
+    holds: "{{ approval_broker_private_dir }}: the broker's key, its public half and certificate"
+  - path: "{{ approval_broker_dropin_dir }}"
+    owner: root
+    mode: "0755"
+    holds: "{{ approval_broker_dropin_dir }}: the drop-ins tls.conf and administrators.conf"
 # The broker runs ssh-keygen by this fixed path (install document, section 2), and the package
 # that ships it per OS family.
 approval_broker_ssh_keygen: /usr/bin/ssh-keygen
