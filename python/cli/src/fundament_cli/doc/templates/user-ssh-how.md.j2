@@ -1,0 +1,20 @@
+- Save it as `~/.ssh/config.d/{{ c.site }}.conf`; a later one replaces it there.
+- Once, put the line `Include config.d/*` at the top of `~/.ssh/config`.
+- An older file for this site, there or in `~/.ssh/config`, goes, or comes after this one: ssh
+  reads `config.d` by name and takes the first value it finds, so the older jump would win for
+  every host both name.
+- Where your login name differs from the one on your own machine, add this to the end of
+  `~/.ssh/config`, with your login name:
+
+```
+Host {{ c.names | join(" ") }}
+    User <login>
+```
+
+Then `ssh {{ c.example }}` takes you to {{ c.example }}.
+{% for networks, hosts in c.direct %}
+From {{ networks | join(" or ") }}{{ ", without the entry" if c.entered else "" }}: {{ hosts | join(", ") }}.
+{% endfor %}
+{% if c.left %}
+Not in the file: {% for why, hosts in c.left %}{{ hosts | join(", ") }} ({{ why }}){{ "" if loop.last else "; " }}{% endfor %}.
+{% endif %}

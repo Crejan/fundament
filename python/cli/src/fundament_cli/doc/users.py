@@ -9,7 +9,8 @@ profile stands for its groups: on a directory site the memberships live in the d
 the guide says what a profile's groups give, never what one person holds. No page per person:
 it would publish names. A profile that logs in on a host behind the SSH entry has an ssh client
 config beside its page: the way the rules admit to each such host, and nothing the page does not
-name. The site's own pages for its users (`<site>/doc/users/`) are copied in by the caller.
+name. An administrator's is in no guide (`fundament doc --ssh-config` writes it). The site's own
+pages for its users (`<site>/doc/users/`) are copied in by the caller.
 """
 
 from __future__ import annotations
@@ -225,6 +226,12 @@ def _has_accounts(site: Site, host: str) -> bool:
     root's alone."""
     return (converged(site, host) and not site.hosts[host].parked
             and any(PREDICATES[p](site, host) for p in ACCOUNTS))
+
+
+def administers(site: Site, groups: set[str]) -> bool:
+    """Whether one of the groups is admitted to every host (`access: all`): an administrator's
+    profile, whose ssh client config no guide carries."""
+    return bool(groups & set(site.identity.access.get(ACCESS_ALL, ())))
 
 
 def login_hosts(site: Site, groups: set[str]) -> list[dict[str, Any]]:
@@ -660,6 +667,7 @@ def profile(site: Site, name: str) -> dict[str, Any]:
                    for g in spec.groups],
         "login": way, "where": where,
         "ssh": ssh_client(site, name, groups, way["entry"], hosts),
+        "admin": administers(site, groups),
         "grants": grants(site, groups, hosts), "rights": rights(site, groups),
         "data": data(site, name, hosts), "desktops": desktops(site, groups),
         "accounts": accounts(site, name, groups), "approvals": approvals(site, groups),
@@ -676,10 +684,20 @@ def _render(env: Environment, template: str, **context: Any) -> str:
     return env.get_template(template).render(**context).rstrip("\n") + "\n"
 
 
+def ssh_text(env: Environment, name: str, ssh: dict[str, Any]) -> str:
+    """The profile's ssh client config as a file."""
+    return _render(env, "user-ssh.conf.j2", profile=name, c=ssh)
+
+
+def ssh_how(env: Environment, ssh: dict[str, Any]) -> str:
+    """How a person installs the file and what it does not carry, as the profile's page says."""
+    return _render(env, "user-ssh-how.md.j2", c=ssh)
+
+
 def pages(env: Environment, site: Site, own: list[tuple[str, str]]) -> dict[str, str]:
-    """The start page, one page per profile and the ssh client config of each that has one;
-    `own` is (title, path) of the site's pages for its users, copied under OWN, which the start
-    page lists, the four named first."""
+    """The start page, one page per profile and the ssh client config of each that has one and
+    is no administrator's; `own` is (title, path) of the site's pages for its users, copied under
+    OWN, which the start page lists, the four named first."""
     first = [p for p, _ in OWN_PAGES]
     listed = sorted(own, key=lambda tp: (first.index(tp[1].removeprefix(OWN))
                                          if tp[1].removeprefix(OWN) in first else len(first),
@@ -693,8 +711,8 @@ def pages(env: Environment, site: Site, own: list[tuple[str, str]]) -> dict[str,
         out[f"{PROFILES}{name}.md"] = _render(
             env, "user-profile.md.j2", p=p, contact=contact(site),
             help=f"../{help_page}" if help_page else None)
-        if p["ssh"]:
-            out[p["ssh"]["file"]] = _render(env, "user-ssh.conf.j2", profile=name, c=p["ssh"])
+        if p["ssh"] and not p["admin"]:
+            out[p["ssh"]["file"]] = ssh_text(env, name, p["ssh"])
     out["index.md"] = _render(
         env, "user-index.md.j2", site=site.info.name, contact=contact(site),
         default=site.people.default_profile, own=own_links, help=help_page,

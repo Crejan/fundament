@@ -30,7 +30,7 @@ directory holds the memberships ([../converge/index.md#fundament-doc](../converg
 | Section | From |
 |---|---|
 | How you log in | the backend and realm, the login methods of the profile's persons, the `ssh-bastion` entry and the person networks its flows admit, the VPN segments whose `members` the groups hold, the realm's certificate profiles, the captive portals, the IdP's address |
-| How you log in: a config for your ssh (only where it reaches a login host behind the entry) | `ssh/<profile>.conf` and how it is installed: the entry's names without a jump where the profile logs in there, and each login host of the next section the rules admit a way to, by its name in the site's DNS and its short name; which of them it reaches without the entry and from where, which it leaves out and why |
+| How you log in: a config for your ssh (only where it reaches a login host behind the entry; on an administrator's page the command alone) | `ssh/<profile>.conf` and how it is installed: the entry's names without a jump where the profile logs in there, and each login host of the next section the rules admit a way to, by its name in the site's DNS and its short name; which of them it reaches without the entry and from where, which it leaves out and why |
 | Where you may log in | `access`: each class (or every host) that admits one of the groups, with its converged hosts that have the site's accounts: on a directory site the realm's members and the directory server, else those that render the local users or run the hosted directory's client |
 | What you may do there | the grants naming the groups, as `sudo` commands; the entitlements they stand for (`user_text`); every param of a service that names them (`user_rights`) |
 | Your data | the shares mounted where the profile logs in (home, scratch, others) with the quotas and how their datasets are kept (snapshots, backups); the shares of a server every person has an account on |
@@ -43,9 +43,9 @@ directory holds the memberships ([../converge/index.md#fundament-doc](../converg
 A section the model has nothing for says so in a sentence. What the model cannot say (how to get
 an account, how to set up a client, the house rules) belongs in the site's pages above.
 
-A profile's ssh config is as public as its page and holds no more: no key, no login name, no
-address, no host the page does not name, nothing that runs a program. Where one name in it would
-stand for two hosts, the command refuses with both and writes no tree.
+A profile's ssh config in the guide is as public as its page and holds no more: no key, no login
+name, no address, no host the page does not name, nothing that runs a program. Where one name in it
+would stand for two hosts, the command refuses with both and writes no tree.
 
 The way to each login host is what the rules admit to its `ssh` endpoint, judged as the controller's
 connection is (the host's own firewall and the appliance's, a deny included, a forced-command
@@ -73,6 +73,12 @@ model is not judged.
 A person who has an older ssh file for the site (from before the guide, or written by hand) removes
 it or has it come after this one; the page says so, since ssh takes the first value for a keyword.
 
+The guide carries no ssh config of an administrator's profile, one with a group `access: all`
+admits. `fundament doc SITE --ssh-config PROFILE FILE` writes it, as it does any profile's: to a new
+file of mode 0600, refused inside the site directory and inside a tree `fundament doc` wrote or
+writes by default, and never over an existing file. It reads the model alone and prints how the
+file is used, what it reaches without the entry and what it leaves out.
+
 ## Commands
 
 | Who | Command | Expect |
@@ -80,6 +86,7 @@ it or has it come after this one; the page says so, since ssh takes the first va
 | agent | `fundament doc SITE --audience users --out DIR` | `doc <site>, the user guide: <n> pages in DIR`; `DIR/docs/index.md`, `DIR/docs/profiles/<profile>.md` and `DIR/docs/ssh/<profile>.conf`; nothing written into the site |
 | agent | `fundament doc SITE --audience users --serve` | the guide served on localhost, built in the user's cache (`<site>-users-<digest>`) |
 | agent | `fundament doc SITE --audience users --out DIR --build` | the static tree in `DIR/site` |
+| agent or administrator | `fundament doc SITE --ssh-config PROFILE FILE` | `doc <site>: the ssh config of <profile> in FILE, mode 0600`, then how it is used; exit 2 and nothing written for a path of the site or a tree, an existing file, a profile without one |
 | operator | `fundament play edge.publish_docs -e host=<portal> -e docs_publish_site=<name> -e docs_publish_tree=<DIR>/site` | the tree under the `static-site` service's `sites` entry `<name>`, whose `auth` decides who reads it ([../edge.md](../edge.md)) |
 
 Without `--out` the guide goes to `.cache/doc-users` of the working directory, beside the

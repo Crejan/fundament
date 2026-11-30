@@ -19,6 +19,7 @@ fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff
 fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
 fundament doc [SITE_DIR] [--out DIR] [--build | --serve [--port N]]
 fundament doc [SITE_DIR] --audience users [--out DIR] [--build | --serve [--port N]]
+fundament doc [SITE_DIR] --ssh-config PROFILE FILE
 fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
 fundament controller [SITE_DIR] check
 fundament controller [SITE_DIR] import-known-hosts FILE
@@ -146,7 +147,9 @@ DIR/docs/profiles/<profile>.md    per person profile what its groups give: how y
                                   workstations, your accounts elsewhere, what your agents may
                                   do, web services, whom to ask
 DIR/docs/ssh/<profile>.conf       the profile's ssh client config: the way the rules admit to
-                                  each host it logs in on, through the site's entry or not
+                                  each host it logs in on, through the site's entry or not;
+                                  none of an administrator's (`access: all`), which
+                                  `--ssh-config` writes to a path of its own
 DIR/docs/site/                    <site>/doc/users/, as it is
 ```
 

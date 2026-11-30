@@ -166,7 +166,8 @@ site's files. A site that gave its people an ssh file of its own with the jumps 
 new guide, to remove it: one that sorts before `<site>.conf` in `~/.ssh/config.d/`, or stands above
 the `Include`, keeps its jump for every host both name, since ssh takes the first value for a
 keyword. What else such a file set (an agent, a login name, hosts outside the site) it keeps in a
-file that comes after the new one, or in `<site>/doc/users/clients.md`.
+file that comes after the new one, or in `<site>/doc/users/clients.md`. The guide carries none for
+an administrator's profile (`access: all`): `fundament doc SITE --ssh-config PROFILE FILE` writes it.
 
 ### A value is read only when its commit holds it encrypted
 

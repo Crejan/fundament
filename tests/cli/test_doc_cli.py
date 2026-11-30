@@ -9,6 +9,8 @@ A changed model or template changes a snapshot on purpose: rebuild them with
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import re
 import shutil
@@ -498,6 +500,8 @@ def _entered(tmp_path: Path, flows: str = "",
                f"{20 + n}: {{owner: {name}, interface: net0, static: true}}\n")
     for name in members:
         edit(f"hosts/{name}.yml", lambda d: d["classes"].append("directory-client"))
+    if "hv1" in members:  # enrolled by its management name, which a person's network is not
+        edit("hosts/hv1.yml", lambda d: d.update({"realm": {"name": "hv1.admin.example.org"}}))
     services = site_dir / "services.yml"
     text = services.read_text()
     via = "monitoring: {via: [admin, office, remote]}"
@@ -507,11 +511,22 @@ def _entered(tmp_path: Path, flows: str = "",
     return site_dir
 
 
+def _ssh_file(site_dir: Path, profile: str, to: Path) -> tuple[str, str]:
+    """The file `fundament doc --ssh-config` writes and what it prints beside."""
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        assert doc.main([str(site_dir), "--ssh-config", profile, str(to)]) == 0
+    return to.read_text(), said.getvalue()
+
+
 @pytest.fixture(scope="module")
 def entered(tmp_path_factory):
-    site_dir = _entered(tmp_path_factory.mktemp("entered"))
+    """(site, its user tree, per profile of REACHED the command's file and what it prints)."""
+    tmp_path = tmp_path_factory.mktemp("entered")
+    site_dir = _entered(tmp_path)
     site = load_site(site_dir)
-    return site, doc.user_tree(site, site_dir)[0]
+    return site, doc.user_tree(site, site_dir)[0], {
+        name: _ssh_file(site_dir, name, tmp_path / f"{name}.conf") for name in REACHED}
 
 
 ENTRY = "jump.example.org"
@@ -560,8 +575,8 @@ def test_a_typed_host_takes_the_way_the_rules_admit_and_no_other_host_is_touched
     is admitted to goes through it, one the person's own network is admitted to goes directly,
     one behind a carrier goes through that; the entry through nothing, every other host as the
     person says."""
-    site, tree = entered
-    (tmp_path / "site.conf").write_text(tree[f"ssh/{profile}.conf"])
+    site, _, made = entered
+    (tmp_path / "site.conf").write_text(made[profile][0])
     config = tmp_path / "config"
     config.write_text(f"Include {tmp_path}/site.conf\n\nHost *\n    ProxyJump own.example.net\n")
     reached = REACHED[profile]
@@ -574,24 +589,26 @@ def test_a_typed_host_takes_the_way_the_rules_admit_and_no_other_host_is_touched
 @pytest.mark.parametrize("profile", sorted(REACHED))
 def test_an_ssh_config_holds_no_key_and_no_host_but_those_the_profile_logs_in_on_and_reaches(
         entered, profile):
-    site, tree = entered
-    lines = [line.split() for line in tree[f"ssh/{profile}.conf"].splitlines()
-             if line and not line.startswith("#")]
+    site, tree, made = entered
+    text, said = made[profile]
+    lines = [line.split() for line in text.splitlines() if line and not line.startswith("#")]
     assert {line[0] for line in lines} == {"Host", "HostName", "ProxyJump"}
     written = {word for line in lines for word in line[1:]}
     others = [h for h in site.hosts if h not in REACHED[profile]]
     assert written & {n for h in others for n in (h, *(n.fqdn for n in names(site, h)))} == set()
-    page = tree[f"profiles/{profile}.md"]
-    assert f"(../ssh/{profile}.conf)" in page and "`Include config.d/*`" in page
-    assert "An older file for this site" in page
-    assert written - {"none"} <= set(re.findall(r"[\w.-]+\w", page))
+    assert "`Include config.d/*`" in said and "An older file for this site" in said
+    assert written - {"none"} <= set(re.findall(r"[\w.-]+\w", said))
+    if profile != "operator":  # no administrator's: the tree holds the file, the page the rest
+        page = tree[f"profiles/{profile}.md"]
+        assert f"(../ssh/{profile}.conf)" in page and said in page
+        assert tree[f"ssh/{profile}.conf"] == text
 
 
 @pytest.mark.parametrize("profile", sorted(LEFT))
 def test_a_page_names_the_login_hosts_its_ssh_config_does_not_carry(entered, profile):
     """In one sentence, with the reason and no segment; where it goes directly, from which of
-    the person's own networks."""
-    page = entered[1][f"profiles/{profile}.md"].splitlines()
+    the person's own networks. The command says the same, an administrator's page nothing."""
+    page = entered[2][profile][1].splitlines()
     assert [line for line in page if line.startswith("Not in the file")] == (
         [LEFT[profile]] if LEFT[profile] else [])
     assert [line for line in page if re.match("From (?!there)", line)] == FROM.get(profile, [])
@@ -637,13 +654,14 @@ def test_on_a_directory_site_a_login_host_is_a_realm_member_or_the_directory_ser
     site = load_site(site_dir)
     tree = doc.user_tree(site, site_dir)[0]
     page = tree["profiles/operator.md"]
+    text, said = _ssh_file(site_dir, "operator", tmp_path / "operator.conf")
     assert _logs_in(page) == {"desk1", "dir1", "jump", "store"}
-    assert re.findall(r"^Host (\S+)", tree["ssh/operator.conf"], re.M) == [
+    assert re.findall(r"^Host (\S+)", text, re.M) == [
         ENTRY, "jump", "desk1.office.example.org", "dir1.office.example.org",
         "store.example.org"]
     outside = {"anchor1", "cell1", "cell2", "hv1", "spoke1"}
     assert all(converged(site, h) for h in outside)
-    assert outside & set(re.findall(r"[\w-]+", page)) == set()
+    assert outside & set(re.findall(r"[\w-]+", page + said)) == set()
     # A class entry asks the same: the tenants' hypervisor is none of their hosts.
     assert _logs_in(tree["profiles/tenant.md"]) == {"desk1"}
     # A directory server the product does not converge is none either.
@@ -681,17 +699,16 @@ def test_a_declared_deny_takes_the_host_and_what_lies_behind_it_out(tmp_path):
   deny-admin: {from: {segment: remote}, to: {segment: admin}, action: deny, order: early,
                at: [router]}
 """)
-    tree = doc.user_tree(load_site(site_dir), site_dir)[0]
-    blocks = re.findall(r"^Host (\S+)", tree["ssh/operator.conf"], re.M)
-    assert blocks == [ENTRY, "jump", "desk1.office.example.org"]
+    text, _ = _ssh_file(site_dir, "operator", tmp_path / "operator.conf")
+    assert re.findall(r"^Host (\S+)", text, re.M) == [ENTRY, "jump", "desk1.office.example.org"]
 
 
 def test_a_profile_the_file_reaches_nothing_for_reads_of_no_ssh_config(entered, tmp_path):
     """A profile at the entry alone or nowhere, a site no flow of which opens ssh to a login host,
     a site without an entry, though its people reach their desks directly."""
-    _, tree = entered
+    tree = entered[1]
     assert sorted(p for p in tree if p.startswith("ssh/")) == [
-        f"ssh/{p}.conf" for p in ("keeper", "operator", "staff", "tenant", "visitor")]
+        f"ssh/{p}.conf" for p in ("keeper", "staff", "tenant", "visitor")]
     without = [tree["profiles/porter.md"], tree["profiles/outsider.md"]]
     two = tmp_path / "example-two"
     shutil.copytree(SITES / "example-two", two)
@@ -716,6 +733,73 @@ def test_a_name_that_would_stand_for_two_hosts_is_refused_with_both(tmp_path, mo
     assert ("the ssh config of the profile keeper: jump.example.org would stand for the hosts "
             "desk1 and jump") in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_a_guide_carries_no_administrators_ssh_config_and_no_host_by_it(tmp_path, monkeypatch):
+    """The page of a profile `access: all` admits is the page without a config, and one sentence
+    with the command; the file the command writes is the one the tree would have held."""
+    site_dir = _entered(tmp_path)
+    site = load_site(site_dir)
+    tree = doc.user_tree(site, site_dir)[0]
+    page = tree["profiles/operator.md"]
+    text, _ = _ssh_file(site_dir, "operator", tmp_path / "operator.conf")
+    assert (tmp_path / "operator.conf").stat().st_mode & 0o777 == 0o600
+    assert "ssh/operator.conf" not in tree and "config.d" not in page
+    told = [line for line in page.splitlines() if "fundament doc" in line]
+    assert len(told) == 1 and "`fundament doc SITE --ssh-config operator FILE`" in told[0]
+    alone = {w for line in text.splitlines() for w in line.split()[1:] if line.startswith("Host ")
+             } - {w for p in ("staff", "keeper") for w in tree[f"ssh/{p}.conf"].split()}
+    hidden = {n for n in alone if "." in n and n != "store.example.org"}  # the shares name it
+    assert hidden == {"anchor1.admin.example.org", "cell1.example.org", "hv1.office.example.org"}
+    assert [n for n in sorted(hidden) for t in tree.values() if n in t] == []
+    with monkeypatch.context() as m:
+        m.setattr(users, "ssh_client", lambda *args: None)
+        bare = doc.user_tree(site, site_dir)[0]["profiles/operator.md"]
+    assert page.replace(f"\n{told[0]}\n", "", 1) == bare
+    monkeypatch.setattr(users, "administers", lambda site, groups: False)
+    assert doc.user_tree(site, site_dir)[0]["ssh/operator.conf"] == text
+
+
+@pytest.mark.parametrize("profile, to, why", [
+    ("operator", "example/operator.conf", "lies in the site directory"),
+    ("staff", "example/doc/users/staff.conf", "lies in the site directory"),
+    ("operator", "link/operator.conf", "lies in the site directory"),
+    ("operator", "link-into/operator.conf", "lies in the site directory"),
+    ("operator", "guide/operator.conf", "lies in the documentation tree"),
+    ("operator", "guide/docs/ssh/operator.conf", "lies in the documentation tree"),
+    ("operator", "EXAMPLE/operator.conf", ""),  # the site, where a name's case says nothing
+    ("operator", "work/.cache/doc-users/operator.conf", "lies in the documentation tree"),
+    ("operator", "work/.cache/doc/operator.conf", "lies in the documentation tree"),
+    ("operator", "work/there.conf", "exists and is not overwritten"),
+    ("operator", "work/dangling.conf", "exists and is not overwritten"),
+    ("operator", "nowhere/operator.conf", "cannot write"),
+    ("porter", "work/porter.conf", "the profile porter has none"),
+    ("nobody", "work/nobody.conf", "no profile nobody; the profiles are keeper, operator")])
+def test_an_ssh_config_is_written_only_to_a_new_file_outside_the_site_and_every_tree(
+        tmp_path, monkeypatch, capsys, profile, to, why):
+    site_dir, work = _entered(tmp_path), tmp_path / "work"
+    (work / ".cache" / "doc-users").mkdir(parents=True)
+    (work / ".cache" / "doc").mkdir()
+    (work / "there.conf").write_text("mine")
+    (work / "dangling.conf").symlink_to(work / "target.conf")
+    (tmp_path / "link").symlink_to(site_dir)
+    (tmp_path / "link-into").symlink_to(site_dir / "doc" / "users")
+    monkeypatch.chdir(work)
+    assert doc.main([str(site_dir), "--audience", "users", "--out", str(tmp_path / "guide")]) == 0
+    capsys.readouterr()
+    before = {p: p.read_text() for p in tmp_path.rglob("*") if p.is_file()}
+    assert doc.main([str(site_dir), "--ssh-config", profile, str(tmp_path / to)]) == 2
+    said = capsys.readouterr()
+    assert why in said.err and said.out == ""
+    assert {p: p.read_text() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("beside", [("--out", "tree"), ("--reference-only",), ("--build",)])
+def test_an_ssh_config_is_no_tree(tmp_path, beside):
+    site_dir, to = _entered(tmp_path), tmp_path / "staff.conf"
+    assert doc.main([str(site_dir), "--ssh-config", "staff", str(to), *beside]) == 2
+    assert not to.exists()
+    assert doc.main([str(site_dir), "--ssh-config", "staff", str(to)]) == 0
 
 
 def test_the_reference_needs_no_site(tmp_path, capsys):
