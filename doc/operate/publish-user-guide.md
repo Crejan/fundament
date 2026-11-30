@@ -35,6 +35,7 @@ directory holds the memberships ([../converge/index.md#fundament-doc](../converg
 | Your data | the shares mounted where the profile logs in (home, scratch, others) with the quotas and how their datasets are kept (snapshots, backups); the shares of a server every person has an account on |
 | Desktops and workstations | the `dcv` seats whose seat group the groups hold (with a `seat-manager`, only the seats it offers: providers on its trusted segments, a booking estate's node class aside; `seat_manager_seats`), the `seat-manager` they may reserve at, the booking estates whose group they hold |
 | Your accounts elsewhere | the deliveries the profile switches on, the servers that hold an account for every person, the relying parties the groups pass |
+| What your agents may do (only where there is a service for agents that names one of the groups) | each such service with the URL an agent reaches it by; the pinned release of `pledge` (`client_release`) and how it is set up ([../model/approvals.md#a-persons-machine](../model/approvals.md#a-persons-machine)) |
 | Web services | every publication the groups pass, by address |
 | Whom to ask | `site.yml` `contact`, then the site's `help.md` |
 

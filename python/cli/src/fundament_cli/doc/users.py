@@ -33,6 +33,7 @@ from fundament_model import (
     rendered_flows,
     seat_manager_seats,
 )
+from fundament_model.approvals import agent_services, agent_url, client_release
 from fundament_model.backup_plan import sanoid_counts
 from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Share, Site
 from fundament_model.entitlements import entitlement_hosts, entitlements
@@ -431,6 +432,16 @@ def accounts(site: Site, name: str, groups: set[str]) -> dict[str, Any]:
     return {"deliveries": made, "held": held, "parties": parties}
 
 
+def approvals(site: Site, groups: set[str]) -> dict[str, Any] | None:
+    """The services the groups' agents may ask, with the URL an agent reaches each by, and the
+    release of pledge the site has pinned; None where the groups' agents may ask none."""
+    asked = [{"service": f"{a.type}@{a.host}", "text": _text(site, a.type),
+              "url": agent_url(site, a) or ""}
+             for a in agent_services(site) if set(a.groups) & groups]
+    return {"services": asked, "release": client_release(site),
+            "site": site.info.name} if asked else None
+
+
 def _passes(site: Site, svc: Service, auth: tuple[str, Any], groups: set[str]) -> str | None:
     """How a member of the groups passes a publication's gate; None where they do not."""
     kind, value = auth
@@ -477,7 +488,8 @@ def profile(site: Site, name: str) -> dict[str, Any]:
         "login": login(site, name, groups, hosts), "where": where,
         "grants": grants(site, groups, hosts), "rights": rights(site, groups),
         "data": data(site, name, hosts), "desktops": desktops(site, groups),
-        "accounts": accounts(site, name, groups), "web": web(site, groups),
+        "accounts": accounts(site, name, groups), "approvals": approvals(site, groups),
+        "web": web(site, groups),
     }
 
 

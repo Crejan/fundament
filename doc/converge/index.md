@@ -142,8 +142,8 @@ DIR/docs/index.md                 the profiles with their descriptions, the site
                                   its users, whom to ask
 DIR/docs/profiles/<profile>.md    per person profile what its groups give: how you log in,
                                   where, what you may do there, your data, desktops and
-                                  workstations, your accounts elsewhere, web services, whom
-                                  to ask
+                                  workstations, your accounts elsewhere, what your agents may
+                                  do, web services, whom to ask
 DIR/docs/site/                    <site>/doc/users/, as it is
 ```
 

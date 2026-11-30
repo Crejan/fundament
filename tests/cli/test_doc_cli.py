@@ -18,6 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+import yaml
 
 from fundament_cli import doc
 from fundament_cli.check import check
@@ -399,6 +400,31 @@ def test_user_tree_names_no_person():
     found = [w for p in persons(site, enabled=False) for w in (p.login, p.display, p.mail)
              if w and re.search(rf"\b{re.escape(w)}\b", text)]
     assert found == []
+
+
+def test_the_user_guide_names_the_pinned_pledge_to_whom_a_service_for_agents_admits(tmp_path):
+    """A profile whose groups a service for agents names reads the service's URL, the release the
+    site pins and the file it is set up from; a profile none names reads nothing of it."""
+    site_dir = tmp_path / "example-two"
+    shutil.copytree(SITES / "example-two", site_dir)
+    services = yaml.safe_load((site_dir / "services.yml").read_text())
+    services["approvals"] = {
+        "type": "approval-broker", "provided_by": {"host": "jump"}, "params": {
+            "client_release": {"tag": "v1.2.3", "sha256": "f" * 64,
+                               "url": "https://releases.example.net/v1.2.3/pledge.pkg"}}}
+    services["agents"] = {"type": "player", "provided_by": {"host": "quorum"},
+                          "params": {"groups": ["team"]}}
+    (site_dir / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    site = load_site(site_dir)
+    tree = doc.user_tree(site, site_dir)[0]
+    told = {name for name, p in site.people.profiles.items() if "team" in p.groups}
+    assert told and told != set(site.people.profiles)
+    for name in site.people.profiles:
+        page = tree[f"profiles/{name}.md"]
+        for said in ("`v1.2.3`: <https://releases.example.net/v1.2.3/pledge.pkg>", "f" * 64,
+                     "pledge setup ~/Downloads/<login>-example-two.pledge", "player@quorum",
+                     ":8444/mcp"):
+            assert (said in page) == (name in told), (name, said)
 
 
 def test_the_reference_needs_no_site(tmp_path, capsys):

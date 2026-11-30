@@ -166,6 +166,37 @@ The site provides desktops, but your profile holds no seat, reservation or booki
 Your onboarding creates no account beyond your site account.
 {% endif %}
 
+{% if p.approvals %}
+{% set v = p.approvals %}
+## What your agents may do
+
+An agent that acts for you may ask these services. Each request waits for your approval in
+`pledge` on your Mac, unless you told it to answer such a one without asking.
+
+{{ v.services | table([("service", "Service"), ("text", "What it is"), ("url", "Address")]) }}
+
+### pledge on your Mac
+
+{% if v.release %}
+The site's release is `{{ v.release.tag }}`{% if v.release.url %}: <{{ v.release.url }}>{% endif %}. Its package has the
+SHA-256 digest `{{ v.release.sha256 }}`.
+
+- Your administrator sends you a file, `<login>-{{ v.site }}.pledge`, and gives you a one-time code
+  by another way. The two belong together, can be used once and end after some days. Should file
+  and code reach you in one message, do not use them and say so.
+- Check the package with `shasum -a 256 <package>`, then open it to install it.
+- Run `pledge setup ~/Downloads/<login>-{{ v.site }}.pledge`, type the code and confirm the one
+  prompt. It makes your keys, which stay on your Mac, and writes `<login>-{{ v.site }}.enrolment`
+  beside the file.
+- Send that file to your administrator. It holds no secret. Once the site has your keys, pledge
+  connects by itself.
+- A new Mac, or a code that ended: ask for a new file and a new code. The earlier ones are void
+  from then on.
+{% else %}
+The site names no release of pledge yet; ask your administrator before you install one.
+{% endif %}
+
+{% endif %}
 ## Web services
 
 {% if p.web %}
