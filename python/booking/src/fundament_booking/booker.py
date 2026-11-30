@@ -347,15 +347,21 @@ class Booker:
         """Put the login database on the node - the push that replaces the
         gateway's identity projection. Built from the service's own user
         table, so the same accounts the socket and bot know can log into the
-        node. No table (a bare DR start) is a warning, not a strand: the
-        instance is usable via the baked root key while the operator fills
-        users.toml."""
-        files = render_extrausers(USERS, self.svc.config.node_group,
-                                  self.svc.config.node_group_gid)
-        if not files.get("passwd"):
+        node. The directory is asked once more first: this is where the table
+        reaches a node. No table (a bare DR start, a directory that has not
+        answered yet) is a warning, not a strand: the instance is usable via the
+        baked root key meanwhile. A directory that answered "nobody" is a table,
+        and goes out."""
+        self.svc.follow_directory()
+        with self.svc.lock:
+            files = render_extrausers(USERS, self.svc.config.node_group,
+                                      self.svc.config.node_group_gid)
+            answered = self.svc.users_answered
+        if not files["passwd"] and not answered:
             log.warning(fields(event="identity-empty", job=job.job_id,
-                                note="no users in the table; node has root "
-                                     "login only until users.toml is filled"))
+                                note="no users in the table; node keeps the "
+                                     "logins it has until users.toml is filled "
+                                     "or the directory answers, then `job update`"))
             return
         self.svc.ssh_or_strand(job, ip, ["bash", "-s"], self.svc.config.install_timeout,
                            "the login database could not be installed",

@@ -23,6 +23,11 @@ class CloneBusy(Exception):
     either waits for the next cycle or tells the user to come back."""
 
 
+class Unanswered(Exception):
+    """The directory did not say who is in the group. Not the same as saying
+    that nobody is: whatever table stands, stays."""
+
+
 class NotReady(Exception):
     """The cache a request needs has not been filled yet. Answered, not waited
     on: a socket handler must never block on the poll thread."""

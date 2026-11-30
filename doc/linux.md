@@ -733,7 +733,10 @@ Traps:
   product's: a local edit is overwritten. No `services` line, beside which the
   socket-activated responders refuse to start. `krb5_realm` comes from the input: the model
   lets the realm differ from the upper-case domain. SSSD restarts inline, not by handler.
-  A `conf.d` snippet overrides the file, so the earlier one goes first. `sssd-pam-priv.socket`
+  A `conf.d` snippet overrides the file, so the earlier one goes first. InfoPipe does not start
+  over a login of `_ifp_uids` that does not exist, so the role creates the missing ones as system
+  users before it writes the file; a host with such a reader serves it `nsAccountLock` beside the
+  address. `sssd-pam-priv.socket`
   is skipped with a note where the package ships none.
 - **ccache**: template and path are constants, since the NFS GSS upcall fixes them. The KCM
   drop-in sssd ships is overwritten with an inert body (a removed conffile comes back).

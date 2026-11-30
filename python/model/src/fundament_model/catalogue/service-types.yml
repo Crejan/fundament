@@ -403,6 +403,8 @@ cloud-booking:
   user_text: Books a cloud node for you; on a node you booked you log in with your key and may use sudo.
   endpoints: {}
   units: [cloud-booking.service]
+  # The booking role's booking_user: who may book, and who is disabled, is read there.
+  infopipe_readers: [fundament-booking]
   deliveries:
     # Refreshes the estate's node projection; `automation_key` gives the person a script
     # key slot where the estate takes them.

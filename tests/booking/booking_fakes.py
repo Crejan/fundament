@@ -240,6 +240,79 @@ class FakeHost:
         return self._done(0, "applied\n")
 
 
+class FakeSssd:
+    """A joined host's SSSD, as the commands the service asks it with see it.
+
+    Stands in for subprocess.run, so what an exit code means stays the service's
+    reading. The answers are read from the sources (SSSD 2.9.4, glibc getent.c),
+    not measured on a host:
+
+      - getent prints the entry and exits 0. Without one it prints nothing and
+        exits 2 and does not say why: a group that is gone, a stopped SSSD and
+        an offline one that never cached it are the same answer.
+      - a group nobody is in is an entry with an empty last field, exit 0.
+      - sss_ssh_authorizedkeys exits 0 with one key per line, 0 with nothing for
+        a user without a key, 1 both for a user SSSD does not know and for an
+        SSSD that does not answer.
+      - dbus-send exits 1 when InfoPipe does not reply, does not know the user
+        or does not admit the caller; an attribute the entry lacks is missing
+        from the reply.
+      - a disabled user (nsAccountLock TRUE in the directory) is a group member,
+        a passwd entry and a key like any other; only InfoPipe tells.
+
+    `state`: "up"; "stopped", no socket answers; "hung", a socket takes the
+    request and nothing comes back, which only the caller's timeout ends;
+    "memory-cache", SSSD stopped a moment ago: getent still answers from the
+    client's memory cache, which holds neither keys nor attributes; "keys-down",
+    the ssh responder alone does not answer.
+    """
+
+    def __init__(self, group: str) -> None:
+        self.group = group
+        self.state = "up"
+        self.members: list[str] = []
+        self.users: dict[str, tuple[int, str]] = {}  # name -> uid, key
+        self.disabled: set[str] = set()
+
+    def add(self, name: str, uid: int, key: str) -> None:
+        self.users[name] = (uid, key)
+        self.members.append(name)
+
+    def _entry(self, database: str, name: str) -> str:
+        if database == "group" and name == self.group:
+            return f"{name}:*:9000:{','.join(self.members)}\n"
+        if database == "passwd" and name in self.users:
+            uid = self.users[name][0]
+            return f"{name}:*:{uid}:{uid}:{name}:/home/{name}:/bin/bash\n"
+        return ""
+
+    def run(self, argv, timeout=None, **_ignored):
+        def done(rc, out=""):
+            return subprocess.CompletedProcess(argv, rc, out, "")
+
+        if self.state == "hung":
+            raise subprocess.TimeoutExpired(argv, timeout)
+        if argv[0] == "getent":
+            answers = self.state in ("up", "memory-cache", "keys-down")
+            entry = self._entry(*argv[-2:]) if answers else ""
+            return done(0, entry) if entry else done(2)
+        name = argv[1] if argv[0] == "sss_ssh_authorizedkeys" else next(
+            a.removeprefix("string:") for a in argv if a.startswith("string:"))
+        answers = ("up",) if argv[0] == "sss_ssh_authorizedkeys" else ("up", "keys-down")
+        if self.state not in answers or name not in self.users:
+            return done(1)
+        if argv[0] == "sss_ssh_authorizedkeys":
+            return done(0, f"{self.users[name][1]}\n")
+        attrs = {"mail": f"{name}@example.org"}
+        if name in self.disabled:
+            attrs["nsAccountLock"] = "TRUE"
+        return done(0, "method return time=1 sender=:1.5 -> destination=:1.9\n   array [\n"
+                    + "".join(f'      dict entry(\n         string "{k}"\n'
+                              f'         variant             array [\n'
+                              f'               string "{v}"\n            ]\n      )\n'
+                              for k, v in attrs.items()) + "   ]\n")
+
+
 @contextlib.contextmanager
 def inline_threads(*modules):
     """Run the service's worker threads on the caller's thread.
@@ -258,6 +331,9 @@ def inline_threads(*modules):
 
         def join(self, timeout=None):
             pass
+
+        def is_alive(self):
+            return False
 
     saved = [(m, m.threading.Thread) for m in modules]
     for module, _ in saved:

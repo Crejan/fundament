@@ -36,8 +36,11 @@ from . import __version__, booker, clonepool, clones, handlers, reaper, shell, v
 from . import client as vc
 from .accounts import (
     USERS,
+    disabled,
     load_users,
-    load_users_from_sssd,
+    sssd_attrs,
+    sssd_members,
+    sssd_records,
 )
 from .bot import ZulipBot
 from .errors import NotReady, Stranded
@@ -68,33 +71,19 @@ _UCRED = struct.Struct("3i")
 # before the listing is believed again. Covers a real blip; past it the
 # freeze would just bill forever and pin the concurrency cap.
 SUSPECT_MAX_POLLS = 5
-# The one place that decides where accounts come from: read live through SSSD
-# on a host joined to the realm, or from the table the deploy rendered from the
-# model's persons or the directory and shipped. Live wins because a key
-# rotated in IPA then reaches a node without waiting for a deploy - but only if
-# it actually answers: an empty table would strip every user from every node it
-# is pushed to, so nothing is better than the file, and the file stays.
+# How long a push or the start waits for a reading of the directory before it
+# goes on with the table in place.
+DIRECTORY_WAIT = 20.0
+
 IPA_MARKER = "/etc/ipa/default.conf"
 
 
-def read_user_table(config: BookingConfig) -> tuple[dict, str]:
-    """(accounts, where they came from) - for the log line, so which source a
-    running service is on is never a guess."""
-    if config.users_group and os.path.exists(IPA_MARKER):
-        try:
-            users = load_users_from_sssd(config.users_group,
-                                         config.users_uid_floor)
-        except Exception as exc:
-            users = {}
-            log.error(fields(event="users-sssd-failed",
-                              group=config.users_group, error=exc))
-        if users:
-            return users, f"sssd:{config.users_group}"
-        log.warning(fields(
-            event="users-sssd-empty", group=config.users_group,
-            note=f"falling back to {config.users_file}; check that the group "
-                 "has members with an ipaSshPubKey and that sssd is answering"))
-    return load_users(config.users_file), config.users_file
+def on_directory(config: BookingConfig) -> bool:
+    """Where accounts come from: read live through SSSD on a host joined to the
+    realm, else from the table the deploy rendered and shipped. Live wins because
+    a key rotated in IPA, or a person removed, then reaches the next node without
+    waiting for a deploy."""
+    return bool(config.users_group) and os.path.exists(IPA_MARKER)
 
 
 # What a collaborator may reach for: the state it shares with the service, and
@@ -108,14 +97,14 @@ SHARED_WITH_COLLABORATORS = frozenset({
     # state
     "catalog", "client", "config", "consumed", "instances", "lock",
     "pending_clones", "ready_clones", "sh", "state", "template_problems",
-    "templates", "type_facts", "unsupplied", "volumes", "_booking", "_stop",
-    "_suspect",
+    "templates", "type_facts", "unsupplied", "users_answered", "volumes",
+    "_booking", "_stop", "_suspect",
     # each other: the booker needs the clone pool and the tunnel
     "booker", "pool", "vpn",
     # facilities
-    "instances_held", "job", "notify", "notify_later", "notify_user",
-    "prefs", "prefs_for", "save_prefs_for", "_ready_message", "require_cache",
-    "save", "ssh", "ssh_or_strand", "strand",
+    "follow_directory", "instances_held", "job", "notify", "notify_later",
+    "notify_user", "prefs", "prefs_for", "save_prefs_for", "_ready_message",
+    "require_cache", "save", "ssh", "ssh_or_strand", "strand",
 })
 
 
@@ -150,7 +139,13 @@ class BookingService:
         # it commits - so without this the next tick would pick it up again and
         # book it twice.
         self._booking = ""
-        # Guards everything above. Never held across a network call.
+        # Whether the account table is the directory's answer. Only then does an
+        # empty one mean nobody, rather than that nothing filled it.
+        self.users_answered = False
+        # The one reading of the directory under way, or the last one.
+        self._reading: threading.Thread | None = None
+        # Guards everything above, and the account table. Never held across a
+        # network call.
         self.lock = threading.RLock()
         # Notifications queued from under the lock; tick sends them after it
         # lets go, because a Zulip call is a network call like any other.
@@ -249,7 +244,7 @@ class BookingService:
         it is a known account; an unknown name is logged, never messaged."""
         if self.notifier is None:
             return
-        if USERS and user not in USERS:
+        if (USERS or self.users_answered) and user not in USERS:
             log.warning(fields(event="notify-unknown-user", user=user))
             return
         if not self.prefs_for(user).wants(kind):
@@ -294,6 +289,10 @@ class BookingService:
         )
 
     def tick(self) -> None:
+        # Every cycle, not only before a push: the chat listener admits by the
+        # table too, and a start without an answer must not need a booking to
+        # end.
+        self.follow_directory(wait=0)
         poll = self.fetch()
         with self.lock:
             raw = self._listing_suspect(instances=poll[3], volumes=poll[2])
@@ -828,22 +827,92 @@ class BookingService:
     def request_stop(self, *_args) -> None:
         self._stop.set()
 
+    # --- the account table ------------------------------------------------
+    def first_users(self) -> None:
+        """The table to start with: the directory's answer or, until there is
+        one, what users_file holds, which the role renders without an account
+        on a directory site. The next poll asks again."""
+        self.follow_directory()
+        with self.lock:
+            if not self.users_answered:
+                self.take_users(load_users(self.config.users_file))
+            log.info(fields(event="users-loaded", count=len(USERS),
+                             source=(f"sssd:{self.config.users_group}"
+                                     if self.users_answered
+                                     else self.config.users_file)))
+            if not self.users_answered and on_directory(self.config):
+                log.warning(fields(
+                    event="users-unanswered", group=self.config.users_group,
+                    note="starting without the group; check that sssd is "
+                         "answering and that the group exists"))
+
     def reload_users(self, *_args) -> None:
         """SIGHUP: re-read the account table in place. A deploy that only
         refreshes it (an onboard/offboard) reloads instead of restarting, so a
         booking mid-preparation is not stranded."""
+        if on_directory(self.config):
+            self.follow_directory(wait=0)
+            return
         try:
-            fresh, _ = read_user_table(self.config)
+            self.take_users(load_users(self.config.users_file))
         except Exception as exc:
             log.error(fields(event="users-reload-failed", error=exc))
+
+    def follow_directory(self, wait: float = DIRECTORY_WAIT) -> None:
+        """On a directory site, read the group again; elsewhere nothing.
+
+        In a thread of its own, one at a time, and the caller waits at most
+        `wait` seconds for it: a directory that is slow or silent delays a push
+        by that much and the poll not at all. They go on with the table in
+        place, and the reading lands when it ends."""
+        if not on_directory(self.config):
             return
-        USERS.clear()
-        USERS.update(fresh)
-        if self.notifier is not None:
-            self.notifier.email_map = {
-                **{u: r.email for u, r in USERS.items() if r.email},
-                **self.config.zulip_email_map}
-        log.info(fields(event="users-reloaded", count=len(USERS)))
+        with self.lock:
+            if self._reading is None or not self._reading.is_alive():
+                self._reading = threading.Thread(target=self._read_directory,
+                                                 name="users", daemon=True)
+                self._reading.start()
+            reading = self._reading
+        reading.join(wait)
+
+    def _read_directory(self) -> None:
+        try:
+            members = sssd_members(self.config.users_group)
+            # Who must go goes first, whatever becomes of the lookups after it:
+            # they can take long, or fail.
+            self._keep_users(members)
+            attrs = {name: sssd_attrs(name) for name in sorted(members)}
+            enabled = {n: a for n, a in attrs.items() if not disabled(a)}
+            self._keep_users(enabled)
+            fresh = sssd_records(enabled, self.config.users_uid_floor, USERS)
+        except Exception as exc:
+            log.error(fields(event="users-unanswered", kept=len(USERS),
+                              group=self.config.users_group, error=exc))
+            return
+        self.take_users(fresh, answered=True)
+
+    def _keep_users(self, names) -> None:
+        self.take_users({n: r for n, r in USERS.copy().items() if n in names},
+                        self.users_answered)
+
+    def take_users(self, fresh: dict, answered: bool = False) -> None:
+        """Put this table in place. Never cleared on the way: a reader must not
+        meet a table that is empty for a moment."""
+        with self.lock:
+            gone = USERS.keys() - fresh.keys()
+            new = fresh.keys() - USERS.keys()
+            changed = fresh != USERS
+            USERS.update(fresh)
+            for name in gone:
+                del USERS[name]
+            self.users_answered = answered
+            if self.notifier is not None:
+                self.notifier.email_map = {
+                    **{u: r.email for u, r in USERS.items() if r.email},
+                    **self.config.zulip_email_map}
+        if changed:
+            log.info(fields(event="users-reloaded", count=len(fresh),
+                             new=",".join(sorted(new)), gone=",".join(sorted(gone))))
 
 
 def main() -> int:
@@ -855,9 +924,6 @@ def main() -> int:
                      force_ipv4=config.force_ipv4,
                      connect_timeout=config.connect_timeout,
                      read_timeout=config.read_timeout))
-    users, source = read_user_table(config)
-    USERS.update(users)
-    log.info(fields(event="users-loaded", count=len(USERS), source=source))
     client_id, client_secret = read_credentials(
         config.credentials_file, "VERDA_CLIENT_ID", "VERDA_CLIENT_SECRET")
     client = vc.Client(client_id, client_secret, config.api_base,
@@ -869,13 +935,10 @@ def main() -> int:
                                  config.zulip_mode,
                                  config.zulip_channel_template,
                                  config.zulip_email_templates,
-                                 email_map={
-                                     **{u: r.email for u, r in USERS.items()
-                                        if r.email},
-                                     **config.zulip_email_map},
                                  timeouts=(config.connect_timeout,
                                            config.read_timeout))
     service = BookingService(config, client, notifier)
+    service.first_users()
     if notifier is not None and config.zulip_commands:
         threading.Thread(target=ZulipBot(service, notifier).run_forever,
                          name="zulip-bot", daemon=True).start()

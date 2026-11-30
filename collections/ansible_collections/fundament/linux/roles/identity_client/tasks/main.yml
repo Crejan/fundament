@@ -382,6 +382,15 @@
     state: absent
   register: identity_client_old_dropin
 
+# InfoPipe resolves the logins it admits when it starts and does not start over one that is
+# missing, and the reader's own role runs after this one. It gives the login everything else.
+- name: Create the logins InfoPipe admits
+  ansible.builtin.user:
+    name: "{{ item }}"
+    system: true
+    create_home: false
+  loop: "{{ identity_client_ifp_uids | reject('eq', 'root') | list }}"
+
 # Checked before it replaces the file SSSD runs on: a refused configuration never lands.
 - name: Write SSSD's configuration
   ansible.builtin.template:

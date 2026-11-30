@@ -13,7 +13,9 @@ public key, the login ssh tag and the chat options.
 Traps: the socket is the only user surface; its mode is open, the caller is its peercred uid.
 `config.toml` is world-readable and holds no secret. The service deletes only instances whose
 description carries its marker and service id. A new build restarts the unit (the unit names
-it); the account table alone reloads in place. `files/env` pins what `python/booking` pins.
+it); the account table alone reloads in place. On a directory site the service reads the group itself,
+at every poll and before every push: a person the directory removed or disabled is out, a directory that
+does not answer changes nothing (`doc/cloud.md`). `files/env` pins what `python/booking` pins.
 A missing `state.yaml` is an empty state: where `booking_state_mount` is set, the role refuses before
 anything starts when it is not mounted and never creates the directory beneath it, and the unit requires
 and asserts the mount at every start. Non-empty state owned by another account is refused (role and

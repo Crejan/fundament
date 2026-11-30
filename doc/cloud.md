@@ -190,7 +190,7 @@ must be a `chat` one with driver `zulip`, else a refusal); `service_id`, the gro
 template map (per family and region the newest registry row; the family is the instance-type prefix a
 booking asks for: the provider's instance family written as a model name, compared with the provider's
 types without regard to case); warm pool, poll, concurrency and retention; the account table (`estate_persons` on a
-local site; on a directory site empty, and the group is read live through SSSD); the zone
+local site; on a directory site empty, and the group is read live through SSSD, below); the zone
 `<zone>.<base domain>` of the login line; the node tunnel (`node_tunnel`: endpoint, the anchor's
 address, pool, destinations, and `booking_tunnel_reserved`, the segment's own row addresses no booking is given) with the forced-command account `cloud-booking` callers have on the anchor
 and its caller key ([node_anchor](#node_anchor) is the anchor's side); `booking_state_mount`, the mount the
@@ -204,7 +204,7 @@ here and nothing is renamed.
 Traps: the socket is the only user surface, open by mode, the caller is its peercred uid; the CLI holds no
 credential. The service deletes only an instance whose description carries its marker and service id; the
 marker's words are what live instances carry. The unit names the environment build, so a new build
-restarts it; the account table alone reloads in place (SIGHUP). `max_wait_ceiling` is not bound: the
+restarts it; the account table of a local site alone reloads in place (SIGHUP). `max_wait_ceiling` is not bound: the
 service keeps its own 14 days. The service reads a missing `state.yaml` as an empty state, so it must never start on the bare
 directory beneath an absent mount: where `booking_state_mount` is set the role refuses (in a dry run: says)
 before it touches the directory or starts anything when that path is not a mount point, and never creates
@@ -214,6 +214,46 @@ that holds anything and is owned by another account is refused at converge, and 
 (as the service account) refuses it at every start; an empty directory, a fresh mount among them, is a
 first install and becomes the service's. A mount the model moves leaves the old one in the guest's config
 (the container role names it a stray and removes nothing).
+
+### The account table of a directory site
+
+The service reads the estate's group through SSSD at every poll, in a thread the poll does not wait for,
+and before every push to a node, which waits at most 20 seconds and goes on with the table in place. SSSD
+answers from its caches, so a change in the directory counts once SSSD has it: within 15 minutes while
+the directory is reachable (`identity_client_cache_timeout`, 10 minutes, and the 5 of SSSD's memory cache),
+not at all while it is not. `sss_cache -u <login> -g <group>` as root shortens that.
+
+| SSSD says | The table |
+|---|---|
+| the group and its members | a name the group lacks is out at once, whatever the lookups after it say; a member with a key and an enabled account is in |
+| the group, with nobody in it | empty, and an empty login database goes to a running node at `job update` |
+| a member is disabled (`nsAccountLock`, over InfoPipe) | out at once too, also while still a member of the group and with keys |
+| a member has no key | out |
+| a member cannot be read while another can | out, after a second try: SSSD answers alike for a user it does not know, and somebody kept who should be gone is worse than somebody who waits a poll |
+| the group, but no member can be read | who left is out, the others keep the record they had, nobody comes in |
+| no group | unchanged |
+
+What SSSD does not let the service tell apart:
+
+- **No group** is also what a stopped, starting or offline SSSD says. A group deleted or renamed in the
+  directory therefore keeps the last table until the service restarts: empty the group first. The journal
+  says `users-unanswered` at every poll.
+- **No member can be read** is also what a group says whose only member was deleted, until SSSD's copy of
+  the group follows, and what a stopped InfoPipe, or one that does not admit the service, comes to. A
+  person disabled while InfoPipe does not answer stays, because nothing says it: `users-unanswered` again.
+  Removing the membership takes the person out in that state too.
+- **A cached answer** looks like a fresh one.
+- **An expired account.** Only the lock `ipa user-disable` sets is read; an expired principal or password
+  is not a lock, and its keys stay.
+
+A start without an answer begins with no account, says `users-unanswered`, strips no node and takes the first
+answer a later poll gets. A booked node that runs keeps the accounts it has until `fundament-booking job
+update`, which its owner or root starts: the table reaches a node only with a push.
+
+The type's `infopipe_readers` admits the account `fundament-booking` to InfoPipe, and `identity_client` (phase
+identity, so before the service) serves it the lock there. A booking host on which only the booking role was
+converged can read nobody, or reads every account as enabled where an earlier converge admitted the account
+without the lock: converge the host whole.
 
 ## node_anchor
 

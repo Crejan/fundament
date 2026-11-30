@@ -160,7 +160,8 @@ argument_specs:
       booking_user:
         type: str
         default: fundament-booking
-        description: The service's system account.
+        description: The service's system account. On a directory site it must be the one
+          the service type's infopipe_readers names, or no member can be read.
       booking_node_user:
         type: str
         default: root

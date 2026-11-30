@@ -199,9 +199,10 @@ class BookingConfig(BaseModel):
     # The account table (uid, email per user); NSS is only the fallback.
     users_file: str = "/etc/fundament-booking/users.toml"
     # Set on a host joined to the realm: the group whose members are read
-    # live through SSSD, so a rotated key does not wait for a deploy. Empty, or
-    # a host that is not joined, falls back to users_file - and so does an SSSD
-    # that answers with nothing, since an empty table would strip every node.
+    # live through SSSD, at every poll and before every push, so a rotated key
+    # or a removed person does not wait for a deploy. Empty, or a host that is
+    # not joined, falls back to users_file; so does a start the directory does
+    # not answer, until it does.
     users_group: str = ""
     users_uid_floor: int = 0  # skip system accounts
     # The node's WireGuard tunnel, managed by the service (keys made on the

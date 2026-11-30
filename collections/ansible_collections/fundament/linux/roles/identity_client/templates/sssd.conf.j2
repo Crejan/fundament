@@ -37,5 +37,10 @@ homedir_substring = /home
 [ssh]
 
 [ifp]
+{% if identity_client_ifp_uids | length > 1 %}
+# nsAccountLock: whether the directory disabled the account, which NSS does not tell.
+user_attributes = +mail, +nsAccountLock
+{% else %}
 user_attributes = +mail
+{% endif %}
 allowed_uids = {{ identity_client_ifp_uids | join(', ') }}
