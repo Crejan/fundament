@@ -2,7 +2,7 @@
 id: part-of-a-site-is-described-in-one-file
 title: A part of a site is described in one file
 date: 2026-12-01
-status: proposed
+status: accepted
 ---
 
 # A part of a site is described in one file

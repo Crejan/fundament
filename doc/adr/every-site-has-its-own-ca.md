@@ -2,7 +2,7 @@
 id: every-site-has-its-own-ca
 title: Every site has its own CA; the approval services take their TLS from it
 date: 2026-11-28
-status: proposed
+status: accepted
 ---
 
 # Every site has its own CA; the approval services take their TLS from it

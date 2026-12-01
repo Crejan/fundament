@@ -58,3 +58,7 @@ has one home: a site host or attachment a visitor or a stand-in would take is re
   repository. The converge's boundary and snapshot take the origin's directory beside the site,
   and a site role of the origin's layer runs from the origin's roles directory.
 - Implemented in `fundament_model.origin`, `catalogue.OriginLayer` and `loader._origin`.
+
+## Corrections
+
+- 2026-12-01: superseded by [A part of a site is described in one file](part-of-a-site-is-described-in-one-file.md), accepted on that day. The mechanism this record describes (the origin key of site.yml, its file, visitors and stand-ins) is deleted from the product.

@@ -2,7 +2,7 @@
 id: store-goes-by-name-and-base-domain
 title: A site's store goes by name and base domain on a controller, and belongs to one repository
 date: 2026-11-30
-status: proposed
+status: accepted
 ---
 
 # A site's store goes by name and base domain on a controller, and belongs to one repository
