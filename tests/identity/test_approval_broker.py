@@ -170,3 +170,46 @@ def test_the_broker_takes_the_key_host_tls_makes_as_a_systemd_credential(tmp_pat
     assert "--property=LoadCredential=" + variables["approval_broker_credential"] + ":" \
         + variables["approval_broker_tls_source"] in argv
     assert argv[-1] == "/etc/page/check.json"
+
+
+def test_a_new_pair_reaches_the_broker_behind_its_check_and_by_one_restart(tmp_path):
+    """At converge host_tls leaves the broker's unit alone, and the role notifies its own chain
+    where the pair on disk is newer than the unit's copy of the key, made at its start: the
+    check comes before the one restart. After a renewal outside a converge the hook restarts
+    it, once."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar, trust_as_template
+
+    from fundament_model.bindings import bind_host_tls
+
+    def load(role: Path, rel: str):
+        return DataLoader().load_from_file(str(role / rel), trusted_as_template=True)
+
+    host_tls = ROLE.parents[2] / "linux" / "roles" / "host_tls"
+    bound = bind_host_tls(load_site(_site(tmp_path), as_of=AS_OF), "jump")
+    assert "page.service" not in bound["host_tls_reload"]
+    [restart] = load(host_tls, "handlers/main.yml")
+    assert restart["loop"] == "{{ host_tls_reload }}"
+    units = {k: bound[k] for k in ("host_tls_reload", "host_tls_reload_renewal")}
+    hook = Templar(loader=DataLoader(), variables={**units, "ansible_managed": "managed"}).template(
+        trust_as_template((host_tls / "templates" / "fundament-host-tls-renewed.j2").read_text()))
+    assert hook.count("systemctl try-restart 'page.service'") == 1
+
+    task = next(t for t in load(ROLE, "tasks/main.yml") if t.get("name")
+                == "Restart a broker that holds an older TLS pair through the handlers")
+    check = load(ROLE, "handlers/main.yml")[0]
+    assert check["listen"] == task["notify"]
+    assert "check" in check["ansible.builtin.command"]["argv"]
+
+    def stat(mtime: float | None) -> dict:
+        return {"stat": {"exists": False} if mtime is None else {"exists": True, "mtime": mtime}}
+
+    def notified(pair: list[float | None], copy: float | None) -> bool:
+        templar = Templar(loader=DataLoader(), variables={
+            "approval_broker_tls_on_disk": {"results": [stat(m) for m in pair]},
+            "approval_broker_tls_copy": stat(copy)})
+        return all(templar.evaluate_conditional(when) for when in task["when"])
+
+    assert notified([10.0, 30.0], 20.0)  # a pair written since the unit's start
+    assert not notified([None, 20.0], 30.0)  # the unit started on the pair on disk
+    assert not notified([10.0, 30.0], None)  # not running: another task starts it

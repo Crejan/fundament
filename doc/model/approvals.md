@@ -62,11 +62,25 @@ hands it over with systemd's `LoadCredential=tls.key:/etc/fundament/tls/host.key
 systemd, as root, copies it into the unit's credentials directory for the unit's user alone, and
 the settings name that copy, `/run/credentials/<unit>/tls.key`, as `tls_key`. The certificate,
 `/etc/fundament/tls/host.pem`, and the root a service verifies the broker by,
-`/etc/fundament/tls/ca.pem` (`broker.tls_root`), are read in place. A new pair restarts the unit
-(`host_tls_reload`), since the copy is made only at its start; a renewed certificate for the same
-key reaches the service by that restart too. That the copy passes the tools' secret rule (a
-regular file owned by the account or root, no bit for group or others) is hand check
-[H10](#hand-check-h10).
+`/etc/fundament/tls/ca.pem` (`broker.tls_root`), are read in place. That the copy passes the
+tools' secret rule (a regular file owned by the account or root, no bit for group or others) is
+hand check [H10](#hand-check-h10).
+
+The copy is made only at the unit's start, so a new pair needs a restart; a renewed certificate
+for the same key reaches the service by that restart too. Who restarts:
+
+- At converge, the unit's own role, never `host_tls`. The role compares the time of the unit's
+  copy of the key, which is the unit's start, with the files the unit reads (`host.key` and
+  `host.pem`; the service's role `ca.pem` too). Where one is newer it notifies its handler
+  chain: the tool's `check` first, then one restart. A check that fails leaves the unit on what
+  it read at its last start and fails the run; the next converge finds the pair still newer and
+  checks again.
+- After a renewal outside a converge (`host_tls_renewal: daemon`), `host_tls`'s renewal hook
+  (`host_tls_reload_renewal`), since no role runs then: `systemctl try-restart`, without the
+  check, onto the files the last converge left.
+
+A file of the pair dated ahead of the host's clock restarts the unit at every converge until the
+clock passes it.
 
 A unit's credentials exist only while it runs, so the check before a restart runs the tool's
 `check` in a transient unit given the same credential (`systemd-run`, `page-check.service` or

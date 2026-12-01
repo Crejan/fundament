@@ -34,8 +34,13 @@ rule judges the credential systemd delivers (owner and mode, hand check H10,
 key must be the committed half: the host's converge installs the slot key
 (`fundament.linux.ssh_host_key`, phase `access`) before this role, which compares them before
 setup and refuses with both fingerprints, so a `--tags` run that skips that role refuses here.
-A new TLS pair restarts the service through `host_tls_reload`, since its key is copied only at
-start; a renewed certificate under the same key is read again within a minute. The hardening
+The key is copied only at the service's start: where `host.key`, `host.pem` or `ca.pem` is
+newer than that copy (`fundament.linux.host_tls` wrote a pair earlier in the run), the role
+notifies the service's chain, so the check comes first and the service restarts once;
+`host_tls` restarts it only from its renewal hook, outside a converge and unchecked
+(`host_tls_reload_renewal`). A file of the pair dated ahead of the host's clock restarts the
+service at every converge until then. A renewed certificate under the same key is read again
+within a minute. The hardening
 drop-ins are not installed (they need nesting in a container). The timer renews the
 certificate (30 days, at 10 left) without a restart. The release is built from the tools'
 commit `cdf9039` or later, which knows `user_group`, `change_socket_account` and

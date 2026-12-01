@@ -3554,8 +3554,9 @@ def host_tls(site: Site, host: str) -> bool:
 def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
     """The certificate's names, the host's DNS name its subject (a server of an xprtsec
     share adds what its clients mount it by); the signer a host renews at; the units that
-    read the pair at their start restarted on a new one: tlshd where it runs, an approval
-    service's, whose key is a credential systemd copies at the start."""
+    read the pair at their start: tlshd where it runs, restarted on a new pair, and an
+    approval service's, whose key is a credential systemd copies at the start, restarted
+    by the renewal hook alone, since at converge its own role restarts it behind its check."""
     from .ca import signer
 
     require_host(site, host)
@@ -3583,7 +3584,8 @@ def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
             "host_tls_ca_url": url,
             "host_tls_ca_days": site.services[found.service].params["host_days"]
             if found else 30,
-            "host_tls_reload": (["tlshd.service"] if served or mounted else []) + approvals}
+            "host_tls_reload": ["tlshd.service"] if served or mounted else [],
+            "host_tls_reload_renewal": approvals}
 
 
 # --- dns-zone: names a source fills, served by the zone's host, forwarded by the resolvers ---

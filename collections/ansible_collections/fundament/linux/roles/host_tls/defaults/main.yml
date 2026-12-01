@@ -2,6 +2,7 @@
 host_tls_ca_url: ""
 host_tls_ca_days: 30
 host_tls_reload: []
+host_tls_reload_renewal: []
 host_tls_renewal: converge
 host_tls_group: fundament-tls
 host_tls_days: 365

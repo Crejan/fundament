@@ -392,3 +392,33 @@
   changed_when: true
   notify: "player: check and restart the service"
   when: (player_service_enabled.status | default({})).ActiveState | default('active') != 'active'
+
+# The unit holds the pair as of its start, when systemd made its copy of the key. A pair
+# written since (fundament.linux.host_tls earlier in this run, or before a run whose check
+# failed) reaches the service through the same chain, so the check still comes first.
+- name: Look at the TLS files the service reads
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+    get_mime: false
+  loop: ["{{ player_tls_source }}", "{{ player_tls_cert }}", "{{ player_tls_root }}"]
+  register: player_tls_on_disk
+
+- name: Look at the copy of the key the service holds
+  ansible.builtin.stat:
+    path: "{{ player_credentials }}/{{ player_credential }}"
+    get_checksum: false
+    get_mime: false
+  register: player_tls_copy
+
+- name: Restart a service that holds an older TLS pair through the handlers
+  ansible.builtin.debug:
+    msg: >-
+      {{ player_service_unit }} started before the TLS pair on disk was written; the handlers
+      check its files and restart it
+  changed_when: true
+  notify: "player: check and restart the service"
+  when:
+    - player_tls_copy.stat.exists
+    - player_tls_on_disk.results | map(attribute='stat.mtime', default=0) | max
+      > player_tls_copy.stat.mtime

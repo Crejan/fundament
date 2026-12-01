@@ -303,3 +303,25 @@ def test_the_service_takes_the_key_host_tls_makes_as_a_systemd_credential(tmp_pa
     assert f"--property=LoadCredential={variables['player_credential']}:" \
            f"{variables['player_tls_source']}" in argv
     assert argv[-1] == "/etc/player/check.json"
+
+
+def test_a_new_pair_reaches_the_service_behind_its_check():
+    """Where the pair on disk is newer than the unit's copy of the key, made at its start, the
+    role notifies the service's chain, whose first handler is the check; host_tls restarts the
+    unit from its renewal hook alone (tests/model/test_model_approvals.py)."""
+    task = next(t for t in _load("tasks/service.yml") if t.get("name")
+                == "Restart a service that holds an older TLS pair through the handlers")
+    chain = [h for h in _load("handlers/main.yml") if h["listen"] == task["notify"]]
+    assert chain[0]["name"] == "player: check the service's files as its account"
+
+    def stat(mtime: float | None) -> dict:
+        return {"stat": {"exists": False} if mtime is None else {"exists": True, "mtime": mtime}}
+
+    def notified(pair: list[float | None], copy: float | None) -> bool:
+        templar = _templar({"player_tls_on_disk": {"results": [stat(m) for m in pair]},
+                            "player_tls_copy": stat(copy)})
+        return all(templar.evaluate_conditional(when) for when in task["when"])
+
+    assert notified([10.0, 10.0, 30.0], 20.0)  # a pair written since the unit's start
+    assert not notified([None, 10.0, 20.0], 30.0)  # the unit started on the pair on disk
+    assert not notified([10.0, 10.0, 30.0], None)  # not running: another task starts it

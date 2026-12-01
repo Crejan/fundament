@@ -152,8 +152,10 @@ def test_the_approvals_ca_derives_from_the_broker_binding(copy):
 
 
 def test_an_approval_service_listens_with_the_host_certificate_from_the_site_ca(copy_two):
-    """Each provider holds the host's certificate for the DNS name its clients dial, and a new
-    pair restarts the unit that listens, whose key systemd copies only at its start."""
+    """Each provider holds the host's certificate for the DNS name its clients dial. The unit
+    that listens, whose key systemd copies only at its start, is restarted by host_tls's
+    renewal hook alone: at converge host_tls leaves it to its own role, which checks the
+    unit's files before the restart."""
     from fundament_model.bindings import bind_host_tls
     from fundament_model.profile_table import role_list
     from fundament_model.query import fqdn
@@ -164,7 +166,8 @@ def test_an_approval_service_listens_with_the_host_certificate_from_the_site_ca(
         assert "fundament.linux.host_tls" in [e.role for e in role_list(site, host)]
         bound = bind_host_tls(site, host)
         assert bound["host_tls_names"][0] == fqdn(site, host)
-        assert unit in bound["host_tls_reload"]
+        assert bound["host_tls_reload_renewal"] == [unit]
+        assert unit not in bound["host_tls_reload"]
 
 
 def test_a_person_an_agents_service_admits_has_an_account_on_its_hosts(copy_two):

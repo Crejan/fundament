@@ -3,6 +3,6 @@
 set -e
 chown root:root /etc/fundament/tls/host.pem
 chmod 0644 /etc/fundament/tls/host.pem
-{% for unit in host_tls_reload %}
+{% for unit in host_tls_reload + host_tls_reload_renewal %}
 systemctl try-restart '{{ unit }}'
 {% endfor %}

@@ -25,8 +25,13 @@ once when building and stating the release. `client_release` in the settings nee
 or later; the role cannot tell an older archive (a commit id is no order), so `page check`
 refuses it in the handlers (`unknown field`) before the restart, with `/etc/page.json` already
 written. Every person's `pledge` is at that commit before the pin is set. The credential's owner and mode are systemd's: hand
-check H10 (`doc/model/approvals.md#hand-check-h10`). A new pair restarts the broker through
-`host_tls_reload`, since it reads the pair only at start. The run refuses outside a converge
+check H10 (`doc/model/approvals.md#hand-check-h10`). The broker reads the pair only at start:
+where `host.key` or `host.pem` is newer than the unit's copy of the key
+(`fundament.linux.host_tls` wrote a pair earlier in the run), the role notifies the chain, so
+the check comes first and the broker restarts once; `host_tls` restarts it only from its
+renewal hook, outside a converge and unchecked (`host_tls_reload_renewal`). A file of the pair
+dated ahead of the host's clock restarts the broker at every converge until then. The run
+refuses outside a converge
 (no `as_of`) and on a host whose clock is behind the pinned site commit. The state directory is
 never touched once made. The broker runs `/usr/bin/ssh-keygen` by that path, never from PATH:
 the role installs `openssh-client` and refuses the host unless that file is executable; without

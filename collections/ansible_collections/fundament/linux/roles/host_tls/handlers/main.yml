@@ -1,5 +1,7 @@
 ---
-# A unit not running yet (its role comes later in the run) is left alone: try-restart.
+# A unit not running yet (its role comes later in the run) is left alone: try-restart. The
+# units of host_tls_reload_renewal are not restarted here: each one's own role does it later
+# in the run, after checking the unit's files.
 - name: Restart what reads the pair
   ansible.builtin.command:
     argv: [systemctl, try-restart, "{{ item }}"]

@@ -1142,16 +1142,27 @@ A service reads the pair as files, its account a member of `host_tls_group` (def
 `fundament-tls`, a system group the role makes; the service's role adds the account), or takes it
 by systemd `LoadCredential=`, which copies the key at the unit's start. A service that re-reads
 the files on its own needs nothing on renewal; one that reads them only at start, or takes the key
-as a credential, is named in `host_tls_reload` (bound: `tlshd.service` on an NFS end,
-`page.service` and `p-layer-agents.service` on an approval service's provider) and try-restarted
-at converge and by the renewal hook.
+as a credential, is restarted on a new pair, by one of two bound inputs:
+
+| Input | Units | At converge | After a renewal outside a converge |
+|---|---|---|---|
+| `host_tls_reload` | `tlshd.service` on an NFS end | the handler, `systemctl try-restart` | the renewal hook, `systemctl try-restart` |
+| `host_tls_reload_renewal` | `page.service`, `p-layer-agents.service` on an approval service's provider | not this role: the unit's own role, behind its check | the renewal hook, `systemctl try-restart` |
+
+A unit whose role checks its files before every restart is in the second: at converge that role,
+later in the run, finds the pair newer than the unit's start and notifies its own chain, so the
+unit restarts once and never onto files the check refuses
+([model/approvals.md#tls-from-the-site-ca](model/approvals.md#tls-from-the-site-ca)). After a
+renewal by the daemon no role runs, so the hook restarts it, without that check.
 
 Refusals, not half values: `host_tls_names` on a `tls-host` or an approval service's provider
 without a DNS name (an NFS end without one keeps its model name as subject);
 `host_tls_ca_url` under `daemon` renewal on a site without a `ca` service.
 
 Traps: the renewal hook (`/usr/local/sbin/fundament-host-tls-renewed`) restores the
-certificate's mode, since what step writes back is not the converge's concern.
+certificate's mode, since what step writes back is not the converge's concern. A converge that
+`--tags` limits to this role renews the pair and leaves a unit of `host_tls_reload_renewal` on the
+old one until a run includes the unit's role.
 
 ## apt_source
 

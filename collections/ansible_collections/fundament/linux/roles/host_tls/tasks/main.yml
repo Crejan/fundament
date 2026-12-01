@@ -125,7 +125,7 @@
   notify: Restart what reads the pair
 
 # What step ca renew runs after each renewal: the modes the converge sets, then the units
-# that read the pair only at start.
+# that read the pair only at start, those a role restarts at converge among them.
 - name: Install the renewal hook
   ansible.builtin.template:
     src: fundament-host-tls-renewed.j2
