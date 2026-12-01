@@ -1,5 +1,7 @@
 ---
-# Opens or closes a person's recovery window. Membership stays a manual authorization decision:
+# Opens or closes a person's recovery window.
+# fundament play SITE identity.recovery_window -e person=<login> -e window=open|close [--check]
+# Membership stays a manual authorization decision:
 # this removes the chance of performing it incompletely. Three steps per direction, and the last
 # two get forgotten: the group, the cache flush (else the change waits for the next full sync)
 # and the logout (a password login left an SSO session every application accepts). Skipping the
@@ -10,13 +12,13 @@
   become: true
   gather_facts: false
   tasks:
-    - name: Refuse an unknown action
+    - name: Refuse an unknown window
       ansible.builtin.assert:
         that:
-          - action in ['open', 'close']
+          - window in ['open', 'close']
           - person | length > 0
           - recovery_group | length > 0
-        fail_msg: "action is open or close, person a login, recovery_group the IdP's group."
+        fail_msg: "window is open or close, person a login, recovery_group the IdP's group."
 
     # `action: member` is load-bearing: without it `state: absent` deletes the group.
     - name: Change the membership
@@ -26,7 +28,7 @@
         user:
           - "{{ person }}"
         action: member
-        state: "{{ 'present' if action == 'open' else 'absent' }}"
+        state: "{{ 'present' if window == 'open' else 'absent' }}"
 
 - name: Make the IdP see it, and end the sessions that would outlive it
   hosts: "{{ idp }}"
@@ -75,5 +77,5 @@
               logout. The window is NOT closed: every application accepts that session. Revoke
               by hand in the admin console before treating this as done.
           when:
-            - action == 'close'
+            - window == 'close'
             - (recovery_sessions.json | length) > 0

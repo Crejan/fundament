@@ -24,13 +24,13 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `issue_certificate` | `host`, `person` | issue a person's certificate |
 | `rotate_certificate` | `host`, `person` | revoke a person's live certificates, then reissue |
 | `restore_directory` | `host`, `archive`, `resolv` | restore a full archive on this server and repair it |
-| `recovery_window` | `directory`, `idp`, `person`, `action` | open or close a person's passkey recovery window |
+| `recovery_window` | `directory`, `idp`, `person`, `window` | open or close a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm |
 | `onboard` | `person` | hosted-ldap: create the user at the workspace, its uid, POSIX account, keys, groups |
 | `offboard` | `person` | hosted-ldap: suspend, drop the groups, sign out, end each service's sessions, revoke the person's certificates at the online signer |
 | `ca_intermediate` | `days`, `renew_days` | mint or renew the online signer on the controller |
 | `ca_root` | | re-issue a path-length-0 site CA root with path length 1 |
-| `ca_revoke` | `serial` or `person` | revoke at the online signer |
+| `ca_revoke` | `cert_serial` or `person` | revoke at the online signer |
 
 Plugin: `workspace_person` (the onboard and offboard steps through the Admin SDK), on the
 controller with Google's own client.

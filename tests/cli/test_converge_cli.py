@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -566,6 +567,27 @@ def test_a_play_takes_the_site_optionally_and_says_check_mode(world, play_child,
 def test_a_play_refuses_a_name_the_model_or_ansible_owns(world, play_child, capsys, args, problem):
     assert play(str(world["site"]), *args) == 2
     assert problem in capsys.readouterr().err
+
+
+def test_every_documented_play_key_is_accepted(root):
+    """The keys a playbook's header names after `-e` are the ones an operator is told to pass."""
+    keys: dict[str, set[str]] = {}
+    for path in sorted((root / "collections/ansible_collections/fundament").glob(
+            "*/playbooks/*.yml")):
+        head = [line for line in path.read_text(encoding="utf-8").splitlines()[1:]
+                if line.startswith("#")]
+        found = set(re.findall(r"-e ([a-z][a-z0-9_]*)=", "\n".join(head)))
+        if found and any("fundament play" in line for line in head):
+            keys[f"{path.parents[1].name}.{path.stem}"] = found
+    assert "identity.recovery_window" in keys
+    refused = {}
+    for play_name, names in keys.items():
+        for key in sorted(names):
+            try:
+                play_module.extra_vars([f"{key}=x"])
+            except play_module.Refused as e:
+                refused[f"{play_name} -e {key}"] = str(e)
+    assert not refused
 
 
 def test_the_mesh_inventory_is_refused_in_an_agent_session(world, monkeypatch, capsys):

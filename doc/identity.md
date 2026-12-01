@@ -35,13 +35,13 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `issue_certificate` | `host`, `person` | issues a person's certificate into the store |
 | `rotate_certificate` | `host`, `person` | revokes a person's live certificates, then reissues |
 | `restore_directory` | `host`, `archive`, `resolv` | restores a full archive already on this server, and repairs it |
-| `recovery_window` | `directory`, `idp`, `person`, `action`, `recovery_group` | opens or closes a person's passkey recovery window |
+| `recovery_window` | `directory`, `idp`, `person`, `window`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
 | `onboard` | `person` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)) |
 | `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, end each service's sessions, revoke the person's certificates at the online signer |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
-| `ca_revoke` | `serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
+| `ca_revoke` | `cert_serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
 
 No test runs a role of this collection in a play: the checks read its files or render one, and the
 bindings are tested against the fixture sites. Which roles have run on a site's host is not recorded

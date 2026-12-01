@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.verb == "revoke":
         from .converge.play import main as play
 
-        key = "serial" if args.target.isdigit() else "person"
+        key = "cert_serial" if args.target.isdigit() else "person"
         site = [args.site_dir] if args.site_dir else []
         return play([*site, "identity.ca_revoke", "-e", f"{key}={args.target}",
                      *(["--check"] if args.check else [])])

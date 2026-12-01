@@ -71,7 +71,7 @@ with the reason behind the login. Repair it on the host, then converge it again:
 For a directory site with an `idp` service. A passkey is stored and checked in the IdP and never asks
 the directory, so `ipa user-disable` alone leaves every web login open, and a session outlives it.
 No product step closes them: `identity.offboard` is the hosted directory's, and
-`identity.recovery_window` with `action=close` ends sessions but deletes no passkey. Do all of this in
+`identity.recovery_window` with `window=close` ends sessions but deletes no passkey. Do all of this in
 one sitting, before memberships, keys, certificates, the site files and any converge.
 
 Not promised: the realm's import gives the federation the filter `(!(nsAccountLock=TRUE))`, but no
