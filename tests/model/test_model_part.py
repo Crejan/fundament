@@ -235,6 +235,29 @@ def test_part_has_no_ca(home, away, copy):
                and "a part has no CA" in p for p in problems), problems
 
 
+def test_a_parts_directory_is_a_restored_copy_or_the_part_does_not_load(copy):
+    """A twin that provides the site's directory would bootstrap a realm of its own where
+    the row does not state a restored copy: the part is refused, naming row and parameter."""
+    _write(copy, "services.yml", None, "directory: {type: identity, provided_by: {host: vault}}\n")
+    _edit(copy / "hosts" / "vault.yml", "classes: [keeper]", "classes: [keeper, directory-server]")
+    _write(copy, "identity.yml", None,
+           "realm: {ticket: {max_life: 18h, max_renew: 7d}, hbac: enforced,\n"
+           "        id_range: {first: 1000, last: 199999}}\n")
+    _edit(copy / "hosts" / "vault.yml", "os: debian-12", "os: rhel-9")
+    _write(copy, "virt.yml", None,
+           "  rocky-ct: {kind: template, os: rhel-9, arch: amd64, version: '9', cloud_init: none,\n"
+           "             source: http://images.example.org/rocky-9-default.tar.xz}\n")
+    _edit(copy / "persons.yml", "  groups: [bench-team]\n", "")
+    load_site(copy)
+    problems = _problems(copy / PART)
+    assert any("service directory:" in p and "params.restored_copy: true" in p
+               for p in problems), problems
+    _write(copy, FILE, None,
+           "services:\n  directory:\n    type: identity\n    provided_by: {host: vault}\n"
+           "    params: {restored_copy: true}\n")
+    load_site(copy / PART)
+
+
 def _time_source(copy: Path) -> None:
     """The site's shelf serves time to the benches: a service a travelling machine reaches
     that has no twin, since the shelf is a machine and stays."""

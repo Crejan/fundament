@@ -84,6 +84,7 @@ from .part import (
     compose,
     controller_of,
     device,
+    directory_problems,
     home_problems,
     isolation_rows,
     name_problem,
@@ -676,7 +677,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone
         c.problems += check_ca(site)  # step-ca
         if site.part is not None:
-            c.problems += ca_problems(site)
+            c.problems += ca_problems(site) + directory_problems(site)
         c.problems += check_approvals(site)
         c.problems += check_entitlements(site)
         c.problems += derive(site)[2]

@@ -225,6 +225,10 @@ every run reaches them. What would take a certificate of a site CA is refused: a
 type `ca`, a service with `tls: internal-ca`, a host of class `tls-host`, an end of an
 `xprtsec` share, a provider of an approval service. The site's own CA is unchanged.
 
+A twin that provides the site's directory is a restored copy of its realm: the row of that
+service states `params.restored_copy: true`, or the load refuses, since the twin would
+bootstrap a realm of its own.
+
 ## The store and the key
 
 A part has no store of its own. Its refs are bare in the model, as a site's are

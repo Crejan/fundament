@@ -594,6 +594,26 @@ def ca_problems(site: Site) -> list[str]:
     return out
 
 
+def directory_problems(site: Site) -> list[str]:
+    """A twin that provides the directory takes its identity from the site: its converge
+    restores the site's realm or bootstraps another with a CA and id ranges of its own, and
+    only the row's `restored_copy` tells which. A row that does not state it is refused."""
+    from .people import directory_services
+    from .query import providers
+
+    out = []
+    for name in directory_services(site):
+        if site.services[name].params.get("restored_copy"):
+            continue
+        twins = [h for h in providers(site, name) if site.hosts[h].twin]
+        if twins:
+            out.append(
+                f"service {name}: part {site.part.name} runs a twin of the site's directory "
+                f"server ({', '.join(twins)}) and the row does not state `params.restored_copy: "
+                "true`; the twin would bootstrap a new realm instead of the site's restored copy")
+    return out
+
+
 def settle(site: Site, home: Site) -> Site:
     """The validated part with each twin's values (`params`) for a role it does not run here
     dropped (the booking values of a service the part does not provide), and its note in the

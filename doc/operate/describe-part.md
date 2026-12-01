@@ -38,6 +38,8 @@ no directory, `site.yml`, catalogue, identity, store or CA of its own.
 - Not written: the twins' and the travelling machines' host files and rows, the segments of
   `ranges`, the services a twin or a class of the part provides, the rows that keep the part
   from the site, anything of a CA.
+- Where a twin provides the site's directory: its row under `services`, with
+  `params: {restored_copy: true}`; without it the load refuses.
 
 ## Commands
 
