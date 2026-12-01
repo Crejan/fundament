@@ -1,0 +1,27 @@
+# The part of example-home that travels: the case carries a twin of the keeper, and every
+# bench travels to it, whether packed or not: a reservation for one left at home costs a name
+# and an index.
+node: case
+twins: [vault]
+twin_storage: case-ct
+# A bench's office index plus 100 here, under its name in the site.
+travels: {classes: [bench], offset: 100}
+ranges:
+  office: 198.51.100.128/25
+# The part's own machines; the twin's row (31) and the benches' (110, 112) follow from the site.
+attachments:
+  office:
+    5: {owner: kiosk, interface: lan0}
+    6: {owner: case, interface: vmbr0}
+virt:
+  storages:
+    case-ct: {type: dir, backing: /var/lib/vz, nodes: [case]}
+# The part keeps fewer builds on its twin than the site keeps on the keeper.
+values:
+  keeper:
+    fundament.linux.host_kit.host_kit_keep_builds: 2
+policy:
+  groups:
+    admin-sources: {segments: [office]}
+  flows:
+    admin-ssh: {from: admin-sources, to: {service: sshd}, action: allow}

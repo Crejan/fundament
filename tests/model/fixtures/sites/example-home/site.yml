@@ -1,6 +1,6 @@
-# An invented home site whose bench machines travel: the origin of example-away, which takes
-# them as visitors, runs a stand-in of its keeper, and takes this site's catalogue and identity.
-# Nothing here names that site but the foreign row its flows admit.
+# An invented home site with a part that travels (parts/example-away.yml): its bench machines
+# travel to the part, which runs a twin of its keeper on a node of its own. Nothing of the
+# site's own names the part but the foreign row its flows admit.
 name: example-home
 release: "0.6"
 base_domain: example.org

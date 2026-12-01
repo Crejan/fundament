@@ -49,9 +49,8 @@ file optional: the site's own types and classes and every hardware profile
 it uses. `load_site` merges the product first and the site on top; a site
 row named like a product row is refused (a site adds rows under its own
 names, never redefines one), and a site class may imply product classes.
-A site with an origin has the origin's merged catalogue between the two, its
-rows refused under the site's names as the product's are and its class values
-the level `origin-class` ([A second site](#a-second-site)).
+A part of a site has its site's catalogue, the class values its file states
+the level `part-class` above the site's ([A part of a site](#a-part-of-a-site)).
 `load_catalogue(*dirs)` gives the product with site directories merged;
 `load_site(site_dir, product=...)` takes a loaded product catalogue for
 tests.
@@ -206,8 +205,8 @@ included; `profiles(site, host)` in table order), their rows whose
 predicate holds, sorted, each role once at its earliest row, as `(role,
 phase, tags)`. `params_for(site, host)`: every option of every role in the
 list as `Param(value, level)`, first match from the top: `host` (per-host
-options only), `hardware` row, its `cpu` row, `site-class`, `origin-class`
-(a site with an origin), `product-class`, the role `default`. Two classes giving different values at
+options only), `hardware` row, its `cpu` row, `part-class` (a part's load),
+`site-class`, `product-class`, the role `default`. Two classes giving different values at
 one level with nothing above are refused, so is a required option no level
 sets; a value for a role the host does not run is inert. The loader
 resolves every host once. `params_redundant(site)` reports values equal to
@@ -258,7 +257,7 @@ names.yml                  the name pools new machines draw from, retired names
 policy.lock                the applied rule set, as `fundament flows` writes it (never read)
 policy.proposed.yml        rows that would admit what a check or manual kind leaves out (never read)
 vulnerabilities.yml        known vulnerabilities the site accepts, each with a reason and an until
-origin.yml                 what the site takes from its origin site (site.yml origin): visitors, stand-ins, identity
+parts/<part>.yml           a part of the site that travels, loaded as <site>/<part> (never read by the site's load)
 acknowledged.yml           the check lines the site accepts, each with its reason (never read)
 public/<ref>.pub           the secret store's public halves (written by init, not read)
 ```
@@ -335,12 +334,7 @@ has members and lying inside them; `connection` checks the rules from it) and
 `search` (domains a short name is also tried in, whole names after the segments' zones and
 the base domain, for a domain that is no segment's zone) and `site_roles` (a relative path
 to the collections directory the sites of one repository share, in place of the site's own
-`collections/`; `doc/model/site-roles.md`) and `origin` (a relative path to another site of
-the repository, under the rules of `site_roles`, whose catalogue lies beneath the site's and
-that the site takes visitors, stand-ins and identity from as `origin.yml` says:
-`{identity?: origin, visitors?: {classes, segments: {<segment>: {offset?}}}, stand_ins?:
-{placement: {parent, storage?}, hosts}}`, each `hosts` entry a name or `{<name>: {note}}`, the
-stand-in's note here in place of its origin note; `doc/model/origin.md`) and `policy` (`{mode?, kinds?}`: how the
+`collections/`; `doc/model/site-roles.md`) and `policy` (`{mode?, kinds?}`: how the
 implicit (derived) flows of a kind apply; `mode` `auto`, `check` or `manual`, absent:
 each kind's product default, `derived.DEFAULT_MODES`; `kinds` a kind (a derived flow's origin, `derived.KINDS`) -> its mode where it differs;
 `dhcp` and `egress` are always auto; an unknown kind or mode is refused;
@@ -463,6 +457,9 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   is in the inventory group `parked` only, has no tier, role list or hubs,
   is no provider of a class-provided service and in no derived host set, and
   a declared flow from it is refused.
+- `part`: the part of the site the host belongs to, a file of `parts/`: the
+  site's load leaves the host out, that part's load takes it
+  ([A part of a site](#a-part-of-a-site)).
 
 - `interfaces`: list of `{name, type, ...}`. A bridge of a parent may say `carries:
   <segment>`: it bridges the segment for guests, the parent holding no address, name or rule
@@ -1493,16 +1490,38 @@ services per provider) are exported, never read back.
 ## A second site
 
 A second site is a directory of its own, written like the first: there is
-no inheritance between sites, except from an origin. A site may name another
-site of its repository as its origin (`site.yml origin`) and take from it,
-as `origin.yml` says, the machines of listed classes that visit it (devices
-here, at their origin index plus an offset, under their origin FQDN), the
-guests it runs a copy of (stand-ins: the origin host whole, on this site's
-parent and storage, under its origin FQDN, with slots of this site's own) and
-the origin's identity; the origin's catalogue lies between the product's and
-the site's, its class values the level `origin-class`. The origin is read at
-load and composed before validation, one level deep; nothing else is shared,
-and nothing is written to the origin
-([../doc/model/origin.md](../doc/model/origin.md)). A portable part of a site
-is otherwise more segments, routed somehow, with hosts and services declared
-like anywhere else.
+no inheritance between sites.
+
+## A part of a site
+
+A setup that travels from a site is a part of it, described in one file,
+`parts/<part>.yml`, and loaded as a load of its own, `<site>/<part>`
+([../doc/model/part.md](../doc/model/part.md)). A host file belongs to a part
+by `part: <part>`: the site's load leaves it out, the part's takes it.
+
+What makes the part: `node` (required: its host that carries the twins),
+`twins` (guests of the site it runs a copy of, each a name or `{<name>:
+{note}}`), `twin_storage` (their root disks' storage), `travels` (`{classes,
+offset?}`: the site's machines of these classes are devices here, at their
+index plus the offset), `ranges` (`{tag_offset?, <segment of the site>:
+<prefix>}`: the site's segment with this prefix and its VLAN tag plus the
+offset, without its IPv6 plan, portal, pool and note), `homes` (kept for the
+command that packs the part), `shares` (shares of the site, taken as the
+site states them), `not_needed` (`{<service of the site>: <reason>}`: left
+out on purpose).
+
+Its own rows, each in the form of the site file of that name: `segments`,
+`attachments` (`{<segment>: {<index>: row}}`), `services`, `storage`, `virt`,
+`values` (`{<class>: {<role>.<option>: value}}`, the level `part-class`) and
+`policy`.
+
+From the site, unstated: `site.yml` under the part's name, the catalogue,
+`identity.yml`, `persons.yml`, `people.yml`, `maintenance.yml`,
+`observability.yml`, the images of `virt.yml`, and every service whose
+provider is in the part. A twin and a travelling machine keep their FQDN.
+The load derives, ahead of every row of `policy`, a deny from each segment
+of the part to every prefix of the site; no row of the file takes its name
+or removes it. A part has no CA: no `site/ca/*` slot, no SSH host
+certificate, no trust area, and what would take a certificate of a site CA
+is refused. A service of the site a travelling machine reaches there and
+the part lacks is a finding.

@@ -240,7 +240,7 @@ task:
 - Review the mesh account (`operate/review-mesh.md`)
 - Restore from a backup (`operate/restore.md`)
 - Build or change a site's structure (`operate/build-site.md`); look in [the catalogue](reference/catalogue/index.md) first
-- Take hosts, catalogue and identity from an origin site (`operate/take-from-origin.md`)
+- Describe a part of a site that travels (`operate/describe-part.md`)
 - Write the site's own pages (`operate/site-pages.md`)
 - Publish the user guide of a site (`operate/publish-user-guide.md`)
 <!-- operations.md -->

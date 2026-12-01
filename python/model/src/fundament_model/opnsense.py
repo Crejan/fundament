@@ -540,6 +540,12 @@ def intermediate_ref(prefix: str) -> str:
     return opnsense_refid(f"{prefix}ca-intermediate")
 
 
+def written_areas(site: Site, areas: list[str]) -> list[str]:
+    """The areas the converge role writes on a box of this load: a part's never the trust
+    area, which imports a site CA, and a part has none."""
+    return [a for a in areas if a != "trust"] if site.part is not None else areas
+
+
 def signer_crl(site: Site, tag: str, prefix: str, areas: list[str]) -> dict[str, Any]:
     """step-ca: the online signer's CRL, fetched from it on the controller at converge and
     imported onto its authority, which the IPsec responder checks client certificates by.

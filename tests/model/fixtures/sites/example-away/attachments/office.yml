@@ -1,4 +1,0 @@
-# The visitors' rows come from the origin (110, 112), and the stand-in's (31); none is written
-# here.
-5: {owner: kiosk, interface: lan0}
-6: {owner: case, interface: vmbr0}

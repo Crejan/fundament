@@ -33,7 +33,7 @@ from .machine import isolated_flavour
 from .memo import per_site
 from .netboot import bmc_redfish, provided
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
-from .opnsense import served_segments
+from .opnsense import served_segments, written_areas
 from .params import check_value, lookup_problem
 from .people import backend, converged, directory_services, local_users, realm_member
 from .policy import flows_to
@@ -51,7 +51,7 @@ from .query import (
 from .resolve import host_addresses, site_addresses
 from .secret_slots import derive, host_slots, parse_ref
 
-LEVELS = ("binding", "host", "hardware", "cpu", "site-class", "origin-class", "product-class",
+LEVELS = ("binding", "host", "hardware", "cpu", "part-class", "site-class", "product-class",
           "default")
 # No bound string spans a line of a configuration file (design note base-roles 1.1). A PEM
 # certificate does, and only it: each line a marker or base64 carries no directive, and its
@@ -229,6 +229,9 @@ PREDICATES: dict[str, Predicate] = {
     "nfs_tls": Predicate(
         "The host serves or mounts an NFS share that asks for TLS (xprtsec).",
         lambda site, host: any(bindings.tls_shares(site, host))),
+    "site_ca": Predicate(
+        "The load has a site CA: a site's does, a part's has none.",
+        lambda site, host: site.part is None),
     "host_tls": Predicate(
         "A managed host with a TLS certificate from the site's authority: of class tls-host, "
         "an end of an xprtsec share, or a provider of an approval service.", bindings.host_tls),
@@ -457,7 +460,8 @@ def converge_areas(site: Site, box: str) -> list[str] | None:
     if not any(r.role == _APPLIANCE_ROLE for r in role_list(site, box)):
         return None
     found = level_values(site, box)[0].get(f"{_APPLIANCE_ROLE}.opnsense_converge_areas")
-    return list(found.value) if found is not None and isinstance(found.value, list) else []
+    return written_areas(site, list(found.value)) if found is not None and isinstance(
+        found.value, list) else []
 
 
 def role_list(site: Site, host: str) -> tuple[RoleEntry, ...]:
@@ -514,8 +518,8 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
             elif cpu is not None and key in cpu.params:
                 found = Param(cpu.params[key], "cpu")
             else:
-                for level, table in (("site-class", cat.site_class_params),
-                                     ("origin-class", cat.origin_class_params),
+                for level, table in (("part-class", cat.part_class_params),
+                                     ("site-class", cat.site_class_params),
                                      ("product-class", cat.class_params)):
                     given = [(cls, table[cls][key]) for cls in classes
                              if key in table.get(cls, {})]
@@ -863,8 +867,8 @@ def check_table(site: Site) -> list[str]:
 
 def params_redundant(site: Site) -> list[str]:
     """Values that equal the role default: a copy of a default reads as a site decision
-    (`profile-table.md` trap 12). Reported, not refused. The origin's class values and its
-    stand-ins' host values are the origin's to report."""
+    (`profile-table.md` trap 12). Reported, not refused. In a part's load the site's class
+    values and a twin's host values are the site's to report; the part's own are its own."""
     cat = site.catalogue
 
     def default(key: str) -> tuple[bool, Any]:
@@ -873,10 +877,13 @@ def params_redundant(site: Site) -> list[str]:
         return (not spec.required), spec.default
 
     tables = [(f"profiles.yml product class {cls}", v) for cls, v in cat.class_params.items()]
-    tables += [(f"profiles.yml site class {cls}", v) for cls, v in cat.site_class_params.items()]
+    if site.part is None:
+        tables += [(f"profiles.yml site class {cls}", v)
+                   for cls, v in cat.site_class_params.items()]
+    tables += [(f"part class {cls}", v) for cls, v in cat.part_class_params.items()]
     tables += [(f"hardware {hw.name}", hw.params) for hw in cat.hardware.values()]
     tables += [(f"cpu {cpu.name}", cpu.params) for cpu in cat.cpus.values()]
-    tables += [(f"host {h.name}", h.params) for h in site.hosts.values() if h.stand_in is None]
+    tables += [(f"host {h.name}", h.params) for h in site.hosts.values() if not h.twin]
     out = []
     for where, values in tables:
         for key, value in values.items():

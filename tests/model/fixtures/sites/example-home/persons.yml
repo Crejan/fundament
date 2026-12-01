@@ -1,4 +1,4 @@
-# The away site's own person, in a group of the origin's identity.
+# The site's person; the part takes the site's persons with its identity.
 fay:
   given: Fay
   family: Sample

@@ -249,15 +249,14 @@ site's release, which changes none of them); the code is
 - refuses a stdout that is no terminal, a login that is no enabled person of
   `persons.yml` or that the tools refuse as a name, and a site that has no
   bundle yet (`setup_members`: no broker, no DNS name of its host, no
-  `client_release`, a missing public half, two anchors that are one key, an
-  anchor that is the origin's);
+  `client_release`, a missing public half, two anchors that are one key);
 - makes a code of 80 random bits from the system's random source and stores it
   with what it is for in `person/<login>/setup-code`. An invitation made before
   is void from then on;
 - writes the bundle `<login>-<site>.pledge` into `DIR` (the working directory):
   the site, the person, the invitation's id, `expires` (`N` days, 1 to 30, 7 by
   default), the broker's address and name, the site CA's certificate, the
-  approvals CA's line, the site's own SSH CA as one line and never an origin's,
+  approvals CA's line, the site's own SSH CA as one line,
   the pinned release's tag and digest. It holds no secret; its tag under the
   code is what makes it good;
 - shows the code, as the last line and on stdout alone. Shown again, while it is

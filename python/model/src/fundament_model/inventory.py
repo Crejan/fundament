@@ -27,8 +27,8 @@ from .guests import connection, operator_run
 from .load_storage import open_nfs_shares
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
 from .operations import tier_of
-from .origin import stand_in_findings, visitor_ssh_findings
 from .params import SECRET_PLUGIN
+from .part import part_findings
 from .people import converged, directory_services, full_root, passwordless_grants, realm_member
 from .policy import idle_peer_routes, routed_segments, unadmitted_forwards
 from .profile_table import (
@@ -488,9 +488,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`firewalls.firewall_findings`), the service ports a flow to a class opens wider than the
     service's flows (`firewalls.class_port_surplus`), the grants that ask a key-only person
     for a password (`people.passwordless_grants`), a broker that would admit nobody
-    (`approvals.approvals_serve_nobody`), the visitors whose origin firewall keeps this site's
-    admin sources from their ssh (`origin.visitor_ssh_findings`), what a stand-in leaves in
-    its origin (`origin.stand_in_findings`) and the hosts a vulnerability scanner has no path
+    (`approvals.approvals_serve_nobody`), what a part's load says of the part against its
+    site (`part.part_findings`) and the hosts a vulnerability scanner has no path
     to (`vulns.unpulled_findings`). One fact a role refuses several of its inputs
     for, or a binding refuses with a finding's own text, is one line. The sources are
     `FINDING_SOURCES`, in that order."""
@@ -541,4 +540,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    carrier_key_findings, implicit_findings, host_key_findings,
                    tunnel_nat_unconfigured, entitlement_findings, firewall_findings,
                    class_port_surplus, passwordless_grants, approvals_serve_nobody,
-                   visitor_ssh_findings, stand_in_findings, unpulled_findings)
+                   part_findings, unpulled_findings)

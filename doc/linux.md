@@ -26,7 +26,7 @@ variables, so no site value replaces them.
 | `auditd` | `base`, predicate `kernel_audit`, `harden` | [auditd](#auditd) |
 | `disk_encryption` | `base`, predicate `encrypted_layout`, last | [disk_encryption](#disk_encryption) |
 | `ca_trust` | `base`, predicate `realm_ca_consumer`, `identity` | [ca_trust](#ca_trust) |
-| `ssh_host_cert` | `base`, `harden`, after `ssh_server` | [ssh_host_cert](#ssh_host_cert) |
+| `ssh_host_cert` | `base`, predicate `site_ca`, `harden`, after `ssh_server` | [ssh_host_cert](#ssh_host_cert) |
 | `host_tls` | `base`, predicate `host_tls`, `identity` | [host_tls](#host_tls) |
 | `identity_client` | `directory-client`, predicate `realm_member`, `identity` | [identity_client](#identity_client) |
 | `login_gate` | `directory-client`, predicate `realm_member`, `identity` | [login_gate](#login_gate) |
@@ -1094,8 +1094,9 @@ environment and result (valid for that commit only). From the site checkout:
 
 ## ssh_host_cert
 
-Every converged host's ed25519 host key, signed by the site's SSH CA on the controller
-(`fundament.core.site_ca_sign`), installed as `/etc/ssh/ssh_host_ed25519_key-cert.pub`, and the
+Every converged host's ed25519 host key in a site's load (predicate `site_ca`; a part of a
+site has no CA, [model/part.md#no-ca](model/part.md#no-ca)), signed by the site's SSH CA on the
+controller (`fundament.core.site_ca_sign`), installed as `/etc/ssh/ssh_host_ed25519_key-cert.pub`, and the
 drop-in `10-host-certificate.conf` naming it.
 Principals: the model name and every name resolving to the host, no BMC name
 (`bindings.ca_names`). A client appends `public/site/ca/ssh.pub`, the line
@@ -1123,9 +1124,7 @@ Predicate `host_tls`, binding `bind_host_tls`.
 | `/etc/fundament/tls/host.pem` | `root:root` 0644 | the certificate, server and client usage, subject the host's DNS name |
 | `/etc/fundament/tls/ca.pem` | `root:root` 0644 | the site root alone (`public/site/ca/x509.pub`), what a client verifies the host's listeners by |
 
-`ca.pem` carries no further root on a site with an origin either: a root has no name scope, and the
-origin's CA signs names that hosts of this site answer to
-([model/origin.md#trust-in-a-visitor](model/origin.md#trust-in-a-visitor)). Where daemon renewal
+Where daemon renewal
 keeps the certificate and nothing is signed, the file's first block, which a signing wrote, stands
 for the site root, and what follows it goes; the renewal daemon, which reads it at its start only,
 restarts on a change.

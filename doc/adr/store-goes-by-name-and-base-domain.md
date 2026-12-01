@@ -24,8 +24,7 @@ The store goes by `<site>.<base domain>`: the settings file, the default checkou
 service. So do the converge's settings, in the directory the operator named, and the default run
 state. One function makes the key, and nothing takes one apart. Both parts are required fields of
 `site.yml`, so nothing is declared for it. A site name is one label without a dot, so two different
-pairs never read as one name. A site and its origin may share the base domain and lie in one
-repository, so the load refuses an origin of the site's name.
+pairs never read as one name.
 
 The settings file records the repository the store belongs to, by its root commit, and opening the
 store compares it: a clone or a worktree of that repository opens it, anything else is refused by
@@ -63,8 +62,8 @@ Not chosen:
 - Two settings files that name one `state` share it: where the settings say, nothing looks.
 - A keychain store reads another service from then on; items under the old one are not read.
 - A guard against a mix-up, not a boundary: whoever writes the settings file writes the line. A
-  fork shares the root commit. Two sites of one name and one base domain in one repository, neither
-  the other's origin, are not told apart.
+  fork shares the root commit. Two sites of one name and one base domain in one repository are not
+  told apart.
 - A rewritten history has another root commit: the operator corrects the line.
 - The site directory lies in a full clone with a commit, or its store does not open.
 - A run compares the pin before the settings, so it tells no site at another release to move.

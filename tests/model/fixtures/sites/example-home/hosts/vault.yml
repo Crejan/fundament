@@ -1,4 +1,4 @@
-# The keeper of the bench team's files. The visiting site runs it as a stand-in on its own node.
+# The keeper of the bench team's files. The part runs a twin of it on its own node.
 kind: container
 os: debian-12
 classes: [keeper]
@@ -10,6 +10,6 @@ placement:
   storage: rack-ct
   chassis: {memory: 1024, vcpus: 1, disk: 8}
 params:
-  # A jail guards its sshd here, where a flow reaches it from beyond its segment; the visiting
-  # site's flows do not, so it runs none there.
+  # A jail guards its sshd here, where a flow reaches it from beyond its segment; the part's
+  # flows do not, so its twin runs none.
   fundament.linux.fail2ban.fail2ban_maxretry: 5

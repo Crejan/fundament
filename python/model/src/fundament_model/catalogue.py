@@ -9,15 +9,14 @@ product's `roles.yml` by `make catalogue/roles`, a site's roles read at load fro
 `<site>/collections` (a site holds no `roles.yml`). The layers
 merge product first; a site row named like a product row is refused, so a site
 extends the product and never redefines it. A site class may imply a product
-class. A site with an origin (`site.yml origin`) has the origin's catalogue between the
-two (`OriginLayer`): its rows are refused under the site's names as the product's are, and its
-class values are a level of their own, under the site's.
+class. A part of a site (`part`) has no layer: its catalogue is its site's, with the
+class values its file states a level of their own, above the site's.
 """
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import cache
 from importlib import resources
 from importlib.resources.abc import Traversable
@@ -691,10 +690,9 @@ def _os(c: Check, data: Any, product: bool
 
 
 def _layer(c: Check, root: Path | Traversable, required: bool,
-           roles_dir: Path | None = None, own_roles: bool = True) -> Catalogue:
+           roles_dir: Path | None = None) -> Catalogue:
     """One catalogue directory as it stands, before merging; a site layer's roles come from
-    `roles_dir`, by default the `collections/` beside the catalogue (fix-3), and none where
-    `own_roles` is off (the origin's layer holds them already)."""
+    `roles_dir`, by default the `collections/` beside the catalogue (fix-3)."""
     def data(rel: str) -> Any:
         path = root / rel
         if not path.is_file():
@@ -707,11 +705,9 @@ def _layer(c: Check, root: Path | Traversable, required: bool,
     classes = data(CLASSES_FILE)
     if required:
         roles = _product_roles(c, root)
-    elif own_roles:
+    else:
         roles = _site_role_specs(c, roles_dir if roles_dir is not None
                                  else Path(str(root)).parent / COLLECTIONS)
-    else:
-        roles = None
     cpus = data(CPUS_FILE) if (root / CPUS_FILE).is_file() else None
     table = data(PROFILES_FILE)
     phases, profiles, class_values, descriptions = (
@@ -889,8 +885,7 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
         if cls.os_profiles and MANAGED not in expand_classes(cat, (cls.name,)):
             c.add(f"class {cls.name}: profiles by family on a class that does not imply "
                   f"{MANAGED}: the mapping can never apply, no other host states an OS it reads")
-    for level, layer in (("product", cat.class_params), ("origin", cat.origin_class_params),
-                         ("site", cat.site_class_params)):
+    for level, layer in (("product", cat.class_params), ("site", cat.site_class_params)):
         for cls, values in layer.items():
             where = f"profiles.yml {level} class {cls}"
             if cls not in cat.classes:
@@ -898,20 +893,14 @@ def _validate_table(c: Check, cat: Catalogue) -> None:
             role_values(c, cat.roles, values, where)
 
 
-def _merge(c: Check, base: Catalogue, layer: Catalogue, where: str,
-           origin: OriginLayer | None = None, product: Catalogue | None = None) -> Catalogue:
-    """`layer` on `base`. With `origin`, `base` holds the origin's rows over `product`'s, and a
-    refusal names whose row the site's would redefine."""
+def _merge(c: Check, base: Catalogue, layer: Catalogue, where: str) -> Catalogue:
     for kind, attr in (("service type", "service_types"), ("class", "classes"),
                        ("hardware", "hardware"), ("role", "roles"), ("cpu", "cpus"),
                        ("profile", "profiles")):
-        below = getattr(product, attr) if product is not None else {}
         for name in sorted(set(getattr(layer, attr)) & set(getattr(base, attr))):
-            whose = ("a product row" if origin is None or name in below
-                     else f"a row of origin {origin.name}")
-            c.add(f"{where}: {kind} {name} is {whose}; a site adds rows under its own "
+            c.add(f"{where}: {kind} {name} is a product row; a site adds rows under its own "
                   "names and never redefines one")
-    other_layer = "another site layer" if origin is None else f"origin {origin.name}"
+    other_layer = "another site layer"
     offset = sum(len(rows) for rows in base.profiles.values())
     profiles = {name: tuple(replace(r, position=r.position + offset) for r in rows)
                 for name, rows in layer.profiles.items()}
@@ -969,49 +958,25 @@ def product_catalogue() -> Catalogue:
     return cat
 
 
-@dataclass(frozen=True)
-class OriginLayer:
-    """The origin site's merged catalogue (`site.yml origin`), loaded as itself: the layer
-    between the product's and the site's. `shared_roles`: both sites read one roles directory,
-    whose roles are then the origin's layer's and not read again for the site."""
-    name: str
-    catalogue: Catalogue
-    shared_roles: bool = False
-
-
-def _beneath(origin: OriginLayer) -> Catalogue:
-    """The origin's catalogue as the base of a site's layer: its class values at the level
-    origin-class, its site roles marked as the origin's unless both sites share their roles
-    directory, whose roles are then the site's as much as the origin's."""
-    cat = origin.catalogue
-    return replace(cat, site_class_params={}, origin_class_params=cat.site_class_params,
-                   roles={n: replace(r, origin=origin.name)
-                          if r.site and not origin.shared_roles else r
-                          for n, r in cat.roles.items()})
-
-
-def extend(base: Catalogue, *dirs: Path | str, roles: Path | None = None,
-           origin: OriginLayer | None = None) -> Catalogue:
+def extend(base: Catalogue, *dirs: Path | str, roles: Path | None = None) -> Catalogue:
     """`base` with each site catalogue directory merged on top, in order; `roles` is the
     directory the site's roles are read from (`loader.site_roles_root`), by default the
-    `collections/` beside each catalogue. With `origin`, the origin's catalogue (over `base`)
-    lies beneath the directories."""
+    `collections/` beside each catalogue."""
     c = Check()
-    out = base if origin is None else _beneath(origin)
+    out = base
     for directory in dirs:
         root = Path(directory)
         if root.is_dir():
             if (root / ROLES_FILE).is_file():
                 c.add(f"site catalogue {root}: {ROLES_FILE}: a site's role declarations are "
                       f"read from its {COLLECTIONS}/ (or site_roles) at load; remove the file")
-            layer = _layer(c, root, required=False, roles_dir=roles,
-                           own_roles=origin is None or not origin.shared_roles)
+            layer = _layer(c, root, required=False, roles_dir=roles)
             for role in layer.roles.values():  # a default lands as a host variable too
                 for option, spec in role.params.items():
                     lookup_problem(c, spec_defaults(spec),
                                    f"site catalogue {root} role {role.name} {option} default")
             _site_rules(c, out, layer, root)
-            out = _merge(c, out, layer, f"site catalogue {root}", origin, base)
+            out = _merge(c, out, layer, f"site catalogue {root}")
     if c.problems:
         raise ModelError(c.problems)
     _validate(c, out)

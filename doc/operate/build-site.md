@@ -92,11 +92,11 @@ the model binds (`bound`) takes no value at any level.
   ([../model/index.md#notes-on-entries](../model/index.md#notes-on-entries)).
 - Not a flow's `description`: that is the comment its rules carry on the firewall.
 
-**A restated host, catalogue or identity, or an origin.** A site whose machines, guests,
-catalogue and realm come from another site of its repository restates none of them:
-`site.yml origin` and `origin.yml` take that site's machines of listed classes as visitors, the
-guests it names as stand-ins on the site's own parent, and its identity; the origin's catalogue
-lies beneath the site's ([take-from-origin.md](take-from-origin.md)).
+**A second site for what travels.** A setup that travels from a site, with twins of its
+guests and its machines of some classes, is no site of its own and restates nothing: it is a
+part of the site, one file `parts/<part>.yml` that names its node, twins, travelling classes
+and ranges; the site's settings, catalogue and identity are its own
+([describe-part.md](describe-part.md)).
 
 **A site catalogue row, or a question to the operator.** A site adds types, classes, hardware
 profiles, CPU rows, profiles, class values and operating systems under its own names

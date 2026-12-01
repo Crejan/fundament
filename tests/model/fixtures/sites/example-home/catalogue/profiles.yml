@@ -1,4 +1,4 @@
-# Values every keeper takes here, and in the visiting site's stand-in unless that site sets its own.
+# Values every keeper takes here, and its twin in the part unless the part sets its own.
 classes:
   keeper:
     params:

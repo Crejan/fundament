@@ -56,9 +56,9 @@ profiles:
       - {role: fundament.linux.ssh_server, phase: harden, when: sshd_policy, bind: ssh_server,
          after: [fundament.linux.admin_keys], why: "root's key source is final before sshd reloads"}
       # The SSH host certificate beside the policy whose reload picks it up.
-      - {role: fundament.linux.ssh_host_cert, phase: harden, bind: ssh_host_cert,
-         after: [fundament.linux.ssh_server], why: "sshd -t validates the drop-in against the
-         final policy"}
+      - {role: fundament.linux.ssh_host_cert, phase: harden, when: site_ca,
+         bind: ssh_host_cert, after: [fundament.linux.ssh_server], why: "sshd -t validates
+         the drop-in against the final policy"}
       # Phase harden: a jail installed before the management path is final bans the
       # operator.
       - {role: fundament.linux.fail2ban, phase: harden, when: ssh_beyond_segment, bind: fail2ban}

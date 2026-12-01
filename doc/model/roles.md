@@ -123,6 +123,8 @@ directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
 - `network_homes`: a converged host whose classes mount a share at `/home`
   or below it (`home_mounts`) that another host serves; the homes there
   are not local disk ([../linux.md#user_scratch](../linux.md#user_scratch)).
+- `site_ca`: the load is a site's, which has a CA; a part's has none
+  ([part.md#no-ca](part.md#no-ca)).
 - `encrypted_layout`: `install_layout(site, host)` is `encrypted`
   ([operations.md#install-layout](operations.md#install-layout)).
 - `kernel_audit`: the host's kind is in `operations.INSTALLED_KINDS`, so
@@ -241,9 +243,9 @@ the first level that sets it (`profile_table.LEVELS`):
 1. `host`: the host's `params`, any option of a role the host runs;
 2. `hardware`: the host's hardware row;
 3. `cpu`: that row's CPU row;
-4. `site-class`: the site layer's class values;
-5. `origin-class`: the class values of the site's origin, where it has one
-   ([origin.md#the-catalogue](origin.md#the-catalogue));
+4. `part-class`: in a part's load, the class values its file states
+   ([part.md#what-follows-from-the-site](part.md#what-follows-from-the-site));
+5. `site-class`: the site layer's class values;
 6. `product-class`: the product layer's class values;
 7. `default`: the role's.
 

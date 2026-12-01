@@ -1,6 +1,6 @@
-"""The converge with a shared roles directory (fix-3) or an origin site: the boundary checks it
-with the site, the snapshot carries it beside the site under a marked top, and the loader
-resolves it there."""
+"""The converge with a shared roles directory (fix-3): the boundary checks it with the site,
+the snapshot carries it beside the site under a marked top, and the loader resolves it there.
+A part of a site lies inside the site's directory and goes with it."""
 
 from __future__ import annotations
 
@@ -75,28 +75,26 @@ def test_the_boundary_refuses_what_the_shared_directory_hides(tmp_path):
     assert boundary.checkout_refusal(site, "site") is None
 
 
-def test_the_boundary_and_the_snapshot_take_the_origin(tmp_path):
-    """The origin's directory is checked as a site directory is and carried beside the site;
-    the site loads its visitors from the read-only snapshot, so nothing of its run writes to
-    the origin."""
+def test_the_boundary_and_the_snapshot_take_a_part(tmp_path):
+    """A part's file is checked as every model file of its site is and carried in the site's
+    snapshot; the part loads from the read-only snapshot, beside nothing else."""
     top = tmp_path.resolve() / "checkout"
-    for name in ("example-home", "example-away"):
-        shutil.copytree(SITES / name, top / name)
+    shutil.copytree(SITES / "example-home", top / "example-home")
     (top / ".gitignore").write_text(".cache/\nstray.*\n")
     _git(top, "init", "-q", "--template=", "-b", "main")
     _git(top, "add", ".")
     _git(top, "commit", "-qm", "init")
-    site = top / "example-away"
+    site = top / "example-home"
     shared = cli.shared_dirs(site, str(top))
-    assert shared == boundary.Shared((), "example-home/")
-    (top / "example-home" / ".cache").mkdir()
-    (top / "example-home" / ".cache" / "scratch").write_text("")  # read by nothing
-    (top / "example-home" / "hosts" / "stray.bak").write_text("")
+    assert shared == boundary.Shared()
+    (site / ".cache").mkdir()
+    (site / ".cache" / "scratch").write_text("")  # read by nothing
+    (site / "parts" / "stray.bak").write_text("")
     commit = boundary.checked_commit(site, "site", shared=shared)
-    snap = snapshot.export_site(str(top), "example-away/", shared, commit, tmp_path / "run" /
-                                "site", "example-away")
-    assert not os.access(snap.parent / "example-home" / "hosts", os.W_OK)
-    assert load_site(snap).hosts["bench-1"].origin == "example-home"
-    (top / "example-home" / "hosts" / "stray.yml").write_text("kind: device\n")
+    snap = snapshot.export_site(str(top), "example-home/", shared, commit, tmp_path / "run" /
+                                "site", "example-home")
+    assert not os.access(snap / "parts", os.W_OK)
+    assert load_site(snap / "example-away").hosts["bench-1"].travelling
+    (site / "parts" / "stray.yml").write_text("node: case\n")
     refusal = boundary.checkout_refusal(site, "site", shared)
-    assert refusal and "git ignores example-home/hosts/stray.yml" in refusal, refusal
+    assert refusal and "git ignores example-home/parts/stray.yml" in refusal, refusal

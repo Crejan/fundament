@@ -240,9 +240,6 @@ class RoleSpec:
     # fix-b: a site role's option -> the key of a slot its host's class declares
     # (meta/fundament.yml `secrets`): a secret param, set by no level.
     secrets: dict[str, str] = field(default_factory=dict)
-    # A site role of the origin's layer (`catalogue.OriginLayer`) from a roles directory the
-    # site does not share: run from the origin's; None: the product's or this site's.
-    origin: str | None = None
 
     @property
     def written(self) -> frozenset[str]:
@@ -468,11 +465,12 @@ class Catalogue:
     phases: tuple[str, ...] = ()
     profiles: dict[str, tuple[ProfileRow, ...]] = field(default_factory=dict)
     profile_descriptions: dict[str, str] = field(default_factory=dict)  # a site's may lack one
-    # Class values of role options: the product's (product classes), the origin site's
-    # (`catalogue.OriginLayer`, any class) and the site's (any), each level above the one before.
+    # Class values of role options: the product's (product classes), the site's (any class)
+    # and, in a part's load, the part's (`parts/<name>.yml classes`), each level above the one
+    # before.
     class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
     site_class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
-    origin_class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
+    part_class_params: dict[str, dict[str, Any]] = field(default_factory=dict)
     os_families: dict[str, OsFamily] = field(default_factory=dict)
     os_definitions: dict[str, OsDefinition] = field(default_factory=dict)
 
@@ -510,9 +508,9 @@ class SiteInfo:
     # site (`../collections`); None: the site's own `collections/`.
     site_roles: str | None = None
     policy: PolicyModes = field(default_factory=PolicyModes)
-    # The site of its repository this one takes hosts and identity from, relative to the
-    # site (`../lab`), with `origin.yml` saying what; None: no origin.
-    origin: str | None = None
+    # A part's load: the name of the site whose `parts/<name>.yml` describes it, `name` being
+    # the part's; None: a site.
+    part_of: str | None = None
 
     @property
     def key(self) -> str:
@@ -708,9 +706,14 @@ class Host:
     serial: str | None = None
     board_serial: str | None = None
     note: str | None = None  # `notes`
-    origin: str | None = None  # a visitor's origin site: a device here, converged there
     roaming_uplink: RoamingUplink | None = None
-    stand_in: str | None = None  # a stand-in's origin site: its host there, converged here
+    # The part of the site the host file belongs to (`part: <name>`): the site's load leaves
+    # the host out, that part's load takes it; None: the site's own.
+    part: str | None = None
+    # In a part's load: a machine of the site that travels to the part, a device here that
+    # the site converges; a guest of the site the part runs a twin of, converged here.
+    travelling: bool = False
+    twin: bool = False
 
 
 @dataclass(frozen=True)
@@ -1080,7 +1083,6 @@ class Identity:
     entitlement_groups: dict[str, str] = field(default_factory=dict)  # a catalogue one -> group
     # A catalogue one -> the site's limits values, over the product's key by key.
     entitlement_limits: dict[str, Limits] = field(default_factory=dict)
-    origin: str | None = None  # the origin site whose identity.yml this is; None: the site's
 
 
 @dataclass(frozen=True)
@@ -1428,6 +1430,30 @@ class NamePools:
 
 
 @dataclass(frozen=True)
+class Part:
+    """`parts/<name>.yml` of a site: what makes a part of it that travels, as a part's load
+    holds it. The rows the file states in the form of a site file (`segments`, `attachments`,
+    `services`, `storage`, `virt`, `policy`) are parsed into the part's `Site`, not kept
+    here."""
+    name: str
+    site: str  # the site that holds it
+    node: str  # the part's host that carries its twins
+    twins: tuple[str, ...] = ()  # guests of the site the part runs a twin of
+    twin_storage: str | None = None  # their root disks' storage; None: the node's default
+    twin_notes: dict[str, str] = field(default_factory=dict)  # a twin's note here
+    classes: tuple[str, ...] = ()  # `travels`: the classes whose machines travel
+    offset: int = 0  # `travels`: a travelling machine's index here is its own plus this
+    ranges: dict[str, str] = field(default_factory=dict)  # segment of the site -> prefix here
+    tag_offset: int = 0  # `ranges`: a ranged segment's VLAN tag is the site's plus this
+    homes: tuple[str, ...] = ()  # the homes sent before departure
+    shares: tuple[str, ...] = ()  # the site's shares the part serves from its twins
+    not_needed: dict[str, str] = field(default_factory=dict)  # service of the site -> why not
+    # What only the two loads together can say, kept as lines: the part's load holds no
+    # host or address of its site to say it from.
+    findings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Site:
     info: SiteInfo
     catalogue: Catalogue
@@ -1497,8 +1523,8 @@ class Site:
     as_of: str | None = None
     foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
     names: NamePools = field(default_factory=lambda: NamePools({}, {}, None))  # intake
-    # The origin site `site.yml origin` names, loaded as itself; None: no origin.
-    origin: Site | None = None
+    # A part's load: its `parts/<name>.yml`; None: a site.
+    part: Part | None = None
     # Derived views, memoised per loaded site; never part of equality, and never carried by
     # `replace`: a replaced field may change any of them.
     cache: dict[Any, Any] = field(default_factory=dict, init=False, compare=False, repr=False)

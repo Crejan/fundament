@@ -7,11 +7,11 @@
 | | |
 |---|---|
 | Kind | {{ h.kind }}{% if h.parked %} (parked){% endif %}{% if h.disposable %}, disposable{% endif %} |
-{% if h.origin %}
-| Origin | a visitor from site {{ h.origin }}, which converges it; this site never does |
+{% if h.travelling %}
+| Site | a travelling machine of site {{ h.travelling }}, which converges it; the part never does |
 {% endif %}
-{% if h.stand_in %}
-| Origin | a stand-in of site {{ h.stand_in }}'s host of this name, converged here on this site's placement |
+{% if h.twin %}
+| Site | a twin of site {{ h.twin }}'s host of this name, converged here on the part's node |
 {% endif %}
 | Classes | {{ link.many("class", h.classes) or "-" }}{% if h.implied %} (implies {{ link.many("class", h.implied) }}){% endif %} |
 | OS | {{ h.os or "-" }} |

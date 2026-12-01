@@ -13,21 +13,3 @@ Machines that left the model; their names are never handed out again.
 
 {{ retired | table([("name", "Name"), ("went", "Where it went")]) }}
 {% endif %}
-{% if trust %}
-
-## The visitors' certificates
-
-A visitor keeps the host certificates site {{ trust.origin }}'s CA signs. An ssh client here
-verifies them by this line beside this site's `public/site/ca/ssh.pub`, scoped to the visitors'
-names alone:
-
-{% if trust.ssh %}
-```
-{{ trust.ssh }}
-```
-{% else %}
-None yet: site {{ trust.origin }} has not committed its `public/site/ca/ssh.pub`.
-{% endif %}
-
-Over TLS this site trusts its own root alone: no visitor's certificate verifies here.
-{% endif %}

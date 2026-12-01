@@ -271,8 +271,8 @@ def _anchors(site: Site) -> dict[str, str]:
 
 def setup_members(site: Site) -> dict[str, Any]:
     """What a site bundle says of the site, in the bundle's order: the broker's address and
-    name, the three anchors, the pinned release. The SSH CA is the site's own, one line, and no
-    anchor is an origin's. Raises ModelError with every reason the site has no bundle yet."""
+    name, the three anchors, the pinned release. The SSH CA is the site's own, one line.
+    Raises ModelError with every reason the site has no bundle yet."""
     broker = approval_broker(site)
     if broker is None:
         raise ModelError([f"site {site.info.name} binds no {APPROVAL_BROKER}; there is nothing "
@@ -298,9 +298,6 @@ def setup_members(site: Site) -> dict[str, Any]:
     if len(set(anchors.values())) != len(anchors):
         problems.append(f"{', '.join(anchors)}: two of them are one key; each says something "
                         "else, so one never stands in for another")
-    theirs = _anchors(site.origin).values() if site.origin is not None else ()
-    problems += [f"{what} is origin {site.origin.info.name}'s key; a bundle carries nothing of "
-                 "another site" for what, line in anchors.items() if line in theirs]
     if problems:
         raise ModelError(problems)
     assert dial is not None and release is not None  # a problem above otherwise

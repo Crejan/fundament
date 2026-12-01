@@ -37,7 +37,6 @@ from .ca import check_ca
 from .catalogue import (
     CATALOGUE_FILES,
     HARDWARE_DIR,
-    OriginLayer,
     extend,
     product_catalogue,
 )
@@ -46,6 +45,8 @@ from .entities import (
     MIRROR_FAMILIES,
     PROVIDER_TYPES,
     Catalogue,
+    Host,
+    Job,
     Site,
     SiteInfo,
 )
@@ -75,7 +76,23 @@ from .load_svc import check_forwards, services_of, validate_dhcp, validate_servi
 from .load_virt import check_guests, check_mounts, virt_of
 from .machine import check_kernels
 from .notes import check_notes
-from .origin import ORIGIN, ORIGIN_FILE, compose, mapping_of, settle
+from .part import (
+    PARTS_DIR,
+    ca_problems,
+    class_values,
+    compose,
+    isolation_rows,
+    name_problem,
+    part_of,
+    present,
+    segment_rows,
+    service_rows,
+    settle,
+    split_path,
+    storage_rows,
+    together,
+    virt_rows,
+)
 from .people import backend as backend_of
 from .people import converged
 from .profile_table import CARRIER_KEY, carried_targets, check_table
@@ -102,8 +119,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm", "release"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller", "search", SITE_ROLES, "policy",
-                      ORIGIN)):
+                      "shared_slots", "controller", "search", SITE_ROLES, "policy")):
         return None
     name = c.text(data, "name", where)
     if name and not SITE_NAME.fullmatch(name):
@@ -160,8 +176,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         release=release or "",
         controller=controller, search=c.names(data, "search", where, pattern=DOTTED),
         site_roles=c.text(data, SITE_ROLES, where, default=None),
-        policy=modes_of(c, data.get("policy"), where),
-        origin=c.text(data, ORIGIN, where, default=None))
+        policy=modes_of(c, data.get("policy"), where))
 
 
 def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
@@ -199,10 +214,11 @@ def _public_text(c: Check, site_dir: Path, rel: str, what: str) -> str | None:
         return None
 
 
-def _automation_public(c: Check, site_dir: Path, key: str = AUTOMATION_KEY) -> str | None:
-    """A generated key's public half: a regular file holding one whole key line; absent is
-    None (the store writes it on init, after a first load)."""
-    rel = f"{PUBLIC_DIR}/{key}.pub"
+def _automation_public(c: Check, site_dir: Path, key: str = AUTOMATION_KEY,
+                       public: str = PUBLIC_DIR) -> str | None:
+    """A generated key's public half under `public`: a regular file holding one whole key
+    line; absent is None (the store writes it on init, after a first load)."""
+    rel = f"{public}/{key}.pub"
     text = _public_text(c, site_dir, rel, "public half")
     if text is None:
         return None
@@ -213,12 +229,12 @@ def _automation_public(c: Check, site_dir: Path, key: str = AUTOMATION_KEY) -> s
     return line
 
 
-def _account_public(c: Check, site_dir: Path) -> dict[str, str]:
+def _account_public(c: Check, site_dir: Path, public: str = PUBLIC_DIR) -> dict[str, str]:
     """The command accounts' public halves, each a regular file holding one key line; an
     account without one has no key line on its hosts yet."""
     out: dict[str, str] = {}
-    for path in sorted((site_dir / PUBLIC_DIR / "account").glob("*/ssh-key.pub")):
-        rel = f"{PUBLIC_DIR}/account/{path.parent.name}/ssh-key.pub"
+    for path in sorted((site_dir / public / "account").glob("*/ssh-key.pub")):
+        rel = f"{public}/account/{path.parent.name}/ssh-key.pub"
         text = _public_text(c, site_dir, rel, "public half")
         if text is None:
             continue
@@ -304,15 +320,22 @@ def _ssh_ca_public(c: Check, site_dir: Path) -> str | None:
     return line
 
 
+def _part_info(info: SiteInfo, part: str) -> SiteInfo:
+    """A part's settings: its site's, under the part's name."""
+    return replace(info, name=part, part_of=info.name)
+
+
 def load_site_info(site_dir: str | Path) -> SiteInfo:
-    """site.yml alone, validated: for a reader that needs the site's settings, not its model."""
+    """site.yml alone, validated: for a reader that needs the site's settings, not its model.
+    Of a part (`<site directory>/<part>`), its site's under the part's name."""
+    site_dir, part = split_path(Path(site_dir))
     c = Check()
-    if links := _links(Path(site_dir)):
+    if links := _links(site_dir):
         raise ModelError(links)
-    info = _site_info(c, Path(site_dir))
+    info = _site_info(c, site_dir)
     if c.problems or info is None:
         raise ModelError(c.problems)
-    return info
+    return info if part is None else _part_info(info, part)
 
 
 # The files a site directory holds at its top level; any other *.yml there is
@@ -320,9 +343,10 @@ def load_site_info(site_dir: str | Path) -> SiteInfo:
 SITE_FILES = ("site.yml", "segments.yml", "services.yml", "policy.yml", "identity.yml",
               "storage.yml", "jobs.yml", "virt.yml", "backups.yml", "persons.yml",
               "maintenance.yml", "observability.yml", "dns-records.yml", "cloud.yml",
-              "people.yml", "names.yml", "vulnerabilities.yml", ORIGIN_FILE)
-# The directories of one file per entity.
-TABLE_DIRS = ("hosts", "attachments")
+              "people.yml", "names.yml", "vulnerabilities.yml")
+# The directories of one file per entity. A site's load reads the names in PARTS_DIR, never
+# the files: each is a part's, read by that part's load (`part`).
+TABLE_DIRS = ("hosts", "attachments", PARTS_DIR)
 CATALOGUE_DIR = "catalogue"
 # The layout the loader reads: a directory -> (the files it names, or None for one file per
 # entity; its subdirectories). Nothing else under a site directory is read. PUBLIC_DIR is
@@ -396,57 +420,15 @@ def _roles_root(c: Check, site_dir: Path, info: SiteInfo | None) -> Path:
 
 def site_roles_root(site_dir: str | Path) -> Path:
     """The directory the site's roles are read from, for the tree check and the converge:
-    `<site>/collections`, or the resolved `site_roles` directory. Raises ModelError as
-    `load_site_info` does and when `site_roles` is refused."""
-    site_dir = Path(site_dir).resolve()
+    `<site>/collections`, or the resolved `site_roles` directory; a part's are its site's.
+    Raises ModelError as `load_site_info` does and when `site_roles` is refused."""
+    site_dir = split_path(Path(site_dir).resolve())[0]
     c = Check()
     info = _site_info(c, site_dir)
     root = _roles_root(c, site_dir, info)
     if c.problems:
         raise ModelError(c.problems)
     return root
-
-
-def origin_root(site_dir: str | Path) -> Path | None:
-    """The origin site's directory `site.yml origin` names, under the rules of `site_roles`
-    (`site_roles.shared_root`), for the converge's boundary and snapshot; None without one.
-    Raises ModelError as `load_site_info` does and when the path is refused."""
-    site_dir = Path(site_dir).resolve()
-    info = load_site_info(site_dir)
-    if info.origin is None:
-        return None
-    path, problem = shared_root(site_dir, info.origin, ORIGIN, "the origin")
-    if path is None:
-        raise ModelError([f"site {site_dir.name}: {problem}"])
-    return path
-
-
-def _origin(c: Check, site_dir: Path, info: SiteInfo, product: Catalogue | None
-            ) -> tuple[Site, Path, Path] | None:
-    """The origin site, loaded first and as itself, its directory and its roles directory:
-    one level (an origin has no origin) and the site's release pin. Its problems are the
-    site's, named so."""
-    where = f"site {site_dir.name}: {ORIGIN} {info.origin}"
-    path, problem = shared_root(site_dir, info.origin or "", ORIGIN, "the origin")
-    if path is None:
-        c.add(f"site {site_dir.name}: {problem}")
-        return None
-    try:
-        if load_site_info(path).origin is not None:
-            c.add(f"{where}: names an origin of its own; an origin is one level")
-            return None
-        origin = load_site(path, product=product)
-    except ModelError as exc:
-        c.problems += [f"{where}: {p}" for p in exc.problems]
-        return None
-    # A store goes by its site's name and base domain, and an origin's may be the same one.
-    if origin.info.name == info.name:
-        c.add(f"{where}: both are named {info.name}; a site and its origin differ in name, "
-              "which tells their secret stores apart")
-    if origin.info.release != info.release:
-        c.add(f"{where}: release {origin.info.release}, this site's {info.release}; a site and "
-              "its origin pin one release")
-    return origin, path, _roles_root(Check(), path, origin.info)
 
 
 def layout_reads(rel: str) -> bool:
@@ -487,19 +469,78 @@ def _layout(c: Check, site_dir: Path) -> None:
             elif path.suffix == ".yml" and files is not None and path.name not in files \
                     and not (rel == "" and path.name in UNREAD_FILES):
                 c.add(f"{where}: {name} is no model file ({', '.join(files)})")
+            elif path.suffix == ".yml" and rel == PARTS_DIR and (problem := name_problem(
+                    path.stem, (site_dir.name, *LAYOUT[""][1]))):
+                c.add(f"{where}: {name}: {problem}")
 
 
 def load_site(site_dir: Path | str, *, product: Catalogue | None = None,
               as_of: str | None = None) -> Site:
     """The site under `site_dir`, validated against the product catalogue
     (`product`, for tests; the package's own by default) with the site's
-    `catalogue/` merged on top. `as_of` is the converge's, the time of the site commit it
-    pins (`Site.as_of`). Raises ModelError naming every problem."""
-    site_dir = Path(site_dir).resolve()
+    `catalogue/` merged on top; or the part of a site that `<site directory>/<part>` names
+    (`part.split_path`), a load of its own. `as_of` is the converge's, the time of the site
+    commit it pins (`Site.as_of`). Raises ModelError naming every problem."""
+    site_dir, part = split_path(Path(site_dir).resolve())
     if as_of is not None and (problem := as_of_problem(as_of)):
         raise ModelError([f"site {site_dir.name}: {problem}"])
     with load_budget(site_dir):
-        return _load_site(site_dir, product, as_of)
+        if part is None:
+            return _load_site(site_dir, product, as_of)
+        return _load_part(site_dir, part, product, as_of)
+
+
+def _hosts(c: Check, site_dir: Path, part: str | None) -> dict[str, Host]:
+    """The host files of one load: a site's are those that name no part, a part's those that
+    name it. A part a host names is a file of PARTS_DIR, by name."""
+    known = {path.stem for path in (site_dir / PARTS_DIR).glob("*.yml")}
+    out = {}
+    for name, path in tables_of(site_dir, "hosts").items():
+        host = host_of(c, name, path)
+        if host is None:
+            continue
+        if part is None and host.part is not None and host.part not in known:
+            c.add(f"host {name}: part {host.part} is no part of the site: no "
+                  f"{PARTS_DIR}/{host.part}.yml")
+        if host.part == part:
+            out[name] = host
+    return out
+
+
+def _assemble(c: Check, info: SiteInfo | None, catalogue: Catalogue, data, hosts, tables
+              ) -> tuple[Site, dict[str, Job]]:
+    """The site as its files state it, before any check across them, and its declared jobs.
+    `data` gives a site file's content by name, `hosts` the host files, `tables` each
+    segment's attachment table: a site's are its files, a part's what `_load_part` derives."""
+    segments = segments_of(c, data("segments.yml"))
+    hosts = hosts()
+    records = records_of(c, data("dns-records.yml"))
+    groups, flows, callers = policy_of(c, data("policy.yml"))
+    if info is None:
+        raise ModelError(c.problems)
+    services = services_of(c, data("services.yml"), catalogue)
+    declared_jobs = jobs_of(c, data("jobs.yml"))
+    return Site(
+        info=info, catalogue=catalogue, segments=segments,
+        rows=rows_of(c, tables), hosts=hosts,
+        services=services,
+        groups=groups, flows=flows, command_callers=callers,
+        foreign=foreign_of(c, data("policy.yml")),
+        implicit_off=implicit_off_of(c, data("policy.yml")),
+        identity=identity_of(c, data("identity.yml")),
+        storage=storage_of(c, data("storage.yml")),
+        # dns-zone: a zone's sync job beside the declared ones.
+        jobs={**zone_jobs(services), **declared_jobs},
+        virt=virt_of(c, data("virt.yml")),
+        backups=backups_of(c, data("backups.yml")),
+        persons=persons_of(c, data("persons.yml")),
+        maintenance=maintenance_of(c, data("maintenance.yml")),
+        observability=observability_of(c, data("observability.yml")),
+        dns_records=records[0], dns_remove=records[1],
+        cloud=cloud_of(c, data("cloud.yml")),
+        people=people_of(c, data("people.yml")),
+        names=names_of(c, data("names.yml")),
+        vulnerabilities=vulnerabilities_of(c, data("vulnerabilities.yml"))), declared_jobs
 
 
 def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> Site:
@@ -513,62 +554,72 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
     if roles != site_dir / COLLECTIONS and (links := _tree_links(f"site {site_dir.name}",
                                                                  roles.parent, roles)):
         raise ModelError(c.problems + links)
-    origin = None
-    if info is not None and info.origin is not None:
-        origin = _origin(c, site_dir, info, product)
-        if origin is None:  # the rest would report its consequences
-            raise ModelError(c.problems)
-    layer = None if origin is None else OriginLayer(
-        origin[0].info.name, origin[0].catalogue, shared_roles=origin[2] == roles)
     try:
-        catalogue = extend(product or product_catalogue(), site_dir / CATALOGUE_DIR, roles=roles,
-                           origin=layer)
+        catalogue = extend(product or product_catalogue(), site_dir / CATALOGUE_DIR, roles=roles)
     except ModelError as exc:
         raise ModelError(c.problems + exc.problems) from None
     _layout(c, site_dir)
     if not (site_dir / "segments.yml").is_file():
         c.add(f"site {site_dir.name}: no segments.yml")
-    segments = segments_of(c, data_of(site_dir, "segments.yml"))
-    hosts = {}
-    for name, path in tables_of(site_dir, "hosts").items():
-        host = host_of(c, name, path)
-        if host is not None:
-            hosts[name] = host
-    records = records_of(c, data_of(site_dir, "dns-records.yml"))
-    groups, flows, callers = policy_of(c, data_of(site_dir, "policy.yml"))
-    if info is None:
+    site, declared_jobs = _assemble(
+        c, info, catalogue, lambda rel: data_of(site_dir, rel),
+        lambda: _hosts(c, site_dir, None),
+        {segment: read_yaml(path)
+         for segment, path in tables_of(site_dir, "attachments").items()})
+    return _validated(c, site, site_dir, declared_jobs, as_of)
+
+
+# The site files a part takes whole from its site: who its people are and how it is run.
+# The others it derives from the site by a rule (`part`), states itself, or has none of.
+PART_TAKES = ("identity.yml", "persons.yml", "people.yml", "maintenance.yml",
+              "observability.yml")
+
+
+def _load_part(site_dir: Path, part: str, product: Catalogue | None,
+               as_of: str | None) -> Site:
+    """The part `parts/<part>.yml` of the site at `site_dir` describes. The site loads first,
+    as itself; what the part takes of it is composed here, and nothing of the loaded site
+    stays on the part but the lines `part.together` keeps."""
+    try:
+        home = _load_site(site_dir, product, None)
+    except ModelError as exc:
+        raise ModelError([f"part {part}: its site {site_dir.name} does not load",
+                          *exc.problems]) from None
+    c = Check()
+    stated = read_yaml(site_dir / PARTS_DIR / f"{part}.yml")
+    spec = part_of(c, part, home.info.name, stated)
+    if spec is None:
         raise ModelError(c.problems)
-    mapping = mapping_of(c, data_of(site_dir, ORIGIN_FILE))
-    if info.origin is None and (site_dir / ORIGIN_FILE).is_file():
-        c.add(f"site {site_dir.name}: {ORIGIN_FILE} without site.yml {ORIGIN}")
-    services = services_of(c, data_of(site_dir, "services.yml"), catalogue)
-    declared_jobs = jobs_of(c, data_of(site_dir, "jobs.yml"))
-    site = Site(
-        info=info, catalogue=catalogue, segments=segments,
-        rows=rows_of(c, tables_of(site_dir, "attachments")), hosts=hosts,
-        services=services,
-        groups=groups, flows=flows, command_callers=callers,
-        foreign=foreign_of(c, data_of(site_dir, "policy.yml")),
-        implicit_off=implicit_off_of(c, data_of(site_dir, "policy.yml")),
-        identity=identity_of(c, data_of(site_dir, "identity.yml")),
-        storage=storage_of(c, data_of(site_dir, "storage.yml")),
-        # dns-zone: a zone's sync job beside the declared ones.
-        jobs={**zone_jobs(services), **declared_jobs},
-        virt=virt_of(c, data_of(site_dir, "virt.yml")),
-        backups=backups_of(c, data_of(site_dir, "backups.yml")),
-        persons=persons_of(c, data_of(site_dir, "persons.yml")),
-        maintenance=maintenance_of(c, data_of(site_dir, "maintenance.yml")),
-        observability=observability_of(c, data_of(site_dir, "observability.yml")),
-        dns_records=records[0], dns_remove=records[1],
-        cloud=cloud_of(c, data_of(site_dir, "cloud.yml")),
-        people=people_of(c, data_of(site_dir, "people.yml")),
-        names=names_of(c, data_of(site_dir, "names.yml")),
-        vulnerabilities=vulnerabilities_of(c, data_of(site_dir, "vulnerabilities.yml")))
-    if origin is not None:
-        identity = identity_of(Check(), data_of(origin[1], "identity.yml")) \
-            if mapping.identity else None
-        site = compose(c, site, origin[0], mapping, identity,
-                       (site_dir / "identity.yml").is_file())
+    own = _hosts(c, site_dir, part)
+    names, classes = present(spec, home, own)
+    of_site = {rel: data_of(site_dir, rel)
+               for rel in ("segments.yml", "services.yml", "storage.yml", "virt.yml")}
+    files = {rel: data_of(site_dir, rel) for rel in PART_TAKES}
+    files["segments.yml"] = segment_rows(c, spec, of_site["segments.yml"],
+                                         stated.get("segments"))
+    files["services.yml"] = service_rows(c, spec, of_site["services.yml"],
+                                         stated.get("services"), names, classes)
+    files["storage.yml"] = storage_rows(c, spec, of_site["storage.yml"], stated.get("storage"))
+    files["virt.yml"] = virt_rows(c, spec, of_site["virt.yml"], stated.get("virt"))
+    # Parsed here for their prefixes alone; `_assemble` parses them again and names problems.
+    files["policy.yml"] = isolation_rows(
+        c, spec, home, segments_of(Check(), files["segments.yml"]), stated.get("policy"))
+    catalogue = replace(home.catalogue,
+                        part_class_params=class_values(c, spec, home, stated.get("values")))
+    tables = stated.get("attachments") or {}
+    if not isinstance(tables, dict):
+        c.add(f"{PARTS_DIR}/{part}.yml attachments: a mapping of segment to its table")
+        tables = {}
+    site, declared_jobs = _assemble(c, _part_info(home.info, part), catalogue, files.get,
+                                    lambda: own, tables)
+    site = compose(c, replace(site, part=spec), home)
+    return _validated(c, site, site_dir, declared_jobs, as_of, home)
+
+
+def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Job],
+               as_of: str | None, home: Site | None = None) -> Site:
+    """The assembled site checked across its files, with the public halves it reads and its
+    findings. `home`: the loaded site of a part, for what the two say together."""
     # An entitlement in force brings its group into the site's groups before anything reads them.
     site = replace(site, identity=replace(site.identity, groups={
         **site.identity.groups, **entitlement_groups(site)}))
@@ -601,6 +652,8 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         c.problems += check_resolvers(site)  # fix-11
         c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone
         c.problems += check_ca(site)  # step-ca
+        if site.part is not None:
+            c.problems += ca_problems(site)
         c.problems += check_approvals(site)
         c.problems += check_entitlements(site)
         c.problems += derive(site)[2]
@@ -609,41 +662,47 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         c.problems += check_inventory(site)
         c.problems += check_reach(site)
     check_storage(c, site)
-    if not c.problems and site.origin is not None:
-        site = settle(site, mapping)
-    node_keys = {name: _automation_public(c, site_dir, f"site/estate/{name}/node-key")
-                 for name in site.cloud.estates}
+    if not c.problems and home is not None:
+        site = settle(site, home)
+    # A part's halves lie under a directory of their own beside the site's: a twin has its
+    # original's name and a key of its own.
+    public = PUBLIC_DIR if site.part is None else f"{PUBLIC_DIR}/{PARTS_DIR}/{site.part.name}"
+
+    def half(key: str) -> str | None:
+        return _automation_public(c, site_dir, key, public)
+
+    node_keys = {name: half(f"site/estate/{name}/node-key") for name in site.cloud.estates}
     # home-fix-b: a cluster member's root identity toward the cluster, and every managed
     # host's SSH host key, both `public/host/<h>/<key>.pub` the store writes.
     members = sorted({m for cl in site.virt.clusters.values() for m in cl.members
                       if m in site.hosts})
-    cluster_keys = {h: key for h in members
-                    if (key := _automation_public(c, site_dir, f"host/{h}/cluster-key"))}
+    cluster_keys = {h: key for h in members if (key := half(f"host/{h}/cluster-key"))}
     carrier_keys = {h: key for h in sorted(site.hosts) if carried_targets(site, h)
-                    and (key := _automation_public(c, site_dir, f"host/{h}/{CARRIER_KEY}"))}
+                    and (key := half(f"host/{h}/{CARRIER_KEY}"))}
     host_key_public = {h: key for h in sorted(site.hosts)
-                       if converged(site, h)
-                       and (key := _automation_public(c, site_dir, f"host/{h}/ssh-host-key"))}
+                       if converged(site, h) and (key := half(f"host/{h}/ssh-host-key"))}
     broker = approval_broker(site)
     # A replaced site starts a fresh cache: the bindings memoised above read these halves.
-    site = replace(site, as_of=as_of, automation_public=_automation_public(c, site_dir),
-                   account_public=_account_public(c, site_dir),
+    site = replace(site, as_of=as_of, automation_public=half(AUTOMATION_KEY),
+                   account_public=_account_public(c, site_dir, public),
                    cluster_keys=cluster_keys, host_key_public=host_key_public,
                    carrier_keys=carrier_keys,
+                   # The realm's CA is the directory's, the same for a part's restored copy.
                    realm_ca=_realm_ca(c, site_dir),
-                   site_ca_cert=_site_ca_cert(c, site_dir),
-                   site_ca_intermediate=_site_ca_cert(c, site_dir, SITE_CA_INTERMEDIATE,
-                                                      "online signer certificate"),
-                   ssh_ca_public=_ssh_ca_public(c, site_dir),
-                   approval_ca_public=_automation_public(c, site_dir, APPROVAL_CA),
-                   broker_key_public=_automation_public(
-                       c, site_dir, f"service/{broker.name}/{BROKER_KEY}") if broker else None,
+                   approval_ca_public=half(APPROVAL_CA),
+                   broker_key_public=half(
+                       f"service/{broker.name}/{BROKER_KEY}") if broker else None,
                    node_keys={name: key for name, key in node_keys.items() if key},
                    # network collection: the export receiver authorises the firewall's key.
                    config_push_keys={
                        h: key for h in sorted(site.hosts)
-                       if "firewall" in site.hosts[h].classes and (key := _automation_public(
-                           c, site_dir, f"host/{h}/config-push-key"))})
+                       if "firewall" in site.hosts[h].classes
+                       and (key := half(f"host/{h}/config-push-key"))})
+    if site.part is None:  # a part has no CA: it reads no half of one, its site's neither
+        site = replace(site, site_ca_cert=_site_ca_cert(c, site_dir),
+                       site_ca_intermediate=_site_ca_cert(c, site_dir, SITE_CA_INTERMEDIATE,
+                                                          "online signer certificate"),
+                       ssh_ca_public=_ssh_ca_public(c, site_dir))
     if not c.problems:  # the public halves are read just above
         c.problems += check_approval_keys(site)
         # The bindings again, with the halves they carry: what they bind reaches the
@@ -651,6 +710,8 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         c.problems += check_table(site)
     if c.problems:
         raise ModelError(c.problems)
+    if home is not None:
+        site = together(site, home)
     loaded = replace(site, findings=check_findings(site))
     loaded.cache.update(site.cache)  # the findings change no derived value
     return loaded

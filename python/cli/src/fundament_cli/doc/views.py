@@ -445,8 +445,9 @@ def host_commands(site: Site, name: str) -> list[str]:
     ssh = f"`fundament ssh <site-dir> {name}`"
     if h.parked:
         return ["parked: kept in the model, never converged or logged in to by the product"]
-    if h.origin:
-        return [f"a visitor from site {h.origin}: not converged here; that site converges it"]
+    if h.travelling:
+        return [f"a travelling machine of site {site.part.site}: not converged here; its site "
+                "converges it"]
     if h.kind == "appliance":
         return ["not converged: its policy comes from its own play, which "
                 "[operations](../operations.md) names"]
@@ -461,7 +462,7 @@ def host_logins(site: Site, name: str) -> list[str]:
     """The identity groups whose members log in on the host: those the access entries admit
     on its classes; none on a host no converge sets up."""
     h = site.hosts[name]
-    if h.parked or h.origin or not converged(site, name):
+    if h.parked or h.travelling or not converged(site, name):
         return []
     return sorted(admitted(site, name))
 
@@ -497,8 +498,9 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
     return {
         "name": name, "note": h.note, "kind": h.kind, "classes": sorted(h.classes),
         "implied": sorted(classes_of(site, name) - set(h.classes)), "os": h.os or "",
-        "parked": h.parked, "disposable": h.disposable, "origin": h.origin,
-        "stand_in": h.stand_in,
+        "parked": h.parked, "disposable": h.disposable,
+        "travelling": site.part.site if h.travelling else None,
+        "twin": site.part.site if h.twin else None,
         "hardware": {"name": h.hardware, "manufacturer": hw.manufacturer, "model": hw.model,
                      "cpu": hw.cpu or "", "memory": hw.memory, "cores": hw.cores}
         if hw else None,

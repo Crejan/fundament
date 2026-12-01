@@ -21,7 +21,7 @@ from fundament_model._check import NAME
 from fundament_model.bindings import Refusal
 from fundament_model.entities import MANAGED, PHASES, SITE_ROLE, TIERS
 from fundament_model.inventory import group_name, hubs_of, secret_refs, unreachable_targets
-from fundament_model.loader import origin_root, site_roles_root
+from fundament_model.loader import site_roles_root
 from fundament_model.profile_table import RoleEntry, params_for, role_list
 
 from .ansible_cfg import INVENTORY, LIMIT, RUN_VARS
@@ -63,9 +63,9 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False) -> Targets:
                 raise Refused(f"--limit {name}: no host of the run has class {name}")
             chosen |= members
         elif is_host:
-            if (origin := site.hosts[name].origin) is not None:
-                raise Refused(f"--limit {name}: a visitor from origin {origin}, a device here; "
-                              "its origin converges it, this site never does")
+            if site.hosts[name].travelling:
+                raise Refused(f"--limit {name}: a travelling machine of site {site.part.site}, "
+                              "a device here; its site converges it, the part never does")
             if name not in inv.hosts or site.hosts[name].parked:
                 raise Refused(f"--limit {name}: a parked host or a device is never converged")
             chosen.add(name)
@@ -144,22 +144,14 @@ def tiers(inv, chosen: Targets) -> dict[str, list[str]]:
     return out
 
 
-def role_roots(site_dir: Path) -> tuple[Path, Path]:
-    """The roles directory of the site at `site_dir` (`site_roles_root`: its own
-    `collections/` or the shared one) and its origin's; the site's twice without an origin."""
-    root = site_roles_root(site_dir)
-    origin = origin_root(site_dir)
-    return root, site_roles_root(origin) if origin is not None else root
-
-
 def site_role_sources(site, site_dir: Path) -> dict[str, str]:
-    """Each site role -> its directory under the snapshot `site_dir`'s roles directory, or
-    its origin's for a role of the origin's catalogue layer (`role_roots`). A row of one runs
+    """Each site role -> its directory under the snapshot `site_dir`'s roles directory
+    (`site_roles_root`: its own `collections/` or the shared one). A row of one runs
     through SITE_ROLE: staged on the host and started there, so its name never reaches
     include_role and its code never loads in the child (decision 69)."""
-    root, beneath = role_roots(site_dir)
-    return {name: str(Path(beneath if role.origin else root, "ansible_collections",
-                           *name.split(".")[:2], "roles", name.split(".")[2]))
+    root = site_roles_root(site_dir)
+    return {name: str(Path(root, "ansible_collections", *name.split(".")[:2], "roles",
+                           name.split(".")[2]))
             for name, role in site.catalogue.roles.items() if role.site}
 
 

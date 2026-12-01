@@ -100,15 +100,15 @@ and carries it.
    - a mapping key holding a newline or a NUL, since a key lands in problems
      and report lines as it stands.
 
-   A site with an origin (`site.yml origin`) loads the origin first, whole and
-   as itself, with its own budget, before its own catalogue, which merges on the
-   origin's; a problem of that load stops the site's, each line naming the
-   origin. After parsing, the origin's visitors, stand-ins and, where
-   `origin.yml` says, its identity are composed into the site, and everything
-   after validates the composed site. Once it validates, each stand-in's origin
-   values for roles it does not run here are dropped, and its origin note where
-   it does not run every role of its origin host (`origin.settle`)
-   ([origin.md](origin.md)).
+   A site's load leaves out the host files that name a part and reads no file
+   of `parts/`. A part's load (`<site>/<part>`) loads the site first, whole and
+   as itself, within the same budget; a problem of that load stops the part's,
+   under a line naming the part. The part's files are then derived from the
+   site's and its own file, its twins and travelling machines composed in, and
+   everything after validates the composed part. Once it validates, each twin's
+   values for roles it does not run here are dropped, and its note where it
+   does not run every role of its original (`part.settle`)
+   ([part.md](part.md)).
 4. **Resolution.** Hosts and consoles are validated, addresses and names
    resolve, then the network, guest, mount, cloud, service, DHCP and policy
    checks run against them (the forward clash check only when nothing before

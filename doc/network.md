@@ -604,7 +604,7 @@ start disconnects every session.
 
 | Unit | Why | What it would need to move here |
 |---|---|---|
-| Carrying another site's hand-made overrides onto a travelling segment | It read one site's appliance export; its reservations are the origin's visitors now ([model/origin.md#visitors](model/origin.md#visitors)) | The export as an input |
+| Carrying another site's hand-made overrides onto a travelling segment | It read one site's appliance export; its reservations are the site's travelling machines now ([model/part.md#travelling-machines](model/part.md#travelling-machines)) | The export as an input |
 | An offline plan against an exported config | The same export reader | The same; `--check` against the box is the product's plan |
 
 Dropped: the retirement of an earlier LLDP timer, which no new host carries.

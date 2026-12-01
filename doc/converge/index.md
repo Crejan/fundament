@@ -681,8 +681,7 @@ Both checkouts are refused when:
 - any `filter.*` key is configured: a filter driver would run a program on status.
 
 The site checkout besides, on the site directory and what it reads beside it
-(`boundary.Shared`: a shared roles directory, every file of which counts as read; its
-origin site's directory, checked as a site directory is):
+(`boundary.Shared`: a shared roles directory, every file of which counts as read):
 
 - an ignored file a reader of the site reads (`loader.layout_reads`); other ignored
   files pass;
@@ -706,10 +705,9 @@ refused until the operator commits them; the report lists them.
 blob's hash verified, refusing links, gitlinks and colliding paths; the roles
 directory a site shares (`site.yml site_roles`,
 [../model/site-roles.md#shared-between-the-sites-of-one-repository](../model/site-roles.md#shared-between-the-sites-of-one-repository))
-goes beside it at its own path, and so does its origin site (`site.yml origin`,
-[../model/origin.md#the-converge](../model/origin.md#the-converge)) with the roles
-directory that one shares; a `.git` directory marks `<run>/site` as the
-top, so the loader resolves `site_roles` and `origin` in the snapshot as in the checkout. An
+goes beside it at its own path; a `.git` directory marks `<run>/site` as the
+top, so the loader resolves `site_roles` in the snapshot as in the checkout. A part of the
+site lies inside its directory ([../model/part.md](../model/part.md)) and is carried with it. An
 edit, a commit or an ignored file in the worktree after the check never reaches
 the run. Every reader
 takes the snapshot: `load_site`, the store's view, the public halves, the inventory

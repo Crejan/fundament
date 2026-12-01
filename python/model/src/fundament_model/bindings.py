@@ -2768,7 +2768,8 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
     def value(option: str) -> Any:
         return _level_value(site, host, f"{_CONVERGE}.opnsense_converge_{option}")
 
-    tag, prefix, areas = value("tag"), value("seed_prefix"), value("areas")
+    tag, prefix = value("tag"), value("seed_prefix")
+    areas = opnsense.written_areas(site, value("areas"))
     items: Any = opnsense.items(site, host, tag, prefix, areas)
     # The CA's public half is read after the load's checks: a site that has not run the gate
     # loads, and the run is refused.

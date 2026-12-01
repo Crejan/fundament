@@ -1,0 +1,68 @@
+# Describe a part of a site that travels
+
+*Task.*
+
+A setup that travels from a site, a node with twins of some of the site's guests and the
+site's machines of some classes, is a part of that site: one file in the site's directory,
+and the host files of the part's own machines ([../model/part.md](../model/part.md)). It has
+no directory, `site.yml`, catalogue, identity, store or CA of its own.
+
+## Files
+
+- `parts/<part>.yml`:
+
+  ```
+  node: <the part's node>
+  twins: [<guest of the site> | {<guest of the site>: {note: <text>}}, ...]
+  twin_storage: <storage of the part's virt rows>
+  travels: {classes: [<class of the site>, ...], offset: <n>}
+  ranges: {tag_offset: <n>, <segment of the site>: <prefix>, ...}
+  homes: [<name>, ...]
+  shares: [<share of the site>, ...]
+  not_needed: {<service of the site>: <reason>, ...}
+  attachments: {<segment>: {<index>: {owner: <host of the part>, interface: <name>}}}
+  policy: {groups: ..., flows: ...}
+  ```
+
+  `ranges` each segment of the site the part has, with its prefix there; `travels` the
+  classes whose machines travel (implied ones count) and what the part adds to their index;
+  `twins` the site's guests the part runs on its node; `attachments` the addresses of the
+  part's own machines; `policy` the part's flows, as in `policy.yml`. What differs from the
+  site beyond that is stated under `segments`, `services`, `storage`, `virt` or `values`, each
+  in the form of the site file ([../model/part.md#the-file-partsnameyml](../model/part.md#the-file-partsnameyml)).
+- `hosts/<host>.yml` of each of the part's own machines: `part: <part>`.
+- Not written: the twins' and the travelling machines' host files and rows, the segments of
+  `ranges`, the services a twin or a class of the part provides, the rows that keep the part
+  from the site, anything of a CA.
+
+## Commands
+
+| Command | Expect |
+|---|---|
+| `fundament check SITE` | no `model:` line; the site is as before, without the part's hosts |
+
+The commands that answer for a part (`check`, `flows`, `doc`, `secret slots`) and that take
+one (`converge`, `play`, `ssh`) follow; until then a part loads through the model alone
+(`load_site` on `SITE/<part>`).
+
+A finding `part <part>: service <service> of site ...` names a service a travelling machine
+reaches at the site and the part lacks: state it under `services`, or name it under
+`not_needed` with the reason
+([../model/findings.md#finding-part-lacks-service](../model/findings.md#finding-part-lacks-service)).
+A line `travelling machine <host>: its firewall in site ...` means the site's rules keep the
+part's admin sources from the machine's ssh: the fix is a flow in the site, which converges
+the machine
+([../model/findings.md#finding-travelling-ssh-unadmitted](../model/findings.md#finding-travelling-ssh-unadmitted)).
+A line `twin <host>: ... dropped` names values of the site for a role the twin does not run
+here; acknowledge it, or state the service here if the twin should run the role
+([../model/findings.md#finding-twin-left-behind](../model/findings.md#finding-twin-left-behind)).
+
+## Who does what
+
+- **Agent:** writes the part's file and the `part:` line of its host files, runs the check,
+  commits.
+- **Operator:** decides what travels, the ranges, and each reason under `not_needed`.
+
+## Concept page
+
+[../model/part.md](../model/part.md).

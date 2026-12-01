@@ -114,9 +114,9 @@ Field lists: [model/README.md](../../model/README.md).
 | mount row | a directory mounted into a host from a dataset or a share | [virt.md#mount-rows](virt.md#mount-rows) |
 | OS definition, family | the key a host writes as `os`, and its family | [catalogue.md#operating-systems](catalogue.md#operating-systems) |
 | OS gate | the assert opening every tier play | [../converge/index.md#the-os-gate](../converge/index.md#the-os-gate) |
-| origin | another site of the repository a site takes visitors, stand-ins, catalogue and identity from (`site.yml origin`, `origin.yml`) | [origin.md](origin.md) |
 | parameter value, level | an option's value and the level it comes from | [roles.md#parameter-values](roles.md#parameter-values) |
 | parked | kept in the model, reached by no converge | [inventory.md#parked-hosts](inventory.md#parked-hosts) |
+| part | a setup of a site that travels, described in `parts/<part>.yml` and loaded as `<site>/<part>` | [part.md](part.md) |
 | person | a row of `persons.yml`, keyed by the login | [people.md#persons](people.md#persons) |
 | person profile | what onboarding applies to a person: one role group, entitlements, deliveries, quotas; a row of `people.yml` | [people.md#person-profiles](people.md#person-profiles) |
 | phase | one of the seven ordered phases a profile row runs in | [roles.md#the-profile-table](roles.md#the-profile-table) |
@@ -153,12 +153,12 @@ Field lists: [model/README.md](../../model/README.md).
 | slot | what a catalogue entry declares and refs derive from | [secrets.md](secrets.md) |
 | snapshot (run) | the read-only copy of the pinned site commit every reader of a run reads | [../converge/index.md#the-snapshot](../converge/index.md#the-snapshot) |
 | source group | a `policy.yml` `groups` row: segments, hosts, groups | [policy.md#a-flow](policy.md#a-flow) |
-| stand-in | an origin guest the site runs a copy of: the origin host whole on the site's parent and storage, converged from the site | [origin.md#stand-ins](origin.md#stand-ins) |
 | target (flow) | what a flow admits to: a service, a segment, a class, an interface, `internet`, a foreign row, a multicast group or a host name | [policy.md#a-flow](policy.md#a-flow) |
 | tier | the order hosts converge in, reversed for reboots | [roles.md#tiers](roles.md#tiers) |
+| travelling machine | a machine of a site of a listed class, a device of the site's part at its index plus an offset, never converged from the part | [part.md#travelling-machines](part.md#travelling-machines) |
 | tree check | the converge's check of a site's `collections/` | [site-roles.md#the-tree-check](site-roles.md#the-tree-check) |
+| twin | a guest of a site its part runs a copy of: the site's host whole on the part's node and twin storage, converged from the part | [part.md#twins](part.md#twins) |
 | typed parameter | a parameter with a declared type, default and choices | [catalogue.md#typed-parameters](catalogue.md#typed-parameters) |
-| visitor | an origin machine of a listed class, a device of the site at its origin index plus an offset, never converged from the site | [origin.md#visitors](origin.md#visitors) |
 
 ## The entities of a site
 
@@ -256,7 +256,7 @@ Each sense with where it is used. Qualify the word where the context does not.
   a bond's mode; a job schedule's mode, the unit suffix `<job>-<mode>`; a share
   directory's file mode; an NFS export's `xprtsec` mode; Ansible's check mode and the
   report's `mode: check (diff)` ([../converge/index.md#the-command](../converge/index.md#the-command)).
-- **origin.** A site's origin site ([origin.md](origin.md)); what an implicit flow derives
+- **origin.** What an implicit flow derives
   from, its kind ([policy.md#the-kinds](policy.md#the-kinds)); the catalogue entry that
   contributes a grant, an account or an entitlement ([people.md#grants](people.md#grants)).
 - **phase.** A profile row's phase ([roles.md#the-profile-table](roles.md#the-profile-table));

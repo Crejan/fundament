@@ -72,7 +72,7 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("review-mesh.md", "Review the mesh account"),
          ("restore.md", "Restore from a backup"),
          ("build-site.md", "Build or change a site's structure"),
-         ("take-from-origin.md", "Take hosts, catalogue and identity from an origin site"),
+         ("describe-part.md", "Describe a part of a site that travels"),
          ("site-pages.md", "Write the site's own pages"),
          ("publish-user-guide.md", "Publish the user guide of a site"))
 OPERATE = "operate/"
@@ -483,10 +483,11 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
                              "grant-asks-key-only-person", None),),
     "approvals_serve_nobody": (("An approval broker that serves nobody",
                                 "approvals-serve-nobody", None),),
-    "visitor_ssh_findings": (("A visitor its origin keeps from this site's ssh",
-                              "visitor-ssh-unadmitted", None),),
-    "stand_in_findings": (("What a stand-in leaves in its origin", "stand-in-left-behind",
-                           None),),
+    "part_findings": (
+        ("A service of the site a part lacks", "part-lacks-service", "has no twin and no"),
+        ("A travelling machine its site keeps from the part's ssh",
+         "travelling-ssh-unadmitted", "travelling machine "),
+        ("What a twin leaves in its site", "twin-left-behind", None)),
     "unpulled_findings": (("Hosts the vulnerability scanner has no path to",
                            "inventory-unpulled", None),),
 }

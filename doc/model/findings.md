@@ -242,23 +242,34 @@ holds approval keys; no service for agents is bound; or, on a local site, a serv
 agents none of whose groups holds an enabled person with approval keys, one line per such
 service. Listed only. [approvals.md#findings](approvals.md#findings).
 
-<a id="finding-visitor-ssh-unadmitted"></a>
-### A visitor its origin keeps from this site's ssh
+The next three are `part.part_findings`: what a part's load says of the part against its
+site, kept as lines when the two are loaded together.
 
-`origin.visitor_ssh_findings`: on a site with an origin, a visitor whose own firewall, the
-one its origin's rules write, is on and admits a prefix of this site's `admin-sources` to its
-sshd by no allow rule. This site's controller cannot reach the machine where it visits; the fix
-is a flow in the origin, which converges it. Listed only.
-[origin.md#visitors](origin.md#visitors).
+<a id="finding-part-lacks-service"></a>
+### A service of the site a part lacks
 
-<a id="finding-stand-in-left-behind"></a>
-### What a stand-in leaves in its origin
+A service of the site that a travelling machine reaches there by the site's rendered flows,
+and that the part neither holds (by a twin, by a host of its own) nor gets with a travelling
+machine that provides it, nor names under `not_needed`. One line per service, naming the
+machines. The part does not work without its site until the service is stated under
+`services` or named under `not_needed` with the reason. Listed only.
+[part.md#services](part.md#services).
 
-`origin.stand_in_findings`: on a site with an origin, a stand-in whose origin host sets values
-for a role the stand-in does not run here (dropped at load, each named), or holds an attachment
-on a segment this site lacks (left out). One line each per stand-in. Listed only: what is
-dropped is the origin's to keep, and a value the site wants is its own on a class or the
-role's row. [origin.md#stand-ins](origin.md#stand-ins).
+<a id="finding-travelling-ssh-unadmitted"></a>
+### A travelling machine its site keeps from the part's ssh
+
+A travelling machine whose own firewall, the one its site's rules write, is on and admits a
+prefix of the part's `admin-sources` to its sshd by no allow rule. Nobody administering the
+part reaches the machine there; the fix is a flow in the site, which converges it. Listed
+only. [part.md#travelling-machines](part.md#travelling-machines).
+
+<a id="finding-twin-left-behind"></a>
+### What a twin leaves in its site
+
+A twin whose original sets values for a role the twin does not run here (dropped at load,
+each named), or holds an attachment on a segment the part lacks (left out). One line each per
+twin. Listed only: what is dropped is the site's to keep, and a value the part wants is its
+own under `values` or on the service's row. [part.md#twins](part.md#twins).
 
 <a id="finding-inventory-unpulled"></a>
 ### Hosts the vulnerability scanner has no path to

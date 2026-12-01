@@ -1,8 +1,0 @@
-# An invented site the bench machines of example-home visit: that site is its origin, whose
-# benches appear here as devices and whose identity it takes (origin.yml). Its persons are its own.
-name: example-away
-release: "0.6"
-base_domain: example.org
-realm: EXAMPLE.ORG
-controller: {segment: office}
-origin: ../example-home

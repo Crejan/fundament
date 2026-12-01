@@ -20,9 +20,7 @@ catalogue reference lists every class, service type, profile, predicate, binding
 flow kind, slot, entitlement, grant and account with what it is for, and each role page
 names the profiles and classes that run the role. `make docs` in a product checkout writes
 it to `doc/generated/reference/catalogue/index.md`; `fundament doc SITE` writes the same
-pages under `reference/catalogue/` of its output, from the installed release and, for a site
-with an origin, with the origin's rows beside the product's
-([origin.md#the-catalogue](origin.md#the-catalogue)).
+pages under `reference/catalogue/` of its output, from the installed release.
 `fundament doc --reference-only --out DIR` writes them without a site, for a site that does
 not load. A thing not found there is a question to the operator.
 
@@ -80,11 +78,9 @@ top:
 always starts from it and merges the given site directories in order;
 `load_site` does the same for its own site.
 
-A site with an origin (`site.yml origin`) has the origin's merged catalogue between the two
-(`catalogue.OriginLayer`, [origin.md#the-catalogue](origin.md#the-catalogue)): a site row named
-like an origin row is refused as one named like a product row is, the origin's class values are
-the level `origin-class` under the site's, and the origin's site roles run from its roles
-directory (`RoleSpec.origin`) unless both sites share one.
+A part of a site has no layer of its own: its catalogue is its site's, and the class values
+its file states (`values`) are the level `part-class` above the site's
+([part.md#what-follows-from-the-site](part.md#what-follows-from-the-site)).
 
 ## Classes
 
@@ -137,8 +133,8 @@ Every block is active only while the class has a host
   role list ([roles.md#the-role-list](roles.md#the-role-list)).
 - **Class values.** `profiles.yml` `classes: <class>: {params: {<role>.<option>: value}}`.
   The product layer gives values for product classes (level `product-class`), a site
-  layer for any class (level `site-class`, above it), and a site's origin for any class (level
-  `origin-class`, between the two). Two classes of one host giving
+  layer for any class (level `site-class`, above it), and a part's file for any class (level
+  `part-class`, above both, in the part's load). Two classes of one host giving
   different values at one level with nothing above them are refused at load
   ([roles.md#parameter-values](roles.md#parameter-values)).
 - **Blocks.** The class's slots, grants, command accounts, accounts, observability and

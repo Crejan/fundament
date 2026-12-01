@@ -62,6 +62,12 @@ the classes' ([roles.md#parameter-values](roles.md#parameter-values)); the board
 selection facts pick profile rows ([roles.md#predicates](roles.md#predicates)); the
 kernel block merges the other way, hardware lowest ([../linux.md#the-kernel-block](../linux.md#the-kernel-block)).
 
+## A host of a part
+
+`part: <part>` in a host file names the part of the site the host belongs to
+([part.md](part.md)): a file `parts/<part>.yml`. The site's load leaves the host out, that
+part's load takes it, with its attachments stated in the part's file.
+
 ## What a host file needs
 
 For a host of a class the site already has:

@@ -166,8 +166,8 @@ def _stop(child: subprocess.Popen | None) -> None:
 
 def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
     """Each tier role whose `run` does not resolve in the release, with the profiles naming
-    it, and every problem of the site's own roles, and its origin's, in the snapshot `snap`."""
-    from fundament_model import site_role_problems
+    it, and every problem of the site's own roles in the snapshot `snap`."""
+    from fundament_model import site_role_problems, site_roles_root
 
     from . import targets
 
@@ -180,17 +180,15 @@ def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
                            for r in rows if r.role == role})
             shown = f"{role}: {problem}" if run != role else problem
             out.append(f"{shown} (profile {', '.join(rows) or '-'})")
-    return out + [p for root in dict.fromkeys(targets.role_roots(snap))
-                  for p in site_role_problems(snap, root)]
+    return out + site_role_problems(snap, site_roles_root(snap))
 
 
 def shared_dirs(site_dir: Path, top: str) -> boundary.Shared:
     """What the site reads beside its directory, as `/`-terminated paths inside the checkout
-    `top`: the roles directory it shares (`site.yml site_roles`, fix-3), its origin site
-    (`site.yml origin`) and the roles directory that one shares. The boundary checks them with
-    the site's and the snapshot carries them. A site.yml the model refuses answers nothing
-    here: `load_site` names the problem."""
-    from fundament_model import ModelError, origin_root, site_roles_root
+    `top`: the roles directory it shares (`site.yml site_roles`, fix-3). The boundary checks
+    it with the site's and the snapshot carries it. A site.yml the model refuses answers
+    nothing here: `load_site` names the problem."""
+    from fundament_model import ModelError, site_roles_root
     from fundament_model.site_roles import COLLECTIONS
 
     def inside(path: Path, key: str) -> str:
@@ -200,14 +198,11 @@ def shared_dirs(site_dir: Path, top: str) -> boundary.Shared:
         return rel + "/"
 
     try:
-        origin = origin_root(site_dir)
-        roles = [(d, site_roles_root(d)) for d in (site_dir, origin) if d is not None]
+        root = site_roles_root(site_dir)
     except ModelError:
         return boundary.Shared()
-    return boundary.Shared(
-        tuple(dict.fromkeys(inside(root, "site_roles") for d, root in roles
-                            if root != d / COLLECTIONS)),
-        inside(origin, "origin") if origin is not None else None)
+    return boundary.Shared(() if root == site_dir / COLLECTIONS
+                           else (inside(root, "site_roles"),))
 
 
 def _seed(site, site_dir: Path, store, strict, keys, hosts, read=None

@@ -80,7 +80,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Review the mesh account | `site.yml` `providers`, `policy.yml` `foreign`; the store | [review-mesh.md](review-mesh.md) | [../network.md#the-meshs-management](../network.md#the-meshs-management) | the API's write endpoints |
 | Restore from a backup | none, or a service's `restored_copy` | [restore.md](restore.md) | [../model/storage.md#backups](../model/storage.md#backups) | |
 | Build or change a site's structure | `catalogue/`, `services.yml`, `identity.yml`, `collections/` | [build-site.md](build-site.md) | [../model/catalogue.md](../model/catalogue.md) | |
-| Take hosts, catalogue and identity from an origin site | `site.yml` `origin`, `origin.yml`; deleted: the visitors' and stand-ins' host files and rows, `identity.yml`, the catalogue rows the origin holds | [take-from-origin.md](take-from-origin.md) | [../model/origin.md](../model/origin.md) | |
+| Describe a part of a site that travels | `parts/<part>.yml`; `part: <part>` in the host files of its own machines; not written: the twins' and travelling machines' host files and rows | [describe-part.md](describe-part.md) | [../model/part.md](../model/part.md) | |
 | Write the site's README | `<site>/README.md`; with several sites, the repository's root `README.md` | [site-pages.md#readmemd](site-pages.md#readmemd) | | |
 | Write or renew the site's Makefile | `<site>/Makefile`, from `fundament check --makefile-template` | [site-pages.md#the-site-makefile](site-pages.md#the-site-makefile) | | |
 | Write the site's own pages | `<site>/doc/`, Markdown beside `site.yml` | [site-pages.md](site-pages.md) | | |

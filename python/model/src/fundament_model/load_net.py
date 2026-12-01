@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ._check import DOTTED, NAME, OS_KEY, Check
+from ._check import DOTTED, NAME, OS_KEY, SITE_NAME, Check
 from ._parse import kernel_block, named, pointers_of, prefix_of, ref_of
 from .addressing import host_address
 from .entities import (
@@ -215,10 +215,11 @@ def segments_of(c: Check, data: Any) -> dict[str, Segment]:
     return out
 
 
-def rows_of(c: Check, tables: dict[str, Path]) -> tuple[Row, ...]:
+def rows_of(c: Check, tables: dict[str, Any]) -> tuple[Row, ...]:
+    """The attachment rows of each segment's table, as its file holds it."""
     rows = []
-    for segment, path in tables.items():
-        data = read_yaml(path) or {}
+    for segment, data in tables.items():
+        data = data or {}
         if not isinstance(data, dict):
             c.add(f"attachments {segment}: a table is a mapping of index to row")
             continue
@@ -551,7 +552,7 @@ HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes"
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
              "os", "kernel", "console", "resolver", "realm", "serial", "board_serial", "note",
-             "roaming_uplink")
+             "roaming_uplink", "part")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -630,7 +631,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         serial=_serial(c, data, "serial", where),
         board_serial=_serial(c, data, "board_serial", where),
         note=c.text(data, "note", where, default=None),
-        roaming_uplink=_roaming(c, data.get("roaming_uplink"), where))
+        roaming_uplink=_roaming(c, data.get("roaming_uplink"), where),
+        part=c.text(data, "part", where, default=None, pattern=SITE_NAME))
 
 
 def _serial(c: Check, data: dict, key: str, where: str) -> str | None:

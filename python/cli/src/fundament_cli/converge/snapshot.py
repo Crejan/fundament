@@ -4,9 +4,9 @@ reads the site from here, never from the worktree.
 The site subtree of the pinned commit is written from raw blobs (`ls-tree` plus `cat-file
 --batch`, no attribute consulted, replace objects off), each blob's hash checked against its
 id, into `<run>/site/<the site's path in its checkout>`, read-only, with the directories the
-site reads beside it (shared roles, its origin site) at their own paths and a `.git`
+site reads beside it (shared roles) at their own paths and a `.git`
 directory marking `<run>/site` as the checkout's top (`export_site`, fix-3): the loader
-resolves `site_roles` and `origin` in the snapshot as it did in the checkout, bounded by that
+resolves `site_roles` in the snapshot as it did in the checkout, bounded by that
 marker. Objects are immutable by
 id, so once written the snapshot is the commit: an edit, a commit or an ignored file in the
 worktree after the check never reaches a reader. `git archive` is not used: it applies the
@@ -140,7 +140,7 @@ def export_site(top: str, prefix: str, shared: Shared | None, commit: str, root:
     site = export(top, prefix, commit, root / (prefix.strip("/") or name))
     for other in (shared or Shared()).prefixes:
         export(top, other, commit, root / other.strip("/"))
-    # The loader bounds `site_roles` and `origin` by the nearest .git above the site
+    # The loader bounds `site_roles` by the nearest .git above the site
     # (`site_roles.repository_of`); here that is the snapshot's top, as in the checkout.
     (root / ".git").mkdir(mode=0o500)
     return site

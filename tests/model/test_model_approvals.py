@@ -292,19 +292,11 @@ def _setup(copy):
     return replace(site, approval_ca_public=f"{_public()} a-comment")
 
 
-def test_the_bundle_names_one_ssh_ca_the_sites_own_and_no_origins(copy_two):
+def test_the_bundle_names_one_ssh_ca_the_sites_own(copy_two):
     site = _setup(copy_two)
-    origin = replace(site, info=replace(site.info, name="elsewhere"), ssh_ca_public=_public(),
-                     approval_ca_public=_public(), site_ca_cert=None)
-    members = setup_members(replace(site, origin=origin))
+    members = setup_members(site)
     assert members["ssh_ca"] == " ".join(site.ssh_ca_public.split()[:2])
     assert members["approvals_ca"] == " ".join(site.approval_ca_public.split()[:2])
-    said = json.dumps(members)
-    assert origin.ssh_ca_public not in said and origin.approval_ca_public not in said
-    for theirs in (replace(origin, ssh_ca_public=site.ssh_ca_public),
-                   replace(origin, ssh_ca_public=site.approval_ca_public)):
-        with pytest.raises(ModelError, match="is origin elsewhere's key"):
-            setup_members(replace(site, origin=theirs))
 
 
 def test_the_bundles_anchors_are_three_different_keys(copy_two):

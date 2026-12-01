@@ -1,0 +1,205 @@
+# A part of a site
+
+*Explanation.*
+
+A part of a site is a setup that travels: a node of its own, twins of some of the site's
+guests on it, and the site's machines of some classes, on address ranges of its own. The site
+describes it in one file, `parts/<name>.yml`, and it loads as a load of its own. From outside
+it is one site with a part; inside it is two loads: the site's holds nothing of the part, and
+the part's holds no host or address of the site's own. The part has no `site.yml`, catalogue,
+identity, store or CA of its own. The decision:
+[../adr/part-of-a-site-is-described-in-one-file.md](../adr/part-of-a-site-is-described-in-one-file.md).
+Code: `fundament_model.part` (the file, the rules, the composition, the findings),
+`loader._load_part` (the load).
+
+## The two loads
+
+| Path | Load |
+|---|---|
+| `<site>` | the site: its files, without the host files that name a part; `parts/` is read by name only |
+| `<site>/<part>` | the part `parts/<part>.yml` describes: the site loads first, as itself, and the part is composed from it |
+
+`load_site` takes either path (`part.split_path`: a path that is no directory, whose last
+component names a file of `parts/` in the directory above). A part's name is the name of its
+load (`SiteInfo.name`; `SiteInfo.part_of` names the site), under the rules of a site's name,
+and no directory of the site carries it. A problem of the site's load stops the part's, under
+one line naming the part. A broken part file never stops the site.
+
+A host file belongs to a part by `part: <name>` ([hosts.md](hosts.md)): the site's load leaves
+it out, that part's load takes it. A part's own machines are its node, and what else only it
+has (its router, a workstation guest).
+
+## The file, `parts/<name>.yml`
+
+What makes the part:
+
+```
+node: <host of the part>
+twins: [<guest of the site> | {<guest of the site>: {note: <text>}}, ...]
+twin_storage: <storage of the part's virt rows>
+travels: {classes: [<class of the site>, ...], offset: <n>}
+ranges: {tag_offset: <n>, <segment of the site>: <prefix>, ...}
+homes: [<name>, ...]
+shares: [<share of the site>, ...]
+not_needed: {<service of the site>: <reason>, ...}
+```
+
+Only `node` is required. Its own rows, each in the form of the site file of that name:
+
+```
+segments: {<segment>: <row of segments.yml>}
+attachments: {<segment>: {<index>: <row of an attachments file>}}
+services: {<service>: <row of services.yml>}
+storage: {pools, datasets, shares, snapshots, volumes}
+virt: {storages, images, clusters, guest_backups}
+values: {<class>: {<role>.<option>: <value>}}
+policy: {groups, flows, foreign, implicit_off, command_callers}
+```
+
+A problem in one of them names the site file whose form it has (`segments.yml`,
+`policy.yml`).
+
+## What follows from the site
+
+| Of the site | In the part |
+|---|---|
+| `site.yml` | whole, under the part's name: base domain, realm, time zone, locale, release, mirrors, `site_roles`, `controller`, `search`, `policy` modes |
+| `catalogue/`, the site's roles | whole; `values` is a level of its own above the site's class values |
+| `identity.yml`, `persons.yml`, `people.yml` | whole |
+| `maintenance.yml`, `observability.yml` | whole |
+| `segments.yml` | each segment of `ranges`, renumbered ([Segments](#segments)) |
+| `hosts/` | the host files that name the part; the twins; the travelling machines |
+| `attachments/` | the twins' rows at their index, the travelling machines' at theirs plus the offset |
+| `services.yml` | each service whose provider is in the part, but those of `not_needed` ([Services](#services)) |
+| `storage.yml` | each share of `shares`, as the site states it |
+| `virt.yml` | the images |
+| `policy.yml` | nothing: the part's flows are its `policy`, behind the derived rows ([The part never reaches its site](#the-part-never-reaches-its-site)) |
+| `jobs.yml`, `backups.yml`, `dns-records.yml`, `cloud.yml`, `names.yml`, `vulnerabilities.yml` | nothing |
+
+`homes` is kept on the part (`Part.homes`) for the command that packs it; the load derives
+nothing from it.
+
+## Segments
+
+A segment of `ranges` is the site's row of that name with the part's prefix and, where the
+site's row has a VLAN tag, that tag plus `tag_offset`. Role, gateway index, zone, interface
+prefix, `dhcp`, `egress`, `masquerade` and `gateway_access` are the site's; `search` keeps the
+zones the part holds. What stays with the site: `prefix6`, `gateway6`, `slaac`, `portal`,
+`pool` and the note, since an IPv6 plan, a captive portal and a device's pool are the site's
+own.
+
+A segment the part states under `segments` is its own, whole: one the site lacks (a transfer
+network), or one of the site's that differs here in more than its range. A segment has a range
+or a row, never both. A range that overlaps a prefix of the site is refused. The site's order
+comes first: a host's FQDN goes by it.
+
+## Twins
+
+A twin is a guest of the site (a container, a VM or a router VM: a host with a placement)
+that the part runs a copy of: the site's host whole, kind, OS, classes, interfaces with their
+MACs, names, values, chassis, vmid and features, placed on `node` with its root disk on
+`twin_storage` (none: the node's default; a VM's EFI disk follows it). `Host.twin` marks it.
+Its attachments are the site's on every segment the part holds by the same name, each with
+its index, `static`, `plain`, `ipv6` and MAC; one on a segment the part lacks stays behind.
+
+A twin is a host of the part in every other respect: an inventory host and a converge
+target, with slots of the part's own (its own host key, never its original's), its classes
+and values resolved in the part's load.
+
+**Its note.** The `note` its `twins` entry gives is its note here. Without one, its note in
+the site stays only where it runs every role its original runs (`part.settle`), since that
+note may tell of a role it does not run here.
+
+**What it leaves behind.** Its values (`params`) for a role it does not run here are dropped
+once the part validates (`part.settle`), and an attachment on a segment the part lacks stays.
+Both are a finding, one line per twin:
+[findings.md#finding-twin-left-behind](findings.md#finding-twin-left-behind).
+
+## Travelling machines
+
+A travelling machine is a host of the site of kind `machine`, not parked, whose classes
+(implied ones included) meet `travels.classes`, with an attachment on a segment both loads
+hold by one name. All of them travel, whether packed or not: a reservation for a machine left
+at home costs a name and an index.
+
+In the part it is a host of kind `device`, `Host.travelling` set, with no classes and one
+attachment per such segment: its index plus `offset`, the MAC of the interface its attachment
+names in the site, its `plain` and `ipv6`. A BMC's attachment and a retired one stay behind.
+The part's DHCP server reserves that address for the MAC, and its DNS answers the machine's
+name there, so the machine itself changes nothing when it travels.
+
+A travelling machine is never a converge target of the part: a device is no inventory host,
+derives no slot, and a `--limit` naming it is refused. Its host key, firewall, resolver and
+network configuration are the site's, converged from there.
+
+**The finding.** Where a travelling machine's own firewall is on in the site and admits a
+prefix of the part's `admin-sources` to its sshd by no rule, nobody administering the part
+reaches it there:
+[findings.md#finding-travelling-ssh-unadmitted](findings.md#finding-travelling-ssh-unadmitted).
+The fix is a flow in the site (a foreign row of the part's prefixes to the machine's sshd).
+
+What the load refuses, of twins and travelling machines:
+
+| Refused | Why |
+|---|---|
+| a twin or a travelling machine whose FQDN would differ: its zoned segment is none of the part's, or lies under another zone | it keeps its FQDN |
+| a name in `twins` that is no host of the site, or a host without a placement | a twin is a guest the part places |
+| a `node` that is no host of the part | the part places its twins on it |
+| a travelling machine with two attachments on one segment, a static one, or one without a MAC | here it is a device that leases one address per segment by its MAC |
+| a class in `travels` the site's catalogue does not hold | a typo would select nothing |
+| a part's host file named like a twin or a travelling machine, a row of `attachments` one of them owns, a row at an index one of them takes | one home per host |
+
+## Services
+
+A service of the site is a service of the part when its provider is there: `provided_by:
+{host}` names a twin, a travelling machine or a host of the part; `provided_by: {class}` names
+a class a twin or a host of the part carries. The row is the site's, whole. A service named in
+`not_needed` is left out, with the reason the file gives. A row under `services` is the
+part's own, in place of the site's row of that name: the services of its own router and node,
+a twin's service that differs here.
+
+**It works without the site.** Every service of the site that a travelling machine reaches
+there by the site's rendered flows is a service of the part, or is provided by a travelling
+machine, which brings it along, or is named in `not_needed`. One that is none of these is a
+finding naming the service and the machines:
+[findings.md#finding-part-lacks-service](findings.md#finding-part-lacks-service). The check
+sees flows, not what a program does on its own (an agent that calls home, a package mirror).
+A name in `not_needed` that is no service of the site is refused.
+
+## The part never reaches its site
+
+The load derives the rows that keep the part from its site: a foreign row `site` holding
+every prefix of the site, IPv4 and IPv6, and its own addresses on a `public` segment, and per
+segment of the part a flow `apart-<segment>` from that segment to it: `deny`, logged, `early`
+and ahead of every row of the file, so no pass of the part comes before it
+([policy.md#rules](policy.md#rules)). They are no rows of the file: a row named like one is
+refused, and nothing in the file removes them (`implicit_off` names implicit flows, and these
+are none).
+
+A segment the part states on a prefix of the site is the site's own network, the node's side
+at home, and is no source of such a row. The node's own uplink is the host's, not a guest's,
+and no rule of the part covers it.
+
+## No CA
+
+A part has no CA, neither its own nor its site's
+([../adr/every-site-has-its-own-ca.md](../adr/every-site-has-its-own-ca.md)): it derives no
+`site/ca/*` slot, its hosts run no `fundament.linux.ssh_host_cert` (the predicate `site_ca`),
+its appliance writes no `trust` area whatever `opnsense_converge_areas` says, and its load
+reads no file under `public/site/ca/`. Its hosts are reached by their pinned host keys, as
+every run reaches them. What would take a certificate of a site CA is refused: a service of
+type `ca`, a service with `tls: internal-ca`, a host of class `tls-host`, an end of an
+`xprtsec` share, a provider of an approval service. The site's own CA is unchanged.
+
+## Public halves
+
+A part's public halves lie under `public/parts/<part>/`, in the layout of `public/`: a twin
+has its original's name and a key of its own. The realm's CA (`public/realm-ca.pem`) is the
+site's, the same for a part's restored directory.
+
+## What a part cannot say
+
+A part has no catalogue rows, identity, persons or people of its own, no jobs, backups, public
+records, cloud rows or name pools, and its `policy` modes and `controller` are its site's. The
+site keeps nothing for the part's node: where the node holds an address of the site at home,
+that address is the part's to state on a segment of its own.

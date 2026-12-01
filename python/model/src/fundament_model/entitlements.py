@@ -319,8 +319,8 @@ def check_entitlements(site: Site) -> list[str]:
                             "there is none of that name; a site entitlement states "
                             "description, brings and hosts")
         elif name not in active:
-            # An origin's mapping is inert where none of its hosts visits; the origin keeps it.
-            if site.identity.origin is None:
+            # The site's mapping is inert in a part none of its hosts is in; the site keeps it.
+            if site.part is None:
                 problems.append(f"{where}: maps the entitlement of {every[name]}, which is not "
                                 "active on this site; drop the mapping")
         elif name in stated and not any(e.kind == "limits"

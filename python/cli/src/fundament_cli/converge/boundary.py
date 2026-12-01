@@ -98,21 +98,17 @@ class _Hung(Exception):
 @dataclass(frozen=True)
 class Shared:
     """What a site reads beside its own directory in its checkout, each a `/`-terminated
-    prefix there: shared roles directories (`site.yml site_roles`, the site's and its
-    origin's; fix-3), every file of which a reader reads, and the origin site's directory
-    (`site.yml origin`), read as a site directory is."""
+    prefix there: the shared roles directory (`site.yml site_roles`; fix-3), every file of
+    which a reader reads. A part lies inside its site's directory and adds nothing."""
     roles: tuple[str, ...] = ()
-    origin: str | None = None
 
     @property
     def prefixes(self) -> tuple[str, ...]:
-        return (*self.roles, *(() if self.origin is None else (self.origin,)))
+        return self.roles
 
     def reads(self, path: str) -> bool:
         """Whether a reader of the site reads the checkout's file at `path`."""
-        return any(path.startswith(p) for p in self.roles) or (
-            self.origin is not None and path.startswith(self.origin)
-            and layout_reads(path[len(self.origin):]))
+        return any(path.startswith(p) for p in self.roles)
 
 
 def _git(cwd: str, *args: str, stdin: bytes | None = None, text: bool = True,

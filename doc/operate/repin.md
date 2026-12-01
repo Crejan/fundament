@@ -140,14 +140,12 @@ What else to know:
   after the moves and before a run; otherwise a host trusted only there is trusted on first use
   again. What is left under `STATE/secrets/<site>` is read by nothing.
 - A site with no store yet has none to move: `init-store` makes it under the new name and records
-  the repository. An origin is a site of its own, and moves by its own commands.
+  the repository.
 - A keychain store reads the service `fundament/<site>.<base domain>` from then on, and the items
   of the old service are neither read nor moved.
 - What names an old path outside the product (a backup's or a dotfile sync's exclusion) is the
   operator's to adapt. A release before knows the bare name only: going back to it takes the
   reverse `mv` of every one, or its next run starts with no carried host key.
-- A site whose origin is named like it is refused at load: one of the two is renamed first
-  ([../model/origin.md#the-origin](../model/origin.md#the-origin)).
 
 #### A run that is open
 

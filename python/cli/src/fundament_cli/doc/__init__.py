@@ -42,7 +42,6 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from fundament_model import ModelError, load_site, persons
 from fundament_model.entities import Site
 from fundament_model.firewalls import firewall_role
-from fundament_model.origin import visitor_trust
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import site_directory
 
@@ -178,7 +177,6 @@ def hosts(env: Environment, site: Site) -> Pages:
     pages["hosts/index.md"] = _render(env, "hosts.md.j2", rows=views.host_rows(site),
                                       retired=[{"name": n, "went": w} for n, w in
                                                sorted(site.names.retired.items())],
-                                      trust=visitor_trust(site),
                                       link=entries.at("hosts/index.md"))
     return pages
 
@@ -217,9 +215,8 @@ GENERATORS: dict[str, Callable[[Environment, Site], Pages]] = {
 def product_reference(env: Environment, collections: Path, doc: Path | None,
                       site: Site | None = None, doc_at: str = handbook.PRODUCT) -> Pages:
     """`doc_at`: where the product docs lie from the tree's root, which the role pages link.
-    With `site`, the catalogue is the one beneath the site's own rows, its origin's included,
-    and the index points at the site catalogue page."""
-    cat = links.beneath(site) if site is not None else None
+    With `site`, the index points at the site catalogue page."""
+    cat = None
     roles = reference.roles(collections, cat)
     contract = reference.contracts(doc, doc_at)
     pages = {f"reference/roles/{r['collection']}/{r['name']}.md": _render(
@@ -233,9 +230,8 @@ def product_reference(env: Environment, collections: Path, doc: Path | None,
                                               playbooks=reference.playbooks(collections))
     pages["reference/drift.md"] = _render(
         env, "drift.md.j2", drift=reference.drift(doc, roles) if doc else None)
-    origin = site.origin.info.name if site is not None and site.origin is not None else None
     pages.update(reference.catalogue_pages(env, cat, roles=len(roles),
-                                           site_page=site is not None, origin=origin))
+                                           site_page=site is not None))
     return pages
 
 

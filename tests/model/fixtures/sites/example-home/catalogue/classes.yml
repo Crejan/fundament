@@ -1,8 +1,8 @@
 bench:
-  description: A bench machine that travels to the visiting site now and then.
+  description: A bench machine that travels with the site's part now and then.
   kinds: [machine]
   implies: [managed]
 keeper:
-  description: A container that keeps the bench team's files; the visiting site runs a stand-in of it.
+  description: A container that keeps the bench team's files; the site's part runs a twin of it.
   kinds: [container]
   implies: [managed]

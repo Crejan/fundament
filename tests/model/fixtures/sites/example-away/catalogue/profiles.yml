@@ -1,6 +1,0 @@
-# The keeper class is the origin's; this site keeps fewer builds on its stand-in, and its value
-# wins over the origin's.
-classes:
-  keeper:
-    params:
-      fundament.linux.host_kit.host_kit_keep_builds: 2

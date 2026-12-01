@@ -108,7 +108,7 @@ def site_role_plan(ctx: Context, named: tuple[str, ...]) -> dict[str, dict[str, 
     run's ssh configuration checks them) and its rows in converge order. The site roles' tree
     check runs first, as for a converge; a carrier whose key's public half the site lacks
     refuses."""
-    from fundament_model import site_role_problems
+    from fundament_model import site_role_problems, site_roles_root
     from fundament_model.inventory import carrier_key_findings
     from fundament_model.profile_table import carried_targets, site_role_list, site_role_reach
 
@@ -119,8 +119,7 @@ def site_role_plan(ctx: Context, named: tuple[str, ...]) -> dict[str, dict[str, 
               and h in carried_targets(site, site.hosts[h].reach)]
     if not chosen:
         return {}
-    if problems := [p for root in dict.fromkeys(targets.role_roots(ctx.snapshot))
-                    for p in site_role_problems(ctx.snapshot, root)]:
+    if problems := site_role_problems(ctx.snapshot, site_roles_root(ctx.snapshot)):
         raise Refused("the site's roles: " + "; ".join(problems))
     missing = carrier_key_findings(site)
     sources = targets.site_role_sources(site, ctx.snapshot)
