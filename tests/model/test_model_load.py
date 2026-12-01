@@ -105,5 +105,6 @@ def test_a_site_cannot_rename_the_job_the_rule_packs_match(copy):
     assert copy.load().services["node-metrics"].monitoring.exporter == "node"
     copy.replace("services.yml", "monitoring: {via: [admin, office, remote]}",
                  "monitoring: {exporter: hosts, via: [admin, office, remote]}")
-    with pytest.raises(ModelError, match=r"service node-metrics monitoring: .*keeps node, not hosts"):
+    with pytest.raises(ModelError,
+                       match=r"service node-metrics monitoring: .*keeps node, not hosts"):
         copy.load()
