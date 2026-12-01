@@ -25,17 +25,14 @@ from .resolve import host_addresses
 from .sources import ref_sources
 
 
-# The rule packs, the scrape configuration and a dashboard match these types' job by name.
-PINNED_JOB_TYPES = ("node-exporter", "prometheus", "identity")
-
-
 def _monitoring(c: Check, raw: Any, base: dict | None, where: str,
                 type_name: str | None = None) -> Monitoring | None:
     if raw is False or (raw is None and base is None):
         return None
-    if (type_name in PINNED_JOB_TYPES and base and isinstance(raw, dict)
+    # The rule packs, scrape configuration and dashboards match a typed job by name.
+    if (base and isinstance(raw, dict)
             and raw.get("exporter", base["exporter"]) != base["exporter"]):
-        c.add(f"{where}: exporter is the job the rule packs match and a {type_name} service "
+        c.add(f"{where}: exporter is the job name of the type: a {type_name} service "
               f"keeps {base['exporter']}, not {raw['exporter']}")
         return None
     if raw is not None and not c.mapping(raw, where, (), ("exporter", "endpoint", "path", "via")):
