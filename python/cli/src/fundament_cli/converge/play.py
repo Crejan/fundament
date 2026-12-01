@@ -30,7 +30,7 @@ from .cli import Context, Plan, _Parser, part_host_refusal, run_playbook, run_ve
 from .errors import OK, Refused
 
 NAMESPACE = "fundament"
-# Run only by `fundament converge`, which writes its run files.
+# Run only by `fundament converge`, which writes its run.yml and limit.
 RESERVED = "core"
 PLAYBOOK = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
@@ -140,7 +140,7 @@ def site_role_plan(ctx: Context, named: tuple[str, ...]) -> dict[str, dict[str, 
 
 def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
     from .ssh import SEED_HOSTS
-    from .targets import SITE_PARAMS, params_yaml, write_connection, write_site_params
+    from .targets import SITE_PARAMS, params_yaml, write_connection, write_site_params, write_source
 
     if not PLAYBOOK.fullmatch(args.playbook):
         raise Refused(f"{args.playbook!r}: <collection>.<playbook>, see fundament play --list")
@@ -189,6 +189,7 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
                 runner["site_params"] = str(run / SITE_PARAMS)
             variables[PLAY_VAR] = runner
             (run / PLAY_VARS).write_text(params_yaml(variables))
+            write_source(run, ctx.snapshot, ctx.as_of)
 
         return Plan(named, named, write, lambda run: playbook_argv(
             run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff))

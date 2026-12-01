@@ -772,7 +772,7 @@ with the store's commands:
 ## The run directory
 
 `<state>/run/<run-id>`, 0700, removed on every exit. It holds the generated
-configuration, the inventory source, `run.yml`, `limit`, `ssh_config`, the run's
+configuration, the inventory source, `run.yml` and `limit` (a play's `play.yml`), `ssh_config`, the run's
 `known_hosts` files, each host's site role params (a secret's ref, never its value) and the snapshot. The agent socket
 and control paths live apart under `~/.local/state/fundament/secrets/.s/`, under the
 store's path rule since the agent is root on every host, short enough for `sun_path`; a home too long is refused.

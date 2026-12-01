@@ -273,14 +273,20 @@ def write_connection(run: Path, site, target: str) -> Path:
 def write_run_files(run: Path, site_dir: Path, variables: dict[str, Any],
                     chosen: Targets, as_of: str | None = None) -> None:
     """The runner-owned inputs of the play (B4): `run.yml` (untrusted, see the module),
-    the limit, and the inventory source, which the plugin reads as its own trust boundary
-    (it sets the site path as plain data). `as_of`, the pinned commit's time, goes into the
-    source: the plugin loads the site with it (`Site.as_of`)."""
+    the limit, and the inventory source (`write_source`), which the plugin reads as its own
+    trust boundary (it sets the site path as plain data). `as_of`, the pinned commit's time,
+    goes into the source: the plugin loads the site with it (`Site.as_of`)."""
     hosts = sorted(set(chosen.hosts) | set(chosen.hub_only))
     if bad := [h for h in hosts if not isinstance(h, str) or not NAME.fullmatch(h)]:
         raise Refused(f"limit: {bad[0]!r} is not a model host name; the limit file holds "
                       "names only")
     (run / RUN_VARS).write_text(unsafe_yaml(RUN_VAR, variables[RUN_VAR]))
     (run / LIMIT).write_text("".join(f"{h}\n" for h in hosts))
+    write_source(run, site_dir, as_of)
+
+
+def write_source(run: Path, site_dir: Path, as_of: str | None = None) -> None:
+    """The run's inventory source, every verb's: `site_dir` is what the plugin loads, the
+    snapshot of a site or of one part of it."""
     source = {"plugin": PLUGIN, "site": str(site_dir)} | ({"as_of": as_of} if as_of else {})
     (run / INVENTORY).write_text(json.dumps(source) + "\n")

@@ -601,6 +601,19 @@ def test_the_mesh_inventory_is_refused_in_an_agent_session(world, monkeypatch, c
     assert not (world["state"] / "run").exists() or not list((world["state"] / "run").iterdir())
 
 
+def test_live_a_play_reaches_its_first_task(world, monkeypatch, capfd):
+    """The real ansible-playbook through `fundament play`: the child parses the run's inventory
+    source and starts the play. A localhost play, so nothing leaves this machine; without its
+    `-e` the first task fails on its own, after it was reached."""
+    code = play(str(world["site"]), "cloud.list_cloud_bases")
+    said = capfd.readouterr()
+    if "Local RPC server did not start" in said.out + said.err:
+        pytest.skip("ansible-playbook cannot start in the sandbox; TMPDIR under /tmp/claude, "
+                    "where it allows a socket, lets it")
+    assert "TASK [Bind the provider]" in said.out, said.out + said.err
+    assert code != 0
+
+
 def test_a_value_reaches_the_playbook_as_data(tmp_path):
     (tmp_path / PLAY_VARS).write_text(params_yaml(play_module.extra_vars(["host={{ 7 * 7 }}"])))
     assert (tmp_path / PLAY_VARS).read_text() == "host: !unsafe '{{ 7 * 7 }}'\n"
