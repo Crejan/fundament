@@ -32,8 +32,9 @@ Every site has its own CA. The flag `site_ca` goes, and a `site.yml` that still 
 refused as an unknown key; the two slots `site/ca/x509` and `site/ca/ssh` derive on every site,
 and a site commits `public/site/ca/x509.pub` and `ssh.pub` once. The branches for a site without
 one are deleted: the refusals in `vpn_identity`, `check_ca`, the xprtsec check and
-`bind_host_tls`, the appliance's inactive areas and their role input, and the predicate
-`site_ca`; `ssh_host_cert` runs on every converged host of the `base` profile.
+`bind_host_tls`, the appliance's inactive areas and their role input. The predicate `site_ca`
+reads no flag any more: it holds in every load of a site, where `ssh_host_cert` runs on every
+converged host of the `base` profile, and in no load of a part.
 
 The approval types take the host certificate from the site CA: `host_tls` runs on their
 providers for the DNS name their clients dial, and the listening unit gets the key by systemd
@@ -43,20 +44,24 @@ restarted on a new pair. The roles no longer wait for hand-placed TLS files, and
 parameters `tls_key`, `tls_cert` and `tls_root` go. That the copy passes the tools' secret rule
 is hand check H10 (`doc/model/approvals.md#hand-check-h10`).
 
-A site with an origin, its identity the origin's (`identity: origin`), has its own CA too.
-Taking the origin's CA would keep its visitors and stand-ins under one root without touching
-the origin's machines, but a converge of the site cannot reach the origin's CA slots: the
-store opens by the site's name from the controller's settings, `boundary.Shared` carries the
-origin's directory and only the files a reader reads, the committed public halves among them,
-and the origin's store is never opened (`doc/model/origin.md`). A visitor keeps the certificates
-its origin signs, a stand-in gets the site's own. Over TLS the site trusts its own root alone, so a
-visitor's certificate does not verify here and an `xprtsec` share a visitor serves is refused. Over
-SSH a client appends the origin's `@cert-authority` line, read from the origin's committed half and
-scoped to the visitors' names.
+A part of a site ([part-of-a-site-is-described-in-one-file.md](part-of-a-site-is-described-in-one-file.md))
+has no CA, neither its site's nor one of its own; the operator decided so on 2026-11-30.
+Nothing in a part reads one: none of its hosts takes a TLS certificate from a site authority,
+none of its services has its `tls` from one, an appliance's trust area is the only reader
+left, and an SSH host certificate only adds to the pinned host key every run reaches a host
+by. Its site's CA would be the wrong one to give it: whoever takes the node that travels
+would hold certificates the site's machines believe, for the site's own names. A CA of the
+part's own keeps that guard, and costs two slots, two committed halves and a converge stopped
+until they are there, for nothing that reads them. So a part derives no `site/ca/*` slot, runs
+no `ssh_host_cert`, writes no `trust` area, and its load reads no file under
+`public/site/ca/`; what would take a certificate of a site CA there (a `ca` service, `tls:
+internal-ca`, a `tls-host`, an end of an `xprtsec` share, an approval provider) is refused at
+load (`doc/model/part.md`).
 
 Not chosen: keeping the switch (a bundle then needs a TLS root made by hand and carries a hosts
-list, so a new service host means a new bundle per person); taking the origin's CA (a run of one
-site would open another site's store); widening the tools' secret rule to a group-readable key
+list, so a new service host means a new bundle per person); a CA for a part, its site's (a
+taken node holds what the site believes) or its own (slots, halves and a stop for nothing that
+reads them); widening the tools' secret rule to a group-readable key
 (the rule is right; the second choice, should H10 fail, is a copy of the key per service made by
 its role).
 
@@ -72,9 +77,9 @@ its role).
 - The plain-NFS finding reads the same on every site, so a site that acknowledged it under the
   old text acknowledges it again.
 - The hand-made TLS files under `/etc/page/tls` and `/etc/player/tls` are no longer read.
-- The handbook's hosts page of a site with visitors carries the origin's `@cert-authority` line
-  ([../model/origin.md#trust-in-a-visitor](../model/origin.md#trust-in-a-visitor)). A site without
-  an origin renders as before.
+- A part's hosts present their pinned host keys alone, a twin a key of its own under its
+  original's name ([../model/part.md#no-ca](../model/part.md#no-ca)); an approval service and an
+  `xprtsec` share run in a site, never in a part.
 
 Not verified: a converge with the site CA on a site that had none; the credential's owner and
 mode on the sites' guests (H10); the gate's generation into a git-crypt store.
