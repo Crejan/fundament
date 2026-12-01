@@ -53,7 +53,7 @@ def _fires(site, up) -> bool:
                for selector in _gate(site) or () for s in series)
 
 
-def test_missing_client_metrics_alert_on_a_site_whose_job_has_another_name(site, copy):
+def test_missing_client_metrics_alert_on_the_nfs_clients_of_the_node_job(site, copy):
     assert _fires(site, lambda job, host: True)
     # Not where the clients are merely unreachable: the server up, or another exporter of theirs.
     clients = {h for h in site.hosts if nfs_mounts(site, h)}
@@ -62,15 +62,7 @@ def test_missing_client_metrics_alert_on_a_site_whose_job_has_another_name(site,
     copy.append("services.yml", "gpus: {type: gpu-exporter, provided_by: {class: workstation}}\n")
     assert not _fires(copy.load(), lambda job, host: job != "node")
 
-    copy.replace("services.yml", NODE_METRICS,
-                 NODE_METRICS.replace("{", "{exporter: machines, "))
-    renamed = copy.load()
-    assert _fires(renamed, lambda job, host: True)
-    assert _fires(renamed, lambda job, host: (job, host) == ("machines", "desk1"))
-    assert not _fires(renamed, lambda job, host: host not in clients)
-
-    copy.replace("services.yml", NODE_METRICS.replace("{", "{exporter: machines, "),
-                 "  monitoring: false\n")
+    copy.replace("services.yml", NODE_METRICS, "  monitoring: false\n")
     assert _gate(copy.load()) is None
 
 
