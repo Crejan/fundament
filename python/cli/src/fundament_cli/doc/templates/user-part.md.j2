@@ -20,11 +20,11 @@ No way leads from the site into the part: {{ h.why }}. Ask your administrator.
 
 ## What you are asked
 
-On the first connection to each host ssh asks whether to trust it and shows its key's
-fingerprint. Type `yes` only when it is the one here; where the site holds none yet, ask your
-administrator for it.
+On the first connection to each host ssh asks whether to trust it, under the name in the second
+column, and shows its key's fingerprint. Type `yes` only when it is the one here; where the site
+holds none yet, ask your administrator for it.
 
-{{ h["keys"] | table([("host", "Host"), ("fingerprint", "Fingerprint")]) }}
+{{ h["keys"] | table([("host", "You type"), ("prompt", "ssh asks about"), ("fingerprint", "Fingerprint")]) }}
 
 Then the gate asks for your own login, as the site had it when the part left: a key or password
 changed since then does not hold there.
@@ -33,20 +33,23 @@ changed since then does not hold there.
 
 Each copies into a new directory where you run it; run it again to fetch what changed.
 
-{% if h.homes %}
-**Your own home**, if it travelled with the part (your administrator knows), from the gate:
+**Your home**, as you left it at the part, from the gate:
 
 ```
-{% for line in h.homes %}
-{{ line }}
-{% endfor %}
+{{ h.home }}
 ```
+
+{% if h.sent %}
+The homes of {{ h.sent }} {{ "person" if h.sent == 1 else "persons" }} went out with the part with
+their content; any other home there began empty.
+{% else %}
+No home went out with the part with its content: yours began empty there.
 {% endif %}
 {% for a in h.accounts %}
 
-**The data of the shared account `{{ a.account }}`**{% if a.line %}: you log in at the gate as
-yourself, then at `{{ a.host }}` as `{{ a.account }}`, where it may log in; the second login asks
-for the account's key or password.
+**The data of the shared account `{{ a.account }}`**, sent out with the part{% if a.line %}: you
+log in at the gate as yourself, then at `{{ a.host }}` as `{{ a.account }}`, where it may log in;
+the second login asks for the account's key or password.
 
 ```
 {{ a.line }}
@@ -57,15 +60,10 @@ administrator.
 {% endfor %}
 {% for s in h.shares %}
 
-**The share `{{ s.share }}`**{% if s.line %}, mounted at `{{ s.path }}`:
+**The share `{{ s.share }}`**, mounted writable at `{{ s.path }}` on the gate:
 
 ```
 {{ s.line }}
 ```
-{% else %}: no host the gate reaches mounts it; ask your administrator.
-{% endif %}
 {% endfor %}
-{% if not (h.homes or h.accounts or h.shares) %}
-The part sends no home and no share with it, so there is nothing of yours to bring home.
-{% endif %}
 {% endif %}

@@ -807,9 +807,11 @@ AWAY = "example-away"
 GATE = "example-away-porch"
 # The part's file as the guide's blocks need it: a twin of the site's entry, the gate; the node's
 # forward of the gate's ssh at its address at home for the entry; the homes of a person and of the
-# shared account. The part's own flow `admin-ssh` admits ssh from the gate to its desk.
+# shared account; the site's shares the twin of its keeper serves. The part's own flow `admin-ssh`
+# admits ssh from the gate to its desk.
 AWAY_PART = {
     "twins": ["vault", "porch"], "homes": ["fay", "booth"],
+    "shares": ["homes", "team", "library", "keys"],
     "segments": {"home": {"role": "internal", "prefix": "192.0.2.64/26"}},
     "services": {"entry": {
         "type": "ssh-bastion", "provided_by": {"host": "porch"}, "segments": ["office"],
@@ -831,7 +833,20 @@ def _away(tmp_path: Path) -> Path:
     with (site_dir / "attachments" / "office.yml").open("a") as rows:
         rows.write("32: {owner: porch, interface: net0, plain: true}\n")
     with (site_dir / "services.yml").open("a") as rows:
-        rows.write("entry: {type: ssh-bastion, provided_by: {host: porch}, segments: [office]}\n")
+        rows.write("entry: {type: ssh-bastion, provided_by: {host: porch}, segments: [office]}\n"
+                   "files: {type: nfs, provided_by: {host: vault}, segments: [office]}\n")
+
+    def share(name: str, path: str, classes: list[str], *options: str) -> dict:
+        return {"service": "files", "export": f"/srv/{name}", "clients": {"segment": "office"},
+                "sec": "sys", "mount": {"path": path, "classes": classes,
+                                        **({"options": list(options)} if options else {})}}
+    # The homes at /home; a share the gate mounts writable, one it mounts read-only, one it lacks.
+    (site_dir / "storage.yml").write_text(yaml.safe_dump({"shares": {
+        name: share(name, *row) for name, row in {
+            "homes": ("/home", ["bastion", "workstation"]),
+            "team": ("/srv/team", ["bastion"]),
+            "library": ("/srv/library", ["bastion"], "ro"),
+            "keys": ("/srv/keys", ["workstation"])}.items()}}))
     with (site_dir / "policy.yml").open("a") as rows:
         rows.write("  entry-ssh: {from: {segment: office}, to: {service: entry}, action: allow}\n")
 
@@ -901,19 +916,38 @@ def test_a_name_that_resolves_two_ways_is_refused_in_the_file(tmp_path, monkeypa
 
 
 def test_the_way_home_names_only_the_homes_and_shares_the_parts_file_states(tmp_path):
-    """A person's home from the gate, no login named; the shared account's from the part's desk,
-    in a second hop as the account; no account, person or share the part's file leaves out."""
+    """Your home from the gate, once, and the persons whose homes went out counted, never named;
+    the shared account's from the part's desk, in a second hop as the account; a share only where
+    the gate mounts it writable, the homes share never on its own. Each host key is the part's
+    half, under what the person types and what ssh asks about."""
     site_dir = _away(tmp_path)
+    # Two public keys of the fixtures: the twin's half, and its original's at the site.
+    keys = {at: " ".join((SITES / name / "public" / "site" / "ca" / "ssh.pub"
+                          ).read_text().split()[2:4]) + "\n"
+            for at, name in (("parts", "example"), ("site", "example-home"))}
+    for at, half in ((site_dir / "public" / "parts" / AWAY, keys["parts"]),
+                     (site_dir / "public", keys["site"])):
+        (at / "host" / "porch").mkdir(parents=True)
+        (at / "host" / "porch" / "ssh-host-key.pub").write_text(half)
     page = _guide(site_dir)[f"parts/{AWAY}.md"]
     lines = [line for line in page.splitlines() if line.startswith("rsync ")]
     assert lines == [f"rsync -a {GATE}: ./{AWAY}-home/",
-                     f"rsync -a -e 'ssh -J {GATE}' booth@kiosk.office.example.org: ./{AWAY}-booth/"]
-    assert re.findall(r"\b(fay|bench-runner|vault|bench-\d)\b", page) == []
+                     f"rsync -a -e 'ssh -J {GATE}' booth@kiosk.office.example.org: ./{AWAY}-booth/",
+                     f"rsync -a {GATE}:/srv/team/ ./{AWAY}-team/"]
+    assert re.findall(r"\b(fay|bench-runner|vault|bench-\d|library|keys)\b", page) == []
+    assert "/home" not in page
+    assert "The homes of 1 person went out" in page
+    row = next(line for line in page.splitlines() if line.startswith(f"| `{GATE}` |"))
+    assert row == (f"| `{GATE}` | `[case.office.example.org]:2222` | "
+                   f"`{users.fingerprint(keys['parts'])}` |")
+    assert users.fingerprint(keys["site"]) not in page
     for homes in (["booth"], ["fay"], []):
         _edit(site_dir / "parts" / f"{AWAY}.yml", lambda d, h=homes: d.update({"homes": h}))
         page = _guide(site_dir)[f"parts/{AWAY}.md"]
-        assert len([line for line in page.splitlines() if line.startswith("rsync ")]) == len(homes)
-        assert ("booth" in page) == ("booth" in homes) and ("-home/" in page) == ("fay" in homes)
+        assert len([line for line in page.splitlines() if line.startswith("rsync ")]) == (
+            2 + ("booth" in homes))
+        assert ("booth" in page) == ("booth" in homes)
+        assert ("went out with the part with\ntheir content" in page) == ("fay" in homes)
 
 
 def test_the_reference_needs_no_site(tmp_path, capsys):

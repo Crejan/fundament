@@ -108,12 +108,15 @@ services:
   entry and the node's address at home share a segment of the site: across the site's appliance
   the file names no way into the part. The part's own networks give no direct way: the file is for
   the person at home.
-- **Its page, `parts/<part>.md`**, "bring your data home": what must be up, the host keys to
-  compare (the part's `public/parts/<part>/host/<host>/ssh-host-key.pub`), and an rsync line per
-  entry of the part's file: a person's own home from the gate where `homes` names a person (no
-  login named); a shared account of `homes` from the part's own host the gate reaches where
-  `access` admits the account's groups, in a second hop as the account; a share of `shares` from
-  the gate where it mounts it, else from a host the gate reaches that does. Nothing else.
+- **Its page, `parts/<part>.md`**, "bring your data home": what must be up; the host keys to
+  compare, each the part's half (`public/parts/<part>/host/<host>/ssh-host-key.pub`) under the
+  name a person types and the one ssh asks about (the gate's `[<node's name at home>]:<port>`);
+  and the rsync lines. Your home from the gate, once, for whoever logged in there; how many
+  persons of `homes` had theirs sent out with content, no login named; each shared account of
+  `homes` from the part's own host the gate reaches where `access` admits the account's groups,
+  in a second hop as the account; each share of `shares` the gate mounts by a class of its own
+  and nothing mounts read-only (export, mount options, binds). The share that holds the homes
+  (its dataset the homes parent, or mounted at `/home` or under it) gets no line of its own.
 
 ## Commands
 

@@ -42,6 +42,7 @@ from fundament_model import (
 from fundament_model.approvals import agent_services, agent_url, client_release
 from fundament_model.backup_plan import sanoid_counts
 from fundament_model.bindings import host_name_fqdn
+from fundament_model.datasets import export_options
 from fundament_model.derived import COMMAND_ORIGIN
 from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Share, Site
 from fundament_model.entitlements import entitlement_hosts, entitlements
@@ -468,57 +469,61 @@ def _reached_at(part: Site, gate: str, host: str) -> str:
     return next((n for n, a in _dns_names(part, host).items() if a in found), "")
 
 
-def _rsync(part: Site, way: dict[str, Any], host: str, path: str, to: str,
-           login: str = "") -> str:
-    """The rsync line that copies a path of the host home: from the gate itself, else in a
-    second hop from it; empty where the part's rules admit no ssh from the gate to the host."""
-    if host == way["gate"]:
-        return f"rsync -a {way['alias']}:{path} {to}"
-    name = _reached_at(part, way["gate"], host)
-    who = f"{login}@" if login else ""
-    return f"rsync -a -e 'ssh -J {way['alias']}' {who}{name}:{path} {to}" if name else ""
+def holds_homes(site: Site, share: Share) -> bool:
+    """Whether the share holds the homes: its dataset is the homes parent, or it is mounted at
+    /home or under it (`data`'s rule, `query.home_mounts`)."""
+    ds = site.storage.datasets.get(share_dataset(site, share) or "")
+    return (ds is not None and ds.homes is not None) or _home(share.mount_path)
+
+
+def _writable_at(site: Site, share: Share, host: str) -> bool:
+    """Whether the host mounts the share by a class of its own and nothing mounts it read-only:
+    not the export, not the mount, not a bind."""
+    # A class mounts what names it or a class it implies (`query.shares_for_class`).
+    mounted = share.mount_path and set(share.classes) & expand_classes(
+        site.catalogue, tuple(classes_of(site, host)))
+    return bool(mounted) and export_options(site, share).get("rw", True) and (
+        "ro" not in share.options and not any(b.ro for b in share.binds))
 
 
 def way_home(site: Site, part: Site) -> dict[str, Any]:
-    """The part's page "bring your data home": the way in, the gate's host key, and the rsync
-    lines of what the part's file sends with it (`homes`, `shares`): a person's own home from the
-    gate; a shared account's from the part's own host the gate reaches where the account may
-    log in; a share from the gate where it mounts it, else from the first host that does."""
+    """The part's page "bring your data home": the way in, the host keys, and the rsync lines:
+    your home from the gate, once, for whoever logged in there; each shared account of the
+    part's `homes` from the part's own host the gate reaches where the account may log in, as
+    the account in a second hop; each share of `shares` the gate mounts writable, no homes
+    share. The other entries of `homes` are counted, never named: a person's login is no part
+    of the guide."""
     p = part.part
     way = way_in(site, part)
     out: dict[str, Any] = {"part": p.name, "site": site.info.name, "why": "", "way": None,
-                           "homes": [], "accounts": [], "shares": []}
+                           "accounts": [], "shares": []}
     if isinstance(way, str):
         return {**out, "why": way}
-    gate = way["gate"]
+    gate, alias = way["gate"], way["alias"]
     accounts = active_accounts(part)
     out.update(way=way, entry=_public_names(site, way["entry"])[0],
-               homes=[f"rsync -a {way['alias']}: ./{p.name}-home/"]
-               if any(login not in accounts for login in p.homes) else [])
+               home=f"rsync -a {alias}: ./{p.name}-home/",
+               sent=sum(login not in accounts for login in p.homes))
+    keys = [{"host": f"`{alias}`", "prompt": f"`[{way['hostname']}]:{way['port']}`", "of": gate}]
     own = [h for h in sorted(part.hosts) if h != p.node and typed_name(part, h) == h
            and _has_accounts(part, h)]
     for login in (h for h in p.homes if h in accounts):
         at = [h for h in own if admitted(part, h) & set(accounts[login].groups)
               and _reached_at(part, gate, h)]
-        out["accounts"].append({"account": login, "host": at[0] if at else "", "line": _rsync(
-            part, way, at[0], "", f"./{p.name}-{login}/", login) if at else ""})
+        name = _reached_at(part, gate, at[0]) if at else ""
+        out["accounts"].append({"account": login, "host": at[0] if at else "", "line": (
+            f"rsync -a -e 'ssh -J {alias}' {login}@{name}: ./{p.name}-{login}/") if at else ""})
+        if at and all(k["of"] != at[0] for k in keys):
+            keys.append({"host": f"`{name}`", "prompt": f"`{name}`", "of": at[0]})
     for name in p.shares:
         share = part.storage.shares[name]
-        wanted = expand_classes(part.catalogue, share.classes)
-        at = [h for h in sorted(part.hosts) if set(classes_of(part, h)) & wanted]
-        at = [gate] if gate in at else [h for h in at if _reached_at(part, gate, h)]
-        out["shares"].append({"share": name, "path": share.mount_path or "",
-                              "host": at[0] if at and share.mount_path else "",
-                              "line": _rsync(part, way, at[0], f"{share.mount_path}/",
-                                             f"./{p.name}-{name}/")
-                              if at and share.mount_path else ""})
-    # The hosts a line logs in at, each with the key ssh asks the person to trust.
-    seen = {gate: f"[{way['hostname']}]:{way['port']}"} | {
-        h: _reached_at(part, gate, h) for h in [*(a["host"] for a in out["accounts"]),
-                                                *(s["host"] for s in out["shares"])] if h}
-    out["keys"] = [{"host": f"`{name}`", "fingerprint": f"`{fingerprint(key)}`" if (
-        key := part.host_key_public.get(h)) else "not in the site yet"}
-        for h, name in seen.items()]
+        if not holds_homes(part, share) and _writable_at(part, share, gate):
+            out["shares"].append({"share": name, "path": share.mount_path,
+                                  "line": f"rsync -a {alias}:{share.mount_path}/ "
+                                          f"./{p.name}-{name}/"})
+    # The key ssh asks a person to trust at each host, the part's own half, never its original's.
+    out["keys"] = [{**k, "fingerprint": f"`{fingerprint(key)}`" if (
+        key := part.host_key_public.get(k["of"])) else "not in the site yet"} for k in keys]
     return out
 
 
