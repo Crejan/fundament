@@ -1,28 +1,85 @@
 ---
 # Grafana's admin API on the server itself: find the user by mail (a google sign-in's
-# login), else by login, then log it out of every device and disable it.
-- name: Find the user
-  ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ revoke.port }}/api/users/lookup?loginOrEmail={{ item | urlencode }}"
-    url_username: admin
-    url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
-    force_basic_auth: true
-    status_code: [200, 404]
-  loop: ["{{ revoke.mail }}", "{{ revoke.login }}"]
-  register: grafana_revoke_lookup
-  no_log: true
-  check_mode: false
+# login), else by login, end its sessions, then disable it. The server refuses to disable a
+# user with external auth info (pkg/api/admin_users.go, AdminDisableUser: 500 "Could not
+# disable external user"). Such a user was created at its first sign-in without a password
+# (pkg/services/authn/authnimpl/sync/user_sync.go), so with the provider's account suspended
+# it has no way back in: the refusal is recorded as a note, not a failure.
+- name: End the sessions of {{ revoke.login }} at {{ revoke.service }}
+  block:
+    - name: Find the user
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ revoke.port }}/api/users/lookup?loginOrEmail={{ item | urlencode }}"
+        url_username: admin
+        url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
+        force_basic_auth: true
+        status_code: [200, 404]
+      loop: ["{{ revoke.mail }}", "{{ revoke.login }}"]
+      register: grafana_revoke_lookup
+      no_log: true
+      check_mode: false
 
-- name: Log the user out and disable it
-  ansible.builtin.uri:
-    url: "http://127.0.0.1:{{ revoke.port }}/api/admin/users/{{ grafana_revoke_id }}/{{ item }}"
-    method: POST
-    url_username: admin
-    url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
-    force_basic_auth: true
-  loop: [logout, disable]
+    - name: Fail where the server was not reached
+      ansible.builtin.fail:
+        msg: the host was not reached
+      when: grafana_revoke_lookup.results | selectattr('unreachable', 'defined')
+            | selectattr('unreachable') | list | length > 0
+
+    - name: Read the user's sessions
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ revoke.port }}/api/admin/users/{{ grafana_revoke_user.id }}/auth-tokens"
+        url_username: admin
+        url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
+        force_basic_auth: true
+      register: grafana_revoke_tokens
+      when: grafana_revoke_user | length > 0
+      no_log: true
+      check_mode: false
+
+    - name: Log the user out of every device
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ revoke.port }}/api/admin/users/{{ grafana_revoke_user.id }}/logout"
+        method: POST
+        url_username: admin
+        url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
+        force_basic_auth: true
+      when: grafana_revoke_user | length > 0 and grafana_revoke_tokens.json | length > 0
+      changed_when: true
+      no_log: true
+
+    - name: Disable the user
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ revoke.port }}/api/admin/users/{{ grafana_revoke_user.id }}/disable"
+        method: POST
+        url_username: admin
+        url_password: "{{ lookup('fundament.core.secret', 'service/' ~ revoke.service ~ '/admin-password') }}"
+        force_basic_auth: true
+        status_code: [200, 500]
+      register: grafana_revoke_disable
+      when: grafana_revoke_user | length > 0 and not grafana_revoke_user.isDisabled | default(false)
+      changed_when: grafana_revoke_disable.status == 200
+      failed_when: >-
+        grafana_revoke_disable.status == 500
+        and grafana_revoke_disable.json.message | default('') != 'Could not disable external user'
+      no_log: true
+
+    - name: Note that the account is the provider's
+      ansible.builtin.set_fact:
+        offboard_notes: >-
+          {{ offboard_notes | default([]) + [
+          revoke.service ~ ' on ' ~ inventory_hostname ~ ': ' ~ revoke.login
+          ~ ": sessions ended, the account is the IdP's"] }}
+      when: grafana_revoke_disable.status | default(0) == 500
+  rescue:
+    - name: Record that the sessions are not ended
+      ansible.builtin.set_fact:
+        offboard_undone: "{{ offboard_undone | default([]) + [
+          revoke.service ~ ' on ' ~ inventory_hostname ~ ': ' ~ revoke.login
+          ~ ': sessions not ended, the user not disabled: ' ~ ansible_failed_task.name
+          ~ ' failed' ~ (' (HTTP ' ~ ansible_failed_result.status ~ ')'
+                         if ansible_failed_result.status is defined else '')] }}"
   vars:
-    grafana_revoke_id: "{{ (grafana_revoke_lookup.results | selectattr('status', 'eq', 200) | first).json.id }}"
-  when: grafana_revoke_lookup.results | selectattr('status', 'eq', 200) | list | length > 0
-  changed_when: true
-  no_log: true
+    grafana_revoke_found: "{{ grafana_revoke_lookup.results | default([])
+                              | selectattr('status', 'defined')
+                              | selectattr('status', 'eq', 200) | list }}"
+    grafana_revoke_user: "{{ (grafana_revoke_found | first).json if grafana_revoke_found else {} }}"

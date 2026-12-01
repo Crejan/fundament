@@ -1,8 +1,11 @@
 ---
-# Offboard a person at the hosted workspace directory: suspend, drop the groups, sign out, then end each service's sessions and revoke their certificates.
+# Offboard a person at the hosted workspace directory: suspend, drop the groups, sign out, revoke
+# the person's certificates, then end each service's sessions.
 # fundament play SITE identity.offboard -e person=<login> [--check]
-# On a hosted-ldap site only. The provider's steps first, so no new session can start while
-# the services' own sessions are ended.
+# On a hosted-ldap site only. What closes access runs first: the provider's account (no new
+# sign-in anywhere), then the certificates (no new connection), then the sessions already open.
+# A holder that fails is recorded and the next is attempted all the same; in the last play
+# each host names every holder it did not do, and fails the run then.
 - name: Suspend the person at the hosted directory
   hosts: localhost
   gather_facts: false
@@ -13,56 +16,104 @@
         fail_msg: "-e person=<login>, a row of persons.yml"
 
     - name: Suspend, remove the memberships, sign out
-      fundament.identity.workspace_person:
-        action: offboard
-        person: "{{ person }}"
-      register: offboard_result
+      block:
+        - name: Suspend, remove the memberships, sign out
+          fundament.identity.workspace_person:
+            action: offboard
+            person: "{{ person }}"
+          register: offboard_result
 
-    - name: Say what changed
-      ansible.builtin.debug:
-        msg: "{{ offboard_result.steps }}"
+        - name: Say what changed
+          ansible.builtin.debug:
+            msg: "{{ offboard_result.steps }}"
+      rescue:
+        - name: Record that the account at the provider is not closed
+          ansible.builtin.set_fact:
+            offboard_undone: "{{ offboard_undone | default([]) + [
+              'the account at the hosted directory, from ' ~ inventory_hostname
+              ~ ': suspend, group removal and sign-out not confirmed: '
+              ~ (ansible_failed_result.msg | default('failed'))] }}"
 
-    - name: Name the services whose sessions this playbook cannot end
-      ansible.builtin.debug:
-        msg: >-
-          {{ item.service }} on {{ item.host }}: end {{ item.login }}'s sessions by hand (the
-          remote console has no session API: delete the user in its web interface)
-      loop: "{{ offboard_result.revokes | rejectattr('type', 'in', ['dashboards', 'ca']) | list }}"
-      changed_when: true
+    - name: Record that the services' holders are unknown
+      ansible.builtin.set_fact:
+        offboard_undone: "{{ offboard_undone | default([]) + [
+          'the sessions at the services, from ' ~ inventory_hostname
+          ~ ': not attempted, the directory step named no holder'] }}"
+      when: offboard_result.revokes is not defined
 
-    - name: Put the dashboards hosts in a group for the next play
+    - name: Put the dashboards hosts in a group for their play
       ansible.builtin.add_host:
         name: "{{ item }}"
         groups: offboard_dashboards
         offboard_revokes: "{{ offboard_result.revokes | selectattr('type', 'eq', 'dashboards')
                               | selectattr('host', 'eq', item) | list }}"
-      loop: "{{ offboard_result.revokes | selectattr('type', 'eq', 'dashboards')
+      loop: "{{ offboard_result.revokes | default([]) | selectattr('type', 'eq', 'dashboards')
                 | map(attribute='host') | unique | list }}"
       changed_when: false
-
-- name: End the person's dashboard sessions
-  hosts: offboard_dashboards
-  gather_facts: false
-  tasks:
-    - name: End and disable the user through the server's admin API
-      ansible.builtin.include_tasks: tasks/grafana_revoke.yml
-      loop: "{{ offboard_revokes }}"
-      loop_control:
-        loop_var: revoke
 
 # step-ca: the person's certificates at the online signer, after the login is suspended, so
 # no new one can be issued meanwhile; the renewal of an issued one ends with its revocation.
 - name: Revoke the person's certificates at the online signer
   hosts: type_ca
   gather_facts: false
+  # An unreachable signer is recorded, not dropped: a play whose hosts all drop ends the run.
+  ignore_unreachable: true
   tasks:
-    - name: Revoke every certificate still valid issued to the person
-      ansible.builtin.command:
-        argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ person }}"]
-      register: offboard_ca_revoke
-      changed_when: "'revoked ' in offboard_ca_revoke.stdout"
-      when: not ansible_check_mode
+    - name: Revoke the person's certificates
+      block:
+        - name: Revoke every certificate still valid issued to the person
+          ansible.builtin.command:
+            argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ person }}"]
+          register: offboard_ca_revoke
+          changed_when: "'revoked ' in offboard_ca_revoke.stdout"
+          when: not ansible_check_mode
 
-    - name: Say what was revoked
+        - name: Fail where the signer was not reached
+          ansible.builtin.fail:
+            msg: "{{ offboard_ca_revoke.msg | default('unreachable') }}"
+          when: offboard_ca_revoke is unreachable
+
+        - name: Say what was revoked
+          ansible.builtin.debug:
+            msg: "{{ offboard_ca_revoke.stdout_lines | default(['check mode: nothing revoked']) }}"
+      rescue:
+        - name: Record that the certificates are not revoked
+          ansible.builtin.set_fact:
+            offboard_undone: "{{ offboard_undone | default([]) + [
+              'the certificates of the person at the online signer on ' ~ inventory_hostname
+              ~ ': not revoked: ' ~ (ansible_failed_result.msg | default('failed'))] }}"
+
+- name: End the person's dashboard sessions
+  hosts: offboard_dashboards
+  gather_facts: false
+  ignore_unreachable: true
+  tasks:
+    - name: End the sessions through the server's admin API
+      ansible.builtin.include_tasks: tasks/grafana_revoke.yml
+      loop: "{{ offboard_revokes }}"
+      loop_control:
+        loop_var: revoke
+
+# Each holder's host names its own outcome: a play reads no other host's variables.
+- name: Name what was not done
+  hosts: localhost:type_ca:offboard_dashboards
+  gather_facts: false
+  tasks:
+    - name: Say what the services' holders answered
       ansible.builtin.debug:
-        msg: "{{ offboard_ca_revoke.stdout_lines | default(['check mode: nothing revoked']) }}"
+        msg: "{{ offboard_notes }}"
+      when: offboard_notes is defined
+
+    - name: Name the services whose sessions this playbook cannot end
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.service }} on {{ item.host }}: end {{ item.login }}'s sessions by hand (the
+          remote console has no session API: delete the user in its web interface)
+      loop: "{{ offboard_result.revokes | default([])
+                | rejectattr('type', 'in', ['dashboards', 'ca']) | list }}"
+      changed_when: true
+
+    - name: Fail with every holder that was not done
+      ansible.builtin.fail:
+        msg: "{{ ['not done:'] + offboard_undone }}"
+      when: offboard_undone is defined

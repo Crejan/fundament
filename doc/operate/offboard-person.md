@@ -25,13 +25,13 @@ with [the directory and its IdP](#the-directory-and-its-idp-by-hand); everything
 
 | | `local` | `directory` | `hosted-ldap` |
 |---|---|---|---|
-| The account | each converged host's next converge: `local_accounts` locks the account with the row's or the retired login and uid, whoever created it (account expired, key file removed, out of the role's groups), never deletes it; `--check` names each first. A host that fails with `not known to be locked: <login>` may hold [an open account](#an-account-not-known-to-be-locked). [One of the two does not match](#a-login-or-uid-that-does-not-match): the host fails | by hand: `ipa user-disable` on the directory, then at once [its IdP](#the-directory-and-its-idp-by-hand); `ipa user-del` only after that | `fundament play SITE identity.offboard -e person=<login> --check`, then without `--check`: suspends the user, removes every group membership, signs the user out |
+| The account | each converged host's next converge: `local_accounts` locks the account with the row's or the retired login and uid, whoever created it (account expired, key file removed, out of the role's groups), never deletes it; `--check` names each first. A host that fails with `not known to be locked: <login>` may hold [an open account](#an-account-not-known-to-be-locked). [One of the two does not match](#a-login-or-uid-that-does-not-match): the host fails | by hand: `ipa user-disable` on the directory, then at once [its IdP](#the-directory-and-its-idp-by-hand); `ipa user-del` only after that | `fundament play SITE identity.offboard -e person=<login> --check`, then without `--check`: suspends the user, removes every group membership, signs the user out ([what the play does](#the-play-on-a-hosted-directory)) |
 | Logins on hosts | gone with the lock | the directory answers; the HBAC rules follow its memberships | the provider answers |
 | Memberships | the model's go with the row; on a host the lock takes the account out of the role's groups, never out of its primary group ([which groups](../linux.md#who-left-is-locked)) | by hand: `ipa group-remove-member` | removed by `identity.offboard` |
 | Keys | the key file removed by `local_accounts` | no product step wrote them; remove them in the directory by hand | the provider's, with the suspended user |
 | Root's break-glass key (a person with `root`) | removed from `/etc/ssh/admin_keys/root` by `admin_keys` at each host's next converge (root's file is exact) | same | same |
 | Passkeys and web logins | no `idp` is possible; with an `oidc-issuer` provider suspend and sign out at the provider by hand | no product step: [by hand](#the-directory-and-its-idp-by-hand) in the IdP; with an `oidc-issuer` provider suspend and sign out there by hand | `identity.offboard` suspends the user and signs it out at the provider |
-| Service sessions | no product step: [by hand](#applications-with-a-session-of-their-own), and a service's own account is removed there | no product step: [by hand](#applications-with-a-session-of-their-own); no logout in the IdP or at an issuer ends them | `identity.offboard` ends the dashboards' sessions through their admin API and names every other `sso` service but the signer, whose sessions are ended by hand |
+| Service sessions | no product step: [by hand](#applications-with-a-session-of-their-own), and a service's own account is removed there | no product step: [by hand](#applications-with-a-session-of-their-own); no logout in the IdP or at an issuer ends them | `identity.offboard` ends the dashboards' sessions through their admin API and names every other `sso` service but the signer, whose sessions are ended by hand. A dashboards user who signed in through the provider is not disabled there: the play says `sessions ended, the account is the IdP's` |
 | Booked nodes (an estate's `booking` service) | the account table loses the person at the booking host's next converge | the service reads the group and the account's lock itself: after `ipa user-disable` or `ipa group-remove-member` the next push carries the person no more, once SSSD on the booking host has it ([within 15 minutes](../cloud.md#the-account-table-of-a-directory-site)). A node that runs keeps the account until `fundament-booking job update`, which its owner or root on the booking host starts | booking is not supported |
 | Certificates of the online signer (`ca` service) | `fundament ca revoke SITE <login>` | `fundament ca revoke SITE <login>` | revoked by `identity.offboard` |
 
@@ -39,6 +39,21 @@ Each converge needs the operator's run: `fundament converge SITE --check`, then 
 `--limit` on the classes whose access admitted the person. On a local site run it without `--limit`:
 an account may be on a host whose access never admitted the person, and only a converge of that
 host locks it.
+
+### The play on a hosted directory
+
+`identity.offboard` takes access away in this order: the account at the provider (suspend, the
+memberships, sign-out), then the person's certificates at the online signer, then the dashboards'
+sessions; last it names the services whose sessions end by hand. A holder that fails or is not
+reached does not stop the next. The run then ends as failed, and its last task lists each holder
+not done (`not done:`, one line each, with the host and the answer); repeat the run once that
+holder is back, or do its step by hand: `fundament ca revoke SITE <login>` for the certificates,
+the `dashboards` row [below](#applications-with-a-session-of-their-own) for the sessions. A
+repeated run changes nothing that is already done.
+
+Grafana refuses to disable a user who signed in through the provider. Such a user has no password
+of its own and cannot sign in again once the provider's account is suspended, so the play reports
+`sessions ended, the account is the IdP's` for it and goes on; it does not fail the run.
 
 ### A login or uid that does not match
 

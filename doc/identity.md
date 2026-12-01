@@ -40,7 +40,7 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `recovery_window` | `directory`, `idp`, `person`, `window`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
 | `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); the operator's alone |
-| `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, end each service's sessions, revoke the person's certificates at the online signer |
+| `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, revoke the person's certificates at the online signer, end each service's sessions; every holder is attempted, and the run fails naming each one not done ([below](#people-on-a-hosted-directory)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
 | `ca_revoke` | `cert_serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
@@ -285,9 +285,17 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
   An existing user is updated, not recreated.
 - **offboard**: suspends the user, removes every group membership, `users.signOut` (web and
-  device sessions, sign-in cookies), then ends each `sso` service's own sessions: the dashboards
-  through Grafana's admin API on its host (logout on every device, then disable); a remote
-  console has no session API and is named for the operator to remove by hand.
+  device sessions, sign-in cookies), then revokes the person's certificates at the online signer,
+  then ends each `sso` service's own sessions: the dashboards through Grafana's admin API on its
+  host (logout on every device where a session is open, then disable); a remote console has no
+  session API and is named for the operator to remove by hand. What closes access comes first.
+  A holder that fails or is not reached is recorded and the next is attempted all the same; the
+  last task fails the run and names each holder not done, with its host.
+- **A dashboards user from the provider**: Grafana refuses to disable a user with external auth
+  info (500 `Could not disable external user`, `AdminDisableUser` in `pkg/api/admin_users.go`).
+  Such a user was created at its first sign-in without a password, so with the provider's account
+  suspended it cannot sign in again; the play reports `sessions ended, the account is the IdP's`
+  and goes on. A password set on such a user by hand would let it in: the play does not see one.
 - **The estate's persons**: a booking estate on a hosted directory is not supported until built;
   `estate_persons` is None there and the nodes carry no account table.
 
