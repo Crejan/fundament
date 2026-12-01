@@ -272,8 +272,11 @@ model gives for a load (hosts, network, flows, firewalls, storage, services, peo
 from the part's load; the start page names each part, and the catalogue page shows a part's
 `values` as its class values. The handbook's own pages (start, where, reach, secrets,
 operations, findings) are the site's alone: a part's findings and slots are `fundament
-check`'s and `fundament secret SITE slots`'s to name. The user guide, `ssh-config`,
-`controller`, `person` and the intake commands take the site.
+check`'s and `fundament secret SITE slots`'s to name.
+
+The user guide, `ssh-config`, `controller` and the intake commands but `flows` take the site
+and refuse a part's path. `person`, `ca status` and `clients` take the site too, and do not
+yet refuse a part's path: give them the site.
 
 ## What a part cannot say
 
