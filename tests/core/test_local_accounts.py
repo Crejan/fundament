@@ -73,6 +73,10 @@ HOSTS = {
     "again": _host(erin=1010),
     "root": _host(), "low": _host(old=FIRST_ID - 1),
     "account": _host(runner=2100), "enabled": _host(carol=1001),
+    # carol had ent-media before the role, which the model does not give her, and nobody else.
+    "narrowed": _host(None, {"team": (2001, "carol"), "family": (2000, "carol"),
+                             "ent-media": (2002, "carol"), "scanner": (300, "carol")},
+                      carol=1001),
 }
 # A leaver the model cannot name (the load refuses it), handed to the role all the same.
 FORGED = {"root": ("root", 0), "low": ("old", FIRST_ID - 1),
@@ -249,6 +253,21 @@ def test_a_locked_account_is_out_of_the_roles_groups_and_of_no_other(runs):
     for name, groups in (("dave", "ent-media, family"), ("erin", "team")):
         assert re.search(rf"account {name}, .* the real run locks it, out of the groups {groups}\"",
                          runs["dry"].said), runs["dry"].said
+
+
+def test_a_person_is_in_no_identity_group_the_model_does_not_give(runs):
+    dry, real, back = runs["dry"], runs["real"], runs["back"]
+    assert ("narrowed: user carol is not in group ent-media by the model, the real run takes "
+            "it out") in dry.said, dry.said
+    assert not real.failed("narrowed"), real.said
+    assert real.groups("narrowed", "carol") == back.groups("narrowed", "carol") \
+        == ["family", "scanner", "team"]
+    assert "narrowed: user carol is not in group" not in back.said
+
+
+def test_a_group_that_is_no_identity_group_is_not_touched(runs):
+    for run in runs.values():
+        assert run.hosts["narrowed"]["group"]["scanner"] == HOSTS["narrowed"]["group"]["scanner"]
 
 
 def test_no_account_is_called_locked_that_is_not(runs):

@@ -6,3 +6,4 @@ local_accounts_grants: []
 local_accounts_passwords: {}
 local_accounts_locked: []
 local_accounts_leavers: []
+local_accounts_identity_groups: []

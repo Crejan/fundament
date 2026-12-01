@@ -12,7 +12,8 @@ locked.
 Inputs, all bound by `bind_local_accounts`: `local_accounts_users`, `local_accounts_groups`,
 `local_accounts_grants`, `local_accounts_passwords` (login -> lazy lookup, `no_log`),
 `local_accounts_locked` (the password field), `local_accounts_leavers` (who left the site,
-`{name, uid}`, the same list on every host).
+`{name, uid}`, the same list on every host), `local_accounts_identity_groups` (every identity
+group of the site, the same list on every host).
 
 The plaintext stays on the controller: the lookup reads it and the filter
 `fundament.core.sha512_crypt` (passlib, SHA-512 crypt, salt from the login's digest, rounds
@@ -21,7 +22,10 @@ arguments are templated there, so the host's module gets the hash only. The spec
 task's `no_log: true` keep value and hash out of output and logs. Removing either `no_log`,
 or hashing in a task that runs on the host (`openssl passwd`, `mkpasswd`), would break that.
 
-Traps: a model id held live by another name, or a model name at another id, is refused
+Traps: a user of the model is in exactly the groups the model gives it and every group that
+is no identity group (another role's, never touched): a membership in an identity group the
+model does not give is taken away even where the host had the group before the role, and the
+run, the dry run too, names it with host, user and group. A model id held live by another name, or a model name at another id, is refused
 before any change (`usermod -u` re-owns files), and so is an account with a leaver's login or
 uid but not both: it is named, never touched. The user module reports no change for an account
 without a shadow line, so the role reads the expiry after the lock (logins and expiries, no

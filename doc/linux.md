@@ -391,7 +391,8 @@ uid, groups, keys, shell, home; no keys for a person with `login: none`),
 `local_accounts_grants` (`grants_on`), `local_accounts_passwords` (`local_passwords`: login ->
 the lazy lookup of `person/<login>/password`, for the persons the host admits whose login
 takes a password; `no_log` in the spec), `local_accounts_locked` (the other persons on the
-host), `local_accounts_leavers` (`leavers`, [below](#who-left-is-locked)).
+host), `local_accounts_leavers` (`leavers`, [below](#who-left-is-locked)),
+`local_accounts_identity_groups` (every identity group of the site, the same on every host).
 
 What it renders, in order:
 
@@ -402,8 +403,12 @@ What it renders, in order:
 - The users with uid, private group, shell and, for an account, its declared home
   (`create_home: false`, never moved). A user that exists keeps its primary group, and
   the run names it where that is not the private one: `usermod -g` re-groups the files
-  in the home, which fails on a share that squashes root. Memberships in the role's own
-  groups are the model's; memberships in a group another role made stay.
+  in the home, which fails on a share that squashes root. Memberships in the identity
+  groups and the role's own groups are the model's: a user is taken out of each one the
+  model does not give it, a group the host had before the role and nobody else holds
+  included, so a grant that names the group no longer applies to it. The run and the dry
+  run name each membership taken out, with host, user and group. Memberships in a group
+  that is no identity group (docker, kvm, another role's) stay.
 - An account's declared home is made, `0700` and owned by the account, only where the
   path does not exist; an existing home, a mount among them, is never re-owned or
   emptied. A person gets no home from the role: the model holds none.
@@ -453,11 +458,10 @@ locked there.
   role created that the model no longer holds, as the record knows it. The run and the dry
   run name each, with host, uid and the groups it leaves; an account the model holds again
   is unlocked and back in the model's groups.
-- **The groups it leaves** are the role's: the groups of the users on this host, those the
-  record holds and those a grant on this host names. Its primary group and every other group
-  stay. Two memberships of the model's are therefore left to the expiry alone: a primary
-  group, also one a grant names, and a group the host had before that no grant names and no
-  user on this host is in any more.
+- **The groups it leaves** are the role's: the identity groups, the groups of the users on
+  this host, those the record holds and those a grant on this host names. Its primary group
+  and every other group stay. A primary group, also one a grant names, is therefore left to
+  the expiry alone.
 - **A lock that did not hold** is never called one: after it the role reads login and expiry
   of the host's shadow lines (the hashes stay on the host). No shadow line, no expiry there,
   or a file that cannot be read: the run names host, login and reason and ends for that host,

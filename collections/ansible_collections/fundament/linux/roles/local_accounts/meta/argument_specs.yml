@@ -7,7 +7,8 @@ argument_specs:
       - Refuses a model uid or gid held live by another name, or a model name held at
         another id, before any change. Then the identity groups and each user's private
         group at their gids, the users (uid, groups, shell, home; a declared home created
-        only when missing), each user's key file under /etc/ssh/admin_keys exactly, the
+        only when missing; out of every identity group the model does not give them, each
+        named, in a dry run too), each user's key file under /etc/ssh/admin_keys exactly, the
         grants as one sudoers drop-in validated by visudo. A leaver's account, whoever
         created it, and a user it created that the model no longer holds are locked (expired,
         key file removed, out of the role's groups), a group it created is left; each is
@@ -53,3 +54,10 @@ argument_specs:
         default: []
         description: Everyone who left the site (disabled rows, retired ids), {name, uid},
           the same on every host. The account with that name and that uid is locked. Bound.
+      local_accounts_identity_groups:
+        type: list
+        elements: str
+        default: []
+        description: Every identity group of the site, the same on every host. A user of the
+          model is taken out of each one the model does not give it; a group not listed here
+          (another role's) is never touched. Bound.

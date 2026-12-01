@@ -86,6 +86,19 @@ changes nothing. Where a lock did not hold or cannot be told, the real run ends 
 names the account as `not known to be locked`
 ([offboard-person.md#an-account-not-known-to-be-locked](offboard-person.md#an-account-not-known-to-be-locked)).
 
+### A person is in no identity group the model does not give
+
+From the release where a user of the model is in exactly the identity groups the model gives
+it ([../linux.md#local_accounts](../linux.md#local_accounts)), a converge of a site without a
+directory takes each person and account of the model out of every identity group the model does
+not give them, on every converged host, a group the host had before the role and nobody else
+holds included. A sudo grant that names such a group no longer applies to them. Groups that are
+no identity group (another role's, such as docker or kvm) are not touched. Run
+`fundament converge SITE --check` first: it names each membership it would remove as
+`HOST: user LOGIN is not in group GROUP by the model, the real run takes it out`, and changes
+nothing. Where a membership is wanted, the person's `groups` in `persons.yml` gives it before
+the real run.
+
 ### A site goes by name and base domain
 
 From the release where what a site keeps on a controller goes by its name and base domain

@@ -3393,7 +3393,8 @@ def bind_local_accounts(site: Site, host: str) -> dict[str, Any]:
     `login: none` carries no key: nothing logs in as that person. A person the host admits
     whose login takes a password gets the lookup of its slot (`local_passwords`); every
     other person on the host has the password locked. Everyone who left the site is named
-    to every host (`leavers`)."""
+    to every host (`leavers`), and so is every identity group: the model gives a user no other
+    group, so a membership in one it does not give is taken away."""
     require_host(site, host)
     nologin = {p.login for p in persons(site) if p.login_method == "none"}
     users = local_users(site, host)
@@ -3411,6 +3412,7 @@ def bind_local_accounts(site: Site, host: str) -> dict[str, Any]:
              "shell": u.shell, "home": u.home or ""}
             for u in sorted(users, key=lambda u: u.name)],
         "local_accounts_groups": dict(sorted(gids.items())),
+        "local_accounts_identity_groups": sorted(site.identity.groups),
         "local_accounts_grants": [
             {"name": g.name, "group": g.group or "", "account": g.account or "",
              "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}

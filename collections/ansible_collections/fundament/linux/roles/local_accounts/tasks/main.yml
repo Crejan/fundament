@@ -86,6 +86,23 @@
     _local_accounts_gone_groups: >-
       {{ _local_accounts_prior.groups | difference(_local_accounts_wanted_groups.keys() | list)
          | intersect(_local_accounts_live_groups) | sort }}
+    # Every identity group is the model's, whoever made it and whoever else is in it.
+    _local_accounts_managed: >-
+      {{ ((_local_accounts_wanted_groups.keys() | list) + _local_accounts_prior.groups
+          + local_accounts_identity_groups) | unique }}
+
+- name: Derive the memberships the model no longer gives
+  ansible.builtin.set_fact:
+    _local_accounts_dropped: >-
+      {%- set out = [] -%}
+      {%- for u in local_accounts_users if u.name in _local_accounts_live_users -%}
+      {%-   for name, row in ansible_facts.getent_group.items()
+              if u.name in (row[2] | default('', true)).split(',')
+              and name in _local_accounts_managed and name not in u.groups -%}
+      {%-     set _ = out.append([u.name, name]) -%}
+      {%-   endfor -%}
+      {%- endfor -%}
+      {{ out | sort }}
 
 - name: Refuse a model id or name the host holds otherwise
   ansible.builtin.assert:
@@ -116,9 +133,10 @@
     item.name in _local_accounts_live_users
     and ansible_facts.getent_passwd[item.name][2] | int != item.uid
 
-# Memberships in groups the role does not manage (another role's) are kept; in its own
-# they are the model's. A dry run names only groups the host already has: the user module
-# refuses a group that does not exist yet, and the group task above announced it.
+# Memberships in groups the role does not manage (another role's) are kept; in its own and
+# in every identity group they are the model's. A dry run names only groups the host already
+# has: the user module refuses a group that does not exist yet, and the group task above
+# announced it.
 - name: The users
   ansible.builtin.user:
     name: "{{ item.name }}"
@@ -134,11 +152,11 @@
     create_home: false
     expires: "{{ -1 if item.name in _local_accounts_prior.locked else omit }}"
   vars:
-    _managed: "{{ (_local_accounts_wanted_groups.keys() | list) + _local_accounts_prior.groups }}"
     _others: >-
       {%- set out = [] -%}
       {%- for name, row in ansible_facts.getent_group.items()
-            if item.name in (row[2] | default('', true)).split(',') and name not in _managed -%}
+            if item.name in (row[2] | default('', true)).split(',')
+            and name not in _local_accounts_managed -%}
       {%-   set _ = out.append(name) -%}
       {%- endfor -%}
       {{ out }}
@@ -148,6 +166,15 @@
   loop: "{{ local_accounts_users }}"
   loop_control:
     label: "{{ item.name }} {{ item.uid }}"
+
+- name: Name each membership the model no longer gives
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: user {{ item.0 }} is not in group {{ item.1 }} by the model,
+      {{ 'the real run takes it out' if ansible_check_mode else 'taken out' }}
+  loop: "{{ _local_accounts_dropped }}"
+  loop_control:
+    label: "{{ item.0 }} {{ item.1 }}"
 
 # Templating runs in the controller process: the lookup that reads the value, the filter
 # that makes the hash and this probe never reach the host. An installed release carries the
@@ -243,7 +270,7 @@
 - name: Derive the role's own groups and the groups of each account to lock
   ansible.builtin.set_fact:
     _local_accounts_own_groups: >-
-      {{ (_local_accounts_wanted_groups.keys() | list) + _local_accounts_prior.groups
+      {{ _local_accounts_managed
          + (local_accounts_grants | map(attribute='group') | select | list) }}
     _local_accounts_memberships: >-
       {%- set out = {} -%}
