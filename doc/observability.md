@@ -69,6 +69,9 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 
 - The `directory-access` pack reads job `ipa-access`: the exporter's service type names that as
   its `monitoring.exporter`.
+- The jobs `node`, `prometheus` and `ipa-access` are the product's: the packs, the scrape
+  configuration and the dashboards match them, so the load refuses a service of the type that sets
+  another `monitoring.exporter`.
 - `nut`'s halt decision reads `psu_ac_ok`, `psu_present`, `psu_collector_success` and
   `psu_collector_last_run_seconds` from `psu_exporter`'s `psu.prom`; renaming one changes when a
   hypervisor halts. `nut` also checks the live cadence of `node_exporter`'s fast timer.

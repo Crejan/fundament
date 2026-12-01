@@ -99,3 +99,11 @@ def test_a_site_name_is_one_a_persons_machine_takes(tmp_path, name):
     with pytest.raises(ModelError, match="is no site name"):
         load_site_info(tmp_path / name)
     assert SITE_NAME.fullmatch("a" * 32) and SITE_NAME.fullmatch("a")
+
+
+def test_a_site_cannot_rename_the_job_the_rule_packs_match(copy):
+    assert copy.load().services["node-metrics"].monitoring.exporter == "node"
+    copy.replace("services.yml", "monitoring: {via: [admin, office, remote]}",
+                 "monitoring: {exporter: hosts, via: [admin, office, remote]}")
+    with pytest.raises(ModelError, match=r"service node-metrics monitoring: .*keeps node, not hosts"):
+        copy.load()

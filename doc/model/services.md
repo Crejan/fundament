@@ -79,7 +79,9 @@ tls?, monitoring?, units?, params?, forwards?, backup?, publish?, secrets?}`:
   name (`port`, `proto`, `segments`, `icmp_types`) or adds one with `proto` and `port`.
 - `params`: the type's parameter values, by bare name.
 - `monitoring`: overrides the type's block (`via`: the segments a scraper reaches the
-  providers on) or switches it off with `false`; `units` replaces the type's.
+  providers on) or switches it off with `false`; `units` replaces the type's. The
+  `exporter` of `node-exporter`, `prometheus` and `identity` services is fixed: the rule packs
+  match that job name and a site that sets another is refused at load.
 - `exposure`, `tls`, `publish`: the address on a `public` segment, the certificate,
   the publications ([edge.md](edge.md)), each on its proxy's `https` port or on a `port`
   of its own ([edge.md#a-publication-on-its-own-port](edge.md#a-publication-on-its-own-port));

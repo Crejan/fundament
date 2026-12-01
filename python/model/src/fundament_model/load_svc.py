@@ -25,8 +25,18 @@ from .resolve import host_addresses
 from .sources import ref_sources
 
 
-def _monitoring(c: Check, raw: Any, base: dict | None, where: str) -> Monitoring | None:
+# The rule packs, the scrape configuration and a dashboard match these types' job by name.
+PINNED_JOB_TYPES = ("node-exporter", "prometheus", "identity")
+
+
+def _monitoring(c: Check, raw: Any, base: dict | None, where: str,
+                type_name: str | None = None) -> Monitoring | None:
     if raw is False or (raw is None and base is None):
+        return None
+    if (type_name in PINNED_JOB_TYPES and base and isinstance(raw, dict)
+            and raw.get("exporter", base["exporter"]) != base["exporter"]):
+        c.add(f"{where}: exporter is the job the rule packs match and a {type_name} service "
+              f"keeps {base['exporter']}, not {raw['exporter']}")
         return None
     if raw is not None and not c.mapping(raw, where, (), ("exporter", "endpoint", "path", "via")):
         return None
@@ -159,7 +169,8 @@ def services_of(c: Check, data: Any, catalogue: Catalogue) -> dict[str, Service]
             provider_class=provider_class, endpoints=tuple(endpoints), exposure=exposure,
             tls=tls[0],
             monitoring=_monitoring(c, raw.get("monitoring"),
-                                   stype.monitoring if stype else None, f"{where} monitoring"),
+                                   stype.monitoring if stype else None, f"{where} monitoring",
+                                   type_name),
             units=(c.names(raw, "units", where) if "units" in raw
                    else stype.units if stype else ()),
             params=bind(c, stype.params, raw.get("params"), where, unstated) if stype else {},
