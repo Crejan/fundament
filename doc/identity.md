@@ -490,8 +490,11 @@ Mount a dataset at `freeipa_server_backup_dir`, so a lost server leaves its arch
 - **Enforcing HBAC.** Back-fill the bound groups, run `ipa hbactest`, then the playbook `hbac_enforce`.
 - **A removed rule, hostgroup member or client's hand-made twin.** Binds only add: delete it in the directory.
 - **Moving an archive to a restored copy.** `restore_directory` needs the archive and its `.versions` file on the
-  server's backup storage, and which host holds it and how it travels are the site's. The source's selection,
-  digest and pointer file were not ported.
+  server's backup storage. For a part of a site `fundament part SITE/<part> pack` selects the
+  newest full one, sends it and proves its digest
+  ([operate/pack-part.md](operate/pack-part.md)); anywhere else which host holds it and how it
+  travels are the site's. The source's pointer file was not ported: the pack prints the
+  archive's name with the restore.
 - **Rotating a password.** `ipa passwd` for an account; then the slot, then
   `keycloak_federation_force_bind_push` for the IdP's bind.
 - **A recovery window** is an authorization decision: authenticate the person out of band before opening one.

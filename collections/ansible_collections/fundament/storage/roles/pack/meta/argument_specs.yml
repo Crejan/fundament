@@ -1,0 +1,72 @@
+---
+argument_specs:
+  main:
+    short_description: Datasets and one archive from one host onto another's encrypted pool
+    description:
+    - Runs on the host that is written and reads the other by delegation. Sends each dataset
+      as a plain ZFS stream, incremental from the newest snapshot both hold, and the newest
+      archive of a directory with its sibling file, each through one pipe on the controller.
+    - Everything that can refuse comes before anything is snapshotted, sent or received. A
+      target that is not a mounted, unlocked, encrypted dataset, a dataset the target holds
+      without a common snapshot, and one written there since it was last sent are refused
+      by name; nothing is destroyed or rolled back unless pack_overwrite names it.
+    options:
+      pack_source:
+        type: str
+        required: true
+        description: The run's name of the host that is read; every task on it is delegated
+          there. The play gives it, never a site value.
+      pack_ssh:
+        type: list
+        elements: str
+        required: true
+        description: The ssh program and its options a stream runs under on the controller,
+          the run's own.
+      pack_from:
+        type: str
+        required: true
+        description: The address a stream reads from, the host that is read.
+      pack_to:
+        type: str
+        required: true
+        description: The address a stream writes to, the host the role runs on.
+      pack_snapshot:
+        type: str
+        required: true
+        description: The snapshot this run takes of every dataset on the host that is read,
+          and sends; one name per run.
+      pack_datasets:
+        type: list
+        elements: dict
+        default: []
+        description: The datasets, each {key, source, target}, its name in a message and
+          in pack_overwrite, and its name on either host.
+      pack_archive:
+        type: dict
+        default: {}
+        description: The archive, {source, source_dir, target, target_dir, prefix, sibling},
+          the dataset and the directory inside it on either host, the prefix of an archive's
+          name and the suffix of the file that travels with it. Empty for none.
+      pack_overwrite:
+        type: list
+        elements: str
+        default: []
+        description: The keys of the datasets whose copy on the target may be rolled back to
+          what was last sent.
+      pack_result:
+        type: str
+        default: ''
+        description: A file on the controller that takes one JSON line per thing sent; empty
+          for none.
+      pack_again:
+        type: str
+        default: ''
+        description: The command a refusal names for sending again.
+      pack_source_name:
+        type: str
+        default: the source
+        description: What a message calls the host that is read.
+      pack_target_name:
+        type: str
+        default: the target
+        description: What a message calls the host that is written.

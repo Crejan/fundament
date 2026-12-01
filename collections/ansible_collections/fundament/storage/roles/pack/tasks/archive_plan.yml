@@ -1,0 +1,94 @@
+---
+# The archive, asked on both hosts; nothing here changes either. It carries a realm's keys,
+# so it may lie on no third disk, and on the target only on a dataset proved encrypted.
+# Out: pack_archive_from and pack_archive_into, the two directories; pack_archive_found
+# {name, sibling, mtime, age_days}; pack_archive_there, the target holds it whole already.
+
+- name: "Read {{ pack_archive.source }} on the source"
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -o, "mounted,mountpoint", "{{ pack_archive.source }}"]
+  delegate_to: "{{ pack_source }}"
+  register: pack_archive_source
+  changed_when: false
+  check_mode: false
+
+- name: "Refuse {{ pack_archive.source }} unless the source has it mounted"
+  ansible.builtin.assert:
+    that: pack_archive_source.stdout.split(none, 1) | first == 'yes'
+    fail_msg: >-
+      {{ pack_archive.source }} on {{ pack_source_name }} is not mounted
+      ({{ pack_archive_source.stdout | trim }}), so its archives cannot be read. Nothing
+      was sent.
+    quiet: true
+
+- name: "Prove {{ pack_archive.target }} on the target"
+  ansible.builtin.include_tasks: ready.yml
+  vars:
+    pack_ready_dataset: "{{ pack_archive.target }}"
+
+- name: Note the directory the archive leaves and the one it lands in
+  ansible.builtin.set_fact:
+    pack_archive_from: >-
+      {{ pack_archive_source.stdout.split(none, 1)[1]
+         ~ ('/' ~ pack_archive.source_dir if pack_archive.source_dir else '') }}
+    pack_archive_into: >-
+      {{ pack_ready_dir ~ ('/' ~ pack_archive.target_dir if pack_archive.target_dir else '') }}
+
+- name: "List the archives in {{ pack_archive_from }} on the source"
+  ansible.builtin.command:
+    argv: [find, "{{ pack_archive_from }}", -maxdepth, "1", -printf, '%y\t%T@\t%f\n']
+  delegate_to: "{{ pack_source }}"
+  register: pack_archive_listing
+  changed_when: false
+  check_mode: false
+
+# The source's own clock: the times being aged are its own.
+- name: Read the source's clock
+  ansible.builtin.command:
+    argv: [date, +%s]
+  delegate_to: "{{ pack_source }}"
+  register: pack_archive_clock
+  changed_when: false
+  check_mode: false
+
+- name: Select the archive that travels
+  ansible.builtin.set_fact:
+    pack_archive_found: >-
+      {{ pack_archive_listing.stdout | fundament.storage.newest_archive(
+           pack_archive_from, pack_archive.prefix, pack_archive.sibling,
+           pack_archive_clock.stdout | int) }}
+
+- name: "Digest {{ pack_archive_found.name }} on the source"
+  ansible.builtin.shell:
+    cmd: "set -o pipefail; {{ pack_archive_digest_pipeline }}"
+    chdir: "{{ pack_archive_from }}"
+    executable: /bin/bash
+  delegate_to: "{{ pack_source }}"
+  register: pack_archive_digest
+  changed_when: false
+  check_mode: false
+
+# The transfer is decided by comparing the two digests, never by an exit status alone: a
+# directory that is not there yet leaves none.
+- name: "Look for {{ pack_archive_found.name }} on the target"
+  ansible.builtin.shell:
+    cmd: "set -o pipefail; {{ pack_archive_digest_pipeline }}"
+    chdir: "{{ pack_archive_into }}"
+    executable: /bin/bash
+  register: pack_archive_before
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Note whether the archive still has to travel
+  ansible.builtin.set_fact:
+    pack_archive_there: >-
+      {{ (pack_archive_before.rc | default(1)) == 0
+         and pack_archive_before.stdout | default('') == pack_archive_digest.stdout }}
+
+- name: Say which archive travels
+  ansible.builtin.debug:
+    msg: >-
+      {{ pack_archive_found.name }} of {{ pack_source_name }}, {{ pack_archive_found.age_days }}
+      days old{{ ': on ' ~ pack_target_name ~ ' already, byte for byte'
+                 if pack_archive_there | bool else '' }}

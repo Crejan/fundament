@@ -20,7 +20,7 @@ import signal
 import stat
 import subprocess
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -165,11 +165,62 @@ def defaults_block(pattern: str, options) -> str:
     return f"Host {pattern}\n" + "\n".join(f"  {k} {v}" for k, v in options)
 
 
-def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str]) -> str:
+@dataclass(frozen=True)
+class End:
+    """A host a run reaches beside its inventory, by address and key alone: an end of a
+    part's pack, the one run that reaches hosts of two loads. `alias` names it in the run
+    and is no model host name; `key` is the public half of its host key as its own load
+    commits it, `load` that load in the snapshot, whose automation key it admits."""
+    alias: str
+    address: str
+    user: str
+    key: str
+    load: Path
+
+
+def end_hosts(run: Path, end: End) -> Path:
+    """The file an end's block is strict on: its own key and no other line."""
+    return run / f"{KNOWN_HOSTS}.{end.alias}"
+
+
+def end_blocks(run: Path, ends: Sequence[End]) -> list[str]:
+    """One block per end, ahead of the inventory's (the first value of an option wins): its
+    address, strict on its own file, offering its own load's identity. Nothing of the run's
+    seed or carried file, where a twin stands under its original's name, speaks for an end."""
+    blocks: list[str] = []
+    taken: dict[str, str] = {}
+    for end in ends:
+        alias = config_word(end.alias, "end")
+        if NAME.fullmatch(alias):
+            raise Refused(f"end {alias!r} could be a model host's name")
+        address = address_word(end.address, f"{alias}'s address")
+        if taken.setdefault(address, alias) != alias:
+            raise Refused(f"{taken[address]} and {alias} share the address {address}; one "
+                          "ssh_config block cannot tell their host keys apart")
+        blocks.append(host_block(
+            [f"Host {address}", f"  HostKeyAlias {alias}",
+             f"  User {config_word(end.user, f'{alias} user')}",
+             f"  IdentityFile {_q(half_path(end.load, AUTOMATION_KEY))}"],
+            alias, [end_hosts(run, end)]))
+    return blocks
+
+
+def pin_ends(run: Path, ends: Sequence[End]) -> None:
+    """Each end's file, from the half its load commits; an end without a key is refused."""
+    for end in ends:
+        key = key_of(end.key)
+        if key is None:
+            raise Refused(f"{end.alias}: its load commits no host key to pin it on")
+        _write(end_hosts(run, end), f"{end.alias} {key}\n")
+
+
+def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str],
+               ends: Sequence[End] = ()) -> str:
     """One block per ssh host keyed by its address (`ansible_host`), aliased to the model
     host; a jump as a ProxyCommand through the same file; then the run's defaults. `modes`
     names the strict hosts: SLOT reads the seed file only, HALF the seed file then the
-    carried one; every other host inherits accept-new on the carried file."""
+    carried one; every other host inherits accept-new on the carried file. `ends`: the
+    blocks of a pack's two ends, first (`end_blocks`)."""
     hosts = ssh_hosts(inv)
     by_address: dict[str, str] = {}
     for host, variables in sorted(hosts.items()):
@@ -179,7 +230,7 @@ def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str
                           f"{variables['ansible_host']}; one ssh_config block cannot tell "
                           "their host keys apart")
     config = run / SSH_CONFIG
-    blocks = []
+    blocks = end_blocks(run, ends)
     for address, host in sorted(by_address.items()):
         head = [f"Host {address_word(address, f'{host} ansible_host')}",
                 f"  HostKeyAlias {alias_word(host, 'host')}"]
@@ -564,7 +615,8 @@ def scan_keys(run: Path, tools: dict[str, str], host: str, address: str,
 
 
 class Agent:
-    """`ssh-agent -D -a <run>/a`, a child of the runner, holding the one automation key."""
+    """`ssh-agent -D -a <run>/a`, a child of the runner, holding the one automation key; in
+    the pack of a part, the site's beside the part's."""
 
     def __init__(self, run: Path, tools: dict[str, str]) -> None:
         self.run = run
@@ -604,16 +656,23 @@ class Agent:
         return [line for line in r.stdout.splitlines() if line.strip()] \
             if r.returncode == 0 else []
 
-    def verify(self, site_dir: Path) -> None:
-        """The agent holds exactly the site's automation key."""
+    def verify(self, site_dir: Path, *others: Path) -> None:
+        """The agent holds exactly the site's automation key; with `others`, a pack's other
+        load, exactly that of each load."""
         held = [key_of(line) for line in self.keys()]
-        public = _public(site_dir, AUTOMATION_KEY)
-        if public is None:
-            raise ConvergeError(f"{half_path(site_dir, AUTOMATION_KEY)} is missing or no "
-                                "public key; the run's IdentityFile names it")
-        if held != [public]:
-            raise ConvergeError(f"the agent holds {len(held)} key(s), not exactly the "
-                                f"public half {half_path(site_dir, AUTOMATION_KEY)}")
+        halves = []
+        for load in (site_dir, *others):
+            public = _public(load, AUTOMATION_KEY)
+            if public is None:
+                raise ConvergeError(f"{half_path(load, AUTOMATION_KEY)} is missing or no "
+                                    "public key; the run's IdentityFile names it")
+            halves.append(public)
+        # A set: one key imported for both loads is one key in the agent.
+        if sorted(map(str, held)) != sorted(set(halves)):
+            raise ConvergeError(
+                f"the agent holds {len(held)} key(s), not exactly the public half "
+                + " and ".join(str(half_path(load, AUTOMATION_KEY))
+                               for load in (site_dir, *others)))
 
     def stop(self) -> None:
         if self.process is None:

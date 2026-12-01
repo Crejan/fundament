@@ -93,8 +93,8 @@ delivery whose type has no provider in the part is off, with its params, in ever
 for every person: nothing is refused and nothing is written for it (`part.without_deliveries`).
 
 **Homes.** An entry of `homes` is a login the site knows, a person's or an account's; one it
-does not know is refused. It is kept on the part (`Part.homes`) for the command that packs
-it; the load derives nothing from it yet.
+does not know is refused. It is kept on the part (`Part.homes`) for the pack
+([What the pack sends](#what-the-pack-sends)); the load derives nothing from it.
 
 ## Segments
 
@@ -247,22 +247,57 @@ A part's key is its site's with the part's name, `<site>.<base domain>+<part>`
 converge settings, run state and lock go by it (`SiteInfo.key`); the store, its settings file
 and the record of whose store it is stay the site's (`SiteInfo.store_key`).
 
+## What the pack sends
+
+`fundament part <site dir>/<part> pack` sends the part what it travels with, from the site and
+never back ([../operate/pack-part.md](../operate/pack-part.md)). What and between which two
+hosts is read from the two loads together, `fundament_model.pack.plan`:
+
+| Sent | From, in the site | Onto, in the part |
+|---|---|---|
+| each home of `homes` | `<homes parent>/<login>`, the one dataset of `storage.yml` with `homes` | `<homes parent>/<login>` of the part's `storage` |
+| each share of `shares` | the share's `dataset` | the same share's `dataset` in the part, stated under its `storage` |
+| the newest full directory archive, where the part holds a restored copy (`restored_copy`) | the dataset mounted at the directory server's backup directory | the dataset mounted at the copy's backup directory |
+
+A home and a share travel as datasets and the archive between two datasets; what no dataset
+holds is not sent, and the pack names it as left to a hand. Everything of one side lies on one
+host.
+
+**The two ends.** Each is a host as its own load reaches it: at the address the controller of
+that load connects to (`guests.connection`, ssh itself, no jump and no `pct`), pinned on the
+public half of its host key in its own load's directory of `public/`, admitted by its own
+load's automation key. The run calls them `pack_source` and `pack_target`, words no model host
+has. No name of either load connects anything: a twin carries its original's name, so the
+dataset behind the site's directory server and the one behind the part's copy are found by
+one guest name in two loads, and lie on two hosts. It is the one run whose agent holds two
+automation keys and whose ssh configuration holds a host outside its load
+(`converge.play.pack_binding`).
+
+**The record and the freshness.** The pack keeps what the part holds in the part's run state,
+`<state>/pack.json`, by the part's key: `archive` with its name and the time it was written,
+`home/<login>` and `share/<name>` with the snapshot sent, each with the time of the pack.
+`fundament check` reads it for the part
+([findings.md#finding-part-not-fresh](findings.md#finding-part-not-fresh)).
+
 ## The commands
 
 A part is `<site dir>/<part>` wherever a command takes the site; there is no option for it.
 
 | Command | Given the site | Given the part's path |
 |---|---|---|
-| `fundament check` | the site, then each part: its lines behind `part <part>: `, a closing line per load, the worst exit status | that part alone |
+| `fundament check` | the site, then each part: its lines behind `part <part>: `, whether it is fresh among them, a closing line per load, the worst exit status | that part alone |
 | `fundament flows` | the site's lock, then each part's under `part <part>:`; exit 1 while one differs | that part's; `--baseline`, `--apply`, `--prune` write the load named alone |
 | `fundament secret SITE slots` | the site's slots, then each part's with `part=<part>` | that part's |
 | `fundament doc` | the site's handbook, with the model's pages of each part beside the site's | refused: a part has no handbook of its own |
 | `fundament secret` `put`, `get`, `init`, `exists`, `list`, `rm`, `check` | the site's refs | the part's, behind its prefix; `init-store` is the site's alone |
 | `fundament converge`, `play`, `ssh`, `cp` | a run of the site: none of a part's hosts | a run of the part: the boundary and the snapshot are the site's directory, the load and the store the part's |
 | `fundament part ... build` | refused, with the form to use | the part's converges and plays in order, at home ([../operate/build-part.md](../operate/build-part.md)) |
+| `fundament part ... pack` | refused, with the form to use | the archive, the homes and the shares, sent from the site ([../operate/pack-part.md](../operate/pack-part.md)) |
 
 A run takes one load. A part's own host named in a run of the site (`--limit`, a play's
-`-e`, the host of `ssh` or `cp`) is refused by name, with the part's path.
+`-e`, the host of `ssh` or `cp`) is refused by name, with the part's path. The pack is the one
+run that reaches a host of the other load, by address and key alone
+([What the pack sends](#what-the-pack-sends)).
 
 A part's lock is `parts/<part>.lock`, its proposed rows `parts/<part>.proposed`, beside its
 file; neither is read by a load. `flows --accept` edits a site's `policy.yml` alone: a part's

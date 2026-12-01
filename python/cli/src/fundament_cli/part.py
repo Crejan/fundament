@@ -8,15 +8,19 @@ restored copy of the directory; the twins. It keeps no record of a run: a conver
 are idempotent and ask their hosts, so a second build runs them again and they change nothing
 that is done. It stops at the first run that fails, with that run's status, and names what a
 human does where a run fails by design: an image the node does not fetch, a restored copy
-without a realm. A step nothing in the product does (the content of a share the part serves)
-is a human's act: the build stops there, says what is to be done, and a second build goes on
-from it. Only such an act is kept, in the part's run state (`<state>/build.json`, by the
-part's key), since no host can be asked; a record that cannot be read says so and no act
+without a realm. A step the build does not do (the content of a share the part serves, which
+the pack sends where the share names a dataset) is a human's act: the build stops there, says
+what is to be done, and a second build goes on from it. Only such an act is kept, in the
+part's run state (`<state>/build.json`, by the part's key), since no host can be asked; a
+record that cannot be read says so and no act
 counts as done. Before its first step the build stops while a host key of the part is pending
 (`inventory.host_key_findings`), naming the hosts.
 
 Exit: 0 built; a failed run's own status; 2 usage, a site's path, a part that does not load;
 3 a human's act is due, or a host key is pending.
+
+`fundament part SITE_DIR/PART pack`, the second verb, sends the part what it travels with
+before departure: `fundament_cli.pack`.
 """
 
 from __future__ import annotations
@@ -35,12 +39,13 @@ from fundament_model import ModelError, load_site
 from fundament_secrets.errors import StoreDenied
 from fundament_secrets.site import parts_of
 
+from . import pack
 from .converge import boundary, release, report
 from .converge.cli import site_target
 from .converge.errors import FAILED, MISSING, OK, UNAVAILABLE, USAGE, ConvergeError, Refused
 from .converge.settings import load_run_settings
 
-VERBS = ("build",)
+VERBS = ("build", "pack")
 # The acts a build showed, in the part's run state.
 RECORD = "build.json"
 BOOTSTRAP = "fundament.network.opnsense_bootstrap"
@@ -115,14 +120,18 @@ def plan(site: Any, where: str) -> tuple[list[Run | Act], list[str]]:
                      for host in providers(site, service) if host in managed})
     steps += [_converge(where, [name], (
         f"{name} is a restored copy of the realm: its converge fails while it holds no realm, "
-        "and the failed task names its backup directory. By hand: a full archive of the "
-        f"directory of site {part.site}, its .versions file with it, into that directory on "
-        f"{name}; then",
+        f"and the failed task names its backup directory. `fundament part {where} pack` sends "
+        f"the newest full archive of the directory of site {part.site} there, its .versions "
+        "file with it, and prints the restore (by hand into that directory where no dataset "
+        "holds it); then",
         f"  fundament play {where} identity.restore_directory -e host={name} "
         "-e archive=<ipa-full-...>")) for name in copies]
     for name in part.shares:
         share = site.storage.shares[name]
         steps.append(Act(f"share/{name}", (
+            f"share {name}: `fundament part {where} pack` sends its dataset {share.dataset} "
+            f"from site {part.site}, before the twins are converged."
+            if share.dataset else
             f"share {name}: no play of the product brings its content from site {part.site}. "
             f"By hand: what {', '.join(providers(site, share.service))} serves under "
             f"{share.export}, before the twins are converged.",)))
@@ -217,11 +226,21 @@ def build(site_dir: Path, part: str) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="fundament part", description=__doc__.splitlines()[0],
-                                usage="fundament part SITE_DIR/PART build", allow_abbrev=False)
+    p = argparse.ArgumentParser(
+        prog="fundament part", description=__doc__.splitlines()[0], allow_abbrev=False,
+        usage="fundament part SITE_DIR/PART (build | pack [--overwrite NAME]... [--check])")
     verbs = p.add_subparsers(dest="verb", required=True)
     verbs.add_parser("build", help="the part's converges and plays in order, stopping where "
                      "a human must act; run again, it goes on")
+    packing = verbs.add_parser("pack", help="before departure: the site's newest directory "
+                               "archive, the homes and the shares the part names, sent to "
+                               "the part and never back")
+    packing.add_argument("--overwrite", action="append", default=[], metavar="NAME",
+                         help="home/<login> or share/<name>: send it though the part wrote "
+                              "to its copy since it was last sent; repeatable")
+    packing.add_argument("--check", action="store_true",
+                         help="ask both ends everything a pack asks and refuse what it "
+                              "would refuse; send nothing")
     return p
 
 
@@ -233,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv and not argv[0].startswith("-") and argv[0] not in VERBS:
         target, argv = argv[0], argv[1:]
     try:
-        parser().parse_args(argv)
+        args = parser().parse_args(argv)
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
     try:
@@ -241,7 +260,9 @@ def main(argv: list[str] | None = None) -> int:
         if part is None:
             names = ", ".join(parts_of(site_dir)) or "none"
             raise Refused(f"{site_dir} is a site, and this command takes a part of one: "
-                          f"fundament part {site_dir}/<part> build (its parts: {names})")
+                          f"fundament part {site_dir}/<part> {args.verb} (its parts: {names})")
+        if args.verb == "pack":
+            return pack.pack(site_dir, part, args.overwrite, args.check, run)
         return build(site_dir, part)
     except (ConvergeError, StoreDenied, OSError) as exc:
         for text in report.refusal(exc):

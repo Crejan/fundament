@@ -1,0 +1,78 @@
+---
+# One dataset, asked on both hosts; nothing here changes either.
+# In: pack_item {key, source, target}. Out: its entry in pack_plans.
+
+- name: "Read whether the source has {{ pack_item.source }} mounted"
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -o, mounted, "{{ pack_item.source }}"]
+  delegate_to: "{{ pack_source }}"
+  register: pack_source_mounted
+  changed_when: false
+  check_mode: false
+
+# A send reads the snapshot and not the mount: an unmounted dataset is a source in a state
+# nobody should copy from without looking at it first.
+- name: "Refuse {{ pack_item.source }} unless the source has it mounted"
+  ansible.builtin.assert:
+    that: pack_source_mounted.stdout | trim == 'yes'
+    fail_msg: >-
+      {{ pack_item.source }} on {{ pack_source_name }} is not mounted
+      ({{ pack_source_mounted.stdout | trim }}). Nothing was sent. Mount it there, or find
+      out why it is not, before it is sent anywhere.
+    quiet: true
+
+# The parent: on a first run the dataset is not there yet, and its receive creates it.
+- name: "Prove the parent of {{ pack_item.target }} on the target"
+  ansible.builtin.include_tasks: ready.yml
+  vars:
+    pack_ready_dataset: "{{ pack_item.target | dirname }}"
+
+- name: "List the snapshots the source holds of {{ pack_item.source }}"
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -o, name, -t, snapshot, -s, creation, "{{ pack_item.source }}"]
+  delegate_to: "{{ pack_source }}"
+  register: pack_source_snaps
+  changed_when: false
+  check_mode: false
+
+# A failure here reads as "no such dataset", a first and full send; were the dataset there
+# after all, the receive would refuse it, since no stream is ever forced over one.
+- name: "List the snapshots the target holds of {{ pack_item.target }}"
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -o, name, -t, snapshot, -s, creation, "{{ pack_item.target }}"]
+  register: pack_target_snaps
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Decide how {{ pack_item.key }} travels"
+  ansible.builtin.set_fact:
+    pack_plan: >-
+      {{ pack_item.source | fundament.storage.zfs_send_plan(
+           pack_source_snaps.stdout, pack_target_snaps.stdout, pack_snapshot,
+           pack_target_snaps.rc == 0) }}
+
+- name: "Read what the target wrote to {{ pack_item.target }} since {{ pack_plan.base }}"
+  ansible.builtin.command:
+    argv:
+      - zfs
+      - get
+      - -Hp
+      - -o
+      - value
+      - "written@{{ pack_plan.base }}"
+      - "{{ pack_item.target }}"
+  register: pack_written
+  changed_when: false
+  check_mode: false
+  when: pack_plan.mode == 'incremental'
+
+# Newer: bytes written since the base, or a snapshot taken there after it.
+- name: "Note the plan of {{ pack_item.key }}"
+  ansible.builtin.set_fact:
+    pack_plans: >-
+      {{ pack_plans | default({}) | combine({pack_item.key: pack_plan | combine({
+           'label': pack_item.key ~ ' (' ~ pack_item.target ~ ')',
+           'newer': pack_plan.mode == 'incremental'
+                    and ((pack_written.stdout | default('0') | trim | int) > 0
+                         or pack_plan.ahead | length > 0)})}) }}

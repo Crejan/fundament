@@ -21,11 +21,13 @@ site's file server is a container, another's the pool host.
 | `nfs_tls` | `nfs_tls` (the host serves or mounts an `xprtsec` share), `storage`, before both, after `host_tls` | [nfs_tls](#nfs_tls) |
 | `backup` | `backups` (an entry names the host), `storage` | [backup](#backup) |
 | `nfs_scratch` | `nfs_scratch` (the pool's host of a scratch dataset, or its share's server), `service` | [nfs_scratch](#nfs_scratch) |
+| `pack` | no row: run by the playbook `pack_part.yml` alone | [pack](#pack) |
 
 | Playbook | Variables | What |
 |---|---|---|
 | `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; [`fundament play`](converge/index.md#fundament-play) |
 | `empty_scratch.yml` | `person` | Empties one person's scratch directory on every scratch server, keeping it; `--check` lists what goes |
+| `pack_part.yml` | `snapshot`, `result`, `overwrite`, given by `fundament part SITE/<part> pack` | Sends a part of a site its directory archive, homes and shares; the operator's alone |
 
 These roles use builtin modules only (`nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands):
 they were ported before the release vendored `community.general` and `ansible.posix`, and need neither.
@@ -244,6 +246,48 @@ envs_dirs:
 
 Both under one person's directory: a hard link cannot cross datasets or mounts, so a cache on
 local disk and environments on the scratch would copy every file.
+
+## pack
+
+What a part of a site travels with, sent from one host of the site onto one of the part
+([operate/pack-part.md](operate/pack-part.md),
+[model/part.md#what-the-pack-sends](model/part.md#what-the-pack-sends)).
+No profile row: the playbook `pack_part.yml` runs it on the host that is written, and the
+runner binds what is sent and both ends from the two loads (`fundament_play.pack`). The host
+that is read is reached by delegation; each stream is one pipe on the controller between two
+ssh sessions of the run, since the two hosts trust each other with nothing.
+
+`tasks/main.yml` is ordered for safety: every question and every refusal first, then the sends.
+
+- The archive: the newest `<prefix>*` directory of the source dataset with its `<sibling>` file
+  (filter `newest_archive`), digested on both hosts by one pipeline over contents and relative
+  paths; `tar` into `tar`; a copy whose digest differs is refused, a partial one cleared first.
+- A dataset: `zfs send` into `zfs recv`, full where the target has none, else incremental from
+  the newest snapshot both hold (filter `zfs_send_plan`), by the snapshot `pack_snapshot` taken
+  on the source. Never `-w` and never `-p`: a raw stream would need the sender's key on the
+  receiver, and what lands takes the target's properties and its own encryption, read back.
+- Refused before anything changes: a target dataset, or a dataset's parent, that is not mounted,
+  unlocked, encrypted and backing its path (`tasks/ready.yml`); a dataset the target holds
+  without a common snapshot; one written on the target since the base (`written@<base>`, or a
+  snapshot taken there), unless `pack_overwrite` names it, which alone adds `-F`.
+
+Inputs: `pack_source`, `pack_ssh`, `pack_from`, `pack_to`, `pack_snapshot` (required),
+`pack_datasets`, `pack_archive`, `pack_overwrite`, `pack_result`, `pack_again`,
+`pack_source_name`, `pack_target_name`. Programs on the hosts: `zfs`, `findmnt`, `find`, `tar`,
+`sha256sum`, all of the base system or the pool's.
+
+Traps:
+
+- With its pool locked a target's path is a plain directory of the root pool; `zfs` says what it
+  mounted, `findmnt` what backs the path.
+- Without `-F` the receive itself refuses a target written between the plan and the stream.
+- Any byte written counts, an access time too: a dataset served with `atime` on reads as newer.
+- A dataset's parent on the target is proved, since a first receive creates the dataset: a parent
+  that is not mounted itself (a pool root with `canmount=off`) is refused.
+- A dataset without a common snapshot is never destroyed here; the refusal names the command.
+- `--check` runs every read and announces each snapshot and stream; nothing is sent.
+- The run's snapshots stay on both hosts and nothing prunes them: the newest both hold is the
+  base of the next increment.
 
 ## fundament-nfsd-exporter
 

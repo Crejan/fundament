@@ -11,10 +11,11 @@ pages against their fixed layout (`layout:`, `fundament_cli.layout`). A line the
 entry no line matches is a new line (`fundament_cli.acknowledged`). An entry of
 `vulnerabilities.yml` past its `until` is a `finding:` line: the check reads the clock, the
 load never does. A site with parts (`parts/<part>.yml`) is answered for itself and then for
-each part: the load's findings and the part's lock, each line behind `part <name>: `, each
-load with its own closing line, the exit status the worst; a part's path (`SITE/<part>`)
-answers for that part alone. A part's lines are acknowledged in the site's file, by an entry
-that names the part. The first line on stderr
+each part: the load's findings, the part's lock and whether the part is fresh (what its pack
+sent, read from this controller's run state: `fundament_cli.pack.stale`), each line behind
+`part <name>: `, each load with its own closing line, the exit status the worst; a part's
+path (`SITE/<part>`) answers for that part alone. A part's lines are acknowledged in the
+site's file, by an entry that names the part. The first line on stderr
 names the release and the commit it was built from, as `fundament --version` does. Exit 0
 with no line, 1 with any, acknowledged or not, 2 refused. `--roles-out` writes the site's role
 catalogue, as `fundament-catalogue-roles --site --out` does, when the roles pass.
@@ -41,7 +42,7 @@ from fundament_model.vulns import expired_lines
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import parts_of, site_directory, split_part
 
-from . import acknowledged, layout
+from . import acknowledged, layout, pack
 from .converge import release
 from .converge.errors import FAILED, OK, USAGE
 
@@ -99,6 +100,7 @@ def check(site_dir: Path, roles_out: Path | None) -> tuple[list[str], list[str]]
     if proposal := proposed_finding(site, site_dir):
         findings.append(f"finding: {proposal}")
     if part is not None:
+        findings += [f"finding: {line}" for line in pack.stale(site, site_dir)]
         return [], findings
     try:
         findings += [f"role: {p}" for p in role_problems(site_dir, roles_out)]

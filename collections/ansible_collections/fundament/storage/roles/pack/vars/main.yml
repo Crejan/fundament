@@ -1,0 +1,7 @@
+---
+# The archive's digest, one pipeline run alike on both hosts from the archives' directory:
+# contents and relative paths, so a half-extracted archive cannot pass; null-delimited and in
+# the C locale, so neither a name nor a locale reorders the files.
+pack_archive_digest_pipeline: >-
+  find {{ pack_archive_found.name | quote }} {{ pack_archive_found.sibling | quote }}
+  -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1

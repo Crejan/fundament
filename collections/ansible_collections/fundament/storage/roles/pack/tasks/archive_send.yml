@@ -1,0 +1,77 @@
+---
+# The archive, sent; reached only once everything passed its plan and both refusals.
+
+# What lies under these two names while the digests differ is a partial run of this same
+# transfer: the name carries its time, so it is no other archive. Cleared, never extracted
+# over, and whatever the first digest said: the likeliest break leaves the sibling, the last
+# member, missing, and the pipeline then has no digest to compare.
+- name: Clear an earlier, partial copy on the target
+  ansible.builtin.file:
+    path: "{{ pack_archive_into }}/{{ item }}"
+    state: absent
+  loop:
+    - "{{ pack_archive_found.name }}"
+    - "{{ pack_archive_found.sibling }}"
+  when: not (pack_archive_there | bool)
+
+- name: "Say that the real run streams {{ pack_archive_found.name }} to the target"
+  ansible.builtin.debug:
+    msg: >-
+      tar of {{ pack_archive_found.name }} and {{ pack_archive_found.sibling }} in
+      {{ pack_archive_from }} on {{ pack_source_name }}, into {{ pack_archive_into }} on
+      {{ pack_target_name }}
+  when:
+    - ansible_check_mode
+    - not (pack_archive_there | bool)
+  changed_when: true
+
+# One pipe on the controller: the archive is there in memory only and lies on no third disk,
+# and the two hosts hold no trust in each other.
+- name: "Stream {{ pack_archive_found.name }} to the target"
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      {{ pack_ssh | map('quote') | join(' ') }} {{ pack_from | quote }}
+      {{ ['tar', '-C', pack_archive_from, '--numeric-owner', '-cf', '-',
+          pack_archive_found.name, pack_archive_found.sibling]
+         | map('quote') | join(' ') | quote }}
+      | {{ pack_ssh | map('quote') | join(' ') }} {{ pack_to | quote }}
+      {{ ['tar', '-C', pack_archive_into, '--numeric-owner', '-xpf', '-']
+         | map('quote') | join(' ') | quote }}
+    executable: /bin/bash
+  delegate_to: localhost
+  changed_when: true
+  when: not (pack_archive_there | bool)
+
+- name: "Digest {{ pack_archive_found.name }} on the target"
+  ansible.builtin.shell:
+    cmd: "set -o pipefail; {{ pack_archive_digest_pipeline }}"
+    chdir: "{{ pack_archive_into }}"
+    executable: /bin/bash
+  register: pack_archive_after
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Refuse a copy that differs from the source's
+  ansible.builtin.assert:
+    that: pack_archive_after.stdout == pack_archive_digest.stdout
+    fail_msg: >-
+      {{ pack_archive_found.name }} on {{ pack_target_name }} digests to
+      {{ pack_archive_after.stdout }}, on {{ pack_source_name }} to
+      {{ pack_archive_digest.stdout }}: the copy is incomplete, and nothing is to be restored
+      from it. Sending again clears it first.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Note the archive as sent
+  ansible.builtin.lineinfile:
+    path: "{{ pack_result }}"
+    line: >-
+      {{ {'key': 'archive', 'name': pack_archive_found.name,
+          'mtime': pack_archive_found.mtime} | to_json }}
+    create: true
+    mode: "0600"
+  delegate_to: localhost
+  when:
+    - pack_result | length > 0
+    - not ansible_check_mode

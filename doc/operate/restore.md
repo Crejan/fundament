@@ -47,8 +47,9 @@ lock for its deadline (`--hours`, a day unless given; exit 75 when the lock is n
   from the store's remote.
 - **The directory.** `restore_directory` needs the archive and its `.versions` file on the
   server; selecting the archive and moving it there are the site's
-  ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)). A restored
-  copy of a realm is marked with `params.restored_copy` on its service.
+  ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)), and for a
+  part of a site the pack's ([pack-part.md](pack-part.md)). A restored copy of a realm is marked
+  with `params.restored_copy` on its service.
 
 ## What the product does not offer
 
@@ -57,8 +58,8 @@ lock for its deadline (`--hours`, a day unless given; exit 75 when the lock is n
 - A restore of a whole lost pool: `setup_zfs_pool` creates a pool, and datasets come back one by
   one with `--as-dataset` and a swap by hand.
 - A restore host, and the restore tag of `reprovision` ([../storage.md#gaps](../storage.md#gaps)).
-- Moving a directory archive to its server, and the provider side of an offsite repository
-  (accounts, keys).
+- Moving a directory archive to its server, but for a part of a site
+  ([pack-part.md](pack-part.md)), and the provider side of an offsite repository (accounts, keys).
 - A backup of the controller's state (the carried `known_hosts`, the run outputs).
 
 ## What the site writes in `by-hand.md`

@@ -13,8 +13,10 @@ what the model says the host holds.
 | `nfs_tls` | storage | RPC-with-TLS: tlshd on the host's certificate (`fundament.linux.host_tls`) |
 | `backup` | storage | The `fundament-backup` jobs, restic, sanoid, the collectors, reprovision |
 | `nfs_scratch` | service | A NAS scratch dataset: per-person directories, dedup, quotas, usage |
+| `pack` | none | Datasets and one archive from one host onto another's encrypted pool; the playbook's |
 
 | Playbook | Variables | What |
 |---|---|---|
 | `setup_zfs_pool.yml` | `host`, `pool` | Create one declared pool, under the guards of `zfs_pool` |
 | `empty_scratch.yml` | `person` | Empty one person's scratch directory, keeping it |
+| `pack_part.yml` | by `fundament part SITE/<part> pack` | Send a part of a site what it travels with |

@@ -1,0 +1,81 @@
+---
+# Packs a part of a site: its site's newest directory archive, the homes and shares it names.
+# fundament part <site>/<part> pack [--overwrite NAME]... [--check]
+# From the site to the part and never back, before departure. Started by that command, which
+# names the run's snapshot (snapshot) and reads what was sent (result).
+# Both ends come from the runner (fundament_play.pack), each at the address its own
+# load connects to, pinned on the host key its own load commits. The run calls them by the
+# two names the runner gives, which no model host has: a twin carries its original's name,
+# so no name of either load connects anything here.
+- name: Find both ends by address and key
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Refuse a run the command did not start
+      ansible.builtin.assert:
+        that:
+          - fundament_play.pack is defined
+          - snapshot | default('') is match('^[A-Za-z0-9][A-Za-z0-9_.-]*\\Z')
+        fail_msg: >-
+          started by `fundament part <site>/<part> pack`, which names the snapshot; the
+          runner binds both ends for a part's path alone
+        quiet: true
+
+    # ssh's own check, strict on the one key the end's load commits: an address another
+    # machine answers on is refused here, before anything is read.
+    - name: Ask each end at its address
+      ansible.builtin.command:
+        argv: "{{ fundament_play.pack.ssh + ['-o', 'ConnectTimeout=10', item.address, 'true'] }}"
+      loop: "{{ [fundament_play.pack.source, fundament_play.pack.target] }}"
+      loop_control:
+        label: "{{ item.what }} at {{ item.address }}"
+      register: pack_asked
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Refuse unless both ends answered as themselves
+      ansible.builtin.assert:
+        that: item.rc == 0
+        fail_msg: >-
+          {{ item.item.what }} did not answer at {{ item.item.address }} with the host key
+          its load commits ({{ item.stderr | default('') | trim }}). Nothing was read or
+          sent. The controller reaches both ends at once, each at the address a run of its
+          own load connects to.
+        quiet: true
+      loop: "{{ pack_asked.results }}"
+      loop_control:
+        label: "{{ item.item.what }}"
+
+    - name: Name the two ends for this run
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        ansible_host: "{{ item.address }}"
+        ansible_user: "{{ item.user }}"
+      loop: "{{ [fundament_play.pack.source, fundament_play.pack.target] }}"
+      loop_control:
+        label: "{{ item.name }}: {{ item.what }}"
+      changed_when: false
+
+# On the end that is written; the end that is read is delegated to and never written, bar
+# the snapshot that is sent. The direction is no argument.
+- name: Send from the site to the part
+  hosts: "{{ fundament_play.pack.target.name }}"
+  gather_facts: false
+  tasks:
+    - name: Send the archive and the datasets
+      ansible.builtin.include_role:
+        name: fundament.storage.pack
+      vars:
+        pack_source: "{{ fundament_play.pack.source.name }}"
+        pack_source_name: "{{ fundament_play.pack.source.what }}"
+        pack_target_name: "{{ fundament_play.pack.target.what }}"
+        pack_ssh: "{{ fundament_play.pack.ssh }}"
+        pack_from: "{{ fundament_play.pack.source.address }}"
+        pack_to: "{{ fundament_play.pack.target.address }}"
+        pack_snapshot: "{{ snapshot }}"
+        pack_datasets: "{{ fundament_play.pack.datasets }}"
+        pack_archive: "{{ fundament_play.pack.archive }}"
+        pack_overwrite: "{{ (overwrite | default('')).split(',') | select | list }}"
+        pack_result: "{{ result | default('') }}"
+        pack_again: "{{ fundament_play.pack.again }}"

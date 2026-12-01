@@ -185,6 +185,13 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
     ("fundament.storage.nfs_server", "files/24-nfs-server.conf", "apt-insecure", "", "",
      "trusted = yes"):
         "gssproxy's service option, in a file written to /etc/gssproxy: no apt text",
+    # The pack of a part asks each end at its address before anything is read.
+    ("ansible_collections/fundament/storage/playbooks/pack_part.yml", "pack_part.yml", "shell",
+     "Ask each end at its address", "d07e1ebe36775cea",
+     "{{ fundament_play.pack.ssh + ['-o', 'ConnectTimeout=10', item.address, 'true'] }}"):
+        "the run's own ssh with its configuration file and an address, both the runner's "
+        "(fundament_play, bound from the model, never -e), and the literal command true: "
+        "no word of a site reaches a shell",
 }
 
 # (owner, rule) -> why every hit of that rule in that role is its mechanism, for a role whose
@@ -223,6 +230,18 @@ ROLE_EXCEPTIONS: dict[tuple[str, str], str] = {
         "the API calls run where the appliance's management address answers, a per-host input",
     ("fundament.network.opnsense_captive_portal", "delegate"):
         "the API call runs where the appliance's management address answers, a per-host input",
+    # fundament.storage: the pack of a part, the one role that works on two hosts.
+    ("fundament.storage.pack", "delegate"):
+        "the host that is read is the delegate, under the name the play gives it (the "
+        "runner's, bound by address and key, never a site value); each stream and each line "
+        "of what was sent runs on the literal localhost, the controller between the two",
+    ("fundament.storage.pack", "shell"):
+        "a stream is two ssh sessions of the run joined by one pipe on the controller, the "
+        "archive's digest one pipeline on either host; every word a site value reaches is "
+        "quoted, a remote command's twice",
+    ("fundament.storage.pack", "apt-insecure"):
+        "one JSON line per thing sent, into the file the play names on the controller; the "
+        "role writes no apt text",
 }
 
 RULES = {

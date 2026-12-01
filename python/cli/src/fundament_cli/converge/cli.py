@@ -353,12 +353,14 @@ class Context:
 class Plan:
     """What differs between the verbs: the hosts whose empty host-key slot stops the run, those
     whose key is decided and probed before the play, the run files, the child's command, the
-    host whose presented key this run accepts (`--rekey`)."""
+    host whose presented key this run accepts (`--rekey`), and for the pack of a part its two
+    ends (`ssh.End`): the one run whose agent holds the automation key of a second load."""
     hosts: Sequence[str]
     probed: Sequence[str]
     write: Callable[[Path], None]
     argv: Callable[[Path], list[str]]
     rekey: str | None = None
+    ends: Sequence[Any] = ()
 
 
 def run_playbook(site_text: str, facts: dict[str, Any],
@@ -464,10 +466,16 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             facts["first_use"] = [h for h, w in facts["host_trust"].items()
                                   if w == ssh.FIRST_USE]
             (run / ssh.SSH_CONFIG).write_text(
-                ssh.ssh_config(run, inv, snap, tools["ssh"], modes))
+                ssh.ssh_config(run, inv, snap, tools["ssh"], modes, plan.ends))
+            ssh.pin_ends(run, plan.ends)
             agent.start()
             agent.add(store.get(ssh.AUTOMATION_KEY), settings.agent_key_lifetime)
-            agent.verify(snap)
+            # A pack alone: the other load's key, read through that load's view of the store.
+            others = sorted({end.load for end in plan.ends} - {snap})
+            for load in others:
+                other = open_store(load, public_root=site_dir / "public", checkout=site_dir)
+                agent.add(other.get(ssh.AUTOMATION_KEY), settings.agent_key_lifetime)
+            agent.verify(snap, *others)
             # Scans and probes after the agent: a jump's hop authenticates through it.
             if empty:
                 facts["scans"] = [

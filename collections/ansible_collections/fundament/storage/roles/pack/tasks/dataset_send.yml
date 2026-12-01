@@ -1,0 +1,97 @@
+---
+# One dataset, sent; reached only once every dataset passed its plan and both refusals.
+# In: pack_item {key, source, target}, its entry in pack_plans.
+
+- name: "Say that the real run snapshots {{ pack_item.source }} on the source"
+  ansible.builtin.debug:
+    msg: "zfs snapshot {{ pack_item.source }}@{{ pack_snapshot }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: "Snapshot {{ pack_item.source }} on the source"
+  ansible.builtin.command:
+    argv: [zfs, snapshot, "{{ pack_item.source }}@{{ pack_snapshot }}"]
+  delegate_to: "{{ pack_source }}"
+  changed_when: true
+
+- name: "Say that the real run streams {{ pack_item.key }} to the target"
+  ansible.builtin.debug:
+    msg: >-
+      {{ pack_plans[pack_item.key].mode }}: zfs send
+      {{ pack_plans[pack_item.key].send | join(' ') }} on {{ pack_source_name }}, into zfs
+      recv {{ pack_receive | join(' ') }} on {{ pack_target_name }}
+  when: ansible_check_mode
+  changed_when: true
+  vars:
+    pack_receive: >-
+      {{ (['-F'] if pack_item.key in pack_overwrite else []) + [pack_item.target] }}
+
+# A plain stream, never -w: a raw one keeps the sender's encryption, and the target would
+# need the sender's key to read it. No -p either: what is received takes the target's own
+# properties. One pipe on the controller, since the two hosts hold no trust in each other.
+# -F only for a dataset named to be overwritten: without it the receive itself refuses a
+# target written since the plan was made.
+- name: "Stream {{ pack_item.key }} to the target ({{ pack_plans[pack_item.key].mode }})"
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      {{ pack_ssh | map('quote') | join(' ') }} {{ pack_from | quote }}
+      {{ (['zfs', 'send'] + pack_plans[pack_item.key].send) | map('quote') | join(' ')
+         | quote }}
+      | {{ pack_ssh | map('quote') | join(' ') }} {{ pack_to | quote }}
+      {{ (['zfs', 'recv'] + pack_receive) | map('quote') | join(' ') | quote }}
+    executable: /bin/bash
+  delegate_to: localhost
+  changed_when: true
+  vars:
+    pack_receive: >-
+      {{ (['-F'] if pack_item.key in pack_overwrite else []) + [pack_item.target] }}
+
+- name: "Confirm the target holds {{ pack_item.target }}@{{ pack_snapshot }}"
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -o, name, "{{ pack_item.target }}@{{ pack_snapshot }}"]
+  changed_when: false
+  when: not ansible_check_mode
+
+# Encryption is why no raw stream is sent, so it is read off what landed and not taken from
+# the flags: encrypted, by a key of the target's own pool, and that key loaded.
+- name: "Read how {{ pack_item.target }} is encrypted on the target"
+  ansible.builtin.command:
+    argv:
+      - zfs
+      - list
+      - -H
+      - -o
+      - encryption,keystatus,encryptionroot
+      - "{{ pack_item.target }}"
+  register: pack_crypt
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: "Refuse {{ pack_item.target }} unless the target's own key encrypts it"
+  ansible.builtin.assert:
+    that:
+      - pack_crypt_fields | length == 3
+      - pack_crypt_fields[0] != 'off'
+      - pack_crypt_fields[1] == 'available'
+      - pack_crypt_fields[2].split('/') | first == pack_item.target.split('/') | first
+    fail_msg: >-
+      {{ pack_item.target }} on {{ pack_target_name }} reports encryption, key and
+      encryption root "{{ pack_crypt.stdout | trim }}". It is to be encrypted under a root
+      of its own pool, the key loaded; anything else is readable only with a key that did
+      not travel, or lies in the clear.
+    quiet: true
+  when: not ansible_check_mode
+  vars:
+    pack_crypt_fields: "{{ pack_crypt.stdout.split(none, 2) }}"
+
+- name: "Note {{ pack_item.key }} as sent"
+  ansible.builtin.lineinfile:
+    path: "{{ pack_result }}"
+    line: "{{ {'key': pack_item.key, 'snapshot': pack_snapshot} | to_json }}"
+    create: true
+    mode: "0600"
+  delegate_to: localhost
+  when:
+    - pack_result | length > 0
+    - not ansible_check_mode

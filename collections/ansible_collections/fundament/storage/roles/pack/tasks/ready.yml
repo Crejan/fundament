@@ -1,0 +1,66 @@
+---
+# The target dataset is mounted, unlocked and encrypted, and its path is that dataset. With
+# its pool locked the path is a plain directory of the root pool: what lands there lies in
+# the clear on a machine that leaves the building, and nothing says so. zfs says what it has
+# mounted; findmnt says what backs the path, and only that sees something mounted over it.
+# In: pack_ready_dataset. Out: pack_ready_dir, its mountpoint, once proved.
+
+- name: "Read {{ pack_ready_dataset }} on the target"
+  ansible.builtin.command:
+    argv:
+      - zfs
+      - list
+      - -H
+      - -o
+      - mounted,encryption,keystatus,mountpoint
+      - "{{ pack_ready_dataset }}"
+  register: pack_ready_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# The mountpoint is the last field and the line is split three times: a space stays in it.
+- name: "Refuse {{ pack_ready_dataset }} unless it is mounted, unlocked and encrypted"
+  ansible.builtin.assert:
+    that:
+      - pack_ready_state.rc == 0
+      - pack_ready_fields | length == 4
+      - pack_ready_fields[0] == 'yes'
+      - pack_ready_fields[1] != 'off'
+      - pack_ready_fields[2] == 'available'
+    fail_msg: >-
+      {{ pack_ready_dataset }} on {{ pack_target_name }} is not a mounted, unlocked,
+      encrypted dataset (mounted, encryption, key, mountpoint:
+      {{ pack_ready_state.stdout | default('', true) | trim
+         or pack_ready_state.stderr | default('', true) | trim }}). Nothing was sent. Unlock
+      its pool there (`zfs load-key`, then `zfs mount -a`); where the dataset does not exist,
+      the converge that creates it has not run.
+    quiet: true
+  vars:
+    pack_ready_fields: "{{ pack_ready_state.stdout.split(none, 3) }}"
+
+- name: "Note where {{ pack_ready_dataset }} is mounted"
+  ansible.builtin.set_fact:
+    pack_ready_dir: "{{ pack_ready_state.stdout.split(none, 3)[3] }}"
+
+- name: "Read what backs {{ pack_ready_dir }}"
+  ansible.builtin.command:
+    argv: [findmnt, -n, -o, "FSTYPE,SOURCE", --target, "{{ pack_ready_dir }}"]
+  register: pack_ready_mount
+  changed_when: false
+  check_mode: false
+
+- name: "Refuse {{ pack_ready_dir }} unless that dataset backs it"
+  ansible.builtin.assert:
+    that:
+      - pack_ready_backing | length == 2
+      - pack_ready_backing[0] == 'zfs'
+      - pack_ready_backing[1] == pack_ready_dataset
+    fail_msg: >-
+      {{ pack_ready_dir }} on {{ pack_target_name }} is backed by
+      "{{ pack_ready_mount.stdout | trim }}", not by {{ pack_ready_dataset }} on zfs:
+      something is mounted over it, and what is written there would not land on the
+      encrypted pool. Nothing was sent.
+    quiet: true
+  vars:
+    pack_ready_backing: "{{ pack_ready_mount.stdout.split(none, 1) }}"

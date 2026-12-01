@@ -10,8 +10,9 @@ Every play gets `fundament_play`: the run's output directory (`output`), where a
 report goes, the provider slots its controller tasks read (`controller_refs`, from
 `fundament_model.controller_refs`), the only ones the secret lookup renders on the controller,
 and for a value naming a play target that site rows select, how its carrier runs
-them (`site_roles`, `site_role_plan`), what `linux.site_roles` reads. A play in `OPERATOR_PLAYS`
-is refused in an agent session before the site loads, as `fundament ssh` is.
+them (`site_roles`, `site_role_plan`), what `linux.site_roles` reads. The pack of a part
+(`PACK`) gets `pack` too: what it sends, and its two ends (`pack_binding`). A play in
+`OPERATOR_PLAYS` is refused in an agent session before the site loads, as `fundament ssh` is.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from typing import Any
 from fundament_secrets.provider import AGENT_SESSION, agent_session
 
 from . import release
-from .ansible_cfg import PLAY_VARS, playbook_argv
+from .ansible_cfg import PLAY_VARS, SSH_CONFIG, playbook_argv
 from .cli import Context, Plan, _Parser, part_host_refusal, run_playbook, run_verb
 from .errors import OK, Refused
 
@@ -36,10 +37,14 @@ PLAYBOOK = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 # The runner's own variable of a play: data the playbook reads, never an `-e` key.
 PLAY_VAR = "fundament_play"
-# Plays that read a provider's management token, act on a person or issue, rotate or revoke a
-# credential: an agent session never runs them, `--check` included, as it never runs
-# `fundament ssh`. The refusal stops a mistake; the boundary is that a sandboxed agent cannot
-# read the store.
+# The pack of a part of a site: the one play that reaches hosts of two loads. Its ends are
+# named by these words in the run, which no model host is called.
+PACK = "storage.pack_part"
+SOURCE, TARGET = "pack_source", "pack_target"
+# Plays that read a provider's management token, act on a person, issue, rotate or revoke a
+# credential, or hold a second load's key: an agent session never runs them, `--check`
+# included, as it never runs `fundament ssh`. The refusal stops a mistake; the boundary is
+# that a sandboxed agent cannot read the store.
 OPERATOR_PLAYS = {
     "identity.ca_intermediate": "it mints the online signer with the CA's root key from the store",
     "identity.ca_revoke": "it revokes a person's certificates at the signer",
@@ -54,6 +59,7 @@ OPERATOR_PLAYS = {
     "identity.rotate_certificate": "it revokes a person's certificates and reissues them",
     "network.mesh_inventory": "it reads the mesh account with its management token",
     "network.vpn_client_cert": "it signs a person's VPN certificate with the site CA's key",
+    PACK: "its run holds the automation keys of a site and of its part at once",
 }
 
 
@@ -152,8 +158,38 @@ def site_role_plan(ctx: Context, named: tuple[str, ...]) -> dict[str, dict[str, 
     return out
 
 
+def pack_binding(ctx: Context) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    """What the pack's play reads (`fundament_play.pack`) and the two hosts its run reaches
+    beside the inventory (`ssh.End`), from the part's load and its site's, both of the
+    snapshot: the site's host that is read and the part's that is written, each at the address
+    its own load connects to, pinned on the host key its own load commits, admitted by its
+    own load's automation key. The run calls them SOURCE and TARGET. No name of either load
+    connects anything: a twin carries its original's name."""
+    from fundament_model import ModelError, load_site
+    from fundament_model import pack as model
+
+    from . import ssh
+
+    part = ctx.site.part
+    if part is None:
+        raise Refused(f"{PACK} packs a part of a site, started by: fundament part "
+                      f"{ctx.site_dir}/<part> pack")
+    home = ctx.snapshot.parent  # the site's directory in the snapshot, beside the part's path
+    try:
+        plan = model.plan(ctx.site, load_site(home))
+    except ModelError as exc:
+        raise Refused("; ".join(exc.problems)) from None
+    binding = model.inputs(plan)
+    binding["source"]["name"], binding["target"]["name"] = SOURCE, TARGET
+    binding["again"] = f"fundament part {ctx.site_dir}/{part.name} pack"
+    ends = (ssh.End(SOURCE, plan.source.address, plan.source.user, plan.source.key, home),
+            ssh.End(TARGET, plan.target.address, plan.target.user, plan.target.key,
+                    ctx.snapshot))
+    return ends, binding
+
+
 def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
-    from .ssh import SEED_HOSTS
+    from .ssh import SEED_HOSTS, resolve_tools
     from .targets import SITE_PARAMS, params_yaml, write_connection, write_site_params, write_source
 
     if not PLAYBOOK.fullmatch(args.playbook):
@@ -179,6 +215,7 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
         named = tuple(dict.fromkeys(v for v in extra.values() if v in ctx.inv.hosts))
         facts["targets"] = list(named)
         carried = site_role_plan(ctx, named)
+        ends, pack = pack_binding(ctx) if args.playbook == PACK else ((), None)
 
         def write(run: Path) -> None:
             from fundament_model import controller_refs
@@ -201,12 +238,16 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
                         "known_hosts": str(run / SEED_HOSTS),
                         "connection": str(write_connection(run, ctx.site, host))}
                 runner["site_params"] = str(run / SITE_PARAMS)
+            if pack is not None:
+                # What a stream runs under on the controller: the run's ssh and its file.
+                runner["pack"] = pack | {
+                    "ssh": [resolve_tools()["ssh"], "-F", str(run / SSH_CONFIG)]}
             variables[PLAY_VAR] = runner
             (run / PLAY_VARS).write_text(params_yaml(variables))
             write_source(run, ctx.snapshot, ctx.as_of)
 
         return Plan(named, named, write, lambda run: playbook_argv(
-            run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff))
+            run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff), ends=ends)
 
     return run_playbook(args.site_dir, facts, plan_of)
 

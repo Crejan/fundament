@@ -74,6 +74,7 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("build-site.md", "Build or change a site's structure"),
          ("describe-part.md", "Describe a part of a site that travels"),
          ("build-part.md", "Build a part of a site at home"),
+         ("pack-part.md", "Pack a part of a site before departure"),
          ("site-pages.md", "Write the site's own pages"),
          ("publish-user-guide.md", "Publish the user guide of a site"))
 OPERATE = "operate/"
@@ -310,6 +311,8 @@ def secrets(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
 APPLIANCE_PLAY = "network.opnsense_converge"
 SITE_ROLES_PLAY = "linux.site_roles"
 GUEST_PLAY = "virt.guest_state"
+# Started by `fundament part SITE/<part> pack` alone; the task list names its page.
+PACK_PLAY = "storage.pack_part"
 
 
 def playbook_lines(names: Iterable[str], collections: Path) -> dict[str, dict[str, Any]]:
@@ -369,7 +372,8 @@ def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, di
     site has (`MODULE_NEEDS`) or every site has (`EVERY_SITE`), one that targets the providers
     of a service type the site has, one whose profile roles some host carries all of, the
     guest play where a guest's run is the operator's, and one that names no profile role and
-    targets no type, of a collection the site runs."""
+    targets no type, of a collection the site runs. Never the pack of a part: its command
+    starts it."""
     live = [h for h in sorted(site.hosts) if not site.hosts[h].parked]
     types = {s.type for s in site.services.values() if providers(site, s.name)}
     used = {_collection(r.role) for h in live for r in input_roles(site, h)}
@@ -378,6 +382,8 @@ def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, di
            if any(PREDICATES[need](site, h) for h in live)}
 
     def applies(play: str, p: dict[str, Any]) -> bool:
+        if play == PACK_PLAY:
+            return False
         # A play with a branch for each kind of site (identity.onboard): where its module's
         # part is missing, the profile roles it names decide.
         if needs := {MODULE_NEEDS[m] for m in p["modules"] if m in MODULE_NEEDS}:

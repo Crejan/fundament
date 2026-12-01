@@ -403,6 +403,18 @@ also gets `fundament_play.checkout`, as a converge gets `fundament_run.checkout`
 directory the snapshot was taken from, whose repository the store opens for
 ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
 
+**The pack of a part.** `storage.pack_part`, started by `fundament part SITE/<part> pack`
+([../operate/pack-part.md](../operate/pack-part.md)), is the one play whose run reaches hosts of
+two loads: the part's, and one host of its site. The plan (`play.pack_binding`) reads both loads of
+the snapshot and adds `fundament_play.pack` (what is sent; each end's address, login and the words a
+message calls it; the ssh words a stream runs under) and two `ssh.End`: the site's host that is
+read and the part's that is written, as `pack_source` and `pack_target`, which no model host is
+called. Each gets a block of `ssh_config` ahead of the inventory's, keyed by its address, strict on
+a file that holds the public half of its host key as its own load commits it and nothing else, and
+offering its own load's automation key; the site's key is read through the site's view of the
+store and joins the part's in the agent, which must then hold exactly the two. Refused in an agent
+session, and for a site's path.
+
 What it does not do:
 
 - **No phase 0.** No pre-flight and no secret gate: a slot a playbook reads holds a value already, or
@@ -968,7 +980,7 @@ controller would answer for it. A role that needs the controller's files uses
 [fundament.core.controller_files](../core.md#controller_files). The role-surface check
 refuses `delegate_to`, `local_action` and `delegate_facts`; each use is an exception
 with its reason in `fundament_model.rolesurface`, pinned by task digest or, for the
-appliance roles, per role.
+appliance roles and the pack of a part, per role.
 
 ## SSH
 
@@ -977,7 +989,8 @@ appliance roles, per role.
 `ssh-agent -D -a <socket dir>/a`, a child of the runner. The automation key
 (`site/automation-key`) is read from the store in the runner's memory and piped into
 `ssh-add -t <agent_key_lifetime> -`, never written; missing is exit 3. The agent must
-then hold exactly the public half `public/site/automation-key.pub`, else exit 1.
+then hold exactly the public half `public/site/automation-key.pub`, else exit 1. The pack
+of a part holds the site's key beside the part's ([fundament play](#fundament-play)).
 
 ### ssh_config
 

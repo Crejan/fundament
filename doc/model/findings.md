@@ -271,6 +271,21 @@ each named), or holds an attachment on a segment the part lacks (left out). One 
 twin. Listed only: what is dropped is the site's to keep, and a value the part wants is its
 own under `values` or on the service's row. [part.md#twins](part.md#twins).
 
+<a id="finding-part-not-fresh"></a>
+### A part not sent since its site changed
+
+No line of `Site.findings`: what was sent and when is a fact of a run, so `fundament check` adds
+it for a part (`fundament_cli.pack.stale`) from the record the part's pack keeps in the part's
+run state on this controller, `<state>/pack.json`
+([../operate/pack-part.md](../operate/pack-part.md)). One line per home of the part's `homes`,
+share of its `shares` and, where the part holds a restored copy of the directory, the archive,
+that no pack sent: `never sent`. One line for an archive older than the time within which the
+site's job writes a newer full one (the `stale_after` of the `full` schedule of
+`fundament-ipa-backup` on the directory server, kept with the record). A record that cannot be
+read is one line, and the part is not known to be fresh. The record is one controller's: on
+another every line reads `never sent`. Listed only.
+[part.md#what-the-pack-sends](part.md#what-the-pack-sends).
+
 <a id="finding-inventory-unpulled"></a>
 ### Hosts the vulnerability scanner has no path to
 
@@ -293,6 +308,7 @@ only. [../observability.md](../observability.md).
 | `finding: policy.lock` | stdout | the lock is missing or differs from the model's rule set (`policy_lock.lock_finding`, [policy.md#policylock](policy.md#policylock)) |
 | `finding: policy.proposed.yml` | stdout | the proposed rows differ from the model's (`policy_lock.proposed_finding`, [policy.md#proposed-rows](policy.md#proposed-rows)) |
 | `finding: vulnerabilities.yml` | stdout | an entry of `vulnerabilities.yml` past its `until`, `<id> for <targets> expired on <until>` (`vulns.expired_lines`; [../operate/accept-vulnerability.md#when-it-expires](../operate/accept-vulnerability.md#when-it-expires)) |
+| `finding: home`, `share`, `the directory archive` | stdout | a part alone: what its file asks for and no pack sent, or an archive its site has renewed since (`pack.stale`, [above](#finding-part-not-fresh)) |
 | `role:` | stdout | a problem of the site's own roles: the tree, declaration and surface check ([site-roles.md](site-roles.md)) |
 | `release:` | stdout | the `release` pin differs from the installed release ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
 | `layout:` | stdout | the site's hand-written pages against their fixed layout ([below](#check-layout)) |

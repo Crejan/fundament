@@ -1,0 +1,61 @@
+---
+# The order is the safety: every question to either host and every refusal come first, and
+# nothing is snapshotted, cleared, sent or received until all of it passed. The `_plan` files
+# change neither host; the `_send` files are reached only past both refusals below.
+
+- name: Plan the archive
+  ansible.builtin.include_tasks: archive_plan.yml
+  when: pack_archive | length > 0
+
+- name: Plan each dataset
+  ansible.builtin.include_tasks: dataset_plan.yml
+  loop: "{{ pack_datasets }}"
+  loop_control:
+    loop_var: pack_item
+    label: "{{ pack_item.key }}"
+
+# Never destroyed and never rolled back here: what such a dataset holds is lost with it, and
+# that is a person's call.
+- name: Refuse a dataset the target holds without a snapshot of the source's
+  ansible.builtin.assert:
+    that: pack_diverged | length == 0
+    fail_msg: >-
+      {{ pack_diverged | join(', ') }}: {{ pack_target_name }} holds it, and it shares no
+      snapshot with the one of {{ pack_source_name }}, so there is no base for an increment
+      and a full stream cannot be received over it. Nothing was sent. It was created there
+      and not received, or the snapshots it was sent with are gone. Destroying it, and what
+      was written to it there, is the only way on, and no run does it: on
+      {{ pack_target_name }}, with the guest that mounts it stopped, `zfs destroy -r` of
+      that dataset, then {{ pack_again | default('the pack', true) }}.
+    quiet: true
+  vars:
+    pack_diverged: >-
+      {{ pack_plans | default({}) | dict2items | selectattr('value.mode', 'eq', 'diverged')
+         | map(attribute='value.label') | list }}
+
+# A receive overwrites what was written on the target since the last one. The switch is by
+# name, one dataset each.
+- name: Refuse a dataset written on the target since it was last sent
+  ansible.builtin.assert:
+    that: pack_newer | length == 0
+    fail_msg: >-
+      {{ pack_newer | join(', ') }}: written on {{ pack_target_name }} since it was last
+      sent (data, or a snapshot taken there), and sending it again overwrites that. Nothing
+      was sent. Bring home what is to be kept; then overwrite by name:
+      {{ pack_again }} {{ pack_newer | map('regex_replace', '^', '--overwrite ') | join(' ') }}
+    quiet: true
+  vars:
+    pack_newer: >-
+      {{ pack_plans | default({}) | dict2items | selectattr('value.newer')
+         | map(attribute='key') | reject('in', pack_overwrite) | list }}
+
+- name: Send the archive
+  ansible.builtin.include_tasks: archive_send.yml
+  when: pack_archive | length > 0
+
+- name: Send each dataset
+  ansible.builtin.include_tasks: dataset_send.yml
+  loop: "{{ pack_datasets }}"
+  loop_control:
+    loop_var: pack_item
+    label: "{{ pack_item.key }}"
