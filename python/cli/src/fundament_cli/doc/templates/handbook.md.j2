@@ -50,6 +50,9 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [People](people.md) | {{ counts.persons }} |
 | [Findings](findings.md) | {% if counts.acknowledged %}{{ counts.findings }} new, {{ counts.acknowledged }} acknowledged{% else %}{{ counts.findings }} {{ "finding" if counts.findings == 1 else "findings" }}{% endif %} |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
+{% for p in parts %}
+| Part {{ p.name }} | {{ p.hosts }} that travel, as the part's own load: [hosts]({{ p.at }}hosts/index.md), [network]({{ p.at }}network/index.md), [services]({{ p.at }}services.md), [flows]({{ p.at }}flows/index.md); its findings by `fundament check {{ s.dir }}/{{ p.name }}` |
+{% endfor %}
 
 ## Hosts by converge tier
 

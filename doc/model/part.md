@@ -225,11 +225,55 @@ every run reaches them. What would take a certificate of a site CA is refused: a
 type `ca`, a service with `tls: internal-ca`, a host of class `tls-host`, an end of an
 `xprtsec` share, a provider of an approval service. The site's own CA is unchanged.
 
-## Public halves
+## The store and the key
 
-A part's public halves lie under `public/parts/<part>/`, in the layout of `public/`: a twin
-has its original's name and a key of its own. The realm's CA (`public/realm-ca.pem`) is the
-site's, the same for a part's restored directory.
+A part has no store of its own. Its refs are bare in the model, as a site's are
+(`secret_slots.derive`); in the site's store they lie behind `parts/<part>/`, and its public
+halves under `public/parts/<part>/`, in the layout of `public/`: a twin has its original's
+name and a key of its own. The prefix is applied in one place, where a ref meets a provider
+(`fundament_secrets.provider.Scoped`): a part's load is handed each provider scoped to the
+part, and nothing it names resolves outside `parts/<part>/`. A site's store lists, checks
+and reads none of it ([../secret-store/index.md#a-part-of-a-site](../secret-store/index.md#a-part-of-a-site)).
+A finding of a part names a missing half where it lies on disk and the command with the
+part's path. The realm's CA (`public/realm-ca.pem`) is the site's, the same for a part's
+restored directory.
+
+A part's key is its site's with the part's name, `<site>.<base domain>+<part>`
+(`site.site_key`; a `+` is in no name and no domain, so no site's key is a part's). Its
+converge settings, run state and lock go by it (`SiteInfo.key`); the store, its settings file
+and the record of whose store it is stay the site's (`SiteInfo.store_key`).
+
+## The commands
+
+A part is `<site dir>/<part>` wherever a command takes the site; there is no option for it.
+
+| Command | Given the site | Given the part's path |
+|---|---|---|
+| `fundament check` | the site, then each part: its lines behind `part <part>: `, a closing line per load, the worst exit status | that part alone |
+| `fundament flows` | the site's lock, then each part's under `part <part>:`; exit 1 while one differs | that part's; `--baseline`, `--apply`, `--prune` write the load named alone |
+| `fundament secret SITE slots` | the site's slots, then each part's with `part=<part>` | that part's |
+| `fundament doc` | the site's handbook, with the model's pages of each part beside the site's | refused: a part has no handbook of its own |
+| `fundament secret` `put`, `get`, `init`, `exists`, `list`, `rm`, `check` | the site's refs | the part's, behind its prefix; `init-store` is the site's alone |
+| `fundament converge`, `play`, `ssh`, `cp` | a run of the site: none of a part's hosts | a run of the part: the boundary and the snapshot are the site's directory, the load and the store the part's |
+
+A run takes one load. A part's own host named in a run of the site (`--limit`, a play's
+`-e`, the host of `ssh` or `cp`) is refused by name, with the part's path.
+
+A part's lock is `parts/<part>.lock`, its proposed rows `parts/<part>.proposed`, beside its
+file; neither is read by a load. `flows --accept` edits a site's `policy.yml` alone: a part's
+rows are written into its file by hand.
+
+A part has no `acknowledged.yml`: its finding is acknowledged in the site's, by an entry with
+`part: <part>` beside `finding` and `reason`
+([findings.md#acknowledged-findings](findings.md#acknowledged-findings)).
+
+The handbook holds, under `parts/<part>/` and in a section of the navigation, the pages the
+model gives for a load (hosts, network, flows, firewalls, storage, services, people), rendered
+from the part's load; the start page names each part, and the catalogue page shows a part's
+`values` as its class values. The handbook's own pages (start, where, reach, secrets,
+operations, findings) are the site's alone: a part's findings and slots are `fundament
+check`'s and `fundament secret SITE slots`'s to name. The user guide, `ssh-config`,
+`controller`, `person` and the intake commands take the site.
 
 ## What a part cannot say
 

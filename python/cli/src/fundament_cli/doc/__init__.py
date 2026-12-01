@@ -43,7 +43,7 @@ from fundament_model import ModelError, load_site, persons
 from fundament_model.entities import Site
 from fundament_model.firewalls import firewall_role
 from fundament_secrets.errors import SettingsError
-from fundament_secrets.site import site_directory
+from fundament_secrets.site import parts_of, site_directory, split_part
 
 from .. import acknowledged
 from ..check import check
@@ -51,7 +51,7 @@ from ..converge import play, release
 from ..converge.errors import OK, USAGE
 from ..layout import HANDOVER_FILE
 from . import handbook, links, places, reach, reference, sitecatalogue, users, views
-from .links import CATALOGUE_PAGE, Entries, Linker, slug
+from .links import CATALOGUE_PAGE, Entries, Linker, load_root, slug
 
 # The site's hand-written pages, copied under site/ as they are: every Markdown file beside
 # site.yml (README, RUNBOOK, PRODUCT-GAPS and what they link) and its doc/ tree.
@@ -383,9 +383,11 @@ def adr_index(paths: list[Path]) -> str:
 
 def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[str],
                   collections: Path, links: handbook.Links,
-                  own: list[tuple[str, str]]) -> Pages:
+                  own: list[tuple[str, str]], parts: Iterable[Site] = ()) -> Pages:
     """The administrator's pages: the start page, secrets, operations, findings by source.
-    `own` is (title, path) of the site's copied pages."""
+    `own` is (title, path) of the site's copied pages; `parts` the loads of the site's parts,
+    which the start page names and whose class values the catalogue page shows."""
+    parts = list(parts)
     entries = Entries(site)
     secrets = handbook.secrets(site, site_dir, entries.at("secrets.md"))
     found = acknowledged.review(findings, acknowledged.entries(site_dir))
@@ -402,6 +404,8 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
             env, "handbook.md.j2", s=handbook.start(site, site_dir, entries.at("index.md")),
             link=entries.at("index.md"), tasks=links.tasks(),
             catalogue_page=CATALOGUE_PAGE, entry=links.task("index.md"),
+            parts=[{"name": p.part.name, "at": load_root(p),
+                    "hosts": handbook.plural(len(p.hosts), "host")} for p in parts],
             publish=links.task("publish-user-guide.md"),
             terms=links("model/terms.md", "the terms page"),
             counts={"hosts": handbook.plural(len(site.hosts), "host"),
@@ -415,7 +419,7 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
                     "providers": handbook.plural(len(external), "provider") if external else ""},
             handwritten=[(t, p) for t, p in own if p not in layout]),
         CATALOGUE_PAGE: sitecatalogue.page(env, site, site_dir,
-                                                 entries.at(CATALOGUE_PAGE)),
+                                                 entries.at(CATALOGUE_PAGE), parts),
         "where.md": _render(env, "where.md.j2", w=places.where(site, entries.at("where.md")),
                             link=entries.at("where.md")),
         "reach.md": _render(env, "reach.md.j2", link=entries.at("reach.md"),
@@ -440,11 +444,16 @@ def site_handbook(env: Environment, site: Site, site_dir: Path, findings: list[s
 
 
 def pages(site: Site, site_dir: Path, findings: list[str],
-          collections: Path, doc: Path | None) -> Pages:
+          collections: Path, doc: Path | None, parts: Iterable[Site] = ()) -> Pages:
+    """The site's tree. `parts`, the loads of its parts: the model's pages of each beside the
+    site's (`links.load_root`); the handbook's own pages are the site's alone."""
     env = environment()
     out: Pages = {}
-    for generate in GENERATORS.values():
-        out.update(generate(env, site))
+    parts = list(parts)
+    for load in (site, *parts):
+        for generate in GENERATORS.values():
+            out.update({load_root(load) + path: text
+                        for path, text in generate(env, load).items()})
     out.update(product_reference(env, collections, doc, site))
     product = product_docs(doc, set(out))
     out.update(product)
@@ -453,7 +462,7 @@ def pages(site: Site, site_dir: Path, findings: list[str],
     links = handbook.Links(p.removeprefix(handbook.PRODUCT) for p in product)
     out.update(site_handbook(env, site, site_dir, findings, collections, links,
                              [(_title(text, path.rsplit("/", 1)[-1]), path)
-                              for path, text in sorted(own.items())]))
+                              for path, text in sorted(own.items())], parts))
     return out
 
 
@@ -481,10 +490,25 @@ def _grouped(paths: list[str], prefix: str, titles: dict[str, str],
     return out + list(pages.values())
 
 
+def _model(paths: list[str], titles: dict[str, str], groups: list[tuple[str, list[str]]],
+           at: str = "") -> list[Any]:
+    """The model's pages of the load under `at`, a part's (`links.load_root`) or the site's."""
+    model: list[Any] = []
+    for title, prefix, by in (("Network", links.NETWORK, []), ("Hosts", "hosts/", groups),
+                              ("Flows", links.FLOWS, []), ("Firewalls", "firewall/", groups)):
+        if section := _grouped(paths, at + prefix, titles, by):
+            model.append({title: section})
+    return model + [{t: at + p} for t, p in (("Storage", "storage.md"),
+                                             ("Providers", "providers.md"),
+                                             ("Services", "services.md"),
+                                             ("People", "people.md")) if at + p in paths]
+
+
 def navigation(all_pages: Pages, tiers: Iterable[tuple[str, list[str]]] = ()) -> list[Any]:
     """The tree's navigation: the handbook's pages, then the model's pages as one section
     whose long lists (segments, hosts and firewalls by `tiers`, (tier, hosts), flows by
-    category) are sections of their own, which the left menu folds."""
+    category) are sections of their own, which the left menu folds; after the findings one
+    such section per part of the site."""
     titles = {p: _title(t, p.rsplit("/", 1)[-1].removesuffix(".md"))
               for p, t in all_pages.items()}
     paths = sorted(all_pages)
@@ -494,15 +518,10 @@ def navigation(all_pages: Pages, tiers: Iterable[tuple[str, list[str]]] = ()) ->
                       {"Secrets": "secrets.md"},
                       {"Site catalogue": CATALOGUE_PAGE}]
     groups = [(tier.capitalize(), hosts) for tier, hosts in tiers]
-    model: list[Any] = []
-    for title, prefix, by in (("Network", links.NETWORK, []), ("Hosts", "hosts/", groups),
-                              ("Flows", links.FLOWS, []), ("Firewalls", "firewall/", groups)):
-        if section := _grouped(paths, prefix, titles, by):
-            model.append({title: section})
-    model += [{t: p} for t, p in (("Storage", "storage.md"), ("Providers", "providers.md"),
-                                  ("Services", "services.md"),
-                                  ("People", "people.md")) if p in all_pages]
-    nav += [{"Model": model}, {"Findings": "findings.md"}]
+    nav += [{"Model": _model(paths, titles, groups)}, {"Findings": "findings.md"}]
+    nav += [{f"Part {name}": _model(paths, titles, [], f"{links.PARTS_TREE}{name}/")}
+            for name in sorted({p.split("/")[1] for p in paths
+                                if p.startswith(links.PARTS_TREE)})]
     if site_pages := _section(paths, "site/", titles):
         nav.append({"Site": site_pages})
     if guide := _section(paths, f"{handbook.PRODUCT}{handbook.OPERATE}", titles):
@@ -779,7 +798,11 @@ def main(argv: list[str] | None = None) -> int:
         what = "doc: the product reference,"
     else:
         try:
-            site_dir = site_directory(args.site_dir).resolve()
+            site_dir, part = split_part(site_directory(args.site_dir).resolve())
+            if part is not None:
+                print(f"doc: {site_dir / part} is part {part} of the site at {site_dir}, "
+                      "whose handbook holds the part's pages", file=sys.stderr)
+                return USAGE
             site = load_site(site_dir)
             acknowledged.entries(site_dir)
         except (SettingsError, ModelError) as exc:
@@ -795,8 +818,16 @@ def main(argv: list[str] | None = None) -> int:
             what = f"doc {site.info.name}, the user guide:"
         else:
             out = _out(args, serve_dir(site_dir.name, site_dir))
+            parts = []
+            for name in parts_of(site_dir):
+                try:
+                    parts.append(load_site(site_dir / name))
+                except ModelError as exc:
+                    for line in exc.problems:
+                        print(f"model: part {name}: {line}", file=sys.stderr)
+                    return USAGE
             _, findings = check(site_dir, None)
-            all_pages = pages(site, site_dir, findings, collections, doc)
+            all_pages = pages(site, site_dir, findings, collections, doc, parts)
             config = configuration(f"{site.info.name}: the site handbook", navigation(all_pages, [
                 (g["tier"], [h["name"] for h in g["hosts"]])
                 for g in handbook.host_groups(site)]))

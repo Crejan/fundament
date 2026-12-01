@@ -33,9 +33,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from fundament_secrets.refs import PARTS
+from fundament_secrets.site import split_part
+
 from . import opnsense
 from .derived import proposed
-from .entities import Site
+from .entities import Site, site_word
 from .firewalls import firewall_off, firewall_role
 from .masquerade import host_rules
 from .policy import Rule, flows_between_segments, nat
@@ -202,9 +205,20 @@ def lock_text(site: Site) -> str:
     return HEADER + "".join(f"{line}\n" for line in lock_lines(site))
 
 
-def read_lock(site_dir: Path) -> list[str] | None:
+def lock_rel(site: Site) -> str:
+    """The load's lock in the site's directory: a part's lies beside its file."""
+    return LOCK_FILE if site.part is None else f"{PARTS}/{site.part.name}.lock"
+
+
+def proposed_rel(site: Site) -> str:
+    """The load's proposed rows in the site's directory. A part's has no YAML suffix: in
+    `parts/` that is a part's file."""
+    return PROPOSED_FILE if site.part is None else f"{PARTS}/{site.part.name}.proposed"
+
+
+def read_lock(site_dir: Path, rel: str = LOCK_FILE) -> list[str] | None:
     """The committed lock's lines, None where the site has none."""
-    path = Path(site_dir) / LOCK_FILE
+    path = Path(site_dir) / rel
     if not path.is_file():
         return None
     return [line for line in path.read_text(encoding="utf-8").splitlines()
@@ -267,23 +281,31 @@ def compare(lock: list[str], model: list[str]) -> LockDiff:
     return out
 
 
+def _flows(site: Site) -> str:
+    """The command a finding names: a part's with its path."""
+    return "fundament flows" if site.part is None else f"fundament flows --site {site_word(site)}"
+
+
 def lock_finding(site: Site, site_dir: Path) -> str | None:
-    """The check finding of a lock that differs from the model, or of a site without one."""
-    lock = read_lock(site_dir)
+    """The check finding of a lock that differs from the model, or of a load without one;
+    `site_dir` the site's directory, a part's path in it."""
+    rel = lock_rel(site)
+    lock = read_lock(split_part(site_dir)[0], rel)
     if lock is None:
-        return (f"{LOCK_FILE} is missing; `fundament flows --baseline` writes it, and every "
+        return (f"{rel} is missing; `{_flows(site)} --baseline` writes it, and every "
                 "change of the applied rules shows in it from then on")
     found = compare(lock, lock_lines(site))
     if found.equal:
         return None
-    return (f"{LOCK_FILE}: {found.summary()}; `fundament flows` shows them, "
-            "`fundament flows --apply` accepts them")
+    return (f"{rel}: {found.summary()}; `{_flows(site)}` shows them, "
+            f"`{_flows(site)} --apply` accepts them")
 
 
 def proposed_finding(site: Site, site_dir: Path) -> str | None:
     """The check finding of a policy.proposed.yml that lacks a row the model proposes or
     holds one it no longer does (compared by row text, not by the file's comments)."""
-    path = Path(site_dir) / PROPOSED_FILE
+    rel = proposed_rel(site)
+    path = split_part(site_dir)[0] / rel
     held = {line.strip() for line in path.read_text(encoding="utf-8").splitlines()
             if line.startswith("  ") and not line.strip().startswith("#")} \
         if path.is_file() else set()
@@ -291,6 +313,6 @@ def proposed_finding(site: Site, site_dir: Path) -> str | None:
     if held == wanted:
         return None
     missing, stale = len(wanted - held), len(held - wanted)
-    return (f"{PROPOSED_FILE}: {missing} rows the model proposes are missing, {stale} are no "
-            "longer proposed; `fundament flows --apply` rewrites it"
+    return (f"{rel}: {missing} rows the model proposes are missing, {stale} are no "
+            f"longer proposed; `{_flows(site)} --apply` rewrites it"
             + (", `--prune` removes it" if not wanted else ""))

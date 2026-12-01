@@ -126,3 +126,12 @@ No host carries it.
 {% endfor %}
 {% endif %}
 {% endif %}
+{% for name, rows in parts %}
+
+## Class values of part {{ name }}
+
+Values of role options that the part's hosts of a class take over the site's, from `values`
+in `parts/{{ name }}.yml`.
+
+{{ rows | table([("cls", "Class"), ("key", "Role option"), ("value", "Value"), ("effect", "Effect")]) }}
+{% endfor %}

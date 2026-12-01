@@ -9,7 +9,10 @@ The `fundament` command is a site's interface: one program
 as their first positional argument. A site's `Makefile` is the release's fixed text, each
 target one of these commands
 ([../operate/site-pages.md#the-site-makefile](../operate/site-pages.md#the-site-makefile));
-what the sites' own Makefiles used to glue together is `fundament check`.
+what the sites' own Makefiles used to glue together is `fundament check`. Where a command
+takes the site, `SITE_DIR/<part>` names a part of it
+([../model/part.md#the-commands](../model/part.md#the-commands)): `check` answers for the site
+and its parts, a run (`converge`, `play`, `ssh`, `cp`) takes the site or one part.
 
 ```
 fundament check [SITE_DIR] [--roles-out FILE] [--acknowledge-template]
@@ -66,6 +69,13 @@ converge checks the commit). Code: `fundament_cli.check`. In order:
    while `policy.proposed.yml` lacks a row the model proposes or holds one it no longer
    does ([../model/policy.md#proposed-rows](../model/policy.md#proposed-rows)). No
    converge refuses on them; the load reads neither file.
+
+A site with parts is answered for itself and then for each part: the part's load, its
+findings and its lock (`parts/<part>.lock`), every line behind `part <part>: `, a closing line
+`check <site>/<part>: ...` per part, the exit status the worst of all. A part's path as
+`SITE_DIR` answers for that part alone, without the prefix; the roles, the release pin and
+the pages are the site's and checked with it. A part's line is acknowledged in the site's
+`acknowledged.yml`, by an entry with `part: <part>`.
 
 A line the site's `acknowledged.yml` names prints as `acknowledged: <line> (reason: ...)`,
 before the new lines; an entry no line matches is a new line; `--acknowledge-template` prints
@@ -128,6 +138,13 @@ DIR/docs/reference/       one page per product role (its argument specs, the pro
                           profiles, predicates, bindings, flow kinds, slots, entitlements,
                           grants), and the drift of the "What a site provides" tables
 ```
+
+A site with parts ([../model/part.md#the-commands](../model/part.md#the-commands)) has, under
+`DIR/docs/parts/<part>/`, the same `network/`, `flows/`, `hosts/`, `firewall/`, `storage.md`,
+`services.md` and `people.md` from each part's load, a section of the navigation per part, a
+row of the start page and the part's `values` on the catalogue page. The other pages are the
+site's alone; a part's path as `SITE_DIR` is a usage error, and a part that does not load
+refuses the handbook as the site would (`model: part <part>: ...`).
 
 `--reference-only` reads no site: it writes `DIR/docs/index.md` and `DIR/docs/reference/`
 of the installed release alone, so a site that does not load yet still has its catalogue

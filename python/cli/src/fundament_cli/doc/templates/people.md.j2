@@ -37,7 +37,7 @@ groups for that reason. `fundament play <site-dir> identity.onboard -e person=<l
 person's entry with the groups of their profile; every membership after that is the directory's.
 {% for name, type, hosts, console in members.holders %}
 The directory is the service {{ name }} ({{ type }}) on {{ hosts }}; look the members up in its
-web console{% if console %} at {{ console }} ([where is what](where.md)){% endif %}, or on the
+web console{% if console %} at {{ console }} ({{ link.handbook("where.md", "where is what") }}){% endif %}, or on the
 host with the directory's own tools (`ipa group-show <group>`).
 {% endfor %}
 No product command lists them{% if members.watched %}; the directory's access exporter reports

@@ -20,7 +20,7 @@ from typing import Any
 
 from fundament_model import ModelError, load_site
 from fundament_secrets.errors import SettingsError
-from fundament_secrets.site import site_directory
+from fundament_secrets.site import parts_of, site_directory, split_part
 
 from . import adopt as adoption
 from . import boot as booting
@@ -68,14 +68,22 @@ def _base(prog: str, doc: str) -> argparse.ArgumentParser:
     return p
 
 
-def _site(arg: str | None) -> tuple[Path, Any]:
+def _site(arg: str | None, part: bool = False) -> tuple[Path, Any]:
+    """The site's directory and the load the argument names; with `part`, a part's path
+    (`<site>/<part>`) gives the directory of its site and the part's load."""
+    named = None
     try:
-        site_dir = site_directory(arg).resolve()
-        return site_dir, load_site(site_dir)
+        path = site_directory(arg).resolve()
+        site_dir, named = split_part(path)
+        if named is not None and not part:
+            raise IntakeError(USAGE, f"{path}: part {named} of the site at {site_dir}; this "
+                              "command takes the site")
+        return site_dir, load_site(path)
     except SettingsError as exc:
         raise IntakeError(USAGE, str(exc)) from None
     except ModelError as exc:
-        raise IntakeError(MODEL, "the site does not load", tuple(exc.problems)) from None
+        what = "the site" if named is None else f"part {named}"
+        raise IntakeError(MODEL, f"{what} does not load", tuple(exc.problems)) from None
 
 
 def _run(prog: str, parser: argparse.ArgumentParser, argv: list[str] | None,
@@ -336,7 +344,7 @@ def flows_main(argv: list[str] | None = None) -> int:
                    help="remove policy.proposed.yml where the model proposes nothing")
 
     def body(args: argparse.Namespace, out: Output) -> int:
-        site_dir, site = _site(args.site)
+        site_dir, site = _site(args.site, part=True)
         if args.accept:
             if args.prune:
                 raise IntakeError(USAGE, "--prune goes alone or with --apply")
@@ -352,8 +360,19 @@ def flows_main(argv: list[str] | None = None) -> int:
         if args.prune:
             written += lock.prune(site, site_dir)
         if not written and not (args.apply or args.baseline or args.prune):
-            out.result(r.to_dict(), lock.text(r))
-            return OK if r.lock and r.diff.equal and r.proposed_current else FAILED
+            # A site answers for itself and then for each of its parts, each section naming
+            # its part; a write is for the load named alone.
+            parts = {} if site.part is not None else {
+                name: lock.report(*reversed(_site(str(site_dir / name), part=True)))
+                for name in parts_of(site_dir)}
+            sections = [lock.text(r), *(f"part {name}:\n{lock.text(p)}"
+                                        for name, p in parts.items())]
+            data = r.to_dict() | ({"parts": {n: p.to_dict() for n, p in parts.items()}}
+                                  if parts else {})
+            out.result(data, "\n".join(sections))
+            good = all(x.lock and x.diff.equal and x.proposed_current
+                       for x in (r, *parts.values()))
+            return OK if good else FAILED
         out.result({**r.to_dict(), "written": written},
                    lock.text(r) + (f"\nwritten: {', '.join(written)}" if written else ""))
         return OK

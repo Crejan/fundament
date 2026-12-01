@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from fundament_cli import acknowledged, layout
 from fundament_cli import check as check_cmd
@@ -21,6 +22,8 @@ from fundament_secrets.generators import SshKey
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
+HOME = ROOT / "tests" / "model" / "fixtures" / "sites" / "example-home"
+PART = "example-away"
 ROLE = Path("collections", "ansible_collections", "example", "site", "roles")
 MAKE = shutil.which("make")
 
@@ -267,3 +270,41 @@ def test_an_acknowledged_finding_prints_apart_and_still_exits_1(site, capsys):
     assert check_cmd.main([str(site)]) == 2
     out, err = capsys.readouterr()
     assert out == "" and "acknowledged.yml entry 3: no reason" in err
+
+
+def test_a_site_with_a_part_is_answered_for_both_and_a_part_alone_by_its_path(tmp_path, capsys):
+    """check and secret slots, given the site, answer for the site and then for each of its
+    parts, every line of a part naming it, the exit status the worst; given the part's path,
+    for that part alone. A part has no acknowledged file: its finding is acknowledged in the
+    site's, by an entry that names the part."""
+    from fundament_secrets import cli as secret_cli
+
+    site = Path(shutil.copytree(HOME, tmp_path / HOME.name))
+    head = f"part {PART}: "
+    assert check_cmd.main([str(site)]) == 1
+    out, err = capsys.readouterr()
+    mine = [line for line in out.splitlines() if line.startswith(head)]
+    assert any(f"public/parts/{PART}/site/automation-key.pub is missing" in m for m in mine)
+    assert not [line for line in out.splitlines() if line not in mine and f"parts/{PART}" in line]
+    assert [line.split(":")[0] for line in err.splitlines() if line.startswith("check ")] == [
+        f"check {HOME.name}", f"check {HOME.name}/{PART}"]
+    assert check_cmd.main([str(site / PART)]) == 1
+    out, err = capsys.readouterr()
+    alone = out.splitlines()
+    assert alone == [m.removeprefix(head) for m in mine]
+    assert err.splitlines()[-1] == f"check {HOME.name}/{PART}: {len(alone)} finding(s)"
+    (site / acknowledged.FILE).write_text(yaml.safe_dump([
+        {"finding": acknowledged.text(alone[0]), "reason": "known", "part": PART}]))
+    assert check_cmd.main([str(site)]) == 1
+    printed = capsys.readouterr().out.splitlines()
+    assert f"{head}acknowledged: {alone[0]} (reason: known)" in printed
+    assert not [line for line in printed if line.startswith(("acknowledged: ", acknowledged.STALE))]
+    assert secret_cli.main([str(site), "slots"]) == 0
+    rows = capsys.readouterr().out.splitlines()
+    of_part = [row for row in rows if f" part={PART}" in row]
+    for group in (of_part, [row for row in rows if row not in of_part]):
+        assert any(row.startswith("host/vault/ssh-host-key ") for row in group)
+    assert all(f"/public/parts/{PART}/" in row for row in of_part if " public=" in row)
+    assert secret_cli.main([str(site / PART), "slots"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        row.replace(f" part={PART}", "") for row in of_part]

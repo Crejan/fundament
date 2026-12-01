@@ -6,7 +6,9 @@ moves a proposed row into policy.yml and refuses what it may not."""
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
+from pathlib import Path
 
 import yaml
 
@@ -120,3 +122,25 @@ def test_the_review_names_the_rows_that_hold_implicit_flows_and_keeps_the_exit_c
     assert held["office-logs"] == {
         "row": "office-logs", "implicit": [{"name": "forward-logs-office", "kind": "forward"}],
         "less": ["host store"], "more": []}
+
+
+def test_flows_answers_for_a_site_and_each_part_and_writes_the_load_named(tmp_path, capsys):
+    """Given the site, the lock of the site and then of each part, each section naming its
+    part, exit 1 while one differs; a write is for the load named, a part's lock lies beside
+    its file and is no part to the loader; --accept edits a site's policy.yml alone."""
+    home = Path(__file__).resolve().parents[1] / "model" / "fixtures" / "sites" / "example-home"
+    site = Path(shutil.copytree(home, tmp_path / home.name))
+    part = site / "example-away"
+    assert flows_main(["--site", str(site), "--baseline"]) == 0
+    assert not (site / "parts" / "example-away.lock").exists()
+    capsys.readouterr()
+    assert flows_main(["--site", str(site)]) == 1
+    out = capsys.readouterr().out
+    assert f"{LOCK_FILE}: equal to the model" in out and "part example-away:" in out
+    assert "no parts/example-away.lock; --baseline writes the first one" in out
+    assert flows_main(["--site", str(part), "--baseline"]) == 0
+    assert (site / "parts" / "example-away.lock").read_text() == lock_text(load_site(part))
+    assert flows_main(["--site", str(site)]) == 0
+    assert flows_main(["--site", str(part)]) == 0
+    assert load_site(site).part_hosts == {"case": "example-away", "kiosk": "example-away"}
+    assert flows_main(["--site", str(part), "--accept", "any"]) == 2

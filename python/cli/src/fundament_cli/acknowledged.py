@@ -17,9 +17,11 @@ import yaml
 from fundament_model import ModelError
 from fundament_model.loader import ACKNOWLEDGED_FILE
 from fundament_model.yamlio import read_yaml
+from fundament_secrets.site import parts_of
 
 FILE = ACKNOWLEDGED_FILE
-KEYS = ("finding", "reason", "since")
+# `part`: the entry is a finding of that part of the site, which has no file of its own.
+KEYS = ("finding", "reason", "since", "part")
 STALE = f"{FILE}: no such finding any more: "
 
 
@@ -36,9 +38,10 @@ def text(line: str) -> str:
     return line.partition(": ")[2]
 
 
-def entries(site_dir: Path) -> dict[str, str]:
-    """finding -> reason; none where the site has no file. A malformed file raises
-    ModelError naming every problem: the check refuses it."""
+def entries(site_dir: Path, part: str | None = None) -> dict[str, str]:
+    """finding -> reason of the site's entries, or of those that name `part`; none where the
+    site has no file. A malformed file raises ModelError naming every problem: the check
+    refuses it."""
     path = site_dir / FILE
     if not path.is_file():
         return {}
@@ -50,6 +53,8 @@ def entries(site_dir: Path) -> dict[str, str]:
                           f"{type(data).__name__}"])
     problems: list[str] = []
     out: dict[str, str] = {}
+    seen: set[tuple[str | None, str]] = set()
+    known = parts_of(site_dir)
     for number, entry in enumerate(data, 1):
         where = f"{FILE} entry {number}"
         if not isinstance(entry, dict):
@@ -66,12 +71,17 @@ def entries(site_dir: Path) -> dict[str, str]:
             problems.append(f"{where}: no reason: say why the finding is accepted")
         if "since" in entry and not isinstance(entry["since"], date):
             problems.append(f"{where}: since is a date (YYYY-MM-DD)")
+        of = entry.get("part")
+        if of is not None and of not in known:
+            problems.append(f"{where}: part {of!r} is no part of the site")
         if finding is None:
             continue
-        if finding in out:
+        if (of, finding) in seen:
             problems.append(f"{where}: finding written twice: {finding}")
-        # one line per finding in the check's output: a folded reason is one paragraph
-        out[finding] = " ".join(reason.split()) if isinstance(reason, str) else ""
+        seen.add((of, finding))
+        if of == part:
+            # one line per finding in the check's output: a folded reason is one paragraph
+            out[finding] = " ".join(reason.split()) if isinstance(reason, str) else ""
     if problems:
         raise ModelError(problems)
     return out
@@ -93,10 +103,11 @@ def printed(line: str, reason: str) -> str:
     return f"acknowledged: {line} (reason: {reason})"
 
 
-def template(new: list[str]) -> str:
+def template(new: list[str], part: str | None = None) -> str:
     """The new lines as entries with an empty reason, which the check refuses until each
-    is filled in. An entry that matches nothing is no line to acknowledge."""
-    rows = [{"finding": text(line), "reason": "", "since": date.today()}
+    is filled in; a part's name it. An entry that matches nothing is no line to acknowledge."""
+    rows = [{"finding": text(line), "reason": "", "since": date.today(),
+             **({"part": part} if part else {})}
             for line in new if not line.startswith(STALE)]
     return yaml.safe_dump(rows, sort_keys=False, allow_unicode=True, width=1 << 16) \
         if rows else ""

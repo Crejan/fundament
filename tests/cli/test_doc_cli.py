@@ -935,3 +935,24 @@ def test_a_checkout_path_in_code_that_is_a_page_of_the_tree_is_a_link():
     bare = re.compile(r"(?<!\[)`(doc/[\w./-]+\.md)`")
     carried = {f"doc/{path.removeprefix('product/')}" for path in copied}
     assert [m for text in copied.values() for m in bare.findall(text) if m in carried] == []
+
+
+def test_a_sites_handbook_holds_its_parts_pages_beside_its_own(capsys):
+    """The handbook does not omit a part: the model's pages of the part's load lie under
+    `parts/<part>/` and in the navigation, every link of theirs stays in the tree, the start
+    page names the part and the catalogue page its `values`. A part's path is no handbook."""
+    site_dir, at = SITES / "example-home", "parts/example-away/"
+    _, findings = check(site_dir, None)
+    pages = doc.pages(load_site(site_dir), site_dir, findings, ROOT / "collections",
+                      ROOT / "doc", [load_site(site_dir / "example-away")])
+    assert f"{at}hosts/kiosk.md" in pages and "hosts/kiosk.md" not in pages
+    assert f"{at}hosts/kiosk.md" in str(doc.navigation(pages))
+    dead = [(path, target) for path, text in pages.items() if path.startswith(at)
+            for target in re.findall(r"\]\(([^)#\s]+)", text)
+            if not re.match(r"[a-z]+:", target)
+            and os.path.normpath(os.path.join(os.path.dirname(path), target)) not in pages]
+    assert dead == []
+    assert "| Part example-away |" in pages["index.md"]
+    assert "## Class values of part example-away" in pages["site-catalogue.md"]
+    assert doc.main([str(site_dir / "example-away")]) == 2
+    assert "is part example-away of the site" in capsys.readouterr().err

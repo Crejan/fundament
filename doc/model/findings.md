@@ -345,6 +345,10 @@ finding the pre-flight refuses on refuses a run whether acknowledged or not.
   site's own decisions page (or its by-hand page) under `doc/`, points at the copy
   `fundament doc` puts under `site/`. The check prints the reason as plain text.
 - `since`: a date (`YYYY-MM-DD`), optional.
+- `part`: the name of a part of the site (`parts/<part>.yml`), optional. The entry is then a
+  line of that part, which has no file of its own: `fundament check` matches it against the
+  part's lines alone, and an entry without `part` against the site's. A name that is no part
+  of the site is refused.
 
 `fundament check` prints an acknowledged line as `acknowledged: <line> (reason: <reason>)`,
 the acknowledged lines first and the new ones after them, so the news stands right above the

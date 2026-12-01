@@ -438,11 +438,13 @@ def chassis_text(chassis: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
-def host_commands(site: Site, name: str) -> list[str]:
+def host_commands(site: Site, name: str, link: Linker) -> list[str]:
     """How an administrator reaches the host with the product's commands, or why no converge
-    does; `<site-dir>` is the site directory (the operations page states the form)."""
+    does; `<site-dir>` is the site directory (the operations page states the form), a part's
+    host goes by the part's path."""
     h = site.hosts[name]
-    ssh = f"`fundament ssh <site-dir> {name}`"
+    where = "<site-dir>" if site.part is None else f"<site-dir>/{site.part.name}"
+    ssh = f"`fundament ssh {where} {name}`"
     if h.parked:
         return ["parked: kept in the model, never converged or logged in to by the product"]
     if h.travelling:
@@ -450,9 +452,9 @@ def host_commands(site: Site, name: str) -> list[str]:
                 "converges it"]
     if h.kind == "appliance":
         return ["not converged: its policy comes from its own play, which "
-                "[operations](../operations.md) names"]
+                f"{link.handbook('operations.md', 'operations')} names"]
     if converged(site, name):
-        return [f"`fundament converge <site-dir> --limit {name}`", ssh]
+        return [f"`fundament converge {where} --limit {name}`", ssh]
     if h.login is not None:
         return ["not converged here: a play reaches it as its own user", ssh]
     return ["not converged here: a device, or a host without the `managed` class"]
@@ -533,7 +535,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "firewall": name in (pages := firewall_hosts(site))[0] or name in pages[1],
         "unenforced": firewall_state(site, name),
         "vulnerabilities": [{"scanner": s, "file": f} for s, f in findings_files(site, name)],
-        "logins": host_logins(site, name), "commands": host_commands(site, name),
+        "logins": host_logins(site, name), "commands": host_commands(site, name, link),
         "serves": host_serves(site, name, link),
     }
 

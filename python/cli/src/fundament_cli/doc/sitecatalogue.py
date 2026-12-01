@@ -11,6 +11,7 @@ builds on and links its reference page.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -165,8 +166,28 @@ def _values(site: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
                 effect = f"overrides the product's value {catalogue._value(product[key])}"
             else:
                 effect = "adds, on a product class"
-            out.append({"cls": link("class", cls) if link.target("class", cls)
-                        else _reference("classes", cls) if cls in base.classes else cls,
+            out.append({"cls": _class(cls, link, base),
+                        "key": key, "value": catalogue._value(value), "effect": effect})
+    return out
+
+
+def _class(cls: str, link: Linker, base: Catalogue) -> str:
+    return (link("class", cls) if link.target("class", cls)
+            else _reference("classes", cls) if cls in base.classes else cls)
+
+
+def _part_values(part: Site, link: Linker, base: Catalogue) -> list[dict[str, Any]]:
+    """A part's class values (`values` of its file): the level above the site's, on the
+    part's hosts."""
+    cat = part.catalogue
+    out = []
+    for cls, values in sorted(cat.part_class_params.items()):
+        for key, value in sorted(values.items()):
+            site, product = cat.site_class_params.get(cls, {}), base.class_params.get(cls, {})
+            effect = (f"overrides the site's value {catalogue._value(site[key])}" if key in site
+                      else f"overrides the product's value {catalogue._value(product[key])}"
+                      if key in product else "adds, on the part's hosts")
+            out.append({"cls": _class(cls, link, base),
                         "key": key, "value": catalogue._value(value), "effect": effect})
     return out
 
@@ -223,6 +244,11 @@ def counts(page: dict[str, Any]) -> dict[str, int]:
     return {k: len(v) for k, v in page.items() if k != "empty"}
 
 
-def page(env: Environment, site: Site, site_dir: Path, link: Linker) -> str:
+def page(env: Environment, site: Site, site_dir: Path, link: Linker,
+         parts: Iterable[Site] = ()) -> str:
+    """The site's catalogue, and the class values each of `parts`, its parts' loads, states."""
+    base = product_catalogue()
     return env.get_template("site-catalogue.md.j2").render(
-        link=link, **data(site, site_dir, link)).rstrip("\n") + "\n"
+        link=link, parts=[(p.part.name, rows) for p in parts
+                          if (rows := _part_values(p, link, base))],
+        **data(site, site_dir, link)).rstrip("\n") + "\n"

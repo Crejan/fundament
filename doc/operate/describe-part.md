@@ -43,11 +43,14 @@ no directory, `site.yml`, catalogue, identity, store or CA of its own.
 
 | Command | Expect |
 |---|---|
-| `fundament check SITE` | no `model:` line; the site is as before, without the part's hosts |
+| `fundament check SITE` | no `model:` line; the site's lines, then the part's behind `part <part>: ` |
+| `fundament flows --site SITE/<part> --baseline` | writes `parts/<part>.lock`, the part's rule set |
+| `fundament secret SITE slots` | the part's slots after the site's, each with `part=<part>` and its half under `public/parts/<part>/` |
+| `fundament secret SITE/<part> init <ref>` | fills a slot of the part, in the site's store behind `parts/<part>/` |
+| `fundament converge SITE/<part>` | a run of the part alone ([../model/part.md#the-commands](../model/part.md#the-commands)) |
 
-The commands that answer for a part (`check`, `flows`, `doc`, `secret slots`) and that take
-one (`converge`, `play`, `ssh`) follow; until then a part loads through the model alone
-(`load_site` on `SITE/<part>`).
+A finding of the part is acknowledged in the site's `acknowledged.yml`, by an entry with
+`part: <part>`.
 
 A finding `part <part>: service <service> of site ...` names a service a travelling machine
 reaches at the site and the part lacks: state it under `services`, or name it under

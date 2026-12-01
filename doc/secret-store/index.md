@@ -401,7 +401,9 @@ state and output directories, under the same name and rules
 A controller names a site's store by the site's name and base domain,
 `<site>.<base domain>` (`site.site_key`): the settings file, the default
 checkout, the keychain service. The converge's settings and the run state go by
-the same key and ask the same record (`owner.belongs`). Every site has both (`site.yml` requires them), and a name holds no dot. The exported
+the same key and ask the same record (`owner.belongs`). Every site has both (`site.yml` requires them), and a name holds no dot. A part of a site goes by the site's key with its
+own name, `<site>.<base domain>+<part>`, for its converge settings and run state; its store
+is the site's. The exported
 key is the operator's and the product reads it nowhere; where it lies beside
 them it is `<site>.<base domain>.key`.
 
@@ -457,6 +459,20 @@ So `gate` gates every derived slot and `check` reports a stored ref no slot
 derives as an orphan and a ref naming an entity the model lacks. A ref no
 slot derives is refused where a slot is required
 ([Slots and gates](#slots-and-gates)).
+
+## A part of a site
+
+A part of a site ([../model/part.md](../model/part.md)) has no store. Its slots lie in its
+site's store behind `parts/<part>/`, its public halves under `public/parts/<part>/`, and its
+refs are the bare ones a site has: `fundament secret SITE/<part> <op> <ref>` works under the
+prefix. The store opened for a part hands out each provider scoped to the part
+(`provider.Scoped`): `at` puts the prefix before a ref, a ref is slugs, so nothing a part
+names leaves `parts/<part>/`, and a name outside it is neither listed nor resolved. A site's
+store lists, checks and reads none of its parts' names: `parts` is no namespace of a ref, and
+its walk of `public/` stops at `parts/`. A provider recognises both forms of a stored name
+(`refs.parse_stored`), so a value planted in the clear under a part's prefix is found as one
+of the site's is. The settings file, the checkout and the record of whose store it is are the
+site's; `init-store` on a part's path is refused.
 
 ## Public halves
 

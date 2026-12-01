@@ -8,6 +8,9 @@ index's table of the covered flows, else the page of the implicit flows. A produ
 its reference page; a site role, class, type, profile and hardware row its entry on the
 site catalogue page. A note's relative links, written from the site
 directory, point at the site's pages the tree copies under `site/`.
+
+A part of a site has the model's pages of its own load beside the site's, under
+`parts/<part>/` (`load_root`); the catalogue page, the reference and `site/` are the site's.
 """
 
 from __future__ import annotations
@@ -31,6 +34,12 @@ IMPLICIT = f"{FLOWS}implicit.md"
 # A flow without a `category` is drawn under its derivation's origin, a declared one here.
 UNCATEGORISED = "general"
 CATALOGUE_PAGE = "site-catalogue.md"
+PARTS_TREE = "parts/"
+
+
+def load_root(site: Site | None) -> str:
+    """Where a load's pages lie in the tree: a site's at its root, a part's under its name."""
+    return f"{PARTS_TREE}{site.part.name}/" if site is not None and site.part is not None else ""
 
 
 def slug(name: str) -> str:
@@ -84,7 +93,6 @@ def homes(site: Site) -> dict[tuple[str, str], str]:
     out |= {("person", p.login): f"people.md#{anchor('person', p.login)}" for p in persons(site)}
     out |= {("group", g): f"{FLOW_INDEX}#{anchor('group', g)}" for g in site.groups}
     out |= {("identity", g): f"people.md#{anchor('identity', g)}" for g in site.identity.groups}
-    out |= catalogue_homes(site)
     rendered = rendered_flows(site)
     out |= {("flow", f.name): f"{FLOWS}{slug(category(f))}.md#{anchor('flow', f.name)}"
             for f in rendered}
@@ -93,7 +101,8 @@ def homes(site: Site) -> dict[tuple[str, str], str]:
             for f in all_flows(site) if f.name not in names}
     for i in implicit_flows(site):
         out.setdefault(("flow", i.flow.name), f"{IMPLICIT}#{anchor('flow', i.flow.name)}")
-    return out
+    at = load_root(site)
+    return {entry: at + page for entry, page in out.items()} | catalogue_homes(site)
 
 
 class Entries:
@@ -101,18 +110,21 @@ class Entries:
 
     def __init__(self, site: Site | None):
         self.homes = homes(site) if site is not None else {}
+        self.root = load_root(site)
 
     def at(self, page: str) -> Linker:
-        return Linker(self.homes, page)
+        """`page` by its path among the load's pages."""
+        return Linker(self.homes, self.root + page, self.root)
 
 
 class Linker:
     """Links from one page to the entries' pages. `home` marks the row an entry's anchor
     stands in; any other mention is a link."""
 
-    def __init__(self, homes: dict[tuple[str, str], str], page: str):
+    def __init__(self, homes: dict[tuple[str, str], str], page: str, root: str = ""):
         self.homes = homes
         self.here = page
+        self.root = root
         self.placed: set[str] = set()
 
     def target(self, kind: str, name: str) -> str | None:
@@ -143,10 +155,15 @@ class Linker:
         return f'<a id="{fragment}"></a>{name if text is None else text}'
 
     def page(self, path: str, text: str) -> str:
-        """A link to another page of the tree, by its path there."""
+        """A link to another page of the load, by its path among them."""
+        path = self.root + path
         if path == self.here:
             return text
         return f"[{text}]({posixpath.relpath(path, posixpath.dirname(self.here) or '.')})"
+
+    def handbook(self, path: str, text: str) -> str:
+        """A link to a page the handbook has for the site alone: on a part's page its text."""
+        return text if self.root else self.page(path, text)
 
     def many(self, kind: str, names: Any) -> str:
         return ", ".join(self(kind, n) for n in names)
