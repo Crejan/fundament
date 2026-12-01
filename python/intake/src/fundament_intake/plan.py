@@ -12,8 +12,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from fundament_model import ModelError, load_site
+from fundament_model import ModelError, load_site, site_roles_root
 from fundament_model.entities import Site
+from fundament_model.site_roles import repository_of
 
 from .errors import MODEL, IntakeError
 
@@ -70,11 +71,36 @@ def read_text(site_dir: Path, rel: str) -> str | None:
     return path.read_text(encoding="utf-8") if path.is_file() else None
 
 
+def _scratch(site_dir: Path, tmp: Path) -> Path:
+    """The site's working tree copied under `tmp` at its path in its repository, with the
+    shared roles it reads beside itself at theirs and a `.git` marking the copy's top, as the
+    converge's snapshot lays it out: the load resolves `site_roles` here as in place. Its
+    parts lie inside its directory and come along. The copied site's directory."""
+    repository = repository_of(site_dir)
+    ignore = shutil.ignore_patterns(".git")
+    if repository is None or repository == site_dir:
+        copy = top = tmp / site_dir.name
+    else:
+        top = tmp / "repository"
+        copy = top / site_dir.relative_to(repository)
+    shutil.copytree(site_dir, copy, symlinks=True, ignore=ignore)
+    if repository is None:
+        return copy
+    try:
+        shared = site_roles_root(site_dir)
+    except ModelError:
+        shared = None  # the scratch load names the refusal as the load in place would
+    if shared is not None and not shared.is_relative_to(site_dir):
+        shutil.copytree(shared, top / shared.relative_to(repository), symlinks=True,
+                        ignore=ignore)
+    (top / ".git").mkdir()
+    return copy
+
+
 def changed_site(site_dir: Path, files: tuple[FileChange, ...]) -> Site:
     """The site as it loads with `files` applied, in a scratch copy; ModelError names why not."""
     with tempfile.TemporaryDirectory(prefix="fundament-intake-") as tmp:
-        copy = Path(tmp) / site_dir.name
-        shutil.copytree(site_dir, copy, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        copy = _scratch(site_dir.resolve(), Path(tmp))
         for f in files:
             target = copy / f.path
             if f.new is None:

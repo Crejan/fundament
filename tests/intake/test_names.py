@@ -1,7 +1,10 @@
 """Name pools: in use and parked derive from the hosts; a parked or retired name is never
 free; park and retire are plans that load."""
 
+import shutil
+
 import pytest
+from intake_fakes import SITES
 
 from fundament_intake import names
 from fundament_intake.errors import IntakeError
@@ -39,6 +42,24 @@ def test_park_and_retire_plans(site_dir):
     assert load_site(site_dir).names.retired["vega"] == "lost in transit"
     with pytest.raises(IntakeError):
         names.plan_retire(site_dir, load_site(site_dir), "hv1", "away")
+
+
+def test_a_plan_is_checked_as_the_site_loads_in_place(tmp_path):
+    """A site reading shared roles beside itself in its repository: the plan's check sees
+    them, and leaves the site unwritten until the plan is applied."""
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    site_dir = repo / "sites" / "example"
+    shutil.copytree(SITES / "example", site_dir)
+    shutil.move(site_dir / "collections", repo / "collections")
+    with (site_dir / "site.yml").open("a") as handle:
+        handle.write("site_roles: ../../collections\n")
+    host = site_dir / "hosts" / "desk1.yml"
+    before = host.read_text()
+    plan = names.plan_park(site_dir, load_site(site_dir), "desk1")
+    assert host.read_text() == before
+    apply_plan(plan)
+    assert load_site(site_dir).hosts["desk1"].parked
 
 
 def test_a_name_in_two_pools_is_refused(site_dir):

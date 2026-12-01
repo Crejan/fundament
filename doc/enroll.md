@@ -239,7 +239,9 @@ reserved at another address.
    (`--segment`, else the one searched segment a boot service serves, else the one internal) at
    the lowest index no row, reservation or lease holds, outside a device's pool; the BMC at its
    lease's index. Without the uplink's MAC its row is a comment: a leased row needs a MAC.
-7. The plan loads the site with the change in a scratch copy, and derives the host's DHCP items
+7. The plan loads the site with the change in a scratch copy laid out as in its repository (the
+   shared roles `site_roles` names beside it, its parts in it), so it loads as in place; nothing
+   of the site is written before `--apply`. It derives the host's DHCP items
    through the network binding; `--apply` writes the files first, then `host/<host>/bmc-login`
    (`user`, `password`, `serial`) and the factory list without the carton (comments kept).
 
