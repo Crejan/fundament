@@ -2,12 +2,16 @@
 # bench travels to it, whether packed or not: a reservation for one left at home costs a name
 # and an index.
 node: case
+# The site's controller sits on the yard, which the part has not.
+controller: {segment: office}
 twins: [vault]
 twin_storage: case-ct
 # A bench's office index plus 100 here, under its name in the site.
 travels: {classes: [bench], offset: 100}
 ranges:
   office: 198.51.100.128/25
+# Whose homes are sent before departure.
+homes: [fay]
 # The part's own machines; the twin's row (31) and the benches' (110, 112) follow from the site.
 attachments:
   office:

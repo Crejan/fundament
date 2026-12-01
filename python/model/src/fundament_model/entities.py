@@ -1454,7 +1454,9 @@ class Part:
     offset: int = 0  # `travels`: a travelling machine's index here is its own plus this
     ranges: dict[str, str] = field(default_factory=dict)  # segment of the site -> prefix here
     tag_offset: int = 0  # `ranges`: a ranged segment's VLAN tag is the site's plus this
-    homes: tuple[str, ...] = ()  # the homes sent before departure
+    homes: tuple[str, ...] = ()  # the logins whose homes are sent before departure
+    # Where the controller runs in the part, as site.yml `controller`; None: the site's.
+    controller: Ref | None = None
     shares: tuple[str, ...] = ()  # the site's shares the part serves from its twins
     not_needed: dict[str, str] = field(default_factory=dict)  # service of the site -> why not
     # What only the two loads together can say, kept as lines: the part's load holds no

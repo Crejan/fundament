@@ -29,12 +29,13 @@ from fundament_secrets.refs import PARTS
 from fundament_secrets.site import split_part as split_path  # noqa: F401  the model's name
 
 from ._check import NAME, SITE_NAME, SITE_NAME_RULE, SITE_NAMES_TAKEN, Check
-from ._parse import prefix_of
+from ._parse import prefix_of, ref_of
 from .derived import rendered_flows
-from .entities import BMC_INTERFACE, Host, Part, Row, Segment, Site
+from .entities import BMC_INTERFACE, Host, Part, Ref, Row, Segment, Site
 from .firewalls import firewall_off, firewall_role
 from .masquerade import host_rules
 from .params import role_values, split_key
+from .people import active_deliveries
 from .policy import admin_sources
 from .profile_table import input_roles
 from .query import expand_classes, fqdn, providers
@@ -52,7 +53,8 @@ SEGMENT_STAYS = ("prefix6", "gateway6", "slaac", "portal", "pool", "note")
 SITE_ROW = "site"
 APART = "apart-"
 # The file's keys: what makes the part, then its own rows in the form of a site file.
-MAKING = ("twins", "twin_storage", "travels", "ranges", "homes", "shares", "not_needed")
+MAKING = ("twins", "twin_storage", "travels", "ranges", "homes", "shares", "not_needed",
+          "controller")
 SECTIONS = ("segments", "attachments", "services", "storage", "virt", "values", "policy")
 
 
@@ -121,13 +123,48 @@ def part_of(c: Check, name: str, site: str, data: Any) -> Part | None:
     if not isinstance(homes, list) or not all(isinstance(h, str) and h for h in homes):
         c.add(f"{where}: homes is not a list of names")
         homes = []
+    controller = None
+    if data.get("controller") is not None:
+        controller = ref_of(c, data["controller"], f"{where} controller", ("group", "segment"))
     if node is None:
         return None
     return Part(name=name, site=site, node=node, twins=twins,
                 twin_storage=c.text(data, "twin_storage", where, default=None, pattern=NAME),
                 twin_notes=notes, classes=classes, offset=offset, ranges=ranges,
                 tag_offset=tag_offset, homes=tuple(homes),
-                shares=c.names(data, "shares", where, pattern=NAME), not_needed=not_needed)
+                shares=c.names(data, "shares", where, pattern=NAME), not_needed=not_needed,
+                controller=controller)
+
+
+def device(name: str, **flags: Any) -> Host:
+    """What a host file of `kind: device` alone gives: a name for its rows, no class, no
+    interfaces table, nothing converged."""
+    return Host(name=name, kind="device", classes=(), hardware=None, interfaces=None,
+                names=(), placement=None, routes=(), default_route=None, accept_ra=True,
+                passthrough=(), kernel_hold=None, network_managed=True, disposable=False,
+                bios={}, presence=None, **flags)
+
+
+def controller_of(c: Check, part: Part, home: Site, segments: set[str], groups: set[str]
+                  ) -> Ref | None:
+    """Where the controller runs in the part: what the file states, else the site's. The
+    site's may name a segment or a group the part has none of: refused, naming the key."""
+    if part.controller is not None or home.info.controller is None:
+        return part.controller
+    ref = home.info.controller
+    if ref.name not in (segments if ref.kind == "segment" else groups):
+        have = ", ".join(sorted(segments)) or "none"
+        c.add(f"{PARTS_DIR}/{part.name}.yml: the controller of site {part.site} is "
+              f"{ref.kind} {ref.name}, which the part does not have; write controller: "
+              f"{{segment: <one of {have}>}}, or a group of the part's policy")
+    return ref
+
+
+def home_problems(part: Part, home: Site) -> list[str]:
+    """`homes`: each entry a login the site knows, a person's or an account's."""
+    known = set(home.persons) | set(home.identity.accounts)
+    return [f"{PARTS_DIR}/{part.name}.yml homes: {login} is no person and no account of site "
+            f"{part.site}" for login in part.homes if login not in known]
 
 
 def _travels(part: Part, home: Site, name: str) -> bool:
@@ -190,10 +227,76 @@ def segment_rows(c: Check, part: Part, of_site: Any, stated: Any) -> dict[str, A
     return out
 
 
+def _kept(names: Any, have: set[str]) -> list | None:
+    """A list of segments cut to the part's; None where it named some and none is left."""
+    if not isinstance(names, list):
+        return names
+    kept = [s for s in names if s in have]
+    return None if names and not kept else kept
+
+
+def _cut(row: dict, have: set[str]) -> dict | None:
+    """A followed service row cut to the segments the part has, in every member that names
+    segments: `segments`, an endpoint's `segments`, `monitoring.via`, `exposure`, a
+    forward's `segment`, a publication's `listen` and its network sources. None where no
+    segment is left on which the service, or one of its endpoints, is offered. An `exposure`,
+    a forward or a publication that stands on a segment the part lacks goes alone; `via`
+    left empty goes too, and the scrape then takes the endpoint's segments."""
+    out = dict(row)
+    if "segments" in out and (kept := _kept(out["segments"], have)) is None:
+        return None
+    elif "segments" in out:
+        out["segments"] = kept
+    if isinstance(out.get("endpoints"), dict):
+        endpoints = {}
+        for name, spec in out["endpoints"].items():
+            if isinstance(spec, dict) and "segments" in spec:
+                if (kept := _kept(spec["segments"], have)) is None:
+                    return None
+                spec = {**spec, "segments": kept}
+            endpoints[name] = spec
+        out["endpoints"] = endpoints
+    monitoring = out.get("monitoring")
+    if isinstance(monitoring, dict) and isinstance(monitoring.get("via"), list):
+        out["monitoring"] = {**monitoring, "via": [s for s in monitoring["via"] if s in have]}
+    if isinstance(out.get("exposure"), dict) and out["exposure"].get("segment") not in have:
+        del out["exposure"]
+    if isinstance(out.get("forwards"), list):
+        forwards = []
+        for entry in out["forwards"]:
+            listed = entry.get("segment") if isinstance(entry, dict) else None
+            if isinstance(listed, list) and listed and listed[0] in have:
+                forwards.append({**entry, "segment": [s for s in listed if s in have]})
+            elif not isinstance(listed, list) and (not isinstance(entry, dict)
+                                                   or listed in have):
+                forwards.append(entry)
+        out["forwards"] = forwards
+    if isinstance(out.get("publish"), list):
+        publish = []
+        for entry in out["publish"]:
+            if not isinstance(entry, dict):
+                publish.append(entry)
+                continue
+            if entry.get("listen") is not None and entry["listen"] not in have:
+                continue
+            network = entry["auth"].get("network") if isinstance(entry.get("auth"), dict) \
+                else None
+            if isinstance(network, dict) and isinstance(network.get("segments"), list):
+                kept = [s for s in network["segments"] if s in have]
+                if not kept and not network.get("foreign"):
+                    continue
+                entry = {**entry, "auth": {**entry["auth"],
+                                           "network": {**network, "segments": kept}}}
+            publish.append(entry)
+        out["publish"] = publish
+    return out
+
+
 def service_rows(c: Check, part: Part, of_site: Any, stated: Any, hosts: set[str],
-                 classes: frozenset[str]) -> dict[str, Any]:
+                 classes: frozenset[str], segments: set[str]) -> dict[str, Any]:
     """The part's services as `services.yml` holds them: each service of the site whose
-    provider is in the part (`hosts`, or a host of one of `classes`), but the ones the part
+    provider is in the part (`hosts`, or a host of one of `classes`), cut to the part's
+    `segments` (`_cut`: one offered on none of them is left out), but the ones the part
     names as not needed; then the rows the file states, one named like a site's in its
     place."""
     where = f"{PARTS_DIR}/{part.name}.yml"
@@ -209,7 +312,8 @@ def service_rows(c: Check, part: Part, of_site: Any, stated: Any, hosts: set[str
         if name in part.not_needed or not isinstance(by, dict):
             continue
         if by.get("host") in hosts or by.get("class") in classes:
-            out[name] = row
+            if (cut := _cut(row, segments)) is not None:
+                out[name] = cut
     return {**out, **stated}
 
 
@@ -265,8 +369,10 @@ def class_values(c: Check, part: Part, site: Site, stated: Any) -> dict[str, dic
 
 
 def _site_prefixes(home: Site) -> list[Any]:
-    """Every prefix of the site, and on a public segment, whose prefix is its uplink's, the
-    site's own addresses."""
+    """What the part is kept from, the derived foreign row and what `_lacking` reads: every
+    prefix of the site's segments, and on a public segment, whose prefix is its uplink's,
+    the site's own addresses. Nothing wider: a range the site keeps without a segment is
+    the part's `policy` to deny."""
     out = []
     for seg in home.segments.values():
         if seg.role != "public":
@@ -385,11 +491,7 @@ def travelling(c: Check, site: Site, home: Site) -> tuple[dict[str, Host], tuple
         if not _travels(part, home, name):
             continue
         if carried := _travelling(c, site, home, mapped, name):
-            hosts[name] = Host(
-                name=name, kind="device", classes=(), hardware=None, interfaces=None,
-                names=(), placement=None, routes=(), default_route=None, accept_ra=True,
-                passthrough=(), kernel_hold=None, network_managed=True, disposable=False,
-                bios={}, presence=None, travelling=True)
+            hosts[name] = device(name, travelling=True)
             rows += carried
     return hosts, tuple(rows)
 
@@ -560,12 +662,46 @@ def _ssh_unadmitted(site: Site, home: Site) -> list[str]:
     return out
 
 
+def without_deliveries(site: Site) -> Site:
+    """People are the site's, whole. A delivery whose type has no provider in the part is
+    off here, with its params, in every profile and for every person: nothing of it is
+    refused and nothing is written for it."""
+    declared = {n for st in site.catalogue.service_types.values() for n in st.deliveries}
+    off = declared - set(active_deliveries(site))
+    if not off:
+        return site
+    profiles = {name: replace(p, deliveries={d: on and d not in off
+                                             for d, on in p.deliveries.items()},
+                              params={d: v for d, v in p.params.items() if d not in off})
+                for name, p in site.people.profiles.items()}
+    persons = {login: replace(p, deliveries={d: v for d, v in p.deliveries.items()
+                                             if d not in off})
+               for login, p in site.persons.items()}
+    return replace(site, people=replace(site.people, profiles=profiles), persons=persons)
+
+
+def _reached(home: Site, host: str, kept_from: list[Any]) -> bool:
+    """Whether the part reaches the site's `host` though it is kept from the site: one of the
+    host's addresses lies outside what the part is kept from, or the host is a cloud VM with
+    a public name, which stands on the provider's address and on none the model holds. Any
+    other host's public name stands on an address of a public segment, one of the site's
+    own, which the part is kept from."""
+    held = [ipaddress.ip_address(a) for rec in host_addresses(site_addresses(home), host)
+            for a in (rec.address, rec.address6) if a]
+    if any(not any(a.version == n.version and a in n for n in kept_from) for a in held):
+        return True
+    h = home.hosts[host]
+    return h.kind == "cloud_vm" and any(n.public and not n.retired for n in h.names)
+
+
 def _lacking(site: Site, home: Site) -> list[str]:
     """It works without the site: one line per service of the site that a travelling machine
     reaches there by the site's rendered flows and the part neither holds (by a twin, by a
     host of its own) nor gets with a travelling machine that provides it, nor names in
-    `not_needed`. It sees flows, not what a program does on its own."""
+    `not_needed`, and from every provider of which the part is kept (`_reached`, by the set
+    the isolation reads). It sees flows, not what a program does on its own."""
     part = site.part
+    kept_from = _site_prefixes(home)
     machines = {name: [ipaddress.ip_address(a) for rec in host_addresses(
         site_addresses(home), name) for a in (rec.address, rec.address6) if a]
         for name, h in site.hosts.items() if h.travelling}
@@ -576,7 +712,7 @@ def _lacking(site: Site, home: Site) -> list[str]:
         service = flow.target.name
         serving = flow.hosts if flow.hosts is not None else providers(home, service)
         if service in site.services or service in part.not_needed or set(serving) & set(
-                machines):
+                machines) or any(_reached(home, host, kept_from) for host in serving):
             continue
         nets = [s.network for s in ref_sources(home, flow.source)]
         reached.setdefault(service, set()).update(
@@ -584,7 +720,8 @@ def _lacking(site: Site, home: Site) -> list[str]:
             if any(a.version == n.version and a in n for a in held for n in nets))
     return [f"part {part.name}: service {service} of site {part.site}, which "
             f"{', '.join(sorted(names))} reach(es) there, has no twin and no provider in the "
-            "part; state it under services, or name it under not_needed with the reason"
+            "part, which is kept from every provider there; state it under services, or name "
+            "it under not_needed with the reason"
             for service, names in sorted(reached.items()) if names]
 
 

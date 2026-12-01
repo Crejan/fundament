@@ -3,3 +3,9 @@ office:
   prefix: 192.0.2.64/26
   zone: office
   interface_prefix: lan
+# Where the controller sits; it stays at home, so the part states a controller of its own.
+yard:
+  role: internal
+  prefix: 192.0.2.128/27
+  zone: yard
+  interface_prefix: yd

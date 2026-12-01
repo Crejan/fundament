@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ipaddress
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,10 @@ import yaml
 
 from fundament_cli.converge import targets
 from fundament_cli.converge.errors import Refused
-from fundament_model import ModelError, inventory, load_site
+from fundament_model import ModelError, inventory, load_site, part
+from fundament_model.entities import ExtraName, Ref
+from fundament_model.people import person_profile
+from fundament_model.policy_lock import lock_lines
 from fundament_model.profile_table import Param, level_values, role_list
 from fundament_model.query import addresses, fqdn
 from fundament_model.resolve import site_addresses
@@ -75,7 +79,7 @@ def test_site_and_part_are_two_loads(home, away):
     settings, identity and persons are the site's, under its own name."""
     own, twin, travelling = {"case", "kiosk"}, {"vault"}, {"bench-1", "bench-2"}
     assert set(away.hosts) == own | twin | travelling
-    assert not own & set(home.hosts) and home.part is None
+    assert "kiosk" not in home.hosts and home.part is None
     assert {n for n, h in away.hosts.items() if h.twin} == twin
     assert {n for n, h in away.hosts.items() if h.travelling} == travelling
     assert not _own_addresses(home) & _own_addresses(away)
@@ -122,7 +126,7 @@ def test_travelling_machine_keeps_its_fqdn(home, away):
         assert fqdn(away, name) == fqdn(home, name) is not None
         assert {(a.segment, a.index, a.mac) for a in addresses(away, name)} == {
             (a.segment, a.index + 100, a.mac) for a in addresses(home, name)
-            if a.interface != "bmc"}
+            if a.interface != "bmc" and a.segment in away.segments}
     assert not {"bench-3", "shelf"} & set(away.hosts)
 
 
@@ -246,8 +250,8 @@ def test_part_works_without_its_site(copy):
     lacking = [f for f in load_site(copy / PART).findings if f.startswith(f"part {PART}:")]
     assert lacking == [
         f"part {PART}: service time of site example-home, which bench-1, bench-2 reach(es) "
-        "there, has no twin and no provider in the part; state it under services, or name it "
-        "under not_needed with the reason"]
+        "there, has no twin and no provider in the part, which is kept from every provider "
+        "there; state it under services, or name it under not_needed with the reason"]
     _write(copy, FILE, None, "not_needed: {time: The benches free-run for a day.}\n")
     assert not [f for f in load_site(copy / PART).findings if f.startswith(f"part {PART}:")]
     _edit(copy / FILE, "not_needed: {time:", "not_needed: {tine:")
@@ -267,7 +271,7 @@ def test_travelling_machine_its_site_keeps_from_the_parts_ssh_is_a_finding(copy)
 
 @pytest.mark.parametrize("rel, old, new, problem", [
     ("hosts/bench-1.yml", "kind: machine\n", f"kind: machine\npart: {PART}\n",
-     "owner bench-1 is no host of the site"),
+     "bench-1 has no interfaces table, yet the row names interface lan0"),
     (FILE, "    5: {owner: kiosk", "    50: {owner: bench-2, mac: \"02:00:00:00:a2:01\"}\n"
      "    5: {owner: kiosk", "its attachments come from there"),
     (FILE, "    5: {owner: kiosk", "    110: {owner: kiosk", "its index in the site plus the "
@@ -286,7 +290,8 @@ def test_a_twin_and_a_travelling_machine_have_one_home(copy, rel, old, new, prob
     """A twin and a travelling machine come whole from the site and only from there: a row
     or an index of the part's that one takes is refused, and so is a twin the site holds no
     guest of, a node the part lacks, or a zone that would rename them. A host file that
-    names the part leaves the site, so nothing of the site travels by it."""
+    names the part leaves the site: a row of the site that still names its interface is
+    refused, since the site holds such a host as a device."""
     _write(copy, rel, old, new)
     problems = _problems(copy / PART)
     assert any(problem in p for p in problems), problems
@@ -305,3 +310,59 @@ def test_part_is_addressed_beside_the_sites_directories(copy):
     (copy / FILE).write_text(yaml.safe_dump({"nodes": ["case"]}))
     assert load_site(copy).part is None
     assert any(f"{FILE}: missing node" in p for p in _problems(copy / PART))
+
+
+def test_a_part_states_its_controller_where_the_sites_is_none_of_its_own(home, away, copy):
+    """site.yml is taken whole but for the controller's place: the site's sits on a segment
+    the part has not, the part's file names its own, and without it the load names the key."""
+    assert (home.info.controller, away.info.controller) == (
+        Ref("segment", "yard"), Ref("segment", "office"))
+    _edit(copy / FILE, "controller: {segment: office}\n", "")
+    problems = _problems(copy / PART)
+    assert any("the controller of site example-home is segment yard, which the part does not "
+               "have; write controller:" in p for p in problems), problems
+
+
+def test_what_follows_from_the_site_fits_the_part(home, away, copy):
+    """What a part takes of its site never stops its load for being the site's: a delivery
+    whose type has no provider in the part is off there, a followed service is cut to the
+    part's segments in every member that names them and left out where none is left, and a
+    home is a login the site knows."""
+    assert person_profile(home, "fay").deliveries == {"board": True}
+    assert person_profile(away, "fay").deliveries == {"board": False}
+    assert {"agent", "yard-agent", "board"} <= set(home.services)
+    assert not {"yard-agent", "board"} & set(away.services)
+    assert [e.segments for e in away.services["agent"].endpoints] == [("office",)]
+    assert (home.services["agent"].monitoring.via, away.services["agent"].monitoring.via) == (
+        ("yard", "office"), ("office",))
+    assert away.part.homes == ("fay",)
+    _edit(copy / FILE, "homes: [fay]", "homes: [nobody]")
+    assert any("homes: nobody is no person and no account of site example-home" in p
+               for p in _problems(copy / PART))
+
+
+def test_a_parts_host_with_a_row_in_the_site_is_held_as_a_device(home, copy):
+    """The node's address at home: the site's row keeps naming the part's own host, and the
+    site's load holds it as a device with that row would be held, under that one name. Its
+    lock and findings are those of a site that states the device."""
+    assert (home.hosts["case"].kind, home.hosts["case"].classes) == ("device", ())
+    assert [(a.segment, a.index) for a in addresses(home, "case")] == [("office", 40)]
+    assert "case" not in inventory(home).hosts
+    with pytest.raises(Refused, match="--limit case: a host of part example-away"):
+        targets.targets(home, inventory(home), ["case"])
+    (copy / "hosts" / "case.yml").write_text("kind: device\n")
+    stated = load_site(copy)
+    assert lock_lines(stated) == lock_lines(home) and stated.findings == home.findings
+
+
+def test_a_provider_the_part_reaches_is_not_lacking(home):
+    """The finding and the isolation read one set: a provider is lacking where every address
+    of it lies in what the part is kept from. A cloud guest's public name stands on its
+    provider's address, which the model holds nowhere, so the part reaches it."""
+    kept_from = part._site_prefixes(home)
+    assert {str(p) for p in kept_from} == {str(p) for seg in home.segments.values()
+                                           for p in (seg.prefix, seg.prefix6) if p}
+    assert not part._reached(home, "shelf", kept_from)
+    shelf = replace(home.hosts["shelf"], kind="cloud_vm",
+                    names=(ExtraName("shelf-public", None, False, True),))
+    assert part._reached(replace(home, hosts={**home.hosts, "shelf": shelf}), "shelf", kept_from)

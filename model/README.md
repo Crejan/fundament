@@ -1500,13 +1500,15 @@ A setup that travels from a site is a part of it, described in one file,
 by `part: <part>`: the site's load leaves it out, the part's takes it.
 
 What makes the part: `node` (required: its host that carries the twins),
+`controller` (where the controller runs there, as site.yml's; unstated: the
+site's, refused where that names a segment the part lacks),
 `twins` (guests of the site it runs a copy of, each a name or `{<name>:
 {note}}`), `twin_storage` (their root disks' storage), `travels` (`{classes,
 offset?}`: the site's machines of these classes are devices here, at their
 index plus the offset), `ranges` (`{tag_offset?, <segment of the site>:
 <prefix>}`: the site's segment with this prefix and its VLAN tag plus the
-offset, without its IPv6 plan, portal, pool and note), `homes` (kept for the
-command that packs the part), `shares` (shares of the site, taken as the
+offset, without its IPv6 plan, portal, pool and note), `homes` (logins of the
+site, kept for the command that packs the part), `shares` (shares of the site, taken as the
 site states them), `not_needed` (`{<service of the site>: <reason>}`: left
 out on purpose).
 
@@ -1518,7 +1520,10 @@ Its own rows, each in the form of the site file of that name: `segments`,
 From the site, unstated: `site.yml` under the part's name, the catalogue,
 `identity.yml`, `persons.yml`, `people.yml`, `maintenance.yml`,
 `observability.yml`, the images of `virt.yml`, and every service whose
-provider is in the part. A twin and a travelling machine keep their FQDN.
+provider is in the part, cut to the part's segments. A delivery whose type
+has no provider in the part is off there. A row of the site's attachments
+may name a part's own host: the site holds it as a device with that row.
+A twin and a travelling machine keep their FQDN.
 The load derives, ahead of every row of `policy`, a deny from each segment
 of the part to every prefix of the site; no row of the file takes its name
 or removes it. A part has no CA: no `site/ca/*` slot, no SSH host

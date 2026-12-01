@@ -1,3 +1,21 @@
 sshd:
   type: ssh
   provided_by: {class: managed}
+# On the shelf, which stays: no part provides it, so a part delivers no board entry.
+board:
+  type: bench-board
+  provided_by: {host: shelf}
+# bench-1 answers on both segments at home and is scraped on the yard first. It travels, so
+# the row follows it into the part, cut to the segments the part has.
+agent:
+  type: bench-agent
+  provided_by: {host: bench-1}
+  segments: [office, yard]
+  monitoring: {exporter: agent, endpoint: http, path: /metrics, via: [yard, office]}
+# Offered on the yard alone: no segment of the part is left, so the part has no such service.
+yard-agent:
+  type: bench-agent
+  provided_by: {host: bench-1}
+  segments: [yard]
+  endpoints:
+    http: {port: 9200}

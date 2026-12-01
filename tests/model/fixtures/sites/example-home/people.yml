@@ -5,4 +5,4 @@ profiles:
   member:
     description: A member of the bench team.
     groups: [bench-team]
-    deliveries: {}
+    deliveries: {board: true}

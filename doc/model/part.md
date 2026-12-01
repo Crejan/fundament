@@ -29,17 +29,25 @@ A host file belongs to a part by `part: <name>` ([hosts.md](hosts.md)): the site
 it out, that part's load takes it. A part's own machines are its node, and what else only it
 has (its router, a workstation guest).
 
+**The node's row at home.** A row of the site's attachments may keep naming a part's own
+host: its address at home, so that nothing else takes it, and its name. The site's load
+holds such a host as a device with that row would be held: the address reserved, the name
+served, no class, no role, not in the inventory, never converged; the row is a device's (no
+`interface`, its MAC on the row where it leases). The site's lock and findings are those of
+a site that states the device. A part's own host without a row in the site is left out.
+
 ## The file, `parts/<name>.yml`
 
 What makes the part:
 
 ```
 node: <host of the part>
+controller: {segment: <segment of the part>} | {group: <group of its policy>}
 twins: [<guest of the site> | {<guest of the site>: {note: <text>}}, ...]
 twin_storage: <storage of the part's virt rows>
 travels: {classes: [<class of the site>, ...], offset: <n>}
 ranges: {tag_offset: <n>, <segment of the site>: <prefix>, ...}
-homes: [<name>, ...]
+homes: [<login>, ...]
 shares: [<share of the site>, ...]
 not_needed: {<service of the site>: <reason>, ...}
 ```
@@ -63,9 +71,9 @@ A problem in one of them names the site file whose form it has (`segments.yml`,
 
 | Of the site | In the part |
 |---|---|
-| `site.yml` | whole, under the part's name: base domain, realm, time zone, locale, release, mirrors, `site_roles`, `controller`, `search`, `policy` modes |
+| `site.yml` | whole, under the part's name: base domain, realm, time zone, locale, release, mirrors, `site_roles`, `search`, `policy` modes; `controller` unless the file states its own |
 | `catalogue/`, the site's roles | whole; `values` is a level of its own above the site's class values |
-| `identity.yml`, `persons.yml`, `people.yml` | whole |
+| `identity.yml`, `persons.yml`, `people.yml` | whole; a delivery whose type has no provider in the part is off there |
 | `maintenance.yml`, `observability.yml` | whole |
 | `segments.yml` | each segment of `ranges`, renumbered ([Segments](#segments)) |
 | `hosts/` | the host files that name the part; the twins; the travelling machines |
@@ -76,8 +84,17 @@ A problem in one of them names the site file whose form it has (`segments.yml`,
 | `policy.yml` | nothing: the part's flows are its `policy`, behind the derived rows ([The part never reaches its site](#the-part-never-reaches-its-site)) |
 | `jobs.yml`, `backups.yml`, `dns-records.yml`, `cloud.yml`, `names.yml`, `vulnerabilities.yml` | nothing |
 
-`homes` is kept on the part (`Part.homes`) for the command that packs it; the load derives
-nothing from it.
+**The controller.** Where the controller runs is the site's (`site.yml` `controller`) unless
+the file states `controller`, in the form of site.yml's. Where the site's names a segment or
+a group the part has none of, the load refuses and names the key to write.
+
+**Deliveries.** `people.yml` is the site's, whole, profiles and persons. In a part's load a
+delivery whose type has no provider in the part is off, with its params, in every profile and
+for every person: nothing is refused and nothing is written for it (`part.without_deliveries`).
+
+**Homes.** An entry of `homes` is a login the site knows, a person's or an account's; one it
+does not know is refused. It is kept on the part (`Part.homes`) for the command that packs
+it; the load derives nothing from it yet.
 
 ## Segments
 
@@ -153,15 +170,28 @@ What the load refuses, of twins and travelling machines:
 
 A service of the site is a service of the part when its provider is there: `provided_by:
 {host}` names a twin, a travelling machine or a host of the part; `provided_by: {class}` names
-a class a twin or a host of the part carries. The row is the site's, whole. A service named in
+a class a twin or a host of the part carries. The row is the site's, cut to the segments the
+part has in every member that names segments: `segments`, an endpoint's `segments`,
+`monitoring.via`, `exposure`, a forward's `segment`, a publication's `listen` and its network
+sources. A service offered on none of the part's segments (its `segments`, or those of one of
+its endpoints, name only segments the part lacks) is left out, without a word in
+`not_needed`; an `exposure`, a forward or a publication that stands on a segment the part
+lacks goes alone. `via` may come out empty: the scrape then takes the endpoint's segments,
+and where the row names none, the provider's only segment
+([services.md](services.md)). A service named in
 `not_needed` is left out, with the reason the file gives. A row under `services` is the
 part's own, in place of the site's row of that name: the services of its own router and node,
 a twin's service that differs here.
 
 **It works without the site.** Every service of the site that a travelling machine reaches
 there by the site's rendered flows is a service of the part, or is provided by a travelling
-machine, which brings it along, or is named in `not_needed`. One that is none of these is a
-finding naming the service and the machines:
+machine, which brings it along, or is named in `not_needed`, or has a provider the part
+still reaches: one with an address outside what the part is kept from
+([The part never reaches its site](#the-part-never-reaches-its-site); the finding and those
+rows read one set, `part._site_prefixes`), or a cloud guest with a public name, which stands
+on its provider's address and on none the model holds. A provider whose public name stands
+on one of the site's own public addresses is not reached: those are in the set. A service
+that is none of these is a finding naming the service and the machines:
 [findings.md#finding-part-lacks-service](findings.md#finding-part-lacks-service). The check
 sees flows, not what a program does on its own (an agent that calls home, a package mirror).
 A name in `not_needed` that is no service of the site is refused.
@@ -175,6 +205,10 @@ and ahead of every row of the file, so no pass of the part comes before it
 ([policy.md#rules](policy.md#rules)). They are no rows of the file: a row named like one is
 refused, and nothing in the file removes them (`implicit_off` names implicit flows, and these
 are none).
+
+The row holds the prefixes of the site's segments and the site's own public addresses,
+nothing wider. A site that keeps a larger range for itself (a supernet, ranges with no segment
+yet) writes its own deny row in the part's `policy`, beside the derived ones.
 
 A segment the part states on a prefix of the site is the site's own network, the node's side
 at home, and is no source of such a row. The node's own uplink is the host's, not a guest's,
@@ -200,6 +234,6 @@ site's, the same for a part's restored directory.
 ## What a part cannot say
 
 A part has no catalogue rows, identity, persons or people of its own, no jobs, backups, public
-records, cloud rows or name pools, and its `policy` modes and `controller` are its site's. The
-site keeps nothing for the part's node: where the node holds an address of the site at home,
-that address is the part's to state on a segment of its own.
+records, cloud rows or name pools, and its `policy` modes are its site's. A ranged segment
+carries no note (a YAML comment does), and a service that follows by host or class is kept
+out by `not_needed` alone.

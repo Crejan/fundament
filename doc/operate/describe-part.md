@@ -13,11 +13,12 @@ no directory, `site.yml`, catalogue, identity, store or CA of its own.
 
   ```
   node: <the part's node>
+  controller: {segment: <segment of the part>}
   twins: [<guest of the site> | {<guest of the site>: {note: <text>}}, ...]
   twin_storage: <storage of the part's virt rows>
   travels: {classes: [<class of the site>, ...], offset: <n>}
   ranges: {tag_offset: <n>, <segment of the site>: <prefix>, ...}
-  homes: [<name>, ...]
+  homes: [<login>, ...]
   shares: [<share of the site>, ...]
   not_needed: {<service of the site>: <reason>, ...}
   attachments: {<segment>: {<index>: {owner: <host of the part>, interface: <name>}}}
@@ -30,7 +31,10 @@ no directory, `site.yml`, catalogue, identity, store or CA of its own.
   part's own machines; `policy` the part's flows, as in `policy.yml`. What differs from the
   site beyond that is stated under `segments`, `services`, `storage`, `virt` or `values`, each
   in the form of the site file ([../model/part.md#the-file-partsnameyml](../model/part.md#the-file-partsnameyml)).
+  `controller` where the site's controller sits on a segment the part has not.
 - `hosts/<host>.yml` of each of the part's own machines: `part: <part>`.
+- In the site's `attachments/`, where the node keeps an address at home: its row in a
+  device's form (`{owner: <node>, mac: <its MAC>}`).
 - Not written: the twins' and the travelling machines' host files and rows, the segments of
   `ranges`, the services a twin or a class of the part provides, the rows that keep the part
   from the site, anything of a CA.

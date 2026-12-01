@@ -1,5 +1,5 @@
 groups:
-  admin-sources: {segments: [office]}
+  admin-sources: {segments: [office, yard]}
 # The part's office: who administers the part reaches a bench's ssh where the bench travels.
 foreign:
   away-office: {prefix: 198.51.100.128/25, description: The part's office.}

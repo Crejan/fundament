@@ -82,6 +82,9 @@ from .part import (
     ca_problems,
     class_values,
     compose,
+    controller_of,
+    device,
+    home_problems,
     isolation_rows,
     name_problem,
     part_of,
@@ -93,6 +96,7 @@ from .part import (
     storage_rows,
     together,
     virt_rows,
+    without_deliveries,
 )
 from .people import backend as backend_of
 from .people import converged
@@ -572,7 +576,12 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
         lambda: _hosts(c, site_dir, None, part_hosts),
         {segment: read_yaml(path)
          for segment, path in tables_of(site_dir, "attachments").items()})
-    return _validated(c, replace(site, part_hosts=part_hosts), site_dir, declared_jobs, as_of)
+    # A part's own host a row of the site names (its address at home) is held as a device
+    # with that row would be: the address reserved, the name served, nothing converged.
+    kept = {row.owner: device(row.owner) for row in site.rows
+            if row.owner in part_hosts and row.owner not in site.hosts}
+    site = replace(site, part_hosts=part_hosts, hosts={**site.hosts, **kept})
+    return _validated(c, site, site_dir, declared_jobs, as_of)
 
 
 # The site files a part takes whole from its site: who its people are and how it is run.
@@ -603,8 +612,10 @@ def _load_part(site_dir: Path, part: str, product: Catalogue | None,
     files = {rel: data_of(site_dir, rel) for rel in PART_TAKES}
     files["segments.yml"] = segment_rows(c, spec, of_site["segments.yml"],
                                          stated.get("segments"))
+    c.problems += home_problems(spec, home)
+    have = set(files["segments.yml"])
     files["services.yml"] = service_rows(c, spec, of_site["services.yml"],
-                                         stated.get("services"), names, classes)
+                                         stated.get("services"), names, classes, have)
     files["storage.yml"] = storage_rows(c, spec, of_site["storage.yml"], stated.get("storage"))
     files["virt.yml"] = virt_rows(c, spec, of_site["virt.yml"], stated.get("virt"))
     # Parsed here for their prefixes alone; `_assemble` parses them again and names problems.
@@ -616,8 +627,12 @@ def _load_part(site_dir: Path, part: str, product: Catalogue | None,
     if not isinstance(tables, dict):
         c.add(f"{PARTS_DIR}/{part}.yml attachments: a mapping of segment to its table")
         tables = {}
-    site, declared_jobs = _assemble(c, _part_info(home.info, part), catalogue, files.get,
-                                    lambda: own, tables)
+    policy = files["policy.yml"]
+    groups = set(policy.get("groups") or {}) if isinstance(policy, dict) and isinstance(
+        policy.get("groups"), dict) else set()
+    info = replace(_part_info(home.info, part),
+                   controller=controller_of(c, spec, home, have, groups))
+    site, declared_jobs = _assemble(c, info, catalogue, files.get, lambda: own, tables)
     site = compose(c, replace(site, part=spec), home)
     return _validated(c, site, site_dir, declared_jobs, as_of, home)
 
@@ -645,6 +660,8 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         check_forwards(c, site, addresses)
     validate_policy(c, site)
     if not c.problems:  # derived flows read the services and groups validated above
+        if site.part is not None:
+            site = without_deliveries(site)
         c.problems += check_identity(site, backend_of(site))
         c.problems += check_people(site, backend_of(site))
     if not c.problems:

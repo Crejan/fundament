@@ -55,6 +55,10 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False,
         return Targets(tuple(sorted(managed)), ())
     chosen: set[str] = set()
     for name in limits:
+        from .cli import part_host_refusal
+
+        if refusal := part_host_refusal(site, name, site_dir):
+            raise Refused(f"--limit {refusal}")
         is_host, is_class = name in site.hosts, name in site.catalogue.classes
         if is_host and is_class:
             raise Refused(f"--limit {name}: both a host and a class; rename one in the model")
@@ -71,10 +75,6 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False,
                 raise Refused(f"--limit {name}: a parked host or a device is never converged")
             chosen.add(name)
         else:
-            from .cli import part_host_refusal
-
-            if refusal := part_host_refusal(site, name, site_dir):
-                raise Refused(f"--limit {refusal}")
             raise Refused(f"--limit {name}: neither a model host nor a class (a limit is never "
                           "a pattern)")
     hubs: dict[str, dict[str, set[str]]] = {}

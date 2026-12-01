@@ -1,0 +1,12 @@
+# The site's own service types.
+bench-agent:
+  description: The agent a bench answers its team's tools with.
+  endpoints:
+    http: {port: 9100, proto: tcp}
+bench-board:
+  description: The board the bench team books its benches on.
+  endpoints:
+    http: {port: 8080, proto: tcp}
+  deliveries:
+    # A person's entry on the board; the board stays at home, so the part delivers none.
+    board: {order: 200, keyed_by: login, on: [onboard, offboard]}

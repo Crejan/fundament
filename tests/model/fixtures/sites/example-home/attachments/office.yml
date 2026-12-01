@@ -6,3 +6,6 @@
 20: {owner: shelf, interface: lan0}
 30: {owner: rack, interface: vmbr0}
 31: {owner: vault, interface: net0, plain: true}
+# The part's node at home: its address is kept and its name served, nothing more; the row is
+# a device's, its MAC on the row.
+40: {owner: case, mac: "02:00:00:00:b2:01"}
