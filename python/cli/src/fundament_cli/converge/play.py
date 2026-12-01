@@ -44,11 +44,13 @@ OPERATOR_PLAYS = {
     "identity.ca_intermediate": "it mints the online signer with the CA's root key from the store",
     "identity.ca_revoke": "it revokes a person's certificates at the signer",
     "identity.ca_root": "it re-signs the CA's root with its key from the store",
+    "identity.hbac_enforce": "it changes at once who may log in where, for every person",
     "identity.issue_certificate": "it issues a person's certificate with the directory's admin "
                                   "password",
     "identity.offboard": "it suspends a person and ends their sessions at the hosted directory",
     "identity.onboard": "it sets a person's first password from the store",
     "identity.recovery_window": "it opens or closes a person's recovery access",
+    "identity.restore_directory": "it overwrites every account of the directory from a backup",
     "identity.rotate_certificate": "it revokes a person's certificates and reissues them",
     "network.mesh_inventory": "it reads the mesh account with its management token",
     "network.vpn_client_cert": "it signs a person's VPN certificate with the site CA's key",
