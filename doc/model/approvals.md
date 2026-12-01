@@ -131,6 +131,14 @@ file and the floor. Every top-level key the role writes into the file must
 be one of the line's words; else the role refuses, naming the file, the key
 and the line. The line cannot show a changed meaning of a key.
 
+### The public half of the host key
+
+From the tools' commit `8e88a2d` on, each service's daily `setup --if-due` reads the host key
+by its public half, `<host key>.pub` beside the key, and the renewal timer's unit fails without
+it. `fundament.linux.ssh_host_key` lays that file (root, 0644, the committed half) and the
+`player` role compares it with the committed half before the service is written; the broker
+runs no `setup` and has no host key of its own to certify with.
+
 ### The floor for a site that pins pledge or lists its services
 
 A site that states `client_release`, or whose services for agents enter themselves in the

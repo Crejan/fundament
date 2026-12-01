@@ -325,3 +325,15 @@ def test_a_new_pair_reaches_the_service_behind_its_check():
     assert notified([10.0, 10.0, 30.0], 20.0)  # a pair written since the unit's start
     assert not notified([None, 10.0, 20.0], 30.0)  # the unit started on the pair on disk
     assert not notified([10.0, 10.0, 30.0], None)  # not running: another task starts it
+
+
+def test_the_public_half_lies_beside_every_service_host_key_the_roles_lay():
+    linux = ROLE.parents[2] / "linux" / "roles" / "ssh_host_key"
+    key = yaml.safe_load((linux / "vars/main.yml").read_text())["ssh_host_key_path"]
+    tasks = yaml.safe_load((linux / "tasks/main.yml").read_text())
+    half = next(t for t in tasks if t.get("name") == "Write its public half")
+    assert half["ansible.builtin.template"] == {
+        "src": "host-key.pub.j2", "dest": f"{key}.pub", "owner": "root", "group": "root",
+        "mode": "0644"}
+    # setup --if-due reads <host_key>.pub, so the service must name the key the role lays
+    assert yaml.safe_load((ROLE / "vars/main.yml").read_text())["player_service_host_key"] == key

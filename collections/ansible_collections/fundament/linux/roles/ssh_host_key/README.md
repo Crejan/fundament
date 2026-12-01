@@ -2,8 +2,8 @@
 
 The host's SSH host key from its slot (`host/<host>/ssh-host-key`): the private half
 installed as `/etc/ssh/ssh_host_ed25519_key` by `fundament.core.secret_file` (keyed digest,
-no content returned, written only on a difference), the `.pub` from the site's committed
-half, a host certificate of a replaced key removed so `ssh_host_cert` reissues, and the
+no content returned, written only on a difference), the `.pub` beside it (root 0644, from the
+site's committed half; the approval tools' `setup --if-due` reads it from `8e88a2d` on), a host certificate of a replaced key removed so `ssh_host_cert` reissues, and the
 drop-in `02-host-key.conf` with the one `HostKey`, validated with `sshd -t`. The handler is
 `fundament.linux.sshd_service` (`sshd -t`, then a reload); `sshd -T` must list this key only.
 
