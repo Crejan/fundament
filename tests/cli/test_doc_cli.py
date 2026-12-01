@@ -950,6 +950,29 @@ def test_the_way_home_names_only_the_homes_and_shares_the_parts_file_states(tmp_
         assert ("went out with the part with\ntheir content" in page) == ("fay" in homes)
 
 
+def test_a_profile_page_lists_a_share_only_where_its_hosts_mount_it(tmp_path):
+    """`keys` is mounted by workstations; the gate is a bastion, which shares only an implied
+    class with them."""
+    site_dir = _away(tmp_path)
+    _edit(site_dir / "hosts" / "shelf.yml", lambda d: d.update({"classes": ["workstation"]}))
+    site = load_site(site_dir)
+
+    def names(host: str) -> set[str]:
+        return {r["share"] for r in users.data(site, "crew", [host])["shares"]}
+    assert "team" in names("porch") and "keys" not in names("porch")
+    assert "keys" in names("shelf")
+
+
+def test_a_malformed_host_key_half_is_refused_naming_its_file(tmp_path, capsys):
+    site_dir = _away(tmp_path)
+    half = site_dir / "public" / "parts" / AWAY / "host" / "porch" / "ssh-host-key.pub"
+    half.parent.mkdir(parents=True)
+    half.write_text("ssh-ed25519 AAAAA\n")  # a shape the loader takes, a blob that is no base64
+    assert doc.main([str(site_dir), "--audience", "users", "--out", str(tmp_path / "out")]) == 2
+    assert f"public/parts/{AWAY}/host/porch/ssh-host-key.pub is not a public key" in (
+        capsys.readouterr().err)
+
+
 def test_the_reference_needs_no_site(tmp_path, capsys):
     """A reader whose site does not load still gets the release's reference."""
     out = tmp_path / "out"

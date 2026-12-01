@@ -63,6 +63,7 @@ from fundament_model.query import (
     expand_classes,
     name_on,
     share_server,
+    shares_for_class,
     ssh_service,
 )
 from fundament_model.resolve import Address, host_addresses, site_addresses
@@ -522,8 +523,14 @@ def way_home(site: Site, part: Site) -> dict[str, Any]:
                                   "line": f"rsync -a {alias}:{share.mount_path}/ "
                                           f"./{p.name}-{name}/"})
     # The key ssh asks a person to trust at each host, the part's own half, never its original's.
-    out["keys"] = [{**k, "fingerprint": f"`{fingerprint(key)}`" if (
-        key := part.host_key_public.get(k["of"])) else "not in the site yet"} for k in keys]
+    for k in keys:
+        key = part.host_key_public.get(k["of"])
+        try:
+            k["fingerprint"] = f"`{fingerprint(key)}`" if key else "not in the site yet"
+        except ValueError:
+            raise ModelError([f"public/parts/{p.name}/host/{k['of']}/ssh-host-key.pub is not "
+                              "a public key: its type and base64 key are expected"]) from None
+    out["keys"] = keys
     return out
 
 
@@ -691,7 +698,8 @@ def data(site: Site, name: str, hosts: list[str]) -> dict[str, Any]:
     shares mounted there; anywhere, the shares of a server every person has an account on. Each
     with how its dataset is kept."""
     quotas = profile_quotas(site, name)
-    classes = {c for h in hosts for c in classes_of(site, h)}
+    on_hosts = {m.share for c in {c for h in hosts for c in classes_of(site, h)}
+                for m in shares_for_class(site, c)}
     out: dict[str, Any] = {"homes": [], "scratch": [], "shares": [], "logs_in": bool(hosts),
                            "offsite": quotas.get("offsite") or ""}
     for share in sorted(site.storage.shares.values(), key=lambda s: s.name):
@@ -700,8 +708,7 @@ def data(site: Site, name: str, hosts: list[str]) -> dict[str, Any]:
         row = {"share": share.name, "path": share.mount_path or "",
                "classes": ", ".join(share.classes), "server": _server(site, share),
                "protocol": svc.type, "kept": kept(site, share_dataset(site, share))}
-        mounted = bool(share.mount_path and expand_classes(site.catalogue, share.classes)
-                       & classes)
+        mounted = bool(share.mount_path and share.name in on_hosts)
         if mounted and ((ds is not None and ds.homes is not None) or _home(share.mount_path)):
             out["homes"].append({**row, "quota": quotas.get("home") or ""})
         elif mounted and ds is not None and ds.scratch is not None:
