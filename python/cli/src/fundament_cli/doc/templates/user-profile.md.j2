@@ -32,7 +32,11 @@ You log in on a host with {{ l.methods | join(" or ") }}.
 - `{{ e.names | join("`, `") }}` (service {{ e.service }}){% if e.from %}, reached from {{ e.from | join(", ") }}{% endif %}.
 {% endfor %}
 
+{% if l.entered %}
 From there to a host: `ssh -J <login>@{{ l.entry[0].names[0] }} <login>@<host>`.
+{% else %}
+Your profile does not log in there, so no way through it leads to a host for you.
+{% endif %}
 {% endif %}
 {% if p.ssh and p.admin %}
 

@@ -277,7 +277,9 @@ check`'s and `fundament secret SITE slots`'s to name.
 Every other command takes the site and refuses a part's path with the site's path to use
 (exit 2): `person`, `ca`, `clients`, `controller`, `ssh-config`, the user guide, `iso` and the
 intake commands but `flows`. A part has no persons, CA, clients, controller or handbook of
-its own. The refusal lies where a command's SITE becomes a directory
+its own. The site's user guide holds each part: a block of a profile's ssh config and a page on
+bringing data home ([../operate/publish-user-guide.md#a-part-of-the-site](../operate/publish-user-guide.md#a-part-of-the-site)).
+The refusal lies where a command's SITE becomes a directory
 (`fundament_secrets.site.site_directory`): a command takes a part only by saying so there.
 
 ## What a part cannot say

@@ -79,11 +79,47 @@ file of mode 0600, refused inside the site directory and inside a tree `fundamen
 writes by default, and never over an existing file. It reads the model alone and prints how the
 file is used, what it reaches without the entry and what it leaves out.
 
+## A part of the site
+
+A part ([../model/part.md](../model/part.md)) has no guide of its own: the site's holds it. A
+person reaches it from home through the site's entry and the part's node, which forwards a port at
+its address at home to the ssh of a provider of the part's `ssh-bastion` service, its gate (a twin
+of the site's entry, as a rule). The part's file states that forward under `services`, on the
+entry's row, with a segment of the site's prefix the node holds an address on and a source holding
+the site entry's address:
+
+```
+segments: {<home segment>: {role: internal, prefix: <prefix of the site's segment>}}
+attachments: {<home segment>: {<the node's index at home>: {owner: <node>, interface: <bridge>}}}
+services:
+  <entry service>:
+    type: ssh-bastion
+    provided_by: {host: <gate>}
+    segments: [<segment of the part>]
+    forwards: [{endpoint: ssh, via: <node>, segment: <home segment>, port: <n>, from: <source>}]
+```
+
+- **Its block in a profile's ssh config**, where the profile logs in at the site's entry and at
+  the gate: the gate at the node's name in the site's DNS on the forwarded port, through the site's
+  entry; each of the profile's login hosts in the part that the part's rules admit ssh to from the
+  gate, through it. A twin or a travelling machine has its original's names, which the site's
+  block holds, so a person types `<part>-<host>` for it; the part's own hosts keep their names.
+  A name that would still stand for two hosts is refused as above. The way is judged where the
+  entry and the node's address at home share a segment of the site: across the site's appliance
+  the file names no way into the part. The part's own networks give no direct way: the file is for
+  the person at home.
+- **Its page, `parts/<part>.md`**, "bring your data home": what must be up, the host keys to
+  compare (the part's `public/parts/<part>/host/<host>/ssh-host-key.pub`), and an rsync line per
+  entry of the part's file: a person's own home from the gate where `homes` names a person (no
+  login named); a shared account of `homes` from the part's own host the gate reaches where
+  `access` admits the account's groups, in a second hop as the account; a share of `shares` from
+  the gate where it mounts it, else from a host the gate reaches that does. Nothing else.
+
 ## Commands
 
 | Who | Command | Expect |
 |---|---|---|
-| agent | `fundament doc SITE --audience users --out DIR` | `doc <site>, the user guide: <n> pages in DIR`; `DIR/docs/index.md`, `DIR/docs/profiles/<profile>.md` and `DIR/docs/ssh/<profile>.conf`; nothing written into the site |
+| agent | `fundament doc SITE --audience users --out DIR` | `doc <site>, the user guide: <n> pages in DIR`; `DIR/docs/index.md`, `DIR/docs/profiles/<profile>.md`, `DIR/docs/ssh/<profile>.conf` and `DIR/docs/parts/<part>.md`; nothing written into the site |
 | agent | `fundament doc SITE --audience users --serve` | the guide served on localhost, built in the user's cache (`<site>-users-<digest>`) |
 | agent | `fundament doc SITE --audience users --out DIR --build` | the static tree in `DIR/site` |
 | agent or administrator | `fundament doc SITE --ssh-config PROFILE FILE` | `doc <site>: the ssh config of <profile> in FILE, mode 0600`, then how it is used; exit 2 and nothing written for a path of the site or a tree, an existing file, a profile without one |

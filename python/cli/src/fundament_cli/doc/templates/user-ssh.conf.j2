@@ -6,5 +6,8 @@ Host {{ b.names | join(" ") }}
 {% if b.hostname %}
     HostName {{ b.hostname }}
 {% endif %}
+{% if b.port is defined %}
+    Port {{ b.port }}
+{% endif %}
     ProxyJump {{ b.jump }}
 {% endfor %}

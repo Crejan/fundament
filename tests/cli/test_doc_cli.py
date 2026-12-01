@@ -803,6 +803,119 @@ def test_an_ssh_config_is_no_tree(tmp_path, beside):
     assert doc.main([str(site_dir), "--ssh-config", "staff", str(to)]) == 0
 
 
+AWAY = "example-away"
+GATE = "example-away-porch"
+# The part's file as the guide's blocks need it: a twin of the site's entry, the gate; the node's
+# forward of the gate's ssh at its address at home for the entry; the homes of a person and of the
+# shared account. The part's own flow `admin-ssh` admits ssh from the gate to its desk.
+AWAY_PART = {
+    "twins": ["vault", "porch"], "homes": ["fay", "booth"],
+    "segments": {"home": {"role": "internal", "prefix": "192.0.2.64/26"}},
+    "services": {"entry": {
+        "type": "ssh-bastion", "provided_by": {"host": "porch"}, "segments": ["office"],
+        "forwards": [{"endpoint": "ssh", "via": "case", "segment": "home", "port": 2222,
+                      "from": {"foreign": "home-entry"}}]}}}
+
+
+def _away(tmp_path: Path) -> Path:
+    """`example-home` with an SSH entry `porch` the part runs a twin of, a profile `crew` that
+    logs in at the entry and on workstations, the part's own `kiosk` one, and a shared account
+    `booth` of the crew."""
+    site_dir = tmp_path / "example-home"
+    shutil.copytree(SITES / "example-home", site_dir)
+    (site_dir / "hosts" / "porch.yml").write_text(yaml.safe_dump({
+        "kind": "container", "os": "debian-12", "classes": ["bastion"],
+        "interfaces": [{"name": "net0", "type": "ethernet", "mac": "02:00:00:00:a7:01"}],
+        "placement": {"parent": "rack", "vmid": 211, "storage": "rack-ct",
+                      "chassis": {"memory": 512, "vcpus": 1, "disk": 4}}}))
+    with (site_dir / "attachments" / "office.yml").open("a") as rows:
+        rows.write("32: {owner: porch, interface: net0, plain: true}\n")
+    with (site_dir / "services.yml").open("a") as rows:
+        rows.write("entry: {type: ssh-bastion, provided_by: {host: porch}, segments: [office]}\n")
+    with (site_dir / "policy.yml").open("a") as rows:
+        rows.write("  entry-ssh: {from: {segment: office}, to: {service: entry}, action: allow}\n")
+
+    def identity(data) -> None:
+        data["groups"]["crew"] = {"tier": "role", "gid": 3001}
+        data["access"].update({"bastion": ["crew"], "workstation": ["crew"]})
+        data["accounts"]["booth"] = {"kind": "shared", "uid": 3200, "groups": ["crew"],
+                                     "home": "/home/booth", "shell": "/bin/bash",
+                                     "auth": "pubkey", "pubkeys_from_group": "crew"}
+    _edit(site_dir / "identity.yml", identity)
+    _edit(site_dir / "people.yml", lambda d: d["profiles"].update({"crew": {
+        "description": "Who stands at the part.", "groups": ["crew"],
+        "deliveries": {"board": False}}}))
+    _edit(site_dir / "hosts" / "kiosk.yml", lambda d: d.update({"classes": ["workstation"]}))
+    _edit(site_dir / "hosts" / "case.yml", lambda d: d["interfaces"].extend([
+        {"name": "eth1", "type": "ethernet", "mac": "02:00:00:00:b2:02", "bridge": "vmbr1"},
+        {"name": "vmbr1", "type": "bridge"}]))
+
+    def part(data) -> None:
+        data.update(yaml.safe_load(yaml.safe_dump(AWAY_PART)))
+        data["attachments"]["home"] = {40: {"owner": "case", "interface": "vmbr1"}}
+        data["policy"]["foreign"] = {"home-entry": {"prefix": "192.0.2.96/32"}}
+    _edit(site_dir / "parts" / f"{AWAY}.yml", part)
+    return site_dir
+
+
+def _guide(site_dir: Path) -> dict[str, str]:
+    return doc.user_tree(load_site(site_dir), site_dir, [load_site(site_dir / AWAY)])[0]
+
+
+@pytest.mark.skipif(shutil.which("ssh") is None, reason="no ssh on PATH")
+def test_a_parts_block_names_no_host_a_person_may_not_reach(tmp_path):
+    """The gate at the node's forward through the site's entry, the part's desk through the gate,
+    by the part's rules; no twin a profile does not log in on, no travelling machine, no node.
+    With a deny of the part's the desk is out; with a forward the entry is not a source of, the
+    part is."""
+    site_dir = _away(tmp_path)
+    config = tmp_path / "crew.conf"
+    config.write_text(_guide(site_dir)["ssh/crew.conf"])
+    assert _way(config, GATE) == ("case.office.example.org", "porch.example.org")
+    assert "port 2222" in subprocess.run(["ssh", "-G", "-F", str(config), GATE], check=True,
+                                         capture_output=True, text=True, timeout=30).stdout
+    assert _way(config, "kiosk") == ("kiosk.office.example.org", GATE)
+    typed = {w for line in re.findall(r"^Host (.+)$", config.read_text(), re.M)
+             for w in line.split()}
+    assert typed == {"porch.example.org", "porch", GATE, "kiosk.office.example.org", "kiosk"}
+    part = site_dir / "parts" / f"{AWAY}.yml"
+    _edit(part, lambda d: d["policy"]["flows"].update({"gate-desk": {
+        "from": {"host": "porch"}, "to": {"class": "workstation"}, "action": "deny",
+        "order": "early"}}))
+    text = _guide(site_dir)["ssh/crew.conf"]
+    assert re.findall(r"^Host (.+)$", text, re.M)[-1] == GATE and "kiosk" not in text
+    _edit(part, lambda d: d["policy"]["foreign"].update(
+        {"home-entry": {"prefix": "192.0.2.97/32"}}))
+    assert "ssh/crew.conf" not in _guide(site_dir)
+
+
+def test_a_name_that_resolves_two_ways_is_refused_in_the_file(tmp_path, monkeypatch, capsys):
+    """A twin typed by its original's name would stand for the site's host and the part's: ssh
+    takes the first, so the guide is refused, not written."""
+    site_dir, out = _away(tmp_path), tmp_path / "out"
+    monkeypatch.setattr(users, "twin_name", lambda part, host: host)
+    assert doc.main([str(site_dir), "--audience", "users", "--out", str(out)]) == 2
+    assert ("the ssh config of the profile crew: porch would stand for the hosts porch and "
+            f"porch in part {AWAY}") in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_the_way_home_names_only_the_homes_and_shares_the_parts_file_states(tmp_path):
+    """A person's home from the gate, no login named; the shared account's from the part's desk,
+    in a second hop as the account; no account, person or share the part's file leaves out."""
+    site_dir = _away(tmp_path)
+    page = _guide(site_dir)[f"parts/{AWAY}.md"]
+    lines = [line for line in page.splitlines() if line.startswith("rsync ")]
+    assert lines == [f"rsync -a {GATE}: ./{AWAY}-home/",
+                     f"rsync -a -e 'ssh -J {GATE}' booth@kiosk.office.example.org: ./{AWAY}-booth/"]
+    assert re.findall(r"\b(fay|bench-runner|vault|bench-\d)\b", page) == []
+    for homes in (["booth"], ["fay"], []):
+        _edit(site_dir / "parts" / f"{AWAY}.yml", lambda d, h=homes: d.update({"homes": h}))
+        page = _guide(site_dir)[f"parts/{AWAY}.md"]
+        assert len([line for line in page.splitlines() if line.startswith("rsync ")]) == len(homes)
+        assert ("booth" in page) == ("booth" in homes) and ("-home/" in page) == ("fay" in homes)
+
+
 def test_the_reference_needs_no_site(tmp_path, capsys):
     """A reader whose site does not load still gets the release's reference."""
     out = tmp_path / "out"

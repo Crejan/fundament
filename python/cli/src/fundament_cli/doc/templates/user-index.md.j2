@@ -21,6 +21,17 @@ A person whose account names no profile has `{{ default }}`.
 The site states no profiles yet.
 {% endif %}
 
+{% if parts %}
+## Parts of the site
+
+A part of the site travels: a setup of its own, away for a while. Its page says how your data
+comes home from it.
+
+{% for p in parts %}
+- [{{ p.name }}: bring your data home]({{ p.page }})
+{% endfor %}
+
+{% endif %}
 ## The site's pages
 
 {% if own %}

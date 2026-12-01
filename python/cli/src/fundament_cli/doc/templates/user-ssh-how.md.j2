@@ -15,6 +15,10 @@ Then `ssh {{ c.example }}` takes you to {{ c.example }}.
 {% for networks, hosts in c.direct %}
 From {{ networks | join(" or ") }}{{ ", without the entry" if c.entered else "" }}: {{ hosts | join(", ") }}.
 {% endfor %}
+{% for q in c.parts %}
+Of the part {{ q.part }}, through its gate {{ q.names[0] }} while the part stands at home: {{ q.names | join(", ") }}.{% if q.left %} Not in the file: {% for why, hosts in q.left %}{{ hosts | join(", ") }} ({{ why }}){{ "" if loop.last else "; " }}{% endfor %}.{% endif %}
+
+{% endfor %}
 {% if c.left %}
 Not in the file: {% for why, hosts in c.left %}{{ hosts | join(", ") }} ({{ why }}){{ "" if loop.last else "; " }}{% endfor %}.
 {% endif %}

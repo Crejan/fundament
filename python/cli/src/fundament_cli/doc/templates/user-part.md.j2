@@ -1,0 +1,71 @@
+# {{ h.part }}: bring your data home
+
+The part {{ h.part }} of {{ h.site }} is a setup that travels. What was written there stays
+there: nothing flows back to the site by itself. Once the part is home, copy out what you want to
+keep. After that the part's state is worth nothing: your administrator sets the part up again
+from the site, and what was left on it is gone.
+
+{% if not h.way %}
+No way leads from the site into the part: {{ h.why }}. Ask your administrator.
+{% else %}
+{% set w = h.way %}
+## What must be up
+
+- The site's SSH entry `{{ h.entry }}`, reached as your profile reaches it.
+- The part's node `{{ w.node }}`, standing at home on the site's network as `{{ w.hostname }}`:
+  its port {{ w.port }} takes you to the part's gate `{{ w.alias }}`.
+- The gate `{{ w.alias }}`{% for a in h.accounts if a.host %}, and `{{ a.host }}` for the data of `{{ a.account }}`{% endfor %}.
+- The ssh config of your profile from this guide, with its block for the part, installed as its
+  page says. It names `{{ w.alias }}`; without it the lines below find no host.
+
+## What you are asked
+
+On the first connection to each host ssh asks whether to trust it and shows its key's
+fingerprint. Type `yes` only when it is the one here; where the site holds none yet, ask your
+administrator for it.
+
+{{ h["keys"] | table([("host", "Host"), ("fingerprint", "Fingerprint")]) }}
+
+Then the gate asks for your own login, as the site had it when the part left: a key or password
+changed since then does not hold there.
+
+## The lines
+
+Each copies into a new directory where you run it; run it again to fetch what changed.
+
+{% if h.homes %}
+**Your own home**, if it travelled with the part (your administrator knows), from the gate:
+
+```
+{% for line in h.homes %}
+{{ line }}
+{% endfor %}
+```
+{% endif %}
+{% for a in h.accounts %}
+
+**The data of the shared account `{{ a.account }}`**{% if a.line %}: you log in at the gate as
+yourself, then at `{{ a.host }}` as `{{ a.account }}`, where it may log in; the second login asks
+for the account's key or password.
+
+```
+{{ a.line }}
+```
+{% else %}: no host of the part where it may log in is reached from the gate; ask your
+administrator.
+{% endif %}
+{% endfor %}
+{% for s in h.shares %}
+
+**The share `{{ s.share }}`**{% if s.line %}, mounted at `{{ s.path }}`:
+
+```
+{{ s.line }}
+```
+{% else %}: no host the gate reaches mounts it; ask your administrator.
+{% endif %}
+{% endfor %}
+{% if not (h.homes or h.accounts or h.shares) %}
+The part sends no home and no share with it, so there is nothing of yours to bring home.
+{% endif %}
+{% endif %}

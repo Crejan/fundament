@@ -724,7 +724,8 @@ def _published_from(path: Path, site_dir: Path) -> str | None:
     return None
 
 
-def ssh_file(site: Site, site_dir: Path, name: str, path: Path) -> int:
+def ssh_file(site: Site, site_dir: Path, name: str, path: Path,
+             parts: Iterable[Site] = ()) -> int:
     """The profile's ssh client config in a new file only its owner reads, and on stdout how it
     is used: what the guide holds for a profile that is no administrator's."""
     def refuse(why: str) -> int:
@@ -736,7 +737,7 @@ def ssh_file(site: Site, site_dir: Path, name: str, path: Path) -> int:
     if where := _published_from(path, site_dir):
         return refuse(f"{path} lies in {where}, where it could be published; name another path")
     try:
-        ssh = users.profile(site, name)["ssh"]
+        ssh = users.profile(site, name, parts)["ssh"]
     except ModelError as exc:
         return _refused(exc)
     if ssh is None:
@@ -757,15 +758,16 @@ def ssh_file(site: Site, site_dir: Path, name: str, path: Path) -> int:
     return OK
 
 
-def user_tree(site: Site, site_dir: Path) -> tuple[Pages, str]:
+def user_tree(site: Site, site_dir: Path, parts: Iterable[Site] = ()) -> tuple[Pages, str]:
     """The user guide and its configuration: the site's pages for its users as they are, a
     link out of `doc/users/` plain, then the start page and per profile its page and its ssh
-    client config, an administrator's left out."""
+    client config, an administrator's left out, and a page per part (`parts`, their loads)."""
     root = site_dir / users.OWN_DIR
     own = {f"{users.OWN}{p.relative_to(root).as_posix()}": site_page(p, root)
            for p in sorted(root.rglob("*.md"))} if root.is_dir() else {}
     titles = {p: _title(t, p.rsplit("/", 1)[-1].removesuffix(".md")) for p, t in own.items()}
-    all_pages = own | users.pages(environment(), site, [(titles[p], p) for p in sorted(own)])
+    all_pages = own | users.pages(environment(), site, [(titles[p], p) for p in sorted(own)],
+                                  parts)
     return all_pages, configuration(f"{site.info.name}: the user guide",
                                     users.navigation(all_pages, titles))
 
@@ -803,25 +805,25 @@ def main(argv: list[str] | None = None) -> int:
             acknowledged.entries(site_dir)
         except (SettingsError, ModelError) as exc:
             return _refused(exc)
+        parts = []
+        for name in parts_of(site_dir):
+            try:
+                parts.append(load_site(site_dir / name))
+            except ModelError as exc:
+                for line in exc.problems:
+                    print(f"model: part {name}: {line}", file=sys.stderr)
+                return USAGE
         if args.ssh_config:
-            return ssh_file(site, site_dir, args.ssh_config[0], Path(args.ssh_config[1]))
+            return ssh_file(site, site_dir, args.ssh_config[0], Path(args.ssh_config[1]), parts)
         if args.audience == "users":
             out = _out(args, serve_dir(f"{site_dir.name}-users", site_dir), users.DEFAULT_OUT)
             try:
-                all_pages, config = user_tree(site, site_dir)
+                all_pages, config = user_tree(site, site_dir, parts)
             except ModelError as exc:
                 return _refused(exc)
             what = f"doc {site.info.name}, the user guide:"
         else:
             out = _out(args, serve_dir(site_dir.name, site_dir))
-            parts = []
-            for name in parts_of(site_dir):
-                try:
-                    parts.append(load_site(site_dir / name))
-                except ModelError as exc:
-                    for line in exc.problems:
-                        print(f"model: part {name}: {line}", file=sys.stderr)
-                    return USAGE
             _, findings = check(site_dir, None)
             all_pages = pages(site, site_dir, findings, collections, doc, parts)
             config = configuration(f"{site.info.name}: the site handbook", navigation(all_pages, [

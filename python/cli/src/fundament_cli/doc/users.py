@@ -9,12 +9,15 @@ profile stands for its groups: on a directory site the memberships live in the d
 the guide says what a profile's groups give, never what one person holds. No page per person:
 it would publish names. A profile that logs in on a host behind the SSH entry has an ssh client
 config beside its page: the way the rules admit to each such host, and nothing the page does not
-name. An administrator's is in no guide (`fundament doc --ssh-config` writes it). The site's own
-pages for its users (`<site>/doc/users/`) are copied in by the caller.
+name. An administrator's is in no guide (`fundament doc --ssh-config` writes it). A part of the
+site adds a block to the config and a page on bringing data home from it. The site's own pages
+for its users (`<site>/doc/users/`) are copied in by the caller.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import ipaddress
 import re
 from collections.abc import Iterable
@@ -44,7 +47,14 @@ from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, Servic
 from fundament_model.entitlements import entitlement_hosts, entitlements
 from fundament_model.errors import ModelError
 from fundament_model.memo import per_site
-from fundament_model.people import active_grants, converged, delivery_blocks, profile_quotas
+from fundament_model.people import (
+    active_accounts,
+    active_grants,
+    admitted,
+    converged,
+    delivery_blocks,
+    profile_quotas,
+)
 from fundament_model.profile_table import PREDICATES, params_for
 from fundament_model.query import (
     classes_of,
@@ -68,6 +78,7 @@ OWN_PAGES = (("getting-an-account.md", "Getting an account"), ("clients.md", "Cl
              ("rules.md", "Rules"), ("help.md", "Help"))
 PROFILES = "profiles/"
 SSH = "ssh/"
+PARTS = "parts/"
 DEFAULT_OUT = Path(".cache", "doc-users")
 
 # The types a section of the guide is about.
@@ -238,8 +249,8 @@ def login_hosts(site: Site, groups: set[str]) -> list[dict[str, Any]]:
     """Per access entry that admits one of the groups: the class, what it is, its hosts with the
     site's accounts; an entry of none is left out."""
     out = []
-    for cls, admitted in sorted(site.identity.access.items()):
-        if not set(admitted) & groups:
+    for cls, allowed in sorted(site.identity.access.items()):
+        if not set(allowed) & groups:
             continue
         if cls == ACCESS_ALL:
             out.append({"class": "every host", "what": "Every host with the site's accounts.",
@@ -314,13 +325,15 @@ UNREACHED = "not reachable from where you are"
 
 
 def ssh_ways(site: Site, groups: set[str], entries: dict[str, list[str]],
-             hosts: list[str]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+             hosts: list[str], own: bool = True
+             ) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
     """The way ssh takes to each login host that is no entry: through the first entry where the
     rules admit ssh from it; else directly where they admit it from a network a member of the
-    groups may be on; else by the model's own jump, through a carrier reached by either. And why
-    each other host has none. `entries` are login hosts too, perhaps none."""
+    groups may be on (not with `own` false: a part's networks are not where the person is);
+    else by the model's own jump, through a carrier reached by either. And why each other host
+    has none. `entries` are login hosts too, perhaps none."""
     entry = next(iter(entries), None)
-    mine = [Ref("segment", s) for s in site.segments if on(site, s, groups)]
+    mine = [Ref("segment", s) for s in site.segments if on(site, s, groups)] if own else []
     admin = [Ref("segment", s.name) for s in site.segments.values() if s.role == "management"]
     tried = {h: [w for w in (_way(site, h, entry, [Ref("host", entry)], groups) if entry else None,
                              _way(site, h, "", mine, groups)) if w]
@@ -340,14 +353,15 @@ def ssh_ways(site: Site, groups: set[str], entries: dict[str, list[str]],
     return ways, left
 
 
-def ssh_blocks(profile: str, entries: dict[str, list[str]],
-               ways: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+def ssh_blocks(profile: str, entries: dict[str, list[str]], ways: dict[str, dict[str, Any]],
+               more: Iterable[dict[str, Any]] = ()) -> list[dict[str, Any]]:
     """The blocks of a profile's ssh client config: each entry host by its names, which no jump
     leads to; each host with a way by the name it is reached at and its own name, through the
-    host on the way by the name that one has in the file. None where no host has a way. A name
-    that would stand for two hosts is refused: ssh takes the first block and says nothing of the
-    second."""
-    if not ways:
+    host on the way by the name that one has in the file; then `more`, the parts' blocks. None
+    where no host has a way. A name that would stand for two hosts, of the site or of a part, is
+    refused: ssh takes the first block and says nothing of the second."""
+    more = list(more)
+    if not ways and not more:
         return []
     first = {**{h: w["name"] for h, w in ways.items()},
              **{h: known[0] for h, known in entries.items()}, "": "none"}
@@ -357,6 +371,7 @@ def ssh_blocks(profile: str, entries: dict[str, list[str]],
             for h, known in entries.items() if h not in known]
     out += [{"host": h, "names": _unique([w["name"], h]), "hostname": w["name"],
              "jump": first[w["via"]]} for h, w in sorted(ways.items())]
+    out += more
     held: dict[str, set[str]] = {}
     for block in out:
         for name in block["names"]:
@@ -375,20 +390,156 @@ def _grouped(rows: Iterable[tuple[Any, str]]) -> list[tuple[Any, list[str]]]:
     return list(out.items())
 
 
+# --- a part of the site -----------------------------------------------------------------------
+
+def twin_name(part: str, host: str) -> str:
+    """The name a person types for a twin or a travelling machine of the part: the names it has
+    are its original's, which the site's block holds."""
+    return f"{part}-{host}"
+
+
+def typed_name(part: Site, host: str) -> str:
+    """A host of the part by the name its block carries: a twin's or a travelling machine's
+    `twin_name`, the part's own host by its own."""
+    h = part.hosts[host]
+    return twin_name(part.part.name, host) if h.twin or h.travelling else host
+
+
+def way_in(site: Site, part: Site) -> dict[str, Any] | str:
+    """How a person comes from the site's SSH entry into the part: the node's forward of a gate's
+    ssh (a provider of the part's entry service), whose sources hold the entry's address, at the
+    node's name in the site's DNS on the segment the entry stands on. Why there is none, else:
+    across the site's appliance the file judges no way."""
+    home = site_addresses(site)
+    entries = [h for s in _of_type(site, ENTRY) for h in providers(site, s.name)]
+    if not entries:
+        return "the site has no SSH entry"
+    for svc in _of_type(part, ENTRY):
+        for fwd in (f for f in svc.forwards if f.endpoint == "ssh"):
+            at = {a.address for a in host_addresses(site_addresses(part), fwd.via)
+                  if a.segment == fwd.segment}
+            node = [a for a in host_addresses(home, fwd.via) if a.address in at]
+            known = [n.fqdn for n in names(site, fwd.via)
+                     if not n.retired and node and n.address == node[0].address]
+            sources = [s.network for r in fwd.sources for s in ref_sources(part, r)]
+            for entry in entries:
+                if known and any(a.segment == node[0].segment and any(
+                        ipaddress.ip_address(a.address) in n for n in sources)
+                        for a in host_addresses(home, entry)):
+                    gate = providers(part, svc.name)[0]
+                    return {"entry": entry, "gate": gate, "alias": typed_name(part, gate),
+                            "node": fwd.via, "hostname": known[0], "port": fwd.port}
+    return "no forward of the part's node takes the site's entry to its gate"
+
+
+def part_ssh(site: Site, part: Site, groups: set[str],
+             entries: dict[str, list[str]]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """The part's blocks of a profile's file: the gate by its name, at the node's forward through
+    the site's entry; each of the profile's login hosts there the part's rules admit ssh to from
+    the gate, through it, by the name its block carries. And why each other one has none. None
+    where the profile logs in at neither the site's entry nor the gate."""
+    way = way_in(site, part)
+    hosts = sorted({h for row in login_hosts(part, groups) for h in row["hosts"]})
+    if isinstance(way, str) or way["entry"] not in entries or way["gate"] not in hosts:
+        return [], {}
+    p, gate = part.part.name, way["gate"]
+    ways, left = ssh_ways(part, groups, {gate: [way["alias"]]}, hosts, own=False)
+    typed = {h: [typed_name(part, h)] if typed_name(part, h) != h else _unique([w["name"], h])
+             for h, w in ways.items()}
+    first = {h: known[0] for h, known in typed.items()} | {gate: way["alias"]}
+    out = [{"host": f"{gate} in part {p}", "names": [way["alias"]], "hostname": way["hostname"],
+            "port": way["port"], "jump": entries[way["entry"]][0]}]
+    out += [{"host": f"{h} in part {p}", "names": typed[h], "hostname": w["name"],
+             "jump": first[w["via"]]} for h, w in sorted(ways.items())]
+    return out, {typed_name(part, h): why for h, why in left.items()}
+
+
+def fingerprint(key: str) -> str:
+    """A public key as ssh shows it on a first connection: its type and SHA256 digest."""
+    kind, blob = key.split()[:2]
+    digest = base64.b64encode(hashlib.sha256(base64.b64decode(blob)).digest()).decode()
+    word = "ECDSA" if kind.startswith("ecdsa") else kind.removeprefix("ssh-").upper()
+    return f"{word} SHA256:{digest.rstrip('=')}"
+
+
+def _reached_at(part: Site, gate: str, host: str) -> str:
+    """The name the gate reaches the host's ssh at in the part's DNS; empty without one."""
+    found = _ssh_from(part, Ref("host", gate), host)
+    return next((n for n, a in _dns_names(part, host).items() if a in found), "")
+
+
+def _rsync(part: Site, way: dict[str, Any], host: str, path: str, to: str,
+           login: str = "") -> str:
+    """The rsync line that copies a path of the host home: from the gate itself, else in a
+    second hop from it; empty where the part's rules admit no ssh from the gate to the host."""
+    if host == way["gate"]:
+        return f"rsync -a {way['alias']}:{path} {to}"
+    name = _reached_at(part, way["gate"], host)
+    who = f"{login}@" if login else ""
+    return f"rsync -a -e 'ssh -J {way['alias']}' {who}{name}:{path} {to}" if name else ""
+
+
+def way_home(site: Site, part: Site) -> dict[str, Any]:
+    """The part's page "bring your data home": the way in, the gate's host key, and the rsync
+    lines of what the part's file sends with it (`homes`, `shares`): a person's own home from the
+    gate; a shared account's from the part's own host the gate reaches where the account may
+    log in; a share from the gate where it mounts it, else from the first host that does."""
+    p = part.part
+    way = way_in(site, part)
+    out: dict[str, Any] = {"part": p.name, "site": site.info.name, "why": "", "way": None,
+                           "homes": [], "accounts": [], "shares": []}
+    if isinstance(way, str):
+        return {**out, "why": way}
+    gate = way["gate"]
+    accounts = active_accounts(part)
+    out.update(way=way, entry=_public_names(site, way["entry"])[0],
+               homes=[f"rsync -a {way['alias']}: ./{p.name}-home/"]
+               if any(login not in accounts for login in p.homes) else [])
+    own = [h for h in sorted(part.hosts) if h != p.node and typed_name(part, h) == h
+           and _has_accounts(part, h)]
+    for login in (h for h in p.homes if h in accounts):
+        at = [h for h in own if admitted(part, h) & set(accounts[login].groups)
+              and _reached_at(part, gate, h)]
+        out["accounts"].append({"account": login, "host": at[0] if at else "", "line": _rsync(
+            part, way, at[0], "", f"./{p.name}-{login}/", login) if at else ""})
+    for name in p.shares:
+        share = part.storage.shares[name]
+        wanted = expand_classes(part.catalogue, share.classes)
+        at = [h for h in sorted(part.hosts) if set(classes_of(part, h)) & wanted]
+        at = [gate] if gate in at else [h for h in at if _reached_at(part, gate, h)]
+        out["shares"].append({"share": name, "path": share.mount_path or "",
+                              "host": at[0] if at and share.mount_path else "",
+                              "line": _rsync(part, way, at[0], f"{share.mount_path}/",
+                                             f"./{p.name}-{name}/")
+                              if at and share.mount_path else ""})
+    # The hosts a line logs in at, each with the key ssh asks the person to trust.
+    seen = {gate: f"[{way['hostname']}]:{way['port']}"} | {
+        h: _reached_at(part, gate, h) for h in [*(a["host"] for a in out["accounts"]),
+                                                *(s["host"] for s in out["shares"])] if h}
+    out["keys"] = [{"host": f"`{name}`", "fingerprint": f"`{fingerprint(key)}`" if (
+        key := part.host_key_public.get(h)) else "not in the site yet"}
+        for h, name in seen.items()]
+    return out
+
+
 def ssh_client(site: Site, name: str, groups: set[str], entry: list[dict[str, Any]],
-               hosts: list[str]) -> dict[str, Any] | None:
+               hosts: list[str], parts: Iterable[Site] = ()) -> dict[str, Any] | None:
     """The profile's ssh client config, from the entry and the login hosts its page shows, with
-    the hosts it reaches without the entry and from where, and those it leaves out and why; None
-    where it has no block. A jump logs in where it passes: a host of the entry that is no login
-    host is none for the file."""
+    the hosts it reaches without the entry and from where, and those it leaves out and why; a
+    block more per part it reaches; None where it has no block. A jump logs in where it passes:
+    a host of the entry that is no login host is none for the file."""
     entries = {h: known for e in entry for h, known in e["hosts"].items() if h in hosts}
     ways, left = ssh_ways(site, groups, entries, hosts) if entry else ({}, {})
-    blocks = ssh_blocks(name, entries, ways)
+    of_parts = [(p.part.name, *part_ssh(site, p, groups, entries)) for p in parts]
+    blocks = ssh_blocks(name, entries, ways, (b for _, found, _ in of_parts for b in found))
     return {"file": f"{SSH}{name}.conf", "site": site.info.name, "blocks": blocks,
-            "names": [n for b in blocks for n in b["names"]], "example": blocks[-1]["host"],
+            "names": [n for b in blocks for n in b["names"]], "example": blocks[-1]["names"][-1],
             "entered": bool(entries),
             "direct": _grouped((w["from"], h) for h, w in sorted(ways.items()) if not w["via"]),
-            "left": _grouped((why, h) for h, why in sorted(left.items()))} if blocks else None
+            "left": _grouped((why, h) for h, why in sorted(left.items())),
+            "parts": [{"part": p, "names": [b["names"][-1] for b in found],
+                       "left": _grouped((why, h) for h, why in sorted(gone.items()))}
+                      for p, found, gone in of_parts if found]} if blocks else None
 
 
 def _sudo(runas: str, command: str) -> str:
@@ -652,21 +803,23 @@ def web(site: Site, groups: set[str]) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: r["url"])
 
 
-def profile(site: Site, name: str) -> dict[str, Any]:
-    """One profile's page."""
+def profile(site: Site, name: str, parts: Iterable[Site] = ()) -> dict[str, Any]:
+    """One profile's page; `parts`, the loads of the site's parts, add to its ssh config."""
     spec = site.people.profiles[name]
     groups = set(spec.groups)
     where = login_hosts(site, groups)
     hosts = sorted({h for row in where for h in row["hosts"]})
     known = site.identity.groups
     way = login(site, name, groups, hosts)
+    # The entry's own line only for whom it admits: a jump logs in where it passes.
+    way["entered"] = any(h in hosts for e in way["entry"] for h in e["hosts"])
     return {
         "name": name, "description": spec.description,
         "default": name == site.people.default_profile,
         "groups": [{"name": g, "what": known[g].description if g in known else ""}
                    for g in spec.groups],
         "login": way, "where": where,
-        "ssh": ssh_client(site, name, groups, way["entry"], hosts),
+        "ssh": ssh_client(site, name, groups, way["entry"], hosts, parts),
         "admin": administers(site, groups),
         "grants": grants(site, groups, hosts), "rights": rights(site, groups),
         "data": data(site, name, hosts), "desktops": desktops(site, groups),
@@ -694,10 +847,13 @@ def ssh_how(env: Environment, ssh: dict[str, Any]) -> str:
     return _render(env, "user-ssh-how.md.j2", c=ssh)
 
 
-def pages(env: Environment, site: Site, own: list[tuple[str, str]]) -> dict[str, str]:
+def pages(env: Environment, site: Site, own: list[tuple[str, str]],
+          parts: Iterable[Site] = ()) -> dict[str, str]:
     """The start page, one page per profile and the ssh client config of each that has one and
-    is no administrator's; `own` is (title, path) of the site's pages for its users, copied under
-    OWN, which the start page lists, the four named first."""
+    is no administrator's, one page per part of the site (`parts`, their loads) on bringing data
+    home; `own` is (title, path) of the site's pages for its users, copied under OWN, which the
+    start page lists, the four named first."""
+    parts = list(parts)
     first = [p for p, _ in OWN_PAGES]
     listed = sorted(own, key=lambda tp: (first.index(tp[1].removeprefix(OWN))
                                          if tp[1].removeprefix(OWN) in first else len(first),
@@ -707,27 +863,35 @@ def pages(env: Environment, site: Site, own: list[tuple[str, str]]) -> dict[str,
     help_page = f"{OWN}help.md" if any(p == f"{OWN}help.md" for _, p in own) else None
     out = {}
     for name in sorted(site.people.profiles):
-        p = profile(site, name)
+        p = profile(site, name, parts)
         out[f"{PROFILES}{name}.md"] = _render(
             env, "user-profile.md.j2", p=p, contact=contact(site),
             help=f"../{help_page}" if help_page else None)
         if p["ssh"] and not p["admin"]:
             out[p["ssh"]["file"]] = ssh_text(env, name, p["ssh"])
+    for load in parts:
+        out[f"{PARTS}{load.part.name}.md"] = _render(env, "user-part.md.j2",
+                                                     h=way_home(site, load))
     out["index.md"] = _render(
         env, "user-index.md.j2", site=site.info.name, contact=contact(site),
         default=site.people.default_profile, own=own_links, help=help_page,
         profiles=[{"name": n, "page": f"{PROFILES}{n}.md", "what": p.description}
-                  for n, p in sorted(site.people.profiles.items())])
+                  for n, p in sorted(site.people.profiles.items())],
+        parts=[{"name": load.part.name, "page": f"{PARTS}{load.part.name}.md"}
+               for load in parts])
     return out
 
 
 def navigation(all_pages: dict[str, str], titles: dict[str, str]) -> list[Any]:
-    """Start, the profiles by name, the site's pages by title."""
+    """Start, the profiles by name, the parts by name, the site's pages by title."""
     paths = sorted(all_pages)
     nav: list[Any] = [{"Start": "index.md"}]
     if profiles := [{p.removeprefix(PROFILES).removesuffix(".md"): p} for p in paths
                     if p.startswith(PROFILES)]:
         nav.append({"Profiles": profiles})
+    if parts := [{p.removeprefix(PARTS).removesuffix(".md"): p} for p in paths
+                 if p.startswith(PARTS)]:
+        nav.append({"Parts": parts})
     if own := [{titles[p]: p} for p in paths if p.startswith(OWN)]:
         nav.append({"The site's pages": own})
     return nav
