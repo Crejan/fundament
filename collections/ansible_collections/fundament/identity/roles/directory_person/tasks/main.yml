@@ -1,0 +1,210 @@
+---
+# One person's entry from the model's row. Names, mail and keys follow the row at every run;
+# the first password, its expiry, the uid and the profile's groups are set by the run that
+# creates the entry and never after: the directory has writers of its own, and a re-run must
+# not push the profile back over membership curated by hand. Every refusal comes before the
+# first write.
+
+- name: Refuse a person the model holds no enabled row for
+  ansible.builtin.assert:
+    that: directory_person_login in directory_person_persons
+    fail_msg: >-
+      {{ directory_person_login }} is no enabled person of persons.yml; re-enabling a leaver
+      is a decision taken by hand (ipa user-enable).
+
+- name: Refuse a restored copy
+  ansible.builtin.assert:
+    that: not directory_person_restored_copy
+    fail_msg: >-
+      This server carries a restored realm: a person created here would take ids of the
+      source's range.
+
+- name: Read the entry, the profile's groups and the row's key fingerprints
+  vars:
+    directory_person_row: "{{ directory_person_persons[directory_person_login] }}"
+  block:
+    - name: Cache an admin ticket
+      ansible.builtin.command:
+        argv: [kinit, -c, "{{ directory_person_ccache }}", admin]
+        stdin: "{{ directory_person_admin_password }}"
+        stdin_add_newline: true
+      no_log: true
+      changed_when: false
+      check_mode: false
+
+    # Not the module's query: it finds no preserved entry, and a preserved one is a refusal.
+    - name: Read the entry
+      ansible.builtin.command:
+        argv: [ipa, user-show, "{{ directory_person_login }}", --all]
+      environment: &directory_person_env
+        KRB5CCNAME: "FILE:{{ directory_person_ccache }}"
+        LC_ALL: C.UTF-8
+      register: directory_person_entry
+      changed_when: false
+      check_mode: false
+      failed_when:
+        - directory_person_entry.rc != 0
+        - "'user not found' not in directory_person_entry.stderr"
+
+    - name: Read the profile's groups
+      ansible.builtin.command:
+        argv: [ipa, group-show, "{{ item }}"]
+      environment: *directory_person_env
+      loop: "{{ directory_person_row.groups }}"
+      register: directory_person_groups_read
+      changed_when: false
+      check_mode: false
+      failed_when:
+        - directory_person_groups_read.rc != 0
+        - "'group not found' not in directory_person_groups_read.stderr"
+
+    - name: Fingerprint the row's keys
+      ansible.builtin.command:
+        argv: [ssh-keygen, -l, -f, /dev/stdin]
+        stdin: "{{ directory_person_row['keys'] | join('\n') }}"
+      register: directory_person_row_fps
+      changed_when: false
+      check_mode: false
+      when: directory_person_row['keys'] | length > 0
+  always:
+    - name: Remove the admin ticket
+      ansible.builtin.file:
+        path: "{{ directory_person_ccache }}"
+        state: absent
+      check_mode: false
+      changed_when: false
+
+- name: Take the entry apart
+  ansible.builtin.set_fact:
+    directory_person_row: "{{ directory_person_persons[directory_person_login] }}"
+    directory_person_exists: "{{ directory_person_entry.rc == 0 }}"
+    directory_person_uid: >-
+      {{ directory_person_entry.stdout | regex_findall('(?m)^\s*UID:\s*(\d+)\s*$') | first
+         | default('') }}
+    directory_person_locked: >-
+      {{ directory_person_entry.stdout is search('(?m)^\s*Account disabled:\s*True') }}
+    directory_person_preserved: >-
+      {{ directory_person_entry.stdout is search('(?m)^\s*Preserved user:\s*True')
+         or directory_person_entry.stdout is search('(?i)cn=deleted users') }}
+    directory_person_held: >-
+      {{ directory_person_entry.stdout | regex_findall('(?m)^\s*Member of groups:\s*(.*)$')
+         | first | default('') | split(',') | map('trim') | reject('equalto', '') | list }}
+    directory_person_fps: >-
+      {{ directory_person_entry.stdout
+         | regex_findall('(?m)^\s*SSH public key fingerprint:.*$') | join(' ')
+         | regex_findall('SHA256:[A-Za-z0-9+/=]+') }}
+    directory_person_missing: >-
+      {{ directory_person_groups_read.results | rejectattr('rc', 'equalto', 0)
+         | map(attribute='item') | list }}
+
+- name: Refuse an entry the run must not touch, or a profile group the directory lacks
+  ansible.builtin.assert:
+    that:
+      - not (directory_person_exists and (directory_person_locked or directory_person_preserved))
+      - not (directory_person_exists and directory_person_row.uid != 0
+             and directory_person_uid | int != directory_person_row.uid)
+      - directory_person_missing | length == 0
+    fail_msg: >-
+      {{ directory_person_login }}:
+      {{ 'the entry is disabled or preserved; re-enabling a leaver is a decision taken by hand
+      (ipa user-enable, ipa user-undel).' if directory_person_exists
+      and (directory_person_locked or directory_person_preserved) else '' }}
+      {{ 'the entry has uid ' ~ directory_person_uid ~ ', the row pins '
+      ~ directory_person_row.uid ~ '; files would change owner.' if directory_person_exists
+      and directory_person_row.uid != 0 and directory_person_uid | int != directory_person_row.uid
+      else '' }}
+      {{ ('the directory holds no group ' ~ directory_person_missing | join(', ')
+      ~ '; converge the directory first.') if directory_person_missing else '' }}
+
+# The password is read from the store only for the entry this run creates; no_log: it is
+# in the module's arguments.
+- name: Create the entry, or bring its names, mail and keys to the row
+  freeipa.ansible_freeipa.ipauser:
+    ipaadmin_password: "{{ directory_person_admin_password }}"
+    name: "{{ directory_person_login }}"
+    first: "{{ directory_person_row.first }}"
+    last: "{{ directory_person_row.last }}"
+    gecos: "{{ directory_person_row.gecos }}"
+    email:
+      - "{{ directory_person_row.mail }}"
+    sshpubkey: "{{ directory_person_row['keys'] if directory_person_row['keys'] else omit }}"
+    uid: >-
+      {{ directory_person_row.uid if not directory_person_exists and directory_person_row.uid
+         else omit }}
+    password: >-
+      {{ lookup('fundament.core.secret', directory_person_row.password_ref)
+         if not directory_person_exists else omit }}
+    update_password: on_create
+    state: present
+  register: directory_person_user
+  no_log: true
+
+# After the password, which expires the credential: the IdP checks a password at the KDC,
+# which refuses an expired one, and the read-only federation cannot ask for a new one.
+- name: Keep the first password valid past the first login
+  freeipa.ansible_freeipa.ipauser:
+    ipaadmin_password: "{{ directory_person_admin_password }}"
+    name: "{{ directory_person_login }}"
+    passwordexpiration: "20380101000000"
+    state: present
+  when: not directory_person_exists and not ansible_check_mode
+
+# `action: member` is load-bearing: without it the group's own attributes are the target.
+- name: Add the profile's groups
+  freeipa.ansible_freeipa.ipagroup:
+    ipaadmin_password: "{{ directory_person_admin_password }}"
+    name: "{{ item }}"
+    user:
+      - "{{ directory_person_login }}"
+    action: member
+    state: present
+  loop: >-
+    {{ directory_person_row.groups if not directory_person_exists
+       else (directory_person_row.groups | difference(directory_person_held)
+             if directory_person_seed_groups else []) }}
+
+- name: Mark a created entry for the recovery window
+  ansible.builtin.set_fact:
+    directory_person_window: >-
+      {{ not directory_person_exists and directory_person_recovery_group | length > 0 }}
+
+- name: Say which keys the row does not list
+  ansible.builtin.debug:
+    msg: >-
+      {{ directory_person_login }}: {{ 'the real run removes' if ansible_check_mode
+      else 'removed' }} the keys
+      {{ directory_person_fps | difference(directory_person_row_fps.stdout
+         | regex_findall('SHA256:[A-Za-z0-9+/=]+')) | join(', ') }}: the row is the key list.
+  when:
+    - directory_person_exists
+    - directory_person_row['keys'] | length > 0
+    - directory_person_fps | difference(directory_person_row_fps.stdout
+      | regex_findall('SHA256:[A-Za-z0-9+/=]+')) | length > 0
+
+- name: Say what the run did and what stays by hand
+  ansible.builtin.debug:
+    msg: "{{ directory_person_steps | select | list }}"
+  vars:
+    directory_person_lacks: "{{ directory_person_row.groups | difference(directory_person_held) }}"
+    directory_person_steps:
+      - >-
+        {{ directory_person_login }}:
+        {{ 'created' if not directory_person_exists else 'existed; names, mail and keys follow
+        the row, password, uid and memberships stay the directory''s' }}
+      - >-
+        {{ '' if directory_person_exists or directory_person_row['keys'] else 'the row lists no
+        key: the entry has none until the row does' }}
+      - >-
+        {{ (directory_person_fps | length) ~ ' key(s) in the entry; the row lists none, so they
+        stay' if directory_person_exists and not directory_person_row['keys'] else '' }}
+      - >-
+        {{ 'profile groups the entry does not hold, added by hand or with -e seed_groups=true: '
+        ~ directory_person_lacks | join(', ') if directory_person_exists
+        and not directory_person_seed_groups and directory_person_lacks else '' }}
+      - >-
+        {{ 'the first password: fundament secret SITE get ' ~ directory_person_row.password_ref
+        ~ ' --print, handed to the person out of band' if not directory_person_exists else '' }}
+      - >-
+        By hand: every membership from now on (ipa group-add-member, group-remove-member);
+        re-enabling a leaver, a uid change, a password reset; the certificate
+        (identity.issue_certificate).

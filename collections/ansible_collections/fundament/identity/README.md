@@ -14,6 +14,7 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `ipa_group_pubkeys` | `directory-server`, phase `identity` | accounts' key sets from their groups |
 | `ipa_cert` | `directory-server`, phase `identity` | certificates from the realm's CA, into the store |
 | `ipa_access_exporter` | `directory-server`, phase `observe` | access state as metrics |
+| `directory_person` | `directory-server`, action row: the converge never runs it | one person's entry, run by `onboard` |
 | `keycloak` | `idp-server`, phase `service` | the engine and its realm |
 | `step_ca` | `base`, predicate `ca_provider`, phase `service` | the online signer under the site CA (step-ca) |
 | `approval_broker` | `base`, predicate `approval_broker_provider`, phase `service` | the approval tools' broker, its files and certificates |
@@ -26,7 +27,7 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `restore_directory` | `host`, `archive`, `resolv` | restore a full archive on this server and repair it |
 | `recovery_window` | `directory`, `idp`, `person`, `window` | open or close a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm |
-| `onboard` | `person` | hosted-ldap: create the user at the workspace, its uid, POSIX account, keys, groups |
+| `onboard` | `person`, `seed_groups` | create the person: hosted-ldap at the workspace (uid, POSIX account, keys, groups); directory: the entry, first password, keys, the profile's groups once, the recovery window; the operator's alone |
 | `offboard` | `person` | hosted-ldap: suspend, drop the groups, sign out, end each service's sessions, revoke the person's certificates at the online signer |
 | `ca_intermediate` | `days`, `renew_days` | mint or renew the online signer on the controller |
 | `ca_root` | | re-issue a path-length-0 site CA root with path length 1 |

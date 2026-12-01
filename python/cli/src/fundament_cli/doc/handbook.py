@@ -377,8 +377,11 @@ def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, di
            if any(PREDICATES[need](site, h) for h in live)}
 
     def applies(play: str, p: dict[str, Any]) -> bool:
+        # A play with a branch for each kind of site (identity.onboard): where its module's
+        # part is missing, the profile roles it names decide.
         if needs := {MODULE_NEEDS[m] for m in p["modules"] if m in MODULE_NEEDS}:
-            return needs <= has
+            return needs <= has or (bool(set(p["roles"]) & profile_roles)
+                                    and any(runs_on(site, p, h) for h in live))
         if EVERY_SITE & set(p["modules"]):
             return True
         if p["types"]:

@@ -49,10 +49,10 @@ What differs, per backend:
 
 | | `local` | `directory` | `hosted-ldap` |
 |---|---|---|---|
-| a person row's `groups` | required: the row is the membership's home | refused: memberships are the directory's, added by hand (`ipa group-add-member`) | refused: the provider's; `identity.onboard` adds the profile's groups |
-| who creates the person's user | `fundament.linux.local_accounts` at each converged host's converge, where the host's access admits the person | no product step | `fundament play SITE identity.onboard -e person=<login>` |
-| keys | the row's keys, written by `local_accounts` to `/etc/ssh/admin_keys/<login>` | no product step writes a person's keys to the directory | the row's keys, written to the provider by `identity.onboard` |
-| password | the slot `person/<login>/password` is generated where `login` uses a password; `local_accounts` sets it at every converge on each host whose access admits the person, and locks the password field of every other person there ([Local users](#local-users)) | the slot `initial-password` is generated; no product step sets it in the directory | `identity.onboard` sets `initial-password` as the user's first password |
+| a person row's `groups` | required: the row is the membership's home | refused: memberships are the directory's; `identity.onboard` adds the profile's groups once, at creation, the rest is by hand (`ipa group-add-member`) | refused: the provider's; `identity.onboard` adds the profile's groups |
+| who creates the person's user | `fundament.linux.local_accounts` at each converged host's converge, where the host's access admits the person | `fundament play SITE identity.onboard -e person=<login>`, on the directory server | `fundament play SITE identity.onboard -e person=<login>` |
+| keys | the row's keys, written by `local_accounts` to `/etc/ssh/admin_keys/<login>` | the row's keys, written to the directory by `identity.onboard` at every run of it | the row's keys, written to the provider by `identity.onboard` |
+| password | the slot `person/<login>/password` is generated where `login` uses a password; `local_accounts` sets it at every converge on each host whose access admits the person, and locks the password field of every other person there ([Local users](#local-users)) | the slot `initial-password` is generated; `identity.onboard` sets it as the first password when it creates the entry, valid past the first login, and never again | `identity.onboard` sets `initial-password` as the user's first password |
 | grants | one sudoers drop-in by `local_accounts` | the directory's sudo rules, by `freeipa_server`; a grant to a command account is a local drop-in by `admin_keys` | one sudoers drop-in by `fundament.linux.ldap_client` |
 
 Slots per backend: [secrets.md#person-and-account-slots](secrets.md#person-and-account-slots).
@@ -677,4 +677,6 @@ provider's gids, `access` and `grants`, and each converged host's `ldap-client` 
 host's grants on a local site ([../linux.md#local_accounts](../linux.md#local_accounts)).
 No product step runs a delivery or the `retire` event; on a hosted directory the playbooks
 `identity.onboard` and `identity.offboard` act on one person
-([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
+([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)),
+on a directory site `identity.onboard` creates one
+([../identity.md#directory_person](../identity.md#directory_person)).

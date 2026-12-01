@@ -118,11 +118,13 @@ from .people import (
     local_grant,
     local_passwords,
     local_users,
+    person_profile,
     persons,
     pubkey_only,
     realm,
     realm_ca,
     realm_member,
+    recovery_group,
     root_keys,
     unrendered_grants,
     watched_groups,
@@ -1395,6 +1397,26 @@ def bind_ipa_group_pubkeys(site: Site, host: str) -> dict[str, Any]:
         "ipa_group_pubkeys_accounts": {
             a.name: a.pubkeys_from_group for a in active_accounts(site).values()
             if a.pubkeys_from_group},
+    }
+
+
+def bind_directory_person(site: Site, host: str) -> dict[str, Any]:
+    """The enabled persons as the identity.onboard play creates them in the directory: names,
+    mail, uid pin, keys, the profile's groups and the ref of the first password, never its
+    value; whether this server carries a restored copy, and the IdP's recovery group."""
+    require_host(site, host)
+    name = _provided(site, host, directory_services(site), "directory")
+    return {
+        "directory_person_admin_password": Lookup(f"service/{name}/admin-password"),
+        "directory_person_restored_copy": bool(site.services[name].params.get("restored_copy")),
+        "directory_person_recovery_group": recovery_group(site) or "",
+        "directory_person_persons": {
+            p.login: {"first": p.given, "last": p.family, "gecos": p.gecos,
+                      "mail": p.mail or f"{p.login}@{site.info.base_domain}",
+                      "uid": p.uid or 0, "keys": list(p.keys),
+                      "groups": list(person_profile(site, p.login).groups),
+                      "password_ref": f"person/{ref_entity(p.login)}/initial-password"}
+            for p in persons(site)},
     }
 
 

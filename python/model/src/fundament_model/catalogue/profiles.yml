@@ -261,6 +261,10 @@ profiles:
          os: [rhel], bind: ipa_access_exporter,
          after: [fundament.identity.freeipa_server, fundament.linux.host_kit],
          why: "binds as an account the server creates; a kit program"}
+      # Run by identity.onboard, never by a converge: creating a person is an act, and the
+      # memberships are the directory's afterwards.
+      - {role: fundament.identity.directory_person, phase: identity, when: directory_provider,
+         os: [rhel], bind: directory_person, action: true}
   idp-server:
     description: "The site's Keycloak identity provider."
     rows:

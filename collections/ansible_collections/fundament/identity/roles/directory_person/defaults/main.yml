@@ -1,0 +1,4 @@
+---
+directory_person_login: ''
+directory_person_seed_groups: false
+directory_person_ccache: /root/.fundament-ipa-onboard.ccache

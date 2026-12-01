@@ -355,7 +355,10 @@ relation in the model (`secret_slots._host_scope`) with the first such
 role: by refs or a ref prefix of one entity kind, never a site-wide
 wildcard. A role that needs a site-wide slot on a host is a model
 decision then, not a widening of the lookup.
-The relations so far: the directory server's, the IdP's, the alerting
+The relations so far: the directory server's (the identity accounts, the members' join
+passwords, every person's `certificate` and `initial-password`, the last for
+`identity.onboard`, which sets it when it creates the person; no other host reads a
+person's first password), the IdP's, the alerting
 provider's receivers, and a mesh peer's provider: a host that
 provides a `mesh-peer` service reads `site/provider/<its provider>/setup-key`,
 the setup key it enrols with, and no other slot of any provider (the provider's

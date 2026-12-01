@@ -58,7 +58,7 @@ One home per backend ([people.md#the-backend-is-derived](people.md#the-backend-i
 
 | Backend | Where a person's memberships live | How they are made |
 |---|---|---|
-| `directory` | the directory | by hand, `ipa group-add-member` ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)); a person row's `groups` is refused |
+| `directory` | the directory | `identity.onboard` adds the profile's groups once, when it creates the person; after that by hand, `ipa group-add-member` ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)); a person row's `groups` is refused |
 | `local` | the person row's `groups` in `persons.yml` | stated in the row, required; it lists the profile's groups |
 | `hosted-ldap` | the provider | the `identity.onboard` playbook adds the profile's groups at the provider, `identity.offboard` removes every membership ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)); a person row's `groups` is refused |
 

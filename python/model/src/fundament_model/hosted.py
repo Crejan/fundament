@@ -174,12 +174,14 @@ def _person(site: Site, login: str) -> Any:
 def onboard_inputs(site: Site, login: str) -> dict[str, Any]:
     """What onboarding writes at the provider: the user, the uid range to allocate from (or
     the row's pin), the POSIX account (gid = uid), the keys, the profile's groups."""
-    from .people import person_profile
+    from .errors import ModelError
+    from .people import backend, person_profile
 
+    if backend(site) == "local":
+        raise ModelError([f"site {site.info.name}: its people are local accounts, which "
+                          "fundament converge makes from persons.yml; there is no onboarding"])
     hosted, person = _require(site), _person(site, login)
     if not person.enabled:
-        from .errors import ModelError
-
         raise ModelError([f"person {login}: has left; onboarding is for an active person"])
     profile = person_profile(site, login)
     retired = sorted(r.uid for r in site.people.retired_uids)

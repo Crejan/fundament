@@ -1,8 +1,11 @@
 ---
-# Onboard a person at the hosted workspace directory: the user, its uid, POSIX account, SSH keys and the profile's groups.
-# fundament play SITE identity.onboard -e person=<login> [--check]
-# On a hosted-ldap site only; the person is a persons.yml row. The provider's admin key and
-# admin_email act through the Admin SDK; --check lists the steps and writes nothing.
+# Onboard a person: the user, its uid, keys and the profile's groups, at the hosted workspace directory or in the site's directory.
+# fundament play SITE identity.onboard -e person=<login> [-e seed_groups=true] [--check]
+# The person is a persons.yml row. A hosted-ldap site: the provider's admin key and admin_email
+# act through the Admin SDK. A directory site: the directory server creates the entry with the
+# first password from the store, the profile's groups once, and opens the recovery window where
+# the IdP has one. A local site has no onboarding: the converge makes its accounts.
+# --check lists the steps and writes nothing.
 - name: Onboard a person at the hosted directory
   hosts: localhost
   gather_facts: false
@@ -17,8 +20,64 @@
         action: onboard
         person: "{{ person }}"
       register: onboard_result
+      when: groups['type_identity'] | default([]) | length == 0
 
     - name: Say what changed
       ansible.builtin.debug:
         msg: "{{ onboard_result.steps + ([onboard_result.password_route]
                  if onboard_result.password_route is defined else []) }}"
+      when: onboard_result is not skipped
+
+- name: Onboard a person in the site's directory
+  hosts: type_identity
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create the entry, or bring it to the row
+      ansible.builtin.import_role:
+        name: fundament.identity.directory_person
+      vars:
+        directory_person_login: "{{ person }}"
+        directory_person_seed_groups: "{{ seed_groups | default(false) | bool }}"
+
+    - name: Give the accounts whose keys are their group's the person's keys now
+      ansible.builtin.import_role:
+        name: fundament.identity.ipa_group_pubkeys
+      when: not ansible_check_mode
+
+    - name: Name the recovery window the real run opens
+      ansible.builtin.debug:
+        msg: >-
+          The real run opens {{ person }}'s recovery window ({{ directory_person_recovery_group }})
+          for the first passkey.
+      when: ansible_check_mode and directory_person_window
+
+    - name: Mark the run that opens a recovery window
+      ansible.builtin.group_by:
+        key: directory_person_window
+      when: directory_person_window and not ansible_check_mode
+      changed_when: false
+
+# As the port source: the run that creates a person on a passkey-only site lets them register
+# the first passkey with the first password. Closing it is the operator's, once they have.
+- name: Open the recovery window of a person this run created
+  ansible.builtin.import_playbook: recovery_window.yml
+  vars:
+    directory: directory_person_window
+    idp: type_idp
+    window: open
+    recovery_group: "{{ directory_person_recovery_group }}"
+  when: "'directory_person_window' in groups"
+
+- name: Say how the window closes
+  hosts: directory_person_window
+  gather_facts: false
+  tasks:
+    - name: Name the closing command
+      ansible.builtin.debug:
+        msg: >-
+          Recovery window OPEN for {{ person }}: the first password registers the first passkey
+          at the IdP's account page. Once they have, close it:
+          fundament play SITE identity.recovery_window -e directory={{ inventory_hostname }}
+          -e idp=<the IdP's host> -e person={{ person }} -e window=close
+          -e recovery_group={{ directory_person_recovery_group }}

@@ -14,6 +14,7 @@ role: `meta/argument_specs.yml`; bound options: `meta/fundament.yml`.
 | `ipa_group_pubkeys` | `directory-server`, predicate `directory_provider`, `identity` | [ipa_group_pubkeys](#ipa_group_pubkeys) |
 | `ipa_cert` | `directory-server`, predicate `directory_provider`, `identity` | [ipa_cert](#ipa_cert) |
 | `ipa_access_exporter` | `directory-server`, predicate `directory_provider`, `observe` | [ipa_access_exporter](#ipa_access_exporter) |
+| `directory_person` | `directory-server`, predicate `directory_provider`, action row: the converge never runs it | [directory_person](#directory_person) |
 | `keycloak` | `idp-server`, predicate `idp_provider`, `service` | [keycloak](#keycloak) |
 | `step_ca` | `base`, predicate `ca_provider`, `service` | [The online signer](#the-online-signer-step_ca) |
 | `approval_broker` | `base`, predicate `approval_broker_provider`, `service` | [The approval broker](#the-approval-broker-approval_broker) |
@@ -24,7 +25,8 @@ row. The directory's provider is no realm member: give it no class that implies 
 The directory rows run on the `rhel` family, the IdP's on `debian` and `ubuntu`.
 
 Lookup scope: a role reads a slot only if it is derived for its host. A directory provider also reads
-the identity accounts, every member's `join-password` and the certificate slots; an IdP provider also
+the identity accounts, every member's `join-password`, the certificate slots and every person's
+`initial-password` (for `onboard`); an IdP provider also
 reads its clients' secrets and its bind password. A hub of a limited run gates those slots as well.
 
 Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#fundament-play):
@@ -37,7 +39,7 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `restore_directory` | `host`, `archive`, `resolv` | restores a full archive already on this server, and repairs it |
 | `recovery_window` | `directory`, `idp`, `person`, `window`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
-| `onboard` | `person` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)) |
+| `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); the operator's alone |
 | `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, end each service's sessions, revoke the person's certificates at the online signer |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
@@ -107,6 +109,28 @@ An account with `pubkeys_from_group` gets the keys of that group's enabled membe
 written whole, so someone who leaves or is disabled loses the key on the next run. It has no dependency,
 so the people lifecycle can call it alone. LDIF prints a non-ASCII value in base64; `['']` is `ipauser`'s
 idiom for removing all keys.
+
+## directory_person
+
+The person's entry in the directory, run by the playbook `onboard` on the provider of the `identity`
+service (`-e person=<login>`, a `persons.yml` row; `--check` writes nothing). Bound by
+`bind_directory_person`: the admin password, the restored-copy flag, the IdP's `recovery_group`
+(empty without one) and every enabled person as `{first, last, gecos, mail, uid, keys, groups,
+password_ref}`: mail the row's or `<login>@<base domain>`, `uid` the row's pin or 0, `groups` the
+profile's, `password_ref` `person/<login>/initial-password`, a ref, never a value. Shell and home are
+the realm's defaults.
+
+Refused before any write: no enabled row, a restored copy, a disabled or preserved entry, an entry
+whose uid differs from the pin, a profile group the directory does not hold. The run that creates the
+entry sets the uid pin, the first password from the store and its expiry far in the future (the IdP
+checks a password at the KDC, which refuses an expired one), adds the profile's groups and, with a
+`recovery_group`, opens the recovery window through `recovery_window`. Every run sets names, mail and
+keys to the row; the keys are the whole attribute, so an existing entry's keys the row does not list
+are removed, named by fingerprint, `--check` included; a row without keys leaves them alone. Password,
+expiry, uid and memberships of an existing entry are never touched; `-e seed_groups=true` adds the
+profile's groups it lacks. The playbook then runs `ipa_group_pubkeys`, so a shared account has the
+person's keys now. The reads go through `ipa user-show` under an admin ticket removed afterwards, as
+`ipauser`'s query finds no preserved entry.
 
 ## ipa_cert
 
@@ -449,7 +473,12 @@ Mount a dataset at `freeipa_server_backup_dir`, so a lost server leaves its arch
 
 - **The realm CA.** After the first converge of the directory, copy `/etc/ipa/ca.crt` to `public/realm-ca.pem`
   and commit it. Until then a member's `identity_client` and an IdP's `ca_trust` are refused.
-- **Membership.** `ipa group-add-member`; only an account's structural groups are converged.
+- **Membership.** `ipa group-add-member`; only an account's structural groups are converged, and a
+  person's profile groups once, when `onboard` creates the entry.
+- **A person's first password.** `fundament secret SITE get person/<login>/initial-password --print`
+  on the operator's terminal, to the person out of band; a reset later is `ipa passwd`.
+- **Closing a recovery window** `onboard` opened: `recovery_window` with `window=close`, once the
+  person has registered a passkey.
 - **Enforcing HBAC.** Back-fill the bound groups, run `ipa hbactest`, then the playbook `hbac_enforce`.
 - **A removed rule, hostgroup member or client's hand-made twin.** Binds only add: delete it in the directory.
 - **Moving an archive to a restored copy.** `restore_directory` needs the archive and its `.versions` file on the

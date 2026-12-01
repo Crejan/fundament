@@ -1,0 +1,6 @@
+---
+bound:
+- directory_person_admin_password
+- directory_person_restored_copy
+- directory_person_recovery_group
+- directory_person_persons

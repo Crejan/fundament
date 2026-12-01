@@ -36,10 +36,11 @@ PLAYBOOK = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 # The runner's own variable of a play: data the playbook reads, never an `-e` key.
 PLAY_VAR = "fundament_play"
-# Plays that read a provider's management token from the store: an agent session never runs
-# them, as it never runs `fundament ssh`.
+# Plays that read a provider's management token from the store or hand out a credential: an
+# agent session never runs them, as it never runs `fundament ssh`.
 OPERATOR_PLAYS = {"network.mesh_inventory": "it reads the mesh account with its management "
-                                            "token"}
+                                            "token",
+                  "identity.onboard": "it sets a person's first password from the store"}
 
 
 def agent_refusal(playbook: str) -> str | None:

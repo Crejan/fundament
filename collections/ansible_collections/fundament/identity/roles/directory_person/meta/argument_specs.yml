@@ -1,0 +1,34 @@
+---
+argument_specs:
+  main:
+    short_description: Create one person's directory entry from the model's row
+    options:
+      directory_person_admin_password:
+        type: str
+        required: true
+        description: The directory admin's password; a lazy lookup.
+      directory_person_restored_copy:
+        type: bool
+        required: true
+        description: This server carries a restored realm; it creates no person.
+      directory_person_recovery_group:
+        type: str
+        required: true
+        description: 'The IdP''s recovery group; empty: the site opens no recovery window.'
+      directory_person_persons:
+        type: dict
+        required: true
+        description: Enabled login to {first, last, gecos, mail, uid (0 for none), keys, groups,
+          password_ref}.
+      directory_person_login:
+        type: str
+        default: ''
+        description: The person to create or bring to the row; the playbook passes it.
+      directory_person_seed_groups:
+        type: bool
+        default: false
+        description: Also add the profile's groups an existing entry lacks; never by default.
+      directory_person_ccache:
+        type: path
+        default: /root/.fundament-ipa-onboard.ccache
+        description: The admin ticket's cache for the reads, removed after them.

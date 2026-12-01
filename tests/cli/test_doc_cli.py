@@ -101,16 +101,15 @@ def test_operations_names_each_converged_hosts_command(sites):
 
 
 @pytest.mark.parametrize("name", FIXTURES)
-def test_a_play_on_the_site_ca_or_a_hosted_directory_is_listed_where_the_site_has_it(
-        sites, name):
+def test_a_play_on_the_site_ca_or_a_directory_is_listed_where_the_site_has_it(sites, name):
     """A controller play of a collection the site runs was listed on every such site. Every
-    site has its CA."""
+    site has its CA; onboarding is where people live in a directory, hosted or the site's."""
     site = sites[name]
     collections = ROOT / "collections"
     plays = doc.handbook.site_plays(site, doc.handbook.playbook_lines(
         doc.play.playbooks(collections), collections))
     assert "identity.ca_root" in plays
-    assert ("identity.onboard" in plays) == (backend(site) == "hosted-ldap")
+    assert ("identity.onboard" in plays) == (backend(site) != "local")
 
 
 def test_the_start_page_lists_every_page_of_the_task_map():

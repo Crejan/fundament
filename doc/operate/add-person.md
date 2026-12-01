@@ -21,8 +21,8 @@ command prints it. Read it from the files:
 |---|---|---|---|
 | `persons.yml` `groups` | required, includes the profile's groups | refused | refused |
 | `persons.yml` `uid` | required, 1000 or above, unique | optional pin inside `realm.id_range` | optional pin inside the provider's `id_range` |
-| where memberships live | the row | the directory, by hand: `ipa group-add-member` | the provider; `identity.onboard` adds the profile's groups |
-| how the account is made | `local_accounts` at converge, on each converged host the person's role group is admitted to | the product has no step that creates a person's user in the directory | `fundament play SITE identity.onboard -e person=<login>` |
+| where memberships live | the row | the directory; `identity.onboard` adds the profile's groups once, at creation, then by hand: `ipa group-add-member` | the provider; `identity.onboard` adds the profile's groups |
+| how the account is made | `local_accounts` at converge, on each converged host the person's role group is admitted to | `fundament play SITE identity.onboard -e person=<login>` | `fundament play SITE identity.onboard -e person=<login>` |
 | secret slots | `person/<login>/password` (generate) where the login uses a password | `initial-password`, `bundle-salt` (generate), `certificate` (mint) | `initial-password` (generate) |
 
 Details per backend: [../model/people.md#persons](../model/people.md#persons),
@@ -70,13 +70,34 @@ group.
   `none` has the password field locked on every host: the first converge with this release
   removes a password set by hand on a host for such a person, so a site that relies on one
   gives the person `key+password` or `password` first.
-- **Operator, directory:** the product creates no person's user in the directory and names no
-  procedure for it. Memberships are by hand, `ipa group-add-member`
-  ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand));
-  a certificate: `fundament play SITE identity.issue_certificate -e host=<directory server> -e person=<login>`.
+- **Operator, directory:** after a converge of the directory server (its gate generates
+  `person/<login>/initial-password`), `fundament play SITE identity.onboard -e person=<login>
+  --check`, then without `--check`. The run creates the entry with the row's names, mail, uid pin
+  and keys, the first password from the store (valid past the first login) and the profile's
+  groups, entitlements included. On a site whose IdP has a `recovery_group` it opens the
+  person's recovery window for the first passkey and prints the command that closes it. A
+  second run brings names, mail and keys to the row and touches no password, uid or
+  membership; the keys are the row's whole list, so `--check` names, by fingerprint, every key
+  of an existing entry the row does not list, which the real run removes: align the row
+  first. The run refuses, before it writes, a person with no enabled row, a restored copy, a
+  disabled or preserved entry, an entry whose uid differs from the row's pin, and a profile
+  group the directory does not hold. An entry left without its groups by a failed run takes
+  them with `-e seed_groups=true`. Adding a member to a watched group raises the
+  directory-access rules: expected for an onboarding.
+  What stays by hand ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)):
+  handing over the first password (`fundament secret SITE get person/<login>/initial-password
+  --print` on the operator's terminal, out of band, scrollback cleared); closing the recovery
+  window once the passkey is registered (`identity.recovery_window` with `window=close`); every
+  membership after creation (`ipa group-add-member`, `ipa group-remove-member`); re-enabling a
+  leaver, a uid change, a password reset; the certificate:
+  `fundament play SITE identity.issue_certificate -e host=<directory server> -e person=<login>`;
+  home, off-site account and deliveries, which no product step runs on any backend; approval
+  keys ([below](#approval-keys)).
 - **Operator, hosted-ldap:** `fundament play SITE identity.onboard -e person=<login> --check`, then
   without `--check`; the run names the initial password's ref to read with `get --print`
   ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
+- **`identity.onboard` is the operator's** on either backend: it sets a first password from the
+  store, so an agent session never runs it, `--check` included.
 
 ## Approval keys
 

@@ -567,8 +567,9 @@ def _host_scope(site: Site, host: str) -> tuple[set[str], set[str]]:
 
 def _consumed(site: Site, host: str, ref: str) -> bool:
     """The consumer relations of the identity collection (decision 47 B1's kind): the
-    directory server creates the identity accounts, arms the members' join passwords and
-    mints the certificates; the IdP reads its clients' secrets and its federation bind."""
+    directory server creates the identity accounts and the persons, arms the members' join
+    passwords and mints the certificates; the IdP reads its clients' secrets and its
+    federation bind."""
     parsed = parse_ref(ref)
     ns, entity = parsed.namespace, parsed.entity
     # fundament.cloud: the booking host reads its estate's node key and notifier and the one
@@ -584,7 +585,8 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
             return True
         if ns == "host" and parsed.key == "join-password":
             return True
-        if (ns == "person" and parsed.key == "certificate") or (
+        # The first password: identity.onboard sets it when it creates the person.
+        if (ns == "person" and parsed.key in ("certificate", "initial-password")) or (
                 ns == SITE and parsed.key.startswith("certificate/")):
             return True
     # A seat manager logs in at the seats as its service's account, with that account's keytab.

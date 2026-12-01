@@ -362,6 +362,7 @@ controller-side one of a collection the site runs. Each runs as
 | identity.export_realm | Read-only capture of the live realm into `dest` on the controller, for a diff. |
 | identity.hbac_enforce | Turns the scoped HBAC rules into enforcement; never part of a converge. |
 | identity.issue_certificate | Issues one person's certificate: `host` the directory server, `person` the login. |
+| identity.onboard | Onboard a person: the user, its uid, keys and the profile's groups, at the hosted workspace directory or in the site's directory. |
 | identity.recovery_window | Opens or closes a person's recovery window. |
 | identity.restore_directory | Restores a full archive that already lies on this server's backup storage. |
 | identity.rotate_certificate | Revokes a person's live certificates (reason 4, superseded) and reissues. |
@@ -549,7 +550,7 @@ Where a run finds no value: the store makes the value.
 | `host/store/join-password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |  |
 | `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [hv1](hosts/hv1.md), [store](hosts/store.md) |  |  |
 | `person/alice/bundle-salt` | text | token | yes |  | every converge |  |  |
-| `person/alice/initial-password` | text | password | yes |  | every converge |  |  |
+| `person/alice/initial-password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
 | `service/directory/admin-password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
 | `service/directory/directory-manager-password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
 | `service/handbook/cookie-secret` | text | token | yes |  | [store](hosts/store.md) |  |  |

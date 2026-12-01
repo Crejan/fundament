@@ -33,7 +33,8 @@ profile, and the provider's own admin console, which the model does not name, sh
 members.
 {% else %}
 The model holds no memberships: they live in the directory, and the persons below list no
-groups for that reason.
+groups for that reason. `fundament play <site-dir> identity.onboard -e person=<login>` creates a
+person's entry with the groups of their profile; every membership after that is the directory's.
 {% for name, type, hosts, console in members.holders %}
 The directory is the service {{ name }} ({{ type }}) on {{ hosts }}; look the members up in its
 web console{% if console %} at {{ console }} ([where is what](where.md)){% endif %}, or on the
