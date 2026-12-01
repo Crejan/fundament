@@ -18,6 +18,7 @@ from fundament_model import ModelError, inventory, load_site
 from fundament_model.profile_table import Param, level_values, role_list
 from fundament_model.query import addresses, fqdn
 from fundament_model.resolve import site_addresses
+from fundament_model.secret_site import view
 from fundament_model.secret_slots import derive
 
 SITES = Path(__file__).resolve().parent / "fixtures" / "sites"
@@ -86,6 +87,30 @@ def test_site_and_part_are_two_loads(home, away):
         home.info.base_domain, home.info.realm, home.info.release)
     assert away.persons == home.persons and set(away.persons) == {"fay"}
     assert away.identity.accounts == home.identity.accounts
+    # A run of the site: none of the part's hosts in its inventory, no slot of theirs.
+    assert not own & set(inventory(home).hosts)
+    assert not [d.ref for d in derive(home)[0] if d.ref.split("/")[1] in own]
+    assert home.part_hosts == dict.fromkeys(sorted(own), PART)
+
+
+def test_a_part_goes_by_its_sites_key_and_its_own_name(home, away):
+    """One function gives the key: a part's converge settings and run state go by its site's
+    key with its own name, a form no site's key takes; its store is its site's, where its
+    refs stay bare and its halves lie in its own directory, named so in a finding."""
+    assert home.info.key == home.info.store_key == "example-home.example.org"
+    assert away.info.store_key == home.info.store_key
+    assert away.info.key == "example-home.example.org+example-away"
+    for site in (home, away):
+        assert view(site, HOME).key == home.info.store_key
+    seen = view(away, HOME / PART)
+    assert (seen.name, seen.part, seen.site_dir) == ("example-home", PART, HOME)
+    assert seen.public == HOME / "public" / "parts" / PART
+    assert {d.ref for d in seen.slots} == {d.ref for d in derive(away)[0]}
+    missing = [f for f in away.findings if "ssh-host-key.pub is missing" in f]
+    assert missing and all(f"public/parts/{PART}/host/" in f
+                           and f"fundament secret SITE/{PART} init" in f for f in missing)
+    assert any(f"public/parts/{PART}/site/automation-key.pub is missing" in f
+               for f in away.findings)
 
 
 def test_travelling_machine_keeps_its_fqdn(home, away):

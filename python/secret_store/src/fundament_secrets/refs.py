@@ -15,6 +15,9 @@ from .errors import RefError
 
 NAMESPACES = ("host", "service", "account", "person")
 SITE = "site"
+# A part of a site keeps its refs in the site's store behind `parts/<part>/`, and its public
+# halves under `public/parts/<part>/`; a part's file is `parts/<part>.yml` of the site.
+PARTS = "parts"
 # Long enough for any derived key, short enough for every file system and keychain account.
 MAX_SEGMENT = 200
 _SEGMENT = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?")
@@ -66,6 +69,20 @@ def parse_ref(text: Any) -> Ref:
     else:
         raise RefError(f"ref {text!r}: namespace {parts[0]!r} is not one of "
                        f"{', '.join((SITE, *NAMESPACES))}")
+    return Ref(text)
+
+
+def parse_stored(text: Any) -> Ref:
+    """A name as a provider holds it: a site's ref, or a part's behind `parts/<part>/`. A
+    provider recognises both, so what it checks of a stored value it checks of a part's too.
+    A site's store leaves the parts' names out (`Store`), a part's is handed its own alone
+    (`provider.Scoped`)."""
+    parts = _segments(text, "ref")
+    if parts[0] != PARTS:
+        return parse_ref(text)
+    if len(parts) < 3:
+        raise RefError(f"ref {text!r}: {PARTS}/<part>/<ref> needs a part and a ref")
+    parse_ref("/".join(parts[2:]))
     return Ref(text)
 
 

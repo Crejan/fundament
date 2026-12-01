@@ -18,7 +18,7 @@ from .errors import (
 )
 from .keychain_transport import DUPLICATE_ITEM, ITEM_NOT_FOUND, NAMES, SUCCESS, Transport
 from .provider import REQUIRED, Limits, Provider, Status
-from .refs import Ref, parse_ref
+from .refs import Ref, parse_stored
 
 # Missing entitlement (an unsigned process) and no UI session (a background run).
 DENIED = (-34018, -25308)
@@ -124,7 +124,7 @@ class Keychain(Provider):
         refs = []
         for name in names:
             try:
-                refs.append(parse_ref(name))
+                refs.append(parse_stored(name))
             except RefError:
                 continue
         return sorted(refs)

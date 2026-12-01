@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from fundament_secrets.errors import RefError
 from fundament_secrets.refs import parse_ref
 from fundament_secrets.routes import parse_config
+from fundament_secrets.site import public_rel
 from fundament_secrets.store import PUBLIC_DIR
 
 from ._check import DOTTED, SITE_NAME, SITE_NAME_RULE, SITE_NAMES_TAKEN, Check
@@ -490,9 +491,11 @@ def load_site(site_dir: Path | str, *, product: Catalogue | None = None,
         return _load_part(site_dir, part, product, as_of)
 
 
-def _hosts(c: Check, site_dir: Path, part: str | None) -> dict[str, Host]:
+def _hosts(c: Check, site_dir: Path, part: str | None, elsewhere: dict[str, str] | None = None
+           ) -> dict[str, Host]:
     """The host files of one load: a site's are those that name no part, a part's those that
-    name it. A part a host names is a file of PARTS_DIR, by name."""
+    name it. A part a host names is a file of PARTS_DIR, by name. `elsewhere` takes the
+    names a site's load leaves out, each with its part."""
     known = {path.stem for path in (site_dir / PARTS_DIR).glob("*.yml")}
     out = {}
     for name, path in tables_of(site_dir, "hosts").items():
@@ -504,6 +507,8 @@ def _hosts(c: Check, site_dir: Path, part: str | None) -> dict[str, Host]:
                   f"{PARTS_DIR}/{host.part}.yml")
         if host.part == part:
             out[name] = host
+        elif host.part is not None and elsewhere is not None:
+            elsewhere[name] = host.part
     return out
 
 
@@ -561,12 +566,13 @@ def _load_site(site_dir: Path, product: Catalogue | None, as_of: str | None) -> 
     _layout(c, site_dir)
     if not (site_dir / "segments.yml").is_file():
         c.add(f"site {site_dir.name}: no segments.yml")
+    part_hosts: dict[str, str] = {}
     site, declared_jobs = _assemble(
         c, info, catalogue, lambda rel: data_of(site_dir, rel),
-        lambda: _hosts(c, site_dir, None),
+        lambda: _hosts(c, site_dir, None, part_hosts),
         {segment: read_yaml(path)
          for segment, path in tables_of(site_dir, "attachments").items()})
-    return _validated(c, site, site_dir, declared_jobs, as_of)
+    return _validated(c, replace(site, part_hosts=part_hosts), site_dir, declared_jobs, as_of)
 
 
 # The site files a part takes whole from its site: who its people are and how it is run.
@@ -666,7 +672,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         site = settle(site, home)
     # A part's halves lie under a directory of their own beside the site's: a twin has its
     # original's name and a key of its own.
-    public = PUBLIC_DIR if site.part is None else f"{PUBLIC_DIR}/{PARTS_DIR}/{site.part.name}"
+    public = public_rel(site.part.name if site.part is not None else None)
 
     def half(key: str) -> str | None:
         return _automation_public(c, site_dir, key, public)

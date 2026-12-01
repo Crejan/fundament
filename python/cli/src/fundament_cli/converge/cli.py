@@ -29,7 +29,7 @@ from fundament_model.entities import PHASES
 from fundament_model.inventory import PCT_CONNECTION
 from fundament_model.profile_table import ANSIBLE_TAGS
 from fundament_secrets.errors import OperatorStep, SettingsError
-from fundament_secrets.site import site_directory
+from fundament_secrets.site import public_rel, site_directory, split_part
 
 from . import boundary, release, report
 from .ansible_cfg import LOG, PLAY_REPORT, child_argv, child_env, write_config
@@ -136,9 +136,11 @@ def tag_refusal(tags: str | None, roles) -> str | None:
     return None
 
 
-def site_path(argument: str | None) -> Path:
-    """The site checkout: the argument resolved against the working directory, or the nearest
-    site.yml at or above it; then the rules, on the resolved path."""
+def site_target(argument: str | None) -> tuple[Path, str | None]:
+    """The site checkout and the part of the site the argument names (`<site>/<part>`), None
+    for the site itself: the argument resolved against the working directory, or the nearest
+    site.yml at or above it; then the rules, on the site's resolved directory. A run takes
+    one load, the site or one part."""
     try:
         text = str(site_directory(argument))
     except SettingsError as exc:
@@ -148,9 +150,26 @@ def site_path(argument: str | None) -> Path:
     if not os.path.isabs(text) or ".." in Path(text).parts:
         raise Refused(f"{text}: SITE_DIR must be an absolute path without '..' (a relative "
                       "path follows the working directory)")
-    if os.path.realpath(text) != text.rstrip("/") or not os.path.isdir(text):
-        raise Refused(f"{text}: SITE_DIR must be an existing directory and its own real path")
-    return Path(text)
+    site_dir, part = split_part(text.rstrip("/") or "/")
+    if os.path.realpath(site_dir) != str(site_dir) or not site_dir.is_dir():
+        raise Refused(f"{text}: SITE_DIR must be an existing directory and its own real path, "
+                      "or a part of one")
+    return site_dir, part
+
+
+def site_path(argument: str | None) -> Path:
+    """The site checkout of a command that takes a site and no part of one."""
+    site_dir, part = site_target(argument)
+    if part is not None:
+        raise Refused(f"{site_dir / part}: part {part} of the site at {site_dir}; this "
+                      "command takes the site")
+    return site_dir
+
+
+def loaded_at(root: Path, part: str | None) -> Path:
+    """What a loader takes for the site at `root` (a checkout's directory, a snapshot's), or
+    for its part."""
+    return root if part is None else root / part
 
 
 def _stop(child: subprocess.Popen | None) -> None:
@@ -280,6 +299,16 @@ def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts,
     return refused
 
 
+def part_host_refusal(site, name: str, site_dir: Path | None = None) -> str | None:
+    """Why `name` is no host of this run though the site's directory holds its file: it is
+    a part's own, and a run takes the site or one part, never both."""
+    part = site.part_hosts.get(name)
+    if part is None:
+        return None
+    return (f"{name}: a host of part {part}, not of site {site.info.name}; a run takes the "
+            f"site or one part, never both: name the part, {site_dir or 'SITE'}/{part}")
+
+
 def same_site(read, checked) -> None:
     """The snapshot's site is the one whose key and pin decided what the run uses, read from
     the worktree: before the snapshot there is no directory to write one to."""
@@ -356,8 +385,8 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             raise ConvergeError(f"{site_dir}: the model does not load "
                                 f"({len(exc.problems)} problem(s))") from None
 
-    site_dir = site_path(site_text)
-    facts["site"] = str(site_dir)
+    site_dir, part = site_target(site_text)
+    facts["site"] = str(loaded_at(site_dir, part))
     refusal = release.ansible_refusal()
     if refusal:
         raise Refused(refusal)
@@ -373,7 +402,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     if product is not None and (refusal := boundary.checkout_refusal(product, "product")):
         raise Refused(refusal)
     outside = tuple(Path(p) for p in (top, product) if p)
-    info = loaded(load_site_info, site_dir)
+    info = loaded(load_site_info, loaded_at(site_dir, part))
     if refusal := release.pin_refusal(info.release):
         raise Refused(refusal)
     settings = load_run_settings(info, site_dir, outside=outside)
@@ -398,10 +427,12 @@ def run_playbook(site_text: str, facts: dict[str, Any],
         merge_failed = False
         generated: dict[str, dict] = {}
         try:
-            snap = snapshot.export_site(top, prefix, shared, commit,
-                                        run / snapshot.SNAPSHOT_DIR, site_dir.name)
+            # The site's snapshot holds its parts' files; a part's run loads the part from it.
+            snap = loaded_at(snapshot.export_site(top, prefix, shared, commit,
+                                                  run / snapshot.SNAPSHOT_DIR, site_dir.name),
+                             part)
             site = loaded(load_site, snap)
-            facts["site"] = site.info.name
+            facts["site"] = site.info.name if part is None else f"{site.info.part_of}/{part}"
             same_site(site.info, info)
             inv = inventory(site)
             root = release.collection_root()
@@ -466,8 +497,8 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             facts["play"] = play
             generated = ((play or {}).get("gate") or {}).get("generated") or {}
             # A report of what the gate wrote into the checkout, never a read of site data.
-            facts["public_files"] = [f"public/{ref}.pub" for ref in sorted(generated)
-                                     if (site_dir / "public" / f"{ref}.pub").is_file()]
+            facts["public_files"] = [f"{public_rel(part)}/{ref}.pub" for ref in sorted(generated)
+                                     if (site_dir / public_rel(part) / f"{ref}.pub").is_file()]
             code = report.exit_code(play, returncode)
         finally:
             # A second Ctrl-C or TERM must not cut the teardown short: the agent holds the
@@ -508,7 +539,7 @@ def converge(args, facts: dict[str, Any]) -> int:
     facts["diff"] = args.check or args.diff
 
     def plan_of(ctx: Context) -> Plan:
-        chosen = targets.targets(ctx.site, ctx.inv, args.limit, args.no_hubs)
+        chosen = targets.targets(ctx.site, ctx.inv, args.limit, args.no_hubs, ctx.site_dir)
         if not chosen.hosts:
             raise Refused("nothing to converge: no target")
         facts.update(targets=list(chosen.hosts), hubs=chosen.hubs, dropped=chosen.dropped,

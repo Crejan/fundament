@@ -79,10 +79,12 @@ class Reach:
     vmid: int | None = None
 
 
-def reach(site, inv, host: str) -> Reach:
+def reach(site, inv, host: str, site_dir: Path | None = None) -> Reach:
     """`host`'s way in, or Refused naming why there is none."""
     from fundament_model.inventory import PCT_CONNECTION, PCT_VMID
 
+    if refusal := cli.part_host_refusal(site, host, site_dir):
+        raise Refused(refusal)
     variables = inv.hosts.get(host)
     if variables is None:
         raise Refused(f"{host}: no host of the site's inventory (no such host, or a device)")
@@ -194,8 +196,9 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
                           + "; ".join(exc.problems)) from None
 
     began = time.monotonic()
-    site_dir = cli.site_path(site_text)
-    record["site"] = str(site_dir)
+    site_dir, part = cli.site_target(site_text)
+    where = cli.loaded_at(site_dir, part)  # the site or the part, as the operator names it
+    record["site"] = str(where)
     with timed(record, "boundary"):
         product = release.product_checkout()
         top, prefix = boundary.toplevel(site_dir), boundary.prefix(site_dir)
@@ -208,7 +211,7 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
             raise Refused(refusal)
     with timed(record, "settings"):
         outside = tuple(Path(p) for p in (top, product) if p)
-        info = loaded(load_site_info, site_dir)
+        info = loaded(load_site_info, where)
         if refusal := release.pin_refusal(info.release):
             raise Refused(refusal)
         settings = load_run_settings(info, site_dir, outside=outside)
@@ -226,14 +229,15 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
         agent = ssh.Agent(path, tools)
         try:
             with timed(record, "snapshot"):
-                snap = snapshot.export_site(top, prefix, shared, commit,
-                                            path / snapshot.SNAPSHOT_DIR, site_dir.name)
+                snap = cli.loaded_at(snapshot.export_site(
+                    top, prefix, shared, commit, path / snapshot.SNAPSHOT_DIR, site_dir.name),
+                    part)
             with timed(record, "load"):
                 site = loaded(load_site, snap)
                 cli.same_site(site.info, info)
             with timed(record, "inventory"):
                 inv = inventory(site)
-                way = reach(site, inv, host)
+                way = reach(site, inv, host, site_dir)
                 contacted = hops(inv, way)
                 record["via"] = way.host if way.host != host else (contacted[1:] or [None])[0]
                 keys = host_keys(site)
@@ -248,14 +252,14 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
                                                 read=frozenset(contacted))
             if empty:
                 raise Missing("play target host key(s) not imported: " + ", ".join(
-                    f"{h} ({ref}; fundament secret {site_dir} put {ref} --from-file <file>, "
+                    f"{h} ({ref}; fundament secret {where} put {ref} --from-file <file>, "
                     "after an out-of-band check)" for h, ref in empty))
             with timed(record, "known_hosts"):
                 known = ssh.KnownHosts(path, settings.state)
                 known.prepare(seed, set(site.hosts))
                 modes = ssh.session_modes(inv, strict, halves, known.carried)
                 if unpinned := [h for h in contacted if h not in modes]:
-                    raise Refused(unpinned_refusal(site_dir, unpinned))
+                    raise Refused(unpinned_refusal(where, unpinned))
                 sockets = session_sockets(path)
                 config = path / SSH_CONFIG
                 config.write_text(ssh.session_config(path, inv, snap, site.info.name,
@@ -268,12 +272,12 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
                 agent.verify(snap)
             out = settings.output / sid
             out.mkdir(mode=0o700)
-            public = (snap / "public" / f"{ssh.AUTOMATION_KEY}.pub").read_text()
+            public = ssh.half_path(snap, ssh.AUTOMATION_KEY).read_text()
             record.update(site=site.info.name, id=sid, start=_now(),
                           key=ssh.fingerprint(ssh.key_of(public)), output=str(out))
             record["timing"]["before_connect"] = round(time.monotonic() - began, 3)
             write_record(out, record)
-            yield Live(site.info.name, site_dir, config, tools,
+            yield Live(site.info.name, where, config, tools,
                        tool_env(os.environ, sockets / AGENT), way, record)
         except BaseException as exc:
             record.setdefault("exit", cli._code(exc) if isinstance(exc, Exception) else 1)

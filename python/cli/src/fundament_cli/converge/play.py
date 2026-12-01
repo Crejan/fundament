@@ -26,7 +26,7 @@ from fundament_secrets.provider import AGENT_SESSION, agent_session
 
 from . import release
 from .ansible_cfg import PLAY_VARS, playbook_argv
-from .cli import Context, Plan, _Parser, run_playbook, run_verb
+from .cli import Context, Plan, _Parser, part_host_refusal, run_playbook, run_verb
 from .errors import OK, Refused
 
 NAMESPACE = "fundament"
@@ -159,6 +159,9 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
             raise Refused(f"-e {', '.join(owned)}: the model's; it would outrank the projection")
         # What a run probes first: the hosts a value names. The rest stay under ssh_config's
         # strict blocks and fail at their first task.
+        for key, value in extra.items():
+            if refusal := part_host_refusal(ctx.site, value, ctx.site_dir):
+                raise Refused(f"-e {key}={refusal}")
         named = tuple(dict.fromkeys(v for v in extra.values() if v in ctx.inv.hosts))
         facts["targets"] = list(named)
         carried = site_role_plan(ctx, named)

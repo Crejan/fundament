@@ -50,8 +50,8 @@ from .kinds import KINDS, encode, normalise
 from .modes import secret_mode
 from .provider import AGENT_SESSION, SANDBOX_SEGMENT, agent_session
 from .refs import parse_ref
-from .site import SiteView, load_view, site_directory
-from .store import PUBLIC_DIR, Store, open_store
+from .site import load_view, parts_of, site_directory, split_part
+from .store import Store, open_store
 
 OK, FAILED, USAGE, MISSING, UNAVAILABLE = 0, 1, 2, 3, 4
 SITE_ENV = "FUNDAMENT_SITE_DIR"
@@ -237,18 +237,28 @@ def cmd_check(store: Store, args) -> str:
     return "clean"
 
 
-def cmd_slots(view: SiteView) -> str:
+def cmd_slots(site: Path) -> str:
     """The slots the model derives, from the site alone: no store is opened, no provider
-    read, nothing written; so it runs before a store exists."""
-    for derived in view.slots:
-        ref, slot = derived.ref, derived.slot
-        public = view.site_dir / PUBLIC_DIR / f"{ref}.pub" \
-            if slot.generator and generator(slot.generator).pair else None
-        print(" ".join([ref, f"kind={slot.kind}", f"gate={slot.gate}",
-                        f"generator={slot.generator or '-'}",
-                        f"required={'yes' if slot.required else 'no'}",
-                        *([f"public={public}"] if public else [])]))
-    return f"{len(view.slots)} slot(s), store not read"
+    read, nothing written; so it runs before a store exists. A site's are followed by those
+    of each of its parts, every such line naming its part; a part's path gives that part's
+    alone."""
+    site_dir, part = split_part(site)
+    views = [load_view(site)]
+    if part is None:
+        views += [load_view(site_dir / name) for name in parts_of(site_dir)]
+    for view in views:
+        for derived in view.slots:
+            ref, slot = derived.ref, derived.slot
+            public = view.public / f"{ref}.pub" \
+                if slot.generator and generator(slot.generator).pair else None
+            print(" ".join([ref, f"kind={slot.kind}", f"gate={slot.gate}",
+                            f"generator={slot.generator or '-'}",
+                            f"required={'yes' if slot.required else 'no'}",
+                            *([f"part={view.part}"] if view.part and part is None else []),
+                            *([f"public={public}"] if public else [])]))
+    counts = [f"{len(views[0].slots)} slot(s)",
+              *(f"{len(v.slots)} of part {v.part}" for v in views[1:])]
+    return f"{', '.join(counts)}, store not read"
 
 
 def _yaml():
@@ -353,6 +363,9 @@ def cmd_init_store(store: Store, args) -> str:
     """The git-crypt store created at the controller's checkout path, the settings file naming
     the repository it belongs to before the store is there; its refusals (the path rule, no
     git-crypt, a directory in use) are the caller's to fix: exit 2."""
+    if store.view.part is not None:
+        raise Refused(f"init-store makes a site's store, and part {store.view.part} keeps its "
+                      f"slots in the store of site {store.view.name}: name the site")
     provider = store.providers.get("git-crypt")
     if provider is None:
         raise Refused("init-store creates a git-crypt store; this site's secrets are of "
@@ -444,7 +457,7 @@ def main(argv: list[str] | None = None) -> int:
         except SettingsError as exc:
             raise Refused(str(exc)) from None
         if args.op == "slots":
-            outcome = cmd_slots(load_view(site))
+            outcome = cmd_slots(site)
         else:
             outcome = COMMANDS[args.op](open_store(site), args)
     except (SecretError, Refused, OSError, KeyError, ValueError) as exc:

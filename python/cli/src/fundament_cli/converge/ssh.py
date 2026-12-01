@@ -26,6 +26,7 @@ from pathlib import Path
 
 from fundament_model._check import NAME
 from fundament_secrets.generators import ssh_fingerprint, ssh_line, ssh_public_key
+from fundament_secrets.site import public_dir
 
 from .ansible_cfg import AGENT, SSH_CONFIG, tool_env
 from .errors import ConvergeError, Refused
@@ -193,7 +194,7 @@ def ssh_config(run: Path, inv, site_dir: Path, ssh: str, modes: Mapping[str, str
             hop = address_word(jump["address"], f"{host}'s jump address")
             proxy = jump_command(ssh, config, hop, user)
         blocks.append(host_block(head, host, files, proxy))
-    common = [("IdentityFile", _q(site_dir / "public" / f"{AUTOMATION_KEY}.pub")),
+    common = [("IdentityFile", _q(half_path(site_dir, AUTOMATION_KEY))),
               ("IdentityAgent", _q(socket_dir(run) / AGENT)), *COMMON[:2],
               ("UserKnownHostsFile", _q(run / KNOWN_HOSTS)), *COMMON[2:]]
     blocks.append(defaults_block("*", common))
@@ -245,7 +246,7 @@ def session_config(session: Path, inv, site_dir: Path, site: str, ssh: str,
             carrier = alias_word(jump["host"], f"{host}'s carrier")
             proxy = jump_command(ssh, config, f"{carrier}.{site}")
         blocks.append(host_block(head, host, files, proxy))
-    defaults = [("IdentityFile", _q(site_dir / "public" / f"{AUTOMATION_KEY}.pub")),
+    defaults = [("IdentityFile", _q(half_path(site_dir, AUTOMATION_KEY))),
                 ("IdentityAgent", _q(agent)), *SESSION[:2],
                 ("UserKnownHostsFile", _q(session / SEED_HOSTS)), *SESSION[2:]]
     blocks.append(defaults_block(f"*.{site}", defaults))
@@ -267,8 +268,14 @@ def fingerprint(key: str) -> str:
     return ssh_fingerprint(ssh_public_key(key))
 
 
+def half_path(site_dir: Path, ref: str) -> Path:
+    """The file of a ref's public half for the load at `site_dir`, a site's directory or a
+    part's path in it."""
+    return public_dir(site_dir) / f"{ref}.pub"
+
+
 def _public(site_dir: Path, ref: str) -> str | None:
-    path = site_dir / "public" / f"{ref}.pub"
+    path = half_path(site_dir, ref)
     try:
         return key_of(path.read_text(encoding="utf-8"))
     except OSError:
@@ -279,7 +286,7 @@ def half_lines(site_dir: Path, host: str, ref: str) -> list[str]:
     """`<host> <type> <key>` from the site's public half of `ref`, none when it does not
     exist; a half behind a link or not a regular file, or one that holds no key, is
     refused: a strict host's key comes from the checkout the boundary checked."""
-    path = site_dir / "public" / f"{ref}.pub"
+    path = half_path(site_dir, ref)
     try:
         mode = os.lstat(path).st_mode
     except FileNotFoundError:
@@ -602,11 +609,11 @@ class Agent:
         held = [key_of(line) for line in self.keys()]
         public = _public(site_dir, AUTOMATION_KEY)
         if public is None:
-            raise ConvergeError(f"{site_dir}/public/{AUTOMATION_KEY}.pub is missing or no "
+            raise ConvergeError(f"{half_path(site_dir, AUTOMATION_KEY)} is missing or no "
                                 "public key; the run's IdentityFile names it")
         if held != [public]:
             raise ConvergeError(f"the agent holds {len(held)} key(s), not exactly the "
-                                f"public half {site_dir}/public/{AUTOMATION_KEY}.pub")
+                                f"public half {half_path(site_dir, AUTOMATION_KEY)}")
 
     def stop(self) -> None:
         if self.process is None:

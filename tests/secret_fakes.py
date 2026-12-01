@@ -22,6 +22,7 @@ from fundament_secrets import (
     StoreConfig,
     parse_ref,
 )
+from fundament_secrets.refs import parse_stored
 
 
 class MemoryProvider(Provider):
@@ -64,7 +65,7 @@ class MemoryProvider(Provider):
         return True
 
     def list(self, prefix=""):
-        return sorted(parse_ref(r) for r in self.data)
+        return sorted(parse_stored(r) for r in self.data)
 
     def delete(self, ref):
         if ref not in self.data:
@@ -112,7 +113,10 @@ SLOTS = (
 )
 
 
-def build_store(site_dir: Path, slots=SLOTS, routes=(), entities=None, shared=None) -> Store:
+def build_store(site_dir: Path, slots=SLOTS, routes=(), entities=None, shared=None,
+                part=None, providers=None) -> Store:
+    """A store over memory providers; `part` makes it a part's of the site, `providers` the
+    ones another store of the same site holds, as a site and its part share one store."""
     from fundament_secrets.routes import Route
 
     view = SiteView(
@@ -121,11 +125,12 @@ def build_store(site_dir: Path, slots=SLOTS, routes=(), entities=None, shared=No
         entities=entities if entities is not None else {
             "host": frozenset({"h1"}), "service": frozenset({"idp"}), "account": None,
             "person": None},
-        slots=tuple(slots), shared=shared or {})
+        slots=tuple(slots), shared=shared or {}, part=part)
     site_dir.mkdir(exist_ok=True)
-    providers = {"memory": MemoryProvider()}
-    for _p, t in routes:
-        providers[t] = MemoryProvider(type_=t)
+    if providers is None:
+        providers = {"memory": MemoryProvider()}
+        for _p, t in routes:
+            providers[t] = MemoryProvider(type_=t)
     return Store(view, providers)
 
 

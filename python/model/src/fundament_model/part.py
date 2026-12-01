@@ -23,8 +23,10 @@ from __future__ import annotations
 
 import ipaddress
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
+
+from fundament_secrets.refs import PARTS
+from fundament_secrets.site import split_part as split_path  # noqa: F401  the model's name
 
 from ._check import NAME, SITE_NAME, SITE_NAME_RULE, SITE_NAMES_TAKEN, Check
 from ._parse import prefix_of
@@ -39,7 +41,7 @@ from .query import expand_classes, fqdn, providers
 from .resolve import host_addresses, site_addresses
 from .sources import ref_sources
 
-PARTS_DIR = "parts"
+PARTS_DIR = PARTS
 TRAVELLING_KIND = "machine"
 SSH = "ssh"  # the product service type and endpoint a travelling machine's own sshd answers on
 TAG_OFFSET = "tag_offset"
@@ -52,16 +54,6 @@ APART = "apart-"
 # The file's keys: what makes the part, then its own rows in the form of a site file.
 MAKING = ("twins", "twin_storage", "travels", "ranges", "homes", "shares", "not_needed")
 SECTIONS = ("segments", "attachments", "services", "storage", "virt", "values", "policy")
-
-
-def split_path(path: Path | str) -> tuple[Path, str | None]:
-    """A site directory, or `<site directory>/<part>`: the directory and the part's name,
-    None for a site. A path that is a directory is a site; else its last component names
-    `parts/<name>.yml` of the directory above."""
-    path = Path(path)
-    if not path.is_dir() and (path.parent / PARTS_DIR / f"{path.name}.yml").is_file():
-        return path.parent, path.name
-    return path, None
 
 
 def name_problem(name: str, taken: tuple[str, ...]) -> str | None:

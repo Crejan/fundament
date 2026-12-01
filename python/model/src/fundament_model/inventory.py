@@ -529,7 +529,7 @@ def host_key_findings(site: Site) -> dict[str, str]:
     from .secret_slots import host_keys
 
     keys = host_keys(site)
-    return {h: host_key_missing(h) for h in sorted(site.hosts)
+    return {h: host_key_missing(site, h) for h in sorted(site.hosts)
             if converged(site, h) and not site.hosts[h].parked and h in keys
             and keys[h].public and h not in site.host_key_public}
 

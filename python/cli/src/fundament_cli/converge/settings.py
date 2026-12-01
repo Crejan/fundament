@@ -2,8 +2,9 @@
 
 `~/.config/fundament/secrets/converge/<key>.toml`, optional, held to the store's settings
 rule: it names where the carried `known_hosts` and the run directories live, and the file
-the child's configuration is read from is in a run directory. The key is the store's
-(`SiteInfo.key`): what a run trusts is one site's alone.
+the child's configuration is read from is in a run directory. The key is the load's
+(`SiteInfo.key`): a site's is its store's, a part's is that with the part's name, so what a
+run trusts is one site's or one part's alone.
 
     state = "/home/op/.local/state/fundament/<key>"         # default
     output = "/home/op/.local/state/fundament/<key>/out"    # default: <state>/out
@@ -167,11 +168,13 @@ def load_run_settings(site: SiteInfo, site_dir: Path, *, outside: tuple[Path, ..
     except StoreDenied as exc:
         raise Refused(str(exc)) from None
     try:
-        owner.belongs(site.key, settings_path(site.key), site_dir)
+        # The store is the site's, also for a part, whose settings and state go by its own key.
+        owner.belongs(site.store_key, settings_path(site.store_key), site_dir)
     except SettingsError as exc:
         raise Refused(str(exc)) from None
     default = home.joinpath(*STATE_ROOT, site.key)
-    _require_moved(site, site_dir, file, default)
+    if site.key == site.store_key:  # a site: no release kept a part's state under a bare name
+        _require_moved(site, site_dir, file, default)
     data = _read(file)
     lifetime = data.get("agent_key_lifetime", AGENT_KEY_LIFETIME)
     if lifetime <= 0:

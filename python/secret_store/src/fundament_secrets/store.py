@@ -32,14 +32,14 @@ from .errors import (
 from .generators import Public, generator
 from .kinds import decode, normalise
 from .owner import require
-from .provider import Provider, Status, outside_sandbox, provider_class
-from .refs import Ref, entity_check, parse_prefix, parse_ref, under
+from .provider import Provider, Scoped, Status, outside_sandbox, provider_class
+from .refs import PARTS, Ref, entity_check, parse_prefix, parse_ref, under
 from .settings import load_settings
 from .settings import settings_path as default_settings
-from .site import SiteView, load_view
+from .site import PUBLIC, SiteView, load_view
 from .slots import DerivedSlot, Slot
 
-PUBLIC_DIR = "public"
+PUBLIC_DIR = PUBLIC
 # The rotation procedure of a pinned slot, where the product has one (doc/linux.md,
 # rotating the automation key).
 _ROTATION = {
@@ -80,14 +80,17 @@ class Store:
             raise SettingsError(f"site {view.name}: site.yml has no secrets: {{type}}")
         self.view = view
         # Where public halves are written, checked and walked: the site's `public/` unless
-        # the caller loads the view from elsewhere (the converge's snapshot of the commit).
-        self.public_root = Path(public_root) if public_root is not None \
-            else view.site_dir / PUBLIC_DIR
+        # the caller loads the view from elsewhere (the converge's snapshot of the commit);
+        # a part's lie in its own directory below it, as its refs lie behind its prefix.
+        base = Path(public_root) if public_root is not None else view.site_dir / PUBLIC_DIR
+        self.public_root = base if view.part is None else base / PARTS / view.part
         if os.path.realpath(self.public_root) != os.path.abspath(self.public_root):
             raise StoreDenied(f"{self.public_root} is not its own real path "
                               f"({os.path.realpath(self.public_root)}); the public root and "
                               "the way to it hold no links")
-        self.providers = dict(providers)
+        # A part is handed its scope of each provider and nothing else of the site's store.
+        self.providers = dict(providers) if view.part is None else {
+            t: Scoped(p, view.part) for t, p in providers.items()}
         self._slots = {d.ref: d.slot for d in view.slots}
         self._entity = entity_check(view)
 
@@ -113,6 +116,13 @@ class Store:
     def provider(self, ref: str) -> Provider:
         return self.providers[self.view.config.provider_for(ref)]
 
+    @staticmethod
+    def _own(refs: Iterable[Any]) -> list[Any]:
+        """The refs of this store among what a provider names: a site's provider names its
+        parts' too (`parts/...`), which are not the site's to list, check or read; a part's
+        provider (`Scoped`) names the part's alone."""
+        return [ref for ref in refs if str(ref).split("/", 1)[0] != PARTS]
+
     def kind_of(self, ref: Ref, kind: str | None) -> str:
         slot = self.slot(ref)
         if slot is not None:
@@ -133,7 +143,7 @@ class Store:
         first = "/".join(ref.parts[:2])
         provider = self.provider(ref)
         provider.prepare_write()
-        for other in provider.list(first):
+        for other in self._own(provider.list(first)):
             if other != ref and (under(other, ref) or under(ref, other)):
                 raise RefError(f"{ref}: collides with {other}; a ref cannot be a prefix of "
                                "another")
@@ -379,7 +389,7 @@ class Store:
             parse_prefix(prefix)
         refs: set[Ref] = set()
         for provider in self.providers.values():
-            refs.update(r for r in provider.list(prefix) if under(r, prefix))
+            refs.update(r for r in self._own(provider.list(prefix)) if under(r, prefix))
         return sorted(refs)
 
     def delete(self, ref: str) -> bool:
@@ -424,8 +434,9 @@ class Store:
         stored: dict[str, str] = {}
         planted: dict[str, str] = {}
         for type_, provider in self.providers.items():
-            planted |= provider.planted()
-            for ref in provider.list(""):
+            found = provider.planted()
+            planted |= {ref: found[ref] for ref in self._own(found)}
+            for ref in self._own(provider.list("")):
                 stored.setdefault(ref, type_)
                 if self.view.config.provider_for(ref) != type_:
                     findings.append(Finding(ref, f"stored in {type_}, routed to "
@@ -533,6 +544,8 @@ class Store:
         a link is never followed (decision 48, ruling 5)."""
         out = []
         for root, dirs, files in os.walk(self.public_root, followlinks=False):
+            if self.view.part is None and Path(root) == self.public_root and PARTS in dirs:
+                dirs.remove(PARTS)  # the parts' halves are theirs: each part's store walks its own
             dirs.sort()
             for name in sorted(dirs + files):
                 path = Path(root) / name

@@ -51,7 +51,7 @@ from .errors import (
     TransactionConflict,
 )
 from .provider import Provider, Status, outside_sandbox
-from .refs import Ref, parse_ref
+from .refs import Ref, parse_stored
 
 SENTINEL = ".fundament-store"
 # The branch init-store creates and the controllers' checkouts track.
@@ -589,7 +589,7 @@ class GitCrypt(Provider):
         refs = []
         for path in git.run("ls-files", "-z").stdout.split("\0"):
             try:
-                refs.append(parse_ref(path))
+                refs.append(parse_stored(path))
             except RefError:
                 continue  # the sentinel, .gitattributes, a README
         return sorted(refs)
@@ -1023,7 +1023,7 @@ def _routed(git: _Git, paths: set[str]) -> set[str]:
 
 def _ref_shaped(path: str) -> bool:
     try:
-        parse_ref(path)
+        parse_stored(path)
     except RefError:
         return False
     return True
@@ -1054,7 +1054,7 @@ def _refs(git: _Git, commit: str) -> dict[Ref, str]:
     for item in filter(None, raw.decode(errors="surrogateescape").split("\0")):
         meta, path = item.split("\t", 1)
         if _ref_shaped(path):
-            found[parse_ref(path)] = meta.split(" ")[2]
+            found[parse_stored(path)] = meta.split(" ")[2]
     return found
 
 

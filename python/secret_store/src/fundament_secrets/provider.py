@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from .errors import SettingsError, StoreDenied
-from .refs import Ref
+from .refs import PARTS, Ref, parse_ref
 
 GROUP = "fundament.secrets.providers"
 STATES = ("usable", "locked", "unreachable", "denied", "unconfigured")
@@ -158,6 +158,51 @@ class Provider(ABC):
 
     @abstractmethod
     def delete(self, ref: Ref) -> None: ...
+
+
+class Scoped:
+    """A site's provider as one part of the site sees it: the part's refs lie behind
+    `parts/<part>/` in the site's store, and this is all of the store a part's load is
+    handed. Here alone a ref gets its prefix (`at`): a ref is slugs, so none leaves the
+    part's scope, and a name outside it is neither listed nor resolved. Everything that is
+    not a ref's (status, paths, refresh) is the provider's."""
+
+    def __init__(self, inner: Provider, part: str) -> None:
+        self._inner = inner
+        self.part = part
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+    def at(self, ref: Any) -> Ref:
+        """The name the provider holds the part's `ref` under."""
+        return Ref(f"{PARTS}/{self.part}/{parse_ref(str(ref))}")
+
+    def _mine(self, stored: str) -> Ref | None:
+        """The part's ref of a stored name, None for a name that is not the part's."""
+        head, _, rest = stored.partition("/")
+        part, _, bare = rest.partition("/")
+        return Ref(bare) if head == PARTS and part == self.part and bare else None
+
+    def get(self, ref: Ref) -> bytes:
+        return self._inner.get(self.at(ref))
+
+    def exists(self, ref: Ref) -> bool:
+        return self._inner.exists(self.at(ref))
+
+    def put(self, ref: Ref, data: bytes, *, replace: bool = False) -> bool:
+        return self._inner.put(self.at(ref), data, replace=replace)
+
+    def delete(self, ref: Ref) -> None:
+        self._inner.delete(self.at(ref))
+
+    def list(self, prefix: str = "") -> list[Ref]:
+        return sorted(ref for name in self._inner.list("")
+                      if (ref := self._mine(name)) is not None)
+
+    def planted(self) -> dict[Ref, str]:
+        return {ref: why for name, why in self._inner.planted().items()
+                if (ref := self._mine(name)) is not None}
 
 
 def _passwd_home() -> str:

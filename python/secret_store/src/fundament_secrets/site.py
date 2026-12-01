@@ -13,12 +13,15 @@ from importlib.metadata import entry_points
 from pathlib import Path
 
 from .errors import SettingsError
+from .refs import PARTS
 from .routes import StoreConfig
 from .slots import DerivedSlot
 
 GROUP = "fundament.secrets.site"
 # The file at a site directory's root; what tells a directory from its parents.
 SITE_FILE = "site.yml"
+# Where a site's public halves lie, under its directory.
+PUBLIC = "public"
 
 
 def site_directory(argument: str | os.PathLike | None, cwd: str | os.PathLike | None = None
@@ -37,11 +40,44 @@ def site_directory(argument: str | os.PathLike | None, cwd: str | os.PathLike | 
     raise SettingsError(f"no {SITE_FILE} at or above {here}; name the site directory")
 
 
-def site_key(name: str, base_domain: str) -> str:
+def split_part(path: str | os.PathLike) -> tuple[Path, str | None]:
+    """A site directory, or `<site directory>/<part>`: the directory and the part's name,
+    None for a site. A path that is a directory is a site; else its last component names
+    `parts/<part>.yml` of the directory above. Every command that takes a site takes a part
+    of one this way."""
+    path = Path(path)
+    if not path.is_dir() and (path.parent / PARTS / f"{path.name}.yml").is_file():
+        return path.parent, path.name
+    return path, None
+
+
+def parts_of(site_dir: str | os.PathLike) -> list[str]:
+    """The parts of the site at `site_dir`, by the names of their files."""
+    return sorted(path.stem for path in (Path(site_dir) / PARTS).glob("*.yml"))
+
+
+def public_rel(part: str | None = None) -> str:
+    """Where a load's public halves lie, relative to the site's directory: a part's under a
+    directory of its own, since a twin carries its original's name and a key of its own."""
+    return PUBLIC if part is None else f"{PUBLIC}/{PARTS}/{part}"
+
+
+def public_dir(path: str | os.PathLike) -> Path:
+    """The directory of the public halves of the load at `path`, a site's directory or a
+    part's path in it."""
+    site_dir, part = split_part(path)
+    return site_dir / public_rel(part)
+
+
+def site_key(name: str, base_domain: str, part: str | None = None) -> str:
     """What a site goes by on a controller: its store, its converge settings, its run state. A
     path component, made here alone and never taken apart. A site name holds no dot, so two
-    different pairs never make one key: sites of one name meet only under one base domain."""
-    return f"{name}.{base_domain}"
+    different pairs never make one key: sites of one name meet only under one base domain.
+    A part's key is its site's with the part's name behind a `+`, which no name and no domain
+    holds, so no site's key is a part's: its converge settings and run state go by it, and
+    its slots lie in its site's store."""
+    key = f"{name}.{base_domain}"
+    return key if part is None else f"{key}+{part}"
 
 
 @dataclass(frozen=True)
@@ -55,10 +91,22 @@ class SiteView:
     slots: tuple[DerivedSlot, ...] = ()
     # pointer ref -> the owning ref it shares.
     shared: Mapping[str, str] = field(default_factory=dict)
+    # A part's view: its name; `name`, `site_dir` and the store are its site's. None: a site.
+    part: str | None = None
 
     @property
     def key(self) -> str:
+        """The store's key, the site's also for a part: its slots lie in its site's store."""
         return site_key(self.name, self.base_domain)
+
+    @property
+    def store_key(self) -> str:
+        return self.key
+
+    @property
+    def public(self) -> Path:
+        """Where the view's public halves lie in the site's directory."""
+        return self.site_dir / public_rel(self.part)
 
 
 def load_view(site_dir: str | Path) -> SiteView:

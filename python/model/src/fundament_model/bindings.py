@@ -76,6 +76,7 @@ from .entities import (
     SSH_FORWARDING_OPEN,
     TUNNEL_ROLES,
     Site,
+    public_file,
 )
 from .entitlements import group_limits, right_group
 from .errors import ModelError
@@ -208,8 +209,8 @@ BOUND_WINDOWS = ("refresh", "install", "jitter")
 UPDATES_ROLE = "fundament.linux.unattended_updates"
 HOST_KIT = "fundament.linux.host_kit"
 DISK_PASSPHRASE_KEY = "disk-passphrase"
-# The files the loader reads them from (loader.AUTOMATION_KEY and loader.REALM_CA).
-AUTOMATION_PUBLIC = "public/site/automation-key.pub"
+# The slot whose public half the loader reads (loader.AUTOMATION_KEY).
+AUTOMATION_KEY = "site/automation-key"
 # The realm CA's public certificates (decision 55): .pem, so the store's walk of its .pub
 # halves never takes it for an orphan, and top-level, beside no namespace directory.
 REALM_CA = "public/realm-ca.pem"
@@ -351,7 +352,8 @@ def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
     shared_home = bool(home_mounts(site, host))
     # Never an authorized_keys file without the key the runner logs in with (decision 51).
     key = site.automation_public or Refusal(
-        f"host {host}: {AUTOMATION_PUBLIC} is missing; admin_keys writes root's key file only "
+        f"host {host}: {public_file(site, AUTOMATION_KEY)} is missing; admin_keys writes root's "
+        "key file only "
         "with the automation key: import it (`fundament secret put --from-file "
         "site/automation-key KEYFILE`, or create one with `fundament secret init "
         "site/automation-key`), which writes that file, then commit the file to the site")
@@ -891,7 +893,7 @@ def _host_key_line(site: Site, host: str) -> str | Refusal:
     """The `<type> <key>` of a host's SSH host key, for a known_hosts line."""
     line = site.host_key_public.get(host)
     if line is None:
-        return Refusal(host_key_missing(host))
+        return Refusal(host_key_missing(site, host))
     return " ".join(line.split()[:2])
 
 
@@ -1124,7 +1126,8 @@ def _ufw_rules(site: Site, host: str) -> list[dict[str, Any]]:
 
 def _automation_key(site: Site, host: str, role: str) -> Any:
     return site.automation_public or Refusal(
-        f"host {host}: {AUTOMATION_PUBLIC} is missing; {role} bootstraps its guests with the "
+        f"host {host}: {public_file(site, AUTOMATION_KEY)} is missing; {role} bootstraps its "
+        "guests with the "
         "automation key's public half")
 
 
@@ -2297,7 +2300,8 @@ def bind_pxe_server(site: Site, host: str) -> dict[str, Any]:
     medium = installer_image(site)
     pve = hypervisor_image(site)
     key = site.automation_public or Refusal(
-        f"host {host}: {AUTOMATION_PUBLIC} is missing; the installed machines trust the "
+        f"host {host}: {public_file(site, AUTOMATION_KEY)} is missing; the installed machines "
+        "trust the "
         "automation key: import or create it, then commit the file to the site")
     missing = Refusal(f"service {svc.name}: no image of kind iso with an os of family ubuntu "
                       "and a version in virt.yml; the boot service installs from it")
@@ -3783,7 +3787,7 @@ def bind_player(site: Site, host: str) -> dict[str, Any]:
             f"host {host}: public/{APPROVAL_CA}.pub is missing; `fundament secret init "
             f"{APPROVAL_CA}` writes it; commit the file"),
         "player_host_key_public": (" ".join(key.split()[:2]) if key
-                                   else Refusal(host_key_missing(host))),
+                                   else Refusal(host_key_missing(site, host))),
         "player_max_waiting": svc.params["max_waiting"],
         # The tools read an empty value as nobody, as they read no entitlement in force here.
         "player_user_group": right_group(site, host, "thread-scheduling") or "",

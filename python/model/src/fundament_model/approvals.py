@@ -15,7 +15,14 @@ from cryptography.exceptions import UnsupportedAlgorithm
 
 from fundament_secrets.generators import ssh_line, ssh_public_key
 
-from .entities import APPROVAL_KEY_TYPES, APPROVAL_PURPOSES, Service, Site
+from .entities import (
+    APPROVAL_KEY_TYPES,
+    APPROVAL_PURPOSES,
+    Service,
+    Site,
+    public_file,
+    site_word,
+)
 from .errors import ModelError
 from .params import path_problem
 from .people import active_accounts, backend, converged, local_users, persons
@@ -443,12 +450,13 @@ def approvals_serve_nobody(site: Site) -> list[str]:
     return out
 
 
-def host_key_missing(host: str) -> str:
+def host_key_missing(site: Site, host: str) -> str:
     """Why a managed host has no host key half yet: the one line of its finding
     (`inventory.host_key_findings`) and of every binding that needs the half."""
-    return (f"host {host}: public/host/{host}/ssh-host-key.pub is missing, so no run, "
+    ref, where = f"host/{host}/ssh-host-key", site_word(site)
+    return (f"host {host}: {public_file(site, ref)} is missing, so no run, "
             "cluster or broker pins the key the host presents and its host key delivery is "
-            f"pending: `fundament secret SITE init host/{host}/ssh-host-key` writes the file "
+            f"pending: `fundament secret {where} init {ref}` writes the file "
             "(where init says the ref exists, the store holds it without its half: `fundament "
-            f"secret SITE rm host/{host}/ssh-host-key`, then init); commit the file, and the "
+            f"secret {where} rm {ref}`, then init); commit the file, and the "
             "host's next converge installs the key")

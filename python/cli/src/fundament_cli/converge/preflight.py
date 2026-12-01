@@ -21,6 +21,7 @@ from typing import Any
 from fundament_model.entities import MANAGED
 from fundament_model.inventory import refused_inputs, unreachable_targets
 from fundament_model.secret_slots import host_keys, run_slots
+from fundament_secrets.site import split_part
 
 from . import release
 from .boundary import checkout_refusal
@@ -57,7 +58,8 @@ def snapshot_refusal(site_dir: str, config: str | None) -> str | None:
         return (f"{site_dir} is not the run's snapshot under {run / SNAPSHOT_DIR}; the run "
                 "reads the checked commit only")
     try:
-        mode = os.stat(path).st_mode
+        # A part's path names no directory: its site's is the snapshot's.
+        mode = os.stat(split_part(path)[0]).st_mode
     except OSError as exc:
         return f"{site_dir}: {exc.strerror}"
     if mode & 0o200:

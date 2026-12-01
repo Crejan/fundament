@@ -44,7 +44,8 @@ class Targets:
     unreached: dict[str, dict[str, Any]] = field(default_factory=dict, compare=False)
 
 
-def targets(site, inv, limits: list[str], no_hubs: bool = False) -> Targets:
+def targets(site, inv, limits: list[str], no_hubs: bool = False,
+            site_dir: Path | None = None) -> Targets:
     """Without a limit every managed host; a limit names model hosts or classes, never a
     pattern, and adds the managed hubs of what it names unless `no_hubs`; a hub that is not
     managed is dropped and named, never reached by a play, and so is a managed hub no
@@ -70,6 +71,10 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False) -> Targets:
                 raise Refused(f"--limit {name}: a parked host or a device is never converged")
             chosen.add(name)
         else:
+            from .cli import part_host_refusal
+
+            if refusal := part_host_refusal(site, name, site_dir):
+                raise Refused(f"--limit {refusal}")
             raise Refused(f"--limit {name}: neither a model host nor a class (a limit is never "
                           "a pattern)")
     hubs: dict[str, dict[str, set[str]]] = {}

@@ -4,7 +4,7 @@ import os
 import stat
 
 import pytest
-from secret_fakes import SLOTS, derived, home_at
+from secret_fakes import SLOTS, build_store, derived, home_at
 
 from fundament_secrets import (
     GeneratorError,
@@ -302,3 +302,47 @@ def test_init_removes_the_public_half_when_the_put_fails(store, monkeypatch):
     assert not store.public_path("host/h1/ssh-host-key").exists()
 
 
+
+
+def test_a_parts_store_resolves_nothing_outside_its_prefix(tmp_path):
+    """A part's slots lie in its site's store behind `parts/<part>/`, and what a run of the
+    part is handed resolves nothing else: the site's value under a ref is not the part's, a
+    name that would leave the prefix is no ref, and a public half lies in the part's own
+    directory."""
+    site = build_store(tmp_path / "site")
+    part = build_store(tmp_path / "site", part="away", providers=site.providers)
+    site.put("site/licence", b"SITE")
+    assert not part.exists("site/licence")
+    part.put("site/licence", b"PART")
+    assert mem(site).data == {"site/licence": b"SITE", "parts/away/site/licence": b"PART"}
+    assert (site.get("site/licence"), part.get("site/licence")) == (b"SITE", b"PART")
+    handed = part.provider("site/licence")
+    assert handed.get("site/licence") == b"PART" and handed.list() == ["site/licence"]
+    for outside in ("../site/licence", "site/../licence", "/site/licence",
+                    "parts/other/site/licence", "parts/away/site/licence"):
+        with pytest.raises(RefError):
+            handed.get(outside)
+    part.init("host/h1/ssh-host-key")
+    half = tmp_path / "site" / "public" / "parts" / "away" / "host" / "h1" / "ssh-host-key.pub"
+    assert part.public_path("host/h1/ssh-host-key") == half and half.is_file()
+    assert not site.public_path("host/h1/ssh-host-key").exists()
+
+
+def test_a_sites_store_reads_nothing_below_parts(tmp_path):
+    """A site's store lists, checks and reads none of what its parts keep in it: a part's
+    name is no ref of the site, and a part's slots and public halves are no finding of the
+    site's check."""
+    known = {"host": frozenset({"h1"}), "service": frozenset(), "account": frozenset(),
+             "person": frozenset()}
+    site = build_store(tmp_path / "site", slots=(), entities=known)
+    part = build_store(tmp_path / "site", part="away", providers=site.providers)
+    part.init("host/h1/ssh-host-key")
+    part.put("site/licence", b"PART")
+    assert sorted(mem(site).data) == ["parts/away/host/h1/ssh-host-key",
+                                      "parts/away/site/licence"]
+    assert site.list() == [] and site.check() == []
+    for ref in ("parts/away/site/licence", "parts/away/host/h1/ssh-host-key"):
+        for read in (site.get, site.exists, site.delete):
+            with pytest.raises(RefError):
+                read(ref)
+    assert part.list() == ["host/h1/ssh-host-key", "site/licence"]

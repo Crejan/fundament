@@ -13,7 +13,7 @@ from datetime import date
 from typing import Any
 
 from fundament_secrets.routes import StoreConfig
-from fundament_secrets.site import site_key
+from fundament_secrets.site import public_rel, site_key
 from fundament_secrets.slots import Slot
 
 # Vocabularies code selects on. Product-level, so they live here and not in a
@@ -514,7 +514,16 @@ class SiteInfo:
 
     @property
     def key(self) -> str:
-        return site_key(self.name, self.base_domain)
+        """What the load's converge settings and run state go by: a part's is its site's
+        key with its own name (`site_key`)."""
+        if self.part_of is None:
+            return site_key(self.name, self.base_domain)
+        return site_key(self.part_of, self.base_domain, self.name)
+
+    @property
+    def store_key(self) -> str:
+        """What the store goes by: the site's, a part's slots lying in its site's store."""
+        return site_key(self.part_of or self.name, self.base_domain)
 
 
 @dataclass(frozen=True)
@@ -1453,6 +1462,17 @@ class Part:
     findings: tuple[str, ...] = ()
 
 
+def public_file(site: Site, ref: str) -> str:
+    """Where a slot's public half lies under the site's directory, as a finding names it: a
+    part's in its own directory of `public/`."""
+    return f"{public_rel(site.part.name if site.part is not None else None)}/{ref}.pub"
+
+
+def site_word(site: Site) -> str:
+    """The site argument of a command a finding names: a part is named behind its site."""
+    return "SITE" if site.part is None else f"SITE/{site.part.name}"
+
+
 @dataclass(frozen=True)
 class Site:
     info: SiteInfo
@@ -1525,6 +1545,9 @@ class Site:
     names: NamePools = field(default_factory=lambda: NamePools({}, {}, None))  # intake
     # A part's load: its `parts/<name>.yml`; None: a site.
     part: Part | None = None
+    # A site's load: the host files it left out, each with the part it belongs to. Names
+    # alone, so that a command naming one says which part to name instead.
+    part_hosts: dict[str, str] = field(default_factory=dict)
     # Derived views, memoised per loaded site; never part of equality, and never carried by
     # `replace`: a replaced field may change any of them.
     cache: dict[Any, Any] = field(default_factory=dict, init=False, compare=False, repr=False)
