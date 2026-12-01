@@ -70,14 +70,12 @@ def _base(prog: str, doc: str) -> argparse.ArgumentParser:
 
 def _site(arg: str | None, part: bool = False) -> tuple[Path, Any]:
     """The site's directory and the load the argument names; with `part`, a part's path
-    (`<site>/<part>`) gives the directory of its site and the part's load."""
+    (`<site>/<part>`) gives the directory of its site and the part's load, and is refused
+    without."""
     named = None
     try:
-        path = site_directory(arg).resolve()
+        path = site_directory(arg, part=part).resolve()
         site_dir, named = split_part(path)
-        if named is not None and not part:
-            raise IntakeError(USAGE, f"{path}: part {named} of the site at {site_dir}; this "
-                              "command takes the site")
         return site_dir, load_site(path)
     except SettingsError as exc:
         raise IntakeError(USAGE, str(exc)) from None

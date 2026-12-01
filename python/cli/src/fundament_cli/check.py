@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         return OK
     print(release.identity(), file=sys.stderr)
     try:
-        site_dir, part = split_part(site_directory(args.site_dir).resolve())
+        site_dir, part = split_part(site_directory(args.site_dir, part=True).resolve())
     except SettingsError as exc:
         print(str(exc), file=sys.stderr)
         print("check -: refused (1 problem(s))", file=sys.stderr, flush=True)

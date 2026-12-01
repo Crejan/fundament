@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from fundament_cli import doc
+from fundament_cli import ca, clients, doc, person
 from fundament_cli.check import check
 from fundament_cli.doc import reference, users
 from fundament_cli.doc.mermaid import label
@@ -41,6 +41,7 @@ from fundament_model.inventory import FINDING_SOURCES
 from fundament_model.people import converged, local_users
 from fundament_model.profile_table import PREDICATES
 from fundament_model.secret_site import view
+from fundament_secrets.provider import AGENT_SESSION
 
 ROOT = Path(__file__).resolve().parents[2]
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
@@ -937,10 +938,11 @@ def test_a_checkout_path_in_code_that_is_a_page_of_the_tree_is_a_link():
     assert [m for text in copied.values() for m in bare.findall(text) if m in carried] == []
 
 
-def test_a_sites_handbook_holds_its_parts_pages_beside_its_own(capsys):
+def test_a_sites_handbook_holds_its_parts_pages_beside_its_own(capsys, monkeypatch):
     """The handbook does not omit a part: the model's pages of the part's load lie under
     `parts/<part>/` and in the navigation, every link of theirs stays in the tree, the start
-    page names the part and the catalogue page its `values`. A part's path is no handbook."""
+    page names the part and the catalogue page its `values`. A part's path is no handbook;
+    nor has a part a CA, clients or persons: each command refuses it and names the site's."""
     site_dir, at = SITES / "example-home", "parts/example-away/"
     _, findings = check(site_dir, None)
     pages = doc.pages(load_site(site_dir), site_dir, findings, ROOT / "collections",
@@ -954,5 +956,11 @@ def test_a_sites_handbook_holds_its_parts_pages_beside_its_own(capsys):
     assert dead == []
     assert "| Part example-away |" in pages["index.md"]
     assert "## Class values of part example-away" in pages["site-catalogue.md"]
-    assert doc.main([str(site_dir / "example-away")]) == 2
-    assert "is part example-away of the site" in capsys.readouterr().err
+    part = str(site_dir / "example-away")
+    monkeypatch.delenv(AGENT_SESSION, raising=False)
+    for main, argv in ((doc.main, [part]), (clients.main, [part]),
+                       (ca.main, ["client-config", part]), (ca.main, ["revoke", part, "fay"]),
+                       (person.main, ["enrol", part, "none.enrolment"])):
+        assert main(argv) == 2, argv
+        assert (f"{part} is part example-away of a site, and this command takes the site: "
+                f"{site_dir}") in capsys.readouterr().err, argv

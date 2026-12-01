@@ -453,7 +453,7 @@ def main(argv: list[str] | None = None) -> int:
         if ref and args.op != "list":
             parse_ref(ref)
         try:
-            site = site_directory(args.site)
+            site = site_directory(args.site, part=True)
         except SettingsError as exc:
             raise Refused(str(exc)) from None
         if args.op == "slots":

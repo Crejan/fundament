@@ -43,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         args = parser().parse_args(argv)
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
+    try:  # before either verb: the play of revoke would take a part's path, and a part has no CA
+        site_dir = site_directory(args.site_dir)
+    except SettingsError as exc:
+        print(f"model: {exc}", file=sys.stderr)
+        return USAGE
     if args.verb == "revoke":
         from .converge.play import main as play
 
@@ -51,10 +56,10 @@ def main(argv: list[str] | None = None) -> int:
         return play([*site, "identity.ca_revoke", "-e", f"{key}={args.target}",
                      *(["--check"] if args.check else [])])
     try:
-        site = load_site(site_directory(args.site_dir).resolve())
+        site = load_site(site_dir.resolve())
         config = client_config(site)
-    except (SettingsError, ModelError) as exc:
-        for line in getattr(exc, "problems", None) or [str(exc)]:
+    except ModelError as exc:
+        for line in exc.problems:
             print(f"model: {line}", file=sys.stderr)
         return USAGE
     print(json.dumps(config, indent=2, sort_keys=True))

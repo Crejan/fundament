@@ -24,16 +24,27 @@ SITE_FILE = "site.yml"
 PUBLIC = "public"
 
 
-def site_directory(argument: str | os.PathLike | None, cwd: str | os.PathLike | None = None
-                   ) -> Path:
+def site_directory(argument: str | os.PathLike | None, cwd: str | os.PathLike | None = None,
+                   *, part: bool = False) -> Path:
     """The site directory a fundament command works on (fix-7): `argument` resolved against
     the working directory, absolute and lexically normalised; without one, the nearest
     directory at or above the working directory that holds `site.yml`. Every rule a command
     has for the path (the boundary's real-path rule, the characters ssh cannot carry) runs on
-    the result, so a relative spelling and an omitted site behave as the absolute path would."""
+    the result, so a relative spelling and an omitted site behave as the absolute path would.
+
+    The path of a part of a site (`split_part`) is given back only to a command that says it
+    takes one, with `part`. Any other is refused here, with the site's path to use: a part
+    has no persons, CA, clients, controller or handbook of its own."""
     here = Path(os.path.abspath(os.getcwd() if cwd is None else cwd))
     if argument is not None:
-        return Path(os.path.normpath(here / os.fspath(argument)))
+        path = Path(os.path.normpath(here / os.fspath(argument)))
+        # a link to a part's path names the part too
+        for named in () if part else (path, path.resolve()):
+            site_dir, name = split_part(named)
+            if name is not None:
+                raise SettingsError(f"{path} is part {name} of a site, and this command "
+                                    f"takes the site: {site_dir}")
+        return path
     for candidate in (here, *here.parents):
         if (candidate / SITE_FILE).is_file():
             return candidate

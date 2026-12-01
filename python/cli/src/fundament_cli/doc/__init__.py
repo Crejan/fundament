@@ -43,7 +43,7 @@ from fundament_model import ModelError, load_site, persons
 from fundament_model.entities import Site
 from fundament_model.firewalls import firewall_role
 from fundament_secrets.errors import SettingsError
-from fundament_secrets.site import parts_of, site_directory, split_part
+from fundament_secrets.site import parts_of, site_directory
 
 from .. import acknowledged
 from ..check import check
@@ -798,11 +798,7 @@ def main(argv: list[str] | None = None) -> int:
         what = "doc: the product reference,"
     else:
         try:
-            site_dir, part = split_part(site_directory(args.site_dir).resolve())
-            if part is not None:
-                print(f"doc: {site_dir / part} is part {part} of the site at {site_dir}, "
-                      "whose handbook holds the part's pages", file=sys.stderr)
-                return USAGE
+            site_dir = site_directory(args.site_dir).resolve()
             site = load_site(site_dir)
             acknowledged.entries(site_dir)
         except (SettingsError, ModelError) as exc:

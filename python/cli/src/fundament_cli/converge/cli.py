@@ -136,13 +136,13 @@ def tag_refusal(tags: str | None, roles) -> str | None:
     return None
 
 
-def site_target(argument: str | None) -> tuple[Path, str | None]:
+def site_target(argument: str | None, part: bool = True) -> tuple[Path, str | None]:
     """The site checkout and the part of the site the argument names (`<site>/<part>`), None
     for the site itself: the argument resolved against the working directory, or the nearest
     site.yml at or above it; then the rules, on the site's resolved directory. A run takes
-    one load, the site or one part."""
+    one load, the site or one part; without `part`, a part's path is refused."""
     try:
-        text = str(site_directory(argument))
+        text = str(site_directory(argument, part=part))
     except SettingsError as exc:
         raise Refused(str(exc)) from None
     if problem := path_refusal(text):
@@ -159,11 +159,7 @@ def site_target(argument: str | None) -> tuple[Path, str | None]:
 
 def site_path(argument: str | None) -> Path:
     """The site checkout of a command that takes a site and no part of one."""
-    site_dir, part = site_target(argument)
-    if part is not None:
-        raise Refused(f"{site_dir / part}: part {part} of the site at {site_dir}; this "
-                      "command takes the site")
-    return site_dir
+    return site_target(argument, part=False)[0]
 
 
 def loaded_at(root: Path, part: str | None) -> Path:
