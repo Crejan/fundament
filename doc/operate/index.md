@@ -45,9 +45,9 @@ sequenceDiagram
 | Converge | operator | `fundament converge SITE --check`, then without `--check` | exit codes: [failed-converge.md](failed-converge.md) |
 | Commit halves | operator | `git commit public/` | the report lists the public halves the gate wrote; the next run is refused until they are committed |
 
-The agent never runs `fundament secret` other than `slots`, `converge`, `play`, `controller`,
-`ssh`, `cp`, `adopt`, `discover`, `boot`, `iso` or `ca revoke`: they open the store, reach hosts or
-write outside the site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
+The agent never runs `fundament secret` other than `slots`, `converge`, `play`, `part`,
+`controller`, `ssh`, `cp`, `adopt`, `discover`, `boot`, `iso` or `ca revoke`: they open the store,
+reach hosts or write outside the site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
 It writes the operator each command complete: the directory, the command, what to expect.
 
 ## Tasks
@@ -81,6 +81,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Restore from a backup | none, or a service's `restored_copy` | [restore.md](restore.md) | [../model/storage.md#backups](../model/storage.md#backups) | |
 | Build or change a site's structure | `catalogue/`, `services.yml`, `identity.yml`, `collections/` | [build-site.md](build-site.md) | [../model/catalogue.md](../model/catalogue.md) | |
 | Describe a part of a site that travels | `parts/<part>.yml`; `part: <part>` in the host files of its own machines; not written: the twins' and travelling machines' host files and rows | [describe-part.md](describe-part.md) | [../model/part.md](../model/part.md) | |
+| Build a part of a site at home | none in the site; `public/parts/<part>/` for the halves a run generates | [build-part.md](build-part.md) | [../model/part.md](../model/part.md) | the boundary, the store's providers |
 | Write the site's README | `<site>/README.md`; with several sites, the repository's root `README.md` | [site-pages.md#readmemd](site-pages.md#readmemd) | | |
 | Write or renew the site's Makefile | `<site>/Makefile`, from `fundament check --makefile-template` | [site-pages.md#the-site-makefile](site-pages.md#the-site-makefile) | | |
 | Write the site's own pages | `<site>/doc/`, Markdown beside `site.yml` | [site-pages.md](site-pages.md) | | |
@@ -117,7 +118,7 @@ It writes the operator each command complete: the directory, the command, what t
 to the nearest `site.yml` at or above the working directory. `check`, `converge`, `play`, `doc`,
 `clients`, `ca`, `controller`, `ssh`, `ssh-config`, `cp` and `secret` take it as the first
 positional, `person` after its verb; `names`, `discover`, `adopt`, `flows`, `boot` and `iso build`
-take `--site DIR`.
+take `--site DIR`. `part` takes the path of a part of a site there, `SITE/<part>`.
 
 | Command | Does | Who |
 |---|---|---|
@@ -131,6 +132,7 @@ take `--site DIR`.
 | `fundament secret [SITE] <op>` | every other store operation ([../secret-store/cli.md#subcommands](../secret-store/cli.md#subcommands)) | operator |
 | `fundament converge [SITE] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]` | converge the site from its model | operator |
 | `fundament play [SITE] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff]`, `fundament play --list` | a lifecycle playbook | operator; `network.mesh_inventory` refused in an agent session |
+| `fundament part SITE/<part> build` | the converges and plays that build a part of a site at home, in order; stops where a human must act and goes on when run again ([build-part.md](build-part.md)) | operator |
 | `fundament controller [SITE] check`, `fundament controller [SITE] import-known-hosts FILE` | whether this controller can converge the site, one line per prerequisite; another controller's carried `known_hosts` merged in | operator |
 | `fundament ssh [SITE] HOST [-t] [-- CMD...]` | a shell or a command on a model host as root with the automation key, host keys pinned, never trusted on first use; a pct guest on its node | operator; refused in an agent session |
 | `fundament ssh-config [SITE]` | what a `fundament ssh` session pins for every host; no store, writes nothing | agent |
@@ -143,4 +145,4 @@ take `--site DIR`.
 | `fundament person enrol [SITE] FILE [--in-person]` | the keys a person's machine sent back, checked against the code, into `persons.yml`; runs `fundament check`, never commits | operator; refused in an agent session |
 | `fundament iso build [--site SITE]`, `fundament iso usb [ISO]` | the site's autoinstall ISO; writing it to a stick | operator |
 
-Eighteen commands in the entry-point group `fundament.commands`, plus `--version`.
+Nineteen commands in the entry-point group `fundament.commands`, plus `--version`.

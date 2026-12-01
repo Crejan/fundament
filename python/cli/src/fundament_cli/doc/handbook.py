@@ -73,6 +73,7 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("restore.md", "Restore from a backup"),
          ("build-site.md", "Build or change a site's structure"),
          ("describe-part.md", "Describe a part of a site that travels"),
+         ("build-part.md", "Build a part of a site at home"),
          ("site-pages.md", "Write the site's own pages"),
          ("publish-user-guide.md", "Publish the user guide of a site"))
 OPERATE = "operate/"

@@ -1,0 +1,88 @@
+# Build a part of a site at home
+
+*Task.*
+
+A part of a site ([../model/part.md](../model/part.md)) is built at home, on its own node,
+by one command that is run again until it says `built`:
+
+```
+fundament part SITE/<part> build
+```
+
+It orders the converges and plays a first install runs
+([first-install.md](first-install.md#the-order-of-the-first-hosts)), each as a run of the part
+alone: the load and the store's view are the part's, and no host of the site is reached. It
+adds no run of its own, no secret and no transfer. Given the site's path it refuses and names
+the form. Code: `fundament_cli.part`.
+
+## Before the first run
+
+What a first install needs ([first-install.md](first-install.md#before-anything-runs)), with
+the part's path where a command takes the site: the part's file checked and committed, its
+`parts/<part>.lock`, its automation key (`fundament secret SITE/<part> init
+site/automation-key`), its imported slots, the node installed by hand with that key in root's
+key file.
+
+## The steps
+
+| Step | What runs | By hand where it stops |
+|---|---|---|
+| The node | `fundament converge SITE/<part> --limit <node> --no-hubs`; it creates the part's guests | an image whose `source` is a path or a volume is not fetched: put it on the node |
+| Each router VM | `fundament play SITE/<part> network.opnsense_build -e fundament_firewall=<router>` | |
+| Each restored copy of the directory (`restored_copy`) | `fundament converge SITE/<part> --limit <host> --no-hubs` | the copy holds no realm: the archive, then the restore play |
+| Each share of `shares` | nothing: no play of the product brings a share's content from the site | the content, to the twin that serves it |
+| The twins | one `fundament converge SITE/<part> --limit <twin>... --no-hubs`, the tiers in their order | |
+
+Each run prints its own report and keeps its outputs as any run does
+([../converge/index.md#the-report](../converge/index.md#the-report)). `--no-hubs`: the build
+converges every host it builds in full, and a hub of a limited run may not exist yet.
+
+## Where it stops
+
+The build stops at the first of these, prints what follows and how to go on, and exits with
+the status named.
+
+| Stop | Exit | A human does |
+|---|---|---|
+| A host key of the part is pending, before the first step: the finding `fundament check` prints for the part, the hosts named | 3 | `fundament secret SITE/<part> init host/<host>/ssh-host-key` for each, commit `public/parts/<part>/` |
+| A run fails | the run's | what its report says ([failed-converge.md](failed-converge.md)); after a run that generated values, commit the public halves its `commit:` lines name, or the next run is refused |
+| The node's converge fails at a guest whose image is not on the node | 1 | the image at its `source` on the node (`fundament cp SITE/<part> <file> <node>:<path>`); the stop names the image and the guests |
+| A restored copy's converge fails: it has no realm | 1 | a full archive of the site's directory with its `.versions` file into the copy's backup directory, which the failed task names; then `fundament play SITE/<part> identity.restore_directory -e host=<host> -e archive=<ipa-full-...>` ([restore.md](restore.md)) |
+| A share's content | 3 | bring it to the twin that serves the share; the stop names the share, the twin and the export |
+
+A host that presents another key than its committed half is refused by its run with exit 3,
+as in any run: check the fingerprint, then `fundament converge SITE/<part> --limit <host>
+--rekey <host>`
+([first-install.md](first-install.md#b-what-trust-does-a-first-contact-get)). A router VM
+whose host file does not say `disposable: true` is refused by its play.
+
+## A second run
+
+- A converge and a play are idempotent and ask their hosts: the build keeps no record of
+  one and runs each again, at the commit the checkout is on now, and they change nothing
+  that is done. The run that ends `built` ran every step at one commit.
+- A share's content is seen by no host. The build shows that act once, keeps it in the part's
+  run state (`<state>/build.json`, by the part's key, never in the site's directory;
+  [../converge/index.md#controller-settings](../converge/index.md#controller-settings)) and
+  takes it as done when it is run again. Each later build names it on a `taken as done by
+  hand` line, with the file to remove where the act is due again.
+- A record that cannot be read says so, and no act counts as done: the act is shown again.
+- The restore is never run by the build. A copy that holds a realm passes its converge and is
+  not restored again.
+
+## What it leaves
+
+`built` is followed by one `left to a hand` line for each of the part's own machines beyond
+its node and its router VMs, with its converge command, and for an appliance that is no
+router VM, with its play. A twin presents a host key of its own, never its original's.
+Homes are sent before departure, not by the build.
+
+## Who does what
+
+- **Operator:** the build, each act by hand, the commits of `public/parts/<part>/`.
+- **Agent:** the part's file and its check ([describe-part.md](describe-part.md)); never the
+  build: it runs converges and plays.
+
+## Concept page
+
+[../model/part.md](../model/part.md).
