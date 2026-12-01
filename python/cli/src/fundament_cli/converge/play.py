@@ -36,11 +36,23 @@ PLAYBOOK = re.compile(r"[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*")
 KEY = re.compile(r"[a-z][a-z0-9_]*")
 # The runner's own variable of a play: data the playbook reads, never an `-e` key.
 PLAY_VAR = "fundament_play"
-# Plays that read a provider's management token from the store or hand out a credential: an
-# agent session never runs them, as it never runs `fundament ssh`.
-OPERATOR_PLAYS = {"network.mesh_inventory": "it reads the mesh account with its management "
-                                            "token",
-                  "identity.onboard": "it sets a person's first password from the store"}
+# Plays that read a provider's management token, act on a person or issue, rotate or revoke a
+# credential: an agent session never runs them, `--check` included, as it never runs
+# `fundament ssh`. The refusal stops a mistake; the boundary is that a sandboxed agent cannot
+# read the store.
+OPERATOR_PLAYS = {
+    "identity.ca_intermediate": "it mints the online signer with the CA's root key from the store",
+    "identity.ca_revoke": "it revokes a person's certificates at the signer",
+    "identity.ca_root": "it re-signs the CA's root with its key from the store",
+    "identity.issue_certificate": "it issues a person's certificate with the directory's admin "
+                                  "password",
+    "identity.offboard": "it suspends a person and ends their sessions at the hosted directory",
+    "identity.onboard": "it sets a person's first password from the store",
+    "identity.recovery_window": "it opens or closes a person's recovery access",
+    "identity.rotate_certificate": "it revokes a person's certificates and reissues them",
+    "network.mesh_inventory": "it reads the mesh account with its management token",
+    "network.vpn_client_cert": "it signs a person's VPN certificate with the site CA's key",
+}
 
 
 def agent_refusal(playbook: str) -> str | None:

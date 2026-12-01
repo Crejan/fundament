@@ -590,14 +590,21 @@ def test_every_documented_play_key_is_accepted(root):
     assert not refused
 
 
-def test_the_mesh_inventory_is_refused_in_an_agent_session(world, monkeypatch, capsys):
-    """It reads the mesh account with the admin token: never in an agent session, before the
-    site loads or the store opens."""
+def test_people_plays_are_refused_in_an_agent_session(world, root, monkeypatch, capsys):
+    """A play that acts on a person, issues or revokes a credential or reads a provider's token
+    is refused before the site loads or the store opens, `--check` or not; one that only reads
+    is not."""
     monkeypatch.setenv(play_module.AGENT_SESSION, "1")
     monkeypatch.setattr("fundament_secrets.open_store",
                         lambda *a, **k: pytest.fail("store opened"))
-    assert play(str(world["site"]), "network.mesh_inventory") == 2
-    assert "network.mesh_inventory is the operator's" in capsys.readouterr().err
+    shipped = {f"{path.parents[1].name}.{path.stem}" for path in
+               (root / "collections/ansible_collections/fundament").glob("*/playbooks/*.yml")}
+    assert set(play_module.OPERATOR_PLAYS) <= shipped
+    for name in play_module.OPERATOR_PLAYS:
+        for check in ([], ["--check"]):
+            assert play(str(world["site"]), name, *check) == 2
+            assert f"{name} is the operator's" in capsys.readouterr().err
+    assert play_module.agent_refusal("cloud.list_cloud_bases") is None
     assert not (world["state"] / "run").exists() or not list((world["state"] / "run").iterdir())
 
 
