@@ -1,4 +1,4 @@
-"""`fundament part SITE/PART build`: the traps of the build, on a copy of the invented site
+"""`fundament part build --site SITE/PART`: the traps of the build, on a copy of the invented site
 example-home whose part example-away serves a share from its twin. The runs are replaced, as
 the converge tests replace ansible-playbook: a converge and a play are the operator's, and
 nothing here reaches a host or a store."""
@@ -57,13 +57,13 @@ def test_a_part_build_stops_where_a_human_must_act_and_names_what_follows(away, 
     converge the build stops there, says what a hand does and how to go on, and starts none
     of what follows. Every run it starts is a run of the part: the part's path is its site."""
     where = away["where"]
-    assert part_module.main([where, "build"]) == 3
+    assert part_module.main(["build", "--site", where]) == 3
     err = capsys.readouterr().err
-    assert away["ran"] == [("converge", where, "--limit", "case", "--no-hubs")]
+    assert away["ran"] == [("converge", "--site", where, "--limit", "case", "--no-hubs")]
     assert "step 2 of 3: stopped, a human's act" in err
     assert ("share files: no play of the product brings its content from site example-home. "
             "By hand: what vault serves under /srv/files") in err
-    assert f"then run it again: fundament part {where} build" in err
+    assert f"then run it again: fundament part build --site {where}" in err
 
 
 def test_a_second_build_redoes_nothing(away, capsys):
@@ -75,20 +75,20 @@ def test_a_second_build_redoes_nothing(away, capsys):
     done."""
     where, ran, record = away["where"], away["ran"], away["state"] / "build.json"
     before = tree(away["site"])
-    assert part_module.main([where, "build"]) == 3
+    assert part_module.main(["build", "--site", where]) == 3
     capsys.readouterr()
     del ran[:]
-    assert part_module.main([where, "build"]) == 0
+    assert part_module.main(["build", "--site", where]) == 0
     err = capsys.readouterr().err
-    assert ran == [("converge", where, "--limit", "case", "--no-hubs"),
-                   ("converge", where, "--limit", "vault", "--no-hubs")]
+    assert ran == [("converge", "--site", where, "--limit", "case", "--no-hubs"),
+                   ("converge", "--site", where, "--limit", "vault", "--no-hubs")]
     assert "a human's act" not in err and "build: built" in err
     assert f"taken as done by hand: share/files ({record})" in err
     assert f"left to a hand: kiosk, the part's own: once it is installed, `fundament " \
-           f"converge {where} --limit kiosk`" in err
+           f"converge --site {where} --limit kiosk`" in err
     assert json.loads(record.read_text()) == ["share/files"]
     assert tree(away["site"]) == before
     record.write_text("{")
-    assert part_module.main([where, "build"]) == 3
+    assert part_module.main(["build", "--site", where]) == 3
     err = capsys.readouterr().err
     assert "the build's record cannot be read" in err and "stopped, a human's act" in err

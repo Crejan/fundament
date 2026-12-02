@@ -1,4 +1,4 @@
-"""`fundament check SITE_DIR`: the load's problems at once (exit 2), then the findings, the
+"""`fundament check`: the load's problems at once (exit 2), then the findings, the
 site roles' check and the release pin as findings (exit 1), nothing to report (exit 0)."""
 
 from __future__ import annotations
@@ -63,14 +63,14 @@ def site(tmp_path: Path, monkeypatch) -> Path:
 
 def test_a_site_with_nothing_to_report_is_exit_0(site, capsys):
     """The fixture pins the release this tree is: a bump of fundament-cli moves the pin."""
-    assert check_cmd.main([str(site)]) == 0
+    assert check_cmd.main(["--site", str(site)]) == 0
     out, err = capsys.readouterr()
     assert out == "" and err.splitlines() == [release.identity(), "check example: ok"]
 
 
 def test_the_loads_findings_are_listed_and_exit_1(capsys):
     """The bare fixture lacks the public half: what loads but a converge refuses."""
-    assert check_cmd.main([str(EXAMPLE)]) == 1
+    assert check_cmd.main(["--site", str(EXAMPLE)]) == 1
     out, err = capsys.readouterr()
     lines = out.splitlines()
     assert lines and all(line.startswith(("finding: ", "layout: ")) for line in lines)
@@ -80,7 +80,7 @@ def test_the_loads_findings_are_listed_and_exit_1(capsys):
 
 def test_a_missing_lock_is_a_finding(site, capsys):
     (site / LOCK_FILE).unlink()
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     out = capsys.readouterr().out
     assert out.startswith("finding: policy.lock is missing; `fundament flows --baseline`")
 
@@ -89,7 +89,7 @@ def test_a_lock_the_model_differs_from_is_a_finding(site, capsys):
     lock = site / LOCK_FILE
     lock.write_text("".join(line for line in lock.read_text().splitlines(True)
                             if " flow scrape " not in line))
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     out = capsys.readouterr().out
     assert out.startswith("finding: policy.lock: 10 rules added, 0 removed, 0 sources changed")
 
@@ -97,7 +97,7 @@ def test_a_lock_the_model_differs_from_is_a_finding(site, capsys):
 def test_every_model_problem_at_once_is_exit_2(site, capsys):
     (site / "segments.yml").unlink()
     (site / "site.yml").write_text((site / "site.yml").read_text() + "prefix: x\n")
-    assert check_cmd.main([str(site)]) == 2
+    assert check_cmd.main(["--site", str(site)]) == 2
     out, err = capsys.readouterr()
     assert out == ""
     assert "model: site example: unknown key(s) prefix" in err
@@ -107,7 +107,7 @@ def test_every_model_problem_at_once_is_exit_2(site, capsys):
 
 def test_roles_out_writes_the_site_roles_catalogue(site, tmp_path, capsys):
     out_file = tmp_path / "cache" / "roles.yml"
-    assert check_cmd.main([str(site), "--roles-out", str(out_file)]) == 0
+    assert check_cmd.main(["--site", str(site), "--roles-out", str(out_file)]) == 0
     assert "example.site." in out_file.read_text()
 
 
@@ -116,7 +116,7 @@ def test_a_role_the_converge_refuses_is_a_finding(site, tmp_path, capsys):
     (role / "tasks").mkdir(exist_ok=True)
     (role / "tasks" / "main.yml").write_text("- ansible.builtin.shell: id\n")
     out_file = tmp_path / "roles.yml"
-    assert check_cmd.main([str(site), "--roles-out", str(out_file)]) == 1
+    assert check_cmd.main(["--site", str(site), "--roles-out", str(out_file)]) == 1
     out, err = capsys.readouterr()
     assert out.startswith("role: ") and "shell" in out
     assert err.splitlines()[-1] == "check example: 1 finding(s)"
@@ -125,7 +125,7 @@ def test_a_role_the_converge_refuses_is_a_finding(site, tmp_path, capsys):
 
 def test_another_release_is_a_finding_naming_both(site, monkeypatch, capsys):
     monkeypatch.setattr(release, "installed", lambda: "0.7.1")
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     out = capsys.readouterr().out
     assert out.startswith('release: site.yml release "0.6"')
     assert "fundament-cli 0.7.1 (release 0.7)" in out and 'set release: "0.7"' in out
@@ -139,7 +139,7 @@ def test_the_hand_written_layout_is_listed_never_refused(site, capsys):
     rows = sources.read_text()
     shutil.rmtree(site / "doc")
     (site / "README.md").unlink()
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     lines = capsys.readouterr().out.splitlines()
     assert [line.split(" is missing: ")[0] for line in lines] == [
         f"layout: {name}" for name, _ in layout.LAYOUT]
@@ -152,7 +152,7 @@ def test_the_hand_written_layout_is_listed_never_refused(site, capsys):
         (site / name).write_text("# x\n")
     first = rows.splitlines()[2]
     sources.write_text(rows.replace(first + "\n", "") + "| `site/nowhere` | a carton |\n")
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     ref = first.split("`")[1]
     assert capsys.readouterr().out.splitlines() == [
         f"layout: doc/secrets-sources.md has no row for slot {ref} (gate stop): where its "
@@ -164,19 +164,19 @@ def test_site_makefile_is_the_release_template(site, capsys):
     """One layout line for a Makefile that differs and one for a missing one, each naming the
     command that prints the release's text; its output is the fix."""
     makefile = site / layout.MAKEFILE
-    makefile.write_text(makefile.read_text() + "deploy:\n\tfundament converge .\n")
-    assert check_cmd.main([str(site)]) == 1
+    makefile.write_text(makefile.read_text() + "deploy:\n\tfundament converge\n")
+    assert check_cmd.main(["--site", str(site)]) == 1
     fix = (f"`fundament check --makefile-template > Makefile` in the site directory writes the "
            f"release's ({layout.MAKEFILE_PAGE})")
     assert capsys.readouterr().out.splitlines() == [
         f"layout: Makefile differs from the release's site Makefile; {fix}"]
     makefile.unlink()
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     assert capsys.readouterr().out.splitlines() == [
         f"layout: Makefile is missing: help, init, check, doc and slots for the site; {fix}"]
     assert check_cmd.main(["--makefile-template"]) == 0
     makefile.write_text(capsys.readouterr().out)
-    assert check_cmd.main([str(site)]) == 0
+    assert check_cmd.main(["--site", str(site)]) == 0
 
 
 def _make(target: str, site: Path, bin_dir: Path) -> subprocess.CompletedProcess:
@@ -199,7 +199,7 @@ def test_site_makefile_init_runs_only_the_controller_check(tmp_path):
     (bin_dir / "fundament").write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\n')
     (bin_dir / "fundament").chmod(0o755)
     assert _make("init", site, bin_dir).returncode == 0
-    assert calls.read_text().splitlines() == [f"controller {site} check"]
+    assert calls.read_text().splitlines() == ["controller check"]
 
 
 @pytest.mark.skipif(MAKE is None, reason="make is not on PATH")
@@ -216,12 +216,12 @@ def test_site_makefile_check_runs_flows_after_findings(tmp_path):
         f'#!/bin/sh\necho "$@" >> "{calls}"\ntest "$1" != check\n')
     (bin_dir / "fundament").chmod(0o755)
     assert _make("check", site, bin_dir).returncode != 0
-    assert calls.read_text().splitlines() == [f"check {site}", f"flows --site {site}"]
+    assert calls.read_text().splitlines() == ["check", "flows"]
 
 
 def test_a_patch_within_the_minor_passes(site, monkeypatch):
     monkeypatch.setattr(release, "installed", lambda: "0.6.9")
-    assert check_cmd.main([str(site)]) == 0
+    assert check_cmd.main(["--site", str(site)]) == 0
 
 
 @pytest.mark.parametrize("argv", [["--rolesout", "x"], ["a", "b"]])
@@ -234,7 +234,7 @@ def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
     """fix-7: as converge takes it; nothing above a site.yml is a refusal, exit 2."""
     monkeypatch.chdir(site / "hosts")
     assert check_cmd.main([]) == 0
-    assert check_cmd.main([".."]) == 0
+    assert check_cmd.main(["--site", ".."]) == 0
     assert "check example: ok" in capsys.readouterr().err
     monkeypatch.chdir(site.parent)
     assert check_cmd.main([]) == 2
@@ -243,7 +243,7 @@ def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
 
 
 def test_no_such_directory_is_refused(tmp_path, capsys):
-    assert check_cmd.main([str(tmp_path / "nowhere")]) == 2
+    assert check_cmd.main(["--site", str(tmp_path / "nowhere")]) == 2
     assert "no such directory" in capsys.readouterr().err
 
 
@@ -253,25 +253,25 @@ def test_an_acknowledged_finding_prints_apart_and_still_exits_1(site, capsys):
     the check."""
     (site / LOCK_FILE).unlink()
     shutil.rmtree(site / "doc")
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     lines = capsys.readouterr().out.splitlines()
     taken, kept = lines[0], lines[1]
     ack = site / acknowledged.FILE
     ack.write_text(f"- finding: {json.dumps(acknowledged.text(taken))}\n"
                    "  reason: the site moves to a lock next quarter\n"
                    "  since: 2026-01-05\n")
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     out, err = capsys.readouterr()
     assert out.splitlines()[0] == \
         f"acknowledged: {taken} (reason: the site moves to a lock next quarter)"
     assert kept in out.splitlines()[1:]
     assert err.splitlines()[-1] == f"check example: {len(lines) - 1} new, 1 acknowledged"
     ack.write_text(ack.read_text() + "- finding: gone\n  reason: fixed since\n")
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     out = capsys.readouterr().out.splitlines()
     assert out[-1] == "acknowledged.yml: no such finding any more: gone"
     ack.write_text(ack.read_text() + "- finding: other\n  reason: ''\n")
-    assert check_cmd.main([str(site)]) == 2
+    assert check_cmd.main(["--site", str(site)]) == 2
     out, err = capsys.readouterr()
     assert out == "" and "acknowledged.yml entry 3: no reason" in err
 
@@ -285,30 +285,30 @@ def test_a_site_with_a_part_is_answered_for_both_and_a_part_alone_by_its_path(tm
 
     site = Path(shutil.copytree(HOME, tmp_path / HOME.name))
     head = f"part {PART}: "
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     out, err = capsys.readouterr()
     mine = [line for line in out.splitlines() if line.startswith(head)]
     assert any(f"public/parts/{PART}/site/automation-key.pub is missing" in m for m in mine)
     assert not [line for line in out.splitlines() if line not in mine and f"parts/{PART}" in line]
     assert [line.split(":")[0] for line in err.splitlines() if line.startswith("check ")] == [
         f"check {HOME.name}", f"check {HOME.name}/{PART}"]
-    assert check_cmd.main([str(site / PART)]) == 1
+    assert check_cmd.main(["--site", str(site / PART)]) == 1
     out, err = capsys.readouterr()
     alone = out.splitlines()
     assert alone == [m.removeprefix(head) for m in mine]
     assert err.splitlines()[-1] == f"check {HOME.name}/{PART}: {len(alone)} finding(s)"
     (site / acknowledged.FILE).write_text(yaml.safe_dump([
         {"finding": acknowledged.text(alone[0]), "reason": "known", "part": PART}]))
-    assert check_cmd.main([str(site)]) == 1
+    assert check_cmd.main(["--site", str(site)]) == 1
     printed = capsys.readouterr().out.splitlines()
     assert f"{head}acknowledged: {alone[0]} (reason: known)" in printed
     assert not [line for line in printed if line.startswith(("acknowledged: ", acknowledged.STALE))]
-    assert secret_cli.main([str(site), "slots"]) == 0
+    assert secret_cli.main(["slots", "--site", str(site)]) == 0
     rows = capsys.readouterr().out.splitlines()
     of_part = [row for row in rows if f" part={PART}" in row]
     for group in (of_part, [row for row in rows if row not in of_part]):
         assert any(row.startswith("host/vault/ssh-host-key ") for row in group)
     assert all(f"/public/parts/{PART}/" in row for row in of_part if " public=" in row)
-    assert secret_cli.main([str(site / PART), "slots"]) == 0
+    assert secret_cli.main(["slots", "--site", str(site / PART)]) == 0
     assert capsys.readouterr().out.splitlines() == [
         row.replace(f" part={PART}", "") for row in of_part]

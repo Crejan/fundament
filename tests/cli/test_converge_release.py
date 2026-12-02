@@ -296,8 +296,8 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
     assert (tmp_path / "tools" / "fundament-cli" / "bin" / "zensical").is_file()
     h = subprocess.run([str(fundament), "--help"], capture_output=True, text=True, env=env)
     assert {"iso", "names", "adopt"} <= set(h.stdout.split("commands: ")[1].strip().split(", "))
-    c = subprocess.run([str(fundament), "check", str(ROOT / "tests" / "model" / "fixtures" /
-                                                      "sites" / "example")],
+    example = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
+    c = subprocess.run([str(fundament), "check", "--site", str(example)],
                        capture_output=True, text=True, env=env, cwd=tmp_path)
     assert c.returncode == 1 and "finding(s)" in c.stderr, c.stderr  # the fixture's findings
     python = tmp_path / "tools" / "fundament-cli" / "bin" / "python"

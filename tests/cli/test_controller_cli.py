@@ -1,4 +1,4 @@
-"""`fundament controller SITE check|import-known-hosts`: what the check never reads, the import's
+"""`fundament controller check|import-known-hosts`: what the check never reads, the import's
 refusal of a contradicting carried line, and what two sites of one name do not share."""
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def site(tmp_path, monkeypatch) -> Path:
 
 
 def test_controller_check_reads_no_secret_value(site, capsys):
-    code = controller.main([str(site), "check"])
+    code = controller.main(["check", "--site", str(site)])
     out = capsys.readouterr().out
     assert code in (0, 1), out
     assert "ok: automation key: site/automation-key is in the store" in out
@@ -107,7 +107,7 @@ def test_two_sites_of_one_name_share_no_lock_no_known_hosts_no_settings(site, tm
         files[-1].write_text(f"anchor1 {key_of(ssh_key(bytes([n]) * 32)[1])}\n")
 
     def imported(directory: Path, file: Path) -> int:
-        return controller.main([str(directory), "import-known-hosts", str(file)])
+        return controller.main(["import-known-hosts", "--site", str(directory), str(file)])
 
     assert imported(site, files[0]) == 0
     with RunLock(states / "example.example.org"):
@@ -117,9 +117,9 @@ def test_two_sites_of_one_name_share_no_lock_no_known_hosts_no_settings(site, tm
     assert carried == {"example.example.org": files[0].read_text(),
                        "example.example.com": files[1].read_text()}
     capsys.readouterr()
-    controller.main([str(site), "check"])
+    controller.main(["check", "--site", str(site)])
     assert f"store refresh: off (store_refresh = false in {settings})" in capsys.readouterr().out
-    controller.main([str(other), "check"])
+    controller.main(["check", "--site", str(other)])
     assert "ok: store refresh: on" in capsys.readouterr().out
 
     recorded = secrets / "example.example.org.toml"
@@ -141,12 +141,12 @@ def test_the_check_prints_every_command_of_the_repin_and_none_under_a_run(
     monkeypatch.setattr("fundament_secrets.open_store", denied)
     bare = tmp_path / ".local" / "state" / "fundament" / "example"
     bare.mkdir(parents=True)
-    assert controller.main([str(site), "check"]) == 1
+    assert controller.main(["check", "--site", str(site)]) == 1
     out = capsys.readouterr().out.splitlines()
     assert out.index(f"  mv {bare} {bare}.example.org") < out.index("  mv a b")
     assert "finding: store: store x: run:" in out
     with RunLock(bare):
-        assert controller.main([str(site), "check"]) == 1
+        assert controller.main(["check", "--site", str(site)]) == 1
     out = capsys.readouterr().out
     assert "finding: converge settings: run state example.example.org: a run or a session" in out
     assert "  mv " not in out

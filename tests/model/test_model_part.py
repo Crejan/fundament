@@ -112,7 +112,7 @@ def test_a_part_goes_by_its_sites_key_and_its_own_name(home, away):
     assert {d.ref for d in seen.slots} == {d.ref for d in derive(away)[0]}
     missing = [f for f in away.findings if "ssh-host-key.pub is missing" in f]
     assert missing and all(f"public/parts/{PART}/host/" in f
-                           and f"fundament secret SITE/{PART} init" in f for f in missing)
+                           and f"fundament secret init --site SITE/{PART}" in f for f in missing)
     assert any(f"public/parts/{PART}/site/automation-key.pub is missing" in f
                for f in away.findings)
 

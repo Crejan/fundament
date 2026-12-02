@@ -1,4 +1,4 @@
-"""`fundament part SITE/PART pack` and the freshness `fundament check` reads from its record:
+"""`fundament part pack --site SITE/PART` and the freshness `fundament check` reads from its record:
 the traps, on a copy of the invented site example-home in which bench-1 holds the homes and
 the part's case a pool of its own. bench-1 travels, so both loads hold a host of that name, at
 two addresses. The run is replaced, as in the build's tests: a play is the operator's, nothing
@@ -61,7 +61,7 @@ def away(tmp_path: Path, monkeypatch):
 
 
 def _findings(argument: str, capsys) -> list[str]:
-    check_cmd.main([argument])
+    check_cmd.main(["--site", argument])
     return capsys.readouterr().out.splitlines()
 
 
@@ -86,7 +86,7 @@ def test_a_part_is_stale_when_it_was_not_sent_since_the_site_changed(away, capsy
     lines = _findings(str(site), capsys)
     assert [line for line in lines if "never sent" in line] == [
         "part example-away: " + never.format("bench-runner")
-        + "; `fundament part SITE/example-away pack` sends it"]
+        + "; `fundament part pack --site SITE/example-away` sends it"]
 
     old = (datetime.now(UTC) - timedelta(days=9)).strftime(pack_module.TIME)
     pack_module.keep(record, held | {"archive": {
@@ -95,7 +95,7 @@ def test_a_part_is_stale_when_it_was_not_sent_since_the_site_changed(away, capsy
     lines = _findings(where, capsys)
     assert (f"finding: the directory archive: part example-away holds "
             f"ipa-full-2026-01-01-04-30-00, written {old}, and site example-home writes a "
-            "newer one within 8d; `fundament part SITE/example-away pack` sends it") in lines
+            "newer one within 8d; `fundament part pack --site SITE/example-away` sends it") in lines
 
     record.write_text("{")
     lines = _findings(where, capsys)
@@ -142,9 +142,9 @@ def test_the_pack_names_both_ends_by_address_or_key(away, capsys):
     site, where = away["site"], away["where"]
     home, part = load_site(site), load_site(site / PART)
     names = {*home.hosts, *part.hosts}
-    assert part_module.main([where, "pack"]) == 1  # the run was replaced and sent nothing
-    [(command, path, playbook, *rest)] = away["ran"]
-    assert (command, path, playbook) == ("play", where, "storage.pack_part")
+    assert part_module.main(["pack", "--site", where]) == 1  # the run was replaced and sent nothing
+    [(command, flag, path, playbook, *rest)] = away["ran"]
+    assert (command, flag, path, playbook) == ("play", "--site", where, "storage.pack_part")
     assert not names & {word for arg in rest for word in arg.replace("=", " ").split()}
     err = capsys.readouterr().err
     assert "from host bench-1 of site example-home at 192.0.2.138" in err

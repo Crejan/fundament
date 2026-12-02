@@ -41,7 +41,7 @@ def collections():
 
 @pytest.fixture
 def play_vars(tmp_path, monkeypatch):
-    """What `fundament play SITE <playbook>` hands a task on the controller."""
+    """What `fundament play <playbook>` hands a task on the controller."""
     # The agent-session refusal has its own test; here the run stops before the child.
     monkeypatch.setattr(play_module, "agent_refusal", lambda playbook: None)
 

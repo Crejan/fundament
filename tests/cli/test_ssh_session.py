@@ -238,7 +238,7 @@ def fake_ssh(world, monkeypatch, tools):
 
 
 def test_the_session_agent_is_gone_when_ssh_exits(world, fake_ssh, capsys):
-    code = ssh_session.ssh_main([str(world["site"]), "hv1", "--", "true"])
+    code = ssh_session.ssh_main(["--site", str(world["site"]), "hv1", "--", "true"])
     err = capsys.readouterr().err
     assert code == 7, err
     argv = (fake_ssh / "argv").read_text().splitlines()
@@ -272,14 +272,14 @@ def test_a_session_with_its_slots_present_does_not_refresh_the_store(world, fake
         setattr(store, name, lambda ref, *a, _o=original, **k: reads.append(ref) or _o(ref,
                                                                                        *a, **k))
     store.refresh = lambda: pytest.fail("a session refreshed the store")
-    assert ssh_session.ssh_main([str(world["site"]), "hv1", "--", "true"]) == 7
+    assert ssh_session.ssh_main(["--site", str(world["site"]), "hv1", "--", "true"]) == 7
     # hv1 pins from its committed half; the play target robot1 is no hop of the session, so
     # its host-key slot is not read.
     assert reads == ["site/automation-key"]
 
 
 def test_a_session_to_a_play_target_still_needs_its_slot(world, fake_ssh, capsys):
-    assert ssh_session.ssh_main([str(world["site"]), "robot1"]) == 3
+    assert ssh_session.ssh_main(["--site", str(world["site"]), "robot1"]) == 3
     assert "play target host key(s) not imported: robot1" in capsys.readouterr().err
     assert not (fake_ssh / "argv").exists()
 
@@ -288,14 +288,15 @@ def test_fundament_ssh_is_refused_in_an_agent_session(world, fake_ssh, monkeypat
     monkeypatch.setenv(ssh_session.AGENT_SESSION, "1")
     monkeypatch.setattr("fundament_secrets.open_store",
                         lambda *a, **k: pytest.fail("store opened"))
-    assert ssh_session.ssh_main([str(world["site"]), "hv1"]) == 2
+    assert ssh_session.ssh_main(["--site", str(world["site"]), "hv1"]) == 2
     assert "refused: fundament ssh is the operator's" in capsys.readouterr().err
     assert not (fake_ssh / "argv").exists() and not (world["state"] / "ssh").exists()
     # ssh-config reads no store: an agent may run it.
-    assert ssh_session.config_main([str(world["site"])]) == 0
+    assert ssh_session.config_main(["--site", str(world["site"])]) == 0
     out = capsys.readouterr().out
     assert "Host hv1.example" in out and "pinned from the store at the session" in out
-    assert cp.main([str(world["site"]), str(world["site"] / "site.yml"), "hv1:/etc/x"]) == 2
+    assert cp.main(["--site", str(world["site"]), str(world["site"] / "site.yml"),
+                    "hv1:/etc/x"]) == 2
     assert "refused: fundament cp is the operator's" in capsys.readouterr().err
 
 
@@ -340,7 +341,7 @@ def test_cp_places_a_file_with_owner_and_mode_in_one_step(tmp_path):
 def test_cp_never_trusts_a_host_on_first_use(world, fake_ssh, capsys):
     source = world["top"] / "file"
     source.write_text("x\n")
-    code = cp.main([str(world["site"]), str(source), "anchor1:/etc/x"])
+    code = cp.main(["--site", str(world["site"]), str(source), "anchor1:/etc/x"])
     err = capsys.readouterr().err
     assert code == 2, err
     assert "a session never trusts on first use" in err and "anchor1" in err

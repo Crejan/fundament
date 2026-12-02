@@ -117,8 +117,8 @@ class World:
         return code, out.getvalue(), self.capsys.readouterr().err
 
     def invite(self, *argv: str) -> dict:
-        code, _out, err = self.run("invite", str(self.site), "carol", "--out", str(self.work),
-                                   *argv)
+        code, _out, err = self.run("invite", "--site", str(self.site), "carol", "--out",
+                                   str(self.work), *argv)
         assert code == 0, err
         return self.bundle()
 
@@ -155,7 +155,8 @@ class World:
         return path
 
     def enrol(self, file: Path, *argv: str) -> tuple[int, str]:
-        code, out, err = self.run("enrol", str(self.site), str(file), *argv, terminal=False)
+        code, out, err = self.run("enrol", "--site", str(self.site), str(file), *argv,
+                                  terminal=False)
         return code, out + err
 
     def state(self) -> tuple[bytes, dict]:
@@ -236,15 +237,15 @@ def test_an_agent_session_is_refused_before_the_site_loads_and_the_store_opens(
         world, monkeypatch, verb):
     monkeypatch.setenv(AGENT_SESSION, "1")
     monkeypatch.setattr(person, "load_site", lambda path: pytest.fail("the site was loaded"))
-    code, out, err = world.run(verb, str(world.site), "carol")
+    code, out, err = world.run(verb, "--site", str(world.site), "carol")
     assert (code, out, world.opened) == (2, "", 0)
     assert f"fundament person {verb} is the operator's" in err and f"{AGENT_SESSION}=1" in err
 
 
 def test_the_code_reaches_no_pipe(world, monkeypatch):
     monkeypatch.setattr(person, "load_site", lambda path: pytest.fail("the site was loaded"))
-    code, out, err = world.run("invite", str(world.site), "carol", "--out", str(world.work),
-                               terminal=False)
+    code, out, err = world.run("invite", "--site", str(world.site), "carol", "--out",
+                               str(world.work), terminal=False)
     assert (code, out, world.opened) == (2, "", 0) and "only to a terminal" in err
     assert world.provider.data == {} and list(world.work.iterdir()) == []
 
@@ -254,7 +255,8 @@ def test_the_code_reaches_the_terminal_and_no_file_log_argument_or_environment(
     started = []
     run = subprocess.run
     monkeypatch.setattr("subprocess.run", lambda *a, **k: started.append((a, k)) or run(*a, **k))
-    code, out, err = world.run("invite", str(world.site), "carol", "--out", str(world.work))
+    code, out, err = world.run("invite", "--site", str(world.site), "carol", "--out",
+                               str(world.work))
     assert code == 0 and out == f"{CODE}\n"
     file = world.bundle_file.read_bytes()
     assert list(world.work.iterdir()) == [world.bundle_file]
@@ -495,7 +497,8 @@ def test_status_writes_nothing(world, monkeypatch):
     monkeypatch.setattr(plays, "play", stub)
     monkeypatch.setattr(person.cli, "run_verb", lambda body, verb, ask: body({}))
     tree = {p: p.read_bytes() for p in world.site.rglob("*") if p.is_file()}
-    code, out, _err = world.run("status", str(world.site), "carol", "--json", terminal=False)
+    code, out, _err = world.run("status", "--site", str(world.site), "carol", "--json",
+                                terminal=False)
     assert code == 1 and json.loads(out)
     assert {p: p.read_bytes() for p in world.site.rglob("*") if p.is_file()} == tree
     assert world.provider.data == {}
@@ -509,9 +512,9 @@ def test_offboard_refuses_an_enabled_row(world, monkeypatch):
 
     monkeypatch.setattr(plays, "play", never)
     monkeypatch.setattr(person.cli, "run_verb", lambda body, verb, ask: body({}))
-    for argv in (("offboard", str(world.site), "carol"),
-                 ("offboard", str(world.site), "carol", "--check")):
+    for argv in (("offboard", "--site", str(world.site), "carol"),
+                 ("offboard", "--site", str(world.site), "carol", "--check")):
         code, _out, err = world.run(*argv, terminal=False)
         assert code == 2 and "enabled" in err, err
-    code, _out, err = world.run("offboard", str(world.site), "nobody", terminal=False)
+    code, _out, err = world.run("offboard", "--site", str(world.site), "nobody", terminal=False)
     assert code == 2, err

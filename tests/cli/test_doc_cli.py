@@ -98,7 +98,7 @@ def test_operations_names_each_converged_hosts_command(sites):
     managed = [h for h in site.hosts if converged(site, h) and not site.hosts[h].parked]
     assert managed
     for host in managed:
-        assert f"`fundament converge example --limit {host}`" in page, host
+        assert f"`fundament converge --site example --limit {host}`" in page, host
 
 
 @pytest.mark.parametrize("name", FIXTURES)
@@ -271,7 +271,7 @@ def test_a_segment_page_shows_its_hosts_flows_and_entries(sites, tmp_path):
 def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
     site = tmp_path / "example"
     site.symlink_to(SITES / "example")
-    assert doc.main([str(site), "--out", str(tmp_path / "out")]) == 0
+    assert doc.main(["--site", str(site), "--out", str(tmp_path / "out")]) == 0
     out = tmp_path / "out"
     config = (out / "zensical.toml").read_text()
     assert (out / "docs" / "product" / "converge" / "index.md").is_file()
@@ -304,7 +304,7 @@ def test_doc_serve_builds_outside_the_site_and_refuses_without_zensical(
     monkeypatch.setenv("PATH", "/usr/bin:/bin")  # git, and no zensical
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     site = (SITES / "example").resolve()
-    assert doc.main([str(site), "--serve"]) == 2
+    assert doc.main(["--site", str(site), "--serve"]) == 2
     assert capsys.readouterr().err.strip() == \
         "doc: --serve needs zensical: install fundament-cli[docs]; make install does"
     assert not (tmp_path / "cache").exists()
@@ -312,7 +312,7 @@ def test_doc_serve_builds_outside_the_site_and_refuses_without_zensical(
     zensical = bin_dir / "zensical"
     zensical.write_text(f'#!/bin/sh\npwd -P > "{record}"\necho "$@" >> "{record}"\n')
     zensical.chmod(0o755)
-    assert doc.main([str(site), "--serve", "--port", "8123"]) == 0
+    assert doc.main(["--site", str(site), "--serve", "--port", "8123"]) == 0
     where, argv = record.read_text().splitlines()
     built = Path(where)
     assert built.is_relative_to((tmp_path / "cache" / "fundament" / "doc").resolve())
@@ -516,7 +516,7 @@ def _ssh_file(site_dir: Path, profile: str, to: Path) -> tuple[str, str]:
     """The file `fundament doc --ssh-config` writes and what it prints beside."""
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
-        assert doc.main([str(site_dir), "--ssh-config", profile, str(to)]) == 0
+        assert doc.main(["--site", str(site_dir), "--ssh-config", profile, str(to)]) == 0
     return to.read_text(), said.getvalue()
 
 
@@ -730,7 +730,7 @@ def test_a_name_that_would_stand_for_two_hosts_is_refused_with_both(tmp_path, mo
     site_dir, out = _entered(tmp_path), tmp_path / "out"
     monkeypatch.setattr(users, "ssh_ways", lambda site, groups, entries, hosts: (
         {"desk1": {"name": ENTRY, "via": "jump", "from": ()}}, {}))
-    assert doc.main([str(site_dir), "--audience", "users", "--out", str(out)]) == 2
+    assert doc.main(["--site", str(site_dir), "--audience", "users", "--out", str(out)]) == 2
     assert ("the ssh config of the profile keeper: jump.example.org would stand for the hosts "
             "desk1 and jump") in capsys.readouterr().err
     assert not out.exists()
@@ -747,7 +747,7 @@ def test_a_guide_carries_no_administrators_ssh_config_and_no_host_by_it(tmp_path
     assert (tmp_path / "operator.conf").stat().st_mode & 0o777 == 0o600
     assert "ssh/operator.conf" not in tree and "config.d" not in page
     told = [line for line in page.splitlines() if "fundament doc" in line]
-    assert len(told) == 1 and "`fundament doc SITE --ssh-config operator FILE`" in told[0]
+    assert len(told) == 1 and "`fundament doc --ssh-config operator FILE`" in told[0]
     alone = {w for line in text.splitlines() for w in line.split()[1:] if line.startswith("Host ")
              } - {w for p in ("staff", "keeper") for w in tree[f"ssh/{p}.conf"].split()}
     hidden = {n for n in alone if "." in n and n != "store.example.org"}  # the shares name it
@@ -786,10 +786,11 @@ def test_an_ssh_config_is_written_only_to_a_new_file_outside_the_site_and_every_
     (tmp_path / "link").symlink_to(site_dir)
     (tmp_path / "link-into").symlink_to(site_dir / "doc" / "users")
     monkeypatch.chdir(work)
-    assert doc.main([str(site_dir), "--audience", "users", "--out", str(tmp_path / "guide")]) == 0
+    guide = tmp_path / "guide"
+    assert doc.main(["--site", str(site_dir), "--audience", "users", "--out", str(guide)]) == 0
     capsys.readouterr()
     before = {p: p.read_text() for p in tmp_path.rglob("*") if p.is_file()}
-    assert doc.main([str(site_dir), "--ssh-config", profile, str(tmp_path / to)]) == 2
+    assert doc.main(["--site", str(site_dir), "--ssh-config", profile, str(tmp_path / to)]) == 2
     said = capsys.readouterr()
     assert why in said.err and said.out == ""
     assert {p: p.read_text() for p in tmp_path.rglob("*") if p.is_file()} == before
@@ -798,9 +799,9 @@ def test_an_ssh_config_is_written_only_to_a_new_file_outside_the_site_and_every_
 @pytest.mark.parametrize("beside", [("--out", "tree"), ("--reference-only",), ("--build",)])
 def test_an_ssh_config_is_no_tree(tmp_path, beside):
     site_dir, to = _entered(tmp_path), tmp_path / "staff.conf"
-    assert doc.main([str(site_dir), "--ssh-config", "staff", str(to), *beside]) == 2
+    assert doc.main(["--site", str(site_dir), "--ssh-config", "staff", str(to), *beside]) == 2
     assert not to.exists()
-    assert doc.main([str(site_dir), "--ssh-config", "staff", str(to)]) == 0
+    assert doc.main(["--site", str(site_dir), "--ssh-config", "staff", str(to)]) == 0
 
 
 AWAY = "example-away"
@@ -909,7 +910,7 @@ def test_a_name_that_resolves_two_ways_is_refused_in_the_file(tmp_path, monkeypa
     takes the first, so the guide is refused, not written."""
     site_dir, out = _away(tmp_path), tmp_path / "out"
     monkeypatch.setattr(users, "twin_name", lambda part, host: host)
-    assert doc.main([str(site_dir), "--audience", "users", "--out", str(out)]) == 2
+    assert doc.main(["--site", str(site_dir), "--audience", "users", "--out", str(out)]) == 2
     assert ("the ssh config of the profile crew: porch would stand for the hosts porch and "
             f"porch in part {AWAY}") in capsys.readouterr().err
     assert not out.exists()
@@ -968,7 +969,8 @@ def test_a_malformed_host_key_half_is_refused_naming_its_file(tmp_path, capsys):
     half = site_dir / "public" / "parts" / AWAY / "host" / "porch" / "ssh-host-key.pub"
     half.parent.mkdir(parents=True)
     half.write_text("ssh-ed25519 AAAAA\n")  # a shape the loader takes, a blob that is no base64
-    assert doc.main([str(site_dir), "--audience", "users", "--out", str(tmp_path / "out")]) == 2
+    out = tmp_path / "out"
+    assert doc.main(["--site", str(site_dir), "--audience", "users", "--out", str(out)]) == 2
     assert f"public/parts/{AWAY}/host/porch/ssh-host-key.pub is not a public key" in (
         capsys.readouterr().err)
 
@@ -982,7 +984,7 @@ def test_the_reference_needs_no_site(tmp_path, capsys):
                  "product/operate/index.md"):
         assert (out / "docs" / page).is_file(), page
         assert f'"{page}"' in config, page
-    assert doc.main([str(SITES / "example"), "--reference-only", "--out", str(out)]) == 2
+    assert doc.main(["--site", str(SITES / "example"), "--reference-only", "--out", str(out)]) == 2
 
 
 @pytest.mark.parametrize("spec, words", [
@@ -1128,9 +1130,10 @@ def test_a_sites_handbook_holds_its_parts_pages_beside_its_own(capsys, monkeypat
     assert "## Class values of part example-away" in pages["site-catalogue.md"]
     part = str(site_dir / "example-away")
     monkeypatch.delenv(AGENT_SESSION, raising=False)
-    for main, argv in ((doc.main, [part]), (clients.main, [part]),
-                       (ca.main, ["client-config", part]), (ca.main, ["revoke", part, "fay"]),
-                       (person.main, ["enrol", part, "none.enrolment"])):
+    for main, argv in ((doc.main, ["--site", part]), (clients.main, ["--site", part]),
+                       (ca.main, ["client-config", "--site", part]),
+                       (ca.main, ["revoke", "--site", part, "fay"]),
+                       (person.main, ["enrol", "--site", part, "none.enrolment"])):
         assert main(argv) == 2, argv
         assert (f"{part} is part example-away of a site, and this command takes the site: "
                 f"{site_dir}") in capsys.readouterr().err, argv

@@ -214,7 +214,7 @@ def seen(world) -> dict:
 
 def test_a_run_holds_the_key_in_its_agent_and_leaves_no_run_directory(world, fake_child,
                                                                       capsys):
-    code = converge(str(world["site"]), "--limit", "anchor1")
+    code = converge("--site", str(world["site"]), "--limit", "anchor1")
     err = capsys.readouterr().err
     assert code == 0, err
     s = seen(world)
@@ -239,7 +239,7 @@ def test_a_run_holds_the_key_in_its_agent_and_leaves_no_run_directory(world, fak
 def test_a_missing_stop_slot_is_exit_3_and_the_agent_is_gone(world, fake_child, monkeypatch,
                                                              capsys):
     monkeypatch.setenv("FAKE_MODE", "missing")
-    assert converge(str(world["site"])) == 3
+    assert converge("--site", str(world["site"])) == 3
     assert "missing: site/licence" in capsys.readouterr().err
     assert not os.path.exists(seen(world)["agent"])
     assert list((world["state"] / "run").iterdir()) == []
@@ -250,14 +250,14 @@ def test_a_missing_automation_key_is_exit_3(world, fake_child, monkeypatch):
 
     store = fundament_secrets.open_store(None)
     store.providers["memory"].data.clear()
-    assert converge(str(world["site"])) == 3
+    assert converge("--site", str(world["site"])) == 3
     assert not (world["state"] / "seen.json").exists()
 
 
 def test_a_dirty_site_is_refused_before_the_store(world, fake_child, monkeypatch, capsys):
     (world["site"] / "notes.txt").write_text("x")
     monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
-    assert converge(str(world["site"])) == 2
+    assert converge("--site", str(world["site"])) == 2
     assert "the tree is not clean" in capsys.readouterr().err
 
 
@@ -268,7 +268,7 @@ def test_a_dirty_site_is_refused_before_the_store(world, fake_child, monkeypatch
     (["--vault-password-file", "f"], "unrecognized arguments"),
 ])
 def test_other_arguments_are_refused(world, args, rule, capsys):
-    assert converge(str(world["site"]), *args) == 2
+    assert converge("--site", str(world["site"]), *args) == 2
     assert rule in capsys.readouterr().err
 
 
@@ -277,13 +277,13 @@ def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
     """fix-7: `.`, `..`, nothing at all from inside the checkout; the rules then run on the
     resolved path, which a refusal names; nothing above a site.yml is a refusal."""
     monkeypatch.chdir(world["site"])
-    assert converge(".", "--limit", "anchor1") == 0, capsys.readouterr().err
+    assert converge("--site", ".", "--limit", "anchor1") == 0, capsys.readouterr().err
     monkeypatch.chdir(world["site"] / "hosts")
     assert converge("--limit", "anchor1") == 0, capsys.readouterr().err
-    assert converge("..", "--limit", "anchor1") == 0, capsys.readouterr().err
+    assert converge("--site", "..", "--limit", "anchor1") == 0, capsys.readouterr().err
     assert f"checkout: {world['site']}\n" in seen(world)["run_yml"]
-    assert converge("nowhere") == 2
-    assert (f"{world['site'] / 'hosts' / 'nowhere'}: SITE_DIR must be an existing directory"
+    assert converge("--site", "nowhere") == 2
+    assert (f"{world['site'] / 'hosts' / 'nowhere'}: --site must be an existing directory"
             in capsys.readouterr().err)
     monkeypatch.chdir(world["top"])
     assert converge("--limit", "anchor1") == 2
@@ -293,15 +293,15 @@ def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
 def test_check_mode_is_in_the_summary(world, fake_child, capsys):
     """fix-7: a pasted summary says `mode: check`; a real run says nothing. fix-8: a dry run
     shows the diff, and --diff alone is a real run that says so."""
-    assert converge(str(world["site"]), "--check", "--limit", "anchor1") == 0
+    assert converge("--site", str(world["site"]), "--check", "--limit", "anchor1") == 0
     err = capsys.readouterr().err
     assert "targets: anchor1\nmode: check (diff)\n" in err
     [out] = (world["state"] / "out").iterdir()
     report = json.loads((out / "report.json").read_text())
     assert report["check"] is True and report["diff"] is True
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 0
     assert "mode:" not in capsys.readouterr().err
-    assert converge(str(world["site"]), "--diff", "--limit", "anchor1") == 0
+    assert converge("--site", str(world["site"]), "--diff", "--limit", "anchor1") == 0
     assert "targets: anchor1\nmode: diff\n" in capsys.readouterr().err
 
 
@@ -313,17 +313,17 @@ def test_another_release_pin_is_refused_before_the_store(world, monkeypatch, cap
     git(world["site"], "commit", "-qam", "pin")
     monkeypatch.setattr(release, "installed", lambda: "0.6.2")
     monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
-    assert converge(str(world["site"])) == 2
+    assert converge("--site", str(world["site"])) == 2
     err = capsys.readouterr().err
     assert 'release "0.4"' in err and "fundament-cli 0.6.2 (release 0.6)" in err
-    assert play(str(world["site"]), "enroll.enroll") == 2
+    assert play("--site", str(world["site"]), "enroll.enroll") == 2
 
 
 def test_this_worktree_is_refused_as_the_product(world, monkeypatch, capsys):
     monkeypatch.undo()
     home_at(monkeypatch, world["top"])
     assert release.product_checkout() is not None
-    assert converge(str(world["site"])) == 2
+    assert converge("--site", str(world["site"])) == 2
     err = capsys.readouterr().err
     assert "the product checkout" in err
 
@@ -349,7 +349,7 @@ def test_live_the_play_runs_phase_0_once_and_no_planted_plugin(world, monkeypatc
     monkeypatch.setenv("ANSIBLE_CALLBACKS_ENABLED", "evil")
     monkeypatch.setenv("ANSIBLE_CALLBACK_PLUGINS", str(plant))
     monkeypatch.chdir(world["top"])
-    code = converge(str(world["site"]))
+    code = converge("--site", str(world["site"]))
     said = capfd.readouterr()  # the child writes to the descriptors
     if "Local RPC server did not start" in said.out + said.err:
         pytest.skip("ansible-playbook cannot start in the sandbox; TMPDIR under /tmp/claude, "
@@ -382,7 +382,7 @@ def test_a_play_target_with_an_empty_slot_is_scanned_and_refused(world, fake_chi
         return ["SHA256:scanned"]
 
     monkeypatch.setattr(ssh, "scan", scan)
-    assert converge(str(world["site"]), "--limit", "robot1", "--no-hubs") == 3
+    assert converge("--site", str(world["site"]), "--limit", "robot1", "--no-hubs") == 3
     err = capsys.readouterr().err
     assert calls == [("robot1", "198.51.100.10", True, 1)]
     assert "host key of robot1: SHA256:scanned; import it into host/robot1/ssh-host-key" in err
@@ -394,7 +394,7 @@ def test_a_play_target_with_an_empty_slot_is_scanned_and_refused(world, fake_chi
 def test_bad_tags_are_refused_before_the_store(world, tags, monkeypatch, capsys):
     """A tag is a name; nothing else reaches ansible-playbook."""
     monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
-    assert converge(str(world["site"]), f"--tags={tags}") == 2
+    assert converge("--site", str(world["site"]), f"--tags={tags}") == 2
     assert "--tags" in capsys.readouterr().err
 
 
@@ -406,7 +406,7 @@ def test_a_release_without_a_dependency_is_refused_before_the_store(world, monke
     shutil.rmtree(root / "ansible_collections" / "community" / "general")
     monkeypatch.setattr("fundament_secrets.open_store",
                         lambda d, public_root=None, **kw: pytest.fail("store opened"))
-    assert converge(str(world["site"]), "--limit", "anchor1") == 2
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 2
     err = capsys.readouterr().err
     assert "refused: collection community.general >=" in err
     assert "1 collection(s) missing from the release; nothing ran" in err
@@ -419,7 +419,7 @@ def test_a_role_outside_the_release_is_refused_before_the_store(world, monkeypat
     shutil.rmtree(root / "ansible_collections" / "fundament" / "linux" / "roles" / "site_role")
     monkeypatch.setattr("fundament_secrets.open_store",
                         lambda d, public_root=None, **kw: pytest.fail("store opened"))
-    assert converge(str(world["site"]), "--limit", "anchor1") == 2
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 2
     err = capsys.readouterr().err
     assert "refused: example.site.journal: role fundament.linux.site_role: no role directory" in err
     assert "(profile laptop)" in err
@@ -437,14 +437,14 @@ def test_a_pct_guest_is_reached_through_its_node_and_never_itself():
 
 
 def test_a_run_writes_the_params_of_its_site_roles(world, fake_child, capsys):
-    code = converge(str(world["site"]), "--limit", "spoke1", "--no-hubs")
+    code = converge("--site", str(world["site"]), "--limit", "spoke1", "--no-hubs")
     assert code == 0, capsys.readouterr().err
     assert seen(world)["site_params"] == ["example.site.edge_agent.refs.json",
                                           "example.site.edge_agent.yml"]
 
 
 def test_run_vars_are_one_unsafe_mapping_with_the_runs_slots(world, fake_child):
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 0
     text = seen(world)["run_yml"]
     assert text.startswith("fundament_run: !unsafe\n")
     assert "- host/anchor1/ssh-host-key\n" in text and "- host/store/ssh-host-key\n" in text
@@ -497,7 +497,7 @@ def test_a_host_with_a_public_half_is_strict_from_the_seed(world, fake_child, mo
     probe shows the host presents it; first-use hosts are listed last."""
     half = commit_half(world, "anchor1")
     calls = presenting(monkeypatch, half)
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 0
     s = seen(world)
     assert f"anchor1 ssh-ed25519 {half.split()[1]}\n" in s["seed"]
     run = Path(s["environ"]["ANSIBLE_CONFIG"]).parent
@@ -519,7 +519,7 @@ def test_an_impostor_is_refused_before_the_play(world, fake_child, monkeypatch, 
     commit_half(world, "anchor1")
     carry(world, "anchor1")
     presenting(monkeypatch, SshKey().generate({})[1].fields["public_key"])
-    assert converge(str(world["site"]), "--limit", "anchor1") == 3
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 3
     err = capsys.readouterr().err
     assert "host key(s) refused before the play (exit 3): anchor1 presented SHA256:" in err
     assert "which is neither its public half (SHA256:" in err
@@ -539,7 +539,7 @@ def test_rekey_accepts_one_named_host_once(world, fake_child, monkeypatch, capsy
     fresh = SshKey().generate({})[1].fields["public_key"]
     presenting(monkeypatch, fresh)
     monkeypatch.setattr(ssh, "scan_keys", lambda run, tools, host, address: [ssh.key_of(fresh)])
-    assert converge(str(world["site"]), "--limit", "anchor1", "--rekey", "anchor1") == 0
+    assert converge("--site", str(world["site"]), "--limit", "anchor1", "--rekey", "anchor1") == 0
     assert f"anchor1 {ssh.key_of(fresh)}\n" in seen(world)["seed"]
     rep = report_of(world)
     assert rep["host_trust"]["anchor1"] == "rekey" and rep["delivery_pending"] == ["anchor1"]
@@ -547,9 +547,9 @@ def test_rekey_accepts_one_named_host_once(world, fake_child, monkeypatch, capsy
     assert old.split()[1] not in (world["state"] / "known_hosts").read_text()
     assert "host key delivery pending" in capsys.readouterr().err
     (world["state"] / "seen.json").unlink()
-    assert converge(str(world["site"]), "--limit", "anchor1") == 3
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 3
     assert "anchor1 presented SHA256:" in capsys.readouterr().err
-    assert converge(str(world["site"]), "--limit", "anchor1", "--rekey", "hv1") == 2
+    assert converge("--site", str(world["site"]), "--limit", "anchor1", "--rekey", "hv1") == 2
     assert "--rekey hv1: not a host this run connects to with a committed public half" in \
         capsys.readouterr().err
 
@@ -584,7 +584,7 @@ def test_list_names_the_release_playbooks_and_not_the_converge(capsys):
 
 
 def test_a_play_runs_through_the_converges_session(world, play_child, capsys):
-    code = play(str(world["site"]), "enroll.pxe_install", "-e", "host=anchor1")
+    code = play("--site", str(world["site"]), "enroll.pxe_install", "-e", "host=anchor1")
     err = capsys.readouterr().err
     assert code == 0, err
     assert err.startswith("play example at ") and "targets: anchor1" in err
@@ -613,7 +613,7 @@ def test_a_play_takes_the_site_optionally_and_says_check_mode(world, play_child,
     (("enroll.pxe_install", "-e", "novalue"), "key=value"),
 ])
 def test_a_play_refuses_a_name_the_model_or_ansible_owns(world, play_child, capsys, args, problem):
-    assert play(str(world["site"]), *args) == 2
+    assert play("--site", str(world["site"]), *args) == 2
     assert problem in capsys.readouterr().err
 
 
@@ -650,7 +650,7 @@ def test_people_plays_are_refused_in_an_agent_session(world, root, monkeypatch, 
     assert set(play_module.OPERATOR_PLAYS) <= shipped
     for name in play_module.OPERATOR_PLAYS:
         for check in ([], ["--check"]):
-            assert play(str(world["site"]), name, *check) == 2
+            assert play("--site", str(world["site"]), name, *check) == 2
             assert f"{name} is the operator's" in capsys.readouterr().err
     assert play_module.agent_refusal("cloud.list_cloud_bases") is None
     assert not (world["state"] / "run").exists() or not list((world["state"] / "run").iterdir())
@@ -660,7 +660,7 @@ def test_live_a_play_reaches_its_first_task(world, monkeypatch, capfd):
     """The real ansible-playbook through `fundament play`: the child parses the run's inventory
     source and starts the play. A localhost play, so nothing leaves this machine; without its
     `-e` the first task fails on its own, after it was reached."""
-    code = play(str(world["site"]), "cloud.list_cloud_bases")
+    code = play("--site", str(world["site"]), "cloud.list_cloud_bases")
     said = capfd.readouterr()
     if "Local RPC server did not start" in said.out + said.err:
         pytest.skip("ansible-playbook cannot start in the sandbox; TMPDIR under /tmp/claude, "
@@ -679,7 +679,7 @@ def test_a_release_without_the_host_kit_is_refused_before_any_play(world, fake_c
     root = release.collection_root()
     for wheel in (root / release.KIT / "wheels").glob("*.whl"):
         wheel.unlink()
-    assert converge(str(world["site"]), "--limit", "anchor1") == 2
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 2
     err = capsys.readouterr().err
     assert "the release lacks the host kit; nothing ran" in err
     assert "fundament_host-*.whl is missing" in err
@@ -696,7 +696,7 @@ def test_a_run_never_goes_on_with_the_state_of_another_key(world, fake_child, mo
                         lambda d: replace(read(d), base_domain="example.com"))
     monkeypatch.setattr("fundament_secrets.open_store",
                         lambda *a, **k: pytest.fail("store opened"))
-    assert converge(str(world["site"]), "--limit", "anchor1") == 2
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 2
     assert "site.yml changed under the run" in capsys.readouterr().err
 
 
@@ -726,7 +726,7 @@ def test_no_command_moves_a_state_a_run_may_be_open_on(world, fake_child, capsys
                 listener.listen()
             else:
                 listener.close()
-        assert converge(str(world["site"]), "--limit", "anchor1") == 4
+        assert converge("--site", str(world["site"]), "--limit", "anchor1") == 4
     err = capsys.readouterr().err
     assert bare.is_dir() and not world["state"].exists()
     if left == "dead agent":
@@ -768,11 +768,11 @@ def test_converge_refuses_a_store_that_cannot_reach_its_remote(world, fake_child
     git(clone, "read-tree", "HEAD")
     planted = git(clone, "commit-tree", tree, "-p", "HEAD", "-m", "x")
     git(clone, "push", "-q", "origin", f"{planted}:main")
-    assert converge(str(world["site"]), "--limit", "anchor1") == 4
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 4
     assert f"store refresh: host/h1/new (commit {planted}): not encrypted in {planted}" in \
         capsys.readouterr().err
     remote.rename(top / "moved.git")
-    assert converge(str(world["site"]), "--limit", "anchor1") == 4
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 4
     err = capsys.readouterr().err
     assert f"store refresh: the store's remote origin ({remote}): git fetch failed" in err
     assert "store_refresh = false in " in err
@@ -780,6 +780,6 @@ def test_converge_refuses_a_store_that_cannot_reach_its_remote(world, fake_child
     settings = top / ".config" / "fundament" / "secrets" / "converge" / \
         "example.example.org.toml"
     settings.write_text("store_refresh = false\n")
-    assert converge(str(world["site"]), "--limit", "anchor1") == 0
+    assert converge("--site", str(world["site"]), "--limit", "anchor1") == 0
     assert f"store refresh: skipped: store_refresh = false in {settings}" in \
         capsys.readouterr().err

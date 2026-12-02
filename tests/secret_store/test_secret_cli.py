@@ -283,28 +283,28 @@ def test_check_refuses_a_store_path_without_a_secrets_segment(run, store, tmp_pa
 
 
 
-def test_the_site_is_the_first_positional_and_site_its_alias(store, monkeypatch, tmp_path):
-    """cli-iface: `fundament secret SITE_DIR <op>`, as every fundament command; `--site` stays,
-    and a call starting with an op reads the environment, then the nearest site.yml at or
-    above the working directory (fix-7); a relative site follows the working directory."""
+def test_the_site_is_the_option_before_or_after_the_op_else_the_nearest_site_yml(
+        store, monkeypatch, tmp_path):
+    """`--site DIR` before or after the op; omitted, the nearest site.yml at or above the
+    working directory (fix-7); a relative site follows the working directory; a site as a
+    positional is a usage error."""
     seen = []
     monkeypatch.setattr(cli, "open_store", lambda site: seen.append(site) or store)
     monkeypatch.setattr("sys.stdin", Pipe(""))
-    monkeypatch.delenv(cli.SITE_ENV, raising=False)
     (tmp_path / "one" / "hosts").mkdir(parents=True)
     (tmp_path / "one" / "site.yml").write_text("")
     monkeypatch.chdir(tmp_path / "one" / "hosts")
-    assert cli.main(["/s/one", "exists", "host/h1/ssh-host-key"]) == 3
-    assert cli.main(["--site", "/s/two", "exists", "host/h1/ssh-host-key"]) == 3
-    assert cli.main(["exists", "host/h1/ssh-host-key"]) == 3
-    assert cli.main(["..", "exists", "host/h1/ssh-host-key"]) == 3
-    monkeypatch.setenv(cli.SITE_ENV, "/s/env")
-    assert cli.main(["exists", "host/h1/ssh-host-key"]) == 3
+    ref = "host/h1/ssh-host-key"
+    assert cli.main(["--site", "/s/two", "exists", ref]) == 3
+    assert cli.main(["exists", ref, "--site", "/s/three"]) == 3
+    assert cli.main(["exists", ref]) == 3
+    assert cli.main(["--site", "..", "exists", ref]) == 3
     one = Path.cwd().parent
-    assert seen == [Path("/s/one"), Path("/s/two"), one, one, Path("/s/env")]
-    monkeypatch.delenv(cli.SITE_ENV)
+    assert seen == [Path("/s/two"), Path("/s/three"), one, one]
+    assert cli.main(["/s/one", "exists", ref]) == 2
+    assert len(seen) == 4
     monkeypatch.chdir(tmp_path)
-    assert cli.main(["exists", "host/h1/ssh-host-key"]) == 2  # nothing at or above holds one
+    assert cli.main(["exists", ref]) == 2  # nothing at or above holds one
 
 
 def test_site_directory_resolves_against_the_working_directory_and_walks_up(tmp_path):
