@@ -49,7 +49,7 @@ from .query import (
     ssh_service,
 )
 from .resolve import host_addresses, site_addresses
-from .secret_slots import derive, host_slots, parse_ref
+from .secret_slots import derive_all, host_slots, parse_ref
 
 LEVELS = ("binding", "host", "hardware", "cpu", "part-class", "site-class", "product-class",
           "default")
@@ -612,7 +612,7 @@ def _secret_value(site: Site, host: str, role: Any, row: ProfileRow, option: str
                   "provides declares as one slot")
             return None
         return bindings.Lookup(found)
-    slots, shared, _ = derive(site)
+    slots, shared, _ = derive_all(site)
     known = {d.ref for d in slots} | set(shared) | set(shared.values())
     if kind == "provider":
         ref = f"site/provider/{key}"

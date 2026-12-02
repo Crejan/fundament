@@ -221,7 +221,7 @@ def _row_keys() -> list[tuple[str, re.Pattern[str]]]:
     return out
 
 
-def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
+def derive_all(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
     """Every slot the site derives, the pointers, and the problems: a ref two entries
     derive differently, a shared key no catalogue slot has, a pointer whose owner is no
     slot of its shape, two refs one of which lies under the other."""
@@ -432,38 +432,39 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
                                   **{o: "a pointer's owner" for o in shared.values()
                                      if o not in found}})
     slots = [d for ref, (d, _) in sorted(found.items()) if ref not in shared]
-    if site.part is not None and not problems:
-        read = _part_reads(site, slots, shared)
-        slots = [d for d in slots if not d.ref.startswith(SITE_ONLY) or d.ref in read]
     return slots, shared, problems
 
 
-# What a site's own entities derive (receivers, providers) and only the site's plays use,
-# unless something in a part reads it: a part's store resolves nothing outside its prefix.
+def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
+    """`derive_all`, and for a part only the receiver and provider slots something in the
+    part reads: its store resolves nothing outside its prefix, so a slot of the site's
+    alerting or providers that no host of the part reads would stop its run on a value it
+    never holds. The pointers go with them: an unread one under those prefixes is no part's."""
+    slots, shared, problems = derive_all(site)
+    if site.part is None or problems:
+        return slots, shared, problems
+    read = _part_reads(site, slots, shared)
+    slots = [d for d in slots if not d.ref.startswith(SITE_ONLY) or d.ref in read]
+    shared = {ref: owner for ref, owner in shared.items()
+              if not ref.startswith(SITE_ONLY) or ref in read}
+    return slots, shared, problems
+
+
+# What a site's own entities derive (receivers, providers) and mostly only the site's plays use.
 SITE_ONLY = ("site/alerting/", "site/provider/")
 
 
 def _part_reads(site: Site, slots: list[DerivedSlot], shared: dict[str, str]) -> set[str]:
-    """The refs a host of the part reads, or a controller play that takes a host or service
-    of the part. The controller plays over every account or provider of the site (the listing
-    of cloud accounts, the mesh inventory) are the site's."""
-    from .bindings import backup_reads
+    """What the hosts of the part read (`_host_slots`, owners of pointers included), the
+    owners of the pointers outside `SITE_ONLY`, and the controller reads of a host of the
+    part: a cloud host's account token and the public DNS token with it, a static site's
+    deploy key. The plays over every account or provider of the site are the site's."""
     from .cloud import account_token_ref
     from .edge import deploy_key_ref, public_dns_token_ref
-    from .profile_table import carried_targets, site_role_refs
 
-    # Only the relations that name a provider or receiver slot: `_host_slots` as a whole asks
-    # for local users, whose refs are derived here.
-    out: set[str] = set()
-    refs = [d.ref for d in slots if d.ref.startswith(SITE_ONLY)]
+    out = {o for ref, o in shared.items() if not ref.startswith(SITE_ONLY)}
     for host in site.hosts:
-        services, _ = _host_scope(site, host)
-        if any(site.services[s].type == "alerting" for s in services):
-            out |= {r for r in refs if r.startswith("site/alerting/")}
-        out |= {r for r in refs if _consumed(site, host, r)}
-        out |= backup_reads(site, host) | site_role_refs(site, host)
-        for target in carried_targets(site, host):
-            out |= site_role_refs(site, target)
+        out |= _host_slots(site, host, (slots, shared))
     placed = {account_token_ref(h.cloud.provider, h.cloud.account)
               for h in site.hosts.values() if h.cloud is not None}
     out |= placed
@@ -531,7 +532,7 @@ def _entity_pointers(site: Site) -> dict[str, dict[str, str]]:
 
 def slot_refs(site: Site) -> dict[str, tuple[str, ...]]:
     """`<ns>/<entity>` -> the refs of its slots, a pointed one by its own ref."""
-    slots, shared, _ = derive(site)
+    slots, shared, _ = derive_all(site)
     out: dict[str, list[str]] = {}
     for ref in sorted({d.ref for d in slots} | set(shared)):
         parsed = parse_ref(ref)
@@ -566,7 +567,7 @@ HOST_KEY = "ssh-host-key"
 def host_keys(site: Site) -> dict[str, HostKey]:
     """Each managed host's and play target's SSH host key slot (decisions 36 C2, as
     revised for play targets): the runner reads it for the run's known_hosts."""
-    slots, shared, _ = derive(site)
+    slots, shared, _ = derive_all(site)
     by_ref = {d.ref: d.slot for d in slots}
     out = {}
     for host in sorted(site.hosts):
@@ -716,7 +717,7 @@ def host_slots(site: Site, host: str) -> frozenset[str]:
     (`guest_host_keys`), each as derived and, for a pointer, as resolved. The secret lookup
     renders a ref for a host only from this set, and `run_slots` is built from it (decisions
     46 ruling 3, 47 B)."""
-    slots, shared, _ = derive(site)
+    slots, shared, _ = derive_all(site)
     return _host_slots(site, host, (slots, shared))
 
 

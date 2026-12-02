@@ -391,10 +391,8 @@ def test_a_provider_the_part_reaches_is_not_lacking(home):
     assert part._reached(replace(home, hosts={**home.hosts, "shelf": shelf}), "shelf", kept_from)
 
 
-def test_a_part_asks_for_no_secret_that_only_its_site_uses(copy):
-    """Alerting receivers and providers are the site's entities and the part loads them whole;
-    a part's store resolves nothing outside its prefix, so a slot of them nothing in the part
-    reads would stop its run on a value it never holds."""
+def _site_receivers_and_providers(copy: Path) -> None:
+    """The site's alerting receivers and providers, which the part loads whole."""
     _write(copy, "site.yml", None, "providers:\n  dns-host: {type: public-dns, zone: example.org,"
            " driver: rfc2136}\n  vault-box: {type: offsite-backup, kind: sftp-box,"
            " host: backup.example.net, port: 23, account: u0001}\n")
@@ -402,6 +400,40 @@ def test_a_part_asks_for_no_secret_that_only_its_site_uses(copy):
     (copy / "observability.yml").write_text(
         "alerting:\n  receivers:\n    chat: {kind: chat, driver: zulip,"
         " settings: {stream: ops}, group: bench-team}\n    mail: {kind: mail, persons: [fay]}\n")
+
+
+def test_a_part_keeps_every_secret_one_of_its_hosts_reads(copy, monkeypatch):
+    """A pointer a host of the part reads keeps its owner, though the owner lies under the
+    site's prefixes; a pointer under them that no host reads leaves the part's pointers and
+    its run's slots. Pointers are crafted: no row of the product yields one there."""
+    _site_receivers_and_providers(copy)
+    real = secret_slots.derive_all
+    read, unread = "host/vault/admin-copy", "site/alerting/mail/smtp"
+
+    def crafted(site):
+        slots, shared, problems = real(site)
+        if site.part is None:
+            return slots, shared, problems
+        return ([d for d in slots if d.ref != unread], {
+            **shared, read: "site/provider/vault-box/admin-key",
+            unread: "site/alerting/chat/bot"}, problems)
+
+    monkeypatch.setattr(secret_slots, "derive_all", crafted)
+    away = load_site(copy / PART)
+    slots, shared, _ = secret_slots.derive(away)
+    refs = {d.ref for d in slots}
+    assert "site/provider/vault-box/admin-key" in refs and read in shared
+    assert unread not in shared and "site/alerting/chat/bot" not in refs
+    run = secret_slots.run_slots(away, ["vault"])
+    assert "site/provider/vault-box/admin-key" in run
+    assert not {unread, "site/alerting/chat/bot"} & set(run)
+
+
+def test_a_part_asks_for_no_secret_that_only_its_site_uses(copy):
+    """Alerting receivers and providers are the site's entities and the part loads them whole;
+    a part's store resolves nothing outside its prefix, so a slot of them nothing in the part
+    reads would stop its run on a value it never holds."""
+    _site_receivers_and_providers(copy)
     site = secret_slots.derive(load_site(copy))[0]
     mine = secret_slots.derive(load_site(copy / PART))[0]
     only = secret_slots.SITE_ONLY
