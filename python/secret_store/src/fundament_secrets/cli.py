@@ -40,6 +40,7 @@ from .errors import (
     SecretExists,
     SecretMissing,
     SettingsError,
+    SiteLoadError,
     SlotPinned,
     StoreDenied,
     StoreLocked,
@@ -62,7 +63,7 @@ class Refused(Exception):
 
 
 def _code(exc: Exception) -> int:
-    if isinstance(exc, Refused | SlotPinned):
+    if isinstance(exc, Refused | SlotPinned | SiteLoadError):
         return USAGE
     if isinstance(exc, SecretMissing):
         return MISSING

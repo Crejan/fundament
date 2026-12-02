@@ -14,6 +14,7 @@ import pytest
 from secret_fakes import home_at
 
 from fundament_secrets import cli
+from fundament_secrets.errors import SiteLoadError
 from fundament_secrets.provider import AGENT_SESSION, Status
 
 
@@ -167,7 +168,7 @@ def test_replace_and_rm_ask_for_the_ref_typed_back(run, store, tmp_path):
     assert "value" not in err
 
 
-def test_exit_codes(run, store):
+def test_exit_codes(run, store, monkeypatch):
     assert run("exists", "site/x")[0] == 3
     store.put("site/x", b"v", "text")
     assert run("exists", "site/x")[0] == 0
@@ -178,6 +179,12 @@ def test_exit_codes(run, store):
     code, out, _ = run("status")
     assert code == 4 and "memory: locked ciphertext" in out
     assert run("bogus")[0] == 2
+
+    def does_not_load(site):
+        raise SiteLoadError("the site does not load:\n  site.yml: no name")
+    monkeypatch.setattr(cli, "open_store", does_not_load)
+    code, _, err = run("list")
+    assert code == 2 and "site.yml: no name" in err
 
 
 def test_list_and_check(run, store):

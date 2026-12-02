@@ -86,3 +86,7 @@ class ModeError(SecretError):
 
 class SettingsError(SecretError):
     """A controller setting that is missing, unknown or of the wrong type."""
+
+
+class SiteLoadError(SettingsError):
+    """The site's loader refused the site; the message holds its problems, one per line."""

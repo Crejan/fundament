@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fundament_secrets.errors import SiteLoadError
 from fundament_secrets.site import SiteView
 
 from .entities import Site
@@ -33,4 +34,7 @@ def view(site: Site, site_dir: Path) -> SiteView:
 
 def load(site_dir: Path) -> SiteView:
     site_dir = Path(site_dir)
-    return view(load_site(site_dir), site_dir)
+    try:
+        return view(load_site(site_dir), site_dir)
+    except ModelError as exc:
+        raise SiteLoadError(f"{site_dir} does not load:\n  " + "\n  ".join(exc.problems)) from None
