@@ -43,6 +43,18 @@ Explained in [`model/findings.md#finding-firewall-off`](product/model/findings.m
 
 - the default of fundament.virt.proxmox_firewall sets the firewall off (fundament.virt.proxmox_firewall.proxmox_firewall_enable none): 1 hosts (hv1), the rules the model renders for them are not enforced
 
+## Secret slots nothing reads
+
+Explained in [`model/findings.md#finding-slot-unread`](product/model/findings.md#finding-slot-unread).
+
+- slot host/fw/config-push-key (class firewall): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot host/fw/firmware-subscription (class firewall): nothing on this site reads it, and no run asks for a value; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot host/fw/root-password-hash (class firewall): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot host/spoke1/luks-data (volume data): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot service/issuer/dns-env (service type acme-issuer): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot service/wiki/admin-password (service type wiki): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot site/alerting/ops/bot (receiver ops): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+
 ## policy.lock and proposed rows
 
 Explained in [`model/findings.md#what-fundament-check-prints`](product/model/findings.md#what-fundament-check-prints); in depth: [`model/policy.md#policylock`](product/model/policy.md#policylock).
@@ -59,7 +71,6 @@ Explained in [`model/findings.md#what-fundament-check-prints`](product/model/fin
 - doc/secrets-sources.md has no row for slot host/hv1/bmc-login (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot host/robot1/ssh-host-key (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot service/netboot/install-root-hash (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
-- doc/secrets-sources.md has no row for slot site/alerting/mail/smtp (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot site/alerting/ops/bot (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot site/bmc/factory (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot site/estate/lab/notifier (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
@@ -67,7 +78,6 @@ Explained in [`model/findings.md#what-fundament-check-prints`](product/model/fin
 - doc/secrets-sources.md has no row for slot site/provider/cloudy/booking/token (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot site/provider/cloudy/svc/token (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot site/provider/dns-host/token (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
-- doc/secrets-sources.md has no row for slot site/provider/vault-box/admin-key (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md has no row for slot site/relying-party/partner/client-secret (gate stop): where its value comes from (operate/site-pages.md#the-fixed-layout)
 - doc/secrets-sources.md row host/retired9/wifi-psk names no slot of the site
 <!-- index.md -->
@@ -106,12 +116,12 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Network](network/index.md) | 7 segments |
 | [Services](services.md) | 21 services |
 | [Flows](flows/index.md) | 59 flows |
-| [Secrets](secrets.md) | 81 slots |
+| [Secrets](secrets.md) | 73 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 37 findings |
+| [Findings](findings.md) | 42 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -225,7 +235,7 @@ Hosts kept in the model that no converge reaches.
 
 ## Findings
 
-37 findings, as `fundament check` lists them: [findings](findings.md).
+42 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -504,7 +514,6 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `host/robot1/ssh-host-key` | text | yes | [robot1](hosts/robot1.md) | no source stated |
 | `service/issuer/dns-env` | record | yes | [acme1](hosts/acme1.md) | [The DNS host's account page, API token section](site/doc/secrets-sources.md) |
 | `service/netboot/install-root-hash` | hash | yes | [hv1](hosts/hv1.md) | no source stated |
-| `site/alerting/mail/smtp` | record | no | every converge | no source stated |
 | `site/alerting/ops/bot` | blob | yes | every converge | no source stated |
 | `site/bmc/factory` | text | no | every converge | no source stated |
 | `site/estate/lab/notifier` | blob | yes | [spoke1](hosts/spoke1.md) | no source stated |
@@ -512,7 +521,6 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `site/provider/cloudy/booking/token` | text | yes | [spoke1](hosts/spoke1.md), `cloud.list_cloud_bases` | no source stated |
 | `site/provider/cloudy/svc/token` | text | yes | `cloud.build_cloud_node_image`, `cloud.delete_cloud_vm`, `cloud.list_cloud_bases`, `cloud.provision` | no source stated |
 | `site/provider/dns-host/token` | text | yes | `cloud.provision`, `cloud.sync_public_dns` | no source stated |
-| `site/provider/vault-box/admin-key` | blob | yes | every converge | no source stated |
 | `site/relying-party/partner/client-secret` | text | yes | [store](hosts/store.md) | no source stated |
 
 ## generate
@@ -532,7 +540,6 @@ Where a run finds no value: the store makes the value.
 | `account/wiki-bind/password` | text | password | yes |  | [dir1](hosts/dir1.md) |  |  |
 | `account/wiki-mirror/ssh-key` | blob | ssh-key | yes | `public/account/wiki-mirror/ssh-key.pub` missing | [jump](hosts/jump.md) |  |  |
 | `host/anchor1/ssh-host-key` | blob | ssh-key | yes | `public/host/anchor1/ssh-host-key.pub` missing | [anchor1](hosts/anchor1.md) |  | [Adopted from the live host before its first converge](site/doc/secrets-sources.md); generated by the product, source stated by the site |
-| `host/anchor1/wireguard-wgn` | text | wireguard | yes | `public/host/anchor1/wireguard-wgn.pub` missing | [anchor1](hosts/anchor1.md) |  |  |
 | `host/desk1/join-password` | text | password | yes |  | [desk1](hosts/desk1.md), [dir1](hosts/dir1.md) |  |  |
 | `host/desk1/mok-enroll-password` | text | password | yes |  | [desk1](hosts/desk1.md) |  |  |
 | `host/desk1/ssh-host-key` | blob | ssh-key | yes | `public/host/desk1/ssh-host-key.pub` missing | [desk1](hosts/desk1.md) |  |  |
@@ -540,7 +547,6 @@ Where a run finds no value: the store makes the value.
 | `host/fw/api-key` | text | token | yes |  | [fw](hosts/fw.md) |  |  |
 | `host/fw/api-secret` | text | token | yes |  | [fw](hosts/fw.md) |  |  |
 | `host/fw/config-push-key` | blob | ssh-key | yes | `public/host/fw/config-push-key.pub` missing | [fw](hosts/fw.md) |  |  |
-| `host/fw/wireguard-wg0` | text | wireguard | yes | `public/host/fw/wireguard-wg0.pub` missing | [fw](hosts/fw.md) |  |  |
 | `host/hv1/bmc-admin-password` | text | password | yes |  | [hv1](hosts/hv1.md) |  |  |
 | `host/hv1/ssh-host-key` | blob | ssh-key | yes | `public/host/hv1/ssh-host-key.pub` missing | [hv1](hosts/hv1.md) |  |  |
 | `host/hv1/zfs-key-tank` | text | token | yes |  | [hv1](hosts/hv1.md) |  |  |
@@ -549,8 +555,6 @@ Where a run finds no value: the store makes the value.
 | `host/old1/ssh-host-key` | blob | ssh-key | yes | `public/host/old1/ssh-host-key.pub` missing |  |  |  |
 | `host/spoke1/luks-data` | text | password | yes |  | [spoke1](hosts/spoke1.md) |  |  |
 | `host/spoke1/ssh-host-key` | blob | ssh-key | yes | `public/host/spoke1/ssh-host-key.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
-| `host/spoke1/wireguard-wg0` | text | wireguard | yes | `public/host/spoke1/wireguard-wg0.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
-| `host/spoke1/wireguard-wgb` | text | wireguard | yes | `public/host/spoke1/wireguard-wgb.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
 | `host/store/join-password` | text | password | yes |  | [dir1](hosts/dir1.md), [store](hosts/store.md) |  |  |
 | `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [hv1](hosts/hv1.md), [store](hosts/store.md) |  |  |
 | `person/alice/bundle-salt` | text | token | yes |  | every converge |  |  |
@@ -575,7 +579,6 @@ Where a run finds no value: the store makes the value.
 | `site/disk-passphrase` | text | password | yes |  | [desk1](hosts/desk1.md) | `host/desk1/disk-passphrase` |  |
 | `site/estate/lab/node-key` | blob | ssh-key | yes | `public/site/estate/lab/node-key.pub` missing | [spoke1](hosts/spoke1.md) |  |  |
 | `site/portal/guest/oidc-client-secret` | text | token | yes |  | [store](hosts/store.md) |  |  |
-| `site/provider/vault-box/probe-key` | blob | ssh-key | yes | `public/site/provider/vault-box/probe-key.pub` missing | every converge |  |  |
 | `site/provider/webspace/deploy-key` | blob | ssh-key | yes | `public/site/provider/webspace/deploy-key.pub` missing | `cloud.web_deploy` |  |  |
 
 ## mint
@@ -590,7 +593,6 @@ Where a run finds no value: the play that creates the secret on its target write
 | `person/alice/certificate` | record | yes | [dir1](hosts/dir1.md) |
 | `person/bob/certificate` | record | yes | [dir1](hosts/dir1.md) |
 | `site/certificate/signer` | record | yes | [dir1](hosts/dir1.md) |
-| `site/provider/certs/account` | blob | yes | every converge |
 
 ## Rows naming no slot
 
