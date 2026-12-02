@@ -182,7 +182,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 |---|---|---|
 | `service/SERVICE/oidc-client-secret`, own IdP | new value, converge the service's host and the IdP's in one run: `fundament converge SITE --limit HOST,IDPHOST` | none; logins fail between the two |
 | the same, external issuer (`stop`) | import, converge the service's host | make the new secret at the issuer first, remove the old one there last |
-| `site/portal/SEGMENT/oidc-client-secret` | new value, converge the IdP: `keycloak` sets the client's secret from it | enter it on the appliance's portal by hand (read the value; not described by the product: gap). With an external issuer there is no slot: the issuer's secret goes onto the appliance by hand |
+| `site/portal/SEGMENT/oidc-client-secret` (own IdP) | new value, converge the IdP: `keycloak` sets the client's secret from it | enter it on the appliance's portal by hand (read the value; not described by the product: gap). With an external issuer the slot is a `stop` one: import the issuer's secret, and enter it on the appliance by hand; nothing in the product reads it |
 | `site/relying-party/NAME/client-secret` (own IdP only) | import, converge the IdP: `keycloak` sets the client's secret from it | the party issues it; tell the party |
 
 ## Services and alerts
@@ -221,6 +221,12 @@ ran. Import, then:
 | `site/provider/NAME/admin-key` of `hosted-ldap` | `identity.onboard`, `identity.offboard` |
 | `site/provider/NAME/service-account` | converge the gates' hosts |
 | `site/provider/NAME/deploy-key` (generated) | new value, commit the half, authorize it at the host; `fundament play SITE cloud.web_deploy -e service=SERVICE`; remove the old line |
+
+## A WireGuard interface's key
+
+| Slot | Kind | Run | By hand |
+|---|---|---|---|
+| `host/HOST/wireguard-INTERFACE` | hand step | `rm`, then `init` (or the gate): a new value, and the public half changes (`public/host/HOST/wireguard-INTERFACE.pub`, commit it). The product renders no WireGuard interface from this slot | every place that holds the old public half (a peer, a role input a site copied it into) gets the new one by hand |
 
 ## A WireGuard configuration
 

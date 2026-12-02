@@ -29,5 +29,6 @@ def test_the_list_names_each_client_with_its_redirects_and_secret_slot(capsys):
         "  user type Internal",
         "  redirect https://portal.example.org",
         "  origin https://portal.example.org",
-        "  logout https://portal.example.org/bye"]
+        "  logout https://portal.example.org/bye",
+        "  secret site/portal/guest/oidc-client-secret"]
     assert "register at https://accounts.example.org by hand" in err

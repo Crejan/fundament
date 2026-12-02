@@ -1361,7 +1361,8 @@ Python:
   (`when: {carrier: true}`)), `cloud-account` (`site/provider/<provider>/<account>/token`
   per account of a cloud provider), `estate` (`node-key`, `notifier`), `pool`
   (a file-keyed
-  pool's `host/<host>/zfs-key-<pool>`), `volume`, `bmc` (per host whose hardware
+  pool's `host/<host>/zfs-key-<pool>`), `volume`, `wireguard` (per interface
+  of that type), `bmc` (per host whose hardware
   profile has a BMC, and the site's BMC slots once), `repository`
   (`site/backup/<repo>/...`), `provider` (per provider type; an
   `offsite-backup` provider of kind `zfs-host` has the quota `probe-key`),

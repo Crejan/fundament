@@ -95,7 +95,10 @@ fail with a `ModelError` naming the entity.
 
 The per-entity rows of `slots.yml` cover what a renderer delivers for a
 model entity: a file-keyed pool's raw key on its host, a LUKS volume's
-passphrase, a backup repository's password and key, a credential per provider of
+passphrase, a WireGuard interface's private key (its public half goes to the
+site's `public/`,
+[../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)),
+a backup repository's password and key, a credential per provider of
 each provider type (an offsite backup provider of kind `zfs-host` has the quota
 probe's key; no other kind of box is probed), the credential of the one alert
 receiver of each kind the alerting provider sends through (a bot for `chat`, a token for
@@ -103,9 +106,11 @@ receiver of each kind the alerting provider sends through (a bot for `chat`, a t
 BMC's login on each host whose hardware profile has one,
 with the site's BMC administrator password and an optional factory
 login. A slot exists only where a reader does
-([Who reads a slot](#who-reads-a-slot)): no row derives a WireGuard interface's key, an ACME
-provider's account, an offsite backup provider's admin key or a relay login, since no role,
-play or program reads one. Further:
+([Who reads a slot](#who-reads-a-slot)): no row derives an ACME provider's account, an
+offsite backup provider's admin key or a relay login, since no role, play or program reads
+one. A row stays where a step a site documents uses the value or its public half (a WireGuard
+interface's key, an external issuer's portal secret), since `put` refuses a ref no slot
+derives; the finding lists it and the site acknowledges the line with that use. Further:
 
 - per managed host its SSH host key, generated; per play target its SSH
   host key (the `slots.yml` WHEN key `target`: the host has a `login`) and,

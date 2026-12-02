@@ -2,7 +2,7 @@
 
 Slots are catalogue data: a type's or class's `secrets` block, and the product's
 `catalogue/slots.yml` for the entities no catalogue entry owns (host, pool, volume,
-repository, provider, person, account, command account). Each derives one ref
+wireguard interface, repository, provider, person, account, command account). Each derives one ref
 per entity it applies to; `shared_slots` and an entity's own `secrets:` turn a ref into a
 pointer at another (the entity's pointer wins). No slot key is written here.
 """
@@ -44,7 +44,7 @@ from .yamlio import read_yaml
 
 # The entities slots.yml keys rows by, and the namespaces each derives in: `host` per host,
 # `site` once while one such entity exists.
-ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",),
+ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wireguard": ("host",),
              "bmc": ("host", "site"), "repository": ("site",),
              "provider": ("site",), "cloud-account": ("site",), "estate": ("site",),
              "client": ("service",), "gate": ("service",), "portal": ("site",),
@@ -59,6 +59,7 @@ WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password"
              # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
              # groups_api and kind, a provider entry's fields
              "issuer", "groups_api", "kind")
+IFACE_ROWS = ("wireguard",)  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace", "pinned")
 
@@ -302,6 +303,10 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
             if _applies(site, row, vol):
                 add("host", vol.host, _keyed(row, vol.name), f"volume {vol.name}")
     for host in site.hosts.values():
+        for iface in host.interfaces or ():
+            for row in rows.get(iface.type, ()) if iface.type in IFACE_ROWS else ():
+                add("host", host.name, _keyed(row, iface.name),
+                    f"{iface.type} {host.name}/{iface.name}")
         profile = cat.hardware.get(host.hardware or "")
         if profile is not None and profile.bmc is not None:
             for row in rows.get("bmc", ()):

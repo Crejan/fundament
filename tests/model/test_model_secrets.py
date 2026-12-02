@@ -18,10 +18,11 @@ EXAMPLE_REFS = {
     "host/dir1/ssh-host-key", "site/certificate/signer",
     "account/anchor-sync/ssh-key", "account/cert-push/ssh-key", "account/svc-bind/password",
     "account/svc-desktops/keytab", "account/wiki-mirror/ssh-key", "account/wiki-bind/password",
-    # host keys of managed hosts and the play target, pools, volumes
+    # host keys of managed hosts and the play target, wireguard interfaces, pools, volumes
     *(f"host/{h}/ssh-host-key" for h in ("anchor1", "desk1", "hv1", "jump", "old1", "robot1",
                                          "spoke1", "store")),
-    "host/hv1/zfs-key-tank", "host/spoke1/luks-data",
+    "host/anchor1/wireguard-wgn", "host/fw/wireguard-wg0", "host/spoke1/wireguard-wg0",
+    "host/spoke1/wireguard-wgb", "host/hv1/zfs-key-tank", "host/spoke1/luks-data",
     "service/wiki/admin-password",
     "site/backup/offsite/key", "site/backup/offsite/password", "site/disk-passphrase",
     # providers, cloud accounts, the estate
@@ -274,7 +275,7 @@ def test_the_slots_of_a_limited_run(site):
     from fundament_model import run_slots
 
     refs = set(run_slots(site, ["anchor1"]))
-    assert "host/anchor1/ssh-host-key" in refs
+    assert {"host/anchor1/ssh-host-key", "host/anchor1/wireguard-wgn"} <= refs
     # command accounts it carries; identity accounts, people and the site always
     assert {"account/anchor-sync/ssh-key", "account/diag-agent/ssh-key"} <= refs
     assert {"account/svc-bind/password", "person/bob/certificate", "site/automation-key"} \

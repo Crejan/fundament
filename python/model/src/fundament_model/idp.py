@@ -218,8 +218,9 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
             continue
         out.append(Client(
             id=f"portal-{seg.name}", kind="portal", protocol="oidc", confidential=True,
-            # An external issuer's secret goes onto the appliance and to the party by hand.
-            secret_ref=f"site/portal/{seg.name}/oidc-client-secret" if engine_issued else None,
+            # With an external issuer nothing in the product reads it: it goes onto the
+            # appliance by hand.
+            secret_ref=f"site/portal/{seg.name}/oidc-client-secret",
             redirect_uris=(sso["origin"],), web_origins=(_origin(sso["origin"]),),
             post_logout_uris=(sso["logout_return"],), root_url=sso["origin"],
             groups_claim=True, service_account_roles=()))

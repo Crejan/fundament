@@ -210,18 +210,20 @@ sees two things.
   reads the ref (a site role names it under `secrets` in its `meta/fundament.yml`), drop what
   derives the slot, or acknowledge the line with its reason
   ([read-findings.md](read-findings.md)). A `stop` slot that is required still stops a converge
-  that has no value for it.
-- **Stored values under rows that are gone.** The product no longer derives a WireGuard
-  interface's `host/<host>/wireguard-<interface>`, an ACME provider's
+  that has no value for it. The last line of `fundament_cli/check.py` returns the usage code if
+  a refusal stands, else exit 1 if there is any new or any acknowledged finding, else 0: an
+  acknowledged line still ends `fundament check` with exit 1.
+- **Stored values under rows that are gone.** The product no longer derives an ACME provider's
   `site/provider/<name>/account`, an offsite backup provider's `admin-key` (and its `probe-key`
-  where the box is not of kind `zfs-host`), a mail receiver's `site/alerting/<name>/smtp`,
-  the `site/alerting/<name>/bot` or `token` of a receiver that is not the first of its kind, an
-  external issuer's `site/portal/<segment>/oidc-client-secret` and `site/relying-party/<name>/
-  client-secret`. A value stored under one is no longer asked for, and
-  `fundament secret SITE check` lists it as `orphan: no slot derives it`. Nothing breaks: remove
-  each with `fundament secret SITE rm REF` once you hold the value elsewhere if you need it (an
-  external issuer's portal secret still goes onto the appliance by hand); until then the line
-  stays.
+  where the box is not of kind `zfs-host`), a mail receiver's `site/alerting/<name>/smtp`, the
+  `site/alerting/<name>/bot` or `token` of a receiver that is not the first of its kind, and an
+  external issuer's `site/relying-party/<name>/client-secret`. A value stored under one is no
+  longer asked for, and `fundament secret SITE check` lists it as `orphan: no slot derives it`.
+  Nothing breaks. An orphan is removed (`fundament secret SITE rm REF`) only once its value lies
+  elsewhere or is known to be unneeded; the store may hold the only copy of it.
+- A stored value the site still uses by hand keeps its slot where the product derives one (a
+  WireGuard interface's key, an external issuer's portal secret): acknowledge the finding line
+  with that use as the reason.
 
 ### The mountstats collector follows the NFS mounts
 
