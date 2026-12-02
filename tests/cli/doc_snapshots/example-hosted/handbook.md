@@ -26,6 +26,12 @@ Explained in `model/findings.md#finding-host-key-half-missing`.
 - host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 - host docs: public/host/docs/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/docs/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/docs/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 
+## Secret slots nothing reads
+
+Explained in `model/findings.md#finding-slot-unread`.
+
+- slot site/portal/guest/oidc-client-secret (portal guest): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+
 ## policy.lock and proposed rows
 
 Explained in `model/findings.md#what-fundament-check-prints`; in depth: `model/policy.md#policylock`.
@@ -84,12 +90,12 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Network](network/index.md) | 2 segments |
 | [Services](services.md) | 5 services |
 | [Flows](flows/index.md) | 1 flow |
-| [Secrets](secrets.md) | 19 slots |
+| [Secrets](secrets.md) | 20 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Providers](providers.md) | 2 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 1 pool, 2 datasets, 2 shares |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 9 new, 2 acknowledged |
+| [Findings](findings.md) | 10 new, 2 acknowledged |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -133,7 +139,7 @@ Hosts that provide only their own agents (ssh, metrics, log source).
 
 ## Findings
 
-9 new, 2 acknowledged, as `fundament check` lists them: [findings](findings.md).
+10 new, 2 acknowledged, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -325,6 +331,7 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `service/chat/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/dashboards/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/handbook/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
+| `site/portal/guest/oidc-client-secret` | text | yes | every converge | no source stated |
 | `site/provider/workspace-ldap/admin-key` | text | no | `identity.offboard`, `identity.onboard`, `identity.person_status` | no source stated |
 | `site/provider/workspace-sso/service-account` | text | yes | [docs](hosts/docs.md) | no source stated |
 
