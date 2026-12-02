@@ -294,7 +294,7 @@ A part is `<site dir>/<part>` wherever a command takes the site; there is no opt
 | `fundament flows` | the site's lock, then each part's under `part <part>:`; exit 1 while one differs | that part's; `--baseline`, `--apply`, `--prune` write the load named alone |
 | `fundament secret SITE slots` | the site's slots, then each part's with `part=<part>` | that part's |
 | `fundament doc` | the site's handbook, with the model's pages of each part beside the site's | refused: a part has no handbook of its own |
-| `fundament secret` `put`, `get`, `init`, `exists`, `list`, `rm`, `check` | the site's refs | the part's, behind its prefix; `init-store` is the site's alone |
+| `fundament secret` `put`, `get`, `init`, `exists`, `list`, `rm`, `check`, `import` | the site's refs | the part's, behind its prefix; `init-store` is the site's alone |
 | `fundament converge`, `play`, `ssh`, `cp` | a run of the site: none of a part's hosts | a run of the part: the boundary and the snapshot are the site's directory, the load and the store the part's |
 | `fundament part ... build` | refused, with the form to use | the part's converges and plays in order, at home ([../operate/build-part.md](../operate/build-part.md)) |
 | `fundament part ... pack` | refused, with the form to use | the archive, the homes and the shares, sent from the site ([../operate/pack-part.md](../operate/pack-part.md)) |
