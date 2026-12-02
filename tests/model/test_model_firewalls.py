@@ -89,14 +89,14 @@ def test_lock_holds_node_lines_once_written(site, copy):
     rules = {line for line in _node(site, "hv1") if line != "host hv1 firewall off"}
     assert len(rules) >= len({(r.flow, r.proto, r.ports) for r in host_rules(site, "hv1")}) > 0
     assert "host hv1 firewall off" in _node(site, "hv1")
-    assert [f for f in site.findings if "firewall" in f] == [
+    assert [f for f in site.findings if "firewall" in f and not f.startswith("slot ")] == [
         "the default of fundament.virt.proxmox_firewall sets the firewall off "
         "(fundament.virt.proxmox_firewall.proxmox_firewall_enable none): 1 hosts (hv1), the "
         "rules the model renders for them are not enforced"]
     copy.append("hosts/hv1.yml", NODE_SWITCH)
     undated = copy.load()
     assert "host hv1 firewall off" in _node(undated, "hv1")
-    assert [f for f in undated.findings if "firewall" in f] == [
+    assert [f for f in undated.findings if "firewall" in f and not f.startswith("slot ")] == [
         "hv1: fundament.virt.proxmox_firewall.proxmox_firewall_enable is node but "
         "fundament.virt.proxmox_firewall.proxmox_firewall_hand_check holds no date: the "
         "converge refuses it; record this node's read-only check of doc/virt.md (localnet, "
@@ -105,7 +105,7 @@ def test_lock_holds_node_lines_once_written(site, copy):
     copy.append("hosts/hv1.yml", HAND_CHECK)
     on = copy.load()
     assert set(_node(on, "hv1")) == rules
-    assert not [f for f in on.findings if "firewall" in f]
+    assert not [f for f in on.findings if "firewall" in f and not f.startswith("slot ")]
     copy.replace("catalogue/profiles.yml", "workstation: {params: {",
                  "workstation: {params: {fundament.linux.ufw_base.ufw_base_enabled: false, ")
     off = copy.load()

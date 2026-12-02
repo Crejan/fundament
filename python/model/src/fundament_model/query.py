@@ -18,6 +18,7 @@ from .entities import (
     Endpoint,
     Host,
     OsDefinition,
+    Receiver,
     Service,
     ServiceType,
     Share,
@@ -271,6 +272,11 @@ def containers(site: Site, parent: str) -> list[Host]:
     require_host(site, parent)
     guests = [h for h in site.hosts.values() if h.placement and h.placement.parent == parent]
     return sorted(guests, key=lambda h: h.placement.vmid)
+
+
+def alert_receiver(site: Site, kind: str) -> Receiver | None:
+    """The receiver of the kind the alerting provider sends through: the first declared."""
+    return next((r for r in site.observability.receivers.values() if r.kind == kind), None)
 
 
 @per_site

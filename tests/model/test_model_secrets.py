@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from site_role_secrets import samba_role
 
 from fundament_model import ModelError, rendered_flows
 from fundament_secrets import load_view
@@ -17,16 +18,14 @@ EXAMPLE_REFS = {
     "host/dir1/ssh-host-key", "site/certificate/signer",
     "account/anchor-sync/ssh-key", "account/cert-push/ssh-key", "account/svc-bind/password",
     "account/svc-desktops/keytab", "account/wiki-mirror/ssh-key", "account/wiki-bind/password",
-    # host keys of managed hosts and the play target, wireguard interfaces, pools, volumes
+    # host keys of managed hosts and the play target, pools, volumes
     *(f"host/{h}/ssh-host-key" for h in ("anchor1", "desk1", "hv1", "jump", "old1", "robot1",
                                          "spoke1", "store")),
-    "host/anchor1/wireguard-wgn", "host/fw/wireguard-wg0", "host/spoke1/wireguard-wg0",
-    "host/spoke1/wireguard-wgb", "host/hv1/zfs-key-tank", "host/spoke1/luks-data",
+    "host/hv1/zfs-key-tank", "host/spoke1/luks-data",
     "service/wiki/admin-password",
     "site/backup/offsite/key", "site/backup/offsite/password", "site/disk-passphrase",
     # providers, cloud accounts, the estate
-    "site/provider/certs/account", "site/provider/dns-host/token",
-    "site/provider/vault-box/admin-key", "site/provider/webspace/deploy-key",
+    "site/provider/dns-host/token", "site/provider/webspace/deploy-key",
     *(f"site/provider/cloudy/{a}/token" for a in ("bake", "booking", "svc")),
     "site/estate/lab/node-key", "site/estate/lab/notifier",
     # revision 3 fixes: diag agent, appliance, BMC, directory, alerting, install,
@@ -40,11 +39,10 @@ EXAMPLE_REFS = {
     *(f"host/{h}/join-password" for h in ("desk1", "jump", "store")), "host/fw/api-key",
     "host/fw/api-secret", "host/fw/config-push-key", "host/fw/firmware-subscription",
     "host/fw/root-password-hash", "host/hv1/bmc-login", "service/directory/admin-password",
-    "service/directory/directory-manager-password", "site/alerting/mail/smtp",
+    "service/directory/directory-manager-password",
     "site/alerting/ops/bot", "site/automation-key",
     "site/bmc/factory", "host/hv1/bmc-admin-password",
     "service/netboot/install-passphrase", "service/netboot/install-root-hash",
-    "site/provider/vault-box/probe-key",
     # the site's own CA, which every site has
     "site/ca/x509", "site/ca/ssh",
     # the IdP: its own slots, its bind account, every confidential client's secret
@@ -276,7 +274,7 @@ def test_the_slots_of_a_limited_run(site):
     from fundament_model import run_slots
 
     refs = set(run_slots(site, ["anchor1"]))
-    assert {"host/anchor1/ssh-host-key", "host/anchor1/wireguard-wgn"} <= refs
+    assert "host/anchor1/ssh-host-key" in refs
     # command accounts it carries; identity accounts, people and the site always
     assert {"account/anchor-sync/ssh-key", "account/diag-agent/ssh-key"} <= refs
     assert {"account/svc-bind/password", "person/bob/certificate", "site/automation-key"} \
@@ -309,3 +307,25 @@ def test_a_pointer_of_a_run_resolves_to_its_owner(copy):
     assert "service/wiki/admin-password" in refs
     assert "host/desk1/disk-passphrase" not in refs
     assert list(refs) == sorted(refs)
+
+
+# -- who reads a slot --------------------------------
+
+
+def _unread(site) -> set[str]:
+    return {line.split()[1] for line in site.findings if line.startswith("slot ")}
+
+
+def test_a_slot_no_role_reads_is_a_finding(second, second_copy):
+    smb = {f"person/{p}/smb-password/smbfiles" for p in ("carol", "dave")}
+    assert smb | {"host/fw/config-push-key"} <= _unread(second)
+    # What a binding, the runner, a program or a play reads is no finding.
+    assert not {"person/carol/password", "host/hv1/ssh-host-key", "site/automation-key",
+                "site/ca/x509", "host/lab1/become-password"} & _unread(second)
+    # A site role reads what its `secrets` names, and a row's `read_by` role counts while a host
+    # of the site runs it.
+    samba_role(second_copy.root, "persons:smb-password/smbfiles")
+    second_copy.replace("hosts/hv1.yml", "classes: [", "classes: [firewall-config-repo, ")
+    unread = _unread(second_copy.load())
+    assert not (smb | {"host/fw/config-push-key"}) & unread
+    assert unread  # the rest of the fixture's unread slots still are

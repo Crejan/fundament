@@ -253,9 +253,11 @@ class RoleSpec:
 
 @dataclass(frozen=True)
 class CatalogueSlot:
-    """A secret slot a catalogue entry declares, and the namespace its ref derives in."""
+    """A secret slot a catalogue entry declares, the namespace its ref derives in and the
+    reader no role input shows (`slot_reads`)."""
     ns: str
     slot: Slot
+    read_by: str | None = None
 
 
 @dataclass(frozen=True)

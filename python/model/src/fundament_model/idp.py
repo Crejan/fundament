@@ -159,6 +159,7 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
     out: list[Client] = []
     has_idp = has_issuer(site)
     external = external_issuer(site)
+    engine_issued = external is None
     google = external is not None and external.groups_api == "google"
     cat = site.catalogue
     for gate in gate_services(site):
@@ -217,7 +218,8 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
             continue
         out.append(Client(
             id=f"portal-{seg.name}", kind="portal", protocol="oidc", confidential=True,
-            secret_ref=f"site/portal/{seg.name}/oidc-client-secret",
+            # An external issuer's secret goes onto the appliance and to the party by hand.
+            secret_ref=f"site/portal/{seg.name}/oidc-client-secret" if engine_issued else None,
             redirect_uris=(sso["origin"],), web_origins=(_origin(sso["origin"]),),
             post_logout_uris=(sso["logout_return"],), root_url=sso["origin"],
             groups_claim=True, service_account_roles=()))
@@ -226,7 +228,7 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
             id=rp.client_id, kind="relying-party", protocol=rp.protocol,
             confidential=rp.protocol == "oidc",
             secret_ref=f"site/relying-party/{rp.name}/client-secret"
-            if rp.protocol == "oidc" else None,
+            if rp.protocol == "oidc" and engine_issued else None,
             redirect_uris=(rp.acs,) if rp.protocol == "saml" else rp.redirect_uris,
             web_origins=(), post_logout_uris=(),
             root_url=None, groups_claim=rp.groups is None or bool(rp.groups),

@@ -13,7 +13,7 @@ managed:
   # public half, so `put --replace` is refused.
   secrets:
     - {ns: site, key: automation-key, kind: blob, gate: generate, generator: ssh-key,
-       pinned: true}
+       pinned: true, read_by: the runner}
   # The diag dispatcher's agent entrance,
   # on the hosts that run sshd. Its reach is the site's: policy.yml command_callers names
   # the callers' source; until it does, the account is inactive.
@@ -128,7 +128,8 @@ workstation:
   secrets:
     - {ns: host, key: dkms-mok-key, kind: blob, gate: stop}
     - {ns: host, key: dkms-mok-cert, kind: blob, gate: stop}
-    - {ns: host, key: mok-enroll-password, kind: text, gate: generate, generator: password}
+    - {ns: host, key: mok-enroll-password, kind: text, gate: generate, generator: password,
+       read_by: linux.mok_enroll}
   observability: {dashboards: [squid-instances]}
 
 # fundament.workstation
@@ -200,7 +201,8 @@ firewall:
     - {ns: host, key: api-key, kind: text, gate: generate, generator: token}
     - {ns: host, key: api-secret, kind: text, gate: generate, generator: token}
     - {ns: host, key: root-password-hash, kind: hash, gate: stop}
-    - {ns: host, key: config-push-key, kind: blob, gate: generate, generator: ssh-key}
+    - {ns: host, key: config-push-key, kind: blob, gate: generate, generator: ssh-key,
+       read_by: fundament.network.opnsense_config_repo}
     - {ns: host, key: firmware-subscription, kind: blob, gate: stop, required: false}
 
 # fundament.virt

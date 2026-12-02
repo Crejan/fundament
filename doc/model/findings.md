@@ -297,6 +297,17 @@ scans nothing of it, so no alert stands for it, and no flow is derived for it; a
 model (an address the scanner reaches, or a parent that is pulled itself) takes it in. Listed
 only. [../observability.md](../observability.md).
 
+<a id="finding-slot-unread"></a>
+### Secret slot nothing reads
+
+`slot_reads.unread_slots`: a slot the site derives whose ref no input of a role holds on a host
+that is not parked (a product role's binding or a site role's `secrets`), no controller play
+reads, and whose row states no reader (`read_by`:
+[secrets.md#who-reads-a-slot](secrets.md#who-reads-a-slot)). The line names the slot, what
+derives it and what the gate does with it. A required `stop` slot still stops a converge that has
+no value for it. Bind the role that reads it, drop what derives it, or acknowledge the line with
+the reason. Listed only.
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

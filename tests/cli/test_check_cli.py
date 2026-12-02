@@ -29,12 +29,14 @@ MAKE = shutil.which("make")
 
 
 @pytest.fixture
-def site(tmp_path: Path) -> Path:
-    """The fixture site without its five findings: the automation key's and the managed hosts'
+def site(tmp_path: Path, monkeypatch) -> Path:
+    """The fixture site without its findings: the automation key's and the managed hosts'
     host key public halves written, the laptop no rule reaches (the unreachable-host
-    contract's) parked, the policy.lock written, and the node's firewall switched on with the
-    hand check's date beside it."""
+    contract's) parked, the policy.lock written, the node's firewall switched on with the
+    hand check's date beside it, and the unread slots not asked for."""
     inventory = importlib.import_module("fundament_model.inventory")
+    monkeypatch.setattr(inventory, "FINDING_SOURCES", tuple(
+        s for s in inventory.FINDING_SOURCES if s is not inventory.unread_slots))
     shutil.copytree(EXAMPLE, tmp_path / "example")
     node = "  fundament.virt.proxmox_firewall.proxmox_firewall_"
     with (tmp_path / "example" / "hosts" / "hv1.yml").open("a") as handle:

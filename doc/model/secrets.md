@@ -95,17 +95,17 @@ fail with a `ModelError` naming the entity.
 
 The per-entity rows of `slots.yml` cover what a renderer delivers for a
 model entity: a file-keyed pool's raw key on its host, a LUKS volume's
-passphrase, a WireGuard interface's private key (its public half goes to the
-site's `public/`,
-[../secret-store/index.md#public-halves](../secret-store/index.md#public-halves)),
-a backup repository's password and key, a credential per provider of
-each provider type (an offsite backup provider's admin key and the quota
-probe's key), an alert receiver's credential by kind (a mail receiver's
-is optional: the SMTP AUTH record, user and password, for a relay that
-asks for one; absent, the receiver sends without AUTH, and the gate does
-not stop on it), and a BMC's login on each host whose hardware profile has one,
+passphrase, a backup repository's password and key, a credential per provider of
+each provider type (an offsite backup provider of kind `zfs-host` has the quota
+probe's key; no other kind of box is probed), the credential of the one alert
+receiver of each kind the alerting provider sends through (a bot for `chat`, a token for
+`issues`; a mail receiver has none: it sends through the site's relay without AUTH), and a
+BMC's login on each host whose hardware profile has one,
 with the site's BMC administrator password and an optional factory
-login. Further:
+login. A slot exists only where a reader does
+([Who reads a slot](#who-reads-a-slot)): no row derives a WireGuard interface's key, an ACME
+provider's account, an offsite backup provider's admin key or a relay login, since no role,
+play or program reads one. Further:
 
 - per managed host its SSH host key, generated; per play target its SSH
   host key (the `slots.yml` WHEN key `target`: the host has a `login`) and,
@@ -128,7 +128,8 @@ login. Further:
   an `oidc-issuer` provider with `groups_api: google` has its service account key
   `site/provider/<name>/service-account`, imported, read by the gating hosts; a
   `hosted-ldap` provider has the controller's Admin SDK key `site/provider/<name>/admin-key`
-  (imported, optional) and every person `person/<login>/initial-password` (generated)
+  (imported, optional) and every person `person/<login>/initial-password` (generated, set by
+  `identity.onboard`)
   ([idp.md#an-external-issuer](idp.md#an-external-issuer));
 - per realm member its one-time join password `host/<h>/join-password`,
   generated (the `slots.yml` WHEN key `realm_member`, a host-row condition:
@@ -389,11 +390,25 @@ pre-flight call the same function and compare the results
 ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)). A
 limited run so creates values and public halves for its own hosts only.
 
+## Who reads a slot
+
+A slot is read where a role's input holds its ref: a product role's binding (a `Lookup`), the
+`secrets` of a site role (`meta/fundament.yml`), a ref a level sets, or a controller play
+(`controller_refs`). What no input shows is stated once, as `read_by` on the catalogue row: a
+role, which counts while a host of the site runs it, or the runner, a play, a program or a
+caller by hand. The check finding for a slot nothing reads is
+[findings.md#finding-slot-unread](findings.md#finding-slot-unread); it reads what `derive_all`
+derives, the slots of the whole site, never the part-filtered `derive`, and a part gives none:
+its site's check judges them, since a part holds some of the site's hosts only. Where a person
+slot's reader is still to be designed, its row says so in `read_by` and the finding stays quiet.
+
 ## Rotation
 
-What the product offers to replace a stored value. The store commands are the
-operator's: an agent never runs `fundament secret` (but `slots`), and hands the
-operator the exact commands, with the site directory, the ref and what to commit
+What the product offers to replace a stored value, and where it does not. The page that carries
+the procedure per slot kind, with the hosts to converge and every hand step, is
+[../operate/rotate-secret.md](../operate/rotate-secret.md). The store commands are the
+operator's: an agent never runs `fundament secret` (but `slots`), and hands the operator the exact
+commands, with the site directory, the ref and what to commit
 ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
 `rm` and `put --replace` ask for the ref typed back on a terminal.
 
@@ -410,31 +425,33 @@ The commands, on a ref that already has a value
   that differs.
 - The gate of a converge fills a `generate` ref only while it is empty.
 
+What a converge does with the new value is the reading role's, and the page says it per slot:
+
+- **The product carries it out** where the role applies a changed value at its next converge
+  (a file replaced, a configuration written and a service restarted, an account set from the
+  stored value): replace the value, converge the hosts that read it.
+- **A hand step** where the role sets the value only at the first install, or the consumer
+  keeps its own copy (a LUKS volume's key slots, a pool's key, a repository's keys, a database
+  or directory's password, an appliance's web interface). The product changes nothing there;
+  the page names the step and where the product holds no description of it.
+- **`known_by`** names the group whose members know a shared account's password. No run rotates
+  it or tells the group: the model's query `known_by` names the accounts, and the operator
+  rotates each and tells the members.
+
 Per gate:
 
 - **`generate`.** `rm`, then `init` or the next converge's gate makes a new value; or
   `put --replace` with one the operator made. Commit `public/` where the slot has a pair.
-  The next converge of a host whose scope holds the ref hands the role the new value;
-  whether the role applies it to the running service is the role's, and the product
-  names no per-slot steps.
-- **`generate`, pinned.** `site/automation-key`: the one documented procedure,
+- **`generate`, pinned.** `site/automation-key`:
   [../linux.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key)
-  (add the new public key by hand, `rm`, `put`, commit, converge). `site/ca/approvals`:
-  no procedure; the refusal message names the automation key's steps.
-- **`stop`.** `put --replace`, or `rm` then `put`. No per-slot steps.
+  (add the new public key by hand, `rm`, `put`, commit, converge). `site/ca/approvals`: its
+  steps are on the rotation page.
+- **`stop`.** `put --replace`, or `rm` then `put`.
 - **`mint`.** The play that mints writes a new value: a keytab after `rm` and a converge
   of the directory server (`ipa-getkeytab` voids the old one); a person's certificate
   with `fundament play SITE identity.rotate_certificate` (revokes, then reissues); the
   online signer with `identity.ca_intermediate`, which renews it when due
   ([../identity.md](../identity.md)).
-
-Not offered:
-
-- No rotation of the disk passphrase, a LUKS volume's key, a pool's file key, or a
-  managed host's `ssh-host-key`.
-- No rotation of a person's `automation-key`: nothing writes the two slots.
-- No step tells the `known_by` group of a shared account.
-- No overlap slot for a pinned value: the automation key's procedure is by hand.
 
 ## What a site provides
 
@@ -446,8 +463,6 @@ Not offered:
   entity or the active entry exists. The gate generates the rest. A local
   site's person login passwords are generated, never imported; an SMB
   passdb's passwords are generated unless imported before the first gate.
-- A mail receiver's SMTP AUTH record where the relay asks for one; the
-  gate passes without it.
 - A token a third party mints on the controller (a CI runner's registration
   token, minted by the forge for an hour) is a `stop` slot by design:
   the product mints nothing it does not own, and a value that

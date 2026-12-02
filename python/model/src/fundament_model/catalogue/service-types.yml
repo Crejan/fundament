@@ -779,7 +779,7 @@ approval-broker:
     # The approvals CA: services and persons' machines trust its public half, so a replace
     # in one step leaves approvals nobody accepts. Never in a host's scope.
     - {ns: site, key: ca/approvals, kind: blob, gate: generate, generator: ssh-key,
-       params: {comment: approvals-ca}, pinned: true}
+       params: {comment: approvals-ca}, pinned: true, read_by: fundament.core.site_ca_sign}
     # The broker's own key; the approvals CA certifies its public half under `broker`.
     - {ns: service, key: signing-key, kind: blob, gate: generate, generator: ssh-key,
        params: {comment: broker}}

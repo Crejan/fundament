@@ -168,8 +168,8 @@ of the same block naming it
 
 Slots: per estate the node login key (`node-key`, generated; its public
 half is baked into images) and the notifier credential (`notifier`, gate
-`stop`); the management and anchor tunnel keys are the WireGuard interface
-slots ([secrets.md#entity-slots](secrets.md#entity-slots)). A person's
+`stop`); the anchor's WireGuard configuration is the site's own, placed by hand
+([../cloud.md](../cloud.md)); no slot holds a tunnel key. A person's
 automation key for booked nodes:
 [secrets.md#person-and-account-slots](secrets.md#person-and-account-slots).
 

@@ -2,7 +2,7 @@
 
 Slots are catalogue data: a type's or class's `secrets` block, and the product's
 `catalogue/slots.yml` for the entities no catalogue entry owns (host, pool, volume,
-wireguard interface, repository, provider, person, account, command account). Each derives one ref
+repository, provider, person, account, command account). Each derives one ref
 per entity it applies to; `shared_slots` and an entity's own `secrets:` turn a ref into a
 pointer at another (the entity's pointer wins). No slot key is written here.
 """
@@ -39,12 +39,12 @@ from .people import (
     person_profile,
     realm_member,
 )
-from .query import active_classes, active_types, hosts_with_class, providers
+from .query import active_classes, active_types, alert_receiver, hosts_with_class, providers
 from .yamlio import read_yaml
 
 # The entities slots.yml keys rows by, and the namespaces each derives in: `host` per host,
 # `site` once while one such entity exists.
-ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wireguard": ("host",),
+ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",),
              "bmc": ("host", "site"), "repository": ("site",),
              "provider": ("site",), "cloud-account": ("site",), "estate": ("site",),
              "client": ("service",), "gate": ("service",), "portal": ("site",),
@@ -57,9 +57,8 @@ NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
              "param", "protocol", "target", "realm_member", "cluster_member", "carrier",
              # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
-             # groups_api, a provider entry's field
-             "issuer", "groups_api")
-IFACE_ROWS = ("wireguard",)  # interface types slots.yml keys rows by
+             # groups_api and kind, a provider entry's fields
+             "issuer", "groups_api", "kind")
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace", "pinned")
 
@@ -69,6 +68,7 @@ class EntitySlot:
     ns: str
     slot: Slot  # its key may hold `{name}`
     when: dict[str, Any]
+    read_by: str | None = None  # the reader no role input shows (`slot_reads`)
 
 
 def _rows(c: Check, raw: Any, where: str, ns: tuple[str, ...]) -> tuple[EntitySlot, ...]:
@@ -85,13 +85,14 @@ def _rows(c: Check, raw: Any, where: str, ns: tuple[str, ...]) -> tuple[EntitySl
         if not isinstance(when, dict) or not set(when) <= set(WHEN_KEYS):
             c.add(f"{here}: when is a mapping of {', '.join(WHEN_KEYS)}")
             continue
-        body = {k: v for k, v in entry.items() if k not in ("ns", "when")}
+        read_by = c.text(entry, "read_by", here, default=None)
+        body = {k: v for k, v in entry.items() if k not in ("ns", "when", "read_by")}
         # The key holds `{name}`; the store's grammar checks it with a slug in its place.
         probe = parse_slot({**body, "key": str(body.get("key", "")).replace(
             "{name}", "x").replace("{provider}", "x")}, here, c.problems)
         if probe is not None:
             out.append(EntitySlot(entry["ns"], replace(probe, key=str(body["key"])),
-                                  dict(when)))
+                                  dict(when), read_by))
     return tuple(out)
 
 
@@ -210,14 +211,14 @@ def _keyed(row: EntitySlot, name: str, provider: str = "") -> Slot:
                                                                                provider))
 
 
-def _row_keys() -> list[tuple[str, re.Pattern[str]]]:
-    """Every slots.yml row's key as a pattern (`{name}` any slug), with its entity."""
+def row_keys() -> list[tuple[str, EntitySlot, re.Pattern[str]]]:
+    """Every slots.yml row with its entity and its key as a pattern (`{name}` any slug)."""
     out = []
     for entity, rows in entity_slots().items():
         for row in (r for rs in rows.values() for r in rs) if entity in NESTED else rows:
             pattern = re.escape(row.slot.key).replace(re.escape("{name}"), "[a-z0-9-]+")
             pattern = pattern.replace(re.escape("{provider}"), "[a-z0-9-]+")
-            out.append((entity, re.compile(pattern)))
+            out.append((entity, row, re.compile(pattern)))
     return out
 
 
@@ -225,6 +226,13 @@ def derive_all(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]
     """Every slot the site derives, the pointers, and the problems: a ref two entries
     derive differently, a shared key no catalogue slot has, a pointer whose owner is no
     slot of its shape, two refs one of which lies under the other."""
+    found, shared, problems = derived_from(site)
+    return [d for ref, (d, _) in sorted(found.items()) if ref not in shared], shared, problems
+
+
+def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[str, str],
+                                      list[str]]:
+    """`derive_all` before the pointing refs leave: every ref with its slot and what derives it."""
     problems: list[str] = []
     found: dict[str, tuple[DerivedSlot, str]] = {}
     owner_of: dict[str, str] = {}  # ref -> the entity whose `secrets:` may point it
@@ -294,10 +302,6 @@ def derive_all(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]
             if _applies(site, row, vol):
                 add("host", vol.host, _keyed(row, vol.name), f"volume {vol.name}")
     for host in site.hosts.values():
-        for iface in host.interfaces or ():
-            for row in rows.get(iface.type, ()) if iface.type in IFACE_ROWS else ():
-                add("host", host.name, _keyed(row, iface.name),
-                    f"{iface.type} {host.name}/{iface.name}")
         profile = cat.hardware.get(host.hardware or "")
         if profile is not None and profile.bmc is not None:
             for row in rows.get("bmc", ()):
@@ -305,8 +309,9 @@ def derive_all(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]
                     add(SITE, None, row.slot, "bmc")
                 else:
                     add("host", host.name, row.slot, f"bmc {host.name}")
-    for rec in site.observability.receivers.values():
-        for row in rows.get("receiver", {}).get(rec.kind, ()):
+    for kind, kind_rows in rows.get("receiver", {}).items():
+        rec = alert_receiver(site, kind)
+        for row in kind_rows if rec is not None else ():
             add(SITE, None, _keyed(row, rec.name), f"receiver {rec.name}")
     for repo in site.backups.repositories.values():
         for row in rows.get("repository", ()):
@@ -390,13 +395,13 @@ def derive_all(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]
             if pool == rep.pool and theirs is not None:
                 shared[mine] = theirs
                 pointers.append((f"pool {rep.pool}", mine, theirs))
-    rows = _row_keys()
+    rows = row_keys()
     for key, owner in site.info.shared_slots.items():
         where = f"site.yml shared_slots {key}"
         # The catalogue first: a site slot keyed like an entity row is still the site's.
         hits = sorted(r for r in declared if parse_ref(r).key == key
                       and parse_ref(r).namespace != SITE)
-        row = next((e for e, pattern in rows if pattern.fullmatch(key)), None)
+        row = next((e for e, _, pattern in rows if pattern.fullmatch(key)), None)
         if not hits and row is not None:
             problems.append(f"{where}: {key} is a slot of the {row} row of slots.yml; "
                             "shared_slots shares catalogue type and class slots only")
@@ -431,8 +436,7 @@ def derive_all(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]
     problems += _prefix_problems({**{r: e[1] for r, e in found.items()},
                                   **{o: "a pointer's owner" for o in shared.values()
                                      if o not in found}})
-    slots = [d for ref, (d, _) in sorted(found.items()) if ref not in shared]
-    return slots, shared, problems
+    return found, shared, problems
 
 
 def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:

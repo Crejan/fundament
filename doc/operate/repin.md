@@ -200,6 +200,29 @@ planted a value there, or it was committed past the filter long ago
 the `PATH` of whoever reads, and a store with a named key has its `key_name` in the settings, which
 only a write asked for until then.
 
+### A slot exists only where something reads it
+
+From the release where `fundament check` lists a slot nothing reads
+([../model/findings.md#finding-slot-unread](../model/findings.md#finding-slot-unread)), a site
+sees two things.
+
+- **New lines `slot REF (...): nothing on this site reads it`.** Read each: bind a role that
+  reads the ref (a site role names it under `secrets` in its `meta/fundament.yml`), drop what
+  derives the slot, or acknowledge the line with its reason
+  ([read-findings.md](read-findings.md)). A `stop` slot that is required still stops a converge
+  that has no value for it.
+- **Stored values under rows that are gone.** The product no longer derives a WireGuard
+  interface's `host/<host>/wireguard-<interface>`, an ACME provider's
+  `site/provider/<name>/account`, an offsite backup provider's `admin-key` (and its `probe-key`
+  where the box is not of kind `zfs-host`), a mail receiver's `site/alerting/<name>/smtp`,
+  the `site/alerting/<name>/bot` or `token` of a receiver that is not the first of its kind, an
+  external issuer's `site/portal/<segment>/oidc-client-secret` and `site/relying-party/<name>/
+  client-secret`. A value stored under one is no longer asked for, and
+  `fundament secret SITE check` lists it as `orphan: no slot derives it`. Nothing breaks: remove
+  each with `fundament secret SITE rm REF` once you hold the value elsewhere if you need it (an
+  external issuer's portal secret still goes onto the appliance by hand); until then the line
+  stays.
+
 ### The mountstats collector follows the NFS mounts
 
 From the release where the node exporter of a scraped host that mounts NFS runs the mountstats

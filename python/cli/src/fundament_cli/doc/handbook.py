@@ -500,6 +500,7 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
         ("What a twin leaves in its site", "twin-left-behind", None)),
     "unpulled_findings": (("Hosts the vulnerability scanner has no path to",
                            "inventory-unpulled", None),),
+    "unread_slots": (("Secret slots nothing reads", "slot-unread", None),),
 }
 
 

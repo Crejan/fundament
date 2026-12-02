@@ -223,4 +223,3 @@ def test_cloud_slots(site):
     assert "site/provider/cloudy/token" not in refs  # the per-account slot replaces it
     assert refs["site/estate/lab/node-key"].generator == "ssh-key"
     assert refs["site/estate/lab/notifier"].gate == "stop"
-    assert refs["host/anchor1/wireguard-wgn"].generator == "wireguard"

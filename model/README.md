@@ -1348,7 +1348,9 @@ Python:
 - a type's or class's `secrets` block (see Catalogue): `host` slots derive
   per provider or member (`host/<host>/<key>`), `service` slots per service
   (`service/<service>/<key>`), `site` slots once while the entry is active
-  (`site/<key>`);
+  (`site/<key>`); a row may carry `read_by`, the reader no role input shows (a role, the
+  runner, a play, a program or a caller by hand), which keeps the finding for a slot nothing
+  reads quiet ([doc/model/secrets.md](../doc/model/secrets.md#who-reads-a-slot));
 - the product's `catalogue/slots.yml`, keyed by entity: `host`
   (`ssh-host-key` per managed host, generated with its public half beside the
   site, and per play target, a `stop` text slot whose value is the host's
@@ -1359,14 +1361,12 @@ Python:
   (`when: {carrier: true}`)), `cloud-account` (`site/provider/<provider>/<account>/token`
   per account of a cloud provider), `estate` (`node-key`, `notifier`), `pool`
   (a file-keyed
-  pool's `host/<host>/zfs-key-<pool>`), `volume`, `wireguard` (per interface
-  of that type), `bmc` (per host whose hardware
+  pool's `host/<host>/zfs-key-<pool>`), `volume`, `bmc` (per host whose hardware
   profile has a BMC, and the site's BMC slots once), `repository`
   (`site/backup/<repo>/...`), `provider` (per provider type; an
-  `offsite-backup` provider has its `admin-key` and the quota `probe-key`),
-  `receiver` (per alert receiver kind: `chat` a bot, `issues` a token, `mail`
-  the optional `alerting/<name>/smtp` record, user and password, for a relay
-  that asks for SMTP AUTH; absent, no AUTH),
+  `offsite-backup` provider of kind `zfs-host` has the quota `probe-key`),
+  `receiver` (the first receiver of each kind the alerting provider sends
+  through: `chat` a bot, `issues` a token; a `mail` receiver has none),
   `person` (without a directory `password` where the login
   uses one or a type serving every person is active, the password itself,
   from which the crypt and SMB NT hashes derive at converge; with a directory

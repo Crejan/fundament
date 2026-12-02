@@ -140,6 +140,7 @@ from .policy import (
 )
 from .query import (
     ResolverChoice,
+    alert_receiver,
     classes_of,
     endpoint_segments,
     exports_on,
@@ -3082,8 +3083,7 @@ def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
     obs = site.observability
     domain = site.info.base_domain
     digest = obs.receivers.get((obs.digest or {}).get("receiver", ""))
-    chat = next((r for r in obs.receivers.values() if r.kind == "chat"), None)
-    issues = next((r for r in obs.receivers.values() if r.kind == "issues"), None)
+    chat, issues = alert_receiver(site, "chat"), alert_receiver(site, "issues")
     stream: str | Refusal = ""
     if chat is not None:
         stream = str(chat.settings.get("stream", "")) if chat.driver == "zulip" else Refusal(

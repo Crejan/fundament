@@ -1,7 +1,9 @@
 # Secret slots keyed by the entity they belong to, the store's slot shape plus `ns`
 # (where the ref derives) and `when` (a condition on the entity or the site). `{name}`
 # in a key is the entity's name. Types and classes declare their own slots in their
-# `secrets` block; these are the entities no catalogue entry owns.
+# `secrets` block; these are the entities no catalogue entry owns. `read_by` names the reader
+# no role input shows (the runner, a play, a program, a caller by hand), or the role that
+# reads the pair's public half alone (`slot_reads`).
 
 host:
   # The host's SSH host key: the runner checks every converged host against its public
@@ -9,22 +11,24 @@ host:
   # (fundament.linux.ssh_host_key) once the half is committed; a container's node places it
   # at the guest's birth when the half is committed before (secret_slots.guest_host_keys).
   - {ns: host, key: ssh-host-key, kind: blob, gate: generate, generator: ssh-key,
-     when: {managed: true}}
+     when: {managed: true}, read_by: the runner}
   # A play target's host key, which the product never makes: the value is the host's
   # public key lines; on first contact the runner reports the fingerprint and the
   # operator imports them.
-  - {ns: host, key: ssh-host-key, kind: text, gate: stop, when: {target: true}}
+  - {ns: host, key: ssh-host-key, kind: text, gate: stop, when: {target: true},
+     read_by: the runner}
   # A realm member's one-time join password: the directory's hub step arms the host's
   # entry with it, the client joins with it; a local site derives none.
   - {ns: host, key: join-password, kind: text, gate: generate, generator: password,
      when: {realm_member: true}}
   # A play target that gains root by sudo with a password: the operator imports it.
-  - {ns: host, key: become-password, kind: text, gate: stop, when: {become: sudo-password}}
+  - {ns: host, key: become-password, kind: text, gate: stop, when: {become: sudo-password},
+     read_by: the connection}
   # A carrier's identity toward the play targets behind it whose site rows it runs
   # (`fundament play linux.site_roles`): the operator installs its public half
   # (public/host/<carrier>/carrier-key.pub) in each target login's authorized_keys once.
   - {ns: host, key: carrier-key, kind: blob, gate: generate, generator: ssh-key,
-     when: {carrier: true}}
+     when: {carrier: true}, read_by: linux.site_roles}
   # The hosted directory's LDAP client certificate and key, issued per client
   # in the provider's console: a record {certificate, key}, imported.
   - {ns: host, key: ldap-client, kind: record, gate: stop,
@@ -47,9 +51,6 @@ volume:
   - {ns: host, key: "luks-{name}", kind: text, gate: generate, generator: password,
      params: {length: 48}}
 
-wireguard:
-  - {ns: host, key: "wireguard-{name}", kind: text, gate: generate, generator: wireguard}
-
 repository:
   - {ns: site, key: "backup/{name}/password", kind: text, gate: generate, generator: password,
      params: {length: 48}}
@@ -58,16 +59,14 @@ repository:
 provider:
   public-dns:
     - {ns: site, key: "provider/{name}/token", kind: text, gate: stop}
-  acme:
-    - {ns: site, key: "provider/{name}/account", kind: blob, gate: mint}
   web-hosting:
     - {ns: site, key: "provider/{name}/deploy-key", kind: blob, gate: generate,
        generator: ssh-key}
   offsite-backup:
-    - {ns: site, key: "provider/{name}/admin-key", kind: blob, gate: stop}
-    # The quota probe's keypair, its public half under a forced command on the box
+    # The quota probe's keypair, its public half under a forced command on the box; no other
+    # kind of box is probed.
     - {ns: site, key: "provider/{name}/probe-key", kind: blob, gate: generate,
-       generator: ssh-key}
+       generator: ssh-key, when: {kind: zfs-host}}
   mesh:
     - {ns: site, key: "provider/{name}/setup-key", kind: text, gate: stop}
     # The management API token the controller's mesh plays read (doc/network.md); in no
@@ -93,15 +92,12 @@ estate:
   - {ns: site, key: "estate/{name}/notifier", kind: blob, gate: stop}
 
 receiver:
-  # An alert receiver's credential by kind. A mail receiver
-  # sends through the site's relay: its SMTP AUTH login, user and password, where the
-  # relay asks for one; absent, the receiver sends without AUTH.
+  # The credential of the one receiver of each kind the alerting provider sends through. A
+  # mail receiver has none: it sends through the site's relay without AUTH.
   chat:
     - {ns: site, key: "alerting/{name}/bot", kind: blob, gate: stop}
   issues:
     - {ns: site, key: "alerting/{name}/token", kind: text, gate: stop}
-  mail:
-    - {ns: site, key: "alerting/{name}/smtp", kind: record, gate: stop, required: false}
 
 bmc:
   # A host whose hardware profile has a BMC: its own
@@ -109,9 +105,11 @@ bmc:
   # points every host at one with shared_slots), and the factory login an intake reads off
   # the carton, kept where there is one: YAML text, `<carton serial>: {user, password}` per
   # carton, which `fundament adopt` moves into the new host's login record.
-  - {ns: host, key: bmc-login, kind: record, gate: stop}
-  - {ns: host, key: bmc-admin-password, kind: text, gate: generate, generator: password}
-  - {ns: site, key: bmc/factory, kind: text, gate: stop, required: false}
+  - {ns: host, key: bmc-login, kind: record, gate: stop, read_by: fundament boot}
+  - {ns: host, key: bmc-admin-password, kind: text, gate: generate, generator: password,
+     read_by: fundament boot}
+  - {ns: site, key: bmc/factory, kind: text, gate: stop, required: false,
+     read_by: fundament adopt}
 
 client:
   # A confidential OIDC client's secret, held by the consumer (the sso service or the
@@ -126,16 +124,15 @@ gate:
   - {ns: service, key: cookie-secret, kind: text, gate: generate, generator: token}
 
 portal:
-  # A guest segment's portal client: no service owns it.
+  # A guest segment's portal client, which no service owns; the IdP reads it. An external
+  # issuer's secret goes onto the appliance by hand, and nothing reads it here.
   - {ns: site, key: "portal/{name}/oidc-client-secret", kind: text, gate: generate,
      generator: token, when: {issuer: engine}}
-  - {ns: site, key: "portal/{name}/oidc-client-secret", kind: text, gate: stop,
-     when: {issuer: external}}
 
 relying-party:
   # An external OIDC party issues its client and its secret: the operator imports it.
   - {ns: site, key: "relying-party/{name}/client-secret", kind: text, gate: stop,
-     when: {protocol: oidc}}
+     when: {protocol: oidc, issuer: engine}}
 
 person:
   # Without a directory: the password itself, where the login uses one, typed by hand. Its
@@ -146,28 +143,32 @@ person:
   # With a directory: the first password a person is told, typed by hand, and the salt
   # that keeps a rebuilt bundle byte-stable (not secret).
   - {ns: person, key: initial-password, kind: text, gate: generate, generator: password,
-     params: {alphabet: grouped}, when: {backend: directory}}
+     params: {alphabet: grouped}, when: {backend: directory},
+     read_by: a reader the people work designs}
   # The hosted directory's first password, set by onboarding, changed at first
   # sign-in.
   - {ns: person, key: initial-password, kind: text, gate: generate, generator: password,
-     params: {alphabet: grouped}, when: {backend: hosted-ldap}}
+     params: {alphabet: grouped}, when: {backend: hosted-ldap},
+     read_by: identity.onboard}
   - {ns: person, key: bundle-salt, kind: text, gate: generate, generator: token,
-     when: {backend: directory}}
+     when: {backend: directory}, read_by: a reader the people work designs}
   # The issued certificate set the certificate delivery writes, a record of the fields
   # key, certificate and ca; PKCS#12 derives from it.
   - {ns: person, key: certificate, kind: record, gate: mint, replace: true,
-     when: {backend: directory}}
+     when: {backend: directory}, read_by: identity.issue_certificate}
   # A script key for the booked nodes, two generations while a rotation runs: only
   # where an estate the person belongs to (by its group) takes automation keys and the
   # person's profile switches one on.
   - {ns: person, key: automation-key, kind: blob, gate: mint, required: false,
-     when: {estate: automation_keys, param: cloud.automation_key}}
+     when: {estate: automation_keys, param: cloud.automation_key},
+     read_by: a reader the people work designs}
   - {ns: person, key: automation-key-previous, kind: blob, gate: mint, required: false,
-     when: {estate: automation_keys, param: cloud.automation_key}}
+     when: {estate: automation_keys, param: cloud.automation_key},
+     read_by: a reader the people work designs}
   # The one-time code of an open invitation with what it was made for (`fundament person invite`);
   # `fundament person enrol` deletes it. No gate and no host reads it.
   - {ns: person, key: setup-code, kind: record, gate: mint, required: false,
-     when: {active: approval-broker}}
+     when: {active: approval-broker}, read_by: fundament person}
 
 account:
   bind:
@@ -176,7 +177,7 @@ account:
   service:
     - {ns: account, key: keytab, kind: blob, gate: mint, when: {auth: keytab}}
   shared:
-    # A shared login's password; known_by names who must be told when it rotates.
+    # A shared login's password; known_by names the group whose members know it.
     - {ns: account, key: password, kind: text, gate: generate, generator: password,
        when: {auth: password}}
 
@@ -185,21 +186,25 @@ certificate:
   - {ns: site, key: "certificate/{name}", kind: record, gate: mint, replace: true}
 
 command-account:
-  # The caller's half: the account host installs the public key with from= and expiry.
-  - {ns: account, key: ssh-key, kind: blob, gate: generate, generator: ssh-key}
+  # The caller's half: the account host installs the public key with from= and expiry. The
+  # operator hands it to a caller that is no host of the site.
+  - {ns: account, key: ssh-key, kind: blob, gate: generate, generator: ssh-key,
+     read_by: the account's caller}
 
 site-ca:
-  # The site's own CAs, where site.yml switches them on. They never leave the
+  # The site's own CAs, on every site. They never leave the
   # controller: fundament.core.site_ca_sign signs with them in its own process, and no
   # host's scope holds them, so no lookup renders them. Their public halves (the CA
   # certificate, the SSH CA key line) land in public/site/ca/ for the bindings to read.
-  - {ns: site, key: ca/x509, kind: record, gate: generate, generator: x509-ca}
+  - {ns: site, key: ca/x509, kind: record, gate: generate, generator: x509-ca,
+     read_by: fundament.core.site_ca_sign}
   - {ns: site, key: ca/ssh, kind: blob, gate: generate, generator: ssh-ca,
-     params: {comment: site-ca}}
+     params: {comment: site-ca}, read_by: fundament.core.site_ca_sign}
 
 ca:
   # The online signer's key and certificate, signed by the root in the controller's
   # process (fundament.core.site_ca_sign kind intermediate) and written back; its certificate
   # lands in public/site/ca/intermediate.pub. No host's scope holds it: the action hands the
   # key to the signer's role alone.
-  - {ns: site, key: ca/intermediate, kind: record, gate: mint, replace: true}
+  - {ns: site, key: ca/intermediate, kind: record, gate: mint, replace: true,
+     read_by: fundament.core.site_ca_sign}

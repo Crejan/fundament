@@ -98,14 +98,15 @@ def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str]) -> tuple[Cat
         if not isinstance(entry, dict) or entry.get("ns") not in allowed:
             c.add(f"{here}: ns is one of {', '.join(sorted(allowed))}")
             continue
-        body = {k: v for k, v in entry.items() if k != "ns"}
+        read_by = c.text(entry, "read_by", here, default=None)
+        body = {k: v for k, v in entry.items() if k not in ("ns", "read_by")}
         # A per-person key holds `{service}`; the store's grammar sees a slug in its place.
         slot = parse_slot({**body, "key": str(body.get("key", "")).replace("{service}", "x")},
                           here, c.problems)
         if slot is not None:
             if entry["ns"] == "person" and "{service}" not in str(body.get("key")):
                 c.add(f"{here}: a person slot's key holds {{service}}, one slot per service")
-            out.append(CatalogueSlot(entry["ns"], replace(slot, key=str(body["key"]))))
+            out.append(CatalogueSlot(entry["ns"], replace(slot, key=str(body["key"])), read_by))
     keys = [(s.ns, s.slot.key) for s in out]
     for ns, key in sorted({k for k in keys if keys.count(k) > 1}):
         c.add(f"{where} secrets: {ns} slot {key} declared twice")

@@ -408,24 +408,24 @@ def test_a_part_keeps_every_secret_one_of_its_hosts_reads(copy, monkeypatch):
     its run's slots. Pointers are crafted: no row of the product yields one there."""
     _site_receivers_and_providers(copy)
     real = secret_slots.derive_all
-    read, unread = "host/vault/admin-copy", "site/alerting/mail/smtp"
+    read, unread = "host/vault/admin-copy", "site/alerting/chat/bot-copy"
 
     def crafted(site):
         slots, shared, problems = real(site)
         if site.part is None:
             return slots, shared, problems
         return ([d for d in slots if d.ref != unread], {
-            **shared, read: "site/provider/vault-box/admin-key",
+            **shared, read: "site/provider/dns-host/token",
             unread: "site/alerting/chat/bot"}, problems)
 
     monkeypatch.setattr(secret_slots, "derive_all", crafted)
     away = load_site(copy / PART)
     slots, shared, _ = secret_slots.derive(away)
     refs = {d.ref for d in slots}
-    assert "site/provider/vault-box/admin-key" in refs and read in shared
+    assert "site/provider/dns-host/token" in refs and read in shared
     assert unread not in shared and "site/alerting/chat/bot" not in refs
     run = secret_slots.run_slots(away, ["vault"])
-    assert "site/provider/vault-box/admin-key" in run
+    assert "site/provider/dns-host/token" in run
     assert not {unread, "site/alerting/chat/bot"} & set(run)
 
 

@@ -161,11 +161,12 @@ def test_a_managed_host_without_a_connection_is_listed(copy):
 
 def _reach(findings: tuple[str, ...]) -> tuple[str, ...]:
     """The reach findings, without the binding refusals, the host keys', the policy modes', the
-    firewall's and the entitlements'."""
+    firewall's, the entitlements' and the unread slots'."""
     return tuple(f for f in findings if "automation-key.pub is missing" not in f
                  and "ssh-host-key.pub is missing" not in f
                  and not f.startswith("policy: ") and "no role writes its firewall" not in f
-                 and "sets the firewall off" not in f and ": entitlement " not in f)
+                 and "sets the firewall off" not in f and ": entitlement " not in f
+                 and not f.startswith("slot "))
 
 
 def test_the_fixture_findings(site, second):
@@ -173,7 +174,7 @@ def test_the_fixture_findings(site, second):
     assert [f.split(":")[0] for f in _reach(second.findings)] == ["desk1"]
     # Without the automation key's public half every admin_keys host is a finding too.
     assert {f.split(":")[0] for f in site.findings
-            if "sets the firewall off" not in f} - {"desk1"} == {
+            if "sets the firewall off" not in f and not f.startswith("slot ")} - {"desk1"} == {
         f"host {h}" for h in inventory(site).groups["managed"]}
 
 
