@@ -1482,9 +1482,10 @@ def public_file(site: Site, ref: str) -> str:
     return f"{public_rel(site.part.name if site.part is not None else None)}/{ref}.pub"
 
 
-def site_word(site: Site) -> str:
-    """The site argument of a command a finding names: a part is named behind its site."""
-    return "SITE" if site.part is None else f"SITE/{site.part.name}"
+def site_option(site: Site) -> str:
+    """The ` --site` option of a command a finding names, with a leading space: none for a
+    site, which a command finds from the working directory; a part is named behind its site."""
+    return "" if site.part is None else f" --site SITE/{site.part.name}"
 
 
 @dataclass(frozen=True)

@@ -1,4 +1,4 @@
-"""`fundament clients [SITE_DIR]`: the OIDC clients the site's issuer carries.
+"""`fundament clients [--site DIR]`: the OIDC clients the site's issuer carries.
 
 With the site's own IdP the converge makes them; with an external issuer (a `site.yml`
 provider of type `oidc-issuer`) nothing can, so this is the list the operator registers by
@@ -15,7 +15,7 @@ import sys
 from fundament_model import ModelError, idp_clients, load_site
 from fundament_model.hosted import external_issuer
 from fundament_secrets.errors import SettingsError
-from fundament_secrets.site import site_directory
+from fundament_secrets.site import add_site_option, site_directory
 
 from .converge.errors import OK, USAGE
 
@@ -23,8 +23,7 @@ from .converge.errors import OK, USAGE
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fundament clients", description=__doc__.splitlines()[0],
                                 allow_abbrev=False)
-    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
-                   help="the site directory (default: the nearest site.yml at or above .)")
+    add_site_option(p)
     return p
 
 
@@ -34,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
     try:
-        site = load_site(site_directory(args.site_dir).resolve())
+        site = load_site(site_directory(args.site).resolve())
     except (SettingsError, ModelError) as exc:
         for line in getattr(exc, "problems", None) or [str(exc)]:
             print(f"model: {line}", file=sys.stderr)

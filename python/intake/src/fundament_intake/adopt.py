@@ -399,18 +399,18 @@ def next_steps(site_dir: Path, site: Site, provider: str, name: str) -> tuple[st
     s = str(site_dir)
     confirm = "" if site.hosts[provider].disposable else \
         f" -e opnsense_converge_target_confirmed={provider}"
-    dhcp = (f"fundament play {s} network.opnsense_converge -e fundament_firewall={provider} "
+    dhcp = (f"fundament play --site {s} network.opnsense_converge -e fundament_firewall={provider} "
             f"-e opnsense_converge_owner={name} --check, then without --check{confirm}"
             if "firewall" in site.hosts[provider].classes
             else f"the network converge of {provider}, the DHCP provider")
     return (
         f"commit the site ({s}) and the secret store",
         dhcp,
-        f"fundament play {s} enroll.bmc_setup -e host={name}",
-        f"fundament play {s} enroll.pxe_install -e host={name}",
+        f"fundament play --site {s} enroll.bmc_setup -e host={name}",
+        f"fundament play --site {s} enroll.pxe_install -e host={name}",
         f"fundament boot --site {s} {name} --to pxe",
-        f"fundament play {s} enroll.enroll -e host={name}",
-        f"fundament converge {s} --limit {name}",
+        f"fundament play --site {s} enroll.enroll -e host={name}",
+        f"fundament converge --site {s} --limit {name}",
     )
 
 

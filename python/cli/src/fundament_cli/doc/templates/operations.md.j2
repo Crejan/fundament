@@ -1,8 +1,8 @@
 # Operations
 
-The commands that run this site, from the model. Every command has the form
-`fundament <verb> <site-dir>`, `<site-dir>` being this site's directory, `{{ o.site }}` below:
-run from the directory that holds it, or leave it out inside it. Every run is `--check` first. When one fails: {{ failed }}. How an administrator gets in at all:
+The commands that run this site, from the model. Every command names the
+site as `--site <site-dir>`, `<site-dir>` being this site's directory, `{{ o.site }}` below:
+run from the directory that holds it, or leave the option out inside it. Every run is `--check` first. When one fails: {{ failed }}. How an administrator gets in at all:
 [reaching the site](reach.md).
 
 ## Converge
@@ -10,8 +10,8 @@ run from the directory that holds it, or leave it out inside it. Every run is `-
 The whole site, every tier in order:
 
 ```
-fundament converge {{ o.site }} --check
-fundament converge {{ o.site }}
+fundament converge --site {{ o.site }} --check
+fundament converge --site {{ o.site }}
 ```
 {% if o.rows %}
 
@@ -46,8 +46,8 @@ It is not disposable: the play refuses to write it without
 Taking over a running one: {{ takeover }}.
 
 ```
-fundament play {{ o.site }} {{ appliance_play }} -e fundament_firewall={{ a.host }} --check
-fundament play {{ o.site }} {{ appliance_play }} -e fundament_firewall={{ a.host }}{% if not a.disposable %} -e opnsense_converge_target_confirmed={{ a.host }}{% endif %}
+fundament play --site {{ o.site }} {{ appliance_play }} -e fundament_firewall={{ a.host }} --check
+fundament play --site {{ o.site }} {{ appliance_play }} -e fundament_firewall={{ a.host }}{% if not a.disposable %} -e opnsense_converge_target_confirmed={{ a.host }}{% endif %}
 
 ```
 {% if a.plays %}
@@ -64,7 +64,7 @@ Its other plays, each run with `--check` first:
 | Target | Carrier | Command |
 |---|---|---|
 {% for c in o.carried %}
-| {{ link("host", c.target) }} | {{ link("host", c.carrier) }} | `fundament play {{ o.site }} {{ site_roles_play }} -e host={{ c.target }}` |
+| {{ link("host", c.target) }} | {{ link("host", c.carrier) }} | `fundament play --site {{ o.site }} {{ site_roles_play }} -e host={{ c.target }}` |
 {% endfor %}
 {% endif %}
 {% if o.guests %}
@@ -75,7 +75,7 @@ starts and stops them:
 | Guest | Command |
 |---|---|
 {% for g in o.guests %}
-| {{ link("host", g) }} | `fundament play {{ o.site }} {{ guest_play }} -e host={{ g }} -e state=started` |
+| {{ link("host", g) }} | `fundament play --site {{ o.site }} {{ guest_play }} -e host={{ g }} -e state=started` |
 {% endfor %}
 {% endif %}
 {% endif %}
@@ -87,7 +87,7 @@ The playbooks that apply to this site, as `fundament play --list` names them: on
 a host of the site carries, one that targets the providers of a service type the site has, one
 that acts on the site CA or a hosted directory where the site has it, and another
 controller-side one of a collection the site runs. Each runs as
-`fundament play {{ o.site }} <playbook> -e ...` with what its collection's page names.
+`fundament play --site {{ o.site }} <playbook> -e ...` with what its collection's page names.
 {% for kind, rows in o.plays %}
 
 ### {{ kind | capitalize }}

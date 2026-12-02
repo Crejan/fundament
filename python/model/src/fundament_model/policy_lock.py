@@ -38,7 +38,7 @@ from fundament_secrets.site import split_part
 
 from . import opnsense
 from .derived import proposed
-from .entities import Site, site_word
+from .entities import Site, site_option
 from .firewalls import firewall_off, firewall_role
 from .masquerade import host_rules
 from .policy import Rule, flows_between_segments, nat
@@ -283,7 +283,7 @@ def compare(lock: list[str], model: list[str]) -> LockDiff:
 
 def _flows(site: Site) -> str:
     """The command a finding names: a part's with its path."""
-    return "fundament flows" if site.part is None else f"fundament flows --site {site_word(site)}"
+    return f"fundament flows{site_option(site)}"
 
 
 def lock_finding(site: Site, site_dir: Path) -> str | None:

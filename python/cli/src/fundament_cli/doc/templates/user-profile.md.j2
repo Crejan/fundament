@@ -40,7 +40,7 @@ Your profile does not log in there, so no way through it leads to a host for you
 {% endif %}
 {% if p.ssh and p.admin %}
 
-**A config for your ssh.** An administrator's is in no guide: `fundament doc SITE --ssh-config {{ p.name }} FILE`, where the site's checkout is, writes it to a path of your own.
+**A config for your ssh.** An administrator's is in no guide: `fundament doc --ssh-config {{ p.name }} FILE`, run where the site's checkout is, writes it to a path of your own.
 {% elif p.ssh %}
 
 **A config for your ssh.** With [`{{ p.ssh.file }}`](../{{ p.ssh.file }}) you type a host's name

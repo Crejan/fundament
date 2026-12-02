@@ -12,7 +12,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 - **Taking the site over:** [reaching the site](reach.md), then [operations](operations.md) and
   [findings](findings.md).
 - **Using the site:** the user guide is a tree of its own, built with
-  `fundament doc {{ s.dir }} --audience users`; {{ publish }}.
+  `fundament doc --site {{ s.dir }} --audience users`; {{ publish }}.
 - **Changing the site, as a person or an agent:** start at {{ entry }}; look in
   [the site's own catalogue]({{ catalogue_page }}) and in
   [the product's](reference/catalogue/index.md) before designing anything new.
@@ -51,7 +51,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Findings](findings.md) | {% if counts.acknowledged %}{{ counts.findings }} new, {{ counts.acknowledged }} acknowledged{% else %}{{ counts.findings }} {{ "finding" if counts.findings == 1 else "findings" }}{% endif %} |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 {% for p in parts %}
-| Part {{ p.name }} | {{ p.hosts }} that travel, as the part's own load: [hosts]({{ p.at }}hosts/index.md), [network]({{ p.at }}network/index.md), [services]({{ p.at }}services.md), [flows]({{ p.at }}flows/index.md); its findings by `fundament check {{ s.dir }}/{{ p.name }}` |
+| Part {{ p.name }} | {{ p.hosts }} that travel, as the part's own load: [hosts]({{ p.at }}hosts/index.md), [network]({{ p.at }}network/index.md), [services]({{ p.at }}services.md), [flows]({{ p.at }}flows/index.md); its findings by `fundament check --site {{ s.dir }}/{{ p.name }}` |
 {% endfor %}
 
 ## Hosts by converge tier

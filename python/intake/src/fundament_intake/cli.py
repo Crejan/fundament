@@ -20,7 +20,7 @@ from typing import Any
 
 from fundament_model import ModelError, load_site
 from fundament_secrets.errors import SettingsError
-from fundament_secrets.site import parts_of, site_directory, split_part
+from fundament_secrets.site import add_site_option, parts_of, site_directory, split_part
 
 from . import adopt as adoption
 from . import boot as booting
@@ -62,8 +62,7 @@ class Output:
 
 def _base(prog: str, doc: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog=f"fundament {prog}", description=doc, allow_abbrev=False)
-    p.add_argument("--site", help="the site directory (default: the nearest site.yml at or "
-                   "above .)")
+    add_site_option(p)
     p.add_argument("--json", action="store_true", help="events and the result as JSON lines")
     return p
 

@@ -1,9 +1,7 @@
-"""`fundament secret [SITE_DIR] <op> ...`: the operator's door to the store.
+"""`fundament secret [--site DIR] <op> ...`: the operator's door to the store.
 
-The site directory comes first, as in every fundament command; `--site DIR` stays as an
-alias, and a call that starts with an op reads `$FUNDAMENT_SITE_DIR`, else the nearest
-directory at or above the working directory holding `site.yml` (`site.site_directory`; a
-site directory spelled like an op is written `./check`).
+The site is `--site DIR`, before or after the op; omitted, the nearest directory at or above
+the working directory holding `site.yml` (`site.site_directory`).
 
 Precondition (decisions 34, 40): on a controller that also runs agents, the agent boundary
 is the sandbox's path rule, not this program. Every local store path (the git-crypt checkout,
@@ -51,11 +49,10 @@ from .kinds import KINDS, encode, normalise
 from .modes import secret_mode
 from .provider import AGENT_SESSION, SANDBOX_SEGMENT, agent_session
 from .refs import parse_ref
-from .site import load_view, parts_of, site_directory, split_part
+from .site import add_site_option, load_view, parts_of, site_directory, split_part
 from .store import Store, open_store
 
 OK, FAILED, USAGE, MISSING, UNAVAILABLE = 0, 1, 2, 3, 4
-SITE_ENV = "FUNDAMENT_SITE_DIR"
 
 
 class Refused(Exception):
@@ -384,11 +381,7 @@ COMMANDS = {"init": cmd_init, "init-store": cmd_init_store, "put": cmd_put, "get
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="fundament secret", description=__doc__.splitlines()[0],
-                                usage="fundament secret [SITE_DIR | --site DIR] <op> ...")
-    p.add_argument("--site", default=os.environ.get(SITE_ENV),
-                   help="the site directory, an alias of the first positional "
-                        f"(default: ${SITE_ENV}, else the nearest site.yml at or above .)")
+    p = argparse.ArgumentParser(prog="fundament secret", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="op", required=True)
     s = sub.add_parser("init", help="fill a generate slot with its generator; prints the "
                        "public part")
@@ -435,14 +428,12 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--map", required=True)
     s.add_argument("--from", dest="from_dir", required=True)
     s.add_argument("--apply", action="store_true", help="write; without it a dry run")
+    add_site_option(p, *sub.choices.values(), part=True)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
-    # cli-iface: a first word that is neither an option nor an op is the site directory.
-    if argv and not argv[0].startswith("-") and argv[0] not in COMMANDS:
-        argv = ["--site", *argv]
     try:
         args = parser().parse_args(argv)
     except SystemExit as exc:

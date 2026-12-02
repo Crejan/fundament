@@ -1,7 +1,7 @@
 [project]
 name = "fundament-cli"
 version = "0.6.0"
-description = "The fundament command, a site's interface: `fundament check|secret|converge|play|doc SITE_DIR ...`, a dispatcher over the commands packages register."
+description = "The fundament command, a site's interface: `fundament check|secret|converge|play|doc [--site DIR] ...`, a dispatcher over the commands packages register."
 requires-python = ">=3.12"
 dependencies = [
     # The site model: the inventory, the targets, the host keys, the unreachable targets and

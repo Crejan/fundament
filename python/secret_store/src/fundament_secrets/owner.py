@@ -136,8 +136,9 @@ def require(view: SiteView, file: Path, providers: Mapping[str, Provider], check
         lines.append(f"If it is another site's (a site {view.name} of another repository, or a "
                      "checkout another settings file names), run that site's commands first, or "
                      "here the last command alone.")
-        lines.append(f"fundament controller {shlex.quote(str(checkout))} check prints these with "
-                     "those of the run state, and none while a run or a session may be open.")
+        lines.append(f"fundament controller check --site {shlex.quote(str(checkout))} "
+                     "prints these with those of the run state, and none while a run or a "
+                     "session may be open.")
         if "keychain" in providers:
             lines.append(f"The keychain service is fundament/{view.key}; items under "
                          f"fundament/{view.name} are not read and not moved.")

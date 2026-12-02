@@ -1,4 +1,4 @@
-"""`fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]` and
+"""`fundament play [--site DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]` and
 `fundament play --list`.
 
 Runs a lifecycle playbook of a product collection the way the converge runs `converge.yml`
@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from fundament_secrets.provider import AGENT_SESSION, agent_session
+from fundament_secrets.site import add_site_option
 
 from . import release
 from .ansible_cfg import PLAY_VARS, SSH_CONFIG, playbook_argv
@@ -77,8 +78,7 @@ def parser() -> argparse.ArgumentParser:
     p = _Parser(prog="fundament play", allow_abbrev=False, add_help=False,
                 description="Run a lifecycle playbook of a product collection against a site. "
                             "-h or --help, as the only argument, prints this.")
-    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
-                   help="the site checkout (default: the nearest site.yml at or above .)")
+    add_site_option(p, part=True)
     p.add_argument("playbook", metavar="COLLECTION.PLAYBOOK", help="see fundament play --list")
     p.add_argument("-e", action="append", default=[], metavar="KEY=VALUE", dest="extra",
                    help="a variable the playbook reads; repeatable")
@@ -176,7 +176,7 @@ def pack_binding(ctx: Context) -> tuple[tuple[Any, ...], dict[str, Any]]:
     part = ctx.site.part
     if part is None:
         raise Refused(f"{PACK} packs a part of a site, started by: fundament part "
-                      f"{ctx.site_dir}/<part> pack")
+                      f"--site {ctx.site_dir}/<part> pack")
     home = ctx.snapshot.parent  # the site's directory in the snapshot, beside the part's path
     try:
         plan = model.plan(ctx.site, load_site(home))
@@ -184,7 +184,7 @@ def pack_binding(ctx: Context) -> tuple[tuple[Any, ...], dict[str, Any]]:
         raise Refused("; ".join(exc.problems)) from None
     binding = model.inputs(plan)
     binding["source"]["name"], binding["target"]["name"] = SOURCE, TARGET
-    binding["again"] = f"fundament part {ctx.site_dir}/{part.name} pack"
+    binding["again"] = f"fundament part pack --site {ctx.site_dir}/{part.name}"
     ends = (ssh.End(SOURCE, plan.source.address, plan.source.user, plan.source.key, home),
             ssh.End(TARGET, plan.target.address, plan.target.user, plan.target.key,
                     ctx.snapshot))
@@ -252,7 +252,7 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
         return Plan(named, named, write, lambda run: playbook_argv(
             run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff), ends=ends)
 
-    return run_playbook(args.site_dir, facts, plan_of)
+    return run_playbook(args.site, facts, plan_of)
 
 
 def main(argv: list[str] | None = None) -> int:

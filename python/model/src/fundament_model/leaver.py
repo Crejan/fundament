@@ -46,20 +46,20 @@ OFFBOARD_PAGE = "doc/operate/offboard-person.md"
 
 # What ends what a task file finds, by task file.
 ENDS = {
-    "account": "fundament converge SITE --limit {host}: local_accounts locks the account and "
+    "account": "fundament converge --limit {host}: local_accounts locks the account and "
                "removes its key file",
-    "approval_broker": "fundament person offboard SITE {login}: blocks the person at the broker "
+    "approval_broker": "fundament person offboard {login}: blocks the person at the broker "
                        "(`page block`, on its host)",
-    "key_files": "fundament converge SITE --limit {host}: the key files are written exactly",
-    "directory": "fundament person offboard SITE {login}: disables the entry, takes it out of "
+    "key_files": "fundament converge --limit {host}: the key files are written exactly",
+    "directory": "fundament person offboard {login}: disables the entry, takes it out of "
                  "its groups, clears its SSH keys",
-    "hosted_directory": "fundament person offboard SITE {login}",
-    "idp": "fundament person offboard SITE {login}: the user cache, the local user, its "
+    "hosted_directory": "fundament person offboard {login}",
+    "idp": "fundament person offboard {login}: the user cache, the local user, its "
            "passkeys, sessions and grants",
-    "ca": "fundament person offboard SITE {login}",
-    "dashboards": "fundament person offboard SITE {login}: ends the sessions, disables the "
+    "ca": "fundament person offboard {login}",
+    "dashboards": "fundament person offboard {login}: ends the sessions, disables the "
                   "user through its admin API",
-    "scratch": "fundament converge SITE --limit {host}: nfs_scratch removes the directory of a "
+    "scratch": "fundament converge --limit {host}: nfs_scratch removes the directory of a "
                "person who is not enabled",
 }
 assert set(ENDS) == LEAVER_ASKS
@@ -123,7 +123,7 @@ def _hosts(site: Site, login: str, person: Person | None) -> list[Holder]:
             continue
         if host.parked:
             out.append(Holder("account and key files", name, detail="the host is parked",
-                              do=f"fundament converge SITE --limit {name} once it is back"))
+                              do=f"fundament converge --limit {name} once it is back"))
             continue
         if local:
             uid = person.uid if person else next(
@@ -167,7 +167,7 @@ def _identity(site: Site, login: str, person: Person | None) -> list[Holder]:
                 "shared logins' keys", servers,
                 detail="an account whose keys are its group's keeps a member's key until "
                        "ipa_group_pubkeys runs again",
-                do="fundament converge SITE --limit <the directory's host>, once the entry is "
+                do="fundament converge --limit <the directory's host>, once the entry is "
                    "disabled"))
         life = f"its life is {info.max_life}" if info.max_life else "the directory's default"
         out.append(Holder("tickets and cached logins", state=LAPSES,
@@ -229,7 +229,7 @@ def _network(site: Site) -> list[Holder]:
             out.append(Holder(
                 f"mesh {name}", detail="the mesh inventory keeps no user",
                 do="in the mesh's management: remove the person's user and devices "
-                   "(fundament play SITE network.mesh_inventory lists the peers)"))
+                   "(fundament play network.mesh_inventory lists the peers)"))
     for name in gate_services(site):
         out.append(Holder(
             f"gate {name}", state=LAPSES,
@@ -280,10 +280,10 @@ def _data(site: Site, login: str, person: Person | None) -> list[Holder]:
             f"the person knew it: {whom}",
             do="change each (doc/operate/rotate-secret.md), where the person was in its group"))
     out.append(Holder(SLOTS, ask=STORE, by=login,
-                      do="fundament secret SITE rm <ref>, each; `fundament secret SITE check` "
+                      do="fundament secret rm <ref>, each; `fundament secret check` "
                          "lists them as orphans once the person is not enabled"))
     out.append(Holder(INVITATION, ask=STORE, by=login,
-                      do=f"fundament secret SITE rm {slot_prefix(login)}{SETUP_CODE}; it ends "
+                      do=f"fundament secret rm {slot_prefix(login)}{SETUP_CODE}; it ends "
                          "by its expires otherwise"))
     out.append(Holder(
         "administrator's own", detail="by hand, where the person administered the site",

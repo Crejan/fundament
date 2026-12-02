@@ -1,4 +1,4 @@
-"""`fundament doc [SITE_DIR] [--out DIR] [--build | --serve [--port N]]`: the site's
+"""`fundament doc [--site DIR] [--out DIR] [--build | --serve [--port N]]`: the site's
 documentation from its model. `fundament doc --reference-only`: the product reference of the
 installed release alone. `fundament doc --audience users`: the site's user guide (`users`), a
 tree of its own, default `.cache/doc-users`. `fundament doc --ssh-config PROFILE FILE`: one
@@ -43,7 +43,7 @@ from fundament_model import ModelError, load_site, persons
 from fundament_model.entities import Site
 from fundament_model.firewalls import firewall_role
 from fundament_secrets.errors import SettingsError
-from fundament_secrets.site import parts_of, site_directory
+from fundament_secrets.site import add_site_option, parts_of, site_directory
 
 from .. import acknowledged
 from ..check import check
@@ -662,8 +662,7 @@ def serve(zensical: str, out: Path, port: int | None) -> int:
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fundament doc", description=__doc__.splitlines()[0],
                                 allow_abbrev=False)
-    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
-                   help="the site directory (default: the nearest site.yml at or above .)")
+    add_site_option(p)
     p.add_argument("--out", metavar="DIR", type=Path,
                    help=f"the build directory (default: {DEFAULT_OUT}; with --serve "
                         f"{serve_dir('<site>')}-<digest>)")
@@ -791,8 +790,8 @@ def main(argv: list[str] | None = None) -> int:
     collections = release.collection_root()
     doc = release.doc_root()
     if args.reference_only:
-        if args.site_dir is not None or args.audience == "users":
-            print("doc: --reference-only reads no site; drop SITE_DIR and --audience users",
+        if args.site is not None or args.audience == "users":
+            print("doc: --reference-only reads no site; drop --site and --audience users",
                   file=sys.stderr)
             return USAGE
         out = _out(args, serve_dir("reference"))
@@ -800,7 +799,7 @@ def main(argv: list[str] | None = None) -> int:
         what = "doc: the product reference,"
     else:
         try:
-            site_dir = site_directory(args.site_dir).resolve()
+            site_dir = site_directory(args.site).resolve()
             site = load_site(site_dir)
             acknowledged.entries(site_dir)
         except (SettingsError, ModelError) as exc:

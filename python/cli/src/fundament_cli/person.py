@@ -1,5 +1,5 @@
 """A person's approval keys, from the machine they are made on into `persons.yml`:
-`fundament person invite [SITE_DIR] LOGIN` and `fundament person enrol [SITE_DIR] FILE`.
+`fundament person invite [--site DIR] LOGIN` and `fundament person enrol [--site DIR] FILE`.
 
 invite makes a one-time code, keeps it in `person/<login>/setup-code` with what it is for, writes
 the site bundle `<login>-<site>.pledge` and shows the code on the terminal. The bundle holds no
@@ -8,12 +8,12 @@ enrol takes the file the person's machine sends back, checks it against the open
 writes the person's four keys into `persons.yml` and runs `fundament check` where a key or a date
 changes, and deletes the code. It never commits. A refusal changes nothing.
 
-`fundament person offboard [SITE_DIR] LOGIN [--check] [--json]` ends what a person holds at
+`fundament person offboard [--site DIR] LOGIN [--check] [--json]` ends what a person holds at
 every holder a task file ends (`identity.offboard`), then says what is left as status does
 and exits with status's code; a holder that fails is named and the run goes on. `--check`
 is status.
 
-`fundament person status [SITE_DIR] LOGIN [--json]` says what a person still holds, one row per
+`fundament person status [--site DIR] LOGIN [--json]` says what a person still holds, one row per
 holder; it runs `identity.person_status` and writes nothing, on no host and in no file of the
 site. Exit 0 only when every row is `nothing`.
 
@@ -56,7 +56,7 @@ from fundament_secrets.errors import SecretError, SettingsError
 from fundament_secrets.generators import ssh_fingerprint, ssh_public_key
 from fundament_secrets.kinds import encode
 from fundament_secrets.provider import AGENT_SESSION, agent_session
-from fundament_secrets.site import site_directory
+from fundament_secrets.site import add_site_option, site_directory
 from fundament_secrets.store import Store, open_store
 
 from . import check, enrolment, yamledit
@@ -76,10 +76,8 @@ def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fundament person", allow_abbrev=False,
                                 description=__doc__.splitlines()[0].rstrip(":"))
     verbs = p.add_subparsers(dest="verb", required=True)
-    site_help = "the site directory (default: the nearest site.yml at or above .)"
     inv = verbs.add_parser("invite", allow_abbrev=False,
                            help="make a one-time code and the site bundle of a person")
-    inv.add_argument("site_dir", metavar="SITE_DIR", nargs="?", help=site_help)
     inv.add_argument("login", metavar="LOGIN", help="the person's login in persons.yml")
     inv.add_argument("--days", type=int, default=DAYS,
                      help=f"how long the invitation holds, 1 to {MAX_DAYS} (default {DAYS})")
@@ -87,24 +85,22 @@ def parser() -> argparse.ArgumentParser:
                      help="where the bundle is written (default: the working directory)")
     enr = verbs.add_parser("enrol", allow_abbrev=False,
                            help="write the keys a person's machine sent back into persons.yml")
-    enr.add_argument("site_dir", metavar="SITE_DIR", nargs="?", help=site_help)
     enr.add_argument("file", metavar="FILE", type=Path, help="the person's .enrolment file")
     enr.add_argument("--in-person", action="store_true",
                      help="record today as the date the keys were compared with their owner in "
                           "person (verified_on)")
     sta = verbs.add_parser("status", allow_abbrev=False,
                            help="what a person still holds, from every holder; writes nothing")
-    sta.add_argument("site_dir", metavar="SITE_DIR", nargs="?", help=site_help)
     sta.add_argument("login", metavar="LOGIN", help="a person of persons.yml or a retired login")
     sta.add_argument("--json", action="store_true", help="print the rows as JSON")
     off = verbs.add_parser("offboard", allow_abbrev=False,
                            help="end what a person holds at every holder, then status")
-    off.add_argument("site_dir", metavar="SITE_DIR", nargs="?", help=site_help)
     off.add_argument("login", metavar="LOGIN",
                      help="a person whose row is disabled, or a retired login")
     off.add_argument("--check", action="store_true",
                      help="status, and what would be ended; writes nothing")
     off.add_argument("--json", action="store_true", help="print the rows as JSON")
+    add_site_option(p, inv, enr, sta, off)
     return p
 
 
@@ -162,7 +158,7 @@ def invite(args: argparse.Namespace) -> int:
         raise Refused("the code is written only to a terminal, never into a pipe or a file")
     if not 1 <= args.days <= MAX_DAYS:
         raise Refused(f"--days {args.days}: 1 to {MAX_DAYS}")
-    path, site = _site(args.site_dir)
+    path, site = _site(args.site)
     login = _person(site, args.login).login
     if login in RESERVED_NAMES:
         raise Refused(f"{login}: the approval tools refuse it as a person's name")
@@ -307,7 +303,7 @@ def _write_checked(path: Path, login: str, keys: dict[str, str],
 
 
 def enrol(args: argparse.Namespace) -> int:
-    path, site = _site(args.site_dir)
+    path, site = _site(args.site)
     envelope = enrolment.read_envelope(_read(args.file))
     store = _store(path, site)
     found = [i for i in _invitations(store, site) if enrolment.tagged(envelope, i.code)]
@@ -349,8 +345,8 @@ def _converge(path: Path, site: Site) -> str:
     if broker is None:
         return "converge the approval broker's host."
     host = providers(site, broker.name)[0]
-    return (f"`fundament converge {path} --limit {host} --no-hubs` certifies `confirmed` and "
-            "`automatic`.")
+    return (f"`fundament converge --site {path} --limit {host} --no-hubs` certifies "
+            "`confirmed` and `automatic`.")
 
 
 # -- status ------------------------------------------------------------------------------------
@@ -375,7 +371,7 @@ def _asked(path: Path, site: Site, login: str, playbook: str, check: bool, ask: 
     from .converge import play as plays
 
     plan = leaver.holders(site, login)
-    run = argparse.Namespace(site_dir=str(path), playbook=playbook,
+    run = argparse.Namespace(site=str(path), playbook=playbook,
                              extra=[f"person={login}"], check=check, diff=False)
     seen: dict[str, Any] = {}
 
@@ -413,7 +409,7 @@ def status(args: argparse.Namespace) -> int:
     """The play asks every holder a task file can ask, on the hosts, in check mode; the store's
     own rows come from its listing; the model names the rest. A holder without an answer is
     `not asked`. Exit 0 only where every row is `nothing`."""
-    path, site = _site(args.site_dir)
+    path, site = _site(args.site)
     code, reported, plan = _asked(path, site, args.login, STATUS_PLAY, True, not args.json)
     rows = _rows(path, site, args.login, reported, plan)
     _print(rows, args.json)
@@ -425,7 +421,7 @@ def offboard(args: argparse.Namespace) -> int:
     first: the next converge would undo the run. `--check` is status, and says which of the
     held rows the run would end. Exit code as status's; a failed holder is named and the run
     went on to the next."""
-    path, site = _site(args.site_dir)
+    path, site = _site(args.site)
     try:
         ending = {(e["holder"], e["host"]) for e in leaver.ends(site, args.login)}
     except ModelError as exc:

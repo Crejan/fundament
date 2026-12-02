@@ -444,7 +444,7 @@ def host_commands(site: Site, name: str, link: Linker) -> list[str]:
     host goes by the part's path."""
     h = site.hosts[name]
     where = "<site-dir>" if site.part is None else f"<site-dir>/{site.part.name}"
-    ssh = f"`fundament ssh {where} {name}`"
+    ssh = f"`fundament ssh --site {where} {name}`"
     if h.parked:
         return ["parked: kept in the model, never converged or logged in to by the product"]
     if h.travelling:
@@ -454,7 +454,7 @@ def host_commands(site: Site, name: str, link: Linker) -> list[str]:
         return ["not converged: its policy comes from its own play, which "
                 f"{link.handbook('operations.md', 'operations')} names"]
     if converged(site, name):
-        return [f"`fundament converge {where} --limit {name}`", ssh]
+        return [f"`fundament converge --site {where} --limit {name}`", ssh]
     if h.login is not None:
         return ["not converged here: a play reaches it as its own user", ssh]
     return ["not converged here: a device, or a host without the `managed` class"]

@@ -1,4 +1,4 @@
-"""`fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
+"""`fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
 [--rekey HOST]`
 
 Runs the product's `converge.yml` against the site, with a configuration and environment
@@ -29,7 +29,7 @@ from fundament_model.entities import PHASES
 from fundament_model.inventory import PCT_CONNECTION
 from fundament_model.profile_table import ANSIBLE_TAGS
 from fundament_secrets.errors import OperatorStep, SettingsError
-from fundament_secrets.site import public_rel, site_directory, split_part
+from fundament_secrets.site import add_site_option, public_rel, site_directory, split_part
 
 from . import boundary, release, report
 from .ansible_cfg import LOG, PLAY_REPORT, child_argv, child_env, write_config
@@ -85,8 +85,7 @@ def parser() -> argparse.ArgumentParser:
     p = _Parser(prog="fundament converge", allow_abbrev=False, add_help=False,
                 description="Converge a site from its model, hermetic. -h or --help, as "
                             "the only argument, prints this.")
-    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
-                   help="the site checkout (default: the nearest site.yml at or above .)")
+    add_site_option(p, part=True)
     p.add_argument("--limit", action="append", default=[], metavar="NAME",
                    help="a model host or class; repeatable; adds their hubs")
     p.add_argument("--tags", metavar="T[,T]",
@@ -148,13 +147,13 @@ def site_target(argument: str | None, part: bool = True) -> tuple[Path, str | No
     except SettingsError as exc:
         raise Refused(str(exc)) from None
     if problem := path_refusal(text):
-        raise Refused(f"SITE_DIR {problem}")
+        raise Refused(f"--site {problem}")
     if not os.path.isabs(text) or ".." in Path(text).parts:
-        raise Refused(f"{text}: SITE_DIR must be an absolute path without '..' (a relative "
+        raise Refused(f"{text}: --site must be an absolute path without '..' (a relative "
                       "path follows the working directory)")
     site_dir, part = split_part(text.rstrip("/") or "/")
     if os.path.realpath(site_dir) != str(site_dir) or not site_dir.is_dir():
-        raise Refused(f"{text}: SITE_DIR must be an existing directory and its own real path, "
+        raise Refused(f"{text}: --site must be an existing directory and its own real path, "
                       "or a part of one")
     return site_dir, part
 
@@ -304,7 +303,7 @@ def part_host_refusal(site, name: str, site_dir: Path | None = None) -> str | No
     if part is None:
         return None
     return (f"{name}: a host of part {part}, not of site {site.info.name}; a run takes the "
-            f"site or one part, never both: name the part, {site_dir or 'SITE'}/{part}")
+            f"site or one part, never both: name the part, --site {site_dir or 'SITE'}/{part}")
 
 
 def same_site(read, checked) -> None:
@@ -574,7 +573,7 @@ def converge(args, facts: dict[str, Any]) -> int:
                     lambda run: child_argv(run, check=args.check, diff=args.diff,
                                            tags=args.tags), args.rekey)
 
-    return run_playbook(args.site_dir, facts, plan_of)
+    return run_playbook(args.site, facts, plan_of)
 
 
 def _code(exc: Exception) -> int:

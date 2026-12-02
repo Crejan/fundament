@@ -1,4 +1,4 @@
-"""`fundament check [SITE_DIR] [--roles-out FILE]`: what a site runs before it commits.
+"""`fundament check [--site DIR] [--roles-out FILE]`: what a site runs before it commits.
 
 One command over what the site Makefiles glued together: the load, every model problem at
 once (exit 2, one `model:` line each on stderr); then, one line each on stdout, the load's
@@ -14,7 +14,7 @@ load never does. A site with parts (`parts/<part>.yml`) is answered for itself a
 each part: the load's findings, the part's lock and whether the part is fresh (what its pack
 sent, read from this controller's run state: `fundament_cli.pack.stale`), each line behind
 `part <name>: `, each load with its own closing line, the exit status the worst; a part's
-path (`SITE/<part>`) answers for that part alone. A part's lines are acknowledged in the
+path (`--site SITE/<part>`) answers for that part alone. A part's lines are acknowledged in the
 site's file, by an entry that names the part. The first line on stderr
 names the release and the commit it was built from, as `fundament --version` does. Exit 0
 with no line, 1 with any, acknowledged or not, 2 refused. `--roles-out` writes the site's role
@@ -40,7 +40,7 @@ from fundament_model.rolespecs import collect, render
 from fundament_model.site_roles import tree_problems
 from fundament_model.vulns import expired_lines
 from fundament_secrets.errors import SettingsError
-from fundament_secrets.site import parts_of, site_directory, split_part
+from fundament_secrets.site import add_site_option, parts_of, site_directory, split_part
 
 from . import acknowledged, layout, pack
 from .converge import release
@@ -50,8 +50,7 @@ from .converge.errors import FAILED, OK, USAGE
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fundament check", description=__doc__.splitlines()[0],
                                 allow_abbrev=False)
-    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
-                   help="the site directory (default: the nearest site.yml at or above .)")
+    add_site_option(p, part=True)
     p.add_argument("--roles-out", metavar="FILE", type=Path,
                    help="write the site roles' catalogue here when they pass")
     p.add_argument("--acknowledge-template", action="store_true",
@@ -122,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         return OK
     print(release.identity(), file=sys.stderr)
     try:
-        site_dir, part = split_part(site_directory(args.site_dir, part=True).resolve())
+        site_dir, part = split_part(site_directory(args.site, part=True).resolve())
     except SettingsError as exc:
         print(str(exc), file=sys.stderr)
         print("check -: refused (1 problem(s))", file=sys.stderr, flush=True)

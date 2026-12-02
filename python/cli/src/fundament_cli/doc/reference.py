@@ -141,7 +141,7 @@ _ANSIBLE_LINE = re.compile(rf"\bansible-playbook {NAMESPACE}\.([a-z_]+)\.([a-z_]
 def _play_form(text: str) -> str:
     """A playbook's usage line in the form the CLI runs it: `fundament play`, where one does."""
     return _ANSIBLE_LINE.sub(lambda m: m.group(0) if m.group(1) == play.RESERVED
-                             else f"fundament play <site-dir> {m.group(1)}.{m.group(2)}", text)
+                             else f"fundament play {m.group(1)}.{m.group(2)}", text)
 
 
 _FQCN = re.compile(rf"\b{NAMESPACE}\.([a-z_]+)\.([a-z_]+)\b")

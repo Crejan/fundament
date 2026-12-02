@@ -1,6 +1,5 @@
-"""The `fundament` command, a site's interface: `fundament <command> SITE_DIR [args]`, one
-command per entry point; `check`, `secret`, `converge` and `play` take the site directory as
-their first positional argument.
+"""The `fundament` command, a site's interface: `fundament <command> [--site DIR] [args]`, one
+command per entry point; a command that works on a site takes it as `--site DIR`.
 
 A package registers a command in the group `fundament.commands` as a callable taking the
 remaining argv and returning an exit code. It stays a dispatcher, so a command's package owns
@@ -22,7 +21,7 @@ def _commands() -> dict[str, object]:
 
 def _usage(stream) -> None:
     names = sorted(_commands())
-    print("usage: fundament <command> SITE_DIR [args]", file=stream)
+    print("usage: fundament <command> [--site DIR] [args]", file=stream)
     print(f"commands: {', '.join(names) or 'none installed'}", file=stream)
 
 

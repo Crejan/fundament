@@ -1,4 +1,4 @@
-"""`fundament part SITE_DIR/PART pack [--overwrite NAME]... [--check]`: what a part of a
+"""`fundament part pack --site SITE_DIR/PART [--overwrite NAME]... [--check]`: what a part of a
 site travels with, sent before departure, and the record of it.
 
 It sends, from the site to the part and never back: the site's newest full directory
@@ -143,7 +143,7 @@ def pack(site_dir: Path, part: str, overwrite: Sequence[str], check: bool,
         record = {}
     sent_path.unlink(missing_ok=True)
     started = datetime.now(UTC)
-    args = [where, PACK, "-e", f"snapshot={SNAPSHOT}{started:%Y-%m-%dT%H-%M-%SZ}",
+    args = ["--site", where, PACK, "-e", f"snapshot={SNAPSHOT}{started:%Y-%m-%dT%H-%M-%SZ}",
             "-e", f"result={sent_path}"]
     if overwrite:
         args += ["-e", f"overwrite={','.join(overwrite)}"]
@@ -177,7 +177,7 @@ def pack(site_dir: Path, part: str, overwrite: Sequence[str], check: bool,
     if plan.archive is not None:
         _say(f"  a human's, never run by a pack: the restore of the directory on "
              f"{plan.archive.copy}, where it does not hold this archive yet:")
-        _say(f"    fundament play {where} identity.restore_directory -e host="
+        _say(f"    fundament play --site {where} identity.restore_directory -e host="
              f"{plan.archive.copy} -e archive={record[model.ARCHIVE]['name']}")
     return OK
 
@@ -201,7 +201,7 @@ def stale(site: Any, site_dir: Path, now: datetime | None = None) -> list[str]:
     except (ConvergeError, SecretError, OSError, KeyError, TypeError, ValueError) as exc:
         return [f"part {part.name}: what was sent to it cannot be read "
                 f"({type(exc).__name__}: {exc}); it is not known to be fresh"]
-    again = f"`fundament part SITE/{part.name} pack` sends it"
+    again = f"`fundament part pack --site SITE/{part.name}` sends it"
     out = [f"{what}: never sent to part {part.name}; {again}"
            for key, what in wanted.items() if key not in record]
     if written is not None and ((now or datetime.now(UTC)) - written).total_seconds() > within:

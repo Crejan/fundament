@@ -1,4 +1,4 @@
-"""`fundament cp [SITE_DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]`
+"""`fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]`
 
 One copy between this controller and a model host, `HOST:PATH` on one side, in a
 `fundament ssh` session: root with the automation key in a short-lived agent, every host key
@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from fundament_model._check import NAME
+from fundament_secrets.site import add_site_option
 
 from .converge import cli, ssh
 from .converge.errors import OK, Refused
@@ -212,13 +213,10 @@ def owner_of(text: str | None) -> tuple[str | None, str | None]:
 
 def parser() -> argparse.ArgumentParser:
     p = cli._Parser(prog="fundament cp", allow_abbrev=False, add_help=False,
-                    usage="fundament cp [SITE_DIR] SRC DST [--owner USER[:GROUP]] "
-                          "[--mode MODE] [--delete]",
                     description="Copy a file or directory to or from a model host, HOST:PATH "
                                 "on one side, as root with the site's automation key. -h or "
                                 "--help, as the only argument, prints this.")
-    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
-                   help="the site checkout (default: the nearest site.yml at or above .)")
+    add_site_option(p, part=True)
     p.add_argument("src", metavar="SRC", help="a local path or HOST:PATH")
     p.add_argument("dst", metavar="DST", help="a local path or HOST:PATH, the exact target")
     p.add_argument("--owner", metavar="USER[:GROUP]", help="the target's owner on the host")
@@ -251,7 +249,7 @@ def copy_command(args: argparse.Namespace, record: dict[str, Any]) -> int:
                   mode=args.mode, delete=args.delete)
     rsync = resolve_rsync()
     record["rsync"] = rsync
-    with session(args.site_dir, host, record) as live:
+    with session(args.site, host, record) as live:
         with timed(record, "probe"):
             probed = live.run(over(live.tools["ssh"], live.config, live.site, live.way,
                                    ["sh", "-c", PROBE, "sh", remote.path]))

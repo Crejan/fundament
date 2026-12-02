@@ -279,7 +279,7 @@ class GitCrypt(Provider):
         # on-disk reading of the default's parents would otherwise name a missing ~/.config.
         if not os.path.lexists(self.root):
             raise SettingsError(f"{self.type}.checkout {self.root}: no such directory; "
-                                "`fundament secret SITE_DIR init-store` creates a store there")
+                                "`fundament secret init-store --site DIR` creates a store there")
         problem = outside_sandbox(self.root)
         if problem:
             raise StoreDenied(f"{self.type}.checkout {problem}")

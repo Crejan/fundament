@@ -6,6 +6,7 @@ This package never imports the model: `fundament.secrets.site` names a callable
 
 from __future__ import annotations
 
+import argparse
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -49,6 +50,18 @@ def site_directory(argument: str | os.PathLike | None, cwd: str | os.PathLike | 
         if (candidate / SITE_FILE).is_file():
             return candidate
     raise SettingsError(f"no {SITE_FILE} at or above {here}; name the site directory")
+
+
+def add_site_option(parser: argparse.ArgumentParser, *verbs: argparse.ArgumentParser,
+                    part: bool = False) -> None:
+    """`--site DIR` on `parser` and on each of its sub-verb parsers `verbs`, so it is taken
+    before or after the verb. Read it as `args.site` and give it to `site_directory`; a
+    sub-verb's copy has no default, so it never overrides one given before the verb."""
+    where = "the site directory, or <site dir>/<part>" if part else "the site directory"
+    help_text = f"{where} (default: the nearest site.yml at or above the working directory)"
+    parser.add_argument("--site", metavar="DIR", default=None, help=help_text)
+    for verb in verbs:
+        verb.add_argument("--site", metavar="DIR", default=argparse.SUPPRESS, help=help_text)
 
 
 def split_part(path: str | os.PathLike) -> tuple[Path, str | None]:

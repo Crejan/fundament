@@ -21,7 +21,7 @@ from .entities import (
     Service,
     Site,
     public_file,
-    site_word,
+    site_option,
 )
 from .errors import ModelError
 from .params import path_problem
@@ -452,10 +452,10 @@ def approvals_serve_nobody(site: Site) -> list[str]:
 def host_key_missing(site: Site, host: str) -> str:
     """Why a managed host has no host key half yet: the one line of its finding
     (`inventory.host_key_findings`) and of every binding that needs the half."""
-    ref, where = f"host/{host}/ssh-host-key", site_word(site)
+    ref, where = f"host/{host}/ssh-host-key", site_option(site)
     return (f"host {host}: {public_file(site, ref)} is missing, so no run, "
             "cluster or broker pins the key the host presents and its host key delivery is "
-            f"pending: `fundament secret {where} init {ref}` writes the file "
+            f"pending: `fundament secret init{where} {ref}` writes the file "
             "(where init says the ref exists, the store holds it without its half: `fundament "
-            f"secret {where} rm {ref}`, then init); commit the file, and the "
+            f"secret rm{where} {ref}`, then init); commit the file, and the "
             "host's next converge installs the key")

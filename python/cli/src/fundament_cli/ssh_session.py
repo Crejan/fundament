@@ -1,4 +1,4 @@
-"""`fundament ssh [SITE_DIR] HOST [-t] [-- CMD...]` and `fundament ssh-config [SITE_DIR]`.
+"""`fundament ssh [--site DIR] HOST [-t] [-- CMD...]` and `fundament ssh-config [--site DIR]`.
 
 `ssh` takes the operator to a model host as its login (root; a play target's own) with the
 site's automation key, one session built from the converge's parts: the boundary and the
@@ -39,6 +39,7 @@ from typing import Any
 
 from fundament_secrets.errors import OperatorStep, StoreDenied
 from fundament_secrets.provider import AGENT_SESSION, agent_session
+from fundament_secrets.site import add_site_option
 
 from .converge import boundary, cli, release, report, snapshot, ssh
 from .converge.ansible_cfg import AGENT, SSH_CONFIG, tool_env
@@ -125,8 +126,8 @@ def session_argv(ssh_path: str, config: Path, site: str, way: Reach, command: li
 def unpinned_refusal(site_dir: Path, hosts: list[str]) -> str:
     return (f"no pinned host key for {', '.join(hosts)} (no public half, no slot value, "
             "nothing carried here); a session never trusts on first use: converge it once "
-            f"(fundament converge {site_dir} --limit {hosts[0]}), or merge another "
-            f"controller's carried file (fundament controller {site_dir} import-known-hosts "
+            f"(fundament converge --site {site_dir} --limit {hosts[0]}), or merge another "
+            f"controller's carried file (fundament controller import-known-hosts --site {site_dir} "
             "FILE)")
 
 
@@ -252,7 +253,7 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
                                                 read=frozenset(contacted))
             if empty:
                 raise Missing("play target host key(s) not imported: " + ", ".join(
-                    f"{h} ({ref}; fundament secret {where} put {ref} --from-file <file>, "
+                    f"{h} ({ref}; fundament secret put --site {where} {ref} --from-file <file>, "
                     "after an out-of-band check)" for h, ref in empty))
             with timed(record, "known_hosts"):
                 known = ssh.KnownHosts(path, settings.state)
@@ -337,12 +338,11 @@ def run_session_verb(verb: str, body: Callable[[dict[str, Any]], int]) -> int:
 
 def ssh_parser() -> argparse.ArgumentParser:
     p = cli._Parser(prog="fundament ssh", allow_abbrev=False, add_help=False,
-                    usage="fundament ssh [SITE_DIR] HOST [-t] [-- CMD...]",
+                    usage="fundament ssh [--site DIR] [-t] HOST [-- CMD...]",
                     description="A shell or a command on a model host as root, with the site's "
                                 "automation key in a session agent. -h or --help, as the "
                                 "only argument, prints this.")
-    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
-                   help="the site checkout (default: the nearest site.yml at or above .)")
+    add_site_option(p, part=True)
     p.add_argument("host", metavar="HOST", help="a model host; a pct guest runs on its node")
     p.add_argument("-t", action="store_true", dest="tty",
                    help="a terminal for CMD (a shell and pct enter always take one)")
@@ -367,7 +367,7 @@ def parse(p: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace:
 def ssh_command(args: argparse.Namespace, command: list[str], record: dict[str, Any]) -> int:
     host = ssh.alias_word(args.host, "HOST")
     record["host"] = host
-    with session(args.site_dir, host, record) as live:
+    with session(args.site, host, record) as live:
         with timed(record, "ssh"):
             code = live.run(live.argv(command, args.tty))
         record["exit"] = code
@@ -421,8 +421,8 @@ def config_lines(site_dir: Path) -> list[str]:
         where = f"the lines carried in {state / ssh.KNOWN_HOSTS}"
     except (cli.ConvergeError, StoreDenied, OSError) as exc:
         state, carried = Path("<state>"), {}
-        why = (f"the run state lies under the bare site name: fundament controller {site_dir} "
-               "check") if isinstance(exc, OperatorStep) else exc
+        why = (f"the run state lies under the bare site name: fundament controller check --site "
+               f"{site_dir}") if isinstance(exc, OperatorStep) else exc
         where = f"no carried file ({why})"
     modes = ssh.session_modes(inv, strict, halves, carried)
     session = state / SESSIONS / "s-<id>"
@@ -432,7 +432,7 @@ def config_lines(site_dir: Path) -> list[str]:
         agent = Path("<socket dir>") / AGENT
     lines = [f"# fundament ssh-config {name}: what a `fundament ssh` session pins, from the "
              f"working tree and {where}; no store is read, nothing is written.",
-             "# Connections through it need `fundament ssh SITE HOST` or `fundament cp`: the "
+             "# Connections through it need `fundament ssh HOST` or `fundament cp`: the "
              "key is in the session's agent only while the session runs.",
              "#", "# pinned host keys"]
     for host, mode in sorted(modes.items()):
@@ -457,7 +457,7 @@ def config_lines(site_dir: Path) -> list[str]:
         missing = [h for h in hops(inv, way) if h not in modes and h != host]
         through = f"; refused while {', '.join(missing)} has no pinned key" if missing else ""
         if way.vmid is not None:
-            lines.append(f"#   {host}: a pct guest: fundament ssh {name} {host} runs pct enter "
+            lines.append(f"#   {host}: a pct guest: fundament ssh {host} runs pct enter "
                          f"{way.vmid} on {way.host}.{name}{through}")
         elif host not in modes:
             first_use.append(host)
@@ -476,14 +476,13 @@ def config_main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="fundament ssh-config", allow_abbrev=False,
                                 description="What a fundament ssh session's configuration "
                                             "pins for every host; read-only, no store.")
-    p.add_argument("site_dir", metavar="SITE_DIR", nargs="?",
-                   help="the site checkout (default: the nearest site.yml at or above .)")
+    add_site_option(p)
     try:
         args = p.parse_args(argv)
     except SystemExit as exc:
         return 0 if exc.code == 0 else USAGE
     try:
-        lines = config_lines(cli.site_path(args.site_dir))
+        lines = config_lines(cli.site_path(args.site))
     except (Refused, OSError) as exc:
         print(report.escaped(f"refused: {exc}"), file=sys.stderr)
         return USAGE

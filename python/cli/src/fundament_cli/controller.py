@@ -1,5 +1,5 @@
-"""`fundament controller [SITE_DIR] check` and `fundament controller [SITE_DIR]
-import-known-hosts FILE`: a controller made ready to converge a site.
+"""`fundament controller check [--site DIR]` and `fundament controller
+import-known-hosts [--site DIR] FILE`: a controller made ready to converge a site.
 
 `check` is read-only: one line per prerequisite, `ok:` or `finding:` with its fix. It reads
 no secret value (the automation key by `exists` only) and writes nothing. The network: one
@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from fundament_secrets.errors import OperatorStep, SecretError, StoreDenied
+from fundament_secrets.site import add_site_option
 
 from .converge import boundary, release, report, ssh
 from .converge.cli import shared_dirs, site_path
@@ -42,7 +43,6 @@ from .converge.settings import (
     socket_refusal,
 )
 
-OPS = ("check", "import-known-hosts")
 PENDING = "pending-delivery"
 # The trust a converge would give a host now, in the report's words (`report.ACCEPTED`).
 TRUST = {
@@ -222,7 +222,8 @@ def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Lin
     from fundament_secrets.gitcrypt import GitCrypt
 
     if isinstance(store, SecretError):
-        return [_refusal("store", store, f"fundament secret {site_dir} status names the cause")]
+        return [_refusal("store", store,
+                         f"fundament secret status --site {site_dir} names the cause")]
     lines = []
     for type_, provider in sorted(store.providers.items()):
         # A clone's remote is read once, by its position.
@@ -232,11 +233,11 @@ def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Lin
                 lines.append(_clone(provider, status, settings))
             except SecretError as exc:  # changed under the check, or a setting it refuses
                 lines.append(Line("store clone", str(exc),
-                                  f"fundament secret {site_dir} status names the cause"))
+                                  f"fundament secret status --site {site_dir} names the cause"))
         else:
             lines.append(Line(f"store {type_}", f"{status.state} {status.detail}".strip(),
                               None if status.usable else
-                              f"fundament secret {site_dir} status names the cause"))
+                              f"fundament secret status --site {site_dir} names the cause"))
     lines += [Line("store path rule", f"{f.ref} {f.problem}", "move the path below a "
                    "secrets/ directory under the home") for f in store.boundary()]
     key = ssh.AUTOMATION_KEY
@@ -248,7 +249,7 @@ def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Lin
         lines.append(Line("automation key", f"{key} is in the store (exists; its value is "
                           "not read)") if present else
                      Line("automation key", f"{key} is not in the store",
-                          f"fundament secret {site_dir} put {key} --from-file <key file>"))
+                          f"fundament secret put --site {site_dir} {key} --from-file <key file>"))
     return lines
 
 
@@ -336,41 +337,37 @@ def _trust(site, site_dir: Path, settings: RunSettings) -> list[Line]:
         fix = None
         if word in (ssh.FIRST_USE, ssh.HASHED):
             fix = (f"import the carried file of a controller that reached them (fundament "
-                   f"controller {site_dir} import-known-hosts <its known_hosts>); else check "
-                   "each fingerprint out of band after the first run")
+                   f"controller import-known-hosts --site {site_dir} <its known_hosts>); "
+                   "else check each fingerprint out of band after the first run")
         lines.append(Line("host trust", f"{word} ({TRUST[word]}): {', '.join(hosts)}", fix))
     return lines
 
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fundament controller", description=__doc__.splitlines()[0],
-                                usage="fundament controller [SITE_DIR] check | "
-                                      "import-known-hosts FILE", allow_abbrev=False)
+                                allow_abbrev=False)
     ops = p.add_subparsers(dest="op", required=True)
-    ops.add_parser("check", help="one line per prerequisite of a converge on this controller, "
-                   "with its fix; read-only")
+    checking = ops.add_parser("check", help="one line per prerequisite of a converge on this "
+                              "controller, with its fix; read-only")
     s = ops.add_parser("import-known-hosts", help="merge another controller's carried "
                        "known_hosts (its <state>/known_hosts) into this one's")
     s.add_argument("file", metavar="FILE", type=Path)
+    add_site_option(p, checking, s)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
-    site = None
-    # As in `fundament secret`: a first word that is neither an option nor an op is the site.
-    if argv and not argv[0].startswith("-") and argv[0] not in OPS:
-        site, argv = argv[0], argv[1:]
     try:
         args = parser().parse_args(argv)
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
     try:
         if args.op == "check":
-            lines = check(site_path(site))
+            lines = check(site_path(args.site))
             code = FAILED if any(line.fix is not None for line in lines) else OK
         else:
-            lines, code = import_known_hosts(site_path(site), args.file), OK
+            lines, code = import_known_hosts(site_path(args.site), args.file), OK
     except NotLoaded as exc:
         for problem in exc.problems:
             print(report.escaped(f"model: {problem}"), file=sys.stderr)

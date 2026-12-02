@@ -2829,7 +2829,7 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
 
     if "trust" in areas and signer(site) is not None and site.site_ca_intermediate is None:
         items = Refusal(f"host {host}: the trust area imports the online signer and "
-                        "public/site/ca/intermediate.pub is missing; run `fundament play SITE "
+                        "public/site/ca/intermediate.pub is missing; run `fundament play "
                         "identity.ca_intermediate` and commit the public half")
     return {
         "opnsense_converge_url": _api_url(site, host, value("delegate")),

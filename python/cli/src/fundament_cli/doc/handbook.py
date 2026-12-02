@@ -253,7 +253,7 @@ def _committed(site_dir: Path) -> set[str] | None:
 
 
 def secrets(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
-    """Every slot `fundament secret <site> slots` prints, by gate, with the hosts whose
+    """Every slot `fundament secret slots` prints, by gate, with the hosts whose
     run renders it and the controller plays that read it, and the source the site's
     hand-written file names: for a `stop` slot, or for any other the site imported instead."""
     slots_view = view(site, site_dir)
@@ -311,7 +311,7 @@ def secrets(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
 APPLIANCE_PLAY = "network.opnsense_converge"
 SITE_ROLES_PLAY = "linux.site_roles"
 GUEST_PLAY = "virt.guest_state"
-# Started by `fundament part SITE/<part> pack` alone; the task list names its page.
+# Started by `fundament part pack --site SITE/<part>` alone; the task list names its page.
 PACK_PLAY = "storage.pack_part"
 
 
@@ -422,14 +422,14 @@ def operations(site: Site, site_dir: Path, playbooks: dict[str, dict[str, Any]],
                                                if _tier(site, h) in TIERS else len(TIERS), h)):
         kept, left = hubs(host)
         rows.append({"host": link("host", host), "tier": _tier(site, host),
-                     "command": f"`fundament converge {name} --limit {host}`",
+                     "command": f"`fundament converge --site {name} --limit {host}`",
                      "hubs": ", ".join(kept), "left": ", ".join(left)})
     applying = site_plays(site, playbooks)
 
     def own_plays(host: str) -> list[dict[str, str]]:
         """The plays besides the converge play whose roles the host carries."""
         return [{"play": p, "what": v["what"], "kind": play_kind(p),
-                 "command": f"`fundament play {name} {p}"
+                 "command": f"`fundament play --site {name} {p}"
                  + (f" -e {v['var']}={host}`" if v["var"] else "`")}
                 for p, v in applying.items() if p != APPLIANCE_PLAY and runs_on(site, v, host)]
 

@@ -1,8 +1,8 @@
-"""`fundament part SITE_DIR/PART build`: one re-runnable command that builds a part of a site
+"""`fundament part build --site SITE_DIR/PART`: one re-runnable command that builds a part of a site
 at home.
 
 It orders converges and plays the product has, each a run of the part alone (`SITE_DIR/PART`
-is its site argument, so the load and the store's view are the part's), as a first install
+is its `--site`, so the load and the store's view are the part's), as a first install
 orders them: the node, which creates its guests; each router VM by its build play; each
 restored copy of the directory; the twins. It keeps no record of a run: a converge and a play
 are idempotent and ask their hosts, so a second build runs them again and they change nothing
@@ -19,7 +19,7 @@ counts as done. Before its first step the build stops while a host key of the pa
 Exit: 0 built; a failed run's own status; 2 usage, a site's path, a part that does not load;
 3 a human's act is due, or a host key is pending.
 
-`fundament part SITE_DIR/PART pack`, the second verb, sends the part what it travels with
+`fundament part pack --site SITE_DIR/PART`, the second verb, sends the part what it travels with
 before departure: `fundament_cli.pack`.
 """
 
@@ -37,7 +37,7 @@ from typing import Any
 
 from fundament_model import ModelError, load_site
 from fundament_secrets.errors import StoreDenied
-from fundament_secrets.site import parts_of
+from fundament_secrets.site import add_site_option, parts_of
 
 from . import pack
 from .converge import boundary, release, report
@@ -45,7 +45,6 @@ from .converge.cli import site_target
 from .converge.errors import FAILED, MISSING, OK, UNAVAILABLE, USAGE, ConvergeError, Refused
 from .converge.settings import load_run_settings
 
-VERBS = ("build", "pack")
 # The acts a build showed, in the part's run state.
 RECORD = "build.json"
 BOOTSTRAP = "fundament.network.opnsense_bootstrap"
@@ -83,7 +82,7 @@ def _converge(where: str, hosts: Sequence[str], stop: tuple[str, ...] = ()) -> R
     # No hubs: the build converges every host it builds in full, in order, and a hub of a
     # limited run may not exist yet.
     limits = [word for host in hosts for word in ("--limit", host)]
-    return Run("converge", (where, *limits, "--no-hubs"), stop)
+    return Run("converge", ("--site", where, *limits, "--no-hubs"), stop)
 
 
 def plan(site: Any, where: str) -> tuple[list[Run | Act], list[str]]:
@@ -111,25 +110,25 @@ def plan(site: Any, where: str) -> tuple[list[Run | Act], list[str]]:
         roles = {entry.role for entry in role_list(site, name)}
         firewall = ("-e", f"fundament_firewall={name}")
         if BOOTSTRAP in roles:
-            steps.append(Run("play", (where, "network.opnsense_build", *firewall)))
+            steps.append(Run("play", ("--site", where, "network.opnsense_build", *firewall)))
         elif APPLIANCE in roles:
-            left.append(f"appliance {name}, no router VM: `fundament play {where} "
+            left.append(f"appliance {name}, no router VM: `fundament play --site {where} "
                         f"network.opnsense_converge {' '.join(firewall)}`, --check first")
     copies = sorted({host for service in directory_services(site)
                      if site.services[service].params.get("restored_copy")
                      for host in providers(site, service) if host in managed})
     steps += [_converge(where, [name], (
         f"{name} is a restored copy of the realm: its converge fails while it holds no realm, "
-        f"and the failed task names its backup directory. `fundament part {where} pack` sends "
-        f"the newest full archive of the directory of site {part.site} there, its .versions "
-        "file with it, and prints the restore (by hand into that directory where no dataset "
-        "holds it); then",
-        f"  fundament play {where} identity.restore_directory -e host={name} "
+        f"and the failed task names its backup directory. "
+        f"`fundament part pack --site {where}` sends the newest full archive of the "
+        f"directory of site {part.site} there, its .versions file with it, and prints the "
+        "restore (by hand into that directory where no dataset holds it); then",
+        f"  fundament play --site {where} identity.restore_directory -e host={name} "
         "-e archive=<ipa-full-...>")) for name in copies]
     for name in part.shares:
         share = site.storage.shares[name]
         steps.append(Act(f"share/{name}", (
-            f"share {name}: `fundament part {where} pack` sends its dataset {share.dataset} "
+            f"share {name}: `fundament part pack --site {where}` sends its dataset {share.dataset} "
             f"from site {part.site}, before the twins are converged."
             if share.dataset else
             f"share {name}: no play of the product brings its content from site {part.site}. "
@@ -139,7 +138,7 @@ def plan(site: Any, where: str) -> tuple[list[Run | Act], list[str]]:
     if twins:
         steps.append(_converge(where, twins))
     built = {part.node, *copies, *twins}
-    left += [f"{name}, the part's own: once it is installed, `fundament converge {where} "
+    left += [f"{name}, the part's own: once it is installed, `fundament converge --site {where} "
              f"--limit {name}`" for name in managed if name not in built]
     return steps, left
 
@@ -180,7 +179,7 @@ def build(site_dir: Path, part: str) -> int:
     from fundament_model.inventory import host_key_findings
 
     where, head = str(site_dir / part), f"part {site_dir.name}/{part} build"
-    again = f"then run it again: fundament part {where} build"
+    again = f"then run it again: fundament part build --site {where}"
     try:
         site = load_site(site_dir / part)
     except ModelError as exc:
@@ -226,9 +225,8 @@ def build(site_dir: Path, part: str) -> int:
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
-        prog="fundament part", description=__doc__.splitlines()[0], allow_abbrev=False,
-        usage="fundament part SITE_DIR/PART (build | pack [--overwrite NAME]... [--check])")
+    p = argparse.ArgumentParser(prog="fundament part", description=__doc__.splitlines()[0],
+                                allow_abbrev=False)
     verbs = p.add_subparsers(dest="verb", required=True)
     verbs.add_parser("build", help="the part's converges and plays in order, stopping where "
                      "a human must act; run again, it goes on")
@@ -241,26 +239,23 @@ def parser() -> argparse.ArgumentParser:
     packing.add_argument("--check", action="store_true",
                          help="ask both ends everything a pack asks and refuse what it "
                               "would refuse; send nothing")
+    add_site_option(p, *verbs.choices.values(), part=True)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
-    target = None
-    # As in `fundament controller`: a first word that is neither an option nor a verb is the
-    # part's path.
-    if argv and not argv[0].startswith("-") and argv[0] not in VERBS:
-        target, argv = argv[0], argv[1:]
     try:
         args = parser().parse_args(argv)
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
     try:
-        site_dir, part = site_target(target)
+        site_dir, part = site_target(args.site)
         if part is None:
             names = ", ".join(parts_of(site_dir)) or "none"
             raise Refused(f"{site_dir} is a site, and this command takes a part of one: "
-                          f"fundament part {site_dir}/<part> {args.verb} (its parts: {names})")
+                          f"fundament part {args.verb} --site {site_dir}/<part> "
+                          f"(its parts: {names})")
         if args.verb == "pack":
             return pack.pack(site_dir, part, args.overwrite, args.check, run)
         return build(site_dir, part)

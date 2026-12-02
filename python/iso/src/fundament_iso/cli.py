@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from fundament_secrets.errors import SettingsError
-from fundament_secrets.site import site_directory
+from fundament_secrets.site import add_site_option, site_directory
 
 from .build import LAYOUTS, BuildError, build
 from .usb import write_usb
@@ -17,15 +17,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fundament iso", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     make = sub.add_parser("build", help="build the site's autoinstall ISO")
-    make.add_argument("--site", type=Path,
-                      help="the site directory (default: the nearest site.yml at or above .)")
     make.add_argument("--layout", choices=sorted(LAYOUTS), default="bare-metal",
                       help="bare-metal (LUKS, LVM) or vm (plain ext4)")
     make.add_argument("--keyboard", default="us", help="the keyboard layout")
     stick = sub.add_parser("usb", help="write a built ISO to a USB stick")
     stick.add_argument("iso", type=Path, nargs="?", help="the image; none lists the built ones")
+    add_site_option(parser, make)
     args = parser.parse_args(argv)
     if args.command == "usb":
+        if args.site is not None:
+            parser.error("usb takes no site")
         return write_usb(args.iso)
     try:
         site = site_directory(args.site)
