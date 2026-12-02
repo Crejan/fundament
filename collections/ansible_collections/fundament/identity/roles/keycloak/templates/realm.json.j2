@@ -2103,7 +2103,7 @@
             "{{ keycloak_federation_connection_url }}"
           ],
           "customUserSearchFilter": [
-            "(!(nsAccountLock=TRUE))"
+            "{{ keycloak_federation_user_filter }}"
           ],
           "debug": [
             "false"

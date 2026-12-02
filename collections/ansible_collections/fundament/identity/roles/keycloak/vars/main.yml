@@ -3,6 +3,8 @@
 keycloak_unit: fundament-idp
 keycloak_install_dir: /opt/keycloak
 keycloak_federation_component_name: directory
+# Hides a disabled directory entry from the realm; the import and the converge both carry it.
+keycloak_federation_user_filter: "(!(nsAccountLock=TRUE))"
 keycloak_passkey_only_flow_alias: "PK only"
 keycloak_recovery_flow_alias: "account recovery"
 # The model's flow word to the realm's flow: the passkey flow, or the engine's stock password one.

@@ -50,6 +50,7 @@
       bindDn: ["{{ keycloak_federation_bind_dn }}"]
       startTls: ["false"]
       editMode: [READ_ONLY]
+      customUserSearchFilter: ["{{ keycloak_federation_user_filter }}"]
       fullSyncPeriod: ["{{ keycloak_federation_full_sync_period | string }}"]
       connectionTimeout: ["{{ (keycloak_federation_connection_timeout * 1000) | string }}"]
       readTimeout: ["{{ (keycloak_federation_read_timeout * 1000) | string }}"]
