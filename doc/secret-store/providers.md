@@ -130,6 +130,10 @@ write is `O_NOFOLLOW` and set to 0600 on its descriptor.
 fundament secret SITE_DIR init-store [--remote URL]
 ```
 
+A store is usable only once it has a remote: without `--remote` the store is made, and `status`
+prints `unconfigured` (`the branch tracks nothing, not a branch of origin`) until the remote is
+added and the branch pushed (`gitcrypt.py`, `init_store` and `_branch`).
+
 The command first records the site's repository in the settings file, made
 where there is none (`owner.record`,
 [index.md#whose-store-it-is](index.md#whose-store-it-is)), so no store is made

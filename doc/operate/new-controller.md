@@ -35,6 +35,11 @@ fundament secret SITE init site/automation-key
 fundament secret SITE list
 ```
 
+A store is usable only once it has a remote: every operation needs the branch to track one, so
+`init-store` without `--remote` makes the store and `fundament secret SITE status` then prints
+`unconfigured` with the message `the branch tracks nothing, not a branch of origin` until the
+two commands it printed (`git remote add`, `git push -u`) are run.
+
 `make init` in the site directory (`fundament controller SITE check`) names what is still
 missing on the way, each with its command; it creates nothing itself.
 
