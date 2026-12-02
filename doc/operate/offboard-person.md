@@ -21,6 +21,36 @@ with [the directory and its IdP](#the-directory-and-its-idp-by-hand); everything
 - `fundament check SITE`, `fundament flows --site SITE` (a VPN segment's `members` or a source
   group may have changed), commit.
 
+## What a person still holds
+
+`fundament person status SITE LOGIN [--json]`, from the controller, by the operator. It asks every
+holder the site has, whatever the person's profile says (a profile says what a person should get,
+not what they have), and writes nothing: no file of the site, nothing on a host (the play runs in
+check mode and uses reads alone), nothing in the store. `LOGIN` is a row of `persons.yml`, a retired
+login, or on a hosted site any login. An agent session is refused.
+
+One row per holder: `holder`, `host`, `state`, `detail`, `do` (the step that ends it). The states:
+
+| State | Means |
+|---|---|
+| `nothing` | asked, and it holds nothing |
+| `held` | asked, and it holds what `detail` says |
+| `lapses` | nobody can end it; `detail` says until when |
+| `not asked` | not asked, and `detail` says why; `do` is the hand step |
+
+A holder that was to be asked and gave no answer (the host was not reached, a read failed, a task
+file stated nothing) is `not asked: no answer`, never `nothing`. Exit 0 only when every row is
+`nothing`; a site with a hand step does not reach it. The IdP row also says whether its federation
+filters locked users out of the realm.
+
+Asked: the account and the key files of each converged host, the directory, the IdP, the online
+signer (the serials the journal names, a revoked one is not told apart), the dashboards, the
+scratch shares, the hosted directory, the store's slots and an open invitation. Named with their
+hand step: the chat, the remote console, the seat manager, the approval broker, booking, file
+shares, an appliance's root keys and identity list, a mesh, a gate's cookie, shared passwords, the
+administrator's own access. A site's own type with `own_auth` adds one `leaver` line
+([../model/catalogue.md#the-leaver-block](../model/catalogue.md#the-leaver-block)).
+
 ## What the product does, per backend
 
 | | `local` | `directory` | `hosted-ldap` |

@@ -344,6 +344,7 @@ entry that owns a mechanism and the consumer that renders it:
 | `deliveries` | type | [people.md#deliveries](people.md#deliveries) |
 | `directory` | type | [people.md#the-backend-is-derived](people.md#the-backend-is-derived), [idp.md#queries](idp.md#queries) |
 | `sso`, `publish_defaults` | type | [idp.md](idp.md) |
+| `leaver` | type | [`fundament person status`](#the-leaver-block) |
 | `observability` | type, class | [operations.md#observability](operations.md#observability) |
 | `restore` | type | [storage.md#backups](storage.md#backups) |
 
@@ -366,6 +367,25 @@ on a type, with the rest of a type's keys in
 [services.md#what-a-type-carries](services.md#what-a-type-carries); on a class the keys of
 [Classes](#the-keys). The `directory` block (the directory's user and group containers): the IdP's federation needs
 the containers.
+
+### The leaver block
+
+A type that keeps users of its own (`sso`, `own_auth`, `persons` or `directory`) says how a
+leaver's access there is found and ended, in one of two forms, and the load refuses the type
+without one:
+
+- `leaver: {by: login|mail, ask: <task file>}`: a task file of the identity collection
+  (`playbooks/tasks/leaver/`, the names `account`, `ca`, `dashboards`, `directory`,
+  `hosted_directory`, `idp`, `key_files`, `scratch`) asks the provider read-only, by the person's
+  login or mail address.
+- `leaver: {do: <the step a hand does>}`: nobody can ask the provider; the step is printed as
+  the row's `do`.
+
+`fundament person status SITE LOGIN` reads the block of each service the site binds, on each of
+its providers, and names every holder in a row `{holder, host, state, detail, do}`
+([../operate/offboard-person.md#what-a-person-still-holds](../operate/offboard-person.md#what-a-person-still-holds)).
+The holders that are no type (accounts and key files, the store's slots, VPN, a gate's cookie,
+shared passwords) are listed in `fundament_model.leaver`. A site's own type adds one line.
 
 A block is **active** while its type has a provider or its class a host,
 implied classes counting (`active_types`, `active_classes`). Every

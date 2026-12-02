@@ -204,6 +204,28 @@ exporter restarts with the collector, and of the metrics host the alert
 `NfsClientMountstatsMissing` is per client: it names a client that is up and reports no working
 collector for an hour, and no longer fires where every client is off or mounts nothing.
 
+### A type that keeps users says how a leaver is ended
+
+From the release with `fundament person status`
+([offboard-person.md](offboard-person.md#what-a-person-still-holds)), a service type of the
+site's own `catalogue/service-types.yml` that keeps users (a `sso`, `own_auth`, `persons` or
+`directory` block) carries one more line, and the load refuses the type without it:
+
+```
+service type <type>: keeps users (sso, own_auth) and does not say how a leaver's access there is
+ended; add the line `leaver: {do: <the step a hand does>}`, or `leaver: {by: login|mail, ask:
+<task file>}` where a task file of the product asks it (account, ca, dashboards, ...)
+```
+
+Add under the type, with the words of the step a hand does at that application:
+
+```yaml
+  leaver: {do: "delete the user in the application's admin page"}
+```
+
+A site's own type has no task file to ask it, so its line is a `do`. Nothing changes at a
+converge; `fundament person status` then names the type in a row `not asked` with that step.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

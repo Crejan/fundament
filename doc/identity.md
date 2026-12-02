@@ -43,6 +43,7 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, revoke the person's certificates at the online signer, end each service's sessions; every holder is attempted, and the run fails naming each one not done ([below](#people-on-a-hosted-directory)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
+| `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode; `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |
 | `ca_revoke` | `cert_serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
 
 No test runs a role of this collection in a play: the checks read its files or render one, and the
