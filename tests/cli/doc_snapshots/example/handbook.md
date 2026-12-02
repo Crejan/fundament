@@ -365,6 +365,7 @@ controller-side one of a collection the site runs. Each runs as
 | identity.hbac_enforce | Turns the scoped HBAC rules into enforcement; never part of a converge. |
 | identity.issue_certificate | Issues one person's certificate: `host` the directory server, `person` the login. |
 | identity.onboard | Onboard a person: the user, its uid, keys and the profile's groups, at the hosted workspace directory or in the site's directory. |
+| identity.person_status | What a person still holds, asked of every holder of the site that can be asked. |
 | identity.recovery_window | Opens or closes a person's recovery window. |
 | identity.restore_directory | Restores a full archive that already lies on this server's backup storage. |
 | identity.rotate_certificate | Revokes a person's live certificates (reason 4, superseded) and reissues. |
