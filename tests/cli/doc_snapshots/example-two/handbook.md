@@ -325,6 +325,7 @@ controller-side one of a collection the site runs. Each runs as
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
 | identity.ca_revoke | Revoke at the online signer: one serial, or every certificate still valid of a person. |
 | identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
+| identity.offboard | Ends what a person holds, at every holder the site has that a task file can end. |
 | identity.person_status | What a person still holds, asked of every holder of the site that can be asked. |
 | network.mesh_inventory | A read-only inventory of the mesh provider's account. |
 | network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |

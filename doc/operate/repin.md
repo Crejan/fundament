@@ -235,6 +235,21 @@ Add under the type, with the words of the step a hand does at that application:
 A site's own type has no task file to ask it, so its line is a `do`. Nothing changes at a
 converge; `fundament person status` then names the type in a row `not asked` with that step.
 
+### An offboarding ends the IdP's and the directory's holders
+
+From the release with `fundament person offboard`
+([offboard-person.md](offboard-person.md#the-command)), two things reach a site:
+
+- A converge of the IdP's host compares the federation's filter on locked directory entries
+  (`(!(nsAccountLock=TRUE))`) with the other plain keys of the federation and pushes it where the
+  realm lacks it, as a realm not made by the import did. The engine may refuse the write: the
+  converge then fails, and the row `fundament person status` shows for the IdP says whether the
+  filter is live. Run `fundament converge SITE --check` first: the IdP's host shows a changed task.
+- On a directory site the offboarding takes a person out of every group of their own but the
+  directory's `ipausers`, the recovery group first, and prints them before it does. A group a
+  leaver was in only for a right they had is gone with them; a group that was kept for them by hand
+  is not. Nothing runs by itself: only the operator's `fundament person offboard` does.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

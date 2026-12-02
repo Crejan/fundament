@@ -40,7 +40,7 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `recovery_window` | `directory`, `idp`, `person`, `window`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
 | `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); the operator's alone |
-| `offboard` | `person` | hosted-ldap: suspend, drop groups, sign out, revoke the person's certificates at the online signer, end each service's sessions; every holder is attempted, and the run fails naming each one not done ([below](#people-on-a-hosted-directory)) |
+| `offboard` | `person` | ends what the person holds at the hosted directory or the directory, the IdP, the online signer and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
 | `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode; `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |
@@ -229,7 +229,9 @@ party past the CRL's nextUpdate alerts (`CrlStale`, [observability.md](observabi
 `fundament ca revoke SITE <serial|login>` runs `identity.ca_revoke` on the signer's host; the
 offboarding (`identity.offboard`) revokes every certificate still valid issued to the person.
 A person's certificates are found in the signer's journal (one JSON line per issued
-certificate): journald on that host must keep at least the longest validity it issues.
+certificate): journald on that host must keep at least the longest validity it issues. A signer
+whose journal holds nothing of it from before that window (vacuumed, or younger than the
+validity) is not asked: `fundament-ca-revoke` exits 3 and says so, and status shows `not asked`.
 
 **Expiry.** Every site-CA leaf on a host (SSH host certificate, host TLS certificate, the
 signer's own) is watched by `fundament-cert-expiry` and alerts at 21 and 7 days
@@ -285,13 +287,15 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   `/home/<login>`, `/bin/bash`, primary) and `sshPublicKeys` exactly as the row lists them: this is
   the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
   An existing user is updated, not recreated.
-- **offboard**: suspends the user, removes every group membership, `users.signOut` (web and
-  device sessions, sign-in cookies), then revokes the person's certificates at the online signer,
-  then ends each `sso` service's own sessions: the dashboards through Grafana's admin API on its
-  host (logout on every device where a session is open, then disable); a remote console has no
-  session API and is named for the operator to remove by hand. What closes access comes first.
+- **offboard**: removes every group membership and the SSH keys, suspends the user, then
+  `users.signOut` (web and device sessions, sign-in cookies); the same command goes on to the
+  online signer's certificates and the dashboards' sessions through Grafana's admin API (logout on
+  every device where a session is open, then disable). The memberships go before the suspension,
+  so a run that stops half way has taken the rights first. A user the provider does not know is
+  no failure, and a run on a person already offboarded changes nothing. The sign-out is no read of
+  the Directory API: it runs at every offboarding and is never counted as a change.
   A holder that fails or is not reached is recorded and the next is attempted all the same; the
-  last task fails the run and names each holder not done, with its host.
+  last task fails the run and names each holder not ended, with its host.
 - **A dashboards user from the provider**: Grafana refuses to disable a user with external auth
   info (500 `Could not disable external user`, `AdminDisableUser` in `pkg/api/admin_users.go`).
   Such a user was created at its first sign-in without a password, so with the provider's account

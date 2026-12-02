@@ -364,6 +364,7 @@ controller-side one of a collection the site runs. Each runs as
 | identity.export_realm | Read-only capture of the live realm into `dest` on the controller, for a diff. |
 | identity.hbac_enforce | Turns the scoped HBAC rules into enforcement; never part of a converge. |
 | identity.issue_certificate | Issues one person's certificate: `host` the directory server, `person` the login. |
+| identity.offboard | Ends what a person holds, at every holder the site has that a task file can end. |
 | identity.onboard | Onboard a person: the user, its uid, keys and the profile's groups, at the hosted workspace directory or in the site's directory. |
 | identity.person_status | What a person still holds, asked of every holder of the site that can be asked. |
 | identity.recovery_window | Opens or closes a person's recovery window. |
