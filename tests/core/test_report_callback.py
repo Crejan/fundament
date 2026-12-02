@@ -1,5 +1,5 @@
 """The report callback fed in-process: phase 0 fields, refs and
-public fields only, the exit code a phase 0 failure sets, the recap."""
+public fields only, the exit code a phase 0 failure sets, the recap, what a play stated."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ def result(action: str, data: dict):
 
 class Stats:
     processed = {"b": 1, "a": 1}
+    custom = {"a": {"person_status": [{"holder": "idp", "state": "held"}]}}
 
     def summarize(self, host):
         return {"ok": 2, "failures": 1 if host == "b" else 0}
@@ -51,6 +52,7 @@ def test_phase_0_and_the_recap(tmp_path):
     assert play["gate"] == {"missing": ["site/licence"], "generated": {}, "to_mint": [],
                             "disabled": [], "failed": True, "msg": "missing"}
     assert play["recap"] == {"a": {"ok": 2, "failures": 0}, "b": {"ok": 2, "failures": 1}}
+    assert play["stated"] == Stats.custom
     assert "never kept" not in (tmp_path / "play.json").read_text()
     assert (tmp_path / "play.json").stat().st_mode & 0o777 == 0o600
 

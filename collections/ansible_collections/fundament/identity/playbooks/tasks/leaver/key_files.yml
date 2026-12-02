@@ -1,0 +1,32 @@
+---
+# The person's keys in a converged host's key files: root's, where a person with `root` has
+# theirs, and a shared login's, whose keys are its group's. `ask.keys` are the row's keys as
+# type and blob, so a comment changes nothing. The person's own file is the account's row.
+- name: Find the host's key files
+  ansible.builtin.find:
+    paths: /etc/ssh/admin_keys
+    file_type: file
+  register: leaver_key_files
+
+- name: Read the key files
+  ansible.builtin.slurp:
+    src: "{{ item.path }}"
+  loop: "{{ leaver_key_files.files | rejectattr('path', 'eq', '/etc/ssh/admin_keys/' ~ ask.by)
+            | list }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: leaver_key_files_read
+
+- name: Answer for the key files
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {%- set out = [] -%}
+        {%- for read in leaver_key_files_read.results -%}
+        {%-   set text = read.content | b64decode -%}
+        {%-   if ask['keys'] | select('in', text) | list | length > 0 -%}
+        {%-     set _ = out.append('a key of the person in ' ~ read.item.path) -%}
+        {%-   endif -%}
+        {%- endfor -%}
+        {{ out }}
+      notes: []

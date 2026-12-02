@@ -1,0 +1,52 @@
+---
+# What a person still holds, asked of every holder of the site that can be asked.
+# `fundament person status SITE LOGIN` starts it, adds the holders nobody can ask and prints
+# the report.
+# fundament play SITE identity.person_status -e person=<login> --check
+# Read-only: the model names the holders the site has (`fundament_model.leaver`), each is asked
+# on its host by its task file under tasks/leaver/, and each answer travels in the run's report
+# (`set_stats`): no play task writes a file, on the controller or on a host. Run in check mode,
+# where a task that is not marked a read does not run at all. A holder that fails or is not
+# reached is "not asked" in the report, never "nothing", and does not stop the next.
+- name: Find the holders the site has
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Refuse a run without a person
+      ansible.builtin.assert:
+        that: person | default('') | length > 0
+        fail_msg: "-e person=<login>, a row of persons.yml or a retired login"
+        quiet: true
+
+    - name: Read the holders from the model
+      ansible.builtin.set_fact:
+        person_status_asks: "{{ lookup('fundament.identity.model', 'leaver', person) }}"
+
+    - name: Give each host its holders
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: person_status_asked
+        person_status_asks: "{{ person_status_asks | selectattr('target', 'eq', item) | list }}"
+      loop: "{{ person_status_asks | map(attribute='target') | unique
+                | reject('eq', 'localhost') | list }}"
+      changed_when: false
+
+    - name: Ask the holders the controller reaches
+      ansible.builtin.include_tasks: tasks/leaver.yml
+      loop: "{{ person_status_asks | selectattr('target', 'eq', 'localhost') | list }}"
+      loop_control:
+        loop_var: ask
+        label: "{{ ask.holder }}"
+
+# A host that is not reached drops out and states nothing: its holders are "not asked".
+- name: Ask each host's holders
+  hosts: person_status_asked
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Ask a holder
+      ansible.builtin.include_tasks: tasks/leaver.yml
+      loop: "{{ person_status_asks }}"
+      loop_control:
+        loop_var: ask
+        label: "{{ ask.holder }}"

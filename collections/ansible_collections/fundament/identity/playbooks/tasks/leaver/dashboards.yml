@@ -1,0 +1,45 @@
+---
+# The person's user and sessions at the dashboards server, through the admin API on the host as
+# grafana_revoke reads it: the user by mail (a google sign-in's login), else by login, then its
+# sessions. The server cannot disable a user that signs in through the IdP, so an enabled user
+# is said in the notes and only a session is held.
+- name: Find the user
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ ask.port }}/api/users/lookup?loginOrEmail={{ item | urlencode }}"
+    url_username: admin
+    url_password: "{{ lookup('fundament.core.secret', 'service/' ~ ask.service ~ '/admin-password') }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  loop: ["{{ ask.mail }}", "{{ ask.login }}"]
+  register: leaver_dashboards_lookup
+  no_log: true
+  check_mode: false
+
+- name: Take the user apart
+  ansible.builtin.set_fact:
+    leaver_dashboards_user: "{{ (leaver_dashboards_found | first).json if leaver_dashboards_found else {} }}"
+  vars:
+    leaver_dashboards_found: >-
+      {{ leaver_dashboards_lookup.results | selectattr('status', 'eq', 200) | list }}
+
+- name: Read the user's sessions
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ ask.port }}/api/admin/users/{{ leaver_dashboards_user.id }}/auth-tokens"
+    url_username: admin
+    url_password: "{{ lookup('fundament.core.secret', 'service/' ~ ask.service ~ '/admin-password') }}"
+    force_basic_auth: true
+  register: leaver_dashboards_tokens
+  when: leaver_dashboards_user | length > 0
+  no_log: true
+  check_mode: false
+
+- name: Answer for the dashboards
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {{ ['sessions: ' ~ leaver_dashboards_tokens.json | length]
+           if leaver_dashboards_tokens.json | default([]) | length > 0 else [] }}
+      notes: >-
+        {{ ['no user: never signed in'] if leaver_dashboards_user | length == 0
+           else ['a user, ' ~ ('disabled' if leaver_dashboards_user.isDisabled | default(false)
+                               else 'enabled')] }}

@@ -1,0 +1,15 @@
+---
+# The person at the hosted directory, read through the workspace's Admin SDK on the controller
+# (the action's `status`): whether the user is active, its group memberships, its SSH keys.
+- name: Read the person at the hosted directory
+  fundament.identity.workspace_person:
+    action: status
+    person: "{{ ask.login }}"
+  register: leaver_hosted
+  check_mode: false
+
+- name: Answer for the hosted directory
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: "{{ leaver_hosted.held }}"
+      notes: "{{ leaver_hosted.notes }}"

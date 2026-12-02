@@ -1,0 +1,17 @@
+---
+# The person's directory on each scratch export of the host: `nfs_scratch` removes it at a
+# converge once the person is not enabled, so until then the files are held. `ask.exports` are
+# the exports the host serves as scratch.
+- name: Look for the person's directory
+  ansible.builtin.stat:
+    path: "{{ item }}/{{ ask.by }}"
+  loop: "{{ ask.exports }}"
+  register: leaver_scratch_dirs
+
+- name: Answer for the scratch shares
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {{ leaver_scratch_dirs.results | selectattr('stat.exists') | map(attribute='item')
+           | map('regex_replace', '^(.*)$', 'files in \1/' ~ ask.by) | list }}
+      notes: []

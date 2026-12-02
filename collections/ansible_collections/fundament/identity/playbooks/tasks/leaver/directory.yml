@@ -1,0 +1,51 @@
+---
+# The person's entry in the directory, read over ldapi as root on the directory's host, the way
+# ipa_group_pubkeys reads it: no admin password, no ticket. `ask.realm` names the socket,
+# `ask.users` is the users' base, `ask.default_groups` the directory's own group of every user.
+# An entry that is disabled and in no group beside it, with no key, holds nothing.
+- name: Read the entry
+  ansible.builtin.command:
+    argv:
+      - ldapsearch
+      - -LLL
+      - -o
+      - ldif-wrap=no
+      - -Y
+      - EXTERNAL
+      - -H
+      - "ldapi://%2Frun%2Fslapd-{{ ask.realm | replace('.', '-') }}.socket"
+      - -b
+      - "{{ ask.users }}"
+      - "(uid={{ ask.by }})"
+      - nsAccountLock
+      - memberOf
+      - ipaSshPubKey
+  register: leaver_directory_entry
+  changed_when: false
+  check_mode: false
+
+- name: Answer for the directory
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {{ (['an entry that is not disabled']
+            if leaver_directory_found and not leaver_directory_locked else [])
+           + (['member of ' ~ leaver_directory_groups | join(', ')]
+              if leaver_directory_groups else [])
+           + (['an SSH key in the entry'] if leaver_directory_keys else []) }}
+      notes: >-
+        {{ ['no entry'] if not leaver_directory_found
+           else (['a disabled entry'] if leaver_directory_locked else []) }}
+  vars:
+    leaver_directory_lines: "{{ leaver_directory_entry.stdout_lines }}"
+    leaver_directory_found: >-
+      {{ leaver_directory_lines | select('match', '(?i)^dn: ') | list | length > 0 }}
+    leaver_directory_locked: >-
+      {{ leaver_directory_lines | select('match', '(?i)^nsAccountLock: TRUE$')
+         | list | length > 0 }}
+    leaver_directory_groups: >-
+      {{ leaver_directory_lines | select('match', '(?i)^memberOf: ')
+         | map('regex_replace', '(?i)^memberOf: cn=([^,]+),.*$', '\1')
+         | reject('in', ask.default_groups) | sort | list }}
+    leaver_directory_keys: >-
+      {{ leaver_directory_lines | select('match', '(?i)^ipaSshPubKey:') | list }}

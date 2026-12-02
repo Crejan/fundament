@@ -1,0 +1,107 @@
+---
+# The person at the IdP, by its admin REST API on the host with the permanent admin's token,
+# as flush_user_cache and passkey_coverage take it: the local user, its passkeys, and the
+# sessions and grants the offboard page reads. `ask.idp_realm` is the application realm. It also
+# says whether the federation filters locked users out of the realm: without that filter a
+# disabled directory entry still signs in.
+- name: Obtain a master-realm admin token
+  ansible.builtin.uri:
+    url: "http://localhost:{{ ask.port }}/realms/master/protocol/openid-connect/token"
+    method: POST
+    body_format: form-urlencoded
+    body:
+      client_id: admin-cli
+      grant_type: password
+      username: admin
+      password: "{{ lookup('fundament.core.secret', 'service/' ~ ask.service ~ '/admin-password') }}"
+    status_code: 200
+  register: leaver_idp_token
+  no_log: true
+  check_mode: false
+
+- name: Read the user
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ ask.port }}/admin/realms/{{ ask.idp_realm }}/users?username={{
+      ask.by | urlencode }}&exact=true
+    headers:
+      Authorization: "Bearer {{ leaver_idp_token.json.access_token }}"
+    status_code: 200
+  register: leaver_idp_users
+  no_log: true
+  check_mode: false
+
+- name: Read the federation
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ ask.port }}/admin/realms/{{ ask.idp_realm
+      }}/components?type=org.keycloak.storage.UserStorageProvider
+    headers:
+      Authorization: "Bearer {{ leaver_idp_token.json.access_token }}"
+    status_code: 200
+  register: leaver_idp_components
+  no_log: true
+  check_mode: false
+
+- name: Read the passkeys
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ ask.port }}/admin/realms/{{ ask.idp_realm }}/users/{{
+      leaver_idp_user.id }}/credentials
+    headers:
+      Authorization: "Bearer {{ leaver_idp_token.json.access_token }}"
+    status_code: 200
+  register: leaver_idp_credentials
+  when: leaver_idp_user | length > 0
+  no_log: true
+  check_mode: false
+
+# The product's roles do not read these two; the offboard page names both. A read that fails
+# is said in the notes and never taken for an empty answer.
+- name: Read the sessions and the grants
+  ansible.builtin.uri:
+    url: >-
+      http://localhost:{{ ask.port }}/admin/realms/{{ ask.idp_realm }}/users/{{
+      leaver_idp_user.id }}/{{ item }}
+    headers:
+      Authorization: "Bearer {{ leaver_idp_token.json.access_token }}"
+    status_code: 200
+  loop: [sessions, consents]
+  register: leaver_idp_beside
+  when: leaver_idp_user | length > 0
+  failed_when: false
+  no_log: true
+  check_mode: false
+
+- name: Answer for the IdP
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {{ (['a local user (' ~ ('enabled' if leaver_idp_user.enabled | default(true) else 'disabled') ~ ')']
+            if leaver_idp_user | length > 0 else [])
+           + (['passkeys: ' ~ leaver_idp_passkeys | length] if leaver_idp_passkeys | length > 0 else [])
+           + (['sessions: ' ~ leaver_idp_counts.sessions] if leaver_idp_counts.sessions | default(0) > 0 else [])
+           + (['grants: ' ~ leaver_idp_counts.consents] if leaver_idp_counts.consents | default(0) > 0 else [])
+           + ([] if leaver_idp_filter else ['the federation does not filter locked users out: a disabled directory entry still signs in']) }}
+      notes: >-
+        {{ (['no local user'] if leaver_idp_user | length == 0 else [])
+           + (['sessions and grants not read: ' ~ leaver_idp_unread | join(', ')] if leaver_idp_unread else [])
+           + (['the federation filters locked users out'] if leaver_idp_filter else []) }}
+  vars:
+    leaver_idp_user: "{{ leaver_idp_users.json | first | default({}) }}"
+    leaver_idp_passkeys: >-
+      {{ (leaver_idp_credentials.json | default([]))
+         | selectattr('type', 'in', ['webauthn', 'webauthn-passwordless']) | list }}
+    leaver_idp_read: >-
+      {{ leaver_idp_beside.results | default([]) | selectattr('json', 'defined') | list }}
+    leaver_idp_unread: >-
+      {{ (leaver_idp_beside.results | default([]) | rejectattr('json', 'defined')
+          | map(attribute='item') | list) if leaver_idp_user | length > 0 else [] }}
+    leaver_idp_counts: >-
+      {{ dict(leaver_idp_read | map(attribute='item')
+              | zip(leaver_idp_read | map(attribute='json') | map('length'))) }}
+    # The federation is the component the keycloak role names `directory`.
+    leaver_idp_filter: >-
+      {{ leaver_idp_components.json | selectattr('name', 'equalto', 'directory')
+         | map(attribute='config.customUserSearchFilter', default=[]) | flatten
+         | select('search', 'nsAccountLock=TRUE') | list | length > 0 }}

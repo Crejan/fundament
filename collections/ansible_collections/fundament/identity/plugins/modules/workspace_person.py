@@ -14,6 +14,8 @@ description:
     generated in the store if absent.
   - C(offboard) suspends the user, removes every group membership and signs it out; the
     services' own session revoke is the playbook's.
+  - C(status) reads what the person still holds there (an active user, memberships, keys) and
+    writes nothing, check mode or not.
   - Check mode lists the steps and writes nothing.
   - An action plugin; this module only documents it.
 options:
@@ -21,7 +23,7 @@ options:
     description: What to do.
     type: str
     required: true
-    choices: [onboard, offboard]
+    choices: [onboard, offboard, status]
   person:
     description: The person's login, a row of persons.yml.
     type: str
@@ -44,6 +46,14 @@ revokes:
   description: Offboard only, the services whose sessions end by login or mail.
   type: list
   elements: dict
+held:
+  description: Status only, what the person still holds at the provider.
+  type: list
+  elements: str
+notes:
+  description: Status only, what the provider says beside it.
+  type: list
+  elements: str
 password_route:
   description: Onboard of a new user only, how the person gets the one-time password.
   type: str

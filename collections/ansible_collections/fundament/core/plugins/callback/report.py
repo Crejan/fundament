@@ -11,6 +11,8 @@ description:
   - Holds the recap per host and the phase 0 results, the pre-flight's refusals and
     warnings and the secret gate's generated public fields, to_mint, disabled and missing,
     refs and public fields only, and the exit code a phase 0 failure sets.
+  - Holds what a play states for itself with C(set_stats), by host (C(stated)), so a play's
+    answer travels in the run's report and no play writes a file for it.
 requirements:
   - enabled in the configuration the converge runner writes
 options:
@@ -42,7 +44,8 @@ class CallbackModule(CallbackBase):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.report: dict = {"preflight": None, "gate": None, "exit": None, "recap": {}}
+        self.report: dict = {"preflight": None, "gate": None, "exit": None, "recap": {},
+                             "stated": {}}
 
     def _phase_0(self, result, failed: bool) -> None:
         phase = PHASE_0.get(result._task.resolved_action or result._task.action)
@@ -66,6 +69,7 @@ class CallbackModule(CallbackBase):
     def v2_playbook_on_stats(self, stats):
         for host in sorted(stats.processed):
             self.report["recap"][host] = stats.summarize(host)
+        self.report["stated"] = stats.custom
         path = self.get_option("path")
         tmp = f"{path}.tmp"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

@@ -1,0 +1,18 @@
+---
+# The certificates the online signer issued to the person that are still valid, from the
+# signer's own journal through its revoke program, which lists and revokes nothing here. The
+# journal does not say which of them are revoked already: a serial listed may be one.
+- name: List the person's certificates still valid
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ ask.by }}", --list]
+  register: leaver_ca_list
+  changed_when: false
+  check_mode: false
+
+- name: Answer for the signer
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: "{{ leaver_ca_list.stdout_lines | map('regex_replace', '^(.*)$', 'serial \\1') | list }}"
+      notes: >-
+        {{ ['the journal does not say whether one is revoked already']
+           if leaver_ca_list.stdout_lines | length > 0 else [] }}

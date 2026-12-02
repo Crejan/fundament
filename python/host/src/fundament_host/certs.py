@@ -197,7 +197,11 @@ def revoke_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--days", type=int, required=True,
                         help="the longest validity the signer issues: the journal looked back")
     parser.add_argument("--unit", default="step-ca.service")
+    parser.add_argument("--list", action="store_true",
+                        help="with --person: print the serials that would be revoked, revoke none")
     args = parser.parse_args(argv)
+    if args.list and not args.person:
+        parser.error("--list goes with --person")
     if args.serial:
         serials = [args.serial]
     else:
@@ -207,6 +211,9 @@ def revoke_main(argv: list[str] | None = None) -> int:
             print(f"cannot read the signer's journal: {log.stderr.strip()}", file=sys.stderr)
             return 1
         serials = issued(log.stdout.splitlines(), args.person, time.time())
+    if args.list:
+        print("\n".join(serials), flush=True)
+        return 0
     common = ["--ca-url", args.ca_url, "--root", args.root]
     failed = 0
     for serial in serials:

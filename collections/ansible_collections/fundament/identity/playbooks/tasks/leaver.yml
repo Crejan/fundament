@@ -1,0 +1,66 @@
+---
+# One holder asked on one host. `ask` is its row of the model's list: holder, host, file, by
+# and the file's inputs. The holder's task file under leaver/ only reads, and sets
+# leaver_answer: {held: [what the person holds], notes: [what it says beside]}. The answer is
+# stated, not written: the run's report carries it. A failure states "not asked" with the task
+# that failed. The includes are literal (the surface check reads each file); a file that set
+# no answer fails here, so silence is never "nothing".
+- name: Ask {{ ask.holder }}
+  block:
+    - name: Forget the answer of the holder before
+      ansible.builtin.set_fact:
+        leaver_answer: {}
+
+    - name: Ask the holder (account)
+      ansible.builtin.include_tasks: leaver/account.yml
+      when: ask.file == 'account'
+
+    - name: Ask the holder (ca)
+      ansible.builtin.include_tasks: leaver/ca.yml
+      when: ask.file == 'ca'
+
+    - name: Ask the holder (dashboards)
+      ansible.builtin.include_tasks: leaver/dashboards.yml
+      when: ask.file == 'dashboards'
+
+    - name: Ask the holder (directory)
+      ansible.builtin.include_tasks: leaver/directory.yml
+      when: ask.file == 'directory'
+
+    - name: Ask the holder (hosted_directory)
+      ansible.builtin.include_tasks: leaver/hosted_directory.yml
+      when: ask.file == 'hosted_directory'
+
+    - name: Ask the holder (idp)
+      ansible.builtin.include_tasks: leaver/idp.yml
+      when: ask.file == 'idp'
+
+    - name: Ask the holder (key_files)
+      ansible.builtin.include_tasks: leaver/key_files.yml
+      when: ask.file == 'key_files'
+
+    - name: Ask the holder (scratch)
+      ansible.builtin.include_tasks: leaver/scratch.yml
+      when: ask.file == 'scratch'
+
+    - name: State what the holder answered
+      ansible.builtin.set_stats:
+        per_host: true
+        data:
+          person_status:
+            - holder: "{{ ask.holder }}"
+              host: "{{ ask.host }}"
+              state: "{{ 'held' if leaver_answer.held | length > 0 else 'nothing' }}"
+              detail: "{{ (leaver_answer.held + leaver_answer.notes) | join('; ') }}"
+  rescue:
+    - name: State that the holder was not asked
+      ansible.builtin.set_stats:
+        per_host: true
+        data:
+          person_status:
+            - holder: "{{ ask.holder }}"
+              host: "{{ ask.host }}"
+              state: not asked
+              detail: >-
+                {{ ansible_failed_task.name }} failed: {{ ansible_failed_result.msg
+                   | default('no message') }}

@@ -25,6 +25,10 @@ class ActionModule(SecretAction):
         if problem := self.scope_refusal(task_vars, inputs["key_ref"]):
             return {"failed": True, "msg": f"workspace_person: {problem}",
                     **({"revokes": inputs["revokes"]} if "revokes" in inputs else {})}
+        if args["action"] == "status":
+            svc = workspace.directory(store.get(inputs["key_ref"], "text"),
+                                      inputs["admin_email"], workspace.WRITE_SCOPES)
+            return {**workspace.status_answer(svc, inputs), "changed": False}
         if args["action"] == "onboard":
             svc = workspace.directory(store.get(inputs["key_ref"], "text"),
                                       inputs["admin_email"], workspace.WRITE_SCOPES)

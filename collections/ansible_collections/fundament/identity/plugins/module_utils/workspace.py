@@ -150,6 +150,25 @@ def offboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str
     return steps, {"suspend": not record.get("suspended"), "groups": groups}
 
 
+def status_answer(svc: Any, inputs: dict[str, Any]) -> dict[str, list[str]]:
+    """What the person still holds at the provider, from reads alone. A sign-in session is no
+    read of the Directory API, so it is said and not counted."""
+    email = inputs["primary_email"]
+    record = user(svc, email)
+    if record is None:
+        return {"held": [], "notes": [f"no user {email} at the provider"]}
+    groups = sorted(g["email"] for g in _pages(svc.groups().list, "groups", userKey=email,
+                                               maxResults=_PAGE))
+    keys = record.get("sshPublicKeys") or []
+    held = [] if record.get("suspended") else [f"an active user {email}"]
+    if groups:
+        held.append("member of " + ", ".join(groups))
+    if keys:
+        held.append(f"{len(keys)} SSH key(s) at the provider")
+    notes = ["suspended"] if record.get("suspended") else []
+    return {"held": held, "notes": [*notes, "sign-in sessions are not readable"]}
+
+
 def offboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any]) -> None:
     email = inputs["primary_email"]
     if plan["suspend"]:
