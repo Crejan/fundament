@@ -185,6 +185,22 @@ def issued(lines: list[str], login: str, now: float) -> list[str]:
     return out
 
 
+# The journal is the ledger of what was issued. Where it holds nothing of the signer from before
+# the window, a certificate issued earlier may exist unseen: that is no "nothing to revoke".
+OPEN_LEDGER = 3
+NO_REACH = ("the signer's journal does not reach back {days} days (nothing of the signer older "
+            "than the window): a certificate issued earlier is not seen")
+
+
+def journal_reaches_back(unit: str, days: int) -> bool:
+    """Whether the journal holds an entry of the unit from before the window. A signer younger
+    than the window answers no too: the safe side, since an empty ledger and a lost one look
+    alike."""
+    older = run(["journalctl", "-u", unit, "-o", "cat", "--no-pager", "--until", f"-{days}d",
+                 "-n", "1"], timeout=120.0)
+    return older.ok and bool(older.stdout.strip())
+
+
 def revoke_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fundament-ca-revoke", description=__doc__)
     who = parser.add_mutually_exclusive_group(required=True)
@@ -202,6 +218,7 @@ def revoke_main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.list and not args.person:
         parser.error("--list goes with --person")
+    reaches = True
     if args.serial:
         serials = [args.serial]
     else:
@@ -211,9 +228,10 @@ def revoke_main(argv: list[str] | None = None) -> int:
             print(f"cannot read the signer's journal: {log.stderr.strip()}", file=sys.stderr)
             return 1
         serials = issued(log.stdout.splitlines(), args.person, time.time())
+        reaches = journal_reaches_back(args.unit, args.days)
     if args.list:
         print("\n".join(serials), flush=True)
-        return 0
+        return OPEN_LEDGER if not reaches else 0
     common = ["--ca-url", args.ca_url, "--root", args.root]
     failed = 0
     for serial in serials:
@@ -226,6 +244,9 @@ def revoke_main(argv: list[str] | None = None) -> int:
         else:
             failed += 1
             print(f"cannot revoke {serial}: {done.stderr.strip()}", file=sys.stderr)
+    if not reaches:
+        print(NO_REACH.format(days=args.days), file=sys.stderr)
+        return OPEN_LEDGER if not failed else 1
     if not serials:
         print("nothing to revoke", flush=True)
     return 1 if failed else 0

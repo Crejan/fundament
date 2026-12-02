@@ -45,3 +45,20 @@ def test_a_person_s_live_certificates(tmp_path):
         {"serial": "13", "subject": "dave", "valid-to": "2030-01-01T00:00:00Z"},
         {"serial": "11", "subject": "carol", "valid-to": "2030-01-01T00:00:00Z"})]
     assert certs.issued([*lines, "not json", "{}"], "carol", 1_800_000_000) == ["11"]
+
+
+def test_a_signer_without_its_journal_is_not_asked(monkeypatch, capsys):
+    entry = json.dumps({"serial": "11", "subject": "carol", "valid-to": "2999-01-01T00:00:00Z"})
+
+    def journal(older: str):
+        def run(argv, **_):
+            return _ok(older if "--until" in argv else entry)
+        return run
+
+    args = ["--person", "carol", "--list", "--ca-url", "u", "--root", "r", "--provisioner", "p",
+            "--key", "k", "--days", "30"]
+    monkeypatch.setattr(certs, "run", journal(""))
+    assert certs.revoke_main(args) == certs.OPEN_LEDGER
+    assert capsys.readouterr().out.split() == ["11"]
+    monkeypatch.setattr(certs, "run", journal("started\n"))
+    assert certs.revoke_main(args) == 0
