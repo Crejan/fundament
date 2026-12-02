@@ -231,7 +231,7 @@ def test_a_tag_of_one_kind_never_verifies_as_the_other(invited):
 # -- the code ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("verb", ["invite", "enrol"])
+@pytest.mark.parametrize("verb", ["invite", "enrol", "status"])
 def test_an_agent_session_is_refused_before_the_site_loads_and_the_store_opens(
         world, monkeypatch, verb):
     monkeypatch.setenv(AGENT_SESSION, "1")
@@ -444,3 +444,55 @@ def test_the_slot_is_the_persons_alone_and_no_gate_asks_for_it(template):
     assert (slots[SLOT].kind, slots[SLOT].required) == ("record", False)
     assert SLOT not in run_slots(site, site.hosts)
     assert not any(SLOT in host_slots(site, host) for host in site.hosts)
+
+
+PLAYBOOKS = ROOT / "collections/ansible_collections/fundament/identity/playbooks"
+# What the status play and its task files may use: reads, and the facts and stats that carry
+# the answer.
+READS = {"assert", "set_fact", "set_stats", "add_host", "include_tasks", "getent", "stat", "find",
+         "slurp", "command", "uri", "workspace_person"}
+
+
+def _modules(node):
+    """(module short name, its task) for every task of a parsed task list."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _modules(item)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if key.startswith(("ansible.builtin.", "fundament.")):
+                yield key.rsplit(".", 1)[1], node
+            elif isinstance(value, list):
+                yield from _modules(value)
+
+
+def test_status_writes_nothing(world, monkeypatch):
+    files = [PLAYBOOKS / "person_status.yml", PLAYBOOKS / "tasks/leaver.yml",
+             *sorted((PLAYBOOKS / "tasks/leaver").glob("*.yml"))]
+    assert len(files) > 3
+    for path in files:
+        for module, task in _modules(yaml.safe_load(path.read_text())):
+            where = f"{path.name}: {task.get('name')}"
+            assert module in READS, f"{where}: {module} is no read"
+            if module == "command":
+                assert task.get("changed_when") is False and task.get("check_mode") is False, where
+            if module == "uri":
+                body = task["ansible.builtin.uri"]
+                assert body.get("method", "GET") == "GET" or "/openid-connect/token" in str(
+                    body["url"]), where
+            if module == "workspace_person":
+                assert task["fundament.identity.workspace_person"]["action"] == "status", where
+    # The command writes no file of the site and puts nothing into the store.
+    from fundament_cli.converge import play as plays
+
+    def stub(args, facts):
+        facts["play"] = {"stated": {}, "recap": {}}
+        return 0
+
+    monkeypatch.setattr(plays, "play", stub)
+    monkeypatch.setattr(person.cli, "run_verb", lambda body, verb: body({}))
+    tree = {p: p.read_bytes() for p in world.site.rglob("*") if p.is_file()}
+    code, out, _err = world.run("status", str(world.site), "carol", "--json", terminal=False)
+    assert code == 1 and json.loads(out)
+    assert {p: p.read_bytes() for p in world.site.rglob("*") if p.is_file()} == tree
+    assert world.provider.data == {}

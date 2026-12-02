@@ -8,7 +8,12 @@ enrol takes the file the person's machine sends back, checks it against the open
 writes the person's four keys into `persons.yml` and runs `fundament check` where a key or a date
 changes, and deletes the code. It never commits. A refusal changes nothing.
 
-Both are the operator's: an agent session is refused before the site loads and the store opens.
+`fundament person status [SITE_DIR] LOGIN [--json]` says what a person still holds, one row per
+holder; it runs `identity.person_status` and writes nothing, on no host and in no file of the
+site. Exit 0 only when every row is `nothing`.
+
+All three are the operator's: an agent session is refused before the site loads and the store
+opens.
 The code is shown on a terminal only, never on stderr, in a pipe, a file, an argument or an
 environment (doc/model/approvals.md, "A person's machine").
 
@@ -18,6 +23,7 @@ Exit: 0 ok, 1 failure, 2 usage or refused, 3 missing, 4 store locked, denied or 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import stat
 import sys
@@ -30,7 +36,7 @@ from typing import Any
 
 from ruamel.yaml.comments import CommentedMap
 
-from fundament_model import ModelError, load_site
+from fundament_model import ModelError, leaver, load_site
 from fundament_model._check import ref_entity
 from fundament_model.approvals import (
     RESERVED_NAMES,
@@ -50,7 +56,7 @@ from fundament_secrets.store import Store, open_store
 
 from . import check, enrolment, yamledit
 from .converge import cli, release
-from .converge.errors import OK, USAGE, Refused
+from .converge.errors import FAILED, OK, USAGE, Refused
 
 DAYS = 7
 MAX_DAYS = 30
@@ -81,6 +87,11 @@ def parser() -> argparse.ArgumentParser:
     enr.add_argument("--in-person", action="store_true",
                      help="record today as the date the keys were compared with their owner in "
                           "person (verified_on)")
+    sta = verbs.add_parser("status", allow_abbrev=False,
+                           help="what a person still holds, from every holder; writes nothing")
+    sta.add_argument("site_dir", metavar="SITE_DIR", nargs="?", help=site_help)
+    sta.add_argument("login", metavar="LOGIN", help="a person of persons.yml or a retired login")
+    sta.add_argument("--json", action="store_true", help="print the rows as JSON")
     return p
 
 
@@ -329,17 +340,65 @@ def _converge(path: Path, site: Site) -> str:
             "`automatic`.")
 
 
+# -- status ------------------------------------------------------------------------------------
+
+STATUS_PLAY = "identity.person_status"
+
+
+def _line(row: dict[str, str]) -> str:
+    where = f" on {row['host']}" if row["host"] else ""
+    text = f"{row['state']:<9} {row['holder']}{where}"
+    if row["detail"]:
+        text += f": {row['detail']}"
+    if row["do"] and row["state"] != leaver.NOTHING:
+        text += f"\n{'':<10}do: {row['do']}"
+    return text
+
+
+def status(args: argparse.Namespace) -> int:
+    """The play asks every holder a task file can ask, on the hosts, in check mode; the store's
+    own rows come from its listing; the model names the rest. A holder without an answer is
+    `not asked`. Exit 0 only where every row is `nothing`."""
+    from .converge import play as plays
+
+    path, site = _site(args.site_dir)
+    plan = leaver.holders(site, args.login)
+    run = argparse.Namespace(site_dir=str(path), playbook=STATUS_PLAY,
+                             extra=[f"person={args.login}"], check=True, diff=False)
+    seen: dict[str, Any] = {}
+
+    def body(facts: dict[str, Any]) -> int:
+        seen["facts"] = facts
+        return plays.play(run, facts)
+
+    code = cli.run_verb(body, "play")
+    stated = ((seen["facts"].get("play") or {}).get("stated") or {})
+    recap = (seen["facts"].get("play") or {}).get("recap") or {}
+    answers = [row for host in stated.values() for row in host.get("person_status", [])]
+    try:
+        answers += leaver.slot_answers(args.login, _store(path, site).list("person"))
+    except SecretError as exc:
+        _say(f"person status: the store was not read, its rows are not asked: {exc}")
+    rows = leaver.report(plan, answers, [h for h, r in recap.items() if r.get("unreachable")])
+    print(json.dumps(rows, indent=2) if args.json else "\n".join(map(_line, rows)), flush=True)
+    if code != OK:
+        return code
+    return OK if all(r["state"] == leaver.NOTHING for r in rows) else FAILED
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     try:
         args = parser().parse_args(argv)
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
-    verbs: dict[str, Any] = {"invite": invite, "enrol": enrol}
+    verbs: dict[str, Any] = {"invite": invite, "enrol": enrol, "status": status}
     try:
         if agent_session():
-            raise Refused(f"fundament person {args.verb} is the operator's: it works with a "
-                          f"one-time code, and an agent session ({AGENT_SESSION}=1) never runs it")
+            why = ("it reads the store and every host that holds something of a person"
+                   if args.verb == "status" else "it works with a one-time code")
+            raise Refused(f"fundament person {args.verb} is the operator's: {why}, and an agent "
+                          f"session ({AGENT_SESSION}=1) never runs it")
         return verbs[args.verb](args)
     except ModelError as exc:
         for problem in exc.problems:

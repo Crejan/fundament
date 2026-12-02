@@ -54,6 +54,8 @@ OPERATOR_PLAYS = {
                                   "password",
     "identity.offboard": "it suspends a person and ends their sessions at the hosted directory",
     "identity.onboard": "it sets a person's first password from the store",
+    "identity.person_status": "it reads a person's accounts at the store's providers and on "
+                              "every host that holds something of them",
     "identity.recovery_window": "it opens or closes a person's recovery access",
     "identity.restore_directory": "it overwrites every account of the directory from a backup",
     "identity.rotate_certificate": "it revokes a person's certificates and reissues them",
