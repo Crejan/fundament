@@ -179,6 +179,10 @@ APPROVAL_KEY_TYPES = ("ssh-ed25519", "ecdsa-sha2-nistp256")
 HBAC = frozenset({"enforced", "allow-all"})  # the directory's built-in allow-all rule
 RP_PROTOCOLS = frozenset({"saml", "oidc"})  # an external relying party's protocol
 REVOKE_BY = frozenset({"mail", "login"})  # what a consumer's session revoke addresses
+# The task files that ask a holder what a person still holds (`leaver.ask`): the names under
+# the identity collection's playbooks/tasks/leaver/.
+LEAVER_ASKS = frozenset({"account", "ca", "dashboards", "directory", "hosted_directory", "idp",
+                         "key_files", "scratch"})
 # The attribute on every realm client the product created: removal touches only those
 # (decision 1, fixed product names).
 MANAGED_MARKER = "fundament.managed"
@@ -334,6 +338,10 @@ class ServiceType:
     user_text: str | None = None
     # A param naming identity groups -> what a member may do, in the user's words.
     user_rights: dict[str, str] = field(default_factory=dict)
+    # How a leaver's access at a provider is found and ended: {by, ask}, asked by the task
+    # file `ask` with the person's login or mail, or {do}, the step a hand does. None: the
+    # type keeps no user.
+    leaver: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)

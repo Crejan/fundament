@@ -33,6 +33,7 @@ from .entities import (
     CLASS_SLOT_NS,
     FIRMWARE,
     HOST_KINDS,
+    LEAVER_ASKS,
     MANAGED,
     PHASES,
     PRESENCE,
@@ -73,7 +74,7 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy",
              "tls_front", "private_endpoints", "certificate", "agents", "entitlements",
-             "client_endpoints", "user_text", "user_rights")
+             "client_endpoints", "user_text", "user_rights", "leaver")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "accounts", "kernel",
               "resolver", "entitlements")
@@ -200,8 +201,37 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             certificate=_certificate(c, spec.get("certificate"), here), agents=agents,
             client_endpoints=client_endpoints,
             user_text=c.text(spec, "user_text", here, default=None),
-            user_rights=_user_rights(c, spec.get("user_rights"), here, params))
+            user_rights=_user_rights(c, spec.get("user_rights"), here, params),
+            leaver=_leaver(c, spec, here))
     return out
+
+
+# The blocks with which a provider keeps users of its own.
+KEEPS_USERS = ("sso", "own_auth", "persons", "directory")
+
+
+def _leaver(c: Check, spec: dict[str, Any], where: str) -> dict[str, str] | None:
+    """`leaver`: how a leaver's access at a provider is found and ended. `{by, ask}`: a task
+    file of the identity collection asks the provider, read-only, by the person's login or
+    mail. `{do}`: nobody can ask it, and this is the step a hand does. A type that keeps
+    users states one, so `fundament person status` never passes a holder over."""
+    raw, here = spec.get("leaver"), f"{where} leaver"
+    if raw is None:
+        if keeps := [key for key in KEEPS_USERS if spec.get(key)]:
+            c.add(f"{where}: keeps users ({', '.join(keeps)}) and does not say how a leaver's "
+                  "access there is ended; add the line `leaver: {do: <the step a hand does>}`, "
+                  "or `leaver: {by: login|mail, ask: <task file>}` where a task file of the "
+                  f"product asks it ({', '.join(sorted(LEAVER_ASKS))})")
+        return None
+    if not isinstance(raw, dict) or set(raw) not in ({"do"}, {"by", "ask"}):
+        c.add(f"{here}: either {{by: login|mail, ask: <task file>}} or {{do: <hand step>}}")
+        return None
+    if "do" in raw:
+        do = c.text(raw, "do", here)
+        return {"do": do} if do else None
+    by = c.text(raw, "by", here, choices=REVOKE_BY)
+    ask = c.text(raw, "ask", here, choices=LEAVER_ASKS)
+    return {"by": by, "ask": ask} if by and ask else None
 
 
 def _user_rights(c: Check, raw: Any, where: str, params: dict[str, ParamSpec]

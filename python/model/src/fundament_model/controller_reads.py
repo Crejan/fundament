@@ -43,5 +43,6 @@ def controller_refs(site: Site) -> dict[str, frozenset[str]]:
                              if "target" in spec},
         "identity.onboard": people,
         "identity.offboard": people,
+        "identity.person_status": people,
     }
     return {play: frozenset(refs) for play, refs in plays.items() if refs}

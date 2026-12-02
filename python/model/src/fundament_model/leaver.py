@@ -1,0 +1,349 @@
+"""What still holds a person: every holder a site has, how each is asked, and the report
+`fundament person status` prints.
+
+A holder keeps something of a person beside or behind the account: the account system, a key
+file, the IdP, a certificate authority, an application with users of its own, a store slot. A
+service type states its own in the catalogue (`leaver`); the holders that are no type are
+listed here and nowhere else. Every holder the site has is in the list whatever the person's
+profile says: a profile says what a person should get, not what they have.
+
+A holder is asked by a task file of the identity collection (`ask`, a name of
+`entities.LEAVER_ASKS`), by the store, or by nobody: then the model says why and names the
+step a hand does. One row each, `{holder, host, state, detail, do}`, in one of four states:
+`nothing` (asked, and it holds nothing), `held` (what), `lapses` (nobody can end it; until
+when) and `not asked` (why). A holder that was to be asked and gave no answer is `not asked`,
+never `nothing`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from ._check import LOGIN, ref_entity
+from .approvals import SETUP_CODE
+from .datasets import scratch_shares_on
+from .entities import LEAVER_ASKS, Person, Site
+from .errors import ModelError
+from .hosted import HOSTED_LDAP, external_issuer, primary_mail
+from .idp import gate_services, has_issuer, idp_clients
+from .people import active_accounts, backend, converged, realm
+from .profile_table import role_list
+from .query import providers
+
+NOTHING, HELD, LAPSES, NOT_ASKED = STATES = ("nothing", "held", "lapses", "not asked")
+NO_ANSWER = "no answer"
+# Answered from the store's listing by the command itself, not by a task file.
+STORE = "store"
+CONTROLLER = "localhost"
+SLOTS, INVITATION = "slots", "invitation"
+# The directory's own group of every user: no right hangs on it.
+DIRECTORY_DEFAULT_GROUPS = ("ipausers",)
+VPN_TYPES = ("ikev2", "wireguard")
+HYPERVISOR_ROLE = "fundament.virt.proxmox"
+OFFBOARD_PAGE = "doc/operate/offboard-person.md"
+
+# What ends what a task file finds, by task file.
+ENDS = {
+    "account": "fundament converge SITE --limit {host}: local_accounts locks the account and "
+               "removes its key file",
+    "key_files": "fundament converge SITE --limit {host}: the key files are written exactly",
+    "directory": f"disable the entry and remove its memberships in the directory, the IdP's "
+                 f"steps at once ({OFFBOARD_PAGE}, the directory and its IdP)",
+    "hosted_directory": "fundament play SITE identity.offboard -e person={login}",
+    "idp": f"the IdP's steps of {OFFBOARD_PAGE}: the local user, its passkeys, sessions and "
+           "consents",
+    "ca": "fundament ca revoke SITE {login}",
+    "dashboards": f"end the sessions and disable the user through its admin API "
+                  f"({OFFBOARD_PAGE}, applications with a session of their own)",
+    "scratch": "fundament converge SITE --limit {host}: nfs_scratch removes the directory of a "
+               "person who is not enabled",
+}
+assert set(ENDS) == LEAVER_ASKS
+
+
+@dataclass(frozen=True)
+class Holder:
+    """One holder of the site, for one person."""
+    holder: str  # its name in the report
+    host: str = ""  # where it is asked or lives; none: the controller, a provider, nobody
+    ask: str | None = None  # the task file that asks it, or STORE; None: nobody asks
+    by: str = ""  # what it is asked by: the login or a mail address
+    state: str = NOT_ASKED  # what the model says where nobody asks: not asked, or lapses
+    detail: str = ""  # why not, or until when
+    do: str = ""  # what ends it
+    inputs: Mapping[str, Any] = field(default_factory=dict)  # what the task file reads beside
+
+
+def _mail(site: Site, person: Person | None, login: str) -> str:
+    return (person.mail if person and person.mail else f"{login}@{site.info.base_domain}")
+
+
+def _blob(line: str) -> str:
+    """A key line's type and blob, without its comment: what a key file holds of it whatever
+    it is named there."""
+    return " ".join(line.split()[:2])
+
+
+def person_of(site: Site, login: str) -> Person | None:
+    """The person's row, or None for a login that left for good or that only a hosted
+    directory knows. Anyone else is refused: a mistyped login would read as nothing held."""
+    if not LOGIN.fullmatch(login):
+        raise ModelError([f"{login!r}: not a login name"])
+    if login in site.persons:
+        return site.persons[login]
+    if any(r.login == login for r in site.people.retired_uids) or backend(site) == HOSTED_LDAP:
+        return None
+    raise ModelError([f"{login}: neither a person of persons.yml nor a retired login of "
+                      "people.yml"])
+
+
+def _hosts(site: Site, login: str, person: Person | None) -> list[Holder]:
+    """The account and the key files of each converged host; an appliance's root is seeded
+    once and no converge rewrites it."""
+    local = backend(site) == "local"
+    keys = sorted({_blob(k) for k in person.keys}) if person else []
+    out = []
+    for name in sorted(site.hosts):
+        host = site.hosts[name]
+        if host.kind == "appliance":
+            out.append(Holder("root key", name, detail="an appliance's root keys are seeded "
+                              "once; no converge rewrites them",
+                              do="remove the person's key from the appliance's root by hand"))
+        if not converged(site, name):
+            continue
+        if host.parked:
+            out.append(Holder("account and key files", name, detail="the host is parked",
+                              do=f"fundament converge SITE --limit {name} once it is back"))
+            continue
+        if local:
+            uid = person.uid if person else next(
+                r.uid for r in site.people.retired_uids if r.login == login)
+            out.append(_asked("account", name, "account", login, login, {"uid": uid}))
+        if keys:
+            out.append(_asked("key files", name, "key_files", login, login, {"keys": keys}))
+        else:
+            out.append(Holder("key files", name,
+                              detail="persons.yml holds no key of the person to look for",
+                              do=ENDS["key_files"].format(host=name, login=login)))
+    return out
+
+
+def _asked(holder: str, host: str, ask: str, by: str, login: str,
+           inputs: Mapping[str, Any] | None = None) -> Holder:
+    return Holder(holder, host, ask, by, do=ENDS[ask].format(host=host, login=login),
+                  inputs={"login": login, **(inputs or {})})
+
+
+def _identity(site: Site, login: str, person: Person | None) -> list[Holder]:
+    """What stands beside the account system: the directory's and the provider's own."""
+    kind = backend(site)
+    out = []
+    if kind == HOSTED_LDAP:
+        out.append(_asked("hosted directory", "", "hosted_directory",
+                          primary_mail(site, login), login))
+        out.append(Holder("cached logins", state=LAPSES, detail="a machine that is offline "
+                          "keeps the login it cached until its client's cache limit"))
+    if kind == "directory":
+        info = realm(site)
+        servers = ", ".join(info.servers)
+        out.append(Holder(
+            "directory certificate", servers,
+            detail="asking the directory's CA takes an admin ticket cached on its host, "
+                   "which a status does not write",
+            do=f"on the directory: kinit admin; ipa cert-find --user={login}; ipa cert-revoke "
+               "<serial> for each that is not revoked; kdestroy"))
+        if any(a.pubkeys_from_group for a in active_accounts(site).values()):
+            out.append(Holder(
+                "shared logins' keys", servers,
+                detail="an account whose keys are its group's keeps a member's key until "
+                       "ipa_group_pubkeys runs again",
+                do="fundament converge SITE --limit <the directory's host>, once the entry is "
+                   "disabled"))
+        life = f"its life is {info.max_life}" if info.max_life else "the directory's default"
+        out.append(Holder("tickets and cached logins", state=LAPSES,
+                          detail=f"a Kerberos ticket runs to its end ({life}); a machine that "
+                                 "is offline keeps the login it cached, with no limit set"))
+    if kind != HOSTED_LDAP and (issuer := external_issuer(site)) is not None:
+        out.append(Holder(f"issuer {issuer.name}", detail="the issuer is outside the site",
+                          do="suspend the person and sign them out at the issuer"))
+    return out
+
+
+def _types(site: Site, login: str, person: Person | None) -> list[Holder]:
+    """Each service of a type with a `leaver` block, on each of its providers."""
+    out = []
+    mail = _mail(site, person, login)
+    for svc in sorted(site.services.values(), key=lambda s: s.name):
+        stype = site.catalogue.service_types.get(svc.type)
+        if stype is None or stype.leaver is None:
+            continue
+        for host in providers(site, svc.name):
+            name = f"{svc.type} {svc.name}"
+            if "do" in stype.leaver:
+                out.append(Holder(name, host, detail="by hand", do=stype.leaver["do"]))
+                continue
+            inputs: dict[str, Any] = {"service": svc.name, "mail": mail}
+            if svc.endpoints and svc.endpoints[0].ports is not None:
+                inputs["port"] = svc.endpoints[0].ports.first
+            if stype.leaver["ask"] == "idp":
+                inputs["idp_realm"] = svc.params["realm"]
+            if stype.directory:
+                base = ",".join(f"dc={label}" for label in realm(site).domain.split("."))
+                inputs |= {"realm": realm(site).name, "users": f"{stype.directory['users']},{base}",
+                           "default_groups": list(DIRECTORY_DEFAULT_GROUPS)}
+            by = login if stype.leaver["by"] == "login" else mail
+            out.append(_asked(name, host, stype.leaver["ask"], by, login, inputs))
+    return out
+
+
+def _network(site: Site) -> list[Holder]:
+    """VPN, mesh and the sessions an issuer's clients keep that no type declares."""
+    out = []
+    vpn = sorted(s.name for s in site.services.values()
+                 if s.type in VPN_TYPES and providers(site, s.name))
+    if any(site.services[s].type == "ikev2" for s in vpn):
+        out.append(Holder(
+            "VPN certificate", state=LAPSES,
+            detail="a client certificate the controller issued (network.vpn_client_cert) is on "
+                   "no record and cannot be revoked: up to 365 days from its issue",
+            do="take the person off the appliance's identity list"))
+    for name in vpn:
+        for host in providers(site, name):
+            out.append(Holder(
+                f"VPN {name}", host, detail="the appliance's identity list and its live "
+                "tunnels are by hand; a tunnel rekeys unseen",
+                do="on the appliance: remove the person's identity or peer, end their tunnel"))
+    for name, spec in sorted(site.info.providers.items()):
+        if spec.get("type") == "mesh":
+            out.append(Holder(
+                f"mesh {name}", detail="the mesh inventory keeps no user",
+                do="in the mesh's management: remove the person's user and devices "
+                   "(fundament play SITE network.mesh_inventory lists the peers)"))
+    for name in gate_services(site):
+        out.append(Holder(
+            f"gate {name}", state=LAPSES,
+            detail="the gate's cookie ends by itself (docs_portal_cookie_expire, 8h unless "
+                   "the site set another)",
+            do=f"sooner: a new service/{name}/cookie-secret, which ends everyone's "
+               "(doc/operate/rotate-secret.md)"))
+    if has_issuer(site):
+        for client in idp_clients(site):
+            if client.kind == "portal":
+                out.append(Holder(f"portal {client.id}", detail="the session is the appliance's",
+                                  do="end the person's portal session on the appliance"))
+            elif client.kind == "relying-party":
+                out.append(Holder(f"relying party {client.id}",
+                                  detail="the session is the party's",
+                                  do="end the person's session at the relying party"))
+    for name in sorted(site.hosts):
+        if not site.hosts[name].parked and converged(site, name) and any(
+                e.role == HYPERVISOR_ROLE for e in role_list(site, name)):
+            out.append(Holder("hypervisor GUI", name, detail="its web interface has logins of "
+                              "its own realm, which no role writes",
+                              do="remove the person's login in the hypervisor's interface"))
+    return out
+
+
+def _data(site: Site, login: str, person: Person | None) -> list[Holder]:
+    """What a converge or a hand takes away, and what only a hand knows of."""
+    out = []
+    for name in sorted(site.hosts):
+        if site.hosts[name].parked or not converged(site, name):
+            continue
+        if exports := sorted(s.export for s in scratch_shares_on(site, name)):
+            out.append(_asked("scratch", name, "scratch", login, login, {"exports": exports}))
+    for name, spec in sorted(site.info.providers.items()):
+        if spec.get("type") == "offsite-backup":
+            out.append(Holder(
+                f"off-site account {name}", detail="no product step makes or closes a "
+                "person's account at the provider",
+                do="at the provider: close the person's account or remove their key, if they "
+                   "had one"))
+    known = sorted((a.name, a.known_by) for a in active_accounts(site).values() if a.known_by)
+    if person is not None and person.groups is not None:
+        known = [(a, g) for a, g in known if g in person.groups]
+    if known:
+        whom = "; ".join(f"{account} (group {group} knows it)" for account, group in known)
+        out.append(Holder(
+            "shared passwords", detail=f"no record says whether a password was changed since "
+            f"the person knew it: {whom}",
+            do="change each (doc/operate/rotate-secret.md), where the person was in its group"))
+    out.append(Holder(SLOTS, ask=STORE, by=login,
+                      do="fundament secret SITE rm <ref>, each; `fundament secret SITE check` "
+                         "lists them as orphans once the person is not enabled"))
+    out.append(Holder(INVITATION, ask=STORE, by=login,
+                      do=f"fundament secret SITE rm {slot_prefix(login)}{SETUP_CODE}; it ends "
+                         "by its expires otherwise"))
+    out.append(Holder(
+        "administrator's own", detail="by hand, where the person administered the site",
+        do="the store's recipients, the site's repositories, the consoles, the BMCs and the "
+           "appliance's accounts"))
+    return out
+
+
+def holders(site: Site, login: str) -> list[Holder]:
+    """Every holder the site has for the person, in the report's order: the account system,
+    what stands beside it, the services, the network, then data and what a hand knows."""
+    person = person_of(site, login)
+    return [*_hosts(site, login, person), *_identity(site, login, person),
+            *_types(site, login, person), *_network(site), *_data(site, login, person)]
+
+
+def asks(site: Site, login: str) -> list[dict[str, Any]]:
+    """What the play asks: per holder its row's name and host, the inventory host that is
+    asked (`target`, the controller where the holder has none), the task file, the key and the
+    task file's inputs."""
+    return [{"holder": h.holder, "host": h.host, "target": h.host or CONTROLLER,
+             "file": h.ask, "by": h.by, **h.inputs}
+            for h in holders(site, login) if h.ask in LEAVER_ASKS]
+
+
+def slot_prefix(login: str) -> str:
+    return f"person/{ref_entity(login)}/"
+
+
+def slot_answers(login: str, refs: Iterable[str]) -> list[dict[str, str]]:
+    """The store's two rows from its listing: the person's slots, and the setup code of an
+    invitation that is still open."""
+    prefix = slot_prefix(login)
+    mine = sorted(r for r in refs if r.startswith(prefix))
+    code = f"{prefix}{SETUP_CODE}"
+    slots = [r for r in mine if r != code]
+    return [
+        {"holder": SLOTS, "host": "", "state": HELD if slots else NOTHING,
+         "detail": ", ".join(slots)},
+        {"holder": INVITATION, "host": "", "state": HELD if code in mine else NOTHING,
+         "detail": f"an open invitation ({code})" if code in mine else ""}]
+
+
+def report(plan: Iterable[Holder], answers: Iterable[Any],
+           unreached: Iterable[str] = ()) -> list[dict[str, str]]:
+    """One row per holder. A holder nobody asks says what the model says; one that is asked
+    says what it answered, and without an answer in one of the four states it is `not asked`:
+    silence is never `nothing`. `unreached` names the hosts the run did not reach."""
+    given: dict[tuple[str, str], Mapping[str, Any]] = {}
+    for answer in answers:
+        if isinstance(answer, Mapping) and answer.get("state") in STATES:
+            given[str(answer.get("holder")), str(answer.get("host") or "")] = answer
+    lost = set(unreached)
+    rows = []
+    for h in plan:
+        row = {"holder": h.holder, "host": h.host, "state": h.state, "detail": h.detail,
+               "do": h.do}
+        if h.ask is not None:
+            answer = given.pop((h.holder, h.host), None)
+            if answer is None:
+                where = ": the host was not reached" if (h.host or CONTROLLER) in lost else ""
+                row |= {"state": NOT_ASKED, "detail": f"{NO_ANSWER}{where}"}
+            else:
+                row |= {"state": answer["state"], "detail": str(answer.get("detail") or "")}
+                if answer["state"] == NOTHING:
+                    row["do"] = ""
+        rows.append(row)
+    # An answer for a holder the plan lacks is shown, never dropped.
+    rows += [{"holder": holder, "host": host, "state": a["state"],
+              "detail": str(a.get("detail") or ""), "do": ""}
+             for (holder, host), a in given.items()]
+    return rows

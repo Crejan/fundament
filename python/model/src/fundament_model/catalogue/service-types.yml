@@ -7,7 +7,11 @@
 # storage, every other shared. A host's own agents are client: running one
 # makes no host a shared-service host. `user_text` is what the type gives a person who uses
 # it, `user_rights` what a member of the groups a param names may do: second person, for the
-# user guide (`fundament doc --audience users`); a type no user meets has neither.
+# user guide (`fundament doc --audience users`); a type no user meets has neither. `leaver` is
+# how a leaver's access at a provider is found and ended, required of a type with `sso`,
+# `own_auth`, `persons` or `directory`: `{by: login|mail, ask: <task file>}` where a task file
+# of the identity collection asks the provider (`fundament person status`), else `{do: <the
+# step a hand does>}`.
 
 nfs:
   description: NFSv4 file service; a provider exports shares (storage.yml).
@@ -115,6 +119,7 @@ identity:
   # scaffolds the converge creates, the only values a bind account's rbac_role takes.
   directory: {users: "cn=users,cn=accounts", groups: "cn=groups,cn=accounts",
               roles: [read-only]}
+  leaver: {by: login, ask: directory}
   # The access exporter reads the directory through its own read-only bind.
   accounts:
     access-exporter: {kind: bind, auth: password}
@@ -231,6 +236,9 @@ smb:
   exports: smb
   # Every enabled person has an SMB account here, whatever the access rules say.
   persons: true
+  # No product role serves the type, so none can ask its password database.
+  leaver: {do: "the entry stays in the password database; access ends where the account is
+    locked. Remove the entry on its host: pdbedit -x <login>"}
   # The account's password, one per person and service; generated, or imported
   # before the first gate (`fundament secret put`) where a live passdb exists. The role that
   # sets it reads it; nothing rotates a live login unless this slot is rotated.
@@ -327,6 +335,7 @@ dashboards:
   # /login/google. Its sessions end by its admin API (offboarding).
   sso: {protocol: oidc, callback: /login/generic_oauth, google_callback: /login/google,
         groups: true, backchannel_logout: false, session_revoke: {by: login}}
+  leaver: {by: mail, ask: dashboards}
   secrets:  # the server's own admin
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
 
@@ -403,6 +412,9 @@ cloud-booking:
   user_text: Books a cloud node for you; on a node you booked you log in with your key and may use sudo.
   endpoints: {}
   units: [cloud-booking.service]
+  # Its listing is a table for people, so no task file reads it.
+  leaver: {do: "on its host `fundament-booking job ls -a` names the person's open bookings; a
+    node that runs keeps the account until `fundament-booking job update`"}
   # The booking role's booking_user: who may book, and who is disabled, is read there.
   infopipe_readers: [fundament-booking]
   deliveries:
@@ -453,6 +465,7 @@ idp:
   realm_ca: {restart: [fundament-idp.service]}
   tier: identity
   own_auth: true
+  leaver: {by: login, ask: idp}
   trusts_proxy: true
   # Keycloak serves plain HTTP: a reverse-proxy service terminates TLS in front
   # of it, and its management port (health, metrics) stays on the host's own segments.
@@ -554,6 +567,7 @@ ca:
   # hands it the client's id and secret. The offboarding revokes the person's certificates.
   sso: {protocol: oidc, callback: /, loopback: "127.0.0.1:10000", backchannel_logout: false,
         session_revoke: {by: login}}
+  leaver: {by: login, ask: ca}
   params:
     # The login provisioner; false on a site without an issuer (certificates by ACME only).
     oidc: {type: bool, default: true}
@@ -592,6 +606,7 @@ remote-console:
     admin_groups: {type: list, default: []}
   sso: {protocol: oidc, callback: /auth-oidc-callback, groups: true,
         backchannel_logout: false, session_revoke: {by: login}}
+  leaver: {do: "delete the user in its web interface; it has no session API"}
 
 # fundament.workstation
 dcv:
@@ -631,6 +646,8 @@ seat-manager:
   tls_front: true
   sso: {protocol: oidc, callback: /auth/callback, groups: true, backchannel_logout: false,
         session_revoke: {by: login}}
+  leaver: {do: "nothing ends one person's session or frees a seat they hold: a new
+    service/<service>/secret-key ends everyone's (doc/operate/rotate-secret.md)"}
   params:
     # An identity account with auth keytab; the seats' server helpers admit it alone.
     account: {type: str}
@@ -730,6 +747,10 @@ zulip:
   own_auth: true
   trusts_proxy: false
   sso: {protocol: oidc, callback: /complete/oidc/, backchannel_logout: false, session_revoke: {by: mail}}
+  # The server's own management command is the only read, and the product has none to port.
+  leaver: {do: "on its host: su zulip -c \"/home/zulip/deployments/current/manage.py
+    deactivate_user -f -r '<organisation>' <mail>\" (empty organisation for the server's own
+    name); a bot is deactivated or given another owner"}
   restore: {dump: fundament-zulip-dump, guard: fundament-zulip-guard, load: fundament-zulip-load}
   deliveries:
     chat: {order: 110, keyed_by: mail, on: [onboard, offboard]}
@@ -751,6 +772,9 @@ approval-broker:
   # It authenticates its callers itself: a person's machine by its connection key, a service
   # by its signed request.
   own_auth: true
+  # Whether the broker's own status names a blocked person is not known to the product.
+  leaver: {do: "block the person at the broker (`page block`, on its host), then converge the
+    host: it certifies enabled persons only"}
   secrets:
     # The approvals CA: services and persons' machines trust its public half, so a replace
     # in one step leaves approvals nobody accepts. Never in a host's scope.

@@ -19,6 +19,7 @@ wiki:
   # told to log someone out, so the offboard revokes its sessions by mail.
   sso: {protocol: oidc, callback: /oidc/callback, groups: true, group_params: [editors],
         backchannel_logout: false, session_revoke: {by: mail}}
+  leaver: {do: "wiki-admin logout <mail> on its host, then delete the account there"}
   restore: {dump: wiki-dump, guard: wiki-stop, load: wiki-load}
   secrets:
     - {ns: service, key: admin-password, kind: text, gate: generate, generator: password}
