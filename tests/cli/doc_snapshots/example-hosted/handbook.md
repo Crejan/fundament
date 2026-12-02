@@ -23,8 +23,8 @@ Acknowledged in `acknowledged.yml`:
 
 Explained in `model/findings.md#finding-host-key-half-missing`.
 
-- host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host docs: public/host/docs/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/docs/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/docs/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host docs: public/host/docs/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/docs/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/docs/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 
 ## Secret slots nothing reads
 
@@ -68,7 +68,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 - **Taking the site over:** [reaching the site](reach.md), then [operations](operations.md) and
   [findings](findings.md).
 - **Using the site:** the user guide is a tree of its own, built with
-  `fundament doc example-hosted --audience users`; Publish the user guide of a site (`operate/publish-user-guide.md`).
+  `fundament doc --site example-hosted --audience users`; Publish the user guide of a site (`operate/publish-user-guide.md`).
 - **Changing the site, as a person or an agent:** start at The change loop and the task map (`operate/index.md`); look in
   [the site's own catalogue](site-catalogue.md) and in
   [the product's](reference/catalogue/index.md) before designing anything new.
@@ -187,9 +187,9 @@ task:
 <!-- operations.md -->
 # Operations
 
-The commands that run this site, from the model. Every command has the form
-`fundament <verb> <site-dir>`, `<site-dir>` being this site's directory, `example-hosted` below:
-run from the directory that holds it, or leave it out inside it. Every run is `--check` first. When one fails: A converge failed (`operate/failed-converge.md`). How an administrator gets in at all:
+The commands that run this site, from the model. Every command names the
+site as `--site <site-dir>`, `<site-dir>` being this site's directory, `example-hosted` below:
+run from the directory that holds it, or leave the option out inside it. Every run is `--check` first. When one fails: A converge failed (`operate/failed-converge.md`). How an administrator gets in at all:
 [reaching the site](reach.md).
 
 ## Converge
@@ -197,8 +197,8 @@ run from the directory that holds it, or leave it out inside it. Every run is `-
 The whole site, every tier in order:
 
 ```
-fundament converge example-hosted --check
-fundament converge example-hosted
+fundament converge --site example-hosted --check
+fundament converge --site example-hosted
 ```
 
 One host, with the hubs whose data includes it ("Refreshes": the run converges them too,
@@ -207,8 +207,8 @@ own play). A `--limit` also takes a class.
 
 | Host | Tier | Command |
 |---|---|---|
-| [docs](hosts/docs.md) | storage | `fundament converge example-hosted --limit docs` |
-| [desk1](hosts/desk1.md) | client | `fundament converge example-hosted --limit desk1` |
+| [docs](hosts/docs.md) | storage | `fundament converge --site example-hosted --limit docs` |
+| [desk1](hosts/desk1.md) | client | `fundament converge --site example-hosted --limit desk1` |
 
 ## Playbooks
 
@@ -216,7 +216,7 @@ The playbooks that apply to this site, as `fundament play --list` names them: on
 a host of the site carries, one that targets the providers of a service type the site has, one
 that acts on the site CA or a hosted directory where the site has it, and another
 controller-side one of a collection the site runs. Each runs as
-`fundament play example-hosted <playbook> -e ...` with what its collection's page names.
+`fundament play --site example-hosted <playbook> -e ...` with what its collection's page names.
 
 ### Build or install
 
@@ -307,7 +307,7 @@ store key, the contacts): the site's `doc/handover.md`, which this site does not
 <!-- secrets.md -->
 # Secrets
 
-Every slot of the site, as `fundament secret example-hosted slots` lists it; the store was not
+Every slot of the site, as `fundament secret slots --site example-hosted` lists it; the store was not
 opened and no value is read. A `stop` slot's value comes from outside, by hand, from the
 source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots are filled by
 the store or a play, unless the site states a source for one there too (a value it imported,

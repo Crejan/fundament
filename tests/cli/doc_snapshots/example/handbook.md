@@ -29,13 +29,13 @@ Explained in [`model/findings.md#finding-refused-input`](product/model/findings.
 
 Explained in [`model/findings.md#finding-host-key-half-missing`](product/model/findings.md#finding-host-key-half-missing).
 
-- host anchor1: public/host/anchor1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/anchor1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/anchor1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host dir1: public/host/dir1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/dir1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/dir1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host hv1: public/host/hv1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/hv1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/hv1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host jump: public/host/jump/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/jump/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/jump/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host spoke1: public/host/spoke1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/spoke1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/spoke1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host store: public/host/store/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/store/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/store/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host anchor1: public/host/anchor1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/anchor1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/anchor1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host dir1: public/host/dir1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/dir1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/dir1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host hv1: public/host/hv1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/hv1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/hv1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host jump: public/host/jump/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/jump/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/jump/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host spoke1: public/host/spoke1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/spoke1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/spoke1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host store: public/host/store/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/store/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/store/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 
 ## Firewall set off
 
@@ -100,7 +100,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 - **Taking the site over:** [reaching the site](reach.md), then [operations](operations.md) and
   [findings](findings.md).
 - **Using the site:** the user guide is a tree of its own, built with
-  `fundament doc example --audience users`; [Publish the user guide of a site](product/operate/publish-user-guide.md).
+  `fundament doc --site example --audience users`; [Publish the user guide of a site](product/operate/publish-user-guide.md).
 - **Changing the site, as a person or an agent:** start at [The change loop and the task map](product/operate/index.md); look in
   [the site's own catalogue](site-catalogue.md) and in
   [the product's](reference/catalogue/index.md) before designing anything new.
@@ -290,9 +290,9 @@ task:
 <!-- operations.md -->
 # Operations
 
-The commands that run this site, from the model. Every command has the form
-`fundament <verb> <site-dir>`, `<site-dir>` being this site's directory, `example` below:
-run from the directory that holds it, or leave it out inside it. Every run is `--check` first. When one fails: [A converge failed](product/operate/failed-converge.md). How an administrator gets in at all:
+The commands that run this site, from the model. Every command names the
+site as `--site <site-dir>`, `<site-dir>` being this site's directory, `example` below:
+run from the directory that holds it, or leave the option out inside it. Every run is `--check` first. When one fails: [A converge failed](product/operate/failed-converge.md). How an administrator gets in at all:
 [reaching the site](reach.md).
 
 ## Converge
@@ -300,8 +300,8 @@ run from the directory that holds it, or leave it out inside it. Every run is `-
 The whole site, every tier in order:
 
 ```
-fundament converge example --check
-fundament converge example
+fundament converge --site example --check
+fundament converge --site example
 ```
 
 One host, with the hubs whose data includes it ("Refreshes": the run converges them too,
@@ -310,13 +310,13 @@ own play). A `--limit` also takes a class.
 
 | Host | Tier | Command | Refreshes | Not refreshed |
 |---|---|---|---|---|
-| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example --limit hv1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
-| [dir1](hosts/dir1.md) | identity | `fundament converge example --limit dir1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
-| [store](hosts/store.md) | identity | `fundament converge example --limit store` | [dir1](hosts/dir1.md) (identity) | [fw](hosts/fw.md) (dhcp, dns, router) |
-| [anchor1](hosts/anchor1.md) | shared | `fundament converge example --limit anchor1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
-| [jump](hosts/jump.md) | shared | `fundament converge example --limit jump` | [dir1](hosts/dir1.md) (identity), [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
-| [spoke1](hosts/spoke1.md) | shared | `fundament converge example --limit spoke1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (router) |
-| [desk1](hosts/desk1.md) | client | `fundament converge example --limit desk1` | [dir1](hosts/dir1.md) (identity), [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [hv1](hosts/hv1.md) | hypervisor | `fundament converge --site example --limit hv1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [dir1](hosts/dir1.md) | identity | `fundament converge --site example --limit dir1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [store](hosts/store.md) | identity | `fundament converge --site example --limit store` | [dir1](hosts/dir1.md) (identity) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [anchor1](hosts/anchor1.md) | shared | `fundament converge --site example --limit anchor1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [jump](hosts/jump.md) | shared | `fundament converge --site example --limit jump` | [dir1](hosts/dir1.md) (identity), [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
+| [spoke1](hosts/spoke1.md) | shared | `fundament converge --site example --limit spoke1` | [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (router) |
+| [desk1](hosts/desk1.md) | client | `fundament converge --site example --limit desk1` | [dir1](hosts/dir1.md) (identity), [store](hosts/store.md) (scrape) | [fw](hosts/fw.md) (dhcp, dns, router) |
 
 A run refuses these hosts as targets until the model gives them a connection:
 
@@ -330,15 +330,15 @@ No run reaches [acme1](hosts/acme1.md), [old1](hosts/old1.md), [sw1](hosts/sw1.m
 Taking over a running one: [Take over a hand-made appliance](product/operate/appliance-takeover.md).
 
 ```
-fundament play example network.opnsense_converge -e fundament_firewall=fw --check
-fundament play example network.opnsense_converge -e fundament_firewall=fw
+fundament play --site example network.opnsense_converge -e fundament_firewall=fw --check
+fundament play --site example network.opnsense_converge -e fundament_firewall=fw
 ```
 
 Its other plays, each run with `--check` first:
 
 | Playbook | Kind | What it does | Command |
 |---|---|---|---|
-| network.opnsense_portal | lifecycle | Upload the captive portal templates. | `fundament play example network.opnsense_portal -e fundament_firewall=fw` |
+| network.opnsense_portal | lifecycle | Upload the captive portal templates. | `fundament play --site example network.opnsense_portal -e fundament_firewall=fw` |
 
 ## Playbooks
 
@@ -346,7 +346,7 @@ The playbooks that apply to this site, as `fundament play --list` names them: on
 a host of the site carries, one that targets the providers of a service type the site has, one
 that acts on the site CA or a hosted directory where the site has it, and another
 controller-side one of a collection the site runs. Each runs as
-`fundament play example <playbook> -e ...` with what its collection's page names.
+`fundament play --site example <playbook> -e ...` with what its collection's page names.
 
 ### Build or install
 
@@ -498,7 +498,7 @@ store key, the contacts): [the site's handover page](site/doc/handover.md).
 <!-- secrets.md -->
 # Secrets
 
-Every slot of the site, as `fundament secret example slots` lists it; the store was not
+Every slot of the site, as `fundament secret slots --site example` lists it; the store was not
 opened and no value is read. A `stop` slot's value comes from outside, by hand, from the
 source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots are filled by
 the store or a play, unless the site states a source for one there too (a value it imported,

@@ -27,9 +27,9 @@ Explained in `model/findings.md#finding-refused-input`.
 
 Explained in `model/findings.md#finding-host-key-half-missing`.
 
-- host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host jump: public/host/jump/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/jump/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/jump/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
-- host store: public/host/store/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret SITE init host/store/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret SITE rm host/store/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host jump: public/host/jump/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/jump/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/jump/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
+- host store: public/host/store/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/store/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/store/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 
 ## Rights or limits that admit nobody
 
@@ -89,7 +89,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 - **Taking the site over:** [reaching the site](reach.md), then [operations](operations.md) and
   [findings](findings.md).
 - **Using the site:** the user guide is a tree of its own, built with
-  `fundament doc example-two --audience users`; Publish the user guide of a site (`operate/publish-user-guide.md`).
+  `fundament doc --site example-two --audience users`; Publish the user guide of a site (`operate/publish-user-guide.md`).
 - **Changing the site, as a person or an agent:** start at The change loop and the task map (`operate/index.md`); look in
   [the site's own catalogue](site-catalogue.md) and in
   [the product's](reference/catalogue/index.md) before designing anything new.
@@ -267,9 +267,9 @@ task:
 <!-- operations.md -->
 # Operations
 
-The commands that run this site, from the model. Every command has the form
-`fundament <verb> <site-dir>`, `<site-dir>` being this site's directory, `example-two` below:
-run from the directory that holds it, or leave it out inside it. Every run is `--check` first. When one fails: A converge failed (`operate/failed-converge.md`). How an administrator gets in at all:
+The commands that run this site, from the model. Every command names the
+site as `--site <site-dir>`, `<site-dir>` being this site's directory, `example-two` below:
+run from the directory that holds it, or leave the option out inside it. Every run is `--check` first. When one fails: A converge failed (`operate/failed-converge.md`). How an administrator gets in at all:
 [reaching the site](reach.md).
 
 ## Converge
@@ -277,8 +277,8 @@ run from the directory that holds it, or leave it out inside it. Every run is `-
 The whole site, every tier in order:
 
 ```
-fundament converge example-two --check
-fundament converge example-two
+fundament converge --site example-two --check
+fundament converge --site example-two
 ```
 
 One host, with the hubs whose data includes it ("Refreshes": the run converges them too,
@@ -287,12 +287,12 @@ own play). A `--limit` also takes a class.
 
 | Host | Tier | Command | Refreshes | Not refreshed |
 |---|---|---|---|---|
-| [hv1](hosts/hv1.md) | hypervisor | `fundament converge example-two --limit hv1` |  | [fw](hosts/fw.md) (dhcp, router) |
-| [hv2](hosts/hv2.md) | hypervisor | `fundament converge example-two --limit hv2` | [hv1](hosts/hv1.md) (dns) | [fw](hosts/fw.md) (dhcp, router) |
-| [store](hosts/store.md) | storage | `fundament converge example-two --limit store` |  | [fw](hosts/fw.md) (dhcp, router) |
-| [jump](hosts/jump.md) | shared | `fundament converge example-two --limit jump` |  | [fw](hosts/fw.md) (dhcp, router) |
-| [quorum](hosts/quorum.md) | shared | `fundament converge example-two --limit quorum` | [hv1](hosts/hv1.md) (dns) | [fw](hosts/fw.md) (dhcp, router) |
-| [desk1](hosts/desk1.md) | client | `fundament converge example-two --limit desk1` |  | [fw](hosts/fw.md) (dhcp, router) |
+| [hv1](hosts/hv1.md) | hypervisor | `fundament converge --site example-two --limit hv1` |  | [fw](hosts/fw.md) (dhcp, router) |
+| [hv2](hosts/hv2.md) | hypervisor | `fundament converge --site example-two --limit hv2` | [hv1](hosts/hv1.md) (dns) | [fw](hosts/fw.md) (dhcp, router) |
+| [store](hosts/store.md) | storage | `fundament converge --site example-two --limit store` |  | [fw](hosts/fw.md) (dhcp, router) |
+| [jump](hosts/jump.md) | shared | `fundament converge --site example-two --limit jump` |  | [fw](hosts/fw.md) (dhcp, router) |
+| [quorum](hosts/quorum.md) | shared | `fundament converge --site example-two --limit quorum` | [hv1](hosts/hv1.md) (dns) | [fw](hosts/fw.md) (dhcp, router) |
+| [desk1](hosts/desk1.md) | client | `fundament converge --site example-two --limit desk1` |  | [fw](hosts/fw.md) (dhcp, router) |
 
 A run refuses these hosts as targets until the model gives them a connection:
 
@@ -308,8 +308,8 @@ It is not disposable: the play refuses to write it without
 Taking over a running one: Take over a hand-made appliance (`operate/appliance-takeover.md`).
 
 ```
-fundament play example-two network.opnsense_converge -e fundament_firewall=fw --check
-fundament play example-two network.opnsense_converge -e fundament_firewall=fw -e opnsense_converge_target_confirmed=fw
+fundament play --site example-two network.opnsense_converge -e fundament_firewall=fw --check
+fundament play --site example-two network.opnsense_converge -e fundament_firewall=fw -e opnsense_converge_target_confirmed=fw
 ```
 
 ## Playbooks
@@ -318,7 +318,7 @@ The playbooks that apply to this site, as `fundament play --list` names them: on
 a host of the site carries, one that targets the providers of a service type the site has, one
 that acts on the site CA or a hosted directory where the site has it, and another
 controller-side one of a collection the site runs. Each runs as
-`fundament play example-two <playbook> -e ...` with what its collection's page names.
+`fundament play --site example-two <playbook> -e ...` with what its collection's page names.
 
 ### Build or install
 
@@ -471,7 +471,7 @@ store key, the contacts): the site's `doc/handover.md`, which this site does not
 <!-- secrets.md -->
 # Secrets
 
-Every slot of the site, as `fundament secret example-two slots` lists it; the store was not
+Every slot of the site, as `fundament secret slots --site example-two` lists it; the store was not
 opened and no value is read. A `stop` slot's value comes from outside, by hand, from the
 source the site's `doc/secrets-sources.md` states; `generate` and `mint` slots are filled by
 the store or a play, unless the site states a source for one there too (a value it imported,

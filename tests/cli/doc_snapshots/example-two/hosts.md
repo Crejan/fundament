@@ -18,7 +18,7 @@
 | Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Sample Works SW-D3 |
 | Provides | [sshd](../services.md#service-sshd) |
 | Who logs in | members of [family](../people.md#identity-family), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit desk1`; `fundament ssh <site-dir> desk1` |
+| Commands | `fundament converge --site <site-dir> --limit desk1`; `fundament ssh --site <site-dir> desk1` |
 | Firewall | [rule set](../firewall/desk1.md) |
 
 ## Interfaces
@@ -156,7 +156,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Guests | [store](store.md), [jump](jump.md), [quorum](quorum.md) |
 | Provides | [logs](../services.md#service-logs), [mesh](../services.md#service-mesh), [netboot](../services.md#service-netboot), [resolver](../services.md#service-resolver), [sshd](../services.md#service-sshd), [time](../services.md#service-time) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit hv1`; `fundament ssh <site-dir> hv1` |
+| Commands | `fundament converge --site <site-dir> --limit hv1`; `fundament ssh --site <site-dir> hv1` |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
 ## Interfaces
@@ -253,7 +253,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Roaming uplink | wired, wireless |
 | Provides | [cloud-names](../services.md#service-cloud-names), [lab-names](../services.md#service-lab-names), [signer](../services.md#service-signer), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit hv2`; `fundament ssh <site-dir> hv2` |
+| Commands | `fundament converge --site <site-dir> --limit hv2`; `fundament ssh --site <site-dir> hv2` |
 | Firewall | [rule set](../firewall/hv2.md), not enforced: the firewall is off |
 
 ## Interfaces
@@ -344,7 +344,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Placement | on [hv1](hv1.md), id 202; disk 4 GiB, memory 512 MiB, 1 vcpu |
 | Provides | [jump-seat](../services.md#service-jump-seat), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit jump`; `fundament ssh <site-dir> jump` |
+| Commands | `fundament converge --site <site-dir> --limit jump`; `fundament ssh --site <site-dir> jump` |
 | Firewall | [rule set](../firewall/jump.md) |
 
 ## Interfaces
@@ -395,7 +395,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Kind | machine |
 | Classes | - |
 | OS | - |
-| Commands | not converged here: a play reaches it as its own user; `fundament ssh <site-dir> lab1` |
+| Commands | not converged here: a play reaches it as its own user; `fundament ssh --site <site-dir> lab1` |
 
 ## Interfaces
 
@@ -456,7 +456,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Placement | on [hv1](hv1.md), id 250; disk 2 GiB, memory 256 MiB, 1 vcpu; storage local |
 | Provides | [quorum](../services.md#service-quorum), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit quorum`; `fundament ssh <site-dir> quorum` |
+| Commands | `fundament converge --site <site-dir> --limit quorum`; `fundament ssh --site <site-dir> quorum` |
 | Firewall | [rule set](../firewall/quorum.md) |
 
 ## Interfaces
@@ -526,7 +526,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Placement | on [hv1](hv1.md), id 201; disk 8 GiB, memory 2048 MiB, 2 vcpus |
 | Provides | [chat](../services.md#service-chat), [nfsfiles](../services.md#service-nfsfiles), [smbfiles](../services.md#service-smbfiles), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit store`; `fundament ssh <site-dir> store` |
+| Commands | `fundament converge --site <site-dir> --limit store`; `fundament ssh --site <site-dir> store` |
 | Firewall | [rule set](../firewall/store.md) |
 
 ## Interfaces

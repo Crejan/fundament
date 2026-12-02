@@ -42,7 +42,7 @@
 | OS | debian-12 |
 | Provides | [anchor](../services.md#service-anchor), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit anchor1`; `fundament ssh <site-dir> anchor1` |
+| Commands | `fundament converge --site <site-dir> --limit anchor1`; `fundament ssh --site <site-dir> anchor1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/anchor1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="anchor1"}` |
 | Firewall | [rule set](../firewall/anchor1.md) |
 
@@ -106,7 +106,7 @@
 | Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Example Systems ED-200, 16384 MiB |
 | Provides | [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [admins](../people.md#identity-admins), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit desk1`; `fundament ssh <site-dir> desk1` |
+| Commands | `fundament converge --site <site-dir> --limit desk1`; `fundament ssh --site <site-dir> desk1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/desk1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="desk1"}` |
 | Firewall | [rule set](../firewall/desk1.md) |
 
@@ -201,7 +201,7 @@
 | Placement | on [hv1](hv1.md), id 203; disk 16 GiB, memory 4096 MiB, 2 vcpus; storage guests |
 | Provides | [directory](../services.md#service-directory), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit dir1`; `fundament ssh <site-dir> dir1` |
+| Commands | `fundament converge --site <site-dir> --limit dir1`; `fundament ssh --site <site-dir> dir1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/dir1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="dir1"}` |
 | Firewall | [rule set](../firewall/dir1.md) |
 
@@ -325,7 +325,7 @@ The one hypervisor; its guests stop with it.
 | Guests | [store](store.md), [jump](jump.md), [dir1](dir1.md), [acme1](acme1.md), [vm1](vm1.md) |
 | Provides | [netboot](../services.md#service-netboot), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit hv1`; `fundament ssh <site-dir> hv1` |
+| Commands | `fundament converge --site <site-dir> --limit hv1`; `fundament ssh --site <site-dir> hv1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/hv1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="hv1"}` |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
@@ -470,7 +470,7 @@ Machines that left the model; their names are never handed out again.
 | Placement | on [hv1](hv1.md), id 202; disk 4 GiB, memory 512 MiB, 1 vcpu; storage guests |
 | Provides | [bastion](../services.md#service-bastion), [node-metrics](../services.md#service-node-metrics), [proxy](../services.md#service-proxy), [seats](../services.md#service-seats), [sshd](../services.md#service-sshd), [wiki](../services.md#service-wiki) |
 | Who logs in | members of [admins](../people.md#identity-admins), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit jump`; `fundament ssh <site-dir> jump` |
+| Commands | `fundament converge --site <site-dir> --limit jump`; `fundament ssh --site <site-dir> jump` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/jump.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="jump"}` |
 | Firewall | [rule set](../firewall/jump.md) |
 
@@ -568,7 +568,7 @@ Machines that left the model; their names are never handed out again.
 | Kind | machine |
 | Classes | - |
 | OS | - |
-| Commands | not converged here: a play reaches it as its own user; `fundament ssh <site-dir> robot1` |
+| Commands | not converged here: a play reaches it as its own user; `fundament ssh --site <site-dir> robot1` |
 
 ## Addresses
 
@@ -586,7 +586,7 @@ Machines that left the model; their names are never handed out again.
 | Cloud | cloudy, small-2, eu-1 |
 | Provides | [booking](../services.md#service-booking), [node-metrics](../services.md#service-node-metrics), [pages](../services.md#service-pages), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit spoke1`; `fundament ssh <site-dir> spoke1` |
+| Commands | `fundament converge --site <site-dir> --limit spoke1`; `fundament ssh --site <site-dir> spoke1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/spoke1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="spoke1"}` |
 | Firewall | [rule set](../firewall/spoke1.md) |
 
@@ -652,7 +652,7 @@ Machines that left the model; their names are never handed out again.
 | Placement | on [hv1](hv1.md), id 201; disk 8 GiB, memory 2048 MiB, start order 1, up 30 s, swap 512 MiB, 2 vcpus; storage guests; image debian-ct |
 | Provides | [files](../services.md#service-files), [handbook](../services.md#service-handbook), [login](../services.md#service-login), [logs](../services.md#service-logs), [metrics](../services.md#service-metrics), [node-metrics](../services.md#service-node-metrics), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
-| Commands | `fundament converge <site-dir> --limit store`; `fundament ssh <site-dir> store` |
+| Commands | `fundament converge --site <site-dir> --limit store`; `fundament ssh --site <site-dir> store` |
 | Vulnerabilities | scanned daily on store, which lists every finding in `/var/lib/fundament-vuln-scan/findings/store.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="store"}` |
 | Firewall | [rule set](../firewall/store.md) |
 

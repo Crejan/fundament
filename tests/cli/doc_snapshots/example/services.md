@@ -41,7 +41,7 @@ names, service inputs, entitlements, certificate and person profiles, accounts.
 ## Memberships
 
 The model holds no memberships: they live in the directory, and the persons below list no
-groups for that reason. `fundament play <site-dir> identity.onboard -e person=<login>` creates a
+groups for that reason. `fundament play identity.onboard -e person=<login>` creates a
 person's entry with the groups of their profile; every membership after that is the directory's.
 The directory is the service [directory](services.md#service-directory) (identity) on [dir1](hosts/dir1.md); look the members up in its
 web console at https://dir1.office.example.org/ ([where is what](where.md)), or on the
