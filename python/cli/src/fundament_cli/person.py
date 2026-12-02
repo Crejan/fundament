@@ -291,7 +291,7 @@ def _write_checked(path: Path, login: str, keys: dict[str, str],
         return False
     os.replace(_beside(target, text.encode("utf-8"), mode), target)
     try:
-        code = check.main([str(path)])
+        code = check.main(["--site", str(path)])
     except BaseException:
         os.replace(_beside(target, old, mode), target)
         raise

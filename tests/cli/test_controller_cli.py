@@ -81,7 +81,7 @@ def test_an_import_contradicting_a_carried_line_writes_nothing(site, tmp_path, c
     before = (state / "known_hosts").read_bytes()
     file = tmp_path / "other-controller-known_hosts"
     file.write_text(f"spoke1 {spoke_key}\nanchor1 {other_key}\n|1|abc= {spoke_key}\n")
-    assert controller.main([str(site), "import-known-hosts", str(file)]) == 2
+    assert controller.main(["import-known-hosts", "--site", str(site), str(file)]) == 2
     err = capsys.readouterr().err
     assert (f"anchor1: {fingerprint(key_of(carried_key))} carried here, "
             f"{fingerprint(key_of(other_key))} in the file") in err
