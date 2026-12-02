@@ -45,7 +45,7 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 |---|---|---|---|
 | 1 | the broker's block | by hand, first: `page block` on the broker's host, then converge the host ([the row's `do`](#what-a-person-still-holds)) | not asked |
 | 2 | hosted directory | removes every group membership and the SSH keys, then suspends the user, then signs it out; a person the provider does not know is no failure | the provider: active, memberships, keys |
-| 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; revokes the certificates of its CA that are valid; clears its SSH keys | the entry over ldapi |
+| 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; revokes the certificates of its CA that are valid (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder); a preserved entry is not disabled again but is ended otherwise and says so; clears its SSH keys | the entry over ldapi |
 | 3 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
 | 4 | online signer | revokes every certificate still valid issued to the person | the signer's journal; a signer whose journal does not reach back is `not asked` |
 | 5 | dashboards | ends the sessions through the admin API, disables the user ([below](#applications-with-a-session-of-their-own)) | the admin API |
