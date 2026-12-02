@@ -1,0 +1,88 @@
+---
+# The offboarding's steps at the IdP, in the order that holds: the user cache first (a cached
+# user is served without asking the directory, for the cache's lifespan), then the local user,
+# its passkeys, its sessions, its grants. idp.yml reads the result again afterwards. Needs
+# `leaver_idp_token` from idp.yml.
+- name: Clear the user cache
+  ansible.builtin.uri:
+    url: "{{ leaver_idp_base }}/clear-user-cache"
+    method: POST
+    headers: "{{ leaver_idp_auth }}"
+    status_code: [200, 204]
+  changed_when: true
+
+- name: Find the local user
+  ansible.builtin.uri:
+    url: "{{ leaver_idp_base }}/users?username={{ ask.by | urlencode }}&exact=true"
+    headers: "{{ leaver_idp_auth }}"
+    status_code: 200
+  register: leaver_idp_end_users
+  no_log: true
+
+# A read-only federation may refuse the write: the passkeys and sessions below carry the
+# revocation, and the user stays a row of the status.
+- name: Disable the local user
+  ansible.builtin.uri:
+    url: "{{ leaver_idp_base }}/users/{{ leaver_idp_end_user.id }}"
+    method: PUT
+    headers: "{{ leaver_idp_auth }}"
+    body_format: json
+    body: "{{ leaver_idp_end_user | combine({'enabled': false}) }}"
+    status_code: [204, 400, 403, 405]
+  register: leaver_idp_end_disabled
+  when: leaver_idp_end_user | length > 0 and leaver_idp_end_user.enabled | default(true)
+  changed_when: leaver_idp_end_disabled.status == 204
+  no_log: true
+
+- name: Read the passkeys
+  ansible.builtin.uri:
+    url: "{{ leaver_idp_base }}/users/{{ leaver_idp_end_user.id }}/credentials"
+    headers: "{{ leaver_idp_auth }}"
+    status_code: 200
+  register: leaver_idp_end_credentials
+  when: leaver_idp_end_user | length > 0
+  no_log: true
+
+- name: Delete each passkey
+  ansible.builtin.uri:
+    url: "{{ leaver_idp_base }}/users/{{ leaver_idp_end_user.id }}/credentials/{{ item.id }}"
+    method: DELETE
+    headers: "{{ leaver_idp_auth }}"
+    status_code: 204
+  loop: "{{ (leaver_idp_end_credentials.json | default([]))
+            | selectattr('type', 'in', ['webauthn', 'webauthn-passwordless']) | list }}"
+  loop_control:
+    label: "{{ item.id }}"
+  changed_when: true
+  no_log: true
+
+- name: End the sessions
+  ansible.builtin.uri:
+    url: "{{ leaver_idp_base }}/users/{{ leaver_idp_end_user.id }}/logout"
+    method: POST
+    headers: "{{ leaver_idp_auth }}"
+    status_code: 204
+  when: leaver_idp_end_user | length > 0
+  changed_when: true
+  no_log: true
+
+- name: Read the grants, which a logout leaves
+  ansible.builtin.uri:
+    url: "{{ leaver_idp_base }}/users/{{ leaver_idp_end_user.id }}/consents"
+    headers: "{{ leaver_idp_auth }}"
+    status_code: 200
+  register: leaver_idp_end_consents
+  when: leaver_idp_end_user | length > 0
+  no_log: true
+
+- name: Delete each grant
+  ansible.builtin.uri:
+    url: "{{ leaver_idp_base }}/users/{{ leaver_idp_end_user.id }}/consents/{{ item.clientId }}"
+    method: DELETE
+    headers: "{{ leaver_idp_auth }}"
+    status_code: 204
+  loop: "{{ leaver_idp_end_consents.json | default([]) }}"
+  loop_control:
+    label: "{{ item.clientId }}"
+  changed_when: true
+  no_log: true

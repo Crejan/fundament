@@ -450,7 +450,7 @@ PLAYBOOKS = ROOT / "collections/ansible_collections/fundament/identity/playbooks
 # What the status play and its task files may use: reads, and the facts and stats that carry
 # the answer.
 READS = {"assert", "set_fact", "set_stats", "add_host", "include_tasks", "getent", "stat", "find",
-         "slurp", "command", "uri", "workspace_person"}
+         "slurp", "command", "uri", "workspace_person", "fail"}
 
 
 def _modules(node):
@@ -459,6 +459,8 @@ def _modules(node):
         for item in node:
             yield from _modules(item)
     elif isinstance(node, dict):
+        if "leaver_end" in str(node.get("when", "")):
+            return  # the offboarding's own steps; status never sets leaver_end
         for key, value in node.items():
             if key.startswith(("ansible.builtin.", "fundament.")):
                 yield key.rsplit(".", 1)[1], node
@@ -468,7 +470,8 @@ def _modules(node):
 
 def test_status_writes_nothing(world, monkeypatch):
     files = [PLAYBOOKS / "person_status.yml", PLAYBOOKS / "tasks/leaver.yml",
-             *sorted((PLAYBOOKS / "tasks/leaver").glob("*.yml"))]
+             *sorted(f for f in (PLAYBOOKS / "tasks/leaver").glob("*.yml")
+                     if f.name != "idp_end.yml")]
     assert len(files) > 3
     for path in files:
         for module, task in _modules(yaml.safe_load(path.read_text())):
@@ -496,3 +499,19 @@ def test_status_writes_nothing(world, monkeypatch):
     assert code == 1 and json.loads(out)
     assert {p: p.read_bytes() for p in world.site.rglob("*") if p.is_file()} == tree
     assert world.provider.data == {}
+
+
+def test_offboard_refuses_an_enabled_row(world, monkeypatch):
+    from fundament_cli.converge import play as plays
+
+    def never(args, facts):
+        raise AssertionError("a play started for an enabled person")
+
+    monkeypatch.setattr(plays, "play", never)
+    monkeypatch.setattr(person.cli, "run_verb", lambda body, verb: body({}))
+    for argv in (("offboard", str(world.site), "carol"),
+                 ("offboard", str(world.site), "carol", "--check")):
+        code, _out, err = world.run(*argv, terminal=False)
+        assert code == 2 and "enabled" in err, err
+    code, _out, err = world.run("offboard", str(world.site), "nobody", terminal=False)
+    assert code == 2, err

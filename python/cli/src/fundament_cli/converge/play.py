@@ -52,7 +52,8 @@ OPERATOR_PLAYS = {
     "identity.hbac_enforce": "it changes at once who may log in where, for every person",
     "identity.issue_certificate": "it issues a person's certificate with the directory's admin "
                                   "password",
-    "identity.offboard": "it suspends a person and ends their sessions at the hosted directory",
+    "identity.offboard": "it ends a person's access at the directory, the IdP, the signer and "
+                         "the services",
     "identity.onboard": "it sets a person's first password from the store",
     "identity.person_status": "it reads a person's accounts at the store's providers and on "
                               "every host that holds something of them",

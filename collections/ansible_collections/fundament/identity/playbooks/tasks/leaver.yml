@@ -1,6 +1,8 @@
 ---
 # One holder asked on one host. `ask` is its row of the model's list: holder, host, file, by
-# and the file's inputs. The holder's task file under leaver/ only reads, and sets
+# and the file's inputs. The holder's task file under leaver/ ends what it holds first where
+# `leaver_end` is set (the offboarding; a failure is stated as `person_offboard`), then reads,
+# and sets
 # leaver_answer: {held: [what the person holds], notes: [what it says beside]}. The answer is
 # stated, not written: the run's report carries it. A failure states "not asked" with the task
 # that failed. The includes are literal (the surface check reads each file); a file that set
@@ -10,6 +12,7 @@
     - name: Forget the answer of the holder before
       ansible.builtin.set_fact:
         leaver_answer: {}
+        offboard_undone: []
 
     - name: Ask the holder (account)
       ansible.builtin.include_tasks: leaver/account.yml
@@ -53,7 +56,28 @@
               state: "{{ 'held' if leaver_answer.held | length > 0 else 'nothing' }}"
               detail: "{{ (leaver_answer.held + leaver_answer.notes) | join('; ') }}"
   rescue:
+    - name: Record that the holder was not ended
+      ansible.builtin.set_fact:
+        offboard_failed: >-
+          {{ offboard_failed | default([]) + [ask.holder ~ ' on ' ~ ask.target ~ ': '
+             ~ ansible_failed_task.name ~ ' failed: ' ~ ansible_failed_result.msg
+             | default('no message')] }}
+      when: leaver_end | default(false)
+
+    - name: State that the holder was not ended
+      ansible.builtin.set_stats:
+        per_host: true
+        data:
+          person_offboard:
+            - holder: "{{ ask.holder }}"
+              host: "{{ ask.host }}"
+              failed: >-
+                {{ ansible_failed_task.name }} failed: {{ ansible_failed_result.msg
+                   | default('no message') }}
+      when: leaver_end | default(false)
+
     - name: State that the holder was not asked
+      when: not (leaver_end | default(false))
       ansible.builtin.set_stats:
         per_host: true
         data:

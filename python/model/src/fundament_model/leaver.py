@@ -28,7 +28,7 @@ from .entities import LEAVER_ASKS, Person, Site
 from .errors import ModelError
 from .hosted import HOSTED_LDAP, external_issuer, primary_mail
 from .idp import gate_services, has_issuer, idp_clients
-from .people import active_accounts, backend, converged, realm
+from .people import active_accounts, backend, converged, realm, recovery_group
 from .profile_table import role_list
 from .query import providers
 
@@ -49,18 +49,22 @@ ENDS = {
     "account": "fundament converge SITE --limit {host}: local_accounts locks the account and "
                "removes its key file",
     "key_files": "fundament converge SITE --limit {host}: the key files are written exactly",
-    "directory": f"disable the entry and remove its memberships in the directory, the IdP's "
-                 f"steps at once ({OFFBOARD_PAGE}, the directory and its IdP)",
-    "hosted_directory": "fundament play SITE identity.offboard -e person={login}",
-    "idp": f"the IdP's steps of {OFFBOARD_PAGE}: the local user, its passkeys, sessions and "
-           "consents",
-    "ca": "fundament ca revoke SITE {login}",
-    "dashboards": f"end the sessions and disable the user through its admin API "
-                  f"({OFFBOARD_PAGE}, applications with a session of their own)",
+    "directory": "fundament person offboard SITE {login}: disables the entry, takes it out of "
+                 "its groups, clears its SSH keys",
+    "hosted_directory": "fundament person offboard SITE {login}",
+    "idp": "fundament person offboard SITE {login}: the user cache, the local user, its "
+           "passkeys, sessions and grants",
+    "ca": "fundament person offboard SITE {login}",
+    "dashboards": "fundament person offboard SITE {login}: ends the sessions, disables the "
+                  "user through its admin API",
     "scratch": "fundament converge SITE --limit {host}: nfs_scratch removes the directory of a "
                "person who is not enabled",
 }
 assert set(ENDS) == LEAVER_ASKS
+# The order the offboarding ends the holders in: the identity system first (no new sign-in), the
+# IdP's own (passkeys, sessions) after the directory it asks, then certificates, then the
+# applications. The account, key files and scratch are a converge's: nothing here ends them.
+END_ORDER = ("hosted_directory", "directory", "idp", "ca", "dashboards")
 
 
 @dataclass(frozen=True)
@@ -151,9 +155,9 @@ def _identity(site: Site, login: str, person: Person | None) -> list[Holder]:
         out.append(Holder(
             "directory certificate", servers,
             detail="asking the directory's CA takes an admin ticket cached on its host, "
-                   "which a status does not write",
-            do=f"on the directory: kinit admin; ipa cert-find --user={login}; ipa cert-revoke "
-               "<serial> for each that is not revoked; kdestroy"))
+                   "which a status does not write; the offboarding revokes the valid ones",
+            do=f"on the directory, to see it: kinit admin; ipa cert-find --user={login}; "
+               "kdestroy; every certificate is revoked"))
         if any(a.pubkeys_from_group for a in active_accounts(site).values()):
             out.append(Holder(
                 "shared logins' keys", servers,
@@ -191,7 +195,8 @@ def _types(site: Site, login: str, person: Person | None) -> list[Holder]:
                 inputs["idp_realm"] = svc.params["realm"]
             if stype.directory:
                 base = ",".join(f"dc={label}" for label in realm(site).domain.split("."))
-                inputs |= {"realm": realm(site).name, "users": f"{stype.directory['users']},{base}",
+                inputs |= {"recovery_group": recovery_group(site) or "",
+                           "realm": realm(site).name, "users": f"{stype.directory['users']},{base}",
                            "default_groups": list(DIRECTORY_DEFAULT_GROUPS)}
             by = login if stype.leaver["by"] == "login" else mail
             out.append(_asked(name, host, stype.leaver["ask"], by, login, inputs))
@@ -298,6 +303,20 @@ def asks(site: Site, login: str) -> list[dict[str, Any]]:
     return [{"holder": h.holder, "host": h.host, "target": h.host or CONTROLLER,
              "file": h.ask, "by": h.by, **h.inputs}
             for h in holders(site, login) if h.ask in LEAVER_ASKS]
+
+
+def ends(site: Site, login: str) -> list[dict[str, Any]]:
+    """What the offboarding ends, in the order it ends it: the asks of the holders a task file
+    ends, each with its `rank`, the place of its task file in `END_ORDER`. A person whose row
+    is enabled is refused: the next converge would undo what was ended."""
+    person = person_of(site, login)
+    if person is not None and person.enabled:
+        raise ModelError([f"{login}: enabled in persons.yml; set `enabled: false` and `left` "
+                          "(or delete the row and retire the login) and commit, so the next "
+                          "converge cannot undo the offboarding"])
+    out = [{**a, "rank": END_ORDER.index(a["file"])} for a in asks(site, login)
+           if a["file"] in END_ORDER]
+    return sorted(out, key=lambda a: a["rank"])
 
 
 def slot_prefix(login: str) -> str:

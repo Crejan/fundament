@@ -10,6 +10,8 @@ description:
   - C(leaver <login>) gives C(fundament_model.leaver.asks), the holders of the site that a
     task file asks what the person still holds, each with the host it is asked on, the task
     file, the key and the task file's inputs.
+  - C(ends <login>) gives C(fundament_model.leaver.ends), the same holders the offboarding ends,
+    in the order it ends them, each with its C(rank); it refuses a person whose row is enabled.
   - The site comes from the play variable C(fundament_site_dir).
 options:
   _terms:
@@ -39,9 +41,9 @@ from ansible_collections.fundament.core.plugins.plugin_utils import (  # noqa: E
 class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         from fundament_model import ModelError, load_site
-        from fundament_model.leaver import asks
+        from fundament_model.leaver import asks, ends
 
-        queries = {"leaver": asks}
+        queries = {"leaver": asks, "ends": ends}
         if not terms or terms[0] not in queries:
             raise AnsibleLookupError(f"model: one of {', '.join(sorted(queries))}, got {terms}")
         try:

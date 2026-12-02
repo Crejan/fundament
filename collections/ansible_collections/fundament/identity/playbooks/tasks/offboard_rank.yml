@@ -1,0 +1,14 @@
+---
+# The holders of one rank on this host, each ended by its task file. The controller's own are
+# not run as root.
+- name: End a holder
+  ansible.builtin.include_tasks:
+    file: leaver.yml
+    apply:
+      become: "{{ ask.target != 'localhost' }}"
+  loop: "{{ offboard_ends | selectattr('rank', 'eq', offboard_rank) | list }}"
+  loop_control:
+    loop_var: ask
+    label: "{{ ask.holder }}"
+  vars:
+    leaver_end: true

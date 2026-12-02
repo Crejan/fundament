@@ -1,13 +1,29 @@
 ---
 # The certificates the online signer issued to the person that are still valid, from the
-# signer's own journal through its revoke program, which lists and revokes nothing here. The
-# journal does not say which of them are revoked already: a serial listed may be one.
+# signer's own journal through its revoke program. A journal that does not reach back as far as
+# a certificate lives is no empty answer: the program exits nonzero and the signer is not asked.
+# In the offboarding the certificates are revoked first (`leaver_end`); the journal does not say
+# which are revoked already, so the read lists a serial revoked before as well.
+- name: Revoke every certificate still valid issued to the person
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ ask.by }}"]
+  register: leaver_ca_revoke
+  changed_when: "'revoked ' in leaver_ca_revoke.stdout and 'already revoked' not in leaver_ca_revoke.stdout"
+  failed_when: leaver_ca_revoke.rc != 0
+  when: leaver_end | default(false)
+
 - name: List the person's certificates still valid
   ansible.builtin.command:
     argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ ask.by }}", --list]
   register: leaver_ca_list
   changed_when: false
   check_mode: false
+  failed_when: false
+
+- name: Fail where the signer cannot say
+  ansible.builtin.fail:
+    msg: "{{ leaver_ca_list.stderr | default('no answer') | trim }}"
+  when: leaver_ca_list.rc != 0
 
 - name: Answer for the signer
   ansible.builtin.set_fact:

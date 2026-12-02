@@ -3,6 +3,20 @@
 # grafana_revoke reads it: the user by mail (a google sign-in's login), else by login, then its
 # sessions. The server cannot disable a user that signs in through the IdP, so an enabled user
 # is said in the notes and only a session is held.
+# The offboarding (`leaver_end`) ends the sessions first with grafana_revoke.yml, which records a
+# failure in `offboard_undone` instead of failing: the holder fails on that record.
+- name: End the sessions of the person
+  ansible.builtin.include_tasks: ../grafana_revoke.yml
+  vars:
+    revoke: {login: "{{ ask.login }}", mail: "{{ ask.mail }}", service: "{{ ask.service }}",
+             port: "{{ ask.port }}"}
+  when: leaver_end | default(false)
+
+- name: Fail where the sessions are not ended
+  ansible.builtin.fail:
+    msg: "{{ offboard_undone | join('; ') }}"
+  when: (leaver_end | default(false)) and offboard_undone | default([]) | length > 0
+
 - name: Find the user
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ ask.port }}/api/users/lookup?loginOrEmail={{ item | urlencode }}"

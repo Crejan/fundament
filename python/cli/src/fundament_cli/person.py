@@ -8,11 +8,16 @@ enrol takes the file the person's machine sends back, checks it against the open
 writes the person's four keys into `persons.yml` and runs `fundament check` where a key or a date
 changes, and deletes the code. It never commits. A refusal changes nothing.
 
+`fundament person offboard [SITE_DIR] LOGIN [--check] [--json]` ends what a person holds at
+every holder a task file ends (`identity.offboard`), then says what is left as status does
+and exits with status's code; a holder that fails is named and the run goes on. `--check`
+is status.
+
 `fundament person status [SITE_DIR] LOGIN [--json]` says what a person still holds, one row per
 holder; it runs `identity.person_status` and writes nothing, on no host and in no file of the
 site. Exit 0 only when every row is `nothing`.
 
-All three are the operator's: an agent session is refused before the site loads and the store
+All four are the operator's: an agent session is refused before the site loads and the store
 opens.
 The code is shown on a terminal only, never on stderr, in a pipe, a file, an argument or an
 environment (doc/model/approvals.md, "A person's machine").
@@ -92,6 +97,14 @@ def parser() -> argparse.ArgumentParser:
     sta.add_argument("site_dir", metavar="SITE_DIR", nargs="?", help=site_help)
     sta.add_argument("login", metavar="LOGIN", help="a person of persons.yml or a retired login")
     sta.add_argument("--json", action="store_true", help="print the rows as JSON")
+    off = verbs.add_parser("offboard", allow_abbrev=False,
+                           help="end what a person holds at every holder, then status")
+    off.add_argument("site_dir", metavar="SITE_DIR", nargs="?", help=site_help)
+    off.add_argument("login", metavar="LOGIN",
+                     help="a person whose row is disabled, or a retired login")
+    off.add_argument("--check", action="store_true",
+                     help="status, and what would be ended; writes nothing")
+    off.add_argument("--json", action="store_true", help="print the rows as JSON")
     return p
 
 
@@ -343,6 +356,7 @@ def _converge(path: Path, site: Site) -> str:
 # -- status ------------------------------------------------------------------------------------
 
 STATUS_PLAY = "identity.person_status"
+OFFBOARD_PLAY = "identity.offboard"
 
 
 def _line(row: dict[str, str]) -> str:
@@ -355,16 +369,14 @@ def _line(row: dict[str, str]) -> str:
     return text
 
 
-def status(args: argparse.Namespace) -> int:
-    """The play asks every holder a task file can ask, on the hosts, in check mode; the store's
-    own rows come from its listing; the model names the rest. A holder without an answer is
-    `not asked`. Exit 0 only where every row is `nothing`."""
+def _asked(path: Path, site: Site, login: str, playbook: str, check: bool
+           ) -> tuple[int, dict[str, Any], list[leaver.Holder]]:
+    """A people play on the site's hosts through the runner: its code and what it reported."""
     from .converge import play as plays
 
-    path, site = _site(args.site_dir)
-    plan = leaver.holders(site, args.login)
-    run = argparse.Namespace(site_dir=str(path), playbook=STATUS_PLAY,
-                             extra=[f"person={args.login}"], check=True, diff=False)
+    plan = leaver.holders(site, login)
+    run = argparse.Namespace(site_dir=str(path), playbook=playbook,
+                             extra=[f"person={login}"], check=check, diff=False)
     seen: dict[str, Any] = {}
 
     def body(facts: dict[str, Any]) -> int:
@@ -372,18 +384,73 @@ def status(args: argparse.Namespace) -> int:
         return plays.play(run, facts)
 
     code = cli.run_verb(body, "play")
-    stated = ((seen["facts"].get("play") or {}).get("stated") or {})
-    recap = (seen["facts"].get("play") or {}).get("recap") or {}
+    return code, (seen["facts"].get("play") or {}), plan
+
+
+def _rows(path: Path, site: Site, login: str, reported: dict[str, Any],
+          plan: list[leaver.Holder]) -> list[dict[str, str]]:
+    stated = reported.get("stated") or {}
+    recap = reported.get("recap") or {}
     answers = [row for host in stated.values() for row in host.get("person_status", [])]
     try:
-        answers += leaver.slot_answers(args.login, _store(path, site).list("person"))
+        answers += leaver.slot_answers(login, _store(path, site).list("person"))
     except SecretError as exc:
         _say(f"person status: the store was not read, its rows are not asked: {exc}")
-    rows = leaver.report(plan, answers, [h for h, r in recap.items() if r.get("unreachable")])
-    print(json.dumps(rows, indent=2) if args.json else "\n".join(map(_line, rows)), flush=True)
+    return leaver.report(plan, answers, [h for h, r in recap.items() if r.get("unreachable")])
+
+
+def _print(rows: list[dict[str, str]], as_json: bool) -> None:
+    print(json.dumps(rows, indent=2) if as_json else "\n".join(map(_line, rows)), flush=True)
+
+
+def _verdict(code: int, rows: list[dict[str, str]]) -> int:
     if code != OK:
         return code
     return OK if all(r["state"] == leaver.NOTHING for r in rows) else FAILED
+
+
+def status(args: argparse.Namespace) -> int:
+    """The play asks every holder a task file can ask, on the hosts, in check mode; the store's
+    own rows come from its listing; the model names the rest. A holder without an answer is
+    `not asked`. Exit 0 only where every row is `nothing`."""
+    path, site = _site(args.site_dir)
+    code, reported, plan = _asked(path, site, args.login, STATUS_PLAY, True)
+    rows = _rows(path, site, args.login, reported, plan)
+    _print(rows, args.json)
+    return _verdict(code, rows)
+
+
+def offboard(args: argparse.Namespace) -> int:
+    """End at every holder a task file ends, then status. A row that is enabled is refused
+    first: the next converge would undo the run. `--check` is status, and says which of the
+    held rows the run would end. Exit code as status's; a failed holder is named and the run
+    went on to the next."""
+    path, site = _site(args.site_dir)
+    try:
+        ending = {(e["holder"], e["host"]) for e in leaver.ends(site, args.login)}
+    except ModelError as exc:
+        raise Refused("; ".join(exc.problems)) from None
+    ended, failed = OK, []
+    if not args.check:
+        ended, reported, _ = _asked(path, site, args.login, OFFBOARD_PLAY, False)
+        stated = (reported.get("stated") or {}).values()
+        failed = [f"{row['holder']}: {row['failed']}" for host in stated
+                  for row in host.get("person_offboard", [])]
+        for line in failed:
+            _say(f"person offboard: not ended: {line}")
+    code, reported, plan = _asked(path, site, args.login, STATUS_PLAY, True)
+    rows = _rows(path, site, args.login, reported, plan)
+    if args.check:
+        would = [r["holder"] for r in rows if (r["holder"], r["host"]) in ending
+                 and r["state"] != leaver.NOTHING]
+        _say("person offboard --check: would end " + (", ".join(would) or "nothing")
+             + "; nothing was written")
+    _print(rows, args.json)
+    if ended not in (OK, FAILED):
+        return ended
+    if failed or ended != OK:
+        return FAILED if code == OK else code
+    return _verdict(code, rows)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -392,11 +459,13 @@ def main(argv: list[str] | None = None) -> int:
         args = parser().parse_args(argv)
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
-    verbs: dict[str, Any] = {"invite": invite, "enrol": enrol, "status": status}
+    verbs: dict[str, Any] = {"invite": invite, "enrol": enrol, "status": status,
+                             "offboard": offboard}
     try:
         if agent_session():
             why = ("it reads the store and every host that holds something of a person"
-                   if args.verb == "status" else "it works with a one-time code")
+                   if args.verb in ("status", "offboard")
+                   else "it works with a one-time code")
             raise Refused(f"fundament person {args.verb} is the operator's: {why}, and an agent "
                           f"session ({AGENT_SESSION}=1) never runs it")
         return verbs[args.verb](args)

@@ -4,6 +4,10 @@
 # sessions and grants the offboard page reads. `ask.idp_realm` is the application realm. It also
 # says whether the federation filters locked users out of the realm: without that filter a
 # disabled directory entry still signs in.
+# The offboarding (`leaver_end`) ends it first (idp_end.yml); the read that follows is the
+# re-read. An empty answer of the API is no re-read: with the engine's removal of invalid users
+# the hidden local user may be gone from the API while its passkeys are not, so the engine's
+# database is read as well. A passkey, a session or a grant that is left fails the holder.
 - name: Obtain a master-realm admin token
   ansible.builtin.uri:
     url: "http://localhost:{{ ask.port }}/realms/master/protocol/openid-connect/token"
@@ -18,6 +22,14 @@
   register: leaver_idp_token
   no_log: true
   check_mode: false
+
+- name: End the person at the IdP
+  ansible.builtin.include_tasks: idp_end.yml
+  when: leaver_end | default(false)
+  vars:
+    leaver_idp_auth: {Authorization: "Bearer {{ leaver_idp_token.json.access_token }}"}
+    leaver_idp_base: "http://localhost:{{ ask.port }}/admin/realms/{{ ask.idp_realm }}"
+    leaver_idp_end_user: "{{ leaver_idp_end_users.json | default([]) | first | default({}) }}"
 
 - name: Read the user
   ansible.builtin.uri:
@@ -73,6 +85,23 @@
   no_log: true
   check_mode: false
 
+# One row per credential of the user in the engine's database, an empty line for a user without
+# one. Asked where the API lists no user.
+- name: Read the engine's database for a user the API does not list
+  ansible.builtin.command:
+    argv: [psql, keycloak, -At, -v, ON_ERROR_STOP=1, -v, "login={{ ask.by }}",
+           -v, "realm={{ ask.idp_realm }}"]
+    stdin: >-
+      select c.type from user_entity u join realm r on r.id = u.realm_id
+      left join credential c on c.user_id = u.id
+      where u.username = :'login' and r.name = :'realm';
+  register: leaver_idp_db
+  when: leaver_idp_users.json | length == 0
+  become: true
+  become_user: postgres
+  changed_when: false
+  check_mode: false
+
 - name: Answer for the IdP
   ansible.builtin.set_fact:
     leaver_answer:
@@ -82,6 +111,8 @@
            + (['passkeys: ' ~ leaver_idp_passkeys | length] if leaver_idp_passkeys | length > 0 else [])
            + (['sessions: ' ~ leaver_idp_counts.sessions] if leaver_idp_counts.sessions | default(0) > 0 else [])
            + (['grants: ' ~ leaver_idp_counts.consents] if leaver_idp_counts.consents | default(0) > 0 else [])
+           + (['passkeys in the engine database: ' ~ leaver_idp_db_passkeys | length]
+              if leaver_idp_db_passkeys | length > 0 else [])
            + ([] if leaver_idp_filter else ['the federation does not filter locked users out: a disabled directory entry still signs in']) }}
       notes: >-
         {{ (['no local user'] if leaver_idp_user | length == 0 else [])
@@ -89,6 +120,9 @@
            + (['the federation filters locked users out'] if leaver_idp_filter else []) }}
   vars:
     leaver_idp_user: "{{ leaver_idp_users.json | first | default({}) }}"
+    leaver_idp_db_passkeys: >-
+      {{ leaver_idp_db.stdout_lines | default([])
+         | select('in', ['webauthn', 'webauthn-passwordless']) | list }}
     leaver_idp_passkeys: >-
       {{ (leaver_idp_credentials.json | default([]))
          | selectattr('type', 'in', ['webauthn', 'webauthn-passwordless']) | list }}
@@ -105,3 +139,11 @@
       {{ leaver_idp_components.json | selectattr('name', 'equalto', 'directory')
          | map(attribute='config.customUserSearchFilter', default=[]) | flatten
          | select('search', 'nsAccountLock=TRUE') | list | length > 0 }}
+
+# The person still gets in while one is left: the holder fails, whatever else the run did.
+- name: Fail where a passkey, a session or a grant is left
+  ansible.builtin.fail:
+    msg: "{{ leaver_answer.held | select('match', '^(passkeys|sessions|grants)') | join('; ') }} left after the end"
+  when:
+    - leaver_end | default(false)
+    - leaver_answer.held | select('match', '^(passkeys|sessions|grants)') | list | length > 0

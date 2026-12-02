@@ -70,7 +70,6 @@ def test_ca_json_without_an_issuer():
 
 
 def test_the_offboarding_revokes_at_the_signer():
-    plays = yaml.safe_load((PLAYBOOKS / "offboard.yml").read_text())
-    signer = next(p for p in plays if p["hosts"] == "type_ca")
-    assert signer["tasks"][0]["block"][0]["ansible.builtin.command"]["argv"] == [
-        "/usr/local/sbin/fundament-ca-revoke", "--person", "{{ person }}"]
+    tasks = yaml.safe_load((PLAYBOOKS / "tasks/leaver/ca.yml").read_text())
+    assert tasks[0]["ansible.builtin.command"]["argv"] == [
+        "/usr/local/sbin/fundament-ca-revoke", "--person", "{{ ask.by }}"]

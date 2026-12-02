@@ -1,8 +1,115 @@
 ---
-# The person's entry in the directory, read over ldapi as root on the directory's host, the way
-# ipa_group_pubkeys reads it: no admin password, no ticket. `ask.realm` names the socket,
+# The person's entry in the directory. The offboarding (`leaver_end`) ends it first, on the
+# directory's host with the admin's ticket in a file of its own that is destroyed after: the
+# entry is disabled, the memberships are printed, then the recovery group and the other direct
+# memberships go, then the SSH keys of the entry. The directory's own group of every user
+# stays. The read that follows is the re-read.
+# Then read over ldapi as root, the way ipa_group_pubkeys reads it: no admin password, no ticket.
+# `ask.realm` names the socket,
 # `ask.users` is the users' base, `ask.default_groups` the directory's own group of every user.
 # An entry that is disabled and in no group beside it, with no key, holds nothing.
+- name: End the entry
+  when: leaver_end | default(false)
+  block:
+    - name: Make a file for the admin's ticket
+      ansible.builtin.tempfile:
+        state: file
+        prefix: leaver-ccache-
+      register: leaver_directory_ccache
+
+    - name: Cache an admin ticket
+      ansible.builtin.command:
+        argv: [kinit, -c, "{{ leaver_directory_ccache.path }}", admin]
+        stdin: "{{ lookup('fundament.core.secret', 'service/' ~ ask.service ~ '/admin-password') }}"
+        stdin_add_newline: true
+      no_log: true
+      changed_when: false
+
+    - name: Read the entry as the directory shows it
+      ansible.builtin.command:
+        argv: [ipa, user-show, "{{ ask.by }}", --all]
+      environment: &leaver_directory_env
+        KRB5CCNAME: "FILE:{{ leaver_directory_ccache.path }}"
+        LC_ALL: C.UTF-8
+      register: leaver_directory_shown
+      changed_when: false
+      failed_when:
+        - leaver_directory_shown.rc != 0
+        - "'user not found' not in leaver_directory_shown.stderr"
+
+    - name: Disable the entry
+      ansible.builtin.command:
+        argv: [ipa, user-disable, "{{ ask.by }}"]
+      environment: *leaver_directory_env
+      when: >-
+        leaver_directory_shown.rc == 0
+        and 'Account disabled: True' not in leaver_directory_shown.stdout
+      changed_when: true
+
+    - name: Say the memberships before they go
+      ansible.builtin.debug:
+        msg: "{{ ask.by }} leaves the groups: {{ leaver_directory_leave | join(', ') or 'none' }}"
+      vars:
+        leaver_directory_leave: &leaver_directory_leave_expr >-
+          {{ (leaver_directory_shown.stdout | regex_search('Member of groups: (.+)', '\1') | first
+              | default('') | split(', ') | map('trim') | reject('equalto', '')
+              | reject('in', ask.default_groups) | list)
+             if leaver_directory_shown.rc == 0 else [] }}
+
+    # The recovery group first: it opens a person's access without a passkey.
+    - name: Take the person out of each group they are a member of
+      ansible.builtin.command:
+        argv: [ipa, group-remove-member, "{{ item }}", "--users={{ ask.by }}"]
+      environment: *leaver_directory_env
+      loop: >-
+        {{ ([ask.recovery_group] if ask.recovery_group in leaver_directory_leave else [])
+           + (leaver_directory_leave | reject('equalto', ask.recovery_group) | sort | list) }}
+      vars:
+        leaver_directory_leave: *leaver_directory_leave_expr
+      register: leaver_directory_removed
+      changed_when: "'Number of members removed 1' in leaver_directory_removed.stdout"
+
+    - name: Find the person's certificates at the directory's CA
+      ansible.builtin.command:
+        argv: [ipa, cert-find, "--user={{ ask.by }}"]
+      environment: *leaver_directory_env
+      register: leaver_directory_certs
+      changed_when: false
+      failed_when:
+        - leaver_directory_certs.rc != 0
+        - "'Number of entries returned 0' not in leaver_directory_certs.stdout"
+
+    - name: Revoke each certificate that is still valid
+      ansible.builtin.command:
+        argv: [ipa, cert-revoke, "{{ item[0] }}"]
+      environment: *leaver_directory_env
+      loop: "{{ leaver_directory_certs.stdout
+                | regex_findall('(?s)Serial number: (\\d+)\\b.*?Status: (\\w+)')
+                | selectattr('1', 'eq', 'VALID') | list }}"
+      loop_control:
+        label: "{{ item[0] }}"
+      changed_when: true
+
+    - name: Remove the SSH keys of the entry
+      ansible.builtin.command:
+        argv: [ipa, user-mod, "{{ ask.by }}", "--sshpubkey="]
+      environment: *leaver_directory_env
+      when: leaver_directory_shown.rc == 0 and 'SSH public key' in leaver_directory_shown.stdout
+      changed_when: true
+  always:
+    - name: Destroy the ticket
+      ansible.builtin.command:
+        argv: [kdestroy, -c, "{{ leaver_directory_ccache.path }}"]
+      when: leaver_directory_ccache.path is defined
+      changed_when: false
+      failed_when: false
+
+    - name: Remove the ticket's file
+      ansible.builtin.file:
+        path: "{{ leaver_directory_ccache.path }}"
+        state: absent
+      when: leaver_directory_ccache.path is defined
+
 - name: Read the entry
   ansible.builtin.command:
     argv:
