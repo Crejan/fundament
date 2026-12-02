@@ -238,6 +238,11 @@ name and a key of its own. The prefix is applied in one place, where a ref meets
 (`fundament_secrets.provider.Scoped`): a part's load is handed each provider scoped to the
 part, and nothing it names resolves outside `parts/<part>/`. A site's store lists, checks
 and reads none of it ([../secret-store/index.md#a-part-of-a-site](../secret-store/index.md#a-part-of-a-site)).
+A part's slot list holds what something in the part reads. The slots of the site's alerting
+receivers and providers (`site/alerting/*`, `site/provider/*`) are listed only where a host
+of the part reads them (a twin of the alerting service, a mesh peer, a zone's host, a
+backup the part states) or a play that takes one of its cloud hosts does; a value only the
+site's controller uses is not filled a second time in the part's store.
 A finding of a part names a missing half where it lies on disk and the command with the
 part's path. The realm's CA (`public/realm-ca.pem`) is the site's, the same for a part's
 restored directory.

@@ -86,6 +86,15 @@ changes nothing. Where a lock did not hold or cannot be told, the real run ends 
 names the account as `not known to be locked`
 ([offboard-person.md#an-account-not-known-to-be-locked](offboard-person.md#an-account-not-known-to-be-locked)).
 
+### A part's slot list holds only what the part reads
+
+From the release where a part no longer derives the slots of the site's alerting receivers and
+providers that nothing in the part reads, `fundament secret SITE slots` lists fewer slots for a
+part: the `site/alerting/*` and `site/provider/*` slots leave its list, except those a host of
+the part reads. Nothing is to be filled in the part's store for them, and a value already
+there stays unread. A part whose twin runs the alerting service keeps the receivers' slots.
+Run `fundament secret SITE/PART slots` before and after to compare.
+
 ### A person is in no identity group the model does not give
 
 From the release where a user of the model is in exactly the identity groups the model gives

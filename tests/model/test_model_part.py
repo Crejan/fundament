@@ -15,7 +15,7 @@ import yaml
 
 from fundament_cli.converge import targets
 from fundament_cli.converge.errors import Refused
-from fundament_model import ModelError, inventory, load_site, part
+from fundament_model import ModelError, inventory, load_site, part, secret_slots
 from fundament_model.entities import ExtraName, Ref
 from fundament_model.people import person_profile
 from fundament_model.policy_lock import lock_lines
@@ -389,3 +389,21 @@ def test_a_provider_the_part_reaches_is_not_lacking(home):
     shelf = replace(home.hosts["shelf"], kind="cloud_vm",
                     names=(ExtraName("shelf-public", None, False, True),))
     assert part._reached(replace(home, hosts={**home.hosts, "shelf": shelf}), "shelf", kept_from)
+
+
+def test_a_part_asks_for_no_secret_that_only_its_site_uses(copy):
+    """Alerting receivers and providers are the site's entities and the part loads them whole;
+    a part's store resolves nothing outside its prefix, so a slot of them nothing in the part
+    reads would stop its run on a value it never holds."""
+    _write(copy, "site.yml", None, "providers:\n  dns-host: {type: public-dns, zone: example.org,"
+           " driver: rfc2136}\n  vault-box: {type: offsite-backup, kind: sftp-box,"
+           " host: backup.example.net, port: 23, account: u0001}\n")
+    _write(copy, "persons.yml", "  given: Fay", "  mail: fay@example.org\n  given: Fay")
+    (copy / "observability.yml").write_text(
+        "alerting:\n  receivers:\n    chat: {kind: chat, driver: zulip,"
+        " settings: {stream: ops}, group: bench-team}\n    mail: {kind: mail, persons: [fay]}\n")
+    site = secret_slots.derive(load_site(copy))[0]
+    mine = secret_slots.derive(load_site(copy / PART))[0]
+    only = secret_slots.SITE_ONLY
+    assert [d.ref for d in site if d.ref.startswith(only)]
+    assert not [d.ref for d in mine if d.ref.startswith(only)]

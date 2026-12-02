@@ -432,7 +432,47 @@ def derive(site: Site) -> tuple[list[DerivedSlot], dict[str, str], list[str]]:
                                   **{o: "a pointer's owner" for o in shared.values()
                                      if o not in found}})
     slots = [d for ref, (d, _) in sorted(found.items()) if ref not in shared]
+    if site.part is not None and not problems:
+        read = _part_reads(site, slots, shared)
+        slots = [d for d in slots if not d.ref.startswith(SITE_ONLY) or d.ref in read]
     return slots, shared, problems
+
+
+# What a site's own entities derive (receivers, providers) and only the site's plays use,
+# unless something in a part reads it: a part's store resolves nothing outside its prefix.
+SITE_ONLY = ("site/alerting/", "site/provider/")
+
+
+def _part_reads(site: Site, slots: list[DerivedSlot], shared: dict[str, str]) -> set[str]:
+    """The refs a host of the part reads, or a controller play that takes a host or service
+    of the part. The controller plays over every account or provider of the site (the listing
+    of cloud accounts, the mesh inventory) are the site's."""
+    from .bindings import backup_reads
+    from .cloud import account_token_ref
+    from .edge import deploy_key_ref, public_dns_token_ref
+    from .profile_table import carried_targets, site_role_refs
+
+    # Only the relations that name a provider or receiver slot: `_host_slots` as a whole asks
+    # for local users, whose refs are derived here.
+    out: set[str] = set()
+    refs = [d.ref for d in slots if d.ref.startswith(SITE_ONLY)]
+    for host in site.hosts:
+        services, _ = _host_scope(site, host)
+        if any(site.services[s].type == "alerting" for s in services):
+            out |= {r for r in refs if r.startswith("site/alerting/")}
+        out |= {r for r in refs if _consumed(site, host, r)}
+        out |= backup_reads(site, host) | site_role_refs(site, host)
+        for target in carried_targets(site, host):
+            out |= site_role_refs(site, target)
+    placed = {account_token_ref(h.cloud.provider, h.cloud.account)
+              for h in site.hosts.values() if h.cloud is not None}
+    out |= placed
+    if placed and (ref := public_dns_token_ref(site)):
+        out.add(ref)
+    out |= {deploy_key_ref(spec["target"]) for svc in site.services.values()
+            if svc.type == "static-site" for spec in (svc.params.get("sites") or {}).values()
+            if "target" in spec}
+    return out
 
 
 def _pointer_problems(where: str, ref: str, owner: str, found: dict, shared: dict,
