@@ -5,42 +5,42 @@
 ## The commands
 
 The `fundament` command is a site's interface: one program
-([every command](../operate/index.md#the-commands)); the nine below take the site directory
-as their first positional argument. A site's `Makefile` is the release's fixed text, each
+([every command](../operate/index.md#the-commands)); each takes the site as the option
+`--site DIR`, and none takes it as a positional. A site's `Makefile` is the release's fixed text, each
 target one of these commands
 ([../operate/site-pages.md#the-site-makefile](../operate/site-pages.md#the-site-makefile));
 what the sites' own Makefiles used to glue together is `fundament check`. Where a command
-takes the site, `SITE_DIR/<part>` names a part of it
+takes the site, `--site SITE_DIR/<part>` names a part of it
 ([../model/part.md#the-commands](../model/part.md#the-commands)): `check` answers for the site
 and its parts, a run (`converge`, `play`, `ssh`, `cp`) takes the site or one part.
 
 ```
-fundament check [SITE_DIR] [--roles-out FILE] [--acknowledge-template]
-fundament secret [SITE_DIR] <op> ...
-fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
+fundament check [--site DIR] [--roles-out FILE] [--acknowledge-template]
+fundament secret [--site DIR] <op> ...
+fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
                    [--rekey HOST]
-fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
-fundament doc [SITE_DIR] [--out DIR] [--build | --serve [--port N]]
-fundament doc [SITE_DIR] --audience users [--out DIR] [--build | --serve [--port N]]
-fundament doc [SITE_DIR] --ssh-config PROFILE FILE
+fundament play [--site DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
+fundament doc [--site DIR] [--out DIR] [--build | --serve [--port N]]
+fundament doc [--site DIR] --audience users [--out DIR] [--build | --serve [--port N]]
+fundament doc [--site DIR] --ssh-config PROFILE FILE
 fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
-fundament controller [SITE_DIR] check
-fundament controller [SITE_DIR] import-known-hosts FILE
-fundament ssh [SITE_DIR] HOST [-t] [-- CMD...]
-fundament ssh-config [SITE_DIR]
-fundament cp [SITE_DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
+fundament controller [--site DIR] check
+fundament controller [--site DIR] import-known-hosts FILE
+fundament ssh [--site DIR] HOST [-t] [-- CMD...]
+fundament ssh-config [--site DIR]
+fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
 ```
 
-The site is optional, the same way for every verb and for `fundament iso build --site`
-(`fundament_secrets.site.site_directory`): omitted, it is the nearest directory at or
+The site is the option `--site DIR`, the same for every command, taken before or after a
+sub-verb (`fundament secret --site X list` and `fundament secret list --site X`). Omitted
+(`fundament_secrets.site.site_directory`), it is the nearest directory at or
 above the working directory that holds `site.yml`, so a command run from inside the
 checkout names nothing; given, a relative path is resolved against the working
-directory. Every rule a verb has for the path (the boundary's real-path rule, the
+directory. A site given as a positional is a usage error (exit 2). Every rule a verb has for the path (the boundary's real-path rule, the
 characters ssh cannot carry) then runs on the resolved absolute path, and a refusal
 names that path. Nothing at or above the working directory is a refusal (exit 2).
 
-`fundament secret` keeps `--site DIR` as an alias of the positional
-([../secret-store/cli.md](../secret-store/cli.md)). Every verb compares the site's
+Every verb compares the site's
 [release pin](#the-release-pin) with its own version. The command is installed as a tool
 from the built wheels ([Installing the CLI](#installing-the-cli)); `fundament --version`
 names the release and the product commit its wheel was built from,
@@ -73,7 +73,7 @@ converge checks the commit). Code: `fundament_cli.check`. In order:
 A site with parts is answered for itself and then for each part: the part's load, its
 findings and its lock (`parts/<part>.lock`), every line behind `part <part>: `, a closing line
 `check <site>/<part>: ...` per part, the exit status the worst of all. A part's path as
-`SITE_DIR` answers for that part alone, without the prefix; the roles, the release pin and
+`--site` answers for that part alone, without the prefix; the roles, the release pin and
 the pages are the site's and checked with it. A part's line is acknowledged in the site's
 `acknowledged.yml`, by an entry with `part: <part>`.
 
@@ -143,12 +143,12 @@ A site with parts ([../model/part.md#the-commands](../model/part.md#the-commands
 `DIR/docs/parts/<part>/`, the same `network/`, `flows/`, `hosts/`, `firewall/`, `storage.md`,
 `services.md` and `people.md` from each part's load, a section of the navigation per part, a
 row of the start page and the part's `values` on the catalogue page. The other pages are the
-site's alone; a part's path as `SITE_DIR` is a usage error, and a part that does not load
+site's alone; a part's path as `--site` is a usage error, and a part that does not load
 refuses the handbook as the site would (`model: part <part>: ...`).
 
 `--reference-only` reads no site: it writes `DIR/docs/index.md` and `DIR/docs/reference/`
 of the installed release alone, so a site that does not load yet still has its catalogue
-and roles to look things up in. A `SITE_DIR` or `--audience users` beside it is a usage error
+and roles to look things up in. A `--site` or `--audience users` beside it is a usage error
 (exit 2).
 
 `--audience users` writes the site's user guide instead of the handbook (`--audience admins`,
@@ -289,7 +289,7 @@ loads from outside the installed release and the site checkout. Code:
 ## The command
 
 ```
-fundament converge [SITE_DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
+fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
                    [--rekey HOST]
 ```
 
@@ -325,7 +325,7 @@ change what a selection means.
 
 In order, each step refusing before the next:
 
-1. `SITE_DIR` resolved ([The commands](#the-commands)), its own real path, without
+1. `--site` resolved ([The commands](#the-commands)), its own real path, without
    characters ssh or `ansible.cfg` cannot carry (`settings.path_refusal`).
 2. The installed `ansible-core` at least `release.ANSIBLE_MIN`.
 3. [The boundary](#the-boundary) on the site checkout, which pins the commit; on
@@ -369,7 +369,7 @@ The code comes first from phase 0, else from `ansible-playbook`.
 ## fundament play
 
 ```
-fundament play [SITE_DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
+fundament play [--site DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
 fundament play --list
 ```
 
@@ -404,7 +404,7 @@ also gets `fundament_play.checkout`, as a converge gets `fundament_run.checkout`
 directory the snapshot was taken from, whose repository the store opens for
 ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
 
-**The pack of a part.** `storage.pack_part`, started by `fundament part SITE/<part> pack`
+**The pack of a part.** `storage.pack_part`, started by `fundament part pack --site SITE/<part>`
 ([../operate/pack-part.md](../operate/pack-part.md)), is the one play whose run reaches hosts of
 two loads: the part's, and one host of its site. The plan (`play.pack_binding`) reads both loads of
 the snapshot and adds `fundament_play.pack` (what is sent; each end's address, login and the words a
@@ -432,8 +432,8 @@ Every value is a string under `!unsafe`, in `<run>/play.yml`, so it never render
 ## fundament controller
 
 ```
-fundament controller [SITE_DIR] check
-fundament controller [SITE_DIR] import-known-hosts FILE
+fundament controller [--site DIR] check
+fundament controller [--site DIR] import-known-hosts FILE
 ```
 
 Code: `fundament_cli.controller`. The operator's verbs for a controller, a second one above all
@@ -472,8 +472,8 @@ fingerprints, and nothing is written. Exit 0 merged, 2 refused, 4 a run holds th
 ## fundament ssh
 
 ```
-fundament ssh [SITE_DIR] HOST [-t] [-- CMD...]
-fundament ssh-config [SITE_DIR]
+fundament ssh [--site DIR] HOST [-t] [-- CMD...]
+fundament ssh-config [--site DIR]
 ```
 
 Code: `fundament_cli.ssh_session`. `fundament ssh` takes the operator to a model host by its name:
@@ -499,7 +499,7 @@ operator is read or written. One session, built only from the converge's own par
    below. The trap is a stale slot: a clone that lags a rotation serves the old value. The
    automation key's slot is pinned, so the login then fails closed; a play target's host-key slot
    that lags makes ssh refuse the host (`Host key verification failed`). `fundament controller
-   SITE check` names a clone behind; bring it to its remote's tip, or converge once.
+   check` names a clone behind; bring it to its remote's tip, or converge once.
 6. The host keys (below), then the socket directory under `~/.local/state/fundament/secrets/.s/`
    as for a run ([The run directory](#the-run-directory)), the session's `ssh_config`, and the
    agent: `ssh.Agent` as in a run, the key read from the store into memory and piped into
@@ -531,11 +531,11 @@ with a half accepts it or the line carried for it, as in a run
 ([Host keys](#host-keys)); a host without a half its carried line; a play target its slot value
 only. A host the converge would trust on first use (no half, nothing carried) gets no block, and a
 session that needs it, itself, as a jump or as a guest's node, is refused with the fix: converge it
-once, or `fundament controller SITE import-known-hosts FILE`. A play target whose slot is empty is refused with exit 3, as in the converge. A host whose
+once, or `fundament controller import-known-hosts FILE`. A play target whose slot is empty is refused with exit 3, as in the converge. A host whose
 slot key was delivered presents its half, so a slot key change needs no `ssh-keygen -R`. A
 reinstalled host presents neither its half nor its carried line and ssh refuses it (`Host key
 verification failed`); check its fingerprint out of band, then
-`fundament converge SITE --limit <host> --rekey <host>` installs the slot key again.
+`fundament converge --limit <host> --rekey <host>` installs the slot key again.
 
 **A pct guest** (connection `community.proxmox.proxmox_pct_remote`) is reached the runner's way,
 as root on its node: `ssh -t <node>.<site>` running `pct enter <vmid>`, or with `CMD`
@@ -608,7 +608,7 @@ agent's lifetime run against a stand-in for ssh (`tests/cli/test_ssh_session.py`
 ## fundament cp
 
 ```
-fundament cp [SITE_DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
+fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
 ```
 
 Code: `fundament_cli.cp`. One copy between this controller and a model host, `HOST:PATH` on one
@@ -634,11 +634,11 @@ Without `--mode` a streamed file takes the source's mode less group and other wr
 by stream is 0600. rsync gives a new file the source's mode as the target's umask allows, so keep a
 key file 0600 on the controller. `--delete` is for a directory and only when given; `--owner` and
 `--mode` are refused on a pull. The target's directory must exist:
-`fundament ssh SITE HOST -- install -d -m 0755 <dir>`.
+`fundament ssh HOST -- install -d -m 0755 <dir>`.
 
 The controller's rsync is the one on `PATH`; on macOS that is openrsync (protocol 29, "rsync version
 2.6.9 compatible"), and the copy uses only options it has: `-c`, `-r`, `--delete`, `-e`,
-`--rsync-path`. Owner and mode are never rsync options. `fundament controller SITE check` names the
+`--rsync-path`. Owner and mode are never rsync options. `fundament controller check` names the
 rsync it finds, as information; without one a file streams and a directory is refused.
 
 **The record** `<output>/<id>/report.json`, as for a session, adds the source, the destination, the
@@ -648,9 +648,9 @@ the content. rsync runs without `-v`, so no file list reaches a log.
 Placing files on a container guest, a key for a service account and a certificate:
 
 ```
-fundament ssh SITE <guest> -- install -d -m 0755 /etc/<service>
-fundament cp SITE service.key <guest>:/etc/<service>/service.key --owner <account>:<account> --mode 0600
-fundament cp SITE service.pem <guest>:/etc/<service>/service.pem --mode 0644
+fundament ssh <guest> -- install -d -m 0755 /etc/<service>
+fundament cp service.key <guest>:/etc/<service>/service.key --owner <account>:<account> --mode 0600
+fundament cp service.pem <guest>:/etc/<service>/service.pem --mode 0644
 ```
 
 Measured: the stream into `pct exec` passes stdin whole (`ssh root@<node> 'pct exec <vmid> -- sh -c
@@ -660,13 +660,13 @@ and every pull from a guest wait on the operator's check, run on the controller 
 on `main`:
 
 1. `mkdir -p /tmp/fcp/d && echo one > /tmp/fcp/d/a && echo two > /tmp/fcp/d/b`
-2. `fundament ssh SITE <guest> -- cat /etc/hostname` prints the guest's name: stdout passes.
-3. `fundament cp SITE /tmp/fcp/d <guest>:/root/fcp` exits 0, and its record lists `a` and `b` with
+2. `fundament ssh <guest> -- cat /etc/hostname` prints the guest's name: stdout passes.
+3. `fundament cp /tmp/fcp/d <guest>:/root/fcp` exits 0, and its record lists `a` and `b` with
    the sha256 that `shasum -a 256 /tmp/fcp/d/a /tmp/fcp/d/b` prints.
-4. `fundament ssh SITE <guest> -- sha256sum /root/fcp/a /root/fcp/b` prints the same sums.
-5. `fundament cp SITE <guest>:/root/fcp /tmp/fcp/back` exits 0, and `diff -r /tmp/fcp/d
+4. `fundament ssh <guest> -- sha256sum /root/fcp/a /root/fcp/b` prints the same sums.
+5. `fundament cp <guest>:/root/fcp /tmp/fcp/back` exits 0, and `diff -r /tmp/fcp/d
    /tmp/fcp/back` prints nothing.
-6. Clean up: `fundament ssh SITE <guest> -- rm -r /root/fcp`, then `rm -r /tmp/fcp`.
+6. Clean up: `fundament ssh <guest> -- rm -r /root/fcp`, then `rm -r /tmp/fcp`.
 
 A failure of rsync's protocol shows as `error: unexpected end of file` or a hang in step 3 or 5;
 record the output. Exit: the failing step's code (rsync's, ssh's or the remote command's); before
@@ -778,7 +778,7 @@ the site and product checkouts. They hold no secret, so they lie outside the sto
 Settings or a state under the bare site name, the place of earlier releases, are never used. They
 are refused with exit 4, the old paths and the operator's `mv` commands, one per line; nothing is
 moved. While a run or a session may be open there, by its lock or by its agent's socket, the
-refusal says so instead and prints no command. `fundament controller SITE check` prints the same
+refusal says so instead and prints no command. `fundament controller check` prints the same
 with the store's commands:
 [../operate/repin.md#a-site-goes-by-name-and-base-domain](../operate/repin.md#a-site-goes-by-name-and-base-domain).
 
@@ -819,7 +819,7 @@ held, every other run directory is a dead runner's and is removed.
 
 The lock does not cross controllers: two controllers never converge one site at the same
 time, by the operator's rule ([../operate/new-controller.md#two-controllers-one-site](../operate/new-controller.md#two-controllers-one-site)).
-`fundament controller SITE import-known-hosts FILE` takes the same lock.
+`fundament controller import-known-hosts FILE` takes the same lock.
 
 ## The store refresh
 
@@ -1053,7 +1053,7 @@ files:
   marker, pattern or host-list line is the operator's, carried untouched. A hashed line
   names no alias: while one exists, a host with nothing else reads `hashed-line-present`.
   The file is per controller; another controller's comes over with
-  `fundament controller SITE import-known-hosts FILE` ([fundament controller](#fundament-controller)).
+  `fundament controller import-known-hosts FILE` ([fundament controller](#fundament-controller)).
 
 | Host | Block | Accepted | Trust word |
 |---|---|---|---|
@@ -1081,7 +1081,7 @@ the probe refuses it. Check the new key out of band (the console, `ssh-keygen -l
 /etc/ssh/ssh_host_ed25519_key.pub` on the host), then converge that host once with
 
 ```
-fundament converge SITE_DIR --limit <host> --rekey <host>
+fundament converge --limit <host> --rekey <host>
 ```
 
 `--rekey` names one host with a committed half. Its probe's key is pinned in this run's
@@ -1092,7 +1092,7 @@ without the flag accepts the half only. A host without a half is trusted on firs
 checking the scanned fingerprint:
 
 ```
-fundament secret SITE_DIR put <host-key ref> --from-file <file>
+fundament secret put <host-key ref> --from-file <file>
 ```
 
 ## converge.yml
@@ -1187,10 +1187,10 @@ or forge a line. The store's walk warning at half the bound appears here too.
 Before the first converge:
 
 ```
-fundament secret SITE_DIR init-store [--remote URL]   # once per site, on one controller
-fundament secret SITE_DIR check
-fundament secret SITE_DIR init site/automation-key
-fundament secret SITE_DIR list
+fundament secret init-store [--remote URL]   # once per site, on one controller
+fundament secret check
+fundament secret init site/automation-key
+fundament secret list
 ```
 
 Commit `public/` to the site. Import what already exists (`put --from-file`, `import`), since a
@@ -1209,7 +1209,7 @@ path rule: [../secret-store/index.md](../secret-store/index.md).
 - Every play target's host key imported; every managed host's public half committed.
 - `os` on every managed host, and an image of that `os` for every managed guest.
 - On the controller: `ssh`, `ssh-agent`, `ssh-add`, `git` (and `git-crypt`) on `PATH`;
-  `fundament controller SITE check` lists what is missing.
+  `fundament controller check` lists what is missing.
 - A site checkout pulled before a run on a controller that was idle: the run converges the
-  commit on `main` here, and `fundament controller SITE check` names a `main` behind its upstream.
+  commit on `main` here, and `fundament controller check` names a `main` behind its upstream.
 - No commit while a run checks; commit the gate's public halves after a run.

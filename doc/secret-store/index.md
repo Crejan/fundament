@@ -381,7 +381,7 @@ FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
 
 - No file is no settings, not an error. `[git-crypt]` without `checkout`
   takes the default beside this file, `~/.config/fundament/secrets/<site>.<base domain>`,
-  which `fundament secret SITE_DIR init-store` creates
+  which `fundament secret init-store` creates
   ([providers.md#creating-a-store](providers.md#creating-a-store)); a
   dotfile sync or backup of `~/.config` must leave it out, since the
   unlocked checkout holds the key and the plaintext.
@@ -467,7 +467,7 @@ slot derives is refused where a slot is required
 
 A part of a site ([../model/part.md](../model/part.md)) has no store. Its slots lie in its
 site's store behind `parts/<part>/`, its public halves under `public/parts/<part>/`, and its
-refs are the bare ones a site has: `fundament secret SITE/<part> <op> <ref>` works under the
+refs are the bare ones a site has: `fundament secret <op> --site SITE/<part> <ref>` works under the
 prefix. The store opened for a part hands out each provider scoped to the part
 (`provider.Scoped`): `at` puts the prefix before a ref, a ref is slugs, so nothing a part
 names leaves `parts/<part>/`, and a name outside it is neither listed nor resolved. A site's

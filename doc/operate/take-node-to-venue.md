@@ -20,8 +20,8 @@ another USB adapter needs none, and the Wi-Fi passphrase stays on the node.
 | Step | Who | Command | Expect |
 |---|---|---|---|
 | Edit | agent | `away: true` in the block before departure, removed after the return | |
-| Check | agent | `fundament check SITE`, `fundament flows --site SITE` | exit 0; no lock line changes |
-| Dry run | operator | `fundament converge SITE --limit <node> --check --diff` | away: the home bridge `bridge-ports none`, the port's stanza gone, the port out of the wired `.network`'s `Name=!`; back home the reverse |
+| Check | agent | `fundament check`, `fundament flows` | exit 0; no lock line changes |
+| Dry run | operator | `fundament converge --limit <node> --check --diff` | away: the home bridge `bridge-ports none`, the port's stanza gone, the port out of the wired `.network`'s `Name=!`; back home the reverse |
 | Run | operator | the same without `--check` | `networkctl`: the home port `routable` on a DHCP LAN away, `unmanaged` and in its bridge back home |
 
 The first converge with the block also writes the default route bridge's `post-up` line, the two
@@ -42,7 +42,7 @@ key, and `-t` gives the prompts a terminal.
 
 | Step | Command | Expect |
 |---|---|---|
-| Reach | `fundament ssh SITE <node> -t` | a root shell on the node |
+| Reach | `fundament ssh <node> -t` | a root shell on the node |
 | Unlock and start | `fundament-guests-up`, add `--vms` where the pool holds VMs | the passphrase prompt, then the guests up |
 | Cable | the venue's cable into the home port | a lease within seconds: `networkctl` shows the port `routable` |
 | Tether | the phone on USB, USB tethering on; an iPhone asks "Trust" once | the same |

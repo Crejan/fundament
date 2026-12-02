@@ -131,7 +131,7 @@ write is `O_NOFOLLOW` and set to 0600 on its descriptor.
 ### Creating a store
 
 ```
-fundament secret SITE_DIR init-store [--remote URL]
+fundament secret init-store [--remote URL]
 ```
 
 A store is usable only once it has a remote: without `--remote` the store is made, and `status`

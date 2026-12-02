@@ -47,7 +47,7 @@ A provider whose `driver` this collection does not ship fails by name before any
 
 | Playbook | Variables | What it does |
 |---|---|---|
-| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge <host>` follows. Billable. |
+| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge --limit <host>` follows. Billable. |
 | `delete_cloud_vm` | `host` | Deletes the instance and every volume; a no-op when absent. |
 | `list_cloud_bases` | `provider`, `account` | Prints each base image's id and name. |
 | `sync_public_dns` | none | Reconciles the zone against `public_records`; a dynamic record stays with `provision`. |
@@ -109,7 +109,7 @@ dynamic names. The token is `site/provider/<provider>/token`, the project's Clou
 
 ## web_deploy
 
-A controller play: `fundament play SITE cloud.web_deploy -e service=<name>` for a
+A controller play: `fundament play cloud.web_deploy -e service=<name>` for a
 `static-site` service whose one targeted site declares a `source` ([model/edge.md](model/edge.md#providers)).
 Inside a temporary directory of the run: a shallow clone at the ref; `make <build>` in it where the
 site names a target (the repository's Makefile owns the build); `<dist>/index.html` must exist; the

@@ -1,6 +1,6 @@
 ---
 # Create or find a host's instance at its provider, from its placement, and point its dynamic public
-# names at the address the provider returned. Then `fundament converge <host>` configures it.
+# names at the address the provider returned. Then `fundament converge --limit <host>` configures it.
 # Billable: run deliberately.
 # ansible-playbook fundament.cloud.provision -e host=<name>
 - name: Provision the instance of a cloud VM

@@ -1,6 +1,6 @@
 ---
 # Opens or closes a person's recovery window.
-# fundament play SITE identity.recovery_window -e person=<login> -e window=open|close [--check]
+# fundament play identity.recovery_window -e person=<login> -e window=open|close [--check]
 # Membership stays a manual authorization decision:
 # this removes the chance of performing it incompletely. Three steps per direction, and the last
 # two get forgotten: the group, the cache flush (else the change waits for the next full sync)

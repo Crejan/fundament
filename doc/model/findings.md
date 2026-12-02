@@ -409,7 +409,7 @@ exists, acknowledged or not. A file that is not a list, an entry without `findin
 an empty reason, an unknown key, a `since` that is no date or a `finding` written twice
 refuses the check: exit 2, one line each on stderr; `fundament doc` refuses the same file.
 
-`fundament check SITE --acknowledge-template` prints the new lines (not the stale ones) as
+`fundament check --acknowledge-template` prints the new lines (not the stale ones) as
 entries with an empty reason and today's date on stdout, and writes no file. The output is a
 start to copy from: the check refuses an entry until its reason is filled in.
 

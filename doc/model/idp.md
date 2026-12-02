@@ -42,7 +42,7 @@ A site that signs in at a provider's issuer runs no IdP engine: `site.yml` names
 provider of type `oidc-issuer` with its `issuer` URL, and no `idp` service (both at once
 are refused: one issuer per site). `idp_issuer(site)` is that URL, with no account
 console and no realm. The clients derive as below, but nothing converges them: the
-operator registers them by hand at the provider from `fundament clients SITE_DIR`, which
+operator registers them by hand at the provider from `fundament clients`, which
 prints each client's id, redirect URIs, origins, logout URIs and secret slot. Every client
 secret is then imported (gate `stop`) instead of generated; a gate's cookie secret stays
 the site's own. No `idp-federation` or `oidc-<service>` flow derives: the issuer is

@@ -174,7 +174,7 @@ The converge refuses what this check refuses, so a site runs it first, as part o
 [`fundament check`](../converge/index.md#fundament-check):
 
 ```
-fundament check <site> [--roles-out .cache/roles.yml]
+fundament check [--roles-out .cache/roles.yml]
 ```
 
 It resolves the site's roles directory as the load does (`collections/`, or

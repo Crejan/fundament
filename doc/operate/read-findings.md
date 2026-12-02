@@ -40,12 +40,12 @@ A line the site accepts goes into `acknowledged.yml` with the reason, so the nex
 what is news. It still counts: `check` exits 1 and the pre-flight refuses what it refuses. The
 format and the rules: [../model/findings.md#acknowledged-findings](../model/findings.md#acknowledged-findings).
 
-1. `fundament check SITE --acknowledge-template` prints the new lines as entries with an empty
+1. `fundament check --acknowledge-template` prints the new lines as entries with an empty
    reason and today's date; it writes no file.
 2. Copy the entries you accept into `SITE/acknowledged.yml` and write each `reason`; a reason may
    link the site's own hand step, `[restart by hand](doc/by-hand.md#restart-by-hand)`.
-3. `fundament check SITE`: the accepted lines print as `acknowledged: ... (reason: ...)` above
-   the new ones, the summary reads `check SITE: N new, M acknowledged`; an entry without a reason
+3. `fundament check`: the accepted lines print as `acknowledged: ... (reason: ...)` above
+   the new ones, the summary reads `check <site>: N new, M acknowledged`; an entry without a reason
    is exit 2.
 4. Commit `acknowledged.yml` with the change it belongs to. A line
    `acknowledged.yml: no such finding any more: ...` means the finding is fixed or reworded:
@@ -53,7 +53,7 @@ format and the rules: [../model/findings.md#acknowledged-findings](../model/find
 
 ## Who does what
 
-- **Agent:** `fundament check SITE` after every edit; a model problem is fixed before anything
+- **Agent:** `fundament check` after every edit; a model problem is fixed before anything
   else; a finding is fixed or reported to the operator with the line, the host and the repair.
 - **Operator:** the store's part of a finding (an import), and the decision on an advisory.
 

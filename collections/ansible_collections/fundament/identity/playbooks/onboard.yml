@@ -1,6 +1,6 @@
 ---
 # Onboard a person: the user, its uid, keys and the profile's groups, at the hosted workspace directory or in the site's directory.
-# fundament play SITE identity.onboard -e person=<login> [-e seed_groups=true] [--check]
+# fundament play identity.onboard -e person=<login> [-e seed_groups=true] [--check]
 # The person is a persons.yml row. A hosted-ldap site: the provider's admin key and admin_email
 # act through the Admin SDK. A directory site: the directory server creates the entry with the
 # first password from the store, the profile's groups once, and opens the recovery window where
@@ -78,6 +78,6 @@
         msg: >-
           Recovery window OPEN for {{ person }}: the first password registers the first passkey
           at the IdP's account page. Once they have, close it:
-          fundament play SITE identity.recovery_window -e directory={{ inventory_hostname }}
+          fundament play identity.recovery_window -e directory={{ inventory_hostname }}
           -e idp=<the IdP's host> -e person={{ person }} -e window=close
           -e recovery_group={{ directory_person_recovery_group }}

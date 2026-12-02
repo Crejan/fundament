@@ -1,6 +1,6 @@
 ---
 # Packs a part of a site: its site's newest directory archive, the homes and shares it names.
-# fundament part <site>/<part> pack [--overwrite NAME]... [--check]
+# fundament part pack --site <site>/<part> [--overwrite NAME]... [--check]
 # From the site to the part and never back, before departure. Started by that command, which
 # names the run's snapshot (snapshot) and reads what was sent (result).
 # Both ends come from the runner (fundament_play.pack), each at the address its own
@@ -17,7 +17,7 @@
           - fundament_play.pack is defined
           - snapshot | default('') is match('^[A-Za-z0-9][A-Za-z0-9_.-]*\\Z')
         fail_msg: >-
-          started by `fundament part <site>/<part> pack`, which names the snapshot; the
+          started by `fundament part pack --site <site>/<part>`, which names the snapshot; the
           runner binds both ends for a part's path alone
         quiet: true
 

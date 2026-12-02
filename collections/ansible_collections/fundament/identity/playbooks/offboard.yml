@@ -1,8 +1,8 @@
 ---
 # Ends what a person holds, at every holder the site has that a task file can end.
-# `fundament person offboard SITE LOGIN` starts it, then asks every holder again (status) and
+# `fundament person offboard LOGIN` starts it, then asks every holder again (status) and
 # exits with status's code.
-# fundament play SITE identity.offboard -e person=<login>
+# fundament play identity.offboard -e person=<login>
 # The model names the holders in the order they are ended (`fundament_model.leaver.ends`: the
 # approval broker, the identity system, the IdP, the certificates, the applications); each is
 # ended on its host by its task file under tasks/leaver/, status and end together, and each

@@ -119,7 +119,7 @@ Traps:
 
 On a site with a container guest that provides no `ntp` service (guest A) and, where the site
 has one, a container guest that provides it (guest B), both on a node with `lxc_container`,
-after `fundament converge SITE --limit <guest>` of each; nothing of this runs in CI.
+after `fundament converge --limit <guest>` of each; nothing of this runs in CI.
 
 - The time phase of each converge passes; a second converge reports no change in base's time
   tasks.
@@ -504,9 +504,9 @@ a grant that has no `!authenticate`; nothing of this runs in CI.
 
 On the controller, in the site checkout:
 
-- `fundament secret SITE get person/<A>/password --to-file <file>`: the value to type below;
+- `fundament secret get person/<A>/password --to-file <file>`: the value to type below;
   remove the file after the check.
-- `fundament converge SITE --limit <host>` twice. Expect the task "Set the password of each
+- `fundament converge --limit <host>` twice. Expect the task "Set the password of each
   admitted person from its slot" `changed` in the first run (or `ok` if set before) and `ok`
   in the second, with the item shown as censored; the recap of the second run has
   `changed=0` for this role.
@@ -1028,7 +1028,7 @@ environment and result (valid for that commit only). The property:
 1. A Debian 13 container `S` created from the Proxmox template, not yet converged, its half
    committed. On `S` (`pct exec <vmid> -- ...` on its node): `systemctl is-enabled ssh.socket`
    prints `enabled`.
-2. `fundament converge SITE --limit S`. Expect the task `Move sshd off systemd's socket to its
+2. `fundament converge --limit S`. Expect the task `Move sshd off systemd's socket to its
    service` changed, with the warning `sshd moved from socket activation (ssh.socket) to
    ssh.service`, every handler `...: check and reload sshd` ok or changed, and no failed or
    unreachable host.
@@ -1037,7 +1037,7 @@ environment and result (valid for that commit only). The property:
    :22'` lists port 22 owned by `sshd` alone (`users:(("sshd",...))`, no `systemd`).
 4. On the controller: `ssh-keyscan -t ed25519 S | ssh-keygen -lf -` and `ssh-keygen -lf
    public/host/S/ssh-host-key.pub` print the same SHA256: the listener presents the slot key.
-5. `fundament converge SITE --limit S` again: the move task ok, unchanged, and no failed task.
+5. `fundament converge --limit S` again: the move task ok, unchanged, and no failed task.
 
 ## ssh_host_key
 
@@ -1066,10 +1066,10 @@ half, refused while it is missing or not Ed25519.
 
 From no half to delivered: `fundament check` prints a host without a committed half
 ([model/findings.md#finding-host-key-half-missing](model/findings.md#finding-host-key-half-missing)).
-`fundament secret SITE init host/<host>/ssh-host-key` writes
+`fundament secret init host/<host>/ssh-host-key` writes
 `public/host/<host>/ssh-host-key.pub` into the checkout (a converge targeting the host does
 the same in its secret gate, unless a refused input stops the run first); when init says the
-ref exists, the store holds the key without its half: `fundament secret SITE rm
+ref exists, the store holds the key without its half: `fundament secret rm
 host/<host>/ssh-host-key`, then init. Commit the file. The next converge of the host reads
 `carried-pre-delivery`, installs the key, and the run after reads `half`.
 
@@ -1086,7 +1086,7 @@ At birth, only a container gets the key: when its node's run creates it and the 
 committed half, `lxc_container` or `incus_container` places the slot key in it through the node
 ([virt.md#lxc_container](virt.md#lxc_container)), so its first contact reads `half` and this role
 finds the key in place. The node only reads that key: its run never makes it, so the half is made
-and committed before the node's run (`fundament secret SITE init host/<guest>/ssh-host-key`). A
+and committed before the node's run (`fundament secret init host/<guest>/ssh-host-key`). A
 VM, a machine and a PXE install are born with their own key and keep the first-use or `--rekey`
 path: they switch at their first converge with a committed half, and a reinstall costs one
 out-of-band fingerprint check and one `--rekey` run.
@@ -1103,16 +1103,16 @@ Prepared, run by the operator on a real site, recorded with property, date, comm
 environment and result (valid for that commit only). From the site checkout:
 
 1. One existing managed guest with a committed half, `G`:
-   `fundament converge SITE --limit G`. Expect the report line `host key accepted for G: the
+   `fundament converge --limit G`. Expect the report line `host key accepted for G: the
    line carried for it (its pre-delivery key; ...)` and `host key delivery pending ...: G`, the
    task `Install the host key from its slot` changed, and no unreachable host after it.
 2. On `G` (console or ssh): `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`; on the
    controller: `ssh-keygen -lf public/host/G/ssh-host-key.pub`. Expect the same SHA256.
-3. `fundament converge SITE --limit G` again. Expect `host key accepted for G: its public half`,
+3. `fundament converge --limit G` again. Expect `host key accepted for G: its public half`,
    no change in `ssh_host_key`, and no line for `G` left in `<state>/known_hosts`.
-4. Reinstall `G` the way the site installs it. `fundament converge SITE --limit G`: expect exit 3,
+4. Reinstall `G` the way the site installs it. `fundament converge --limit G`: expect exit 3,
    `G presented SHA256:...`. Check that fingerprint on the console, then
-   `fundament converge SITE --limit G --rekey G`: expect `host key accepted for G: the key it
+   `fundament converge --limit G --rekey G`: expect `host key accepted for G: the key it
    presented, for this run only (--rekey)`, exit 0; then step 3 again.
 5. A host `C` converged after step 1's switch: `ssh-keygen -Lf
    /etc/ssh/ssh_host_ed25519_key-cert.pub` on `C` names the new key's fingerprint
@@ -1121,12 +1121,12 @@ environment and result (valid for that commit only). From the site checkout:
    not the committed half` with no import before it.
 7. A container born with its slot key: a new container guest `N` of a Proxmox node `P`, absent
    on `P`, that the controller reaches by ssh (not through `pct`), with no line for `N` in
-   `<state>/known_hosts`. `fundament secret SITE init host/N/ssh-host-key`, commit
-   `public/host/N/ssh-host-key.pub`, then `fundament converge SITE --limit P`: expect the task
+   `<state>/known_hosts`. `fundament secret init host/N/ssh-host-key`, commit
+   `public/host/N/ssh-host-key.pub`, then `fundament converge --limit P`: expect the task
    `Give N its slot's host key at birth` to run (`Push the slot key into N` changed) and no
    `fundament-ct-key.*` directory left under `/run` on `P`. On `P`: `pct exec <vmid of N> --
    ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`; on the controller: `ssh-keygen -lf
-   public/host/N/ssh-host-key.pub`. Expect the same SHA256. Then `fundament converge SITE --limit
+   public/host/N/ssh-host-key.pub`. Expect the same SHA256. Then `fundament converge --limit
    N`: expect `host key accepted for N: its public half` (no `refused`, no `--rekey`), and in
    `ssh_host_key` no change to `Install the host key from its slot`.
 8. A guest before its switch whose `ssh.socket` was enabled: [sshd's hand check](#hand-check-sshd-on-its-service).

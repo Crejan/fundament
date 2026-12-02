@@ -17,7 +17,7 @@ None in the site.
 | Step | Who | Where | What | Expect |
 |---|---|---|---|---|
 | 1, once per appliance | operator | appliance GUI, System, Settings, Cron | add a job: minute `0`, hour `3`, every day, command `Firmware update check` | the job listed, enabled; from the next day the line shows a check of that night |
-| 2 | operator | site checkout | `fundament play SITE network.opnsense_converge -e fundament_firewall=<appliance> --check` | among the first lines of the run, `firmware: ...` |
+| 2 | operator | site checkout | `fundament play network.opnsense_converge -e fundament_firewall=<appliance> --check` | among the first lines of the run, `firmware: ...` |
 | 3, when the line says pending | operator | appliance GUI, System, Firmware, Status | update off-hours; an update may reboot the appliance, an upgrade to a new release does | after the reboot the line says unknown (no check since the appliance started) until the next night's check, then `current` |
 
 A delivered appliance with a licence gets its subscription key from the same run

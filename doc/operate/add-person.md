@@ -22,7 +22,7 @@ command prints it. Read it from the files:
 | `persons.yml` `groups` | required, includes the profile's groups | refused | refused |
 | `persons.yml` `uid` | required, 1000 or above, unique | optional pin inside `realm.id_range` | optional pin inside the provider's `id_range` |
 | where memberships live | the row | the directory; `identity.onboard` adds the profile's groups once, at creation, then by hand: `ipa group-add-member` | the provider; `identity.onboard` adds the profile's groups |
-| how the account is made | `local_accounts` at converge, on each converged host the person's role group is admitted to | `fundament play SITE identity.onboard -e person=<login>` | `fundament play SITE identity.onboard -e person=<login>` |
+| how the account is made | `local_accounts` at converge, on each converged host the person's role group is admitted to | `fundament play identity.onboard -e person=<login>` | `fundament play identity.onboard -e person=<login>` |
 | secret slots | `person/<login>/password` (generate) where the login uses a password | `initial-password`, `bundle-salt` (generate), `certificate` (mint) | `initial-password` (generate) |
 
 Details per backend: [../model/people.md#persons](../model/people.md#persons),
@@ -48,9 +48,9 @@ Details per backend: [../model/people.md#persons](../model/people.md#persons),
 
 | Command | Expect |
 |---|---|
-| `fundament check SITE` | loads; a row breaking the backend's rules is a `model:` line naming it |
-| `fundament secret SITE slots` | the person's `person/<login>/...` slots |
-| `fundament doc SITE` | `people.md`: groups, who logs in where, grants with their origin, persons |
+| `fundament check` | loads; a row breaking the backend's rules is a `model:` line naming it |
+| `fundament secret slots` | the person's `person/<login>/...` slots |
+| `fundament doc` | `people.md`: groups, who logs in where, grants with their origin, persons |
 
 `fundament flows` changes only where the person's group is a VPN segment's `members` or a source
 group.
@@ -59,10 +59,10 @@ group.
 
 - **Agent:** the rows, the checks, the commit; the operator's list below for the site's backend.
 - **Operator, approval keys:** [below](#approval-keys); an agent session runs neither command.
-- **Operator, local:** `fundament converge SITE --limit <class> --check`, then the real run, for
+- **Operator, local:** `fundament converge --limit <class> --check`, then the real run, for
   each class whose access the role group is in. The gate generates `person/<login>/password`
   where the login uses a password, and `local_accounts` sets it on every host that admits the
-  person. The handover: `fundament secret SITE get person/<login>/password --print` on the
+  person. The handover: `fundament secret get person/<login>/password --print` on the
   operator's terminal, the value to the person out of band (in person or by a channel the
   site trusts), then the scrollback cleared. There is no first-login change: the stored value is the password,
   and a `passwd` on a host is undone by the next converge. SSH takes no password, so a
@@ -71,7 +71,7 @@ group.
   removes a password set by hand on a host for such a person, so a site that relies on one
   gives the person `key+password` or `password` first.
 - **Operator, directory:** after a converge of the directory server (its gate generates
-  `person/<login>/initial-password`), `fundament play SITE identity.onboard -e person=<login>
+  `person/<login>/initial-password`), `fundament play identity.onboard -e person=<login>
   --check`, then without `--check`. The run creates the entry with the row's names, mail, uid pin
   and keys, the first password from the store (valid past the first login) and the profile's
   groups, entitlements included. On a site whose IdP has a `recovery_group` it opens the
@@ -85,15 +85,15 @@ group.
   them with `-e seed_groups=true`. Adding a member to a watched group raises the
   directory-access rules: expected for an onboarding.
   What stays by hand ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)):
-  handing over the first password (`fundament secret SITE get person/<login>/initial-password
+  handing over the first password (`fundament secret get person/<login>/initial-password
   --print` on the operator's terminal, out of band, scrollback cleared); closing the recovery
   window once the passkey is registered (`identity.recovery_window` with `window=close`); every
   membership after creation (`ipa group-add-member`, `ipa group-remove-member`); re-enabling a
   leaver, a uid change, a password reset; the certificate:
-  `fundament play SITE identity.issue_certificate -e host=<directory server> -e person=<login>`;
+  `fundament play identity.issue_certificate -e host=<directory server> -e person=<login>`;
   home, off-site account and deliveries, which no product step runs on any backend; approval
   keys ([below](#approval-keys)).
-- **Operator, hosted-ldap:** `fundament play SITE identity.onboard -e person=<login> --check`, then
+- **Operator, hosted-ldap:** `fundament play identity.onboard -e person=<login> --check`, then
   without `--check`; the run names the initial password's ref to read with `get --print`
   ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
 - **`identity.onboard` is the operator's** on either backend: it sets a first password from the
@@ -113,11 +113,11 @@ first service enters itself; an older one ends its connection at either
 
 | Who | Do | Expect |
 |---|---|---|
-| operator | `fundament person invite SITE <login>` in a directory of their own | `<login>-<site>.pledge` there, and the code as the last line of the terminal |
+| operator | `fundament person invite <login>` in a directory of their own | `<login>-<site>.pledge` there, and the code as the last line of the terminal |
 | operator | send the file by mail; give the code by another way (in person, by phone), never in the same message; clear the scrollback | |
 | person | installs `pledge` and runs `pledge setup <file>`, as their page of the user guide says | `<login>-<site>.enrolment` beside the file, which they send back |
-| operator | `fundament person enrol SITE <file>`; with the person present, `--in-person`, and compare the four fingerprints it prints with the ones on their screen before the commit | `persons.yml` holds the four keys; `fundament check`'s lines; the code is deleted. A key that did not change keeps its `verified_on`, a changed one loses it, `--in-person` dates all four; where nothing changes the file is not written and the last line says so |
-| operator | commit `persons.yml`; `fundament converge SITE --limit <broker host> --no-hubs` | the broker has the person's certificates; `pledge` connects at its next retry |
+| operator | `fundament person enrol <file>`; with the person present, `--in-person`, and compare the four fingerprints it prints with the ones on their screen before the commit | `persons.yml` holds the four keys; `fundament check`'s lines; the code is deleted. A key that did not change keeps its `verified_on`, a changed one loses it, `--in-person` dates all four; where nothing changes the file is not written and the last line says so |
+| operator | commit `persons.yml`; `fundament converge --limit <broker host> --no-hubs` | the broker has the person's certificates; `pledge` connects at its next retry |
 
 - **The code is lost, or its days are over:** `invite` again; file and code before are void.
 - **The person sets up again with the same keys** (after a full expiry): `enrol` takes it, keeps

@@ -19,7 +19,7 @@ product ships ([../operate/build-site.md](../operate/build-site.md)). The genera
 catalogue reference lists every class, service type, profile, predicate, binding, implicit
 flow kind, slot, entitlement, grant and account with what it is for, and each role page
 names the profiles and classes that run the role. `make docs` in a product checkout writes
-it to `doc/generated/reference/catalogue/index.md`; `fundament doc SITE` writes the same
+it to `doc/generated/reference/catalogue/index.md`; `fundament doc` writes the same
 pages under `reference/catalogue/` of its output, from the installed release.
 `fundament doc --reference-only --out DIR` writes them without a site, for a site that does
 not load. A thing not found there is a question to the operator.
@@ -46,7 +46,7 @@ environment, under the directory `uv tool dir` prints. A site's own rows are its
 The reference lists the product's rows; a site's own rows stay in its `catalogue/`. In
 Python, `fundament_model.catalogue.product_catalogue()` returns the product's catalogue and
 `load_catalogue(<site>/catalogue)` the merged one; their `classes`, `service_types` and
-`profiles` are mappings by name. For one site, `fundament doc SITE` also shows each host's
+`profiles` are mappings by name. For one site, `fundament doc` also shows each host's
 classes and roles in converge order.
 
 ## Two layers
@@ -381,7 +381,7 @@ without one:
 - `leaver: {do: <the step a hand does>}`: nobody can ask the provider; the step is printed as
   the row's `do`.
 
-`fundament person status SITE LOGIN` reads the block of each service the site binds, on each of
+`fundament person status LOGIN` reads the block of each service the site binds, on each of
 its providers, and names every holder in a row `{holder, host, state, detail, do}`
 ([../operate/offboard-person.md#what-a-person-still-holds](../operate/offboard-person.md#what-a-person-still-holds)).
 The holders that are no type (accounts and key files, the store's slots, VPN, a gate's cookie,

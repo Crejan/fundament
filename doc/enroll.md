@@ -179,14 +179,14 @@ the site's `policy.lock` ([model/policy.md#policylock](model/policy.md#policyloc
 4. `fundament adopt --class <class>` plans; `--apply` writes the host file, its two attachment
    rows, the BMC login record, and the factory list without the carton. Commit the site and the
    store.
-5. The DHCP step: `fundament play SITE network.opnsense_converge -e fundament_firewall=<provider>
+5. The DHCP step: `fundament play network.opnsense_converge -e fundament_firewall=<provider>
    -e opnsense_converge_owner=<host>`, `--check` first: the converge narrowed to the host's own
    reservations and names, by the same uuids the full run derives, so the full run later finds
    them as its own. Done when `discover` no longer lists the machine.
-6. `fundament play SITE enroll.bmc_setup -e host=<host>`, then `enroll.pxe_install`.
+6. `fundament play enroll.bmc_setup -e host=<host>`, then `enroll.pxe_install`.
 7. `fundament boot <host> --to pxe`: one network boot; the BIOS settings apply at this reboot.
-8. The unattended install; `fundament play SITE enroll.enroll -e host=<host>`.
-9. `fundament converge SITE --limit <host>`; a limited run does not reach the monitoring hub, so
+8. The unattended install; `fundament play enroll.enroll -e host=<host>`.
+9. `fundament converge --limit <host>`; a limited run does not reach the monitoring hub, so
    the hub converges after.
 
 A board without Redfish adoption (no BMC, no `onboard_nics`): network-boot it, the empty disk

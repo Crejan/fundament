@@ -254,7 +254,7 @@ and the record of whose store it is stay the site's (`SiteInfo.store_key`).
 
 ## What the pack sends
 
-`fundament part <site dir>/<part> pack` sends the part what it travels with, from the site and
+`fundament part pack --site <site dir>/<part>` sends the part what it travels with, from the site and
 never back ([../operate/pack-part.md](../operate/pack-part.md)). What and between which two
 hosts is read from the two loads together, `fundament_model.pack.plan`:
 
@@ -290,13 +290,13 @@ automation keys and whose ssh configuration holds a host outside its load
 
 ## The commands
 
-A part is `<site dir>/<part>` wherever a command takes the site; there is no option for it.
+A part is `<site dir>/<part>` as the value of `--site` wherever a command takes the site; there is no option for the part.
 
 | Command | Given the site | Given the part's path |
 |---|---|---|
 | `fundament check` | the site, then each part: its lines behind `part <part>: `, whether it is fresh among them, a closing line per load, the worst exit status | that part alone |
 | `fundament flows` | the site's lock, then each part's under `part <part>:`; exit 1 while one differs | that part's; `--baseline`, `--apply`, `--prune` write the load named alone |
-| `fundament secret SITE slots` | the site's slots, then each part's with `part=<part>` | that part's |
+| `fundament secret slots` | the site's slots, then each part's with `part=<part>` | that part's |
 | `fundament doc` | the site's handbook, with the model's pages of each part beside the site's | refused: a part has no handbook of its own |
 | `fundament secret` `put`, `get`, `init`, `exists`, `list`, `rm`, `check`, `import` | the site's refs | the part's, behind its prefix; `init-store` is the site's alone |
 | `fundament converge`, `play`, `ssh`, `cp` | a run of the site: none of a part's hosts | a run of the part: the boundary and the snapshot are the site's directory, the load and the store the part's |
@@ -321,14 +321,14 @@ model gives for a load (hosts, network, flows, firewalls, storage, services, peo
 from the part's load; the start page names each part, and the catalogue page shows a part's
 `values` as its class values. The handbook's own pages (start, where, reach, secrets,
 operations, findings) are the site's alone: a part's findings and slots are `fundament
-check`'s and `fundament secret SITE slots`'s to name.
+check`'s and `fundament secret slots`'s to name.
 
 Every other command takes the site and refuses a part's path with the site's path to use
 (exit 2): `person`, `ca`, `clients`, `controller`, `ssh-config`, the user guide, `iso` and the
 intake commands but `flows`. A part has no persons, CA, clients, controller or handbook of
 its own. The site's user guide holds each part: a block of a profile's ssh config and a page on
 bringing data home ([../operate/publish-user-guide.md#a-part-of-the-site](../operate/publish-user-guide.md#a-part-of-the-site)).
-The refusal lies where a command's SITE becomes a directory
+The refusal lies where a command's `--site` becomes a directory
 (`fundament_secrets.site.site_directory`): a command takes a part only by saying so there.
 
 ## What a part cannot say

@@ -235,7 +235,7 @@ the operator, the converge of the objects the product marks as its own, and the 
 hand-made ones. Step 1, the inventory, is built; nothing is written to the account yet, and the
 routes are still assigned in the mesh's management by hand.
 
-`fundament play SITE network.mesh_inventory [-e mesh_provider=<name>]` runs on the controller
+`fundament play network.mesh_inventory [-e mesh_provider=<name>]` runs on the controller
 (`hosts: localhost`) and is the operator's alone: an agent session (`CLAUDECODE=1`) is refused
 before the site loads, as for `fundament ssh`, and the run holds the boundary and the store as a
 converge does. It reads, with the token in `site/provider/<mesh>/token` (a `stop` slot, made by

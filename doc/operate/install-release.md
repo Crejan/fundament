@@ -52,7 +52,7 @@ takes the wheel's file name, not a glob; the Makefile expands it after the build
   from its index, zensical among them. After that, nothing of the docs needs the network.
 - An install without the `docs` extra (one made before it was part of `make install`) lacks
   zensical: `fundament doc --serve` and `--build` say so and exit 2, and
-  `fundament controller SITE check` names it.
+  `fundament controller check` names it.
 
 ## Before a site session works
 
@@ -60,14 +60,14 @@ takes the wheel's file name, not a glob; the Makefile expands it after the build
 |---|---|
 | `fundament --version` | `fundament <version> (built from <commit>)`; its major.minor is the pin, the commit the product's the build was made at ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)) |
 | `release` in `site.yml` | the same major.minor, quoted ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
-| `fundament check SITE` | no `release:` line; one says `site.yml release "<pin>": ... this is fundament-cli <version>`, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree |
+| `fundament check` | no `release:` line; one says `site.yml release "<pin>": ... this is fundament-cli <version>`, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree |
 | `fundament doc --reference-only --out <dir>` | the reference and `<dir>/docs/product/operate/index.md` |
-| `fundament doc SITE --serve` | `doc: serving <dir> at http://localhost:<port>/`; the handbook there until Ctrl-C (an operator's terminal: an agent sandbox may deny the user's cache and a local port) |
+| `fundament doc --serve` | `doc: serving <dir> at http://localhost:<port>/`; the handbook there until Ctrl-C (an operator's terminal: an agent sandbox may deny the user's cache and a local port) |
 
 A different release is the operator's to install, or the pin's to move ([repin.md](repin.md)).
 
 The operator's readiness check for one site is `make init` in its directory: it stops with the
-install above while `fundament` is not on `PATH`, else runs `fundament controller SITE check`,
+install above while `fundament` is not on `PATH`, else runs `fundament controller check`,
 one line per step of this page and [new-controller.md](new-controller.md), each missing one with
 its exact command; it writes nothing
 ([site-pages.md#the-site-makefile](site-pages.md#the-site-makefile)).

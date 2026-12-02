@@ -1,8 +1,8 @@
 ---
 # What a person still holds, asked of every holder of the site that can be asked.
-# `fundament person status SITE LOGIN` starts it, adds the holders nobody can ask and prints
+# `fundament person status LOGIN` starts it, adds the holders nobody can ask and prints
 # the report.
-# fundament play SITE identity.person_status -e person=<login> --check
+# fundament play identity.person_status -e person=<login> --check
 # Read-only: the model names the holders the site has (`fundament_model.leaver`), each is asked
 # on its host by its task file under tasks/leaver/, and each answer travels in the run's report
 # (`set_stats`): no play task writes a file, on the controller or on a host. Run in check mode,

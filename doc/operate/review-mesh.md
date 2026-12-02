@@ -15,7 +15,7 @@ The run is the operator's: it reads the account with an admin token.
   vendor's hosted API).
 - `policy.yml` `foreign`: the row of the mesh's prefix, the flows' source until the provider
   states it. The inventory takes the rows holding the account's range or a peer's address.
-- The store: `site/provider/<mesh>/token` (`fundament secret SITE slots` lists it,
+- The store: `site/provider/<mesh>/token` (`fundament secret slots` lists it,
   `gate=stop`, `required=no`). No site file holds a token, an id or the report.
 
 ## Commands
@@ -24,10 +24,10 @@ The agent prepares the site and writes the operator's commands out; it runs none
 
 | Step | Who | Command | Expect |
 |---|---|---|---|
-| Check | agent | `fundament check SITE`, `fundament secret SITE slots` | loads; a `site/provider/<mesh>/token` line |
+| Check | agent | `fundament check`, `fundament secret slots` | loads; a `site/provider/<mesh>/token` line |
 | Token | operator, in the mesh's admin UI | a service user with role admin, then a personal access token for it (365 days) | the token shown once; kept in a file outside every checkout |
-| Store | operator | `fundament secret SITE put site/provider/<mesh>/token --from-file <file>`, then delete the file | the slot filled |
-| Inventory | operator | `fundament play SITE network.mesh_inventory` (`-e mesh_provider=<name>` on a site with several) | one line `mesh <mesh>: N owned, N would change, N without a model fact, N derived and absent; <output>/mesh-inventory.md`; the run's report names the output directory |
+| Store | operator | `fundament secret put site/provider/<mesh>/token --from-file <file>`, then delete the file | the slot filled |
+| Inventory | operator | `fundament play network.mesh_inventory` (`-e mesh_provider=<name>` on a site with several) | one line `mesh <mesh>: N owned, N would change, N without a model fact, N derived and absent; <output>/mesh-inventory.md`; the run's report names the output directory |
 | Read | operator, agent | `mesh-inventory.md` (and `.json`) in that directory | per kind each object, its class and the reason; `corresponds to` where a hand-made object holds what a derived one would |
 
 A refusal names its cause: `refused: fundament play network.mesh_inventory is the operator's`

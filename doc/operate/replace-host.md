@@ -11,11 +11,11 @@ No site file changes. The operator runs, for a machine with a boot service
 ([../enroll.md#the-chain](../enroll.md#the-chain), steps 6 to 9):
 
 ```
-fundament play SITE enroll.pxe_install -e host=<host>
-fundament boot --site SITE <host> --to pxe
-fundament play SITE enroll.enroll -e host=<host>
-fundament converge SITE --limit <host> --check
-fundament converge SITE --limit <host>
+fundament play enroll.pxe_install -e host=<host>
+fundament boot <host> --to pxe
+fundament play enroll.enroll -e host=<host>
+fundament converge --limit <host> --check
+fundament converge --limit <host>
 ```
 
 - **Host key.** The reinstalled host presents a new key; the run accepts only the committed half
@@ -24,13 +24,13 @@ fundament converge SITE --limit <host>
   converge with `--rekey`, which accepts that one host's presented key for this run only:
 
   ```
-  fundament converge SITE --limit <host> --rekey <host>
+  fundament converge --limit <host> --rekey <host>
   ```
 
   The converge installs the slot key (`fundament.linux.ssh_host_key`), so the committed half is
   true again and nothing is committed; the next run accepts the half only
   ([../converge/index.md#host-keys](../converge/index.md#host-keys)). A site that would rather
-  keep the reinstalled host's own key adopts it into the slot instead (`fundament secret SITE put
+  keep the reinstalled host's own key adopts it into the slot instead (`fundament secret put
   host/<host>/ssh-host-key --from-file <key file> --replace`, commit the half); the converge
   then finds it in place, and on a directory site the directory server's converge puts the new
   half into the host's entry. On a host that runs a service for agents a new host key is something
@@ -39,7 +39,7 @@ fundament converge SITE --limit <host>
   ([../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services](../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services)).
 - **`fundament ssh` after the reinstall.** Until the `--rekey` converge ran, a session to the host
   fails with ssh's `Host key verification failed`: a session pins the half and the carried line and
-  has no `--rekey` of its own. Once the converge installed the slot key, `fundament ssh SITE
+  has no `--rekey` of its own. Once the converge installed the slot key, `fundament ssh
   <host>` works again with no `ssh-keygen -R` anywhere
   ([../converge/index.md#fundament-ssh](../converge/index.md#fundament-ssh)).
 - **A realm member** keeps its directory entry with the old keytab, which is never re-armed:
@@ -55,7 +55,7 @@ fundament converge SITE --limit <host>
   and `board_serial`. `adopt` plans only a free name, so this is by hand
   ([../enroll.md#adopt](../enroll.md#adopt)).
 - `attachments/<segment>.yml`: each row's `mac` where it has one.
-- The BMC's login record: `fundament secret SITE put host/<host>/bmc-login --from-file <file>
+- The BMC's login record: `fundament secret put host/<host>/bmc-login --from-file <file>
   --replace` (operator).
 - Then the DHCP step, `enroll.bmc_setup` and the reinstall above.
 
@@ -63,14 +63,14 @@ fundament converge SITE --limit <host>
 
 - Add the new host ([add-host.md](add-host.md)); move every `provided_by: {host: <old>}` in
   `services.yml` to it.
-- The old host: `fundament names --site SITE park <old> --apply` keeps it in the model, never
+- The old host: `fundament names park <old> --apply` keeps it in the model, never
   converged and not free; or delete its file and its attachment rows, then
-  `fundament names --site SITE retire <old> --went-to <where> --apply`
+  `fundament names retire <old> --went-to <where> --apply`
   ([../enroll.md#names](../enroll.md#names)).
-- `fundament check SITE`, `fundament flows --site SITE`, `--apply`, commit.
+- `fundament check`, `fundament flows`, `--apply`, commit.
 - The converge never deletes what it no longer derives: the old host's reservations, names and
   rules stay on the appliance until removed there by hand ([../enroll.md#adopt](../enroll.md#adopt),
-  traps). Its refs stay in the store; `fundament secret SITE check` lists them as orphans, and the
+  traps). Its refs stay in the store; `fundament secret check` lists them as orphans, and the
   operator removes them with `rm`.
 
 ## Who does what

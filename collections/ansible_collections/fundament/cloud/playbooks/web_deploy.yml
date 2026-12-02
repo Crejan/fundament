@@ -1,7 +1,7 @@
 ---
 # Build a static site from its repository and mirror it onto its web-hosting provider: a dry
 # run first, its differences in the report, then the mirror (not in check mode).
-# fundament play SITE cloud.web_deploy -e service=<name>
+# fundament play cloud.web_deploy -e service=<name>
 - name: Deploy a static site to its web hosting
   hosts: localhost
   gather_facts: false

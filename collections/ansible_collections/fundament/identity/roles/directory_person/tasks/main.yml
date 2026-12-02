@@ -202,7 +202,7 @@
         ~ directory_person_lacks | join(', ') if directory_person_exists
         and not directory_person_seed_groups and directory_person_lacks else '' }}
       - >-
-        {{ 'the first password: fundament secret SITE get ' ~ directory_person_row.password_ref
+        {{ 'the first password: fundament secret get ' ~ directory_person_row.password_ref
         ~ ' --print, handed to the person out of band' if not directory_person_exists else '' }}
       - >-
         By hand: every membership from now on (ipa group-add-member, group-remove-member);

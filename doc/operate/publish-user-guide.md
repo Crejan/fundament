@@ -2,7 +2,7 @@
 
 *Task.*
 
-`fundament doc SITE --audience users` writes the site's user guide: a start page and one page per
+`fundament doc --audience users` writes the site's user guide: a start page and one page per
 person profile of `people.yml`, for the people who use the site rather than run it. It is a tree
 of its own, never mixed with the handbook: the firewall plans, flows, addresses, secret slots and
 findings stay in the administrator's tree. A page says what the site is set up to give a profile's
@@ -74,7 +74,7 @@ A person who has an older ssh file for the site (from before the guide, or writt
 it or has it come after this one; the page says so, since ssh takes the first value for a keyword.
 
 The guide carries no ssh config of an administrator's profile, one with a group `access: all`
-admits. `fundament doc SITE --ssh-config PROFILE FILE` writes it, as it does any profile's: to a new
+admits. `fundament doc --ssh-config PROFILE FILE` writes it, as it does any profile's: to a new
 file of mode 0600, refused inside the site directory and inside a tree `fundament doc` wrote or
 writes by default, and never over an existing file. It reads the model alone and prints how the
 file is used, what it reaches without the entry and what it leaves out.
@@ -122,10 +122,10 @@ services:
 
 | Who | Command | Expect |
 |---|---|---|
-| agent | `fundament doc SITE --audience users --out DIR` | `doc <site>, the user guide: <n> pages in DIR`; `DIR/docs/index.md`, `DIR/docs/profiles/<profile>.md`, `DIR/docs/ssh/<profile>.conf` and `DIR/docs/parts/<part>.md`; nothing written into the site |
-| agent | `fundament doc SITE --audience users --serve` | the guide served on localhost, built in the user's cache (`<site>-users-<digest>`) |
-| agent | `fundament doc SITE --audience users --out DIR --build` | the static tree in `DIR/site` |
-| agent or administrator | `fundament doc SITE --ssh-config PROFILE FILE` | `doc <site>: the ssh config of <profile> in FILE, mode 0600`, then how it is used; exit 2 and nothing written for a path of the site or a tree, an existing file, a profile without one |
+| agent | `fundament doc --audience users --out DIR` | `doc <site>, the user guide: <n> pages in DIR`; `DIR/docs/index.md`, `DIR/docs/profiles/<profile>.md`, `DIR/docs/ssh/<profile>.conf` and `DIR/docs/parts/<part>.md`; nothing written into the site |
+| agent | `fundament doc --audience users --serve` | the guide served on localhost, built in the user's cache (`<site>-users-<digest>`) |
+| agent | `fundament doc --audience users --out DIR --build` | the static tree in `DIR/site` |
+| agent or administrator | `fundament doc --ssh-config PROFILE FILE` | `doc <site>: the ssh config of <profile> in FILE, mode 0600`, then how it is used; exit 2 and nothing written for a path of the site or a tree, an existing file, a profile without one |
 | operator | `fundament play edge.publish_docs -e host=<portal> -e docs_publish_site=<name> -e docs_publish_tree=<DIR>/site` | the tree under the `static-site` service's `sites` entry `<name>`, whose `auth` decides who reads it ([../edge.md](../edge.md)) |
 
 Without `--out` the guide goes to `.cache/doc-users` of the working directory, beside the

@@ -27,7 +27,7 @@ site's file server is a container, another's the pool host.
 |---|---|---|
 | `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; [`fundament play`](converge/index.md#fundament-play) |
 | `empty_scratch.yml` | `person` | Empties one person's scratch directory on every scratch server, keeping it; `--check` lists what goes |
-| `pack_part.yml` | `snapshot`, `result`, `overwrite`, given by `fundament part SITE/<part> pack` | Sends a part of a site its directory archive, homes and shares; the operator's alone |
+| `pack_part.yml` | `snapshot`, `result`, `overwrite`, given by `fundament part pack --site SITE/<part>` | Sends a part of a site its directory archive, homes and shares; the operator's alone |
 
 These roles use builtin modules only (`nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands):
 they were ported before the release vendored `community.general` and `ansible.posix`, and need neither.

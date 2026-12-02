@@ -261,7 +261,7 @@ def _intermediate(store, ca: dict, args: dict, now, check_mode: bool) -> dict:
     root = x509.load_pem_x509_certificate(ca["certificate"].encode("ascii"))
     if _path_length(root) == 0:
         raise ValueError("the site CA root has path length 0 and signs no intermediate; "
-                         "re-issue it first (fundament play SITE identity.ca_root)")
+                         "re-issue it first (fundament play identity.ca_root)")
     store.derived(INTERMEDIATE_REF)  # no slot: no ca service, refused here
     held = store.get(INTERMEDIATE_REF, "record") if store.exists(INTERMEDIATE_REF) else None
     root_cn = root.subject.get_attributes_for_oid(NameOID.COMMON_NAME)

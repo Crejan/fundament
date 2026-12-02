@@ -32,19 +32,19 @@ derives its flows, slots and tier. A type the catalogue lacks is a question to t
 
 | Command | Expect |
 |---|---|
-| `fundament check SITE` | loads; a required param no level sets is a finding naming the host, role and option ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs)); the lock finding when derived flows change |
-| `fundament flows --site SITE` | the derived flows of the type (scrape, proxy, dns, share and the others, [../model/policy.md#derived-flows](../model/policy.md#derived-flows)) as `+` lines; review, `--apply` |
-| `fundament secret SITE slots` | the type's slots, under `service/<name>/...` or the entity the type keys them by |
-| `fundament doc SITE` | `services.md` (endpoints, publications, auth) and the host's page with the new role in converge order |
+| `fundament check` | loads; a required param no level sets is a finding naming the host, role and option ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs)); the lock finding when derived flows change |
+| `fundament flows` | the derived flows of the type (scrape, proxy, dns, share and the others, [../model/policy.md#derived-flows](../model/policy.md#derived-flows)) as `+` lines; review, `--apply` |
+| `fundament secret slots` | the type's slots, under `service/<name>/...` or the entity the type keys them by |
+| `fundament doc` | `services.md` (endpoints, publications, auth) and the host's page with the new role in converge order |
 
 ## Who does what
 
 - **Agent:** the entry, the checks, the commit with the lock; the operator's list of `gate=stop`
   slots to import with the source of each value.
-- **Operator:** the imports, then `fundament converge SITE --limit <host> --check` and the real
+- **Operator:** the imports, then `fundament converge --limit <host> --check` and the real
   run. A service can move the host to another tier ([../model/roles.md#tiers](../model/roles.md#tiers)):
   the summary shows it. A flow to or from the appliance takes effect only with
-  `fundament play SITE network.opnsense_converge -e fundament_firewall=<appliance>`
+  `fundament play network.opnsense_converge -e fundament_firewall=<appliance>`
   ([open-flow.md](open-flow.md)).
 
 ## Concept page

@@ -45,11 +45,11 @@ no directory, `site.yml`, catalogue, identity, store or CA of its own.
 
 | Command | Expect |
 |---|---|
-| `fundament check SITE` | no `model:` line; the site's lines, then the part's behind `part <part>: ` |
-| `fundament flows --site SITE/<part> --baseline` | writes `parts/<part>.lock`, the part's rule set |
-| `fundament secret SITE slots` | the part's slots after the site's, each with `part=<part>` and its half under `public/parts/<part>/` |
-| `fundament secret SITE/<part> init <ref>` | fills a slot of the part, in the site's store behind `parts/<part>/` |
-| `fundament converge SITE/<part>` | a run of the part alone ([../model/part.md#the-commands](../model/part.md#the-commands)) |
+| `fundament check` | no `model:` line; the site's lines, then the part's behind `part <part>: ` |
+| `fundament flows/<part> --baseline` | writes `parts/<part>.lock`, the part's rule set |
+| `fundament secret slots` | the part's slots after the site's, each with `part=<part>` and its half under `public/parts/<part>/` |
+| `fundament secret init --site SITE/<part> <ref>` | fills a slot of the part, in the site's store behind `parts/<part>/` |
+| `fundament converge --site SITE/<part>` | a run of the part alone ([../model/part.md#the-commands](../model/part.md#the-commands)) |
 
 A finding of the part is acknowledged in the site's `acknowledged.yml`, by an entry with
 `part: <part>`.

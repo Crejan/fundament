@@ -168,7 +168,7 @@ and the node's copy is removed whatever failed. The controller dials the guest o
 its first contact verifies against the half (trust word `half`;
 [converge/index.md#host-keys](converge/index.md#host-keys)). The node's lookup scope holds its
 containers' host key refs (`secret_slots.guest_host_keys`) and its run gates none of them: the half
-is made and committed before the node's run (`fundament secret SITE init
+is made and committed before the node's run (`fundament secret init
 host/<guest>/ssh-host-key`). An existing guest is never touched here; its converge installs the key
 ([linux.md#ssh_host_key](linux.md#ssh_host_key)). A VM is born with its own key.
 
@@ -443,7 +443,7 @@ The design's sequence (issue of the node firewall), verbatim:
 
 How the product carries it:
 
-1. `fundament flows --site SITE`, review, `--apply`, commit the lock.
+1. `fundament flows`, review, `--apply`, commit the lock.
 2. The product-wide reading of the [hand check](#the-hand-check) once, then its node check on
    each node, recorded; the node's date goes beside its switch.
 3. Converge every node at `none`: each `host.fw` and the `cluster.fw` are written with

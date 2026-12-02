@@ -8,7 +8,7 @@ to know before running them. A router VM the product builds is [first-install.md
 
 ## What the converge does to a box
 
-`fundament play SITE network.opnsense_converge -e fundament_firewall=<fw>` runs
+`fundament play network.opnsense_converge -e fundament_firewall=<fw>` runs
 `fundament.network.opnsense_converge` over the box's API ([../network.md#the-appliance](../network.md#the-appliance)):
 
 - It writes each derived item under a uuid derived from a seed, with the tag `[fundament]` in its
@@ -40,7 +40,7 @@ to know before running them. A router VM the product builds is [first-install.md
 - **The model:** `hosts/<fw>.yml` with the class `firewall`, its interfaces with the box's real
   keys, `attachments/` rows; `disposable` stays false for a box in service.
 - **The API pair:** the box's own, made in its web interface for an API user, imported into
-  `host/<fw>/api-key` and `host/<fw>/api-secret` with `fundament secret SITE put <ref>
+  `host/<fw>/api-key` and `host/<fw>/api-secret` with `fundament secret put <ref>
   --from-file <file>` (a play has no secret gate). Besides the privileges of the areas the API
   user needs, unless it holds every privilege, "System: Access: Users" for root's password and
   "Diagnostics: Configuration History" for the snapshot: without the second the run, `--check`
@@ -55,7 +55,7 @@ to know before running them. A router VM the product builds is [first-install.md
   `opnsense_converge_firmware_mirror` in `hosts/<fw>.yml`; the converge writes both to the box
   after the policy and starts no update ([../network.md#the-subscription-key](../network.md#the-subscription-key)).
 - **The box's host key:** an appliance with a `login` is a play target; its host-key slot
-  (`gate=stop` in `fundament secret SITE slots`) holds the box's public key lines, imported after
+  (`gate=stop` in `fundament secret slots`) holds the box's public key lines, imported after
   an out-of-band check. Missing, the play scans the box, names fingerprint and ref, and exits 3
   ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
 - **A backup of the box:** the first run's snapshot is the configuration as it stood before the
@@ -73,7 +73,7 @@ to know before running them. A router VM the product builds is [first-install.md
 
 | Stage | Command | Changes on the box |
 |---|---|---|
-| Plan | `fundament play SITE network.opnsense_converge -e fundament_firewall=<fw> --check` | nothing: the searches run, every write is skipped; the report lists the plan per area, the `takeover`, `adopt` and `foreign, left alone` lines, the inactive areas. No confirmation needed |
+| Plan | `fundament play network.opnsense_converge -e fundament_firewall=<fw> --check` | nothing: the searches run, every write is skipped; the report lists the plan per area, the `takeover`, `adopt` and `foreign, left alone` lines, the inactive areas. No confirmation needed |
 | First write, no takeover lines | the same with `-e opnsense_converge_target_confirmed=<fw>` | the derived items of the owned areas written beside the hand-made ones; the areas reconfigured |
 | First write past hand-made items | the same with `-e opnsense_converge_target_confirmed=<fw> -e opnsense_converge_takeover=true` | per derived item, each hand-made item in its way deleted, then the derived one written, one call at a time; a failing call stops the run before the next, with every earlier call written and nothing reconfigured yet |
 | Widen | `opnsense_converge_areas` extended, commit, `--check`, then the write | the new areas as above |

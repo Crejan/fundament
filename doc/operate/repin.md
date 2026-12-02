@@ -24,12 +24,12 @@ In this order, with the new release installed on the controller
 | Command | Expect |
 |---|---|
 | `fundament --version` | the new release and the commit it was built from: `fundament <version> (built from <commit>)` |
-| `fundament check SITE` | a `release:` line naming the pin and the installed version; every `model:` line is a change the site must adapt to; every new `finding:` line is something the new release refuses on a host ([read-findings.md](read-findings.md)) |
-| `fundament flows --site SITE` | per host the rules the new release adds, removes or widens, and the appliance's; review each |
-| `fundament flows --site SITE --apply` | `written: policy.lock` |
-| edit `release` in `site.yml`, `fundament check SITE` | no `release:` line |
-| `fundament secret SITE slots` | new `gate=stop` slots the new release derives |
-| `fundament doc SITE` | `findings.md` and the host pages, to diff against the build from the old release |
+| `fundament check` | a `release:` line naming the pin and the installed version; every `model:` line is a change the site must adapt to; every new `finding:` line is something the new release refuses on a host ([read-findings.md](read-findings.md)) |
+| `fundament flows` | per host the rules the new release adds, removes or widens, and the appliance's; review each |
+| `fundament flows --apply` | `written: policy.lock` |
+| edit `release` in `site.yml`, `fundament check` | no `release:` line |
+| `fundament secret slots` | new `gate=stop` slots the new release derives |
+| `fundament doc` | `findings.md` and the host pages, to diff against the build from the old release |
 
 Commit the pin, the lock and the adaptations together; the message names the product commit
 `fundament --version` printed: `repinned to <commit>`. That line is where the site records the
@@ -202,13 +202,13 @@ Nothing here has been run against an appliance.
 From the release where every site has its own CA
 ([../adr/every-site-has-its-own-ca.md](../adr/every-site-has-its-own-ca.md)), `site.yml` holds
 no `site_ca` (the load refuses it as an unknown key: delete the line), and every site derives
-the two slots `site/ca/x509` and `site/ca/ssh`. `fundament secret SITE slots` lists both; the
+the two slots `site/ca/x509` and `site/ca/ssh`. `fundament secret slots` lists both; the
 operator makes them once, on the controller in the site checkout (an agent never runs `init`):
 
 | Command | Expect |
 |---|---|
-| `fundament secret SITE init site/ca/x509` | `public file: .../public/site/ca/x509.pub` and `created`; on a site that had the CA, `site/ca/x509: exists; init is create-only`, nothing to do but commit the half if it is not |
-| `fundament secret SITE init site/ca/ssh` | the same for `public/site/ca/ssh.pub`, one `@cert-authority * <key>` line |
+| `fundament secret init site/ca/x509` | `public file: .../public/site/ca/x509.pub` and `created`; on a site that had the CA, `site/ca/x509: exists; init is create-only`, nothing to do but commit the half if it is not |
+| `fundament secret init site/ca/ssh` | the same for `public/site/ca/ssh.pub`, one `@cert-authority * <key>` line |
 | `git -C <site checkout> add SITE/public/site/ca/x509.pub SITE/public/site/ca/ssh.pub`, then commit | `git status` clean |
 
 Without the two `init`s the next converge's gate makes both slots and writes the halves, and the
@@ -235,7 +235,7 @@ No converge is forced. The plain-NFS finding of a site without a directory now e
 From the release where a leaver's account is locked whoever made it
 ([../linux.md#who-left-is-locked](../linux.md#who-left-is-locked)), a converge of a site without a
 directory locks the account of everyone who left on every converged host that has it under that
-login and that uid, and takes it out of the role's groups. Run `fundament converge SITE --check`
+login and that uid, and takes it out of the role's groups. Run `fundament converge --check`
 first: it names each account it would lock, with host, login, uid and the groups it leaves, and
 changes nothing. Where a lock did not hold or cannot be told, the real run ends for that host and
 names the account as `not known to be locked`
@@ -244,11 +244,11 @@ names the account as `not known to be locked`
 ### A part's slot list holds only what the part reads
 
 From the release where a part no longer derives the slots of the site's alerting receivers and
-providers that nothing in the part reads, `fundament secret SITE slots` lists fewer slots for a
+providers that nothing in the part reads, `fundament secret slots` lists fewer slots for a
 part: the `site/alerting/*` and `site/provider/*` slots leave its list, except those a host of
 the part reads. Nothing is to be filled in the part's store for them, and a value already
 there stays unread. A part whose twin runs the alerting service keeps the receivers' slots.
-Run `fundament secret SITE/PART slots` before and after to compare.
+Run `fundament secret slots --site SITE/PART` before and after to compare.
 
 ### A person is in no identity group the model does not give
 
@@ -258,7 +258,7 @@ directory takes each person and account of the model out of every identity group
 not give them, on every converged host, a group the host had before the role and nobody else
 holds included. A sudo grant that names such a group no longer applies to them. Groups that are
 no identity group (another role's, such as docker or kvm) are not touched. Run
-`fundament converge SITE --check` first: it names each membership it would remove as
+`fundament converge --check` first: it names each membership it would remove as
 `HOST: user LOGIN is not in group GROUP by the model, the real run takes it out`, and changes
 nothing. Where a membership is wanted, the person's `groups` in `persons.yml` gives it before
 the real run.
@@ -277,10 +277,10 @@ controller:
 
 | Command | Expect |
 |---|---|
-| `fundament controller SITE check` | exit 1 and the findings `converge settings: run state KEY: ...` and `store: store KEY: ...`, each with the old paths and then its commands, one per line; nothing is moved. `a run or a session is open` instead and no command: [below](#a-run-that-is-open) |
-| the printed commands, in their order, the converge's before the store's | no output; after each, `fundament controller SITE check` prints what is left |
-| `fundament controller SITE check` | `ok: converge settings:` with the state at `STATE/KEY` or where the settings say, `ok: store clone:` (a keychain store: `ok: store keychain:`), and under `host trust` the hosts this controller carried a key for as `carried` |
-| `fundament secret SITE check` | what it listed before the repin |
+| `fundament controller check` | exit 1 and the findings `converge settings: run state KEY: ...` and `store: store KEY: ...`, each with the old paths and then its commands, one per line; nothing is moved. `a run or a session is open` instead and no command: [below](#a-run-that-is-open) |
+| the printed commands, in their order, the converge's before the store's | no output; after each, `fundament controller check` prints what is left |
+| `fundament controller check` | `ok: converge settings:` with the state at `STATE/KEY` or where the settings say, `ok: store clone:` (a keychain store: `ok: store keychain:`), and under `host trust` the hosts this controller carried a key for as `carried` |
+| `fundament secret check` | what it listed before the repin |
 
 Which commands are printed depends on what the controller has. For the converge:
 
@@ -313,7 +313,7 @@ name is not, and another site's `known_hosts` is not either.
 What else to know:
 
 - Where `STATE/secrets/<site>/known_hosts` exists and the state that was moved holds no
-  `known_hosts`: `fundament controller SITE import-known-hosts STATE/secrets/<site>/known_hosts`,
+  `known_hosts`: `fundament controller import-known-hosts STATE/secrets/<site>/known_hosts`,
   after the moves and before a run; otherwise a host trusted only there is trusted on first use
   again. What is left under `STATE/secrets/<site>` is read by nothing.
 - A site with no store yet has none to move: `init-store` makes it under the new name and records
@@ -342,7 +342,7 @@ new guide, to remove it: one that sorts before `<site>.conf` in `~/.ssh/config.d
 the `Include`, keeps its jump for every host both name, since ssh takes the first value for a
 keyword. What else such a file set (an agent, a login name, hosts outside the site) it keeps in a
 file that comes after the new one, or in `<site>/doc/users/clients.md`. The guide carries none for
-an administrator's profile (`access: all`): `fundament doc SITE --ssh-config PROFILE FILE` writes it.
+an administrator's profile (`access: all`): `fundament doc --ssh-config PROFILE FILE` writes it.
 
 ### A value is read only when its commit holds it encrypted
 
@@ -351,7 +351,7 @@ From the release where the store reads a value only from a blob that was encrypt
 a site has nothing to do. The first run may refuse with exit 4, naming a ref and a commit: somebody
 planted a value there, or it was committed past the filter long ago
 ([failed-converge.md#a-value-that-is-not-encrypted-in-the-commit](failed-converge.md#a-value-that-is-not-encrypted-in-the-commit));
-`fundament secret SITE check` names them before a run does. A read runs `git-crypt`, so it is on
+`fundament secret check` names them before a run does. A read runs `git-crypt`, so it is on
 the `PATH` of whoever reads, and a store with a named key has its `key_name` in the settings, which
 only a write asked for until then.
 
@@ -373,8 +373,8 @@ sees two things.
   where the box is not of kind `zfs-host`), a mail receiver's `site/alerting/<name>/smtp`, the
   `site/alerting/<name>/bot` or `token` of a receiver that is not the first of its kind, and an
   external issuer's `site/relying-party/<name>/client-secret`. A value stored under one is no
-  longer asked for, and `fundament secret SITE check` lists it as `orphan: no slot derives it`.
-  Nothing breaks. An orphan is removed (`fundament secret SITE rm REF`) only once its value lies
+  longer asked for, and `fundament secret check` lists it as `orphan: no slot derives it`.
+  Nothing breaks. An orphan is removed (`fundament secret rm REF`) only once its value lies
   elsewhere or is known to be unneeded; the store may hold the only copy of it.
 - A stored value the site still uses by hand keeps its slot where the product derives one (a
   WireGuard interface's key, an external issuer's portal secret): acknowledge the finding line
@@ -424,11 +424,28 @@ From the release with `fundament person offboard`
   (`(!(nsAccountLock=TRUE))`) with the other plain keys of the federation and pushes it where the
   realm lacks it, as a realm not made by the import did. The engine may refuse the write: the
   converge then fails, and the row `fundament person status` shows for the IdP says whether the
-  filter is live. Run `fundament converge SITE --check` first: the IdP's host shows a changed task.
+  filter is live. Run `fundament converge --check` first: the IdP's host shows a changed task.
 - On a directory site the offboarding takes a person out of every group of their own but the
   directory's `ipausers`, the recovery group first, and prints them before it does. A group a
   leaver was in only for a right they had is gone with them; a group that was kept for them by hand
   is not. Nothing runs by itself: only the operator's `fundament person offboard` does.
+
+### The site is named with --site
+
+Every command that works on a site takes it as the option `--site DIR` and never as a
+positional; the environment variable `FUNDAMENT_SITE_DIR` is gone. Inside the site directory
+nothing names the site, as before: omitted, it is the nearest `site.yml` at or above the
+working directory. A call in the old form (`fundament check <dir>`, `fundament secret <dir> list`,
+`fundament part <dir>/<part> build`) is refused with exit 2 and runs on no site. What a site
+changes:
+
+| File or habit | Change |
+|---|---|
+| `Makefile` | take the release's: `fundament check --makefile-template > Makefile`; it names no site and has no `SITE` variable, so `make SITE=...` does nothing |
+| step lists, handover pages, scripts, CI | drop the site where the command runs in the site directory; from elsewhere spell `--site DIR`; a part is `--site <site dir>/<part>` |
+| `FUNDAMENT_SITE_DIR` | delete it from every shell profile and job: nothing reads it |
+
+`fundament check` lists a `Makefile` that differs from the release's as a `layout:` line.
 
 ## Who does what
 
@@ -436,7 +453,7 @@ From the release with `fundament person offboard`
   the operator's list: the release to install, new `stop` slots, the converge.
 - **Operator:** installs the release (`make install` in the product checkout at the release,
   [install-release.md](install-release.md#build-and-install)), imports, then
-  `fundament converge SITE --check` and the real run.
+  `fundament converge --check` and the real run.
 
 What the product does not give: a changelog per release or a list of what changed between two
 releases. The lock and the findings are the only machine view of a repin.

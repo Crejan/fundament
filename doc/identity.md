@@ -214,7 +214,7 @@ made once and kept: a renewal (inside `intermediate_renew_days`, default 180 of
 `intermediate_days`, default 1825) re-signs it, so a CRL the signer issued verifies against
 either certificate. `step_ca` mints it at converge and receives the key from the action alone; no
 host's lookup scope holds the slot. A root made before this unit has path length 0 and signs no
-intermediate a relying party accepts: `fundament play SITE identity.ca_root` re-issues it with
+intermediate a relying party accepts: `fundament play identity.ca_root` re-issues it with
 its key, subject and expiry and path length 1; commit `public/site/ca/x509.pub` and converge
 everything that trusts it (the people's VPN profiles too) before the signer issues.
 
@@ -237,7 +237,7 @@ appliance's `trust` area imports it at converge onto the signer's authority, whi
 responder checks client certificates by ([network.md](network.md#the-appliance)); the
 NFS-over-TLS servers fetch it at converge and by a timer ([storage.md](storage.md)). A relying
 party past the CRL's nextUpdate alerts (`CrlStale`, [observability.md](observability.md)).
-`fundament ca revoke SITE <serial|login>` runs `identity.ca_revoke` on the signer's host; the
+`fundament ca revoke <serial|login>` runs `identity.ca_revoke` on the signer's host; the
 offboarding (`identity.offboard`) revokes every certificate still valid issued to the person.
 A person's certificates are found in the signer's journal (one JSON line per issued
 certificate): journald on that host must keep at least the longest validity it issues. A signer
@@ -256,11 +256,11 @@ SSH host certificates renew at converge only.
 **What a person's device does** (built outside the product): `step ca bootstrap` with the CA URL
 and the root's fingerprint, `step ca certificate --provisioner login` once, then `step ca renew`
 from a timer; the VPN profile references the keychain identity. The contract it relies on is one
-command: `fundament ca client-config SITE` prints JSON with `ca_url`, `root_fingerprint`,
+command: `fundament ca client-config ` prints JSON with `ca_url`, `root_fingerprint`,
 `provisioners` (`person`, `acme`), `vpn_days`, `renew_after` and `crl_url`.
 
-**Order of the first run**: `fundament play SITE identity.ca_root` where the root predates this
-unit, `fundament play SITE identity.ca_intermediate`, commit `public/site/ca/`, register the
+**Order of the first run**: `fundament play identity.ca_root` where the root predates this
+unit, `fundament play identity.ca_intermediate`, commit `public/site/ca/`, register the
 client at an external issuer by hand (`fundament clients`), converge. The controller path
 (`site_ca_sign`, `vpn_client_cert`) stays for sites without a `ca` service and for bootstrap.
 
@@ -291,7 +291,7 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
 - **onboard** (`-e person=<login>`, a `persons.yml` row): creates the user with the primary mail
   `<login>@<base domain>` (or the row's `mail` in that domain), the name, the one-time password
   from `person/<ref_entity(login)>/initial-password` (generated when absent; the provider asks for a new one
-  at first sign-in; the run prints the route, `fundament secret SITE get <ref> --print`). It
+  at first sign-in; the run prints the route, `fundament secret get <ref> --print`). It
   allocates the uid: the user's own if it lies in the provider's `id_range`, else the row's pin
   (refused when another user holds it), else one above the highest in the range, never a retired
   uid; a full range is refused. It writes `posixAccounts` (the login, uid, gid = uid,
@@ -501,14 +501,14 @@ Mount a dataset at `freeipa_server_backup_dir`, so a lost server leaves its arch
   and commit it. Until then a member's `identity_client` and an IdP's `ca_trust` are refused.
 - **Membership.** `ipa group-add-member`; only an account's structural groups are converged, and a
   person's profile groups once, when `onboard` creates the entry.
-- **A person's first password.** `fundament secret SITE get person/<login>/initial-password --print`
+- **A person's first password.** `fundament secret get person/<login>/initial-password --print`
   on the operator's terminal, to the person out of band; a reset later is `ipa passwd`.
 - **Closing a recovery window** `onboard` opened: `recovery_window` with `window=close`, once the
   person has registered a passkey.
 - **Enforcing HBAC.** Back-fill the bound groups, run `ipa hbactest`, then the playbook `hbac_enforce`.
 - **A removed rule, hostgroup member or client's hand-made twin.** Binds only add: delete it in the directory.
 - **Moving an archive to a restored copy.** `restore_directory` needs the archive and its `.versions` file on the
-  server's backup storage. For a part of a site `fundament part SITE/<part> pack` selects the
+  server's backup storage. For a part of a site `fundament part pack --site SITE/<part>` selects the
   newest full one, sends it and proves its digest
   ([operate/pack-part.md](operate/pack-part.md)); anywhere else which host holds it and how it
   travels are the site's. The source's pointer file was not ported: the pack prints the

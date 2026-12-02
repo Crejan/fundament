@@ -11,11 +11,11 @@ too.
 
 Run from the repository's root; `example-hosted` is this directory.
 
-- Read the docs: `fundament doc example-hosted --serve`, then open the address it prints;
+- Read the docs: `fundament doc --serve`, then open the address it prints;
   Ctrl-C ends it.
-- After every edit: `fundament check example-hosted`, then
+- After every edit: `fundament check`, then
   `fundament flows --site example-hosted`.
-- The secret slots the model derives: `fundament secret example-hosted slots`.
+- The secret slots the model derives: `fundament secret slots`.
 - `fundament converge`, `fundament play` and `fundament secret` (other than `slots`) are the
   operator's: an agent writes the operator the exact commands and runs none of them.
 - In this directory, `make doc`, `make check` and `make slots` run the same; `make init`, the
@@ -35,5 +35,5 @@ Run from the repository's root; `example-hosted` is this directory.
 
 - The generated handbook (`fundament doc`): hosts, services, flows, secrets, findings, the
   release pin.
-- `fundament check example-hosted`: the findings as they are now.
+- `fundament check`: the findings as they are now.
 - `handover.md` in `doc/`: contacts, contracts, custodians, where the controller's state lives.

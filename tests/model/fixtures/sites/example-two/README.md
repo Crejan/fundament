@@ -11,10 +11,10 @@ host `far-box`. It runs the directory, file shares, desktops and monitoring unde
 
 Run from the repository's root; `example-two` is this directory.
 
-- Read the docs: `fundament doc example-two --serve`, then open the address it prints; Ctrl-C
+- Read the docs: `fundament doc --serve`, then open the address it prints; Ctrl-C
   ends it.
-- After every edit: `fundament check example-two`, then `fundament flows --site example-two`.
-- The secret slots the model derives: `fundament secret example-two slots`.
+- After every edit: `fundament check`, then `fundament flows --site example-two`.
+- The secret slots the model derives: `fundament secret slots`.
 - `fundament converge`, `fundament play` and `fundament secret` (other than `slots`) are the
   operator's: an agent writes the operator the exact commands and runs none of them.
 - In this directory, `make doc`, `make check` and `make slots` run the same; `make init`, the
@@ -35,5 +35,5 @@ Run from the repository's root; `example-two` is this directory.
 
 - The generated handbook (`fundament doc`): hosts, services, flows, secrets, findings, the
   release pin.
-- `fundament check example-two`: the findings as they are now.
+- `fundament check`: the findings as they are now.
 - `handover.md` in `doc/`: contacts, contracts, custodians, where the controller's state lives.

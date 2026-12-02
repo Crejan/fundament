@@ -1,6 +1,6 @@
 ---
 # Mint or renew the online signer on the controller and write its certificate's public half.
-# fundament play SITE identity.ca_intermediate [-e days=1825] [-e renew_days=180]
+# fundament play identity.ca_intermediate [-e days=1825] [-e renew_days=180]
 # A site with a ca service runs it once before the first converge and commits
 # public/site/ca/intermediate.pub: the appliance's trust area imports it from the model.
 - name: Mint the online signer

@@ -32,7 +32,7 @@ checkout's `public/`, so a converge that generated one leaves a file to commit. 
 is read by a converge whose run holds the ref ([The slots of a run](#the-slots-of-a-run)),
 in a role of a host whose scope holds it ([The slots of a host](#the-slots-of-a-host)),
 through the secret lookup; the site CA's refs only by `fundament.core.site_ca_sign` in
-the controller process ([The site CA](#the-site-ca)). `fundament secret SITE slots` lists
+the controller process ([The site CA](#the-site-ca)). `fundament secret slots` lists
 every slot with ref, kind, gate, generator and public file, without opening the store.
 
 ## Slots are catalogue data
@@ -284,7 +284,7 @@ the specification it comes from, are `catalogue/service-types.yml` and
 A class flagged `encrypted` must declare the host slot `disk-passphrase`
 with the generator `password`; the catalogue load refuses it otherwise. The
 default is therefore one passphrase per host: one leaked value must not open
-every disk. The operator's break-glass read is `fundament secret SITE get
+every disk. The operator's break-glass read is `fundament secret get
 <ref> --print` on a terminal, or `--to-file`
 ([../secret-store/cli.md](../secret-store/cli.md)).
 
@@ -420,8 +420,8 @@ commands, with the site directory, the ref and what to commit
 The commands, on a ref that already has a value
 ([../secret-store/cli.md](../secret-store/cli.md)):
 
-- `fundament secret SITE rm REF`: removes the value and its public file.
-- `fundament secret SITE put REF --from-file FILE --replace`: replaces the value, and the
+- `fundament secret rm REF`: removes the value and its public file.
+- `fundament secret put REF --from-file FILE --replace`: replaces the value, and the
   public half for a slot with a pair generator; refused on a `pinned` slot (exit 2).
 - `init` is create-only: refused while the ref has a value, and on a `stop` or `mint`
   slot.
@@ -454,7 +454,7 @@ Per gate:
 - **`stop`.** `put --replace`, or `rm` then `put`.
 - **`mint`.** The play that mints writes a new value: a keytab after `rm` and a converge
   of the directory server (`ipa-getkeytab` voids the old one); a person's certificate
-  with `fundament play SITE identity.rotate_certificate` (revokes, then reissues); the
+  with `fundament play identity.rotate_certificate` (revokes, then reissues); the
   online signer with `identity.ca_intermediate`, which renews it when due
   ([../identity.md](../identity.md)).
 

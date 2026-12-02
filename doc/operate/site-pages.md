@@ -21,9 +21,9 @@ directory is <SITE DIR>. The product's docs travel with the installed fundament 
 its files and the one page to read. Before you add a class, profile, service type, role, grant,
 entitlement or flow, look it up in `<dir>/docs/reference/catalogue/` and in
 `<dir>/docs/product/operate/build-site.md`. What you do not find there is a question to the
-operator; do not design it. After every edit run `fundament check <SITE DIR>`, then
-`fundament flows --site <SITE DIR>`. You never run `fundament converge`, `fundament play` or
-`fundament secret` (except `fundament secret <SITE DIR> slots`): write the operator the exact
+operator; do not design it. After every edit run `fundament check`, then
+`fundament flows`. You never run `fundament converge`, `fundament play` or
+`fundament secret` (except `fundament secret slots`): write the operator the exact
 commands. What only a human knows about this site is under <SITE DIR>/doc/ (handover.md,
 by-hand.md, decisions.md, secrets-sources.md).
 ```
@@ -50,10 +50,10 @@ what runs there. No counts and no states.>
 
 Run from the repository's root; `<SITE DIR>` is this directory.
 
-- Read the docs: `fundament doc <SITE DIR> --serve`, then open the address it prints; Ctrl-C
+- Read the docs: `fundament doc --serve`, then open the address it prints; Ctrl-C
   ends it.
-- After every edit: `fundament check <SITE DIR>`, then `fundament flows --site <SITE DIR>`.
-- The secret slots the model derives: `fundament secret <SITE DIR> slots`.
+- After every edit: `fundament check`, then `fundament flows`.
+- The secret slots the model derives: `fundament secret slots`.
 - `fundament converge`, `fundament play` and `fundament secret` (other than `slots`) are the
   operator's: an agent writes the operator the exact commands and runs none of them.
 - In this directory, `make doc`, `make check` and `make slots` run the same; `make init`, the
@@ -75,7 +75,7 @@ Run from the repository's root; `<SITE DIR>` is this directory.
 
 - The generated handbook (`fundament doc`): hosts, services, flows, secrets, findings, the
   release pin.
-- `fundament check <SITE DIR>`: the findings as they are now.
+- `fundament check`: the findings as they are now.
 - `handover.md` in `doc/`: contacts, contracts, custodians, where the controller's state lives.
 ```
 
@@ -116,16 +116,16 @@ directory, it is the site's:
 fundament check --makefile-template > <SITE DIR>/Makefile
 ```
 
-Its one variable is `SITE ?= $(CURDIR)`: make runs in the site directory. Each target calls one
+Make runs in the site directory, so no target names the site. Each target calls one
 product command; the logic is in the product, not in make.
 
 | Target | Runs | Who |
 |---|---|---|
 | `help` (the default) | lists the targets, and that agents run only `help`, `check`, `doc` and `slots` | anyone |
-| `init` | `fundament controller $(SITE) check`, after it found `fundament` on `PATH` (else it prints the install, [install-release.md](install-release.md), and stops) | operator |
-| `check` | `fundament check $(SITE)`, then `fundament flows --site $(SITE)` whatever the check found; the exit is flows' when it fails, else the check's | agent |
-| `doc` | `fundament doc $(SITE) --serve` | agent, or anyone reading |
-| `slots` | `fundament secret $(SITE) slots` | agent |
+| `init` | `fundament controller check`, after it found `fundament` on `PATH` (else it prints the install, [install-release.md](install-release.md), and stops) | operator |
+| `check` | `fundament check`, then `fundament flows` whatever the check found; the exit is flows' when it fails, else the check's | agent |
+| `doc` | `fundament doc --serve` | agent, or anyone reading |
+| `slots` | `fundament secret slots` | agent |
 
 `init` is the readiness check: one line per step of [install-release.md](install-release.md) and
 [new-controller.md](new-controller.md) this controller has or lacks (the release at the pin, the
@@ -174,7 +174,7 @@ of `fundament doc` links the five from its start page.
   ([restore.md](restore.md)).
 - **decisions.md.** Dated, with the reason: why this backend, this policy mode, this kind of
   hardware. A product decision is an ADR of the product, not a site page.
-- **secrets-sources.md.** For each `gate=stop` slot (`fundament secret SITE slots`): where its
+- **secrets-sources.md.** For each `gate=stop` slot (`fundament secret slots`): where its
   value comes from (the provider's console, a vendor, a carton) and who can issue a new one.
   Never a value, never a path into the store.
 - **Further pages** under `doc/` are free; a model entry's `note` links one where a sentence
@@ -209,7 +209,7 @@ beside each `stop` slot only.
 | `rules.md` | The house rules |
 | `help.md` | Whom to ask and when, how to reset a credential |
 
-`fundament doc SITE --audience users` copies every Markdown file there into the user guide and
+`fundament doc --audience users` copies every Markdown file there into the user guide and
 nowhere else: the handbook leaves them out. The guide's start page lists the four above first; a
 link out of `<site>/doc/users/` is shown as its text and path, since the guide carries no other
 page of the site ([publish-user-guide.md](publish-user-guide.md)). What the model states (hosts,

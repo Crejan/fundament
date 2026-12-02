@@ -7,14 +7,14 @@ design.** Its index says how many classes, service types, profiles and roles the
 a site that writes its own beside one of them converges twice or not at all.
 
 **A site has its own additions too: look at the site's before designing a class, a service type,
-a profile or a site role.** `fundament doc SITE` writes them as the handbook's "Site catalogue"
+a profile or a site role.** `fundament doc` writes them as the handbook's "Site catalogue"
 page (`site-catalogue.md`): the site's classes, class values, service types, profiles, hardware
 rows, entitlements and site roles, each with the product entry it builds on, its inputs and the
 hosts that carry it. A host page links its classes and roles there.
 
 ## Where what exists is listed
 
-The generated catalogue reference: `fundament doc SITE` writes it from the installed release
+The generated catalogue reference: `fundament doc` writes it from the installed release
 under `.cache/doc/docs/reference/catalogue/`, `make docs` in a product checkout to
 `doc/generated/reference/catalogue/index.md`. A site that does not load yet still gets it:
 `fundament doc --reference-only --out DIR` writes the release's reference alone under
@@ -32,7 +32,7 @@ the role.
 | Roles: one line each, their inputs, the profiles that run them | `roles/index.md` |
 | Operating systems, kernels, system accounts | `os.yml`, `kernels.yml`, `system-accounts.yml` of the catalogue files |
 | Rights a group gets from a role input | [../model/groups.md#a-right-from-a-role-input](../model/groups.md#a-right-from-a-role-input) |
-| Grants in force on one site, with their origin | `fundament doc SITE`, `people.md`, column "From" |
+| Grants in force on one site, with their origin | `fundament doc`, `people.md`, column "From" |
 | How derived flows apply | [../model/policy.md#derived-flows](../model/policy.md#derived-flows) |
 
 The catalogue files lie in `python/model/src/fundament_model/catalogue/` of the product, and in
@@ -108,9 +108,9 @@ So is a product row that would have to change.
 
 | Command | Expect |
 |---|---|
-| `fundament check SITE` | loads; a `role:` line for a site role that fails its checks |
-| `fundament check SITE --roles-out <file>` | the site roles' catalogue, written when they pass |
-| `fundament doc SITE` | each host's roles in converge order with their phase; no page shows the level a value comes from |
+| `fundament check` | loads; a `role:` line for a site role that fails its checks |
+| `fundament check --roles-out <file>` | the site roles' catalogue, written when they pass |
+| `fundament doc` | each host's roles in converge order with their phase; no page shows the level a value comes from |
 
 A new site starts with its `README.md` in the form [site-pages.md#readmemd](site-pages.md#readmemd)
 gives: what the site is, the basic commands above, where things are; its `Makefile`, the

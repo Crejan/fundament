@@ -6,7 +6,7 @@ What a part of a site ([../model/part.md](../model/part.md)) travels with is sen
 before departure and whenever the site changed:
 
 ```
-fundament part SITE/<part> pack [--overwrite NAME]... [--check]
+fundament part pack --site SITE/<part> [--overwrite NAME]... [--check]
 ```
 
 From the site to the part and never back: the site's newest full directory archive onto the backup
@@ -20,7 +20,7 @@ role: [../storage.md#pack](../storage.md#pack).
 ## Before the first pack
 
 - The part's node is converged ([build-part.md](build-part.md)) and its pool unlocked by hand
-  (`fundament ssh SITE/<part> <node> -t`, then `fundament-guests-up`, or `zfs load-key` and
+  (`fundament ssh --site SITE/<part> <node> -t`, then `fundament-guests-up`, or `zfs load-key` and
   `zfs mount -a`). No passphrase, the archive's or a pool's, is held or asked for by the product.
 - The model names datasets: a homes parent (`homes`) in the site's `storage.yml` and in the part's
   `storage`; a `dataset` on each share of `shares`, stated by the part too; the dataset mounted at
@@ -54,9 +54,9 @@ home what is to be kept first ([publish-user-guide.md](publish-user-guide.md#a-p
 
 ## After it
 
-- The pack prints the restore and never runs it: `fundament play SITE/<part>
+- The pack prints the restore and never runs it: `fundament play --site SITE/<part>
   identity.restore_directory -e host=<copy> -e archive=<ipa-full-...>` ([restore.md](restore.md)).
-- `fundament check SITE` says whether the part is fresh: a `part <part>: finding:` line for each
+- `fundament check` says whether the part is fresh: a `part <part>: finding:` line for each
   home, share with a dataset or archive the part's file asks for and no pack of this controller
   sent, and for an archive older than the time within which the site's job writes a newer one
   ([../model/findings.md#finding-part-not-fresh](../model/findings.md#finding-part-not-fresh)).
@@ -73,7 +73,7 @@ names a host; `<src>` and `<dst>` are a home's dataset as the `from` and `to` ho
 
 | Property | Do | Expect, and what must not happen |
 |---|---|---|
-| A dry run sends nothing | `fundament part SITE/<part> pack --check` | the `from` and `to` lines with two addresses; `checked, nothing sent`, exit 0. On the `from` host `zfs list -t snapshot <src>` shows no new `fundament-pack_`; no `pack.json` appears |
+| A dry run sends nothing | `fundament part pack --site SITE/<part> --check` | the `from` and `to` lines with two addresses; `checked, nothing sent`, exit 0. On the `from` host `zfs list -t snapshot <src>` shows no new `fundament-pack_`; no `pack.json` appears |
 | A locked pool is refused | on the node, its guests stopped: `zfs unmount -a`, `zfs unload-key -r <pool>`; the pack | `is not a mounted, unlocked, encrypted dataset ... Nothing was sent`, exit 1. On the node nothing new under the target's path; then unlock and start the guests |
 | It lands encrypted | the pack | `sent:` lines, `packed`, the restore printed and not run. On the node `zfs list -H -o encryption,keystatus,encryptionroot <dst>` reads a cipher, `available`, a root of the node's pool; the archive and its `.versions` lie in the copy's backup directory |
 | Nothing is sent back | on the `from` host `zpool history <pool>` | since the pack only `zfs snapshot ...@fundament-pack_<time>`: no `receive`, `rollback` or `destroy`; the archive directory there is unchanged |
@@ -81,8 +81,8 @@ names a host; `<src>` and `<dst>` are a home's dataset as the `from` and `to` ho
 | The part's own data stops it | on the node `touch <home>/hand-check`; the pack | a refusal naming `home/<login>` and `--overwrite home/<login>`, exit 1, no new snapshot on the `from` host; the file still there. With the switch it is sent and the file is gone |
 | A dataset never received stops it | a login added to `homes`, on the node `zfs create <its dataset>`; the pack | `shares no snapshot`, exit 1; the dataset still there with what it held |
 | A twin is never its original | a part whose restored copy is a twin; the pack | two different addresses on the `from` and `to` lines; on the site's directory server the backup directory lists what it listed before |
-| Check says which | `fundament check SITE`; then a login added to `homes` | no `never sent` line; then one, naming that home |
-| An agent session is refused | `CLAUDECODE=1 fundament part SITE/<part> pack` | `is the operator's`, exit 2, no host asked |
+| Check says which | `fundament check`; then a login added to `homes` | no `never sent` line; then one, naming that home |
+| An agent session is refused | `CLAUDECODE=1 fundament part pack --site SITE/<part>` | `is the operator's`, exit 2, no host asked |
 
 ## Who does what
 

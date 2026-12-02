@@ -1,6 +1,6 @@
 ---
 # Re-issue the site CA's root with path length 1, its key, subject and expiry kept.
-# fundament play SITE identity.ca_root [--check]
+# fundament play identity.ca_root [--check]
 # A root made with path length 0 signs no intermediate a relying party accepts. Commit
 # public/site/ca/x509.pub and converge every host, the appliance and the people's devices
 # (their profile's CA certificate) before the signer issues.

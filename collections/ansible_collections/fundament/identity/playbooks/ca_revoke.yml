@@ -1,6 +1,6 @@
 ---
 # Revoke at the online signer: one serial, or every certificate still valid of a person.
-# fundament play SITE identity.ca_revoke -e cert_serial=<decimal> | -e person=<login> [--check]
+# fundament play identity.ca_revoke -e cert_serial=<decimal> | -e person=<login> [--check]
 # The CRL the signer regenerates reaches the appliance at its next converge and the NFS
 # servers by their timer.
 - name: Revoke at the online signer

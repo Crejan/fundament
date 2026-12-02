@@ -22,14 +22,14 @@ to do.
 
 | Exit | Meaning | What to do |
 |---|---|---|
-| 1 | a host failed or was unreachable, the play failed, the model does not load, the agent holds another key, a signal, the merge-back failed | read the failed host's task in `ansible.log`. The model: `fundament check SITE`. An OS gate failure: the host's `os` differs from its facts ([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)). An on-demand guest stopped: the run names `fundament play SITE virt.guest_state ...` |
+| 1 | a host failed or was unreachable, the play failed, the model does not load, the agent holds another key, a signal, the merge-back failed | read the failed host's task in `ansible.log`. The model: `fundament check`. An OS gate failure: the host's `os` differs from its facts ([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)). An on-demand guest stopped: the run names `fundament play virt.guest_state ...` |
 | 2 | usage or refused before the play: the site path, the boundary, the snapshot, the settings, the release pin, a role outside the release, a tag, a site word ssh cannot carry, an unreadable public half, the pre-flight | the line names the rule. Boundary: the site checkout must be on `main`, clean, with nothing untracked; commit the public halves the last run wrote ([../converge/index.md#the-boundary](../converge/index.md#the-boundary)). Pin: [repin.md](repin.md). Pre-flight: a target with a finding ([read-findings.md](read-findings.md)) |
-| 3 | missing: the automation key, a `stop` slot, a play target's host key; or a probe refused a host key | a missing slot: the line names every ref; `fundament secret SITE put <ref> --from-file <file>`. A refused host key: the report names both fingerprints; check the host out of band ([replace-host.md](replace-host.md)) |
+| 3 | missing: the automation key, a `stop` slot, a play target's host key; or a probe refused a host key | a missing slot: the line names every ref; `fundament secret put <ref> --from-file <file>`. A refused host key: the report names both fingerprints; check the host out of band ([replace-host.md](replace-host.md)) |
 | 4 | the store is locked, denied or unreachable, its refresh was refused, another run holds the site's run lock, or the run state or its settings lie under the bare site name or are another repository's | [Exit 4](#exit-4) |
 
 ## Exit 4
 
-`fundament secret SITE status` names the store provider's state.
+`fundament secret status` names the store provider's state.
 
 - **`locked`:** the git-crypt clone lacks its key. In the clone, with the exported key file:
   ```
@@ -88,11 +88,11 @@ where the refresh refused it):
 | `git -C <clone> checkout <last good commit> -- <ref>` | a ref that had a value: back to its last encrypted one |
 | `git -C <clone> rm -f -- <ref>` | a ref that had none, and a path spelled like a ref (then also `git -C <clone> checkout HEAD -- <ref>`) |
 | `git -C <clone> checkout <last good commit> -- .gitattributes` | a `.gitattributes` that changed; before the ref is checked out |
-| `git -C <clone> commit -m 'restore <ref>'`, `fundament secret SITE check`, `git -C <clone> push` | no finding names the ref; then the remote has it |
+| `git -C <clone> commit -m 'restore <ref>'`, `fundament secret check`, `git -C <clone> push` | no finding names the ref; then the remote has it |
 
-A file that is untracked or only staged is removed, or put with `fundament secret SITE put`. Where a
+A file that is untracked or only staged is removed, or put with `fundament secret put`. Where a
 run of a release before this check read the planted value, it is in use and known to whoever planted
-it: replace it (`fundament secret SITE put --replace`, or the slot's rotation) and converge.
+it: replace it (`fundament secret put --replace`, or the slot's rotation) and converge.
 
 ## By stage
 

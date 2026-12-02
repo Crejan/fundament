@@ -218,7 +218,7 @@ is generated, its public half committed, and the host's converge installs
 the key (`fundament.linux.ssh_host_key`, phase `access`) before the service's
 certificate is made; a container guest whose half is committed before its
 node creates it is born with that key. A site that wants to keep a guest's live key adopts it
-into the slot instead (`fundament secret <site> put host/<h>/ssh-host-key
+into the slot instead (`fundament secret put host/<h>/ssh-host-key
 --from-file <key file>`); the converge then finds it in place. The
 `hosts` list may be empty (the member is always present), so a broker can be
 converged before the half is committed, and converged again after.
@@ -254,7 +254,7 @@ site's release, which changes none of them); the code is
 `fundament_cli.enrolment`. Both commands are the operator's: an agent session
 (`CLAUDECODE=1`) is refused before the site loads and before the store opens.
 
-`fundament person invite [SITE] LOGIN [--days N] [--out DIR]`:
+`fundament person invite [--site DIR] LOGIN [--days N] [--out DIR]`:
 
 - refuses a stdout that is no terminal, a login that is no enabled person of
   `persons.yml` or that the tools refuse as a name, and a site that has no
@@ -270,12 +270,12 @@ site's release, which changes none of them); the code is
   the pinned release's tag and digest. It holds no secret; its tag under the
   code is what makes it good;
 - shows the code, as the last line and on stdout alone. Shown again, while it is
-  open: `fundament secret SITE get person/<login>/setup-code --print`.
+  open: `fundament secret get person/<login>/setup-code --print`.
 
 Whoever holds bundle and code can enrol keys of their own as the person, so the
 two travel by different ways.
 
-`fundament person enrol [SITE] FILE [--in-person]` takes the file
+`fundament person enrol [--site DIR] FILE [--in-person]` takes the file
 `<login>-<site>.enrolment` the machine sends back. It comes from outside: a
 regular file of at most 16 KiB, no link followed, strict JSON (no member twice,
 none unknown), and a refusal never repeats a value of it. In this order:
@@ -367,7 +367,7 @@ checked. A site without a broker gets none of these, persons with keys or not.
 A provider of a binding without `release` ([above](#before-the-archive-exists)).
 A host that runs a service for agents and whose host key's public half the
 store has not written is left out of the site file, and the load says so,
-naming `fundament secret <site> init host/<h>/ssh-host-key` and the commit.
+naming `fundament secret init host/<h>/ssh-host-key` and the commit.
 `bind_player` refuses
 the service's input with the same line, so the host is refused its converge
 and the load shows it once. The binding also refuses the host while
@@ -593,7 +593,7 @@ CA in each guest's own converge. So the runs go in this order:
    `fundament secret init site/ca/approvals` and
    `fundament secret init service/<broker>/signing-key`; commit both public
    halves (both bindings refuse their host without the approvals CA's).
-2. Make the service guest's host key (`fundament secret <site> init
+2. Make the service guest's host key (`fundament secret init
    host/<h>/ssh-host-key`) and commit the half, before the node's run that
    creates the guest: a container guest is then born with its slot key
    (`bind_player` refuses the host without the half, and the node's run never

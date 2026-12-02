@@ -29,18 +29,18 @@ The state and output directories hold no secret.
 ## A first controller
 
 ```
-fundament secret SITE init-store --remote <url>
-fundament secret SITE check
-fundament secret SITE init site/automation-key
-fundament secret SITE list
+fundament secret init-store --remote <url>
+fundament secret check
+fundament secret init site/automation-key
+fundament secret list
 ```
 
 A store is usable only once it has a remote: every operation needs the branch to track one, so
-`init-store` without `--remote` makes the store and `fundament secret SITE status` then prints
+`init-store` without `--remote` makes the store and `fundament secret status` then prints
 `unconfigured` with the message `the branch tracks nothing, not a branch of origin` until the
 two commands it printed (`git remote add`, `git push -u`) are run.
 
-`make init` in the site directory (`fundament controller SITE check`) names what is still
+`make init` in the site directory (`fundament controller check`) names what is still
 missing on the way, each with its command; it creates nothing itself.
 
 Then commit `public/` to the site and import every existing value
@@ -52,7 +52,7 @@ backed-up directory ([../secret-store/providers.md#creating-a-store](../secret-s
 
 The controller holds two clones of two remotes, which the operator keeps apart: the store's
 clone from the store's remote, and the site checkout from the site repository's remote. Neither is
-derived from the other; `fundament controller SITE check` reports each from its own
+derived from the other; `fundament controller check` reports each from its own
 configuration.
 
 1. Install the release the site pins ([install-release.md](install-release.md));
@@ -66,11 +66,11 @@ configuration.
    ```
    A clone at another path goes into the store's settings file as `[git-crypt] checkout`.
 3. Clone the site repository's remote (`git clone <site remote>`, not shallow) and stay on `main`;
-   `SITE` below is the site directory in that clone. `fundament secret SITE status` then refuses
+   `SITE` below is the site directory in that clone. `fundament secret status` then refuses
    with exit 4, `does not record the repository the store belongs to`, and prints one command: it
    appends the repository to the store's settings file. Run it
    ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
-4. `fundament controller SITE check`, or `make init` in the site directory, which runs it once
+4. `fundament controller check`, or `make init` in the site directory, which runs it once
    `fundament` is on `PATH`: one line per prerequisite, `ok:` or `finding:` with its fix (the
    release at the pin, the docs extra, the tools, the converge settings, the store and its clone,
    the automation key, the site checkout, the host keys). Exit 0 ready, 1 findings, 2 the site
@@ -79,13 +79,13 @@ configuration.
    `~/.local/state/fundament/<site>.<base domain>/known_hosts`, which holds no secret), copied over
    as a file:
    ```
-   fundament controller SITE import-known-hosts <copy of the first controller's known_hosts>
+   fundament controller import-known-hosts <copy of the first controller's known_hosts>
    ```
    It prints alias and fingerprint of each key it merges; a line that contradicts one carried here
    is refused, naming both fingerprints, and nothing is written. Without the import every managed
    host that still presents its own key rather than its committed half is refused by the probe
    with exit 3, and a host without a half is trusted on first use again.
-6. `fundament controller SITE check` again; then `fundament converge SITE --check`.
+6. `fundament controller check` again; then `fundament converge --check`.
 
 On a controller that also runs agents: the deny fragment in the site repository's
 `.claude/settings.json`, and agents only in worktrees
@@ -94,8 +94,8 @@ On a controller that also runs agents: the deny fragment in the site repository'
 ## Reach a host
 
 ```
-fundament ssh SITE <host>
-fundament ssh SITE <host> -- systemctl status ssh
+fundament ssh <host>
+fundament ssh <host> -- systemctl status ssh
 ```
 
 A shell, or one command, on a model host as root with the site's automation key, in a session
@@ -110,15 +110,15 @@ A file goes the same way, with owner and mode set on the host
 ([../converge/index.md#fundament-cp](../converge/index.md#fundament-cp)):
 
 ```
-fundament cp SITE service.key <host>:/etc/<service>/service.key --owner <account>:<account> --mode 0600
-fundament cp SITE <host>:/var/log/syslog ./syslog
+fundament cp service.key <host>:/etc/<service>/service.key --owner <account>:<account> --mode 0600
+fundament cp <host>:/var/log/syslog ./syslog
 ```
 
 `fundament ssh` and `fundament cp` are the operator's: an agent session is refused
 (`CLAUDECODE=1`), and the boundary, a sandbox's write allow on the state, the store's path rule and
 the socket path refuse it again
 ([../converge/index.md#agents-and-fundament-ssh](../converge/index.md#agents-and-fundament-ssh)).
-An agent may run `fundament ssh-config SITE`, which prints what a session pins and reads no store.
+An agent may run `fundament ssh-config`, which prints what a session pins and reads no store.
 
 ## Two controllers, one site
 
@@ -133,7 +133,7 @@ What the product does between runs on two controllers:
 - The store: every run brings the store's clone to its remote's tip before the secret gate, or is
   refused with exit 4 ([../converge/index.md#the-store-refresh](../converge/index.md#the-store-refresh)).
 - The site checkout: a run converges the commit on `main` here. Pull before every run on a
-  controller that was idle; `fundament controller SITE check` says whether `main` is behind its
+  controller that was idle; `fundament controller check` says whether `main` is behind its
   upstream.
 
 ## Who does what

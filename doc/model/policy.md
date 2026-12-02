@@ -113,11 +113,11 @@ A flow becomes rules in up to two places; each place has its own writer and its 
 
 | Place | Written by | Applied by |
 |---|---|---|
-| a host's inbound firewall: a machine, VM or cloud VM of the apt family that carries no guests | `fundament.linux.ufw_base`, profile `base`, phase `harden` | the host's converge, `fundament converge SITE --limit <host>` |
+| a host's inbound firewall: a machine, VM or cloud VM of the apt family that carries no guests | `fundament.linux.ufw_base`, profile `base`, phase `harden` | the host's converge, `fundament converge --limit <host>` |
 | a tunnel hub (class `cloud-hub`) | `fundament.cloud.cloud_hub_firewall`, profile `cloud-hub`, phase `access` | the hub's converge |
 | a Proxmox node: its `host.fw`, and the datacenter's `cluster.fw` | `fundament.virt.proxmox_firewall`, profile `hypervisor`, phase `harden`; on only where the site switches it on ([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)) | the node's converge |
 | a container | `fundament.virt.lxc_container` or `fundament.virt.incus_container` on its node, phase `service` | the node's converge, not the container's ([../virt.md](../virt.md)) |
-| the appliance: its rule set, outbound NAT and forwards | `fundament.network.opnsense_converge`, profile `firewall` | its play only, never a converge: `fundament play SITE network.opnsense_converge -e fundament_firewall=<appliance>` ([../network.md#the-appliance](../network.md#the-appliance)) |
+| the appliance: its rule set, outbound NAT and forwards | `fundament.network.opnsense_converge`, profile `firewall` | its play only, never a converge: `fundament play network.opnsense_converge -e fundament_firewall=<appliance>` ([../network.md#the-appliance](../network.md#the-appliance)) |
 | a host's source NAT of a backend segment (`masquerade`) and its forwards | `fundament.virt.proxmox` (its NAT tasks) on a gateway host that is a Proxmox node | the node's converge |
 
 No role writes the firewall of an Incus host, an appliance's own host firewall, a device, a

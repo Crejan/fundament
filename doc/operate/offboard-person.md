@@ -21,13 +21,13 @@ which holder, and what stays by hand. The backend decides most of it; read it fr
   converge under the retired login and uid, whoever created it.
 - `identity.yml`: nothing, unless the person was named in a grant or an account's
   `pubkeys_from_group` by a group only they held.
-- `fundament check SITE`, `fundament flows --site SITE` (a VPN segment's `members` or a source
+- `fundament check`, `fundament flows` (a VPN segment's `members` or a source
   group may have changed), commit.
 
 ## The command
 
 ```
-fundament person offboard SITE LOGIN [--check] [--json]
+fundament person offboard LOGIN [--check] [--json]
 ```
 
 From the controller, by the operator; an agent session is refused before the site loads. It runs
@@ -54,7 +54,7 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 
 Not ended by the command, and named by status with their step: on a local site the account and the
 key files of each host, which the next converge of that host locks and removes (`fundament converge
-SITE --limit <host>`; without `--limit` where the person's access did not admit every host), the
+--limit <host>`; without `--limit` where the person's access did not admit every host), the
 shared logins' keys of a directory site (converge the directory's host once the entry is
 disabled), the scratch directories, and the holders of [the lists below](#what-a-person-still-holds)
 that name a hand step. On a local site the command locks no account on a host: the converge is
@@ -122,7 +122,7 @@ with the reason behind the login. Repair it on the host, then converge it again:
 
 ## What a person still holds
 
-`fundament person status SITE LOGIN [--json]`, from the controller, by the operator. It asks every
+`fundament person status LOGIN [--json]`, from the controller, by the operator. It asks every
 holder the site has, whatever the person's profile says (a profile says what a person should get,
 not what they have), and writes nothing: no file of the site, nothing on a host (the play runs in
 check mode and uses reads alone), nothing in the store. `LOGIN` is a row of `persons.yml`, a retired
@@ -181,8 +181,8 @@ Not run on a real system: the `zulip` command follows the server's source at 12.
 
 - **Slots.** A disabled person derives no `generate` slot (`secret_slots`): `person/<login>/password`
   on a local site, `initial-password` and `bundle-salt` elsewhere, and the slots of the person's
-  deliveries. `fundament secret SITE check` then lists them as orphans; the operator removes each
-  with `fundament secret SITE rm <ref>`. The `certificate` slot (gate `mint`) stays until the row
+  deliveries. `fundament secret check` then lists them as orphans; the operator removes each
+  with `fundament secret rm <ref>`. The `certificate` slot (gate `mint`) stays until the row
   is deleted.
 - **A VPN certificate from the controller** (`network.vpn_client_cert`, no `ca` service): no
   revocation; it stays valid until it expires ([../network.md#vpn-client-certificates](../network.md#vpn-client-certificates)).
@@ -218,13 +218,13 @@ throwaway person (a row with a passkey registered in the IdP, a membership in on
 directory's own, and one SSH key), then keep the date, the product commit and the result in the
 site's decisions file. Valid for that commit only.
 
-1. On the controller: `fundament person status SITE <throwaway>`. See: the directory row `held`
+1. On the controller: `fundament person status <throwaway>`. See: the directory row `held`
    with the groups and the key, the IdP row `held` with `passkeys: 1` (and the line that the
    federation filters locked users out, or the line that it does not), and the person's passkey
    login works in a browser.
-2. Mark the row disabled in `persons.yml` (`enabled: false`, `left: <today>`), `fundament check
-   SITE`, commit.
-3. `fundament person offboard SITE <throwaway>`. See: on stderr the groups the entry leaves before it
+2. Mark the row disabled in `persons.yml` (`enabled: false`, `left: <today>`), `fundament check`,
+   commit.
+3. `fundament person offboard <throwaway>`. See: on stderr the groups the entry leaves before it
    leaves them; no `not ended:` line; the last report rows for the directory and the IdP are
    `nothing`. The exit code is 1 for the holders that stay by hand: that is right.
 4. On the IdP's host, `psql keycloak` as the database user: `select u.username, u.enabled, c.type
@@ -237,7 +237,7 @@ site's decisions file. Valid for that commit only.
    See: still refused. This is the part the filter and the cache decide: if the person gets in after
    a cached user's lifespan, the federation's filter is not live: `fundament person status` says
    so, and a converge of the IdP's host pushes it.
-7. `fundament person offboard SITE <throwaway>` once more. See: nothing changes and no `not
+7. `fundament person offboard <throwaway>` once more. See: nothing changes and no `not
    ended:` line.
 
 ## Hand check: a real approval broker

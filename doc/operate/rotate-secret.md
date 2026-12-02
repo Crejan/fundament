@@ -13,7 +13,7 @@ for the operator, complete, and says which run delivers the value.
 ## Files
 
 None in the model, but for a person's approval keys (`persons.yml`). A slot with a pair generator
-(`public=` in `fundament secret SITE slots`) writes its public half to `public/<ref>.pub`, which
+(`public=` in `fundament secret slots`) writes its public half to `public/<ref>.pub`, which
 the operator commits. Store rules:
 [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates),
 [../secret-store/cli.md#rules](../secret-store/cli.md#rules).
@@ -21,21 +21,21 @@ the operator commits. Store rules:
 ## The commands every section uses
 
 On the controller, from any directory; SITE is the site directory, REF a line of
-`fundament secret SITE slots`. A pointer (`shared_slots`, an entity's `secrets:`) is rotated at
+`fundament secret slots`. A pointer (`shared_slots`, an entity's `secrets:`) is rotated at
 its owner, for every entity that points there.
 
 | Name | Commands | For |
 |---|---|---|
-| **new value** | `fundament secret SITE rm REF`, then `fundament secret SITE init REF` | a `generate` slot: the store makes the value. The gate of a converge would do the `init`; a play has no gate |
-| **import** | `fundament secret SITE put REF --from-file FILE --replace` | a `stop` slot, or a value made elsewhere. Refused on a `pinned` slot |
-| **mint** | `fundament secret SITE rm REF`, then the play or converge that mints; no `rm` where the slot has `replace: true` | a `mint` slot |
-| **keep the old value** | `fundament secret SITE get REF --to-file FILE`, a new file outside every checkout | before `rm`: the store does not give a removed value back |
-| **read a value** | `fundament secret SITE get REF --print` on a terminal, then clear the scrollback | a value a person types |
+| **new value** | `fundament secret rm REF`, then `fundament secret init REF` | a `generate` slot: the store makes the value. The gate of a converge would do the `init`; a play has no gate |
+| **import** | `fundament secret put REF --from-file FILE --replace` | a `stop` slot, or a value made elsewhere. Refused on a `pinned` slot |
+| **mint** | `fundament secret rm REF`, then the play or converge that mints; no `rm` where the slot has `replace: true` | a `mint` slot |
+| **keep the old value** | `fundament secret get REF --to-file FILE`, a new file outside every checkout | before `rm`: the store does not give a removed value back |
+| **read a value** | `fundament secret get REF --print` on a terminal, then clear the scrollback | a value a person types |
 | **commit the half** | `git -C SITE add public`, `git -C SITE commit` | a pair, before the next run: it reads the committed half |
-| **converge** | `fundament converge SITE --limit HOST --check`, then without `--check` | the run that delivers |
+| **converge** | `fundament converge --limit HOST --check`, then without `--check` | the run that delivers |
 
 `rm` and every `--replace` ask for the ref typed back. "On HOST" is a root shell there
-(`fundament ssh SITE HOST`); `fundament cp SITE FILE HOST:PATH --owner root:root --mode 0400`
+(`fundament ssh HOST`); `fundament cp FILE HOST:PATH --owner root:root --mode 0400`
 carries a key file over. Delete every file written with `--to-file` at the end, unless the section
 says to keep it.
 
@@ -48,21 +48,21 @@ hand step before the store's, **run no converge of that host in between**.
 [../linux.md#rotating-the-automation-key](../linux.md#rotating-the-automation-key) (the new public
 line into `/etc/ssh/admin_keys/root`, `rm`, `put --from-file`, commit, converge). What is born with
 the half (a container, an installer medium, a cloud image) takes the new one at its next build:
-`fundament iso build`, `fundament play SITE cloud.build_cloud_node_image`.
+`fundament iso build`, `fundament play cloud.build_cloud_node_image`.
 
 ## A managed host's SSH host key
 
 `host/HOST/ssh-host-key`. The product carries it out, with one out-of-band check.
 
 1. New value (or import the private key file of a key to keep), commit the half.
-2. `fundament converge SITE --limit HOST --rekey HOST`. The host presents the old key, neither
+2. `fundament converge --limit HOST --rekey HOST`. The host presents the old key, neither
    the new half nor a carried line; `--rekey` accepts it for this run
    ([../converge/index.md#host-keys](../converge/index.md#host-keys)). Check the fingerprint the
    report line names out of band. The converge installs the slot's key, removes the host's
    certificate, signs a new one and reloads sshd
    ([../linux.md#ssh_host_key](../linux.md#ssh_host_key)).
-3. `fundament converge SITE --limit HOST`: `host key accepted for HOST: its public half`.
-4. `fundament converge SITE`: the cluster members, the approval broker and the log sinks pin the
+3. `fundament converge --limit HOST`: `host key accepted for HOST: its public half`.
+4. `fundament converge`: the cluster members, the approval broker and the log sinks pin the
    new half, and on a directory site the host's directory entry takes it; until the directory
    server has converged, every realm machine refuses the host
    ([../identity.md#freeipa_server](../identity.md#freeipa_server)).
@@ -81,9 +81,9 @@ next run that contacts the target reads them
 
 | Slot | Run | The run does | By hand |
 |---|---|---|---|
-| `host/HOST/carrier-key` | new value, commit the half | the next `fundament play SITE linux.site_roles -e host=TARGET` installs it on the carrier | before that play: append the new half to the target login's `authorized_keys`; after it: remove the old line |
-| `host/HOST/cluster-key` | new value, commit the half, `fundament converge SITE` with every member and the quorum device in one run | `admin_keys` authorizes the new half on each of them, `proxmox_cluster` installs the private one as root's `id_rsa` | none; a limited run leaves members that do not know the key |
-| `account/ACCOUNT/ssh-key` of `cert-push`, `log-pull`, `inventory-pull`, `anchor-sync` | new value, commit the half, `fundament converge SITE` with the caller and every account host in one run | the caller's role replaces the private half, the account hosts the key line with a new expiry | none; a push or pull between the two halves of the run fails once and its next one works |
+| `host/HOST/carrier-key` | new value, commit the half | the next `fundament play linux.site_roles -e host=TARGET` installs it on the carrier | before that play: append the new half to the target login's `authorized_keys`; after it: remove the old line |
+| `host/HOST/cluster-key` | new value, commit the half, `fundament converge` with every member and the quorum device in one run | `admin_keys` authorizes the new half on each of them, `proxmox_cluster` installs the private one as root's `id_rsa` | none; a limited run leaves members that do not know the key |
+| `account/ACCOUNT/ssh-key` of `cert-push`, `log-pull`, `inventory-pull`, `anchor-sync` | new value, commit the half, `fundament converge` with the caller and every account host in one run | the caller's role replaces the private half, the account hosts the key line with a new expiry | none; a push or pull between the two halves of the run fails once and its next one works |
 | `account/diag-agent/ssh-key` and any account whose caller is no host | the same; the account hosts only | the account hosts replace the key line | hand the private half to the caller: `get REF --to-file FILE` |
 
 The account keys expire after a year (`expiry_days`): the yearly rotation is this row.
@@ -143,7 +143,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 
 | Slot | Kind | Run | By hand |
 |---|---|---|---|
-| `person/LOGIN/certificate` (mint, replace) | product | `fundament play SITE identity.rotate_certificate -e host=DIRECTORY -e person=LOGIN`: revokes the person's live certificates and issues a new one | rebuild and hand over a bundle made from the old one |
+| `person/LOGIN/certificate` (mint, replace) | product | `fundament play identity.rotate_certificate -e host=DIRECTORY -e person=LOGIN`: revokes the person's live certificates and issues a new one | rebuild and hand over a bundle made from the old one |
 | `site/certificate/NAME` (mint, replace) | product for the issue | no `rm` (`replace: true`); converge the directory | revoke the old one on the directory at the tool by hand (gap) and install the new one where it is used |
 
 ## An account's password
@@ -182,7 +182,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 
 | Slot | Run | By hand |
 |---|---|---|
-| `service/SERVICE/oidc-client-secret`, own IdP | new value, converge the service's host and the IdP's in one run: `fundament converge SITE --limit HOST,IDPHOST` | none; logins fail between the two |
+| `service/SERVICE/oidc-client-secret`, own IdP | new value, converge the service's host and the IdP's in one run: `fundament converge --limit HOST,IDPHOST` | none; logins fail between the two |
 | the same, external issuer (`stop`) | import, converge the service's host | make the new secret at the issuer first, remove the old one there last |
 | `site/portal/SEGMENT/oidc-client-secret` (own IdP) | new value, converge the IdP: `keycloak` sets the client's secret from it | enter it on the appliance's portal by hand (read the value; not described by the product: gap). With an external issuer the slot is a `stop` one: import the issuer's secret, and enter it on the appliance by hand; nothing in the product reads it |
 | `site/relying-party/NAME/client-secret` (own IdP only) | import, converge the IdP: `keycloak` sets the client's secret from it | the party issues it; tell the party |
@@ -199,7 +199,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 | `service/SERVICE/cookie-secret`, `secret-key` | product | new value, converge the host; everyone signs in again | none |
 | `site/alerting/NAME/bot`, `site/alerting/NAME/token` | product | import, converge the alerting host: `alertmanager` writes them and restarts | issue the new one first, revoke the old one last |
 | `site/estate/NAME/notifier` | product | import, converge the booking host: `booking` replaces the file | as above |
-| `site/estate/NAME/node-key` | product | new value, commit the half, converge the booking host, `fundament play SITE cloud.build_cloud_node_image` | booked nodes and images from before keep the old half until they are rebuilt |
+| `site/estate/NAME/node-key` | product | new value, commit the half, converge the booking host, `fundament play cloud.build_cloud_node_image` | booked nodes and images from before keep the old half until they are rebuilt |
 
 ## Backup repositories
 
@@ -216,13 +216,13 @@ ran. Import, then:
 
 | Slot | What reads it |
 |---|---|
-| `site/provider/NAME/token` of `public-dns` | `fundament play SITE cloud.sync_public_dns`, `cloud.provision`; a site role with `provider:NAME/token`: converge its host |
+| `site/provider/NAME/token` of `public-dns` | `fundament play cloud.sync_public_dns`, `cloud.provision`; a site role with `provider:NAME/token`: converge its host |
 | `site/provider/NAME/ACCOUNT/token` | the `cloud.*` plays; converge the booking host and a zone's host |
-| `site/provider/NAME/token` of `mesh` | `fundament play SITE network.mesh_inventory` |
+| `site/provider/NAME/token` of `mesh` | `fundament play network.mesh_inventory` |
 | `site/provider/NAME/setup-key` | a peer that is not enrolled; no enrolled peer changes |
 | `site/provider/NAME/admin-key` of `hosted-ldap` | `identity.onboard`, `identity.offboard` |
 | `site/provider/NAME/service-account` | converge the gates' hosts |
-| `site/provider/NAME/deploy-key` (generated) | new value, commit the half, authorize it at the host; `fundament play SITE cloud.web_deploy -e service=SERVICE`; remove the old line |
+| `site/provider/NAME/deploy-key` (generated) | new value, commit the half, authorize it at the host; `fundament play cloud.web_deploy -e service=SERVICE`; remove the old line |
 
 ## A WireGuard interface's key
 
@@ -243,18 +243,18 @@ inside the same window.
 
 | Slot | Kind | By hand | Then |
 |---|---|---|---|
-| `host/FW/api-key`, `api-secret` | product after a hand step | make a second key pair for the API user at the appliance | import both (`put REF --from-file FILE --replace`), `fundament play SITE network.opnsense_converge -e fundament_firewall=FW --check`, then without `--check`; delete the old pair at the appliance |
+| `host/FW/api-key`, `api-secret` | product after a hand step | make a second key pair for the API user at the appliance | import both (`put REF --from-file FILE --replace`), `fundament play network.opnsense_converge -e fundament_firewall=FW --check`, then without `--check`; delete the old pair at the appliance |
 | `host/FW/config-snapshot` | nothing to rotate | none | the converge's copy of the box's configuration. The keys inside it are rotated at the box; the store's history keeps the earlier ones |
-| `host/FW/root-password` | product, a delivered box | the operator chooses the new password and writes it to a file, one line | `put REF --from-file FILE --replace`, `fundament play SITE network.opnsense_converge -e fundament_firewall=FW --check`, then with `-e opnsense_converge_target_confirmed=FW`: the run writes it, as every run does; log in with it before closing the session you have open ([../network.md#the-root-password](../network.md#the-root-password)). Delete the file |
+| `host/FW/root-password` | product, a delivered box | the operator chooses the new password and writes it to a file, one line | `put REF --from-file FILE --replace`, `fundament play network.opnsense_converge -e fundament_firewall=FW --check`, then with `-e opnsense_converge_target_confirmed=FW`: the run writes it, as every run does; log in with it before closing the session you have open ([../network.md#the-root-password](../network.md#the-root-password)). Delete the file |
 | `host/FW/root-password-hash` | first install only, a router VM | none | `opnsense_bootstrap` reads it for a router VM's next build only; a changed value changes nothing running. The role's input names `openssl passwd -6` for the hash |
-| `host/FW/firmware-subscription` | on a delivered box: product after the vendor's new key; on a router VM: first install only | the new key from the vendor | delivered box: `put REF --from-file FILE --replace`, `fundament play SITE network.opnsense_converge -e fundament_firewall=FW --check`, then with `-e opnsense_converge_target_confirmed=FW`: the run writes the key ([../network.md#the-subscription-key](../network.md#the-subscription-key)). Router VM: `opnsense_bootstrap` reads it for the next build only |
+| `host/FW/firmware-subscription` | on a delivered box: product after the vendor's new key; on a router VM: first install only | the new key from the vendor | delivered box: `put REF --from-file FILE --replace`, `fundament play network.opnsense_converge -e fundament_firewall=FW --check`, then with `-e opnsense_converge_target_confirmed=FW`: the run writes the key ([../network.md#the-subscription-key](../network.md#the-subscription-key)). Router VM: `opnsense_bootstrap` reads it for the next build only |
 
 ## BMC, installer, MOK
 
 - **`host/HOST/bmc-admin-password`.** `enroll.bmc_setup` logs in with the stored value or with the
   login record's, so the old one goes into the record first: a file with `user` and `password` (the
-  old administrator password), `fundament secret SITE put host/HOST/bmc-login --kind record
-  --from-file FILE --replace`; new value; `fundament play SITE enroll.bmc_setup -e host=HOST`. It
+  old administrator password), `fundament secret put host/HOST/bmc-login --kind record
+  --from-file FILE --replace`; new value; `fundament play enroll.bmc_setup -e host=HOST`. It
   moves the BMC login. The BIOS administrator password has no change the product can make from an
   unknown old one: check the play's report line, and set it in the BIOS where it does not say `set`
   or `already set`. A BMC without Redfish: by hand on the board, then import.
@@ -263,7 +263,7 @@ inside the same window.
   way: `enroll` replaces the passphrase of the machines it installed. **`install-root-hash`**:
   import, converge the boot host; installed machines keep theirs.
 - **`dkms-mok-key`, `dkms-mok-cert`**: hand step for the pair (made at the tool, not described by
-  the product: gap); import both, then per host converge, `fundament play SITE linux.mok_enroll
+  the product: gap); import both, then per host converge, `fundament play linux.mok_enroll
   -e host=HOST` and a reboot through MokManager at the console. Modules signed with the old key
   load until they are rebuilt and the old certificate is removed at the host by hand (gap).
   **`mok-enroll-password`**: new value; the next `linux.mok_enroll` uses it.
@@ -277,17 +277,17 @@ host converges.
 - **`site/ca/x509`**, the root of every host TLS certificate, of NFS over TLS, of the appliance's
   IKEv2 certificate and of the online signer.
   1. Keep the old value; new value; commit the half.
-  2. With a `ca` service: `fundament play SITE identity.ca_intermediate`, commit
+  2. With a `ca` service: `fundament play identity.ca_intermediate`, commit
      `public/site/ca/intermediate.pub`.
-  3. `fundament converge SITE`, then `fundament play SITE network.opnsense_converge -e
+  3. `fundament converge`, then `fundament play network.opnsense_converge -e
      fundament_firewall=FW`: every leaf is signed again, since the one in place is not this CA's.
   4. By hand: the appliance's IPsec connections admit the new authority, the old one is removed
      there; every person's VPN profile gets the new certificate and a new client certificate
      (`network.vpn_client_cert`, or the signer's login); what else imported the old root.
 - **`site/ca/ssh`**, the host certificates' CA. By hand first: new value, and the new line of
   `public/site/ca/ssh.pub` into every client's `known_hosts` beside the old one. Commit the half,
-  `fundament converge SITE` (every host certificate is signed again), then remove the old line.
-- **`site/ca/intermediate`**, the online signer (mint, replace): `fundament play SITE
+  `fundament converge` (every host certificate is signed again), then remove the old line.
+- **`site/ca/intermediate`**, the online signer (mint, replace): `fundament play
   identity.ca_intermediate` renews the certificate inside its window and keeps the key. A new key:
   `rm`, the play, commit the half, converge the `ca` service's host, then every NFS-over-TLS server
   and the appliance. Certificates of the old key are checked against a CRL nothing renews: issue
@@ -296,7 +296,7 @@ host converges.
 ## The approval keys
 
 - **`site/ca/approvals`**, pinned: services and persons' machines trust its half, and there is no
-  overlap. `rm`, `init`, commit the half; `fundament converge SITE --limit BROKER,SERVICEHOSTS`
+  overlap. `rm`, `init`, commit the half; `fundament converge --limit BROKER,SERVICEHOSTS`
   (the broker's and the persons' certificates are signed again, the services get the half). By
   hand: every person's machine gets the new half. Between the two nobody can approve, and approvals
   under way are lost.
@@ -323,8 +323,8 @@ shows it
 
 | Command | Expect |
 |---|---|
-| `fundament secret SITE slots` | the ref, kind, gate, generator and public file of the slot to rotate |
-| `fundament doc SITE` | the host page of the consumer: which role reads it, in which phase |
+| `fundament secret slots` | the ref, kind, gate, generator and public file of the slot to rotate |
+| `fundament doc` | the host page of the consumer: which role reads it, in which phase |
 
 ## Concept page
 

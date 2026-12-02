@@ -14,7 +14,7 @@ Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_acme`, `_revoke
 `_kit_prefix`; `step_ca_version`, `step_ca_apt_uri`, `step_ca_apt_key_url`. State under
 `/etc/step-ca` (configuration, certificates, keys) and `/var/lib/step-ca/db`.
 
-Traps: a root made with path length 0 signs no intermediate: `fundament play SITE
+Traps: a root made with path length 0 signs no intermediate: `fundament play
 identity.ca_root` re-issues it first. The person revoke reads the signer's journal (JSON
 lines, one per issued certificate): journald must keep the longest validity. A person
 removed from a vpn segment gets no new certificate, but one already issued renews until
