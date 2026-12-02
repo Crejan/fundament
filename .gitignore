@@ -22,3 +22,10 @@ python/model/src/fundament_model/catalogue/roles.yml
 *~
 # Built by `make docs` from the roles and docslint.toml; nothing generated is tracked.
 doc/generated/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
