@@ -23,8 +23,7 @@ class ActionModule(SecretAction):
         login = args["person"]
         inputs = (onboard_inputs if args["action"] == "onboard" else offboard_inputs)(site, login)
         if problem := self.scope_refusal(task_vars, inputs["key_ref"]):
-            return {"failed": True, "msg": f"workspace_person: {problem}",
-                    **({"revokes": inputs["revokes"]} if "revokes" in inputs else {})}
+            return {"failed": True, "msg": f"workspace_person: {problem}"}
         if args["action"] == "status":
             svc = workspace.directory(store.get(inputs["key_ref"], "text"),
                                       inputs["admin_email"], workspace.WRITE_SCOPES)
@@ -50,8 +49,6 @@ class ActionModule(SecretAction):
                 password = store.get(ref, "text")
             workspace.onboard_apply(svc, inputs, plan, password)
             return out
-        # The services' holders go back on a failure too: the playbook attempts each of them
-        # whatever the provider answered.
         try:
             svc = workspace.directory(store.get(inputs["key_ref"], "text"),
                                       inputs["admin_email"], workspace.WRITE_SCOPES)
@@ -59,7 +56,9 @@ class ActionModule(SecretAction):
             if not self._task.check_mode:
                 workspace.offboard_apply(svc, inputs, plan)
         except Exception as exc:
-            return {"failed": True, "revokes": inputs["revokes"],
+            return {"failed": True,
                     "msg": f"workspace_person: {describe(store, inputs['key_ref'], exc)}",
                     **exit_code(exc)}
-        return {"steps": steps, "changed": True, "revokes": inputs["revokes"]}
+        return {"steps": steps, "changed": plan["changed"],
+                "notes": [] if plan["known"] else [f"no user {inputs['primary_email']} at the "
+                                                   "provider: nothing to end"]}

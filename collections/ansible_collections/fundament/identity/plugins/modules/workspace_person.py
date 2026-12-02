@@ -12,8 +12,8 @@ description:
     account (gid = uid, home, shell) and the person's SSH keys, and adds the profile's
     groups; a new user gets the one-time password from C(person/<login>/initial-password),
     generated in the store if absent.
-  - C(offboard) suspends the user, removes every group membership and signs it out; the
-    services' own session revoke is the playbook's.
+  - C(offboard) removes every group membership and the SSH keys, then suspends the user, then
+    signs it out. A user the provider does not know has nothing to end and is no failure.
   - C(status) reads what the person still holds there (an active user, memberships, keys) and
     writes nothing, check mode or not.
   - Check mode lists the steps and writes nothing.
@@ -42,16 +42,12 @@ steps:
   description: What changed, or would change in check mode.
   type: list
   elements: str
-revokes:
-  description: Offboard only, the services whose sessions end by login or mail.
-  type: list
-  elements: dict
 held:
   description: Status only, what the person still holds at the provider.
   type: list
   elements: str
 notes:
-  description: Status only, what the provider says beside it.
+  description: Status, and an offboard of an unknown user: what the provider says beside it.
   type: list
   elements: str
 password_route:

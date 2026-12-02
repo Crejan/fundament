@@ -138,16 +138,27 @@ def onboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any],
 
 
 def offboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    """What ends access, in the order that holds: the memberships and the keys first (they carry
+    the rights, and a run that stops after them has taken the most), then the suspension, then
+    the sign-out. A person the provider does not know has nothing to end. The
+    sign-out is no read of the API, so it is always planned for a known user and never counts as
+    a change."""
     email = inputs["primary_email"]
     record = user(svc, email)
     if record is None:
-        raise ValueError(f"no user {email} at the provider")
+        return [], {"known": False, "groups": [], "keys": False, "suspend": False,
+                    "changed": False}
     groups = [g["email"] for g in _pages(svc.groups().list, "groups", userKey=email,
                                          maxResults=_PAGE)]
-    steps = [] if record.get("suspended") else [f"suspend {email}"]
-    steps += [f"remove {email} from {g}" for g in groups]
+    keys = bool(record.get("sshPublicKeys"))
+    suspend = not record.get("suspended")
+    steps = [f"remove {email} from {g}" for g in groups]
+    steps += [f"remove the SSH keys of {email}"] if keys else []
+    steps += [f"suspend {email}"] if suspend else []
+    changed = bool(steps)
     steps.append(f"sign {email} out of every session")
-    return steps, {"suspend": not record.get("suspended"), "groups": groups}
+    return steps, {"known": True, "groups": groups, "keys": keys, "suspend": suspend,
+                   "changed": changed}
 
 
 def status_answer(svc: Any, inputs: dict[str, Any]) -> dict[str, list[str]]:
@@ -170,9 +181,13 @@ def status_answer(svc: Any, inputs: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def offboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any]) -> None:
+    if not plan["known"]:
+        return
     email = inputs["primary_email"]
-    if plan["suspend"]:
-        svc.users().update(userKey=email, body={"suspended": True}).execute()
     for group in plan["groups"]:
         svc.members().delete(groupKey=group, memberKey=email).execute()
+    if plan["keys"]:
+        svc.users().update(userKey=email, body={"sshPublicKeys": []}).execute()
+    if plan["suspend"]:
+        svc.users().update(userKey=email, body={"suspended": True}).execute()
     svc.users().signOut(userKey=email).execute()
