@@ -30,7 +30,7 @@
     body: "{{ leaver_idp_end_user | combine({'enabled': false}) }}"
     status_code: [204, 400, 403, 405]
   register: leaver_idp_end_disabled
-  when: leaver_idp_end_user | length > 0 and leaver_idp_end_user.enabled | default(true)
+  when: leaver_idp_end_user | length > 0 and (leaver_idp_end_user.enabled | default(true) | bool)
   changed_when: leaver_idp_end_disabled.status == 204
   no_log: true
 
