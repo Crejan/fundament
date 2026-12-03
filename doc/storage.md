@@ -121,26 +121,49 @@ carries `xprtsec=mtls` (`tls:mtls` for a `tls` share), the mount `xprtsec=<mode>
 `x-systemd.requires=tlshd.service`; the model's rules are
 [model/storage.md#transport-security](model/storage.md#transport-security).
 
-With a `ca` service (step-ca, [identity.md](identity.md#the-online-signer-step_ca)) a server
-checks its clients against the online signer's CRL: `x509.crl` in tlshd's server section, the
-file fetched at converge and by `fundament-crl-fetch.timer` (`nfs_tls_crl_interval`, default
-hourly) with the kit's `fundament-crl-fetch`, which keeps the old file on a failed fetch and
-restarts tlshd on a new one.
+With a `ca` service (step-ca, [identity.md](identity.md#the-online-signer-step_ca)) the role
+writes `x509.crl` in tlshd's server section and keeps the online signer's CRL there: the file
+fetched at converge and by `fundament-crl-fetch.timer` (`nfs_tls_crl_interval`, default hourly)
+with the kit's `fundament-crl-fetch`, which keeps the old file on a failed fetch and restarts
+tlshd on a new one. **On no operating system the catalogue defines does tlshd read that key, so
+no NFS server this role configures refuses a revoked certificate.** tlshd ignores the key without
+a word, and the fetch, the timer and the CRL's expiry alert work all the same.
+
+| OS | ktls-utils | `x509.crl` | `x509.truststore` |
+|---|---|---|---|
+| `debian-13`, `debian-13-proxmox` | 1.0.0 | not read | read |
+| `ubuntu-24.04-server` | 0.9 | not read | not read: the system trust store, at both ends |
+| `debian-12`, `ubuntu-22.04-server` | no package | | |
+
+Read in the source of the distributions' packages (1.0.0-1, 0.9-2build2); tlshd itself was not
+run. ktls-utils reads `x509.crl` from 1.2.0 on.
+
+A certificate with client usage that should no longer be trusted therefore stays good at a
+server until it expires: after `host_days` for a host's under daemon renewal and `vpn_days` for a
+person's from the signer (both default 30; the signer renews neither once it is revoked), after
+`host_tls_days` (default 365) for a host's under converge renewal, which nothing revokes. What
+else holds it off is the export's client list, by address alone: a host that `clients` names by
+itself, through a group or through a class can be taken out of it and the server converged; one
+inside a segment's prefix cannot.
 
 Traps:
 
 - Linux 6.5 or later on both ends (the handshake upcall), asserted with the kernel named.
 - A client checks the server's certificate against the name it mounts: the server's names carry
   every `share_server` name, an address where the segment has no names.
-- The CRL covers what the online signer issued; a certificate the controller signed has no CRL.
-  tlshd must know `x509.crl` (ktls-utils' current man page has it): check the distribution's
-  ktls-utils before relying on revocation.
+- The CRL covers what the online signer issued; a certificate the controller signed has no CRL,
+  whatever tlshd reads.
 - tlshd takes the system trust store, which a certificate of any public CA passes, when the file
   of `x509.truststore` is missing (ktls-utils 1.0.0 of Debian 13, and 1.4.0). A drop-in of
   `tlshd.service` (`AssertPathExists=`) refuses a start or restart without
   `/etc/fundament/tls/ca.pem`; the unit is then inactive, not failed. tlshd looks for the file at
   every handshake, so one already running when the file goes uses the system store until it is
   restarted.
+- On Ubuntu 24.04 the `x509.truststore` of `/etc/tlshd.conf` has no effect: tlshd verifies a
+  peer by the system trust store, which holds public CAs and, since no role adds it
+  ([model/certificates.md](model/certificates.md)), not the site's root. A server there takes a
+  client certificate of any public CA; both ends refuse the site's certificates unless somebody
+  added the root by hand.
 
 ## backup
 

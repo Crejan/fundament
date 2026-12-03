@@ -109,7 +109,9 @@ that is to accept a `tls: internal-ca` name has to be given the root by the site
   expires.
 - The online signer serves a CRL. The appliance's `trust` area imports it at each converge,
   and an NFS-over-TLS server fetches it at converge and by a timer
-  ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)).
+  ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)), but
+  does not enforce it on any supported distribution
+  ([../storage.md#nfs_tls](../storage.md#nfs_tls)).
   `fundament ca revoke <serial|login>` revokes; offboarding revokes the
   certificates the signer issued to the person.
 - The directory revokes what the realm CA issued
