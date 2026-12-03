@@ -22,12 +22,12 @@ and ledger, no snapshot and no group lock: what is no dataset (a cluster's
 configuration, a guest's root filesystem directories). A tree that is a
 dataset's mountpoint is refused at load in favour of the dataset.
 
-A dump source is one file a service writes on demand: the declared command
-runs, the file is backed up under the entry's name as its tag, and it is
-removed once it is safely in the repository. An instance whose guard file is
-missing has never been restored or bootstrapped, and is not backed up: its
-empty dump would become the newest snapshot of a repository that holds the
-real data.
+A dump source is what a service writes on demand, one file from the declared
+command's stdout or a directory the command fills (its argument): it is backed
+up under the entry's name as its tag, and removed once it is safely in the
+repository. An instance whose guard file is missing has never been restored or
+bootstrapped, and is not backed up: its empty dump would become the newest
+snapshot of a repository that holds the real data.
 """
 
 import contextlib
@@ -178,6 +178,20 @@ def backup_tree(cfg: dict, repo, path: str):
     )
 
 
+def _discard(path: str) -> None:
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    else:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+
+
+def _is_dump(dump: dict, path: str) -> bool:
+    if dump["directory"]:
+        return os.path.isdir(path) and bool(os.listdir(path))
+    return os.path.isfile(path)
+
+
 def run_dump(cfg: dict, dump: dict) -> int:
     path, target = dump["path"], cfg["target"]
     pairs = backup.ledger(cfg["ledger_file"])
@@ -208,11 +222,8 @@ def _run_dump(cfg: dict, dump: dict, pairs) -> int:
         os.makedirs(
             os.path.dirname(path), mode=0o700, exist_ok=True
         )  # a dump is the service's whole data
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(
-                path
-            )  # a stale dump must not be what gets backed up when the command fails quietly
-        command = dump["command"] + (" > " + shlex.quote(path) if dump.get("stdout") else "")
+        _discard(path)  # a stale dump must never be backed up when the command fails quietly
+        command = dump["command"] + (" " if dump["directory"] else " > ") + shlex.quote(path)
         dumped = run_command(
             ["sh", "-c", "umask 077; " + command], timeout=float(cfg["dataset_timeout_sec"])
         )
@@ -223,7 +234,7 @@ def _run_dump(cfg: dict, dump: dict, pairs) -> int:
                 limit_upload_kib=upload_limit(cfg),
                 timeout=float(cfg["dataset_timeout_sec"]),
             )
-            if dumped.ok and os.path.isfile(path)
+            if dumped.ok and _is_dump(dump, path)
             else None
         )
     if done is None or done.outcome != restic.OK:
@@ -237,13 +248,12 @@ def _run_dump(cfg: dict, dump: dict, pairs) -> int:
                         ["sh", "-c", command], dumped, timeout=cfg["dataset_timeout_sec"]
                     ),
                 )
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(path)  # what a failed dump left is not a dump
+            _discard(path)  # what a failed dump left is not a dump
         else:
             _failed(f"backup of {path}", done)
         return 1
     pairs.succeeded(path, target, time.time(), done.added_bytes)
-    os.unlink(path)  # only once it is in the repository
+    _discard(path)  # only once it is in the repository
     log.info(
         "%s: snapshot %s, %s bytes added to %s", path, done.snapshot_id, done.added_bytes, target
     )
@@ -450,7 +460,7 @@ def verify_dump(cfg: dict, dump: dict, dry_run: bool) -> int:
                 listing = shlex.split(
                     declared["list_command"].replace("{path}", shlex.quote(restored))
                 )
-                if restic.outcome(done) != restic.OK or not os.path.isfile(restored):
+                if restic.outcome(done) != restic.OK or not _is_dump(dump, restored):
                     result = (
                         backup_verify.FAILED,
                         f"restic {restic.outcome(done)}: " + restic.tail(done).replace("\n", " | "),

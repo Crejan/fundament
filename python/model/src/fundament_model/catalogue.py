@@ -120,13 +120,14 @@ def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str],
     return tuple(out)
 
 
-def _restore(c: Check, raw: Any, where: str) -> dict[str, str] | None:
+def _restore(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
     """How a provider's state is dumped and loaded back: what a service backup source reads."""
     if raw is None:
         return None
-    if not c.mapping(raw, f"{where} restore", ("dump",), ("guard", "load")):
+    if not c.mapping(raw, f"{where} restore", ("dump",), ("guard", "load", "directory")):
         return None
-    return {k: c.text(raw, k, f"{where} restore") or "" for k in raw}
+    return {k: c.flag(raw, k, f"{where} restore") if k == "directory"
+            else c.text(raw, k, f"{where} restore") or "" for k in raw}
 
 
 def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]:

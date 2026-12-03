@@ -250,7 +250,7 @@ def _source(site: Site, entry: BackupEntry) -> dict[str, Any]:
     if kind == "tree":
         return {"tree": list(value)}
     restore = site.catalogue.service_types[site.services[value].type].restore
-    return {"dump": {"command": restore["dump"], "stdout": True,
+    return {"dump": {"command": restore["dump"], "directory": restore.get("directory", False),
                      "path": f"{DUMP_DIR}/{entry.name}.dump",
                      "guard": f"{RESTORE_DIR}/{entry.name}.initialized"}}
 

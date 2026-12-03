@@ -170,8 +170,9 @@ LUKS2 volume found and opened ([linux.md#luks_volume](linux.md#luks_volume)) and
 the pinned installer on the first run only, with a self-signed certificate (certbot would prompt for
 the terms and die on EOF); the uploads bound onto the volume, migrated once; `fundament-zulip-dump`,
 `-guard`, `-load` under `/usr/local/sbin` for `fundament.storage.backup`, which a backup entry with
-`source: {service: <chat>}` drives; last the OIDC block, so the current issuer wins over a restored
-`/etc/zulip`.
+`source: {service: <chat>}` drives (the dump is a tree of files, not Zulip's tar.gz:
+[storage.md#backup](storage.md#backup)); last the OIDC block, so the current issuer wins over a
+restored `/etc/zulip`.
 
 Bound by `bind_zulip`: the name (the first `via: self` publication, else the host's), the volume's
 size, mount, name, slot `host/<host>/luks-<volume>` and `device` where stated, and the issuer, client

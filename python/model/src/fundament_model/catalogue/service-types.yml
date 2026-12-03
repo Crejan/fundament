@@ -787,7 +787,8 @@ dns-zone:
     records: {type: rows, default: []}
 
 # fundament.edge: the chat server; its own installer and nginx answer 443, it signs
-# its users in at the site's issuer, and its backup is its own dump (the restore block).
+# its users in at the site's issuer, and its backup is its own dump (the restore block), unpacked
+# so that restic deduplicates it.
 zulip:
   description: A Zulip chat server; its nginx answers 443 itself.
   user_text: The site's chat; you sign in with your site account.
@@ -804,7 +805,8 @@ zulip:
   leaver: {do: "on its host: su zulip -c \"/home/zulip/deployments/current/manage.py
     deactivate_user -f -r '<organisation>' <mail>\" (empty organisation for the server's own
     name); a bot is deactivated or given another owner"}
-  restore: {dump: fundament-zulip-dump, guard: fundament-zulip-guard, load: fundament-zulip-load}
+  restore: {dump: fundament-zulip-dump, guard: fundament-zulip-guard, load: fundament-zulip-load,
+            directory: true}
   deliveries:
     chat: {order: 110, keyed_by: mail, on: [onboard, offboard]}
   observability:

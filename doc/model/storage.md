@@ -210,8 +210,9 @@ entry's source is one of:
 
 - `{zfs: [roots]}` on the host's pools;
 - `{service: <name>}`: the service's type must declare a `restore` block
-  (dump, guard, load), so a service is backed up only where the product
-  knows how to restore it; the service names its entry with `backup:`;
+  (dump, guard, load; [../storage.md#backup](../storage.md#backup)), so a
+  service is backed up only where the product knows how to restore it; the
+  service names its entry with `backup:`;
 - `{tree: [paths]}`: directories read live, same repository, no snapshot
   (a cluster's configuration, a guest's root filesystem directories);
   absolute, and never the mountpoint of a modelled dataset on the host,

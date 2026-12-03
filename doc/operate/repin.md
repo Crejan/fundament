@@ -42,6 +42,22 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### The chat server's backup holds files
+
+From the release where the backup of a `zulip` host holds the dump unpacked
+([../storage.md#backup](../storage.md#backup)). A site with a backup entry whose `source` is the
+chat service:
+
+| File or step | Change |
+|---|---|
+| `backups.yml`, the entry's `verify.list_command` | a command that reads a directory: `"pg_restore --list {path}/zulip-backup/database"`. One that reads the former file, such as `tar -tzf {path}`, fails the next restore test |
+| the chat host's root filesystem | room for the database uncompressed beside the uploads and Zulip's archive; before the first run read the database's size on the host, as root: `su postgres -c 'psql -d zulip -Atc "select pg_size_pretty(pg_database_size(current_database()))"'`, and `df -h /var/lib` |
+| the chat host | `fundament converge --site SITE --limit HOST`: it brings the dump and load programs and the backup program together |
+| after the converge | operator, on the host as root: `fundament-backup run ENTRY`. `reprovision` restores the latest snapshot only, and one made before holds a single file the new load refuses |
+
+A snapshot made before holds `/var/lib/fundament/dumps/ENTRY.dump`: the lines Zulip's backup printed,
+then its tar.gz. No load of the product takes it, the earlier release's included.
+
 ### The site is named with --site
 
 Every command that works on a site takes it as the option `--site DIR` and never as a

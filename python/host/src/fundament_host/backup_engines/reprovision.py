@@ -82,7 +82,9 @@ def _restore(cfg: dict, repo, guard: str) -> None:
     plan = cfg["reprovision"]
     staging = plan["staging_dir"]
     deadline = float(cfg["dataset_timeout_sec"])
-    os.makedirs(staging, mode=0o700, exist_ok=True)
+    if os.path.exists(staging):
+        shutil.rmtree(staging)  # a retry never mixes two snapshots
+    os.makedirs(staging, mode=0o700)
     done = repo.restore("latest", staging, timeout=deadline)
     if restic.outcome(done) != restic.OK:
         raise CommandFailed.of([repo.binary, "restore", "latest"], done, timeout=deadline)

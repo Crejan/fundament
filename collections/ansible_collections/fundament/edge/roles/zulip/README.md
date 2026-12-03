@@ -4,7 +4,9 @@ A `zulip` service: the pinned installer with a self-signed certificate (the trus
 through `cert_receive`, by the type's `certificate` block), Postgres and uploads bound onto a LUKS2
 data volume found by its label (`fundament.linux.luks_volume`), the sign-in at the site's issuer, and
 the three programs the type's `restore` block names for `fundament.storage.backup` (dump, guard,
-load).
+load). The dump is a directory: Zulip's tar.gz and its compressed database files unpacked, so that
+restic deduplicates it; `load` packs it again (`doc/storage.md#backup`, also for the room it needs on
+the root filesystem).
 
 Inputs bound by `bind_zulip`: `zulip_hostname` (the first `via: self` publication, else the host's
 name), the host's one volume (`zulip_data_device` where stated, `zulip_data_size`,

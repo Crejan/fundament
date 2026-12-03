@@ -54,7 +54,7 @@ flowchart LR
 | `entitlements` | entitlements whose effects the providers deliver ([groups.md#entitlements](groups.md#entitlements)) |
 | `deliveries` | what a people event does for a person in this service ([people.md#deliveries](people.md#deliveries)) |
 | `observability` | collectors, rule packs, dashboards, verbs, units, probes ([operations.md#observability](operations.md#observability)) |
-| `restore` | `{dump, guard?, load?}`: how a provider's state is dumped and loaded back, for a `{service}` backup source ([storage.md#backups](storage.md#backups)) |
+| `restore` | `{dump, guard?, load?, directory?}`: how a provider's state is dumped (to stdout; `directory: true`: into a directory the command is given) and loaded back, for a `{service}` backup source ([storage.md#backups](storage.md#backups)) |
 | `directory` | the user and group containers: a provider is the site's directory ([people.md#the-backend-is-derived](people.md#the-backend-is-derived)) |
 | `sso`, `clients` | how a provider is an OIDC client of the IdP; the IdP engine's reserved client ids ([idp.md](idp.md)) |
 | `publish_defaults` | what every publication of the type gets unless it says otherwise ([edge.md](edge.md)) |

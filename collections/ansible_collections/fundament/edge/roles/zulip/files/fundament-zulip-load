@@ -1,8 +1,15 @@
 #!/bin/sh
 # Zulip's supported restore, non-interactive. Argument: the staging directory the backup role
-# restored into; the newest tarball in it is loaded.
+# restored into. The dump's files are packed back into the tar.gz restore-backup takes, the database
+# files compressed again as pg_dump wrote them.
 set -eu
 staging="$1"
-tarball=$(find "$staging" -name 'zulip-backup*.tar.gz' -print | head -n 1)
-[ -n "$tarball" ] || { echo "fundament-zulip-load: no zulip-backup*.tar.gz under $staging" >&2; exit 1; }
+tree=$(find "$staging" -type d -name zulip-backup -prune -print | head -n 1)
+if [ ! -f "$tree/database/toc.dat" ]; then
+  echo "fundament-zulip-load: no zulip-backup/database/toc.dat under $staging" >&2
+  exit 1
+fi
+find "$tree/database" -type f -name '*.dat' ! -name toc.dat -exec gzip {} +
+tarball="$staging/zulip-backup.tar.gz"
+tar -C "${tree%/*}" -czf "$tarball" zulip-backup
 printf 'y\n' | /home/zulip/deployments/current/scripts/setup/restore-backup "$tarball"

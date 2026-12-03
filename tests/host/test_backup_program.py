@@ -634,7 +634,7 @@ def service(site):
         source={
             "dump": {
                 "command": "printf 'the dump\\n-- PostgreSQL database dump complete\\n'",
-                "stdout": True,
+                "directory": False,
                 "path": str(dump),
                 "guard": str(site.dir / "initialized"),
             }
@@ -650,6 +650,7 @@ def service(site):
     [
         ("initialized", 0),
         ("never-initialized", 1),
+        ("directory", 0),
         ("dump-fails", 1),
         ("dump-writes-nothing", 1),
         ("restic-fails", 1),
@@ -662,17 +663,21 @@ def test_a_dump_is_backed_up_only_from_an_initialized_instance_and_kept_until_it
     newest snapshot of the repository that holds the real one."""
     if case != "never-initialized":
         pathlib.Path(service.entry["source"]["dump"]["guard"]).touch()
+    if case == "directory":  # the command is given the path and fills it
+        service.entry["source"]["dump"].update(
+            command="""sh -c 'mkdir "$1" && echo row > "$1/table.dat"' fill""", directory=True
+        )
     if case == "dump-fails":
         service.entry["source"]["dump"]["command"] = "exit 3"
     if (
         case == "dump-writes-nothing"
     ):  # ends well, writes elsewhere: the journal must not blame a command that exited 0
-        service.entry["source"]["dump"].update(command="true", stdout=False)
+        service.entry["source"]["dump"].update(command="true", directory=True)
     if case == "restic-fails":
         service.answers["restic"]["backup"] = {"rc": 1, "err": "Fatal: unable to save snapshot"}
     assert service.run("run") == code
     backed = service.ran("restic", "backup")
-    assert len(backed) == (1 if case in ("initialized", "restic-fails") else 0)
+    assert len(backed) == (1 if case in ("initialized", "directory", "restic-fails") else 0)
     if backed:
         assert (
             backed[0][-1] == str(service.dump)
@@ -1078,7 +1083,7 @@ def fresh(site):
         source={
             "dump": {
                 "command": "dump",
-                "stdout": True,
+                "directory": False,
                 "path": str(site.dir / "d"),
                 "guard": str(guard),
             }
@@ -1115,7 +1120,11 @@ def test_a_fresh_instance_on_an_unknown_repository_aborts_and_stays_fresh(fresh)
 def test_a_fresh_instance_restores_loads_and_only_then_is_initialised(fresh, capsys):
     loader = fake(fresh.dir / "load", {"*": {}})
     fresh.entry["reprovision"]["load"] = loader
+    leftover = fresh.dir / "staging" / "of-an-earlier-attempt"
+    leftover.parent.mkdir()
+    leftover.touch()
     assert fresh.run("reprovision") == 0 and fresh.guard.exists()
+    assert not leftover.exists()  # a retry never loads two snapshots mixed
     assert fresh.ran("restic", "restore") and fresh.ran("load")[0] == [str(fresh.dir / "staging")]
     assert capsys.readouterr().out == "changed\n"
 
