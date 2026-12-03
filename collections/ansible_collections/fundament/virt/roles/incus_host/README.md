@@ -7,6 +7,8 @@ through it. Not the tunnel, nor the host firewall.
 Inputs: bound (`bind_incus_host`: the bridge on the host's `backend` segment, the volumes with their
 `luks-<name>` slots, the forwards with a `from` limit); pool and driver by option.
 
+A host with a volume gets `cryptsetup`.
+
 Traps: a volume is found by its LUKS2 label and set up only on a blank disk
 (`fundament.linux.luks_volume`, `doc/linux.md#luks_volume`). The host owns the volume: device-mapper needs `CAP_SYS_ADMIN`, and a guest that could
 open it would be privileged. The bridge's address and NAT are re-applied every run. A proxy device (`nat=true`) is a

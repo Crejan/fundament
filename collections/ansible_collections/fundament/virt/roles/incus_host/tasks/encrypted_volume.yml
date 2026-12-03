@@ -3,6 +3,11 @@
 # only a blank disk is ever formatted. The key sits on the running root disk, so this protects a
 # detached, decommissioned or snapshotted volume, not a live-VM compromise.
 
+- name: Install cryptsetup
+  ansible.builtin.apt:
+    name: cryptsetup
+    state: present
+
 - name: "Deploy the key of volume {{ _mapper }}"
   ansible.builtin.copy:
     content: "{{ lookup('fundament.core.secret', incus_host_volume.value.slot) }}"
