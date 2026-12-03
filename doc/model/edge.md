@@ -3,7 +3,9 @@
 *Explanation.*
 
 How a service is published through a reverse proxy, how its certificate is
-issued and delivered, and what the public zone holds. Fields:
+issued and delivered, and what the public zone holds. The site's authorities side by
+side: [certificates.md](certificates.md); names inside and public: [names.md](names.md).
+Fields:
 [model/README.md#servicesyml](../../model/README.md#servicesyml)
 (publications and TLS),
 [model/README.md#dns-recordsyml](../../model/README.md#dns-recordsyml),
@@ -131,8 +133,8 @@ takes none and its certificate stays in the store.
 
 `certificates(site)` gives, per consumer host, the primary name, the SANs
 (every alias and every redirect name the proxy answers), the delivery, the
-issuer and the units. `cert_probes(site)` probes every name the
-public zone answers for a publication, on the publication's own port, else 443.
+issuer and the units. `cert_probes(site)` lists a probe for every name
+the public zone answers for a publication, on the publication's own port, else 443.
 
 ## Providers
 

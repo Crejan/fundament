@@ -302,6 +302,8 @@ service and a provider.
 
 ## Names
 
+Where every name comes from and which zone holds it: [names.md](names.md).
+
 `names()` carries every DNS name with two flags from the host's extra
 names:
 

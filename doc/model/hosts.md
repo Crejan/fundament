@@ -246,6 +246,8 @@ hypervisor's budget ([virt.md#queries](virt.md#queries)).
 
 ## The FQDN and a host's name on a segment
 
+Every kind of name side by side: [names.md](names.md).
+
 `query.fqdn(site, host)` is the host's FQDN: its label on
 `query.fqdn_attachment(site, host)`, the host's own first attachment (not
 the BMC's, not retired) in the site's segment order whose segment has a

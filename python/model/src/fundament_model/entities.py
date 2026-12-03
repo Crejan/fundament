@@ -1519,8 +1519,8 @@ class Site:
     cloud: Cloud = field(default_factory=Cloud)
     people: People = field(default_factory=People)
     vulnerabilities: tuple[VulnerabilityAck, ...] = ()  # vulnerabilities.yml
-    # Check findings of the load (decision 43): what loads but a converge refuses, each
-    # naming its host and what denied it; `load_site` fills them.
+    # Check findings of the load (decision 43), one line each; `load_site` fills them. A
+    # converge refuses a target for some of them only (doc/model/findings.md).
     findings: tuple[str, ...] = ()
     # The automation key's public half (public/site/automation-key.pub), one key line; None
     # where the store has not written it yet.

@@ -117,7 +117,8 @@ being the owner (or `<owner>-bmc`); `plain` adds `<label>.<base domain>`. A host
 its name on its own first zoned attachment in segment order
 ([hosts.md#the-fqdn-and-a-hosts-name-on-a-segment](hosts.md#the-fqdn-and-a-hosts-name-on-a-segment)).
 Extra names, retired and public names, the `dns` suffixes and the search list:
-[services.md#names](services.md#names), [services.md#search-list](services.md#search-list).
+[names.md](names.md), [services.md#names](services.md#names),
+[services.md#search-list](services.md#search-list).
 A name written twice, case aside, is refused naming both homes.
 
 ## Pools and DHCP

@@ -1,8 +1,8 @@
 <!-- findings.md -->
 # Findings
 
-What loads but a converge refuses, as `fundament check` lists it, by what found it. Reading
-them: [Read a finding](product/operate/read-findings.md).
+The findings of the loaded site, as `fundament check` lists them, by what found them; only
+some refuse a run. Reading them: [Read a finding](product/operate/read-findings.md).
 
 ## Hosts no connection reaches
 

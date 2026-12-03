@@ -2,6 +2,55 @@
 
 *Explanation.*
 
+## A run from start to end
+
+A converge is two processes on the controller. The **runner** is the `fundament converge`
+process: it pins one commit of the site, plans the run and starts the **child**, an
+`ansible-playbook` process, whose plays alone run the roles on the hosts. Both load the
+model from the same read-only snapshot of that commit. The numbered steps with every
+refusal are under [The command](#the-command); the codes under [Exit codes](#exit-codes).
+
+```mermaid
+sequenceDiagram
+  participant O as operator
+  participant R as runner
+  participant S as secret store
+  participant C as child, ansible-playbook
+  participant H as hosts
+  O->>R: fundament converge
+  R->>R: boundary pins the commit, release pin, run lock, run directory
+  R->>R: snapshot, load_site, targets, tier role orders
+  R->>S: open and refresh
+  R->>H: probe the host keys
+  R->>C: configuration and run files, start
+  C->>C: inventory plugin loads the snapshot
+  C->>S: phase 0, pre-flight and secret gate
+  loop one play per tier
+    C->>H: OS gate, then the roles
+  end
+  C-->>R: play.json
+  R->>R: teardown
+  R->>S: end-of-run check for unpushed commits
+  R-->>O: report and exit code
+```
+
+[`fundament play`](#fundament-play) runs the same way for one playbook, without the tier
+plan and without phase 0.
+
+### Phases and tiers
+
+A **tier** is one play over some of the run's hosts, in a fixed order
+([../model/roles.md#tiers](../model/roles.md#tiers)). "Phase" is something else, and means
+two things in a converge:
+
+| Sense | What it is | Where |
+|---|---|---|
+| phase 0 | the first play, on every host of the run and without facts: the pre-flight and the secret gate. A failure there stops the run before any role | [converge.yml](#convergeyml) |
+| a role's phase | one of seven names a profile row gives its role, in this order: `os`, `access`, `identity`, `storage`, `service`, `observe`, `harden`. A host's role list is sorted by it, so it orders roles inside a tier play, never across tiers; `--tags` can select one | [../model/roles.md#the-profile-table](../model/roles.md#the-profile-table) |
+
+The `timing` field of a [fundament ssh](#fundament-ssh) or [fundament cp](#fundament-cp)
+record also calls the stretches of a session phases; they have nothing to do with either.
+
 ## The commands
 
 The `fundament` command is a site's interface: one program
@@ -53,22 +102,26 @@ What a site runs before it commits, over the working tree (no boundary, no snaps
 converge checks the commit). Code: `fundament_cli.check`. In order:
 
 1. `load_site`: every model problem at once, one `model:` line each on stderr, exit 2.
-2. The load's findings, what loads but a converge refuses
-   ([../model/index.md#loading](../model/index.md#loading), step 8), one `finding:` line
-   each on stdout.
-3. The site's own roles: the tree check and the declaration and surface check the
-   converge runs ([../model/site-roles.md#check-before-merging](../model/site-roles.md#check-before-merging)),
-   over `<site>/collections` or the shared `site_roles` directory, one `role:` line each.
-   `--roles-out FILE` writes the site roles' catalogue there when they pass, as
-   `fundament-catalogue-roles --site --out` does; that program stays for the product's
-   own checks.
-4. The release pin, a `release:` line when it differs.
-5. The site's `policy.lock` ([../model/policy.md#policylock](../model/policy.md#policylock)):
+2. The load's findings ([../model/findings.md](../model/findings.md)), one `finding:` line
+   each on stdout, and one for each entry of `vulnerabilities.yml` past its `until`. The
+   pre-flight of a converge refuses a target only for an unreachable host or a refused
+   input; the other findings refuse nothing.
+3. The site's `policy.lock` ([../model/policy.md#policylock](../model/policy.md#policylock)):
    one `finding:` line while it differs from the rule set the model gives (`policy.lock: N
    rules added, M removed, K sources changed; ...`), and one where the site has none; one
    while `policy.proposed.yml` lacks a row the model proposes or holds one it no longer
    does ([../model/policy.md#proposed-rows](../model/policy.md#proposed-rows)). No
    converge refuses on them; the load reads neither file.
+4. The site's own roles: the tree check and the declaration and surface check the
+   converge runs ([../model/site-roles.md#check-before-merging](../model/site-roles.md#check-before-merging)),
+   over `<site>/collections` or the shared `site_roles` directory, one `role:` line each.
+   `--roles-out FILE` writes the site roles' catalogue there when they pass, as
+   `fundament-catalogue-roles --site --out` does; that program stays for the product's
+   own checks.
+5. The release pin, a `release:` line when it differs.
+6. The site's hand-written pages against their fixed layout
+   ([../operate/site-pages.md#the-fixed-layout](../operate/site-pages.md#the-fixed-layout)),
+   one `layout:` line each.
 
 A site with parts is answered for itself and then for each part: the part's load, its
 findings and its lock (`parts/<part>.lock`), every line behind `part <part>: `, a closing line
@@ -86,8 +139,8 @@ from; the last line, on stderr, is `check <site>: ok`, `N finding(s)` (`N new, M
 where lines are acknowledged) or `refused`. Exit 0 with nothing to report, 1 with findings,
 acknowledged or not, 2 refused (the model, usage, no such directory, a malformed
 `acknowledged.yml`). A
-finding is not a refusal of the check: the site loads, and the converge or the play
-would refuse what the line names.
+finding is not a refusal: the site loads. Which lines stop a later run:
+[../model/findings.md#the-three-outcomes](../model/findings.md#the-three-outcomes).
 
 ## fundament doc
 

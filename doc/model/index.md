@@ -62,13 +62,13 @@ The short form of
 ## Read in this order
 
 1. [terms.md](terms.md): the base terms, the entities, the words with more than one meaning.
-2. [hosts.md](hosts.md): interfaces, addresses, names, hardware, the OS.
+2. [segments.md](segments.md), [hosts.md](hosts.md) and [names.md](names.md): the address plan; interfaces, hardware, the OS; where names come from.
 3. [catalogue.md](catalogue.md): the two layers, blocks, typed parameters.
 4. [services.md](services.md): types, bindings, names, DHCP.
 5. [roles.md](roles.md): the profile table, parameter values, tiers.
 6. [policy.md](policy.md): flows, derived flows, policy modes.
 7. [people.md](people.md) and [groups.md](groups.md): persons, accounts, groups.
-8. [secrets.md](secrets.md): slots and refs.
+8. [secrets.md](secrets.md) and [certificates.md](certificates.md): slots and refs; the CAs.
 9. [inventory.md](inventory.md): play targets, hubs, the projection.
 10. [loading.md](loading.md): the load stages, problems and findings.
 
@@ -84,6 +84,8 @@ The short form of
 | a site's own roles: layout, load rules, the tree check, what a site role is | site role, tree check, entity-set binding | [site-roles.md](site-roles.md) |
 | a part of a site that travels: its file, the two loads, twins, travelling machines, what follows from the site | part, twin, travelling machine | [part.md](part.md) |
 | segments, addresses, segment roles, the gateway row, attachments, zones, pools, the hex-octet rule | segment, segment role, attachment, index, gateway row, zone, DHCP pool | [segments.md](segments.md) |
+| DNS and public names: where a name comes from, inside against the public zone, who resolves | base domain, attachment name, plain name, extra name, suffix, FQDN, public zone, dynamic zone, name pool | [names.md](names.md) |
+| certificates: the issuers, where each key lives, delivery, trust, revocation, expiry | site CA, online signer, approvals CA, realm CA, ACME, certificate delivery | [certificates.md](certificates.md) |
 | interfaces, host network attributes, hardware profiles, a host's OS | interface, uplink, hardware profile, BIOS policy, FQDN | [hosts.md](hosts.md) |
 | play targets, parked hosts, host keys, hubs, the inventory projection | play target, carrier, parked, hub, projection | [inventory.md](inventory.md) |
 | service types and bindings, names, DHCP | service type, service, binding, provider, `provided_by`, endpoint, forward, search list, resolver | [services.md](services.md) |
@@ -92,7 +94,7 @@ The short form of
 | cloud providers, cloud VMs, the template registry, booking estates, the node tunnel | cloud VM, estate, template, node tunnel | [cloud.md](cloud.md) |
 | pools, datasets, snapshots, volumes, shares, `backups.yml` | pool, dataset, share, volume, backup entry | [storage.md](storage.md) |
 | persons, person profiles, deliveries, the derived backend, grants, accounts, local users | person, login, person profile, delivery, account backend, account kind, converged host, grant, local user, command account | [people.md](people.md) |
-| group tiers, memberships per backend, how a group reaches a host, what it carries there | identity group, group tier, entitlement, membership | [groups.md](groups.md) |
+| rights of a group of persons (login, sudo, what a role input grants): group tiers, memberships per backend, how a group reaches a host, what it carries there | identity group, group tier, entitlement, membership | [groups.md](groups.md) |
 | the `idp` type, `sso` blocks, relying parties, derived clients | IdP, external issuer, `sso` block, relying party | [idp.md](idp.md) |
 | the approval broker, services for agents, the approvals CA, the broker's two files, setting up a person's machine | broker, service for agents, approvals CA, invitation | [approvals.md](approvals.md) |
 | presence, install layout, maintenance, observability, jobs | presence, install layout, reboot tier, contribution, diag identity, receiver, `delivery` label, job | [operations.md](operations.md) |
@@ -127,7 +129,8 @@ and profiles state their `description` in the catalogue and take no note.
 
 | What | Page |
 |---|---|
-| the converge: the commands, a run's steps, the boundary, the snapshot, exit codes | [../converge/index.md](../converge/index.md) |
+| the tasks of a site's administrator and of an agent working in a site: the task map, and which existing thing to use | [../operate/index.md](../operate/index.md), [build-site.md](../operate/build-site.md) |
+| the converge: [a run from start to end](../converge/index.md#a-run-from-start-to-end), runner and child, the phases, the commands, a run's steps, the boundary, the snapshot, exit codes | [../converge/index.md](../converge/index.md) |
 | the secret store: refs, kinds, slots and gates, providers, the command | [../secret-store/index.md](../secret-store/index.md), [cli.md](../secret-store/cli.md), [ansible.md](../secret-store/ansible.md), [providers.md](../secret-store/providers.md) |
 | the collections, one page each | [core](../core.md), [linux](../linux.md), [network](../network.md), [identity](../identity.md), [edge](../edge.md), [storage](../storage.md), [virt](../virt.md), [cloud](../cloud.md), [observability](../observability.md), [workstation](../workstation.md), [enroll](../enroll.md) |
 | enrolment: intake, name pools, adopt, boot | [../enroll.md#intake](../enroll.md#intake) |

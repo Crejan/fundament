@@ -69,7 +69,7 @@ def test_a_site_with_nothing_to_report_is_exit_0(site, capsys):
 
 
 def test_the_loads_findings_are_listed_and_exit_1(capsys):
-    """The bare fixture lacks the public half: what loads but a converge refuses."""
+    """The bare fixture lacks the public half: it loads, with a finding."""
     assert check_cmd.main(["--site", str(EXAMPLE)]) == 1
     out, err = capsys.readouterr()
     lines = out.splitlines()

@@ -2,11 +2,11 @@
 
 One command over what the site Makefiles glued together: the load, every model problem at
 once (exit 2, one `model:` line each on stderr); then, one line each on stdout, the load's
-findings (what loads but a converge refuses, `finding:`; and a `policy.lock` that is missing
-or differs from the model's rule set, which no converge refuses), the problems of the site's own
-roles (the tree and surface check the converge runs, over `<site>/collections` or the shared
-`site_roles` directory, `role:`), the release pin (`release:`) and the site's hand-written
-pages against their fixed layout (`layout:`, `fundament_cli.layout`). A line the site's
+findings (`finding:`; and a `policy.lock` that is missing or differs from the model's rule
+set, which no converge refuses), the problems of the site's own roles (the tree and surface
+check the converge runs, over `<site>/collections` or the shared `site_roles` directory,
+`role:`), the release pin (`release:`) and the site's hand-written pages against their fixed
+layout (`layout:`, `fundament_cli.layout`). A line the site's
 `acknowledged.yml` names prints as `acknowledged:` with its reason, before the new ones, and an
 entry no line matches is a new line (`fundament_cli.acknowledged`). An entry of
 `vulnerabilities.yml` past its `until` is a `finding:` line: the check reads the clock, the

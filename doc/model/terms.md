@@ -70,14 +70,17 @@ Field lists: [model/README.md](../../model/README.md).
 | account, account kind | a non-person account, of kind `bind`, `service` or `shared` | [people.md#accounts](people.md#accounts) |
 | account backend | `directory`, `hosted-ldap` or `local`, derived from `services.yml` and `site.yml`, never declared | [people.md#which-backend-a-site-has](people.md#which-backend-a-site-has) |
 | active | a block whose type has a provider or whose class has a host | [catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule) |
+| approvals CA | the CA of a site with an approval broker, which signs SSH user certificates | [certificates.md#the-issuers](certificates.md#the-issuers) |
 | attachment | a host's index on a segment | [segments.md#attachments](segments.md#attachments) |
 | automation key | the key every run logs in with, slot of class `managed` | [loading.md#the-automation-keys-public-half](loading.md#the-automation-keys-public-half) |
+| base domain | `site.yml` `base_domain`, the domain a site's inside names live under | [names.md#the-names-of-a-host](names.md#the-names-of-a-host) |
 | binding (service) | a service: a type bound to providers | [services.md#types-and-bindings](services.md#types-and-bindings) |
 | binding (row) | a `bind_<name>(site, host)` function a profile row names | [roles.md#bindings](roles.md#bindings) |
 | block | a type's or class's contract with the consumer that renders it | [catalogue.md#blocks-and-the-active-rule](catalogue.md#blocks-and-the-active-rule) |
 | boundary | what the runner refuses in the site and product checkouts | [../converge/index.md#the-boundary](../converge/index.md#the-boundary) |
 | carrier | the managed host a play target is reached through (`reach`) | [inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge) |
 | catalogue | types, classes, hardware, profiles, CPU rows, OS table, in two layers | [catalogue.md#two-layers](catalogue.md#two-layers) |
+| certificate delivery | how a service certificate reaches its consumer: `share`, `push`, `self` or `site-ca` | [certificates.md#delivery-of-a-service-certificate](certificates.md#delivery-of-a-service-certificate) |
 | child | the `ansible-playbook` process the runner starts | [Base terms](#base-terms) |
 | class | a host class | [catalogue.md#classes](catalogue.md#classes) |
 | command account | a local account that receives one forced command over SSH, declared by a catalogue block | [people.md#command-accounts](people.md#command-accounts) |
@@ -89,11 +92,13 @@ Field lists: [model/README.md](../../model/README.md).
 | delivery | one step of a people event (onboard, offboard, retire) for a person, declared by a type | [people.md#deliveries](people.md#deliveries) |
 | declared flow | a row of `policy.yml` `flows` | [policy.md#a-flow](policy.md#a-flow) |
 | derived flow, implicit flow | a flow the model derives, by kind; the two words name one thing, and policy.md says implicit | [policy.md#declared-implicit-rendered](policy.md#declared-implicit-rendered) |
+| dynamic zone | a zone a `dns-zone` service fills from a source between two converges | [names.md#dynamic-zones](names.md#dynamic-zones) |
 | entitlement | a group tier: a right held person by person | [groups.md#the-three-tiers](groups.md#the-three-tiers) |
 | entity | one declared thing of a site | [Base terms](#base-terms) |
 | estate | one booking deployment | [cloud.md#booking-estates](cloud.md#booking-estates) |
-| finding | what loads but a converge refuses, or a reader should see | [findings.md#the-three-outcomes](findings.md#the-three-outcomes) |
+| finding | a line a loaded site lists; some stop a run that targets their host | [findings.md#the-three-outcomes](findings.md#the-three-outcomes) |
 | flow | a declared or implicit `allow`, `deny` or `reject` from a source to a target | [policy.md#a-flow](policy.md#a-flow) |
+| FQDN | a host's name on its first own attachment on a zoned segment | [names.md#which-name-is-the-host](names.md#which-name-is-the-host) |
 | `fundament flows` | the command that compares `policy.lock` and the proposed rows with the model and writes them | [policy.md#fundament-flows](policy.md#fundament-flows) |
 | gate (slot) | what an absent slot does in phase 0: `stop`, `generate` or `mint` | [secrets.md](secrets.md) |
 | grant | a sudo rule: who may run which commands as whom, on which hosts | [people.md#grants](people.md#grants) |
@@ -112,8 +117,10 @@ Field lists: [model/README.md](../../model/README.md).
 | login | a person's name, the Unix login on every host | [people.md#a-persons-name-is-the-login](people.md#a-persons-name-is-the-login) |
 | managed host | a host with the class `managed` | [hosts.md#the-states](hosts.md#the-states) |
 | mount row | a directory mounted into a host from a dataset or a share | [virt.md#mount-rows](virt.md#mount-rows) |
+| name pool | the names a new machine draws from, `names.yml` | [names.md#name-pools](names.md#name-pools) |
 | OS definition, family | the key a host writes as `os`, and its family | [catalogue.md#operating-systems](catalogue.md#operating-systems) |
 | OS gate | the assert opening every tier play | [../converge/index.md#the-os-gate](../converge/index.md#the-os-gate) |
+| online signer | the `ca` service's step-ca, an intermediate under the site CA | [certificates.md#the-issuers](certificates.md#the-issuers) |
 | parameter value, level | an option's value and the level it comes from | [roles.md#parameter-values](roles.md#parameter-values) |
 | parked | kept in the model, reached by no converge | [inventory.md#parked-hosts](inventory.md#parked-hosts) |
 | part | a setup of a site that travels, described in `parts/<part>.yml` and loaded as `<site>/<part>` | [part.md](part.md) |
@@ -134,7 +141,9 @@ Field lists: [model/README.md](../../model/README.md).
 | proposed row | the `policy.yml` row `explicit-<flow>` that would admit an implicit flow not applied | [policy.md#proposed-rows](policy.md#proposed-rows) |
 | provider (service) | a host that runs a service | [services.md#providers](services.md#providers) |
 | public half | the public part of a secret, written under `public/` | [../secret-store/index.md#public-halves](../secret-store/index.md#public-halves) |
+| public zone | the zone a `public-dns` provider holds, its records derived and declared | [names.md#inside-and-public](names.md#inside-and-public) |
 | query | a pure function of the loaded site | [loading.md#queries-over-a-loaded-site](loading.md#queries-over-a-loaded-site) |
+| realm CA | the directory's own CA | [certificates.md#the-issuers](certificates.md#the-issuers) |
 | realm member | a directory site's host with a class carrying the directory client | [inventory.md#realm-members](inventory.md#realm-members) |
 | ref | the one name of a secret | [secrets.md](secrets.md) |
 | relation | one implicit flow seen as the fact it states, a source reaching a target, which a declared row may hold | [policy.md#declared-implicit-rendered](policy.md#declared-implicit-rendered) |
@@ -148,7 +157,7 @@ Field lists: [model/README.md](../../model/README.md).
 | service | a binding of a type to providers | [services.md#types-and-bindings](services.md#types-and-bindings) |
 | service type | a catalogue row: endpoints, units, parameters, blocks | [services.md#what-a-type-carries](services.md#what-a-type-carries) |
 | site | one directory of a site repository | [Base terms](#base-terms) |
-| site CA | the site's own X.509 and SSH CA in the secret store | [secrets.md#the-site-ca](secrets.md#the-site-ca) |
+| site CA | the site's own X.509 and SSH CA in the secret store | [certificates.md#the-issuers](certificates.md#the-issuers), [secrets.md#the-site-ca](secrets.md#the-site-ca) |
 | site role | a site's own role, run on its hosts | [site-roles.md#what-a-site-role-is](site-roles.md#what-a-site-role-is) |
 | slot | what a catalogue entry declares and refs derive from | [secrets.md](secrets.md) |
 | snapshot (run) | the read-only copy of the pinned site commit every reader of a run reads | [../converge/index.md#the-snapshot](../converge/index.md#the-snapshot) |
@@ -226,7 +235,7 @@ Each sense with where it is used. Qualify the word where the context does not.
 - **delivery.** A people delivery, what an event does for a person
   ([people.md#deliveries](people.md#deliveries)); a certificate delivery, how a
   certificate reaches a service (`share`, `push`, `self`, `site-ca`;
-  [edge.md#tls-and-certificate-delivery](edge.md#tls-and-certificate-delivery)); an alert
+  [certificates.md#delivery-of-a-service-certificate](certificates.md#delivery-of-a-service-certificate)); an alert
   rule's `delivery` label, which routes it ([../observability.md](../observability.md)).
 - **gate.** A slot's gate and the `secret_gate` step of phase 0
   ([../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates));
@@ -260,7 +269,9 @@ Each sense with where it is used. Qualify the word where the context does not.
   from, its kind ([policy.md#the-kinds](policy.md#the-kinds)); the catalogue entry that
   contributes a grant, an account or an entitlement ([people.md#grants](people.md#grants)).
 - **phase.** A profile row's phase ([roles.md#the-profile-table](roles.md#the-profile-table));
-  phase 0 of a run, before the tier plays ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)).
+  phase 0 of a run, before the tier plays; a stretch of a `fundament ssh` or `cp` session
+  in its record's `timing`. All three side by side:
+  [../converge/index.md#phases-and-tiers](../converge/index.md#phases-and-tiers).
 - **pool.** A ZFS pool ([storage.md#pools-and-datasets](storage.md#pools-and-datasets)); a
   segment's DHCP pool (`dhcp`) or a device's lease range (`pool`,
   [services.md#dhcp](services.md#dhcp)); a VPN pool, a segment of role `vpn`; a name pool
@@ -305,7 +316,7 @@ Each sense with where it is used. Qualify the word where the context does not.
   piece of work of the port ("the people unit", [secrets.md](secrets.md),
   [roles.md](roles.md)).
 - **zone.** A segment's zone, the label under the base domain its names live in
-  ([model/README.md#segmentsyml](../../model/README.md#segmentsyml),
+  ([names.md](names.md), [model/README.md#segmentsyml](../../model/README.md#segmentsyml),
   [hosts.md#the-fqdn-and-a-hosts-name-on-a-segment](hosts.md#the-fqdn-and-a-hosts-name-on-a-segment));
   the public zone a `public-dns` provider holds
   ([edge.md#public-records](edge.md#public-records)); a `dns-zone` service's zone, filled
