@@ -75,17 +75,6 @@ SUSPECT_MAX_POLLS = 5
 # goes on with the table in place.
 DIRECTORY_WAIT = 20.0
 
-IPA_MARKER = "/etc/ipa/default.conf"
-
-
-def on_directory(config: BookingConfig) -> bool:
-    """Where accounts come from: read live through SSSD on a host joined to the
-    realm, else from the table the deploy rendered and shipped. Live wins because
-    a key rotated in IPA, or a person removed, then reaches the next node without
-    waiting for a deploy."""
-    return bool(config.users_group) and os.path.exists(IPA_MARKER)
-
-
 # What a collaborator may reach for: the state it shares with the service, and
 # a few named facilities. The point is what is absent - pick, book, prepare,
 # tick, serve. Reaching for those would make a part into a second driver, which
@@ -840,7 +829,7 @@ class BookingService:
                              source=(f"sssd:{self.config.users_group}"
                                      if self.users_answered
                                      else self.config.users_file)))
-            if not self.users_answered and on_directory(self.config):
+            if not self.users_answered and self.config.users_group:
                 log.warning(fields(
                     event="users-unanswered", group=self.config.users_group,
                     note="starting without the group; check that sssd is "
@@ -850,7 +839,7 @@ class BookingService:
         """SIGHUP: re-read the account table in place. A deploy that only
         refreshes it (an onboard/offboard) reloads instead of restarting, so a
         booking mid-preparation is not stranded."""
-        if on_directory(self.config):
+        if self.config.users_group:
             self.follow_directory(wait=0)
             return
         try:
@@ -865,7 +854,7 @@ class BookingService:
         `wait` seconds for it: a directory that is slow or silent delays a push
         by that much and the poll not at all. They go on with the table in
         place, and the reading lands when it ends."""
-        if not on_directory(self.config):
+        if not self.config.users_group:
             return
         with self.lock:
             if self._reading is None or not self._reading.is_alive():

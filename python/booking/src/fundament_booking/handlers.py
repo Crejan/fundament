@@ -361,7 +361,7 @@ class Api:
         """Re-push this booking's own data to its running node.
 
         What a deploy refreshes on the service - above all the account table, so
-        a pubkey rotated in IPA reaches a node that is already running - reaches
+        a pubkey rotated in the directory reaches a node that is already running - reaches
         the node only at prepare, and a running booking would otherwise have to
         be recreated for it. This pushes the same per-booking data again: the
         login database, and the volume plan plus the startup script.

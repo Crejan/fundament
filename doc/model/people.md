@@ -105,7 +105,7 @@ uid a certificate names.
   The one derived form is a secret ref's entity segment, which is a slug
   ([Logins](#logins)); a ref is no login and reaches no host as a name.
 - Where a token or the provider names a person by mail (the VPN signer's login provisioner,
-  the hosted directory's onboarding and its estate projection), the model maps the address
+  the hosted directory's onboarding), the model maps the address
   back to the row's key. One address is therefore one row: two persons whose address
   (`mail`, else `<login>@<base domain>`, and on a hosted directory the primary address)
   is one are refused at load (`load_identity.person_addresses`).
@@ -119,9 +119,8 @@ uid a certificate names.
   included (the directory's and the provider's ranges start at the floor). A user a
   distribution package creates is outside the model's view.
 - What the model cannot see is the directory's own content: a realm or a provider user
-  created by hand under another name. The hosted estate projection refuses a provider user
-  that holds a row's address under another POSIX username, or a row's username under
-  another address; onboarding the person corrects it.
+  created by hand under another name. A booking estate's nodes carry the names the
+  directory gives; onboarding a person writes the row's key as the provider's POSIX username.
 
 The rule is about persons. Identity accounts and command accounts are named by their key
 too, but they are machines' logins and no token maps to them.
@@ -470,9 +469,9 @@ query.
 nodes ([cloud.md#booking-estates](cloud.md#booking-estates)): on a local
 site every enabled member of the estate's group as login, uid, gid, gecos,
 mail and keys, the gid the estate group's, not a person field. On a
-directory or hosted-directory site it is None: nodes ask the directory; a booking
-estate on a hosted directory is not supported until built
-([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
+directory or hosted-directory site it is None: the booking service reads the group
+from the directory
+([../cloud.md#the-account-table-of-a-directory-site](../cloud.md#the-account-table-of-a-directory-site)).
 
 ## VPN identities
 

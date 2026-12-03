@@ -12,15 +12,20 @@
       - ldap_client_tls.certificate is defined and 'BEGIN CERTIFICATE' in ldap_client_tls.certificate
       - ldap_client_tls.key is defined and 'PRIVATE KEY' in ldap_client_tls.key
       - ldap_client_offline_days | int >= 0
+      - ldap_client_cache_timeout | int > 0
+      - ldap_client_infopipe_readers | reject('match', ldap_client_login) | list | length == 0
     fail_msg: >-
-      ldap_client needs the Debian family, an ldaps:// URI, an id range from 1000 up, and the
+      ldap_client needs the Debian family, an ldaps:// URI, an id range from 1000 up, a
+      positive cache timeout, InfoPipe readers that are logins, and the
       host's slot ldap-client as a record {certificate, key} in PEM (imported from the
       provider's console: fundament secret put host/<host>/ldap-client --kind record)
   no_log: true
 
 - name: Install SSSD with its LDAP backend, PAM and NSS modules
   ansible.builtin.apt:
-    name: "{{ ldap_client_packages }}"
+    name: >-
+      {{ ldap_client_packages
+         + (ldap_client_infopipe_packages if ldap_client_infopipe_readers else []) }}
     state: present
   register: ldap_client_install
 
@@ -89,6 +94,15 @@
     daemon_reload: true
   when: ldap_client_sssd_unit is changed
 
+# InfoPipe resolves the logins it admits when it starts and does not start over one that is
+# missing, and the reader's own role runs after this one. It gives the login everything else.
+- name: Create the logins InfoPipe admits
+  ansible.builtin.user:
+    name: "{{ item }}"
+    system: true
+    create_home: false
+  loop: "{{ ldap_client_infopipe_readers }}"
+
 # Checked before it replaces the file SSSD runs on: a refused configuration never lands.
 - name: Write SSSD's configuration
   ansible.builtin.template:
@@ -117,6 +131,16 @@
     state: started
   loop: "{{ ldap_client_sockets }}"
   when: not (ansible_check_mode and ldap_client_install is changed)
+
+# The one responder without a socket: reached over the system bus.
+- name: Run the InfoPipe responder
+  ansible.builtin.systemd_service:
+    name: sssd-ifp.service
+    enabled: true
+    state: started
+  when:
+    - ldap_client_infopipe_readers | length > 0
+    - not (ansible_check_mode and ldap_client_install is changed)
 
 # libnss-sss adds sss on install only; a file edited since keeps its lines. files first: a
 # local user decides before the directory, and the host stays usable with it down.

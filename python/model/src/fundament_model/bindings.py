@@ -3474,7 +3474,7 @@ def bind_group_limits(site: Site, host: str) -> dict[str, Any]:
 
 def bind_ldap_client(site: Site, host: str) -> dict[str, Any]:
     """hosted-dir: the hosted directory's LDAP, the host's client certificate, the groups
-    its access admits and its sudo grants."""
+    its access admits, its sudo grants and the logins its services read InfoPipe as."""
     require_host(site, host)
     hosted = hosted_ldap(site)
     if hosted is None:
@@ -3492,6 +3492,7 @@ def bind_ldap_client(site: Site, host: str) -> dict[str, Any]:
             {"name": g.name, "group": g.group or "", "account": g.account or "",
              "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}
             for g in grants_on(site, host)],
+        "ldap_client_infopipe_readers": list(infopipe_readers(site, host)),
     }
 
 

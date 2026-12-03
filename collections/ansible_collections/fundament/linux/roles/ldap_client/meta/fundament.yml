@@ -10,3 +10,4 @@ bound:
   - ldap_client_tls
   - ldap_client_access_groups
   - ldap_client_grants
+  - ldap_client_infopipe_readers

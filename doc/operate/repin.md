@@ -42,6 +42,23 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### A booking estate on a hosted directory
+
+From the release where the booking service reads the estate's group over SSSD on a hosted
+directory too ([../cloud.md#the-account-table-of-a-directory-site](../cloud.md#the-account-table-of-a-directory-site)),
+the nodes of such an estate carry the group's accounts. The model files stay as they are.
+
+- Every converged host of a hosted-ldap site: `sssd.conf` now states the entry cache timeout
+  (`ldap_client_cache_timeout`, 600 seconds; SSSD's own default, in force until now, is 5400),
+  so the next converge writes it and restarts SSSD.
+- The booking host: converge it whole. It gets `sssd-dbus`, InfoPipe for the account
+  `fundament-booking`, and a service that reads the group.
+- At the provider: the estate's group with the POSIX gid `identity.yml` pins, its members
+  onboarded (POSIX account and key), and the booking host's LDAP client allowed to read user
+  and group information for them.
+- Offboard with the play. A suspension by hand at the provider leaves the person in the
+  nodes' table until the person also leaves the estate's group.
+
 ### The export receiver is gone; the converge keeps the appliance's configuration
 
 From the release where every converge of the appliance keeps its configuration in the secret

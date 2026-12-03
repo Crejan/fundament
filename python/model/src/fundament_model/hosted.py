@@ -125,7 +125,7 @@ def hosted_problems(site: Site) -> list[str]:
     return problems
 
 
-# google-sso: the people lifecycle and the estate projection against the provider. The model
+# google-sso: the people lifecycle against the provider. The model
 # derives what to ask and what to write; the controller's client talks to the provider.
 
 DEFAULT_HOME = "/home/{login}"

@@ -38,11 +38,8 @@ THREAD = threading.Thread
 
 @pytest.fixture
 def site(tmp_path, monkeypatch):
-    """The service on a joined host, alice and bob in the group and in the table."""
+    """The service on a directory's client, alice and bob in the group and in the table."""
     monkeypatch.setattr(clonepool, "CLONE_POLL_SECONDS", 0)
-    marker = tmp_path / "default.conf"
-    marker.touch()
-    monkeypatch.setattr(service_mod, "IPA_MARKER", str(marker))
     accounts.USERS.clear()
     sssd = FakeSssd(GROUP)
     sssd.add("alice", ALICE, "ssh-ed25519 AAAA alice")

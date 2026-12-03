@@ -312,8 +312,10 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   Such a user was created at its first sign-in without a password, so with the provider's account
   suspended it cannot sign in again; the play reports `sessions ended, the account is the IdP's`
   and goes on. A password set on such a user by hand would let it in: the play does not see one.
-- **The estate's persons**: a booking estate on a hosted directory is not supported until built;
-  `estate_persons` is None there and the nodes carry no account table.
+- **A booking estate's persons**: nothing of the lifecycle writes to a node. The booking host
+  reads the estate's group live through its own SSSD
+  ([cloud.md#the-account-table-of-a-directory-site](cloud.md#the-account-table-of-a-directory-site));
+  offboard's removal of the memberships and keys is what takes a person out of it.
 
 The admin key's domain-wide delegation (Admin console, Security, API controls), the scopes:
 `admin.directory.user`, `admin.directory.group.member`, `admin.directory.user.security` for the

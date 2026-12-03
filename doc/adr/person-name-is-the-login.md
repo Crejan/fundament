@@ -39,11 +39,15 @@ distributions, not an account the product declares or its roles create.
   model's view.
 - `fundament_model.hosted.onboard_inputs` writes the row's key as the provider's POSIX
   username and derives the initial password's ref through `ref_entity`.
-- `fundament_model.people.estate_persons` refuses a provider user whose POSIX username
-  is not the login of the row with its address, or that holds a row's login under
-  another address; onboarding the person corrects it.
 - The approval broker's site file names a person by the login
   (`approvals.approval_view`); an approval certificate's principal is `<login>:<purpose>`
   (`approvals.approval_principals`), the login unmapped.
 - A realm or provider user made by hand under another name is outside the model's view;
   such a user has no row and therefore no account the product derives.
+
+## Corrections
+
+- 2026-12-03: a consequence said `estate_persons` refuses a provider user whose POSIX
+  username is not the login of the row with its address. No product query reads a hosted
+  directory's users: `estate_persons` gives no persons there and the booking service reads
+  the estate's group over SSSD, under the names the directory gives.

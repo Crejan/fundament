@@ -190,7 +190,8 @@ must be a `chat` one with driver `zulip`, else a refusal); `service_id`, the gro
 template map (per family and region the newest registry row; the family is the instance-type prefix a
 booking asks for: the provider's instance family written as a model name, compared with the provider's
 types without regard to case); warm pool, poll, concurrency and retention; the account table (`estate_persons` on a
-local site; on a directory site empty, and the group is read live through SSSD, below); the zone
+local site; on a directory or hosted-directory site empty, and the group is read live through SSSD,
+below); the zone
 `<zone>.<base domain>` of the login line; the node tunnel (`node_tunnel`: endpoint, the anchor's
 address, pool, destinations, and `booking_tunnel_reserved`, the segment's own row addresses no booking is given) with the forced-command account `cloud-booking` callers have on the anchor
 and its caller key ([node_anchor](#node_anchor) is the anchor's side); `booking_state_mount`, the mount the
@@ -217,17 +218,18 @@ first install and becomes the service's. A mount the model moves leaves the old 
 
 ### The account table of a directory site
 
-The service reads the estate's group through SSSD at every poll, in a thread the poll does not wait for,
-and before every push to a node, which waits at most 20 seconds and goes on with the table in place. SSSD
-answers from its caches, so a change in the directory counts once SSSD has it: within 15 minutes while
-the directory is reachable (`identity_client_cache_timeout`, 10 minutes, and the 5 of SSSD's memory cache),
-not at all while it is not. `sss_cache -u <login> -g <group>` as root shortens that.
+Where the users are a directory's, the site's own or a hosted one, the service reads the estate's group
+through the booking host's SSSD at every poll, in a thread the poll does not wait for, and before every
+push to a node, which waits at most 20 seconds and goes on with the table in place. SSSD answers from its
+caches, so a change in the directory counts once SSSD has it: within 15 minutes while the directory is
+reachable (`identity_client_cache_timeout` or `ldap_client_cache_timeout`, 10 minutes, and the 5 of SSSD's
+memory cache), not at all while it is not. `sss_cache -u <login> -g <group>` as root shortens that.
 
 | SSSD says | The table |
 |---|---|
 | the group and its members | a name the group lacks is out at once, whatever the lookups after it say; a member with a key and an enabled account is in |
 | the group, with nobody in it | empty, and an empty login database goes to a running node at `job update` |
-| a member is disabled (`nsAccountLock`, over InfoPipe) | out at once too, also while still a member of the group and with keys |
+| a member is disabled (the site's directory alone: `nsAccountLock`, over InfoPipe) | out at once too, also while still a member of the group and with keys |
 | a member has no key | out |
 | a member cannot be read while another can | out, after a second try: SSSD answers alike for a user it does not know, and somebody kept who should be gone is worse than somebody who waits a poll |
 | the group, but no member can be read | who left is out, the others keep the record they had, nobody comes in |
@@ -245,15 +247,27 @@ What SSSD does not let the service tell apart:
 - **A cached answer** looks like a fresh one.
 - **An expired account.** Only the lock `ipa user-disable` sets is read; an expired principal or password
   is not a lock, and its keys stay.
+- **A suspended user of a hosted directory.** The provider's LDAP still finds the user and states nothing
+  that says suspended: the person stays in the table while in the estate's group with a key. `fundament
+  play SITE identity.offboard` removes the memberships and the keys before it suspends
+  ([identity.md#people-on-a-hosted-directory](identity.md#people-on-a-hosted-directory)); a suspension by
+  hand at the provider takes nobody out until the person also leaves the group
+  ([adr](adr/hosted-directory-access-ends-by-membership-and-key.md), proposed).
 
 A start without an answer begins with no account, says `users-unanswered`, strips no node and takes the first
 answer a later poll gets. A booked node that runs keeps the accounts it has until `fundament-booking job
 update`, which its owner or root starts: the table reaches a node only with a push.
 
-The type's `infopipe_readers` admits the account `fundament-booking` to InfoPipe, and `identity_client` (phase
-identity, so before the service) serves it the lock there. A booking host on which only the booking role was
-converged can read nobody, or reads every account as enabled where an earlier converge admitted the account
-without the lock: converge the host whole.
+The type's `infopipe_readers` admits the account `fundament-booking` to InfoPipe, and the host's directory
+client, `identity_client` or `ldap_client` (phase identity, so before the service), serves it the mail there
+and, on the site's directory, the lock. A booking host on which only the booking role was converged can read
+nobody, or reads every account as enabled where an earlier converge admitted the account without the lock:
+converge the host whole.
+
+A hosted directory holds the estate's group as one with the POSIX gid `identity.yml` pins, since SSSD skips
+a group without one and the nodes take the model's gid; a member needs a POSIX account and a key there,
+both of which onboarding writes. Who may use the CLI on the booking host is the host's access rules, as on
+every backend.
 
 ## node_anchor
 

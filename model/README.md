@@ -1022,8 +1022,8 @@ lists them in onboard order. The product's `cloud-booking` declares `cloud`
 
 `estate_persons(site, estate)`: on a site without a directory every enabled
 member of the estate's group as `(login, uid, gid, gecos, mail, keys)`, the
-gid the estate group's; None on a directory site, where the directory
-answers. A `vpn` segment may name `members` (an identity group):
+gid the estate group's; None on a directory or hosted-ldap site, where the
+directory answers. A `vpn` segment may name `members` (an identity group):
 `vpn_identities(site, segment)` is `(group, persons)`, persons None on a
 directory site, where the converge expands the group.
 

@@ -90,11 +90,12 @@ argument_specs:
         elements: dict
         default: []
         description: "The account table, `{login, uid, gid, gecos, mail, keys}` per person of the
-          estate's group; empty on a directory site, which the service reads live. Bound."
+          estate's group; empty where the users are a directory's, which the service reads live. Bound."
       booking_users_group:
         type: str
         default: ""
-        description: The group read live through SSSD on a realm member; empty otherwise. Bound.
+        description: The group read live through the host's SSSD where the users are a
+          directory's, the site's or a hosted one; empty otherwise. Bound.
       booking_dns_zone:
         type: str
         default: ""

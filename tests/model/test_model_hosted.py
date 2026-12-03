@@ -35,6 +35,19 @@ def test_the_client_binding(hosted):
     assert bind_ldap_client(hosted, "docs")["ldap_client_access_groups"] == ["admins-it"]
 
 
+def test_a_service_that_reads_the_directory_is_admitted_to_infopipe(hosted, copy_hosted):
+    """Without it the booking service can read no member of its estate's group."""
+    assert bind_ldap_client(hosted, "docs")["ldap_client_infopipe_readers"] == []
+    copy_hosted.write("catalogue/service-types.yml", {"indexer": {
+        "description": "Reads persons' mail addresses.", "user_text": "Indexes.",
+        "endpoints": {}, "units": [], "infopipe_readers": ["indexer"]}})
+    services = copy_hosted.data("services.yml")
+    services["indexer"] = {"type": "indexer", "provided_by": {"host": "docs"}}
+    copy_hosted.write("services.yml", services)
+    bound = bind_ldap_client(copy_hosted.load(), "docs")
+    assert bound["ldap_client_infopipe_readers"] == ["indexer"]
+
+
 def test_the_external_issuer_imports_secrets_and_gates_by_the_group_api(hosted):
     slots = {d.ref: d.slot.gate for d in derive(hosted)[0]}
     assert slots["host/desk1/ldap-client"] == "stop"

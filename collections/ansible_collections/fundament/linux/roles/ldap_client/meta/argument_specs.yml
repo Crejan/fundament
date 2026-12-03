@@ -53,6 +53,16 @@ argument_specs:
         description: The host's sudo grants, {name, group, account, commands, runas,
           options}; one of group and account is set; commands are absolute paths or
           [ALL]. Bound.
+      ldap_client_infopipe_readers:
+        type: list
+        elements: str
+        default: []
+        description: The local logins that read user attributes (mail) over SSSD's
+          InfoPipe, beside root; empty, no InfoPipe. Bound.
+      ldap_client_cache_timeout:
+        type: int
+        default: 600
+        description: SSSD's entry cache timeout in seconds.
       ldap_client_offline_days:
         type: int
         default: 30

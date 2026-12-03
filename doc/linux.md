@@ -714,8 +714,10 @@ Inputs bound by `bind_ldap_client`: `ldap_client_uri`, `ldap_client_search_base`
 bases' common suffix), `ldap_client_user_base`, `ldap_client_group_base`,
 `ldap_client_min_id` and `_max_id` (the provider's `id_range`), `ldap_client_tls` (the
 slot `host/<host>/ldap-client`), `ldap_client_access_groups` (`people.admitted`: the
-groups of the host's classes and `all`), `ldap_client_grants` (`grants_on`). Class or
-host: `ldap_client_offline_days` (default 30, 0 forever).
+groups of the host's classes and `all`), `ldap_client_grants` (`grants_on`),
+`ldap_client_infopipe_readers` (the `infopipe_readers` of the host's service types: the
+booking service). Class or host: `ldap_client_offline_days` (default 30, 0 forever),
+`ldap_client_cache_timeout` (default 600 seconds, how long SSSD answers from its cache).
 
 What it renders, in order:
 
@@ -728,7 +730,9 @@ What it renders, in order:
   the distribution's CA bundle, `rfc2307bis` with the matching rule in chain, the
   provider's `sshPublicKey`, `min_id`/`max_id`, `auto_private_groups` (gid = uid),
   `override_homedir /home/%u`, cached credentials expiring after the offline days. Access
-  is `simple` over the admitted groups, or `deny` without any.
+  is `simple` over the admitted groups, or `deny` without any. With InfoPipe readers also
+  `sssd-dbus`, the readers as system users, the mail as an extra attribute, the `ifp`
+  section admitting root and them, and `sssd-ifp.service`.
 - The responder sockets and SSSD (restart on a changed configuration or certificate),
   the unit drop-in that waits for the network and restarts SSSD.
 - `sss` after `files` for passwd, group and shadow in `nsswitch.conf`.
@@ -750,6 +754,9 @@ Traps:
 - `sshPublicKey` is set through the vendor's admin API, not the console.
 - Offline login works only for a user who signed in once while the directory answered.
 - Root never asks SSSD: a hung responder would outlast `LoginGraceTime`.
+- A suspended user is still found by LDAP search, with nothing that says suspended, and a
+  key login asks for no password: what ends it is losing the admitted group or the key,
+  which offboarding does before it suspends.
 
 ## identity_client
 

@@ -198,11 +198,11 @@ class BookingConfig(BaseModel):
     notify_stall_minutes: int = Field(default=20, ge=0, le=1440)
     # The account table (uid, email per user); NSS is only the fallback.
     users_file: str = "/etc/fundament-booking/users.toml"
-    # Set on a host joined to the realm: the group whose members are read
-    # live through SSSD, at every poll and before every push, so a rotated key
-    # or a removed person does not wait for a deploy. Empty, or a host that is
-    # not joined, falls back to users_file; so does a start the directory does
-    # not answer, until it does.
+    # Set where the users are a directory's: the group whose members are read
+    # live through the host's SSSD, at every poll and before every push, so a
+    # rotated key or a removed person does not wait for a deploy. Empty: the
+    # table is users_file; so it is at a start the directory does not answer,
+    # until it does.
     users_group: str = ""
     users_uid_floor: int = 0  # skip system accounts
     # The node's WireGuard tunnel, managed by the service (keys made on the

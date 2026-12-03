@@ -25,7 +25,7 @@
     booking_notify_on: "{{ booking_notifier_ref | length > 0 }}"
     booking_tunnel_keyed: "{{ booking_tunnel_key_ref | length > 0 }}"
 
-# dbus: dbus-send, which a directory site's account table is read with.
+# dbus: dbus-send, which a directory's account table is read with.
 - name: Install what the service shells out to and the completion loader
   ansible.builtin.apt:
     name:

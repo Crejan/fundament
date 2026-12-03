@@ -1,5 +1,5 @@
-"""Where account facts come from: SSSD on an IPA-joined host, the shipped
-table otherwise, and NSS for a uid the table does not carry.
+"""Where account facts come from: SSSD where the users are a directory's, the
+shipped table otherwise, and NSS for a uid the table does not carry.
 
 Kept apart from model.py deliberately: the models describe what an account IS,
 this module goes and finds one. Everything here can fail on a stalled lookup,
@@ -34,8 +34,9 @@ def _run(argv: list[str], timeout: int = 10) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-# What NSS has no place for comes over SSSD's InfoPipe (the realm client admits
-# the service's account there): the address, and whether the account is disabled.
+# What NSS has no place for comes over SSSD's InfoPipe (the host's directory
+# client admits the service's account there): the address, and whether the
+# account is disabled, where the directory says so over SSSD.
 # dbus-send rather than a D-Bus binding: the service already shells out for every
 # other local lookup.
 _IFP_ATTR_RE = re.compile(
@@ -95,18 +96,18 @@ def sssd_members(group: str) -> set[str]:
 
 def sssd_records(members: dict[str, dict[str, str] | None], uid_floor: int,
                  known: dict[str, UserRecord]) -> dict[str, UserRecord]:
-    """The account table read live from IPA through SSSD, on a host joined to it,
-    from the members' names and attributes.
+    """The account table read live from the directory through SSSD, from the
+    members' names and attributes.
 
-    Same shape and same source as the table `directory` renders - the allowlist
-    group's members, each with uid/gid/gecos, their IPA SSH keys and their mail -
-    but read at the moment it is used, so a key rotated in IPA reaches a node
-    without waiting for a deploy to ship a new file. It goes through SSSD rather
-    than LDAP because the service runs unprivileged and has no keytab, and
-    because SSSD is already the host's IPA client: `sss_ssh_authorizedkeys` is
-    the very command sshd here authorises these users with, so the node is
-    projected from exactly what the bastion itself trusts. SSSD's cache also
-    keeps this answerable while IPA is briefly unreachable.
+    Same shape as the table the role renders - the allowlist group's members,
+    each with uid/gid/gecos, their SSH keys and their mail - but read at the
+    moment it is used, so a rotated key reaches a node without waiting for a
+    deploy. It goes through SSSD rather than LDAP because the service runs
+    unprivileged and holds no directory credential, and because SSSD is already
+    the host's directory client: `sss_ssh_authorizedkeys` is the very command
+    sshd here authorises these users with, so the node is projected from exactly
+    what the booking host itself trusts. SSSD's cache also keeps this answerable
+    while the directory is briefly unreachable.
 
     A member who cannot be read is out while SSSD answers for another: he may be
     deleted or disabled, and somebody kept who should be gone is worse than
@@ -114,8 +115,7 @@ def sssd_records(members: dict[str, dict[str, str] | None], uid_floor: int,
     is the failure SSSD's and not his: Unanswered, or, where it stopped on the
     way, what `known` has of those it did not get to.
 
-    An account without a key is skipped: it could not log in anyway, and the
-    directory-side projection drops it for the same reason.
+    An account without a key is skipped: it could not log in anyway.
     """
     found = {name: _sssd_record(name, attrs) for name, attrs in members.items()}
     unread = [name for name, record in found.items() if record is None]

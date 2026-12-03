@@ -38,8 +38,13 @@ auto_private_groups = true
 # The directory's homeDirectory default is no per-user path.
 override_homedir = /home/%u
 shell_fallback = /bin/bash
+entry_cache_timeout = {{ ldap_client_cache_timeout }}
 cache_credentials = true
 account_cache_expiration = {{ ldap_client_offline_days }}
+{% if ldap_client_infopipe_readers %}
+# mail is no NSS field: InfoPipe is how a local service reads it.
+ldap_user_extra_attrs = mail:mail
+{% endif %}
 
 [nss]
 homedir_substring = /home
@@ -48,3 +53,9 @@ homedir_substring = /home
 offline_credentials_expiration = {{ ldap_client_offline_days }}
 
 [ssh]
+{% if ldap_client_infopipe_readers %}
+
+[ifp]
+user_attributes = +mail
+allowed_uids = {{ (['root'] + ldap_client_infopipe_readers) | join(', ') }}
+{% endif %}

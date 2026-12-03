@@ -3,5 +3,7 @@
 # facts are bound and have no default.
 ldap_client_access_groups: []
 ldap_client_grants: []
+ldap_client_infopipe_readers: []
+ldap_client_cache_timeout: 600
 # Days a cached password still signs in while the directory is unreachable; 0 is forever.
 ldap_client_offline_days: 30
