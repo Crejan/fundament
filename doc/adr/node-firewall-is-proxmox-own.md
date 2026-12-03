@@ -2,7 +2,7 @@
 id: node-firewall-is-proxmox-own
 title: A Proxmox node's firewall is Proxmox's own, written whole from the model and switched on by the site node by node
 date: 2026-12-03
-status: proposed
+status: accepted
 ---
 
 # A Proxmox node's firewall is Proxmox's own, written whole from the model and switched on by the site node by node

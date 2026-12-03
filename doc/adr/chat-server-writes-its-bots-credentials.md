@@ -2,7 +2,7 @@
 id: chat-server-writes-its-bots-credentials
 title: The chat server's converge writes its bots' credentials, and a writer converges before its readers
 date: 2026-12-03
-status: proposed
+status: accepted
 ---
 
 # The chat server's converge writes its bots' credentials, and a writer converges before its readers
