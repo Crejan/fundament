@@ -290,45 +290,45 @@ spelled out.
 
 ## What a site provides
 
-| Input | Set in | What it is | In the source |
-|---|---|---|---|
-| Class `desktop`, `realtime`, `license-server` | `hosts/<name>.yml` | What the host is for | Inventory groups |
-| Hardware row `gpu: {vendor: nvidia, driver: ...}` | `catalogue/hardware/` | Selects `nvidia_desktop` | A group of GPU hosts |
-| `kernel.isolated_cpus` | CPU row or host | The set to isolate; follows the core count | Per CPU group, in one whole cmdline string |
-| `kernel.cmdline.add` | hardware, CPU, class, host | The site's own tokens, such as a `pstate` driver on a CPU row and `nomodeset` on a headless board | Same strings |
-| `dcv_server_seat_group` (str, required) | class | Who may claim a seat; in the directory, or local with `dcv_server_seat_sudoers` | A directory group |
-| `dcv_server_seat_sudoers` (bool, default false) | class | Local sudo rule for the helpers; a realm site keeps a directory rule instead | On cloud nodes |
-| Directory sudo rule for the seat group | directory | Runs `/usr/local/sbin/_fundament-claim-seat-helper` and the release helper, without a password | A rule of the directory server |
-| Service of type `dcv` with `params: {license: <service>}` | `services.yml` | Provided by every host that runs `dcv_server` (its class or the host); names the seat's license service, empty only where the provider licenses DCV itself. A host that runs `dcv_server` and provides none is refused, since the product never guesses a licence. Flows to it give the viewers port 8443 tcp and udp | A scalar per group, and hand-written firewall rules |
-| Service of type `dcv-license` | `services.yml` | The license server, with flows from the seats to `rlm` and `isv` | A scalar per group |
-| An FQDN for the license host, resolvable from the seats | `hosts/`, DNS | The endpoint is `<rlm>@<fqdn>`, so moving it is a DNS edit | One DNS name |
-| Or a forward of the license service's `rlm` (and `isv`) through another host | `services.yml` | Where the license host has no FQDN (a hub's bridge): the endpoint is the forward's port at the via host's name on the forward's segment, its address where that segment has no zone; flows to the service reach the forward | The hub's tunnel address |
-| A forward or flow from an estate's tunnel segment to the license service | `services.yml`, `policy.yml` | On the node class neither of the two above: the endpoint is the provider's address the tunnel's flows to the service route, the one a booked node reaches ([model/cloud.md](model/cloud.md#dcv-on-booked-nodes)) | The license VM's tunnel address |
-| Slots `service/<license>/license-file`, `isv-settings` | store; a second instance points at the first with `secrets:` | The signed license and `nice.set`, gate stop. The license's `HOST` port must be 5053 and its `ISV` port 5054, or the site overrides the endpoints | Two files |
-| The licensed MAC on the license host's port | `hosts/<name>.yml` | RLM's host id; one MAC on two hosts is refused unless both NIC rows say `shared_mac: true` with a `why` and the hosts share no segment (two instances on separate L2 domains, [model/hosts.md](model/hosts.md#interfaces)) | The container's MAC |
-| `dcv_server_token_ttl` (int, default 28800) | class | Connect token lifetime, seconds | 8 h on desktops, a day on cloud nodes |
-| `dcv_server_idle_timeout` (int, default 1080) | class | Minutes before an idle client drops | 18 h |
-| `dcv_server_host_mode` (`fqdn`, `public_ip`) | class | What the connect URL names | Public address on cloud nodes |
-| `dcv_server_disable_quic` (bool, default false) | class | TCP only over a public path | On cloud nodes |
-| `dcv_server_install_xfce` (bool, default true) | class | XFCE for virtual sessions | Off on cloud nodes |
-| `dcv_server_session_owner` (str, default empty) | host | A named console owner, sudo for `dcv` | One person's account, on some hosts |
-| Service of type `seat-manager` with `params: {account, entitled_group, trusted_segments, shared_account}` | `services.yml` | The seat manager's host, its account (an identity account with `auth: [keytab]` whose groups the seats' access admits), who may reserve, whose sources its verify endpoints trust; published through the proxy, which derives its OIDC client | Host values of the source's container |
-| Directory sudo rule for the seat manager's account | `identity.yml` grants | Runs `/usr/local/sbin/_fundament-server-claim-helper` and the release helper as root without a password, on the seats' class | A rule of the directory server |
-| Service of type `place` with `params: {release, binding, admin_groups, accounts, sessions, token_ttl}`, published with `auth: {oidc: {groups}}` | `services.yml` | [How a site models it](#how-a-site-models-it); instead of a seat manager, whose account, keytab, sudo rule and checkout it needs none of | - |
-| `seat_manager_checkout` (path, required) | host or class | The seat manager's checkout on the controller | A path beside the provisioning checkout |
-| `seat_manager_dashboard_url_template` (str, default empty) | host or class | A seat's dashboard link, `{instance}` and `{hostname}` substituted in the browser; empty hides it | A link to the node dashboard |
-| `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum | The same URL |
-| `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome` (bool) | class | Desktop size, Chrome | Minimal without Chrome on cloud nodes |
-| `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords | 2 h, 0 on cloud nodes |
-| `nvidia_desktop_seat_force` (bool, default false) | host, for one converge | Change the driver on a busy seat | `FORCE_BUSY=1` on a driver refresh |
-| `nvidia_desktop_driver_version` (str) | class | Only a version both pinned patch scripts list; refused otherwise | A pin |
-| `nvidia_desktop_prime`, `nvidia_desktop_customedid`, `_customedid_targets` | hardware row | A hybrid laptop; a bad dummy plug | Per host |
-| `realtime_tuning_port_glob` (str, default empty) | class | The low-latency ports under `/sys/class/net`, such as `fb*` | The site's port prefix |
-| `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports | 4096 |
-| `realtime_tuning_max_freq` (str, default empty) | CPU row | cpufrequtils `MAX_SPEED`; a cap with thermal headroom | Per CPU |
-| `realtime_tuning_power_limit_w` (int, default 0) | hardware row | PL1 where the firmware exposes none | Per board |
-| Members of the entitlement `fieldbus`'s group, `ent-fieldbus` | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)). The right lands on every host that runs the role, a site class that takes the profile `realtime` without the class included, once a host of the class `realtime` puts `fieldbus` in force; a site with no such host declares a site entitlement bringing `fieldbus-ports` to its class, or the binding refuses its hosts | A directory group, a class value |
-| `ethercat_cap_port_glob` (str, required) | class | A sudoers glob of the ports, such as `fb[0-9]` | The site's port prefix |
+| Input | Set in | What it is |
+|---|---|---|
+| Class `desktop`, `realtime`, `license-server` | `hosts/<name>.yml` | What the host is for |
+| Hardware row `gpu: {vendor: nvidia, driver: ...}` | `catalogue/hardware/` | Selects `nvidia_desktop` |
+| `kernel.isolated_cpus` | CPU row or host | The set to isolate; follows the core count |
+| `kernel.cmdline.add` | hardware, CPU, class, host | The site's own tokens, such as a `pstate` driver on a CPU row and `nomodeset` on a headless board |
+| `dcv_server_seat_group` (str, required) | class | Who may claim a seat; in the directory, or local with `dcv_server_seat_sudoers` |
+| `dcv_server_seat_sudoers` (bool, default false) | class | Local sudo rule for the helpers; a realm site keeps a directory rule instead |
+| Directory sudo rule for the seat group | directory | Runs `/usr/local/sbin/_fundament-claim-seat-helper` and the release helper, without a password |
+| Service of type `dcv` with `params: {license: <service>}` | `services.yml` | Provided by every host that runs `dcv_server` (its class or the host); names the seat's license service, empty only where the provider licenses DCV itself. A host that runs `dcv_server` and provides none is refused, since the product never guesses a licence. Flows to it give the viewers port 8443 tcp and udp |
+| Service of type `dcv-license` | `services.yml` | The license server, with flows from the seats to `rlm` and `isv` |
+| An FQDN for the license host, resolvable from the seats | `hosts/`, DNS | The endpoint is `<rlm>@<fqdn>`, so moving it is a DNS edit |
+| Or a forward of the license service's `rlm` (and `isv`) through another host | `services.yml` | Where the license host has no FQDN (a hub's bridge): the endpoint is the forward's port at the via host's name on the forward's segment, its address where that segment has no zone; flows to the service reach the forward |
+| A forward or flow from an estate's tunnel segment to the license service | `services.yml`, `policy.yml` | On the node class neither of the two above: the endpoint is the provider's address the tunnel's flows to the service route, the one a booked node reaches ([model/cloud.md](model/cloud.md#dcv-on-booked-nodes)) |
+| Slots `service/<license>/license-file`, `isv-settings` | store; a second instance points at the first with `secrets:` | The signed license and `nice.set`, gate stop. The license's `HOST` port must be 5053 and its `ISV` port 5054, or the site overrides the endpoints |
+| The licensed MAC on the license host's port | `hosts/<name>.yml` | RLM's host id; one MAC on two hosts is refused unless both NIC rows say `shared_mac: true` with a `why` and the hosts share no segment (two instances on separate L2 domains, [model/hosts.md](model/hosts.md#interfaces)) |
+| `dcv_server_token_ttl` (int, default 28800) | class | Connect token lifetime, seconds |
+| `dcv_server_idle_timeout` (int, default 1080) | class | Minutes before an idle client drops |
+| `dcv_server_host_mode` (`fqdn`, `public_ip`) | class | What the connect URL names |
+| `dcv_server_disable_quic` (bool, default false) | class | TCP only over a public path |
+| `dcv_server_install_xfce` (bool, default true) | class | XFCE for virtual sessions |
+| `dcv_server_session_owner` (str, default empty) | host | A named console owner, sudo for `dcv` |
+| Service of type `seat-manager` with `params: {account, entitled_group, trusted_segments, shared_account}` | `services.yml` | The seat manager's host, its account (an identity account with `auth: [keytab]` whose groups the seats' access admits), who may reserve, whose sources its verify endpoints trust; published through the proxy, which derives its OIDC client |
+| Directory sudo rule for the seat manager's account | `identity.yml` grants | Runs `/usr/local/sbin/_fundament-server-claim-helper` and the release helper as root without a password, on the seats' class |
+| Service of type `place` with `params: {release, binding, admin_groups, accounts, sessions, token_ttl}`, published with `auth: {oidc: {groups}}` | `services.yml` | [How a site models it](#how-a-site-models-it); instead of a seat manager, whose account, keytab, sudo rule and checkout it needs none of |
+| `seat_manager_checkout` (path, required) | host or class | The seat manager's checkout on the controller |
+| `seat_manager_dashboard_url_template` (str, default empty) | host or class | A seat's dashboard link, `{instance}` and `{hostname}` substituted in the browser; empty hides it |
+| `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum |
+| `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome` (bool) | class | Desktop size, Chrome |
+| `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords |
+| `nvidia_desktop_seat_force` (bool, default false) | host, for one converge | Change the driver on a busy seat |
+| `nvidia_desktop_driver_version` (str) | class | Only a version both pinned patch scripts list; refused otherwise |
+| `nvidia_desktop_prime`, `nvidia_desktop_customedid`, `_customedid_targets` | hardware row | A hybrid laptop; a bad dummy plug |
+| `realtime_tuning_port_glob` (str, default empty) | class | The low-latency ports under `/sys/class/net`, such as `fb*` |
+| `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports |
+| `realtime_tuning_max_freq` (str, default empty) | CPU row | cpufrequtils `MAX_SPEED`; a cap with thermal headroom |
+| `realtime_tuning_power_limit_w` (int, default 0) | hardware row | PL1 where the firmware exposes none |
+| Members of the entitlement `fieldbus`'s group, `ent-fieldbus` | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)). The right lands on every host that runs the role, a site class that takes the profile `realtime` without the class included, once a host of the class `realtime` puts `fieldbus` in force; a site with no such host declares a site entitlement bringing `fieldbus-ports` to its class, or the binding refuses its hosts |
+| `ethercat_cap_port_glob` (str, required) | class | A sudoers glob of the ports, such as `fb[0-9]` |
 
 ## Cloud nodes
 
@@ -341,19 +341,6 @@ names the license service the nodes reach ([model/cloud.md](model/cloud.md#dcv-o
 
 ## Known gaps
 
-- **RLM host id:** the source's playbooks asserted after the role that `rlmutil rlmhostid` reports the licensed MAC.
-  Not ported: a wrong MAC shows only as refused checkouts.
-- **IOMMU tokens** are not derived, since a CPU row names no vendor: a hypervisor with passthrough states them with
-  `cmdline.add`. `fundament.virt.proxmox`'s `tasks/passthrough.yml` still writes its own line, so `boot` is not yet the
-  only writer. They coexist: the drop-in appends to `GRUB_CMDLINE_LINUX`, and the merge into `/etc/kernel/cmdline` removes
-  only recorded keys.
-- **A newer kernel of another flavour stops the host:** the source rebooted into the realtime kernel and purged the
-  generic ones; `boot` does neither. Where an installer left a newer HWE or generic kernel beside the wanted flavour, the
-  host fails naming it until someone purges it by hand. Expect this on a fresh machine.
-- **`dcv.conf` written whole** rests on the vendor's file holding only comments for what this leaves unset, not checked
-  against an installed package. Compare on the first host.
-- **A `dcv.conf` change drops sessions,** and no seat gate stands before it.
-- **The verifier is not restarted on a new host kit build:** it stays on the old environment until its next restart.
 - **The seat manager's sudo rule** is the site's: a grant in `identity.yml`, since the product cannot name the
   account. Without it the server helpers refuse through sudo, not through `seat.conf`. `place`'s account and
   its rule are the type's own.

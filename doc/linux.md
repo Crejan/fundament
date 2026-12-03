@@ -1332,32 +1332,25 @@ Traps:
 
 ### The ported host roles
 
-One row per input a site sets. The last column says what the source did, in words; the role
-default applies where a row is left unset.
+One row per input a site sets; the role default applies where a row is left unset.
 
-| Input | Set in | What it is | In the source |
-|---|---|---|---|
-| Flows to each host's ssh service and other ports | `policy.yml` `flows` | `ufw_base_rules` derives from them (bound). `ufw_base` refuses to enable without a NIC-wide port 22 rule or an all-ports rule | A hand-written rule list per host and class, composed from named source sets |
-| `ufw_base_enabled` (bool, default true) | class or host | Enable the firewall; false applies the rules and leaves it off, and the load reports each class or host that sets it (doc/model/policy.md, The firewall on the endpoints) | Off on workstations, realtime and camera hosts and the directory server; on elsewhere, and on one travelling endpoint |
-| Group `ssh-forwarding-open` | `policy.yml` `groups` | Segments whose sessions keep `-R`; absent, no host writes the Match block | The lab's IPv4 aggregate and IPv6 prefix, without the backend segment |
-| Group `ssh-forwarding-closed` | `policy.yml` `groups` | Segments or hosts negated out of the open set; hosts of class `bastion` are negated without being listed | The VPN pools, which reach port 22 without passing the bastion, and the bastion |
-| Class `bastion` on the jump hosts | `hosts/<name>.yml` | Their addresses become `ssh_server_boundary_sources` (bound), pinned to one session | The bastion's addresses |
-| `ssh_server_max_sessions` (int, default 1) | class (`managed` for the fleet) | Global MaxSessions | Relaxed to several dozen fleet-wide for multiplexing |
-| `ssh_server_x11_forwarding` (bool, default false) | class | Hands X11 back to the open sources | On for the hosts users log in to, off elsewhere |
-| `ssh_server_boundary_extra` (list, default empty) | class | Match Address terms pinned to one session beyond the bastions | Cloud nodes: every source but loopback, since the node is its own boundary |
-| `ssh_server_allow_groups` (list, default empty) | host | sshd AllowGroups, a backstop under the directory's access rules; must hold `root` | On the file server and the seat manager: root, the infrastructure admins' role group and the diagnostic observers' group |
-| Jobs | `jobs.yml` | `monitored_job_jobs` derives from them (bound); the row runs where a host has a job | A declaration list in the inventory's group variables |
-| `app_updates_enabled` (bool, default true) | class or host | Install the update timer | Off on the island's client, whose venue uplink is no place to pull updates |
-| `udev_rules_files` (map, default empty) | class or hardware row | Rule file name to its content; no file ships with the product | Two files on the realtime hosts, for a USB force gauge and a USB depth camera, under the source role's `files/` |
-| `base_packages_extra` (list, default empty) | class | Packages beside `base`'s CLI set. `iftop`, `nethogs` and `dhcpdump` are Debian-family only, so a class with RHEL hosts leaves them out | The fleet's CLI list also held `emacs-nox`, `zsh`, `nmap` and those three |
-| Slots `host/<host>/dkms-mok-key`, `dkms-mok-cert` (class `workstation`) | store, `shared_slots` to one site value | The MOK private key and certificate, both PEM; gate stop, so a workstation's converge stops until they exist. Convert a DER certificate first: `openssl x509 -inform DER -in <file> -outform PEM` | One site key and a DER certificate, as files |
-| Slot `host/<host>/mok-enroll-password` (class `workstation`) | store | MokManager's one-time password, read by `mok_enroll`; generated per host unless `shared_slots` points it at one value | One site password, as a file |
-| `dkms_signing_enroll` (bool, default true) | hardware row | Import the key at enrolment | Off on one board class that runs no DKMS module |
-| `modules` and `dkms_module_packages` (map, default empty) | hardware row, `modules` and `params` | Per out-of-tree module the board needs, its DKMS package `{dkms, version, url, sha256, blacklist}`; `dkms_module` runs where `modules` is set (predicate `hardware_module`, class `workstation`) and installs each listed module's package after its digest check, then blacklists the in-tree driver; a listed module without a package row is a finding at load on the host | One NIC driver from a third party's release page, installed without a digest |
-| `login_gate_previous_dropins`, `_files`, `_pam_markers` (lists, default empty) | class | What a previous gate of the site installed beyond the product's list (`05-ipa-mfa.conf`, `pam-check-tgt.py` and `.sh`, the `pam-check-tgt` marked block): its settings file, another checker; removed once this gate is in place | The gate's settings under the source's prefix, beside its checker |
-
-## Not run on a host
-
-No role here has run against a real host from the agent sandbox, which refuses the local port
-`ansible-playbook` binds. Verification is the acceptance site: load, then converge, then idempotent
-second run and `--check`.
+| Input | Set in | What it is |
+|---|---|---|
+| Flows to each host's ssh service and other ports | `policy.yml` `flows` | `ufw_base_rules` derives from them (bound). `ufw_base` refuses to enable without a NIC-wide port 22 rule or an all-ports rule |
+| `ufw_base_enabled` (bool, default true) | class or host | Enable the firewall; false applies the rules and leaves it off, and the load reports each class or host that sets it (doc/model/policy.md, The firewall on the endpoints) |
+| Group `ssh-forwarding-open` | `policy.yml` `groups` | Segments whose sessions keep `-R`; absent, no host writes the Match block |
+| Group `ssh-forwarding-closed` | `policy.yml` `groups` | Segments or hosts negated out of the open set; hosts of class `bastion` are negated without being listed |
+| Class `bastion` on the jump hosts | `hosts/<name>.yml` | Their addresses become `ssh_server_boundary_sources` (bound), pinned to one session |
+| `ssh_server_max_sessions` (int, default 1) | class (`managed` for the fleet) | Global MaxSessions |
+| `ssh_server_x11_forwarding` (bool, default false) | class | Hands X11 back to the open sources |
+| `ssh_server_boundary_extra` (list, default empty) | class | Match Address terms pinned to one session beyond the bastions |
+| `ssh_server_allow_groups` (list, default empty) | host | sshd AllowGroups, a backstop under the directory's access rules; must hold `root` |
+| Jobs | `jobs.yml` | `monitored_job_jobs` derives from them (bound); the row runs where a host has a job |
+| `app_updates_enabled` (bool, default true) | class or host | Install the update timer |
+| `udev_rules_files` (map, default empty) | class or hardware row | Rule file name to its content; no file ships with the product |
+| `base_packages_extra` (list, default empty) | class | Packages beside `base`'s CLI set. `iftop`, `nethogs` and `dhcpdump` are Debian-family only, so a class with RHEL hosts leaves them out |
+| Slots `host/<host>/dkms-mok-key`, `dkms-mok-cert` (class `workstation`) | store, `shared_slots` to one site value | The MOK private key and certificate, both PEM; gate stop, so a workstation's converge stops until they exist. Convert a DER certificate first: `openssl x509 -inform DER -in <file> -outform PEM` |
+| Slot `host/<host>/mok-enroll-password` (class `workstation`) | store | MokManager's one-time password, read by `mok_enroll`; generated per host unless `shared_slots` points it at one value |
+| `dkms_signing_enroll` (bool, default true) | hardware row | Import the key at enrolment |
+| `modules` and `dkms_module_packages` (map, default empty) | hardware row, `modules` and `params` | Per out-of-tree module the board needs, its DKMS package `{dkms, version, url, sha256, blacklist}`; `dkms_module` runs where `modules` is set (predicate `hardware_module`, class `workstation`) and installs each listed module's package after its digest check, then blacklists the in-tree driver; a listed module without a package row is a finding at load on the host |
+| `login_gate_previous_dropins`, `_files`, `_pam_markers` (lists, default empty) | class | What a previous gate of the site installed beyond the product's list (`05-ipa-mfa.conf`, `pam-check-tgt.py` and `.sh`, the `pam-check-tgt` marked block): its settings file, another checker; removed once this gate is in place |

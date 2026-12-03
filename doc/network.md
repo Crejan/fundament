@@ -660,30 +660,3 @@ refreshes it, and nothing alerts on the box's copy.
 
 By hand: link a portal template to its zone once in the GUI, and start the portal service off-hours; a
 start disconnects every session.
-
-## What went to the site
-
-| Unit | Why | What it would need to move here |
-|---|---|---|
-| Carrying another site's hand-made overrides onto a travelling segment | It read one site's appliance export; its reservations are the site's travelling machines now ([model/part.md#travelling-machines](model/part.md#travelling-machines)) | The export as an input |
-| An offline plan against an exported config | The same export reader | The same; `--check` against the box is the product's plan |
-
-Dropped: the retirement of an earlier LLDP timer, which no new host carries.
-
-The rules of a travelling site are data: the site writes them as flows with `deny` in an order class. Nothing
-of the source's hand-written policy file is in the product.
-
-## What virt still has to port
-
-The source's hypervisor guards read its port rows; `fundament.virt.proxmox` has none of them today. If it
-keeps them, each is a query over `interfaces` and its binding:
-
-| Guard | What it says |
-|---|---|
-| Outside port, outside tag | The port and tag the main bridge takes outside |
-| Trunk tags | Every other tagged bridge, for the check that a site's trunk shares no VLAN and no NIC with its main side |
-| Used ports | The physical ports that carry the host's network; one outside it is cabled to nothing |
-| One interface | One interface's address out of the address map, by name or network |
-
-The first three guard a one-way property: a tag or a NIC shared between the sides puts one
-segment on the other's wire. Nothing else enforces it.

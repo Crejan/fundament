@@ -364,23 +364,8 @@ Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. New with `nfs_scratch`:
 
 ## Gaps
 
-What the source does and the product does not yet, each by hand or a later step:
-
-- The first `nfs/` principal: a hand places the directory admin's ticket at
-  `nfs_server_admin_ccache` and the role refuses without it. It wants a contribution of the identity
-  collection, which holds the admin.
-- `setup_zfs_pool.yml` is a playbook and no CLI verb.
-- Key rotation (`zfs change-key`): not ported; it needs a store action that archives the old key,
-  which raw streams and rotation pools keyed with it still need.
-- The provider's own setup (accounts, chroots, snapshots, sshd, the probe key's forced command): not
-  ported; a repository's key and the probe key are authorized by hand.
-- The restore host: not ported.
 - The restore tag of reprovision and its mistyped-tag guard: dropped; two instances sharing one
   repository during a move can restore the other's newest snapshot.
-- Dump entries take the type's `restore` block with `dump` on stdout or into a directory and `load` as
-  a command: a service whose tool writes its own file, or whose load is a task file, needs a wrapper
-  first.
-- SMB shares load in the model and no role serves them.
 
 ## What a site provides
 

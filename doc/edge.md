@@ -246,26 +246,26 @@ Traps:
 
 ## What a site provides
 
-| Input | Set in | What it is | In the source |
-|---|---|---|---|
-| `reverse-proxy` service: `provided_by`, `segments`, `tls: acme`, `exposure` | `services.yml` | The proxy host, on the segments it reaches upstreams and clients on | A dual-homed container on the client and the backend segment |
-| or a site type with `proxy: true` and its site role | `catalogue/service-types.yml`, `collections/` | A proxy of the site's own engine; its publications through `site_publications` | none |
-| `redirects` (map, default empty) | proxy service `params` | Retired name to the name it redirects to, both relative to the base domain | One retired host name, redirected to the captive portal; one alias is an `aliases` entry |
-| `publish` on each service: `names`, `via`, `auth`; `aliases`, `path`, `endpoint`, `upstream_tls` (`plain` acknowledges a clear hop off a backend segment), `rate_limit`, `locations`, `listen`, `hidden`, `default`, `port` | `services.yml` | What the proxy renders, certifies and names | A literal vhost list in the proxy's play |
-| A flow admitting 80 on the proxy | `policy.yml` | `nginx_reverse_proxy_http_redirect` derives from it (bound); none, no listener on 80 | 80 and 443 from anywhere on the proxy, 80 closed on the cloud VM |
-| `nginx_reverse_proxy_index_logout_url` (str, default empty) | host `params` | The landing page's logout link | The captive portal's logout URL |
-| `nginx_reverse_proxy_rate_limits` (dict, default general 30r/s, auth 5r/s) | class | Rate classes; the model's `general` and `auth` must stay keys | The defaults |
-| An IdP service with a public publication `via` a proxy | `services.yml` | The landing page's account link (bound); the gate's issuer. The `idp` type is `tls_front`: `via: self` and a public flow to its ports are refused; a `reverse-proxy` service on the IdP host fronts it | The IdP's URL and realm; an nginx on 443 in front of the engine |
-| `acme` provider: `directory`, `dns`, `dns_hook`; `contact`, `key_type` | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` | The public CA by short name, one DNS hook, no contact |
-| `acme-issuer` service: `provided_by`; `store` (str, default `/srv/certificates`) | `services.yml` | A container on a Proxmox node; where it keeps certificates | The issuer container; a directory shared from the node |
-| A dataset mounted on the issuer at `store` | `storage.yml` | The share a consumer's directory is mounted from; refused at load without one | A plain directory on the node |
-| `presence: ephemeral`, `classes: [managed]` on the issuer's host | `hosts/<name>.yml` | Not expected up between runs; the row needs the class | `onboot: false`, a monitoring marker |
-| `service/<issuer>/dns-env` (record, gate stop) | secret store | The hook's environment, variable name to value: `fundament secret put service/<issuer>/dns-env --from-file F --kind record` | A prefix and a secret, written to an env file on the node and mounted in |
-| `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.1`) | class | The renewal window; the client's tag | 30; the client's default branch |
-| `acme_run_timer_on_calendar`, `acme_run_timer_randomized_delay` | class | The daily schedule, default 02:30 plus an hour | The same |
-| `static-site` service: `provided_by`, `segments`, `endpoints.http` (default 8080), `sites` (one name without `target`, `keep_releases` default 3), `publish` | `services.yml` | The portal, on a backend segment; the site name is the publish entry's | Port 8445; the repository's name as the served root; 3 releases |
-| `sites.<name>` with `target` and `source` | `services.yml` | A site the `web_deploy` play mirrors onto a `web-hosting` provider ([cloud.md](cloud.md#web_deploy)); never this role's | none |
-| `auth: {oidc: {groups: [...]}}` on the publication | `services.yml` | Identity groups the gate admits; none of it, no gate | One entitlement group |
-| `auth: {network: {segments: [...], foreign: [...]}}` on the publication | `services.yml` | The sources the proxy allows, as segments of the site and foreign rows of `policy.yml` (a mesh's prefixes), at least one of them | A literal allow list in the vhost |
-| `service/<service>/oidc-client-secret`, `service/<service>/cookie-secret` (generated) | secret store | The gate's two secrets; `fundament secret init` fills them, the IdP reads the first by pointer | Two files under the secrets directory |
-| `docs_portal_cookie_name` (str, default `_fundament_docs`), `docs_portal_cookie_expire` (str, default 8h), `docs_portal_oauth2_version`, `_sha256` | class | Session cookie and gate binary | A prefixed cookie name, the same lifetime, the same binary |
+| Input | Set in | What it is |
+|---|---|---|
+| `reverse-proxy` service: `provided_by`, `segments`, `tls: acme`, `exposure` | `services.yml` | The proxy host, on the segments it reaches upstreams and clients on |
+| or a site type with `proxy: true` and its site role | `catalogue/service-types.yml`, `collections/` | A proxy of the site's own engine; its publications through `site_publications` |
+| `redirects` (map, default empty) | proxy service `params` | Retired name to the name it redirects to, both relative to the base domain |
+| `publish` on each service: `names`, `via`, `auth`; `aliases`, `path`, `endpoint`, `upstream_tls` (`plain` acknowledges a clear hop off a backend segment), `rate_limit`, `locations`, `listen`, `hidden`, `default`, `port` | `services.yml` | What the proxy renders, certifies and names |
+| A flow admitting 80 on the proxy | `policy.yml` | `nginx_reverse_proxy_http_redirect` derives from it (bound); none, no listener on 80 |
+| `nginx_reverse_proxy_index_logout_url` (str, default empty) | host `params` | The landing page's logout link |
+| `nginx_reverse_proxy_rate_limits` (dict, default general 30r/s, auth 5r/s) | class | Rate classes; the model's `general` and `auth` must stay keys |
+| An IdP service with a public publication `via` a proxy | `services.yml` | The landing page's account link (bound); the gate's issuer. The `idp` type is `tls_front`: `via: self` and a public flow to its ports are refused; a `reverse-proxy` service on the IdP host fronts it |
+| `acme` provider: `directory`, `dns`, `dns_hook`; `contact`, `key_type` | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` |
+| `acme-issuer` service: `provided_by`; `store` (str, default `/srv/certificates`) | `services.yml` | A container on a Proxmox node; where it keeps certificates |
+| A dataset mounted on the issuer at `store` | `storage.yml` | The share a consumer's directory is mounted from; refused at load without one |
+| `presence: ephemeral`, `classes: [managed]` on the issuer's host | `hosts/<name>.yml` | Not expected up between runs; the row needs the class |
+| `service/<issuer>/dns-env` (record, gate stop) | secret store | The hook's environment, variable name to value: `fundament secret put service/<issuer>/dns-env --from-file F --kind record` |
+| `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.1`) | class | The renewal window; the client's tag |
+| `acme_run_timer_on_calendar`, `acme_run_timer_randomized_delay` | class | The daily schedule, default 02:30 plus an hour |
+| `static-site` service: `provided_by`, `segments`, `endpoints.http` (default 8080), `sites` (one name without `target`, `keep_releases` default 3), `publish` | `services.yml` | The portal, on a backend segment; the site name is the publish entry's |
+| `sites.<name>` with `target` and `source` | `services.yml` | A site the `web_deploy` play mirrors onto a `web-hosting` provider ([cloud.md](cloud.md#web_deploy)); never this role's |
+| `auth: {oidc: {groups: [...]}}` on the publication | `services.yml` | Identity groups the gate admits; none of it, no gate |
+| `auth: {network: {segments: [...], foreign: [...]}}` on the publication | `services.yml` | The sources the proxy allows, as segments of the site and foreign rows of `policy.yml` (a mesh's prefixes), at least one of them |
+| `service/<service>/oidc-client-secret`, `service/<service>/cookie-secret` (generated) | secret store | The gate's two secrets; `fundament secret init` fills them, the IdP reads the first by pointer |
+| `docs_portal_cookie_name` (str, default `_fundament_docs`), `docs_portal_cookie_expire` (str, default 8h), `docs_portal_oauth2_version`, `_sha256` | class | Session cookie and gate binary |

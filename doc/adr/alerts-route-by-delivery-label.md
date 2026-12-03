@@ -10,8 +10,8 @@ status: accepted
 ## Context
 
 Routing by alert names makes the routing template know every pack and every
-domain it alerts about. Home text: `doc/observability.md`, "Departures from
-the source".
+domain it alerts about. Home text: `doc/observability.md`, "The hub
+mechanism".
 
 ## Decision
 
@@ -27,3 +27,7 @@ route names an alert. Inhibit rules are not routing and name alerts.
 - Implemented in
   `collections/ansible_collections/fundament/observability/roles/alertmanager/templates/alertmanager.yml.j2`
   and the packs under the `prometheus` role's `templates/rules/`.
+
+## Corrections
+
+- 2026-12-03: the context named the section "Departures from the source" as the home text, which left the page with its history; it names "The hub mechanism", which states the routing rule; `doc/observability.md`.

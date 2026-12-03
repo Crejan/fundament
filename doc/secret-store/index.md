@@ -530,11 +530,3 @@ runs `init`; on a `pinned` slot, `rm` and a create-only `put`.
   ([Obligation 2](#obligation-2-the-converges-inputs)).
 - The git-crypt key in human custody; no tool here writes or moves it.
 - `public/` committed after each `init` and each `put` into a pair slot.
-
-## What the operator still verifies
-
-On a real Mac outside any sandbox: the keychain probe (`tools/probe/README.md`) and `max_bytes`,
-measured by its size step; until set, the keychain provider is `unconfigured`. On a controller that
-runs agents, the deny fragment: as an agent, a sandboxed listing of the store directory and a
-Read-tool read of a file there must both be refused, also through a case-variant segment.
-

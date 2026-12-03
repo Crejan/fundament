@@ -101,40 +101,27 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
 - **Failed units.** Backup units reach the alert through `operations.monitored_units`, which both
   `prometheus_watched_units` and `node_exporter_systemd_units` read.
 
-## Departures from the source
+## Installation
 
-- **`delivery` label.** Routing reads a label the pack sets, not alert names, so the routing
-  template knows no domain.
 - **Release binaries.** Version, URL and sha256 per role in the param `<role>_release`, amd64,
   which the vulnerability scan's binding reads ([vuln_scan](#vuln_scan)); installed when
-  the installed version differs. The source fetched without a checksum and only when the binary
-  was absent, so a raised version never landed. The Grafana and Loki apt packages stay unpinned.
-- **Bridge restart by build id.** The bridges and `topology_exporter` carry the kit's live build
-  in their unit file, so a rebuilt kit restarts them through the handler. `restart_stale` is not
-  used.
-- **Dashboards vendored.** The two the source downloaded ship at the same revisions.
-- **Rule packs.** One file per producer, active set only, stale files removed; the source's
-  literal hosts come from the contributing entry's first host. The two cloud-host packs merged
-  into `HostDown` and `fallback-ssh`. `disk-unseal` is new: the catalogue named it, the source
-  had none.
+  the installed version differs. The Grafana and Loki apt packages stay unpinned.
 - **ansible-core only.** `grafana.ini` is rendered whole, modules load through `modprobe` and
   `modules-load.d`, firewalld rules through `firewall-cmd`, reconcile durations are integer
   seconds. The collection needs no controller collection beyond ansible-core.
 
 ## What was validated
 
-No play has run. On a copy of the fixture with every service declared, `bound_values` ran for
-every role and the templates rendered under `StrictUndefined`.
+Rendering and syntax checks only, on a copy of the fixture with every service declared:
+`bound_values` ran for every role and the templates rendered under `StrictUndefined`.
 
 | Validated by | What |
 |---|---|
-| `promtool check rules` | all sixteen rule packs, as rendered |
 | `promtool check config --syntax-only` | `prometheus.yml` |
 | `amtool check-config` | `alertmanager.yml`; its template glob matched nothing there, so the mail template was not parsed |
 | rendered, YAML parsed | the other `.yml` templates |
 | rendered only | the mail template, units, timers, shell wrappers, the JSON settings, `grafana.ini`, `ups.conf` |
 | not rendered | `psu_exporter/modules-load.conf.j2` (a task variable) |
-| not executed | every task and handler, the bridges, `nut`'s programs, the diag install |
 
 ## Traps
 
@@ -341,48 +328,47 @@ holds anyway.
 
 ## What a site provides
 
-A service left out leaves its role out. "Default" is what applies when the row is left unset; the
-last column says what the source did, in words.
+A service left out leaves its role out. "Default" is what applies when the row is left unset.
 
 ### Services and files
 
-| What | Where | What it is | Default | The source |
-|---|---|---|---|---|
-| `node-exporter` service, `monitoring.via` | `services.yml` | which hosts are scraped, on which segments | no host exporter | every play listed the role; per-group target lists |
-| `prometheus` service | `services.yml` | the metrics server | none | one fixed container |
-| `alerting` service | `services.yml` | routing; needs a receiver to deliver | none | same container |
-| `dashboards` service, `publish` | `services.yml` | the dashboard server; its first publication gives the alert link; the type is `own_auth`, so a publication at a path behind the proxy (`auth: none`) needs no second gate | none, no link | same container, a URL variable |
-| `log-store` service | `services.yml` | the log store; adds `promtail` on the sink | none | same container |
-| `syslog` service, `transport` | `services.yml` | the sink: `plain-tcp` or `pull`; `tls` is refused | required by the type | plain TCP to a fixed name |
-| `log-source` service, `directory`, `include` | `services.yml` | a host whose log directory the sink mirrors | none | a list on the puller, the directory per group |
-| `ups` service | `services.yml` | see below | none | fixed host |
-| `gpu-exporter`, `topology-exporter` services | `services.yml` | the live exporters | none | group, fixed host |
-| `presence` | host or class | `always`, `on-demand` (informational when down), `ephemeral` | `always` | an expect-up variable per group and host |
-| `command_callers` for `diag-agent` | `policy.yml` | who may call the agent key | account inactive, no key | two literal sources |
-| `public/account/<name>/ssh-key.pub` | site, committed | the public half for `diag-agent`, `log-pull` and `inventory-pull` | no key line | a file in the secrets repository |
-| `account/log-pull/ssh-key` | store | the puller's private half | generated | a file in the secrets repository |
-| `account/inventory-pull/ssh-key` | store | the scanner's private half for the inventory pull | generated | none |
-| `runbook` on a job, `runbook` in backup settings | `jobs.yml`, `backups.yml` | the alert's link | `runbook_base` | a path per declaration |
-| `bmc.sensors` | hardware row | the board has supply sensors, so `psu_exporter` runs | off | a per-board group variable |
-| `vulnerabilities.yml` | site, committed | known vulnerabilities the site accepts, each with a reason and an until ([operate/accept-vulnerability.md](operate/accept-vulnerability.md)) | none | none |
+| What | Where | What it is | Default |
+|---|---|---|---|
+| `node-exporter` service, `monitoring.via` | `services.yml` | which hosts are scraped, on which segments | no host exporter |
+| `prometheus` service | `services.yml` | the metrics server | none |
+| `alerting` service | `services.yml` | routing; needs a receiver to deliver | none |
+| `dashboards` service, `publish` | `services.yml` | the dashboard server; its first publication gives the alert link; the type is `own_auth`, so a publication at a path behind the proxy (`auth: none`) needs no second gate | none, no link |
+| `log-store` service | `services.yml` | the log store; adds `promtail` on the sink | none |
+| `syslog` service, `transport` | `services.yml` | the sink: `plain-tcp` or `pull`; `tls` is refused | required by the type |
+| `log-source` service, `directory`, `include` | `services.yml` | a host whose log directory the sink mirrors | none |
+| `ups` service | `services.yml` | see below | none |
+| `gpu-exporter`, `topology-exporter` services | `services.yml` | the live exporters | none |
+| `presence` | host or class | `always`, `on-demand` (informational when down), `ephemeral` | `always` |
+| `command_callers` for `diag-agent` | `policy.yml` | who may call the agent key | account inactive, no key |
+| `public/account/<name>/ssh-key.pub` | site, committed | the public half for `diag-agent`, `log-pull` and `inventory-pull` | no key line |
+| `account/log-pull/ssh-key` | store | the puller's private half | generated |
+| `account/inventory-pull/ssh-key` | store | the scanner's private half for the inventory pull | generated |
+| `runbook` on a job, `runbook` in backup settings | `jobs.yml`, `backups.yml` | the alert's link | `runbook_base` |
+| `bmc.sensors` | hardware row | the board has supply sensors, so `psu_exporter` runs | off |
+| `vulnerabilities.yml` | site, committed | known vulnerabilities the site accepts, each with a reason and an until ([operate/accept-vulnerability.md](operate/accept-vulnerability.md)) | none |
 
 ### `observability.yml`
 
-| Key | What it is | Default | The source |
-|---|---|---|---|
-| `alerting.receivers.<name>` kind `chat`, driver `zulip`, `settings.stream`, `group` or `persons` | the chat bridge; subscribers are the persons' mail, seeded once | no chat | role variables |
-| `alerting.receivers.<name>.server` | the chat server that holds the receiver's bot: a `zulip` service of the site, a host name outside it, or `none` ([model/secrets.md](model/secrets.md#a-slot-a-converge-writes)) | the site's one `zulip` service | a bot imported by hand |
-| kind `mail`, `persons`, `settings.from` | digest recipients and sender | no digest; sender `alerts@<base domain>` | three literals |
-| kind `issues`, `settings.repo` | the issue bridge | off | off, role variables |
-| `alerting.digest.receiver` | which mail receiver gets the digest | none | the one admin |
-| `alerting.relay` | mail relay, host:port | no mail | a literal |
-| `alerting.runbook_base` | the base of every pack's runbook link | `doc` | relative paths in the repository |
-| `retention.metrics_days`, `metrics_size` | TSDB retention | 90 days, 20GB | the same |
-| `retention.logs_days` | log store | 30 days | the same |
-| `retention.archive_days` | raw archive generations | 90 | the same |
-| `dashboard_roles.admin`, `editor` | identity groups mapped to dashboard roles | everyone a viewer | two group names in a default |
-| `diag.identities.<login>.nouns` | narrows one identity | every noun of the host | a per-identity list |
-| `packs.<id>.params` | the pack parameters below | the defaults below | role variables |
+| Key | What it is | Default |
+|---|---|---|
+| `alerting.receivers.<name>` kind `chat`, driver `zulip`, `settings.stream`, `group` or `persons` | the chat bridge; subscribers are the persons' mail, seeded once | no chat |
+| `alerting.receivers.<name>.server` | the chat server that holds the receiver's bot: a `zulip` service of the site, a host name outside it, or `none` ([model/secrets.md](model/secrets.md#a-slot-a-converge-writes)) | the site's one `zulip` service |
+| kind `mail`, `persons`, `settings.from` | digest recipients and sender | no digest; sender `alerts@<base domain>` |
+| kind `issues`, `settings.repo` | the issue bridge | off |
+| `alerting.digest.receiver` | which mail receiver gets the digest | none |
+| `alerting.relay` | mail relay, host:port | no mail |
+| `alerting.runbook_base` | the base of every pack's runbook link | `doc` |
+| `retention.metrics_days`, `metrics_size` | TSDB retention | 90 days, 20GB |
+| `retention.logs_days` | log store | 30 days |
+| `retention.archive_days` | raw archive generations | 90 |
+| `dashboard_roles.admin`, `editor` | identity groups mapped to dashboard roles | everyone a viewer |
+| `diag.identities.<login>.nouns` | narrows one identity | every noun of the host |
+| `packs.<id>.params` | the pack parameters below | the defaults below |
 
 ### Pack parameters
 
@@ -412,24 +398,24 @@ last column says what the source did, in words.
 
 ### The `ups` service and role options
 
-| Input | Type | What it is | Default | The source |
-|---|---|---|---|---|
-| `ups` param `snmp_host` | str | the management card's address | required | a literal |
-| `ups` param `snmp_sec_name` | str | the read-only SNMPv3 account | `nut` | the same |
-| `ups` param `snmp_priv` | bool | false with `authNoPriv` | true | decided by the level |
-| `ups` param `mains_psu` | str | the supply on mains, from the cord-pull test | empty: cannot tell, which leans to halting | empty until tested |
-| `ups` param `halt_command` | str | the arm switch, such as `/sbin/shutdown -h +0` | empty: logs and stays up | empty until armed |
-| slot `service/<name>/snmp-auth-password` | secret | stop gate | required | the secrets repository |
-| slot `service/<name>/snmp-priv-password` | secret | needed while `snmp_priv` is true | none | the secrets repository |
-| `nut_ups_desc`, `nut_battery_charge_low`, `nut_battery_runtime_low` | role options | the description; when `LB` asserts | `UPS`, 60, 300 | a site description, the same numbers |
-| `diag_wheel`, `diag_wheel_sha256` | role options, str | the package release, a controller path or https URL | empty: no dispatcher on the host | a copied verb tree |
-| `diag_policy` | role option, map, per host | the site's keys of the package's policy (its README, "What the site supplies") | none | role variables |
-| `syslog_client_forward_mode` | role option | `all` or `security`; class `workstation` sets `security` | `all` | per group |
-| `node_exporter_extra_args` | role option, per host | such as excludes on a pool host whose guests report those paths; never `--collector.mountstats`, which the binding gives a scraped host that mounts NFS (the load refuses it) | none | per host |
-| `node_exporter_after`, `node_exporter_wants` | role options, per host | the tunnel unit a cloud VM's listener starts after | `network-online.target` | per host |
-| `pull_source_read_groups` | role option, per host, account -> groups | what a pull account joins to read its directory | none | per group |
-| `topology_exporter_iface_prefixes` | role option | managed interface name prefixes | `lan,sfp,qsfp` | the site's names |
-| `smart_exporter_selftest_short_schedule`, `_long_schedule` | role options | self-test timers | weekly, monthly | the same |
+| Input | Type | What it is | Default |
+|---|---|---|---|
+| `ups` param `snmp_host` | str | the management card's address | required |
+| `ups` param `snmp_sec_name` | str | the read-only SNMPv3 account | `nut` |
+| `ups` param `snmp_priv` | bool | false with `authNoPriv` | true |
+| `ups` param `mains_psu` | str | the supply on mains, from the cord-pull test | empty: cannot tell, which leans to halting |
+| `ups` param `halt_command` | str | the arm switch, such as `/sbin/shutdown -h +0` | empty: logs and stays up |
+| slot `service/<name>/snmp-auth-password` | secret | stop gate | required |
+| slot `service/<name>/snmp-priv-password` | secret | needed while `snmp_priv` is true | none |
+| `nut_ups_desc`, `nut_battery_charge_low`, `nut_battery_runtime_low` | role options | the description; when `LB` asserts | `UPS`, 60, 300 |
+| `diag_wheel`, `diag_wheel_sha256` | role options, str | the package release, a controller path or https URL | empty: no dispatcher on the host |
+| `diag_policy` | role option, map, per host | the site's keys of the package's policy (its README, "What the site supplies") | none |
+| `syslog_client_forward_mode` | role option | `all` or `security`; class `workstation` sets `security` | `all` |
+| `node_exporter_extra_args` | role option, per host | such as excludes on a pool host whose guests report those paths; never `--collector.mountstats`, which the binding gives a scraped host that mounts NFS (the load refuses it) | none |
+| `node_exporter_after`, `node_exporter_wants` | role options, per host | the tunnel unit a cloud VM's listener starts after | `network-online.target` |
+| `pull_source_read_groups` | role option, per host, account -> groups | what a pull account joins to read its directory | none |
+| `topology_exporter_iface_prefixes` | role option | managed interface name prefixes | `lan,sfp,qsfp` |
+| `smart_exporter_selftest_short_schedule`, `_long_schedule` | role options | self-test timers | weekly, monthly |
 
 ### Secrets of the receivers and the dashboards
 
