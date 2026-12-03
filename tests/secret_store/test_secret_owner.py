@@ -125,6 +125,7 @@ def test_a_store_under_the_bare_name_is_refused_with_the_commands_and_nothing_mo
     (secrets / "main.key").write_bytes(b"the exported key")
     (secrets / "main.toml").write_text(
         f'[git-crypt]\ncheckout = "{old}"' if named else "[git-crypt]\nlock_wait_sec = 5")
+    (secrets / "main.toml").chmod(0o600)  # a group-writable one is refused (umask 0002)
     before = sorted(p.relative_to(secrets) for p in secrets.rglob("*"))
 
     def commands() -> list[str]:
