@@ -30,3 +30,7 @@ nearest directory at or above the working directory that holds `site.yml`.
   builder, a service's own daemon) keep their own scripts.
 - Implemented in `fundament_cli.main` over `GROUP`, with the group in
   `python/cli/pyproject.toml` and the packages that register into it.
+
+## Corrections
+
+- 2026-12-03: the sentence of the decision that makes the site directory the first positional argument of a verb is superseded by [The site is named by the option --site, never by a positional](site-is-named-by-an-option.md), accepted by the operator on that day.
