@@ -13,6 +13,7 @@ only documents the action of its name.
 | `site` | inventory | `doc/converge/index.md#the-inventory-plugin` |
 | `preflight` | action | `doc/converge/index.md#convergeyml` |
 | `controller_files` | action | `doc/core.md#controller_files` |
+| `controller_wheels` | action | `doc/core.md#controller_wheels` |
 | `site_ca_sign` | action | `doc/core.md#site_ca_sign` |
 | `report` | callback | `doc/converge/index.md#the-report` |
 | `converge` | playbook | `doc/converge/index.md#convergeyml` |

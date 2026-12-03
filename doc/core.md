@@ -16,6 +16,7 @@ collection. Options of each plugin: `ansible-doc`.
 | `site` | inventory | [converge/index.md#the-inventory-plugin](converge/index.md#the-inventory-plugin) |
 | `preflight` | action | [converge/index.md#convergeyml](converge/index.md#convergeyml) |
 | `controller_files` | action | [below](#controller_files) |
+| `controller_wheels` | action | [below](#controller_wheels) |
 | `site_ca_sign` | action | [below](#site_ca_sign) |
 | `sha512_crypt` | filter | [below](#sha512_crypt) |
 | `site_params` | action | [model/site-roles.md#values-from-the-model](model/site-roles.md#values-from-the-model) |
@@ -45,13 +46,23 @@ to it and hashed through that descriptor, so the object checked is the object re
 
 Refused, failing the task:
 
-- a path that is relative, holds a `..` component, or lies outside both roots: the
-  calling role's `files/` directory and the release root;
+- a path that is relative, holds a `..` component, or lies outside the roots: the
+  calling role's `files/` directory, the release root and the directory
+  [controller_wheels](#controller_wheels) writes;
 - a link at any component of a path, or a matching entry that is a link;
 - a pattern that is a path: a pattern is a file-name glob.
 
 A caller passes the role's own include vars (`{{ role_path }}/files/...`), never a host
 or site variable.
+
+## controller_wheels
+
+`fundament.core.controller_wheels(release, beside)` takes a wheel a site pins from a
+release, `{path|url, sha256}`, in the controller process: it refuses a digest that is not
+the pinned one and a file name that is no `*.whl`, and lays the wheel beside the wheels in
+`beside` (read as controller_files reads) in one directory below the run's local
+temporary directory. It returns `dir`, which `fundament.linux.host_kit`'s environment task
+installs from. An `url` is https and fetched by the controller, not the host.
 
 ## sha512_crypt
 

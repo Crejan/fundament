@@ -6,6 +6,7 @@ import os
 import stat
 from pathlib import Path
 
+from ansible import constants as C
 from ansible.plugins.action import ActionBase
 
 CHUNK = 1 << 20
@@ -23,6 +24,12 @@ def release_root() -> str:
     """The collections path this action ships in: <root>/ansible_collections/<ns>/<coll>/
     plugins/action/<this file>, resolved by real path."""
     return str(Path(os.path.realpath(__file__)).parents[5])
+
+
+def fetch_root(local_tmp: str) -> str:
+    """Where controller_wheels lays what it fetched: below the run's local temporary
+    directory, which no host or site variable names."""
+    return os.path.join(os.path.realpath(local_tmp), "fundament-wheels")
 
 
 def _refusal(base: str, roots: list[str]) -> str | None:
@@ -88,7 +95,8 @@ def controller_files(paths: list[str], patterns: list[str],
 class ActionModule(ActionBase):
     """Runs in the controller process: no inventory host and no transport, so no site
     host named like the controller can answer for it (decision 48, ruling 2); reads only
-    below the calling role's files directory or the release root (decision 49)."""
+    below the calling role's files directory, the release root (decision 49) or what
+    controller_wheels laid down in this run."""
 
     TRANSFERS_FILES = False
     _requires_connection = False
@@ -104,7 +112,7 @@ class ActionModule(ActionBase):
             return {**result, "failed": True,
                     "msg": "controller_files: paths and patterns are lists of strings"}
         role = getattr(self._task, "_role", None)
-        roots = [release_root()]
+        roots = [release_root(), fetch_root(C.DEFAULT_LOCAL_TMP)]
         if role is not None and getattr(role, "_role_path", None):
             roots.append(os.path.join(role._role_path, "files"))
         try:
