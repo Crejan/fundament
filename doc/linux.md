@@ -1166,7 +1166,8 @@ Predicate `host_tls`, binding `bind_host_tls`.
 Where daemon renewal
 keeps the certificate and nothing is signed, the file's first block, which a signing wrote, stands
 for the site root, and what follows it goes; the renewal daemon, which reads it at its start only,
-restarts on a change.
+restarts on a change. On an NFS end, tlshd would take the system trust store in place of a missing
+`ca.pem`, so its unit does not start without the file ([storage.md#nfs_tls](storage.md#nfs_tls)).
 
 The first certificate is signed on the controller (`fundament.core.site_ca_sign`). Renewal,
 `host_tls_renewal`: `daemon`, the class `tls-host`'s value, leaves it to `step ca renew --daemon`

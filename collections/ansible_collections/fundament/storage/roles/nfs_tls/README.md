@@ -15,4 +15,5 @@ Traps: Linux 6.5 or later on both ends, asserted. A client checks the server's c
 against the name it mounts, so the server's names include it (the binding adds them). The CRL
 covers what the signer issued (daemon renewal); a certificate the controller signed has none.
 tlshd must know `x509.crl` (ktls-utils' current man page has it): check the distribution's
-ktls-utils before relying on revocation.
+ktls-utils before relying on revocation. tlshd takes the system trust store when `ca.pem`
+is missing: its unit refuses a start or restart without it, a running tlshd does not notice.

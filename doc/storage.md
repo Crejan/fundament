@@ -135,6 +135,12 @@ Traps:
 - The CRL covers what the online signer issued; a certificate the controller signed has no CRL.
   tlshd must know `x509.crl` (ktls-utils' current man page has it): check the distribution's
   ktls-utils before relying on revocation.
+- tlshd takes the system trust store, which a certificate of any public CA passes, when the file
+  of `x509.truststore` is missing (ktls-utils 1.0.0 of Debian 13, and 1.4.0). A drop-in of
+  `tlshd.service` (`AssertPathExists=`) refuses a start or restart without
+  `/etc/fundament/tls/ca.pem`; the unit is then inactive, not failed. tlshd looks for the file at
+  every handshake, so one already running when the file goes uses the system store until it is
+  restarted.
 
 ## backup
 

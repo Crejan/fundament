@@ -104,6 +104,24 @@
     mode: '0644'
   when: nfs_tls_crl_url | length > 0
 
+- name: Create the tlshd unit drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/tlshd.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# A unit assertion, not a task's: the file can go between converges, and others restart tlshd.
+- name: Refuse a start of tlshd without the site CA certificate
+  ansible.builtin.copy:
+    src: tlshd-assert.conf
+    dest: /etc/systemd/system/tlshd.service.d/fundament.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: nfs_tls_assert
+
 - name: Configure tlshd
   ansible.builtin.template:
     src: tlshd.conf.j2
@@ -118,4 +136,5 @@
     name: tlshd
     enabled: true
     state: started
+    daemon_reload: "{{ nfs_tls_assert is changed }}"
   when: not (ansible_check_mode and nfs_tls_install is changed)
