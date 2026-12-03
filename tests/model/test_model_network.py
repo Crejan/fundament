@@ -6,16 +6,18 @@ from __future__ import annotations
 import importlib.util
 import pathlib
 import re
+from dataclasses import replace
 
 import pytest
 
 from fundament_model import ModelError, connection, flows_between_segments, flows_to
-from fundament_model.bindings import bind_incus_host, bind_proxmox
+from fundament_model.bindings import bind_incus_host, bind_opnsense_converge, bind_proxmox
 from fundament_model.guests import guest, reach_hop
 from fundament_model.hostnet import carried, in_use
 from fundament_model.opnsense import reservations, rules_and_aliases
 from fundament_model.query import dhcp_pool
 from fundament_model.resolve import site_addresses, site_names
+from fundament_model.secret_slots import derive_all
 from fundament_model.servers import search_list
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -372,3 +374,21 @@ def test_a_static_row_is_a_reservation_outside_the_pool(site):
                                         ("192.0.2.159", "192.0.2.190")]
     assert [r["fields"]["ip_address"] for r in reservations(site, "fw", "tag", "p-")
             if r["description"] == "tag vm1"] == ["192.0.2.94", "192.0.2.158"]
+
+
+def test_a_delivered_appliance_takes_its_subscription_slot_and_is_listed_without_a_mirror(copy):
+    """The stated mirror stands for the key, since `check` reads no store; a router VM's key
+    is its build's. The slot's kind is one the secret lookup returns."""
+    slot, mirror = "host/fw/firmware-subscription", "opnsense_converge_firmware_mirror"
+    bare = copy.load()
+    assert bind_opnsense_converge(bare, "fw")["opnsense_converge_subscription_slot"] == slot
+    assert [s.slot.kind for s in derive_all(bare)[0] if s.ref == slot] == ["text"]
+    [line] = [f for f in bare.findings if slot in f]
+    assert line.startswith(f"slot {slot} (class firewall): without a business key")
+    copy.append("hosts/fw.yml", "params:\n  fundament.network.opnsense_converge."
+                f"{mirror}: https://mirror.example.org\n")
+    assert not [f for f in copy.load().findings if slot in f]
+    # A router VM, by the one fact the binding asks: it has a placement.
+    placed = next(h.placement for h in bare.hosts.values() if h.placement is not None)
+    vm = replace(bare, hosts=bare.hosts | {"fw": replace(bare.hosts["fw"], placement=placed)})
+    assert bind_opnsense_converge(vm, "fw")["opnsense_converge_subscription_slot"] == ""

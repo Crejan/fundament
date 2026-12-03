@@ -24,6 +24,8 @@ argument_specs:
       opnsense_converge_timeout: {type: int, default: 60, description: Seconds per API call.}
       opnsense_converge_timezone: {type: str, required: true, description: "The site's time zone, the appliance's: it dates the firmware check the run reports. Bound."}
       opnsense_converge_firmware_max_age: {type: int, default: 172800, description: "Seconds after which the appliance's last firmware check reads as unknown: its daily cron job missed once."}
+      opnsense_converge_subscription_slot: {type: str, default: "", description: "The ref of a delivered box's firmware-subscription slot; empty on a router VM, whose key its bootstrap applies. Bound."}
+      opnsense_converge_firmware_mirror: {type: str, default: "", description: "The vendor's business mirror, written with the key; empty keeps the box's own. Set per host."}
       opnsense_converge_target_confirmed: {type: str, default: "", description: Must equal the host's name to write a non-disposable firewall; given with -e only.}
       opnsense_converge_tag: {type: str, default: "[fundament]", description: Marks in the GUI which items a run owns; the uuid is the identity.}
       opnsense_converge_seed_prefix: {type: str, default: "", description: "Prefix of every uuid seed, so two model sites on one appliance stay apart. A changed seed writes a second item; a renamed owner needs a takeover."}

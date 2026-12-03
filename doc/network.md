@@ -385,6 +385,22 @@ updates a job only by a uuid it made itself (`setJob` on an existing node, `addJ
 one), which the converge's upsert by derived uuid cannot write
 ([operate/appliance-firmware.md](operate/appliance-firmware.md)).
 
+<a id="the-subscription-key"></a>
+The subscription key. A delivered appliance (no `placement`) takes the key its
+`host/<fw>/firmware-subscription` slot holds: after the policy, the converge reads the box's
+firmware settings (`GET /api/core/firmware/get`) and, where they differ, writes mirror, type
+`business` and key in one POST to `/api/core/firmware/set`; the flavour stays the box's. The
+mirror is `opnsense_converge_firmware_mirror`, empty keeping the box's own; OPNsense takes a
+key only with a subscription mirror, so a box on the default mirror is refused until the site
+states one. `--check` says what would be written. The converge starts no update, which may
+reboot a box in service: the packages follow when the operator updates (System, Firmware,
+Status), and on a box that ran the community firmware the repository and the installed packages
+disagree until then. Over an empty slot every run warns, `firmware: no subscription key`, and
+leaves the settings alone; a run narrowed with `opnsense_converge_owner` does neither.
+`fundament check` lists a delivered appliance whose site states no mirror
+([model/findings.md#finding-appliance-no-subscription](model/findings.md#finding-appliance-no-subscription)).
+A router VM's key is its build's (`opnsense_bootstrap`). Not verified on an appliance.
+
 `fundament_model.opnsense` derives:
 
 | Area | From |
@@ -455,8 +471,8 @@ source and destination, hybrid source NAT ahead of the automatic rules. No play 
 has run.
 
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
-`_patches`, `_subnets`, `_inactive`, `_owned`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
-`_sequence_base`; by level `_tag`,
+`_patches`, `_subnets`, `_inactive`, `_owned`, `_subscription_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
+`_sequence_base`, `_firmware_mirror`; by level `_tag`,
 `_timeout`; with `-e` `_target_confirmed`, `_takeover`, `_owner`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
 `_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
 `_root_password_hash`, `_root_authorized_keys`, `_probe_host`, `_firmware_subscription`; per host the
@@ -585,7 +601,7 @@ refreshes it, and nothing alerts on the box's copy.
 | a `firewall-gui` service | `services.yml` | model | the GUI port; default 443 |
 | `host/<fw>/api-key`, `api-secret` | store, generated | text | the API pair |
 | `host/<fw>/root-password-hash` | store, gate stop | hash | `openssl passwd -6` |
-| `host/<fw>/firmware-subscription` | store, gate stop, optional | blob | one key, one installation; read when the type is `business` |
+| `host/<fw>/firmware-subscription` | store, gate stop, optional | text | one key, one installation; a delivered box's converge applies it ([The subscription key](#the-subscription-key)), a router VM's build reads it when the type is `business` |
 | `opnsense_converge_areas` | host | list | an appliance with hand-made policy: `[host, reservation]` |
 | `opnsense_converge_delegate` | host | str | where the calls run; empty is on the box over loopback, else a converged host of the site (the load refuses any other name) |
 | `opnsense_captive_portal_delegate` | host | str | the same for the upload |
@@ -593,7 +609,8 @@ refreshes it, and nothing alerts on the box's copy.
 | `opnsense_converge_seed_prefix` | host | str | keeps two sites on one appliance apart |
 | `opnsense_converge_sequence_base` | host | int | where the derived rules sit among hand-made ones; default 1000 |
 | `opnsense_bootstrap_dns_servers` | host | list | public resolvers for the seed |
-| `opnsense_bootstrap_firmware_type`, `_mirror`, `_convert` | host | str, str, bool | the business flavour |
+| `opnsense_bootstrap_firmware_type`, `_mirror`, `_convert` | host | str, str, bool | the business flavour of a router VM's build |
+| `opnsense_converge_firmware_mirror` | host | str | a delivered box with a subscription: the vendor's business mirror, written with the key |
 | `portal` on a guest segment: `zone`, `template`, `sso` (`origin`, `logout_return`, `groups?`), `zone_id?`, `landing?` | `segments.yml` | model | the portal; a template name has no `-`; `groups` only with the site's own IdP |
 | an `idp` service with a public publication, or an `oidc-issuer` provider | `services.yml`, `site.yml` | model | the portal's issuer |
 | flows | `policy.yml` | model | every rule on the appliance; `{multicast}`, `{fqdn}` targets and `{portal}` sources are the appliance's alone |

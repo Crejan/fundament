@@ -39,6 +39,10 @@ to know before running them. A router VM the product builds is [first-install.md
   `host/<fw>/api-key` and `host/<fw>/api-secret` with `fundament secret SITE put <ref>
   --from-file <file>` (a play has no secret gate). `host/<fw>/root-password-hash` and
   `config-push-key` are the bootstrap's and the export's, not the converge's.
+- **The subscription key, where the box has a licence:** imported into
+  `host/<fw>/firmware-subscription` the same way, and the vendor's business mirror stated as
+  `opnsense_converge_firmware_mirror` in `hosts/<fw>.yml`; the converge writes both to the box
+  after the policy and starts no update ([../network.md#the-subscription-key](../network.md#the-subscription-key)).
 - **The box's host key:** an appliance with a `login` is a play target; its host-key slot
   (`gate=stop` in `fundament secret SITE slots`) holds the box's public key lines, imported after
   an out-of-band check. Missing, the play scans the box, names fingerprint and ref, and exits 3

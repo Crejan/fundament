@@ -3,6 +3,8 @@ opnsense_converge_delegate: ""
 opnsense_converge_validate_certs: true
 opnsense_converge_timeout: 60
 opnsense_converge_firmware_max_age: 172800
+opnsense_converge_firmware_mirror: ""
+opnsense_converge_subscription_slot: ""
 opnsense_converge_target_confirmed: ""
 opnsense_converge_tag: "[fundament]"
 opnsense_converge_seed_prefix: ""

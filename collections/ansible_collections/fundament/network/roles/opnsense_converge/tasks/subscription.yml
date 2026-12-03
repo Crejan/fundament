@@ -1,0 +1,114 @@
+---
+# A delivered box takes the key its slot holds. Mirror, type and key go in one write: OPNsense
+# refuses a key without a subscription mirror and the business type (Core/Firmware.php). No
+# update is started, which may reboot a box in service: the packages follow at the operator's.
+
+- name: Ask whether the subscription slot holds a key
+  ansible.builtin.set_fact:
+    opnsense_converge_key_held: >-
+      {{ lookup('fundament.core.secret', opnsense_converge_subscription_slot, exists=true) | bool }}
+
+- name: Warn that there is no subscription key to apply
+  ansible.builtin.debug:
+    msg: >-
+      firmware: no subscription key: slot {{ opnsense_converge_subscription_slot }} holds no
+      value; the box keeps its firmware settings
+  when: not opnsense_converge_key_held | bool
+
+- name: Apply the subscription key
+  when: opnsense_converge_key_held | bool
+  block:
+    # The answer holds the stored key.
+    - name: Read the appliance's firmware settings
+      ansible.builtin.uri:
+        url: "{{ opnsense_converge_url }}{{ opnsense_converge_firmware_get_path }}"
+        method: GET
+        user: "{{ opnsense_converge_api_key }}"
+        password: "{{ opnsense_converge_api_secret }}"
+        force_basic_auth: true
+        validate_certs: "{{ opnsense_converge_validate_certs }}"
+        timeout: "{{ opnsense_converge_timeout }}"
+        status_code: [200]
+      delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+      check_mode: false
+      changed_when: false
+      failed_when: false
+      no_log: true
+      register: opnsense_converge_subscription_read
+
+    - name: Fail if the firmware settings did not come back
+      ansible.builtin.fail:
+        msg: >-
+          firmware settings read failed: HTTP
+          {{ opnsense_converge_subscription_read.status | default('none') }}
+      when: >-
+        opnsense_converge_subscription_read.status | default(0) != 200
+        or opnsense_converge_subscription_read.json.firmware is not defined
+
+    - name: Decide what the firmware settings need
+      ansible.builtin.set_fact:
+        opnsense_converge_subscription_mirror: >-
+          {{ opnsense_converge_firmware_mirror
+             | default(opnsense_converge_subscription_read.json.firmware.mirror, true) }}
+        opnsense_converge_subscription_differs: >-
+          {{ opnsense_converge_subscription_read.json.firmware.subscription
+               != lookup('fundament.core.secret', opnsense_converge_subscription_slot)
+             or opnsense_converge_subscription_read.json.firmware.type
+               != opnsense_converge_firmware_type
+             or opnsense_converge_firmware_mirror
+               not in ['', opnsense_converge_subscription_read.json.firmware.mirror] }}
+      no_log: true
+
+    - name: Refuse a box on the default mirror when the site names none
+      ansible.builtin.assert:
+        that: opnsense_converge_subscription_mirror | length > 0
+        fail_msg: >-
+          {{ inventory_hostname }} uses OPNsense's default mirror, which takes no subscription:
+          set opnsense_converge_firmware_mirror on the host to the vendor's business mirror.
+        quiet: true
+
+    - name: Report what the firmware settings need
+      ansible.builtin.debug:
+        msg: >-
+          firmware: {{ 'the subscription key, type ' ~ opnsense_converge_firmware_type
+          ~ ' and mirror ' ~ opnsense_converge_subscription_mirror ~ ' to be written; the
+          packages follow at the next update by hand (System, Firmware, Status)'
+          if opnsense_converge_subscription_differs | bool
+          else 'the subscription key already applied' }}
+
+    - name: Write the firmware settings
+      ansible.builtin.uri:
+        url: "{{ opnsense_converge_url }}{{ opnsense_converge_firmware_set_path }}"
+        method: POST
+        user: "{{ opnsense_converge_api_key }}"
+        password: "{{ opnsense_converge_api_secret }}"
+        force_basic_auth: true
+        body_format: json
+        body:
+          firmware:
+            mirror: "{{ opnsense_converge_subscription_mirror }}"
+            flavour: "{{ opnsense_converge_subscription_read.json.firmware.flavour }}"
+            type: "{{ opnsense_converge_firmware_type }}"
+            subscription: "{{ lookup('fundament.core.secret', opnsense_converge_subscription_slot) }}"
+        validate_certs: "{{ opnsense_converge_validate_certs }}"
+        timeout: "{{ opnsense_converge_timeout }}"
+        status_code: [200]
+      delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+      no_log: true
+      failed_when: false
+      changed_when: opnsense_converge_subscription_write.json.status | default('') == 'ok'
+      register: opnsense_converge_subscription_write
+      when: opnsense_converge_subscription_differs | bool
+
+    # Never the API's status_msg: a validation message may quote the value it refused.
+    - name: Fail if the firmware settings were refused
+      ansible.builtin.fail:
+        msg: >-
+          the appliance refused the firmware settings (HTTP
+          {{ opnsense_converge_subscription_write.status | default('none') }}): check that slot
+          {{ opnsense_converge_subscription_slot }} holds the vendor's key as issued and that the
+          mirror is a business mirror
+      when:
+        - opnsense_converge_subscription_differs | bool
+        - not ansible_check_mode
+        - opnsense_converge_subscription_write.json.status | default('') != 'ok'

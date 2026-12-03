@@ -501,6 +501,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
     "unpulled_findings": (("Hosts the vulnerability scanner has no path to",
                            "inventory-unpulled", None),),
     "unread_slots": (("Secret slots nothing reads", "slot-unread", None),),
+    "unkeyed_appliances": (("Delivered appliances without business firmware",
+                            "appliance-no-subscription", None),),
 }
 
 

@@ -54,6 +54,29 @@ def _idle(site: Site, ns: str, entity: str | None) -> bool:
     return ns == "service" and all(site.hosts[h].parked for h in providers(site, str(entity)))
 
 
+_CONVERGE = "fundament.network.opnsense_converge.opnsense_converge"
+
+
+def unkeyed_appliances(site: Site) -> list[str]:
+    """The check findings of the delivered appliances whose site states no business mirror.
+    `check` reads no store, so the stated mirror is what says that a box takes a key."""
+    out = []
+    mirror = f"{_CONVERGE}_firmware_mirror"
+    for host in sorted(site.hosts):
+        if site.hosts[host].parked or site.hosts[host].kind != "appliance":
+            continue
+        params = params_for(site, host)
+        slot = params.get(f"{_CONVERGE}_subscription_slot")
+        if slot is None or not slot.value or (mirror in params and params[mirror].value):
+            continue
+        out.append(f"slot {slot.value} (class firewall): without a business key this "
+                   f"delivered appliance runs the community firmware, and the site states no "
+                   f"{mirror}: put the key into the slot and set the vendor's business mirror "
+                   "on the host, or acknowledge the line where the community firmware is "
+                   "accepted for good")
+    return out
+
+
 def unread_slots(site: Site) -> list[str]:
     """The check findings of the slots nothing on the site reads: no input of a role a host
     runs, no controller play and no reader the slot's row states. A pointer reads its owner.

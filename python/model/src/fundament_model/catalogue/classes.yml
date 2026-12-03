@@ -203,7 +203,7 @@ firewall:
     - {ns: host, key: root-password-hash, kind: hash, gate: stop}
     - {ns: host, key: config-push-key, kind: blob, gate: generate, generator: ssh-key,
        read_by: fundament.network.opnsense_config_repo}
-    - {ns: host, key: firmware-subscription, kind: blob, gate: stop, required: false}
+    - {ns: host, key: firmware-subscription, kind: text, gate: stop, required: false}
 
 # fundament.virt
 incus-host:

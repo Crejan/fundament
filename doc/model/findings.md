@@ -308,6 +308,18 @@ derives it and what the gate does with it. A required `stop` slot still stops a 
 no value for it. Bind the role that reads it, drop what derives it, or acknowledge the line with
 the reason. Listed only.
 
+<a id="finding-appliance-no-subscription"></a>
+### Delivered appliance without business firmware
+
+`slot_reads.unkeyed_appliances`: a delivered appliance (class `firewall`, no `placement`), not
+parked, whose site states no `opnsense_converge_firmware_mirror`. `check` reads no secret
+store, so the stated mirror is what says that the box takes a subscription key. With a licence:
+put the key into `host/<fw>/firmware-subscription` and set the mirror
+([../network.md#the-subscription-key](../network.md#the-subscription-key)). A site that stays on
+the community firmware for good acknowledges the line with that reason. A mirror stated over an
+empty slot is no finding: every run of the appliance's converge says that there is no key.
+Listed only.
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

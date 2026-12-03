@@ -62,6 +62,32 @@ NAME is the volume's name in `storage.yml`. Without the label a converge of a ho
 blank disk of the volume's `size` (GiB); a disk that carries a file system the provider made is
 not blank.
 
+### A delivered appliance takes its subscription key
+
+From the release where the appliance's converge applies a delivered box's subscription key
+([../network.md#the-subscription-key](../network.md#the-subscription-key)), a site with a
+delivered firewall appliance sees:
+
+- The line `slot host/<fw>/firmware-subscription (class firewall): nothing on this site reads
+  it, ...` is gone; an acknowledged entry of that text shows as `no such finding any more`:
+  delete it.
+- A new line, `slot host/<fw>/firmware-subscription (class firewall): without a business key
+  this delivered appliance runs the community firmware, ...`, until the host states
+  `fundament.network.opnsense_converge.opnsense_converge_firmware_mirror`. Without a licence it
+  stays open as the warning it is; a site that runs the community firmware for good acknowledges
+  it with that reason.
+- With a licence: the operator puts the key into the slot
+  (`fundament secret SITE put host/<fw>/firmware-subscription --from-file <file>`, one line),
+  the site states the vendor's business mirror in `hosts/<fw>.yml`, then
+  `fundament play SITE network.opnsense_converge -e fundament_firewall=<fw> --check` says what
+  would be written, and the confirmed run writes it. A delivered box that stated
+  `opnsense_bootstrap_firmware_type` and `_mirror` states the converge's mirror instead: the
+  bootstrap's switches do nothing on it. A key stored before is read as it stands.
+- The slot is now of kind `text` (one line), not `blob`: the secret lookup returns no blob, so
+  no run could read it.
+
+Nothing here has been run against an appliance.
+
 ### Every site has its own CA
 
 From the release where every site has its own CA

@@ -20,6 +20,10 @@ None in the site.
 | 2 | operator | site checkout | `fundament play SITE network.opnsense_converge -e fundament_firewall=<appliance> --check` | among the first lines of the run, `firmware: ...` |
 | 3, when the line says pending | operator | appliance GUI, System, Firmware, Status | update off-hours; an update may reboot the appliance, an upgrade to a new release does | after the reboot the line says unknown (no check since the appliance started) until the next night's check, then `current` |
 
+A delivered appliance with a licence gets its subscription key from the same run
+([../network.md#the-subscription-key](../network.md#the-subscription-key)); the update to the
+business packages is step 3.
+
 ## When the line says unknown
 
 | Why | What to do |

@@ -1,4 +1,10 @@
 ---
+# The firmware settings a subscription key goes into, and the release type OPNsense demands of
+# a box that holds one.
+opnsense_converge_firmware_get_path: /api/core/firmware/get
+opnsense_converge_firmware_set_path: /api/core/firmware/set
+opnsense_converge_firmware_type: business
+
 # Where each area lives in the API. Facts about OPNsense 26.7, not choices, so
 # they sit in vars rather than defaults. Order is load-bearing: an alias must
 # exist before a rule can name it, and a Kea subnet before a reservation can

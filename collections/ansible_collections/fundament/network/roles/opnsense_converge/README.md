@@ -9,9 +9,12 @@ and starts none; current, update or upgrade pending, or unknown with the reason
 (`plugins/filter/opnsense_firmware.py`). A failed, refused or stale read never reads as current;
 the check runs on the appliance's own cron job "Firmware update check", set by hand.
 
+After the policy a delivered box takes the subscription key its slot holds, with mirror and type
+(`tasks/subscription.yml`); no update is started, and over an empty slot the run warns.
+
 Inputs: bound items, settings, patches and subnets (`fundament_model.opnsense`), the URL, the API
-pair, `disposable`, the site's time zone; per host `opnsense_converge_areas`, `_delegate`, `_validate_certs`,
-`_seed_prefix`, `_sequence_base`; by level `_cert_days`, `_cert_renew_days`; given with `-e`:
+pair, `disposable`, the site's time zone, a delivered box's subscription slot; per host `opnsense_converge_areas`, `_delegate`, `_validate_certs`,
+`_seed_prefix`, `_sequence_base`, `_firmware_mirror`; by level `_cert_days`, `_cert_renew_days`; given with `-e`:
 `_target_confirmed`, `_takeover`, `_owner` (one host's reservations and names alone, the
 intake's DHCP step; settings and patches stay untouched).
 

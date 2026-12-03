@@ -49,7 +49,6 @@ Explained in [`model/findings.md#finding-slot-unread`](product/model/findings.md
 
 - slot host/anchor1/wireguard-wgn (wireguard anchor1/wgn): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/fw/config-push-key (class firewall): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
-- slot host/fw/firmware-subscription (class firewall): nothing on this site reads it, and no run asks for a value; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/fw/root-password-hash (class firewall): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/fw/wireguard-wg0 (wireguard fw/wg0): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/spoke1/luks-data (volume data): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
@@ -58,6 +57,12 @@ Explained in [`model/findings.md#finding-slot-unread`](product/model/findings.md
 - slot service/issuer/dns-env (service type acme-issuer): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot service/wiki/admin-password (service type wiki): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot site/alerting/ops/bot (receiver ops): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+
+## Delivered appliances without business firmware
+
+Explained in [`model/findings.md#finding-appliance-no-subscription`](product/model/findings.md#finding-appliance-no-subscription).
+
+- slot host/fw/firmware-subscription (class firewall): without a business key this delivered appliance runs the community firmware, and the site states no fundament.network.opnsense_converge.opnsense_converge_firmware_mirror: put the key into the slot and set the vendor's business mirror on the host, or acknowledge the line where the community firmware is accepted for good
 
 ## policy.lock and proposed rows
 
@@ -512,7 +517,7 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 |---|---|---|---|---|
 | `host/desk1/dkms-mok-cert` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/desk1/dkms-mok-key` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
-| `host/fw/firmware-subscription` | blob | no | [fw](hosts/fw.md) | no source stated |
+| `host/fw/firmware-subscription` | text | no | [fw](hosts/fw.md) | no source stated |
 | `host/fw/root-password-hash` | hash | yes | [fw](hosts/fw.md) | [Set at the appliance's console on delivery](site/doc/secrets-sources.md) |
 | `host/hv1/bmc-login` | record | yes | [hv1](hosts/hv1.md) | no source stated |
 | `host/robot1/ssh-host-key` | text | yes | [robot1](hosts/robot1.md) | no source stated |

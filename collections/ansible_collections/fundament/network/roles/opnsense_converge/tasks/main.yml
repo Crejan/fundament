@@ -71,3 +71,10 @@
 
 - name: Converge what the model declares
   ansible.builtin.import_tasks: apply.yml
+
+# Last, so a refused key holds back no policy; a run narrowed to one host leaves it alone.
+- name: Give a delivered box the subscription key its slot holds
+  ansible.builtin.include_tasks: subscription.yml
+  when:
+    - opnsense_converge_subscription_slot | length > 0
+    - opnsense_converge_owner | length == 0
