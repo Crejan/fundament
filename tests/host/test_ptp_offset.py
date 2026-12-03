@@ -107,7 +107,7 @@ def test_a_camera_is_picked_by_its_port_measured_and_the_port_is_read_around_it(
     assert told == "1 4"
     camera = next(line for line in out.splitlines() if line.startswith("lab1   camera"))
     assert "offset" in camera and "no absolute time" not in camera and "no frames" not in camera
-    host = next(line for line in out.splitlines() if " host " in line)
+    host = next(line for line in out.splitlines() if line.split()[:1] == ["host"])
     assert host.split()[1] == "MASTER" and "gm=aaaaaa.fffe.000001" in host
     assert "tx_Sync" in host and "rx_Delay_Req" in host
     # No PHC behind a stand-in, so the host side is what fails this run.

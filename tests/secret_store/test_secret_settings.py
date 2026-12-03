@@ -19,6 +19,7 @@ def settings_file(tmp_path, monkeypatch, text: str):
     path = tmp_path / ".config" / "fundament" / "secrets" / "example.toml"
     path.parent.mkdir(parents=True)
     path.write_text(text)
+    path.chmod(0o600)  # a group or other writable one is refused, whatever the umask
     return path
 
 
