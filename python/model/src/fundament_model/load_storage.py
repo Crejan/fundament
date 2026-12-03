@@ -75,7 +75,7 @@ def _properties(c: Check, raw: Any, where: str, allowed: frozenset[str],
 
 
 def _zpool_name(c: Check, raw: dict, where: str, default: str) -> str:
-    """lab-fix-a: the pool's name on its host, ZFS's grammar (a drive's real pool may carry an
+    """The pool's name on its host, ZFS's grammar (a drive's real pool may carry an
     underscore or upper case); the site key stays a slug."""
     zpool = c.text(raw, "name", where, default=default) or default
     problem = zpool_name_problem(zpool)

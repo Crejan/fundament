@@ -114,7 +114,7 @@ def test_bad_hardware_values_are_refused(copy, value, problem):
 
 
 def test_a_host_sets_any_option_of_its_roles_and_wins(copy):
-    """lab-fix-a: a host's params take any option its roles declare and no binding writes;
+    """A host's params take any option its roles declare and no binding writes;
     the host level outranks the hardware row and the classes."""
     from fundament_model import params_for
 

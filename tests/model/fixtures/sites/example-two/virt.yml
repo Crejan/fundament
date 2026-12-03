@@ -25,7 +25,7 @@ clusters:
     link: admin
     ha: true
     quorum_device: quorum
-# home-fix-b: the datacenter's nightly dump of every guest but one, held by the master, onto
+# The datacenter's nightly dump of every guest but one, held by the master, onto
 # a dir storage every node has.
 guest_backups:
   nightly:

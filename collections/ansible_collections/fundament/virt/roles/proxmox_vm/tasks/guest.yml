@@ -34,7 +34,7 @@
     - _vm_status.rc != 0
     - _disk_image | length > 0
 
-# fix-11: a guest whose resolver is its mesh client's gets none from the product.
+# A guest whose resolver is its mesh client's gets none from the product.
 - name: "Leave the resolver of {{ _vm.name }} to its mesh client"
   ansible.builtin.debug:
     msg: "{{ _vm.name }}: /etc/resolv.conf is the mesh client's; no nameserver or search set"
@@ -70,7 +70,7 @@
     mode: '0644'
   when: _dialect == 'pve'
 
-# fix-15: each command is announced by the debug before it, on the same condition. The create's
+# Each command is announced by the debug before it, on the same condition. The create's
 # debug registers its own result, so the dry run's follow-ups of a create see it.
 - name: "Say that the real run creates {{ _vm.name }}"
   ansible.builtin.debug:
@@ -224,7 +224,7 @@
   when: *vm_pci_when
   changed_when: true
 
-# fix-15: a running VM is not started (the status read says so), so the dry run announces only
+# A running VM is not started (the status read says so), so the dry run announces only
 # a real start; `already running` stays tolerated for a VM started in between.
 - name: "Say that the real run starts {{ _vm.name }}"
   ansible.builtin.debug:

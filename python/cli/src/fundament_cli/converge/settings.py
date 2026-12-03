@@ -11,7 +11,7 @@ run trusts is one site's or one part's alone.
     agent_key_lifetime = 7200                               # seconds, default
     store_refresh = true                                    # default; false: offline
 
-The state holds no secret: logs, snapshots, the carried known_hosts and the lock (fix-8).
+The state holds no secret: logs, snapshots, the carried known_hosts and the lock.
 It is not under a `secrets` segment, so every tool can read a run's log; the agent socket,
 which is root on every host, stays apart under SOCKET_ROOT, under that segment.
 """
@@ -57,7 +57,7 @@ _KEYS = {"state": str, "output": str, "agent_key_lifetime": int, "store_refresh"
 # macOS home fits sun_path. The leading dot keeps it apart from every site's state.
 SOCKET_ROOT = (".local", "state", "fundament", "secrets", ".s")
 AGENT = "a"  # the agent's socket in the socket directory of its run or session
-# The default state of a site: beside the store's own `secrets/` (fix-8).
+# The default state of a site: beside the store's own `secrets/`.
 STATE_ROOT = (".local", "state", "fundament")
 
 
@@ -120,7 +120,7 @@ def _read(file: Path) -> dict[str, Any]:
 def _place(name: str, text: str, outside: tuple[Path, ...], create: bool = True) -> Path:
     """A directory setting, created 0700, its own real path under the caller's home and
     outside every checkout: the runner writes nothing into a checkout (C3), and a checkout
-    is where agents write. No `secrets` segment: it holds no secret (fix-8). Without
+    is where agents write. No `secrets` segment: it holds no secret. Without
     `create`, the rules only."""
     if not os.path.isabs(text) or ".." in Path(text).parts:
         raise Refused(f"converge setting {name} {text!r}: an absolute path without '..' is "
@@ -199,7 +199,7 @@ def _require_moved(site: SiteInfo, site_dir: Path, file: Path, state: Path) -> N
     unmoved = os.path.lexists(bare) and not os.path.lexists(file)
     data = _read(bare if unmoved else file)
     sockets = caller_home().joinpath(*SOCKET_ROOT)
-    # The newest first: before fix-8 it lay beside the sockets, whose directory is no state.
+    # The newest first: an earlier layout kept it beside the sockets, whose directory is no state.
     old = [path for path in (state.with_name(site.name), sockets.with_name(site.name))
            if path != sockets.parent]
     moves = []

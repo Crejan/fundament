@@ -36,7 +36,7 @@ class ActionModule(SecretAction):
         awaited = args["awaited"] or {}
         asked = [replace(derived[ref], slot=replace(derived[ref].slot, gate="stop"))
                  if ref in awaited else derived[ref] for ref in wanted]
-        # Check mode too (fix-8): a generate slot is the product's own and the same whenever
+        # Check mode too: a generate slot is the product's own and the same whenever
         # it is created, and a dry run without it fails at the first lookup; a missing stop
         # slot fails it as it fails the real run, named, never prompted.
         result = store.gate(asked)

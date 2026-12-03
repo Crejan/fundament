@@ -1,4 +1,4 @@
-"""home-fix-b: the Hetzner zone reconcile plan (unit-tested in tests/cloud), the IONOS plan's
+"""The Hetzner zone reconcile plan (unit-tested in tests/cloud), the IONOS plan's
 contract over record sets, which is what community.dns's Hetzner modules take: a declared record
 list and one snapshot of the zone's record sets fold into `to_set` (record sets asserted whole
 with `hetzner_dns_record_set`), `unchanged`, `to_remove` (only what the remove list names, by

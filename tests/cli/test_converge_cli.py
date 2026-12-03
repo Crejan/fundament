@@ -274,7 +274,7 @@ def test_other_arguments_are_refused(world, args, rule, capsys):
 
 def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
         world, fake_child, monkeypatch, capsys):
-    """fix-7: `.`, `..`, nothing at all from inside the checkout; the rules then run on the
+    """`.`, `..`, nothing at all from inside the checkout; the rules then run on the
     resolved path, which a refusal names; nothing above a site.yml is a refusal."""
     monkeypatch.chdir(world["site"])
     assert converge("--site", ".", "--limit", "anchor1") == 0, capsys.readouterr().err
@@ -291,7 +291,7 @@ def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
 
 
 def test_check_mode_is_in_the_summary(world, fake_child, capsys):
-    """fix-7: a pasted summary says `mode: check`; a real run says nothing. fix-8: a dry run
+    """A pasted summary says `mode: check`; a real run says nothing. A dry run
     shows the diff, and --diff alone is a real run that says so."""
     assert converge("--site", str(world["site"]), "--check", "--limit", "anchor1") == 0
     err = capsys.readouterr().err
@@ -594,7 +594,7 @@ def test_a_play_runs_through_the_converges_session(world, play_child, capsys):
 
 def test_a_play_takes_the_site_optionally_and_says_check_mode(world, play_child, monkeypatch,
                                                               capsys):
-    """fix-7: the playbook is the one positional from inside the checkout."""
+    """The playbook is the one positional from inside the checkout."""
     monkeypatch.chdir(world["site"] / "hosts")
     assert play("enroll.pxe_install", "-e", "host=anchor1", "--check") == 0
     assert "mode: check (diff)" in capsys.readouterr().err
@@ -675,7 +675,7 @@ def test_a_value_reaches_the_playbook_as_data(tmp_path):
 
 
 def test_a_release_without_the_host_kit_is_refused_before_any_play(world, fake_child, capsys):
-    """fix-8: no wheel under host_kit's files is exit 2 with the remedy, and no child ran."""
+    """No wheel under host_kit's files is exit 2 with the remedy, and no child ran."""
     root = release.collection_root()
     for wheel in (root / release.KIT / "wheels").glob("*.whl"):
         wheel.unlink()

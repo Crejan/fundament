@@ -210,7 +210,7 @@ def test_a_run_backs_every_dataset_up_from_its_newest_snapshot(site):
 
 
 def test_a_tree_is_read_live_beside_the_datasets_and_a_missing_one_fails(site, tmp_path):
-    """home-fix-a: a tree source: its own path, its own tag, no snapshot, no mount."""
+    """A tree source: its own path, its own tag, no snapshot, no mount."""
     tree = tmp_path / "etc-x"
     tree.mkdir()
     (tree / ".backup_excludes").write_text("cache\n")

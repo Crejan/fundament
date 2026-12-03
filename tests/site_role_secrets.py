@@ -1,5 +1,5 @@
 """A site role whose secret lies beyond its host's own scope, written into a copy of the
-second fixture site: the shape the first real converge failed on (fix-7). Shared by the model
+second fixture site: the shape the first real converge failed on. Shared by the model
 tests and the inventory plugin's parse test."""
 
 from __future__ import annotations

@@ -46,7 +46,7 @@
   register: identity_client_keytab
 
 # A host the realm knows under another principal is never renamed by default: the
-# uninstall drops its principal and the rejoin needs a fresh password (lab-fix-d). First,
+# uninstall drops its principal and the rejoin needs a fresh password. First,
 # so a dry run names both principals rather than a hostname base did not write.
 - name: Refuse a host enrolled under another host principal
   ansible.builtin.assert:

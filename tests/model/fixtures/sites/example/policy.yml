@@ -11,7 +11,7 @@ groups:
 command_callers:
   diag-agent: {segment: admin}
   wiki-mirror: operators
-# fix-a: prefixes that are no segment of the site.
+# Prefixes that are no segment of the site.
 foreign:
   partner: {prefixes: [203.0.113.128/25, "2001:db8:ff::/48"], description: A partner's network.}
 # staff-to-files states the homes share's implicit flow, and passes the tunnel too.
@@ -62,7 +62,6 @@ flows:
     to: {service: wiki}
     action: allow
     description: Booked nodes reach the one service they consume through the tunnel.
-  # fix-a
   visitors-not-partner:
     from: visitors
     to: {foreign: partner}

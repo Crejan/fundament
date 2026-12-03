@@ -16,7 +16,7 @@
   changed_when: false
   check_mode: false
 
-# fix-17: an earlier generation kept the state under another name. Its hash is of another rule
+# An earlier generation kept the state under another name. Its hash is of another rule
 # structure and never equals ours, so a guest that has only that file is taken as ruled: the first
 # run records our hash instead of resetting the live firewall. The model's rules apply at the next
 # change of the guest's rule set (doc/virt.md says when this read can go).
@@ -74,7 +74,7 @@
         argv: [pct, exec, "{{ _vmid }}", --, sed, -i, 's/^IPV6=.*/IPV6=yes/', /etc/default/ufw]
       changed_when: false
 
-    # fix-15: the block's condition holds for both; the commands in the order the real run
+    # The block's condition holds for both; the commands in the order the real run
     # applies them, with the state hash it then records.
     - name: "Say how the real run resets and rules the firewall of {{ _ct.name }}"
       ansible.builtin.debug:

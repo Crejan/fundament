@@ -26,7 +26,7 @@ HOST_KINDS = frozenset({"machine", "container", "vm", "appliance", "device", "cl
 GUEST_KINDS = frozenset({"container", "vm"})
 INTERFACE_TYPES = frozenset({"ethernet", "bond", "bridge", "vlan", "wireguard", "ipsec",
                              "wireless"})
-# lab-fix-b: an interface the host dials itself, with no NIC and no MAC behind it. On an
+# An interface the host dials itself, with no NIC and no MAC behind it. On an
 # appliance it is a VPN segment's gateway row; on a guest its node bridges nothing for it.
 TUNNEL_TYPES = frozenset({"wireguard", "ipsec"})
 BOND_MODES = frozenset({"802.3ad", "active-backup", "balance-xor", "balance-rr", "broadcast",
@@ -138,7 +138,7 @@ FIRMWARE = frozenset({"efi", "bios"})
 
 
 def memory_reserve_default(memory: int) -> int:
-    """home-fix-a: what a hypervisor keeps for itself where its row says nothing: 2 GiB for the
+    """What a hypervisor keeps for itself where its row says nothing: 2 GiB for the
     system and a tenth of the memory, the ZFS ARC's default ceiling (Proxmox VE 8.1+)."""
     return 2048 + memory // 10
 BMC_INTERFACE = "bmc"  # a BMC's own NIC: no OS sees it, its name is <owner>-bmc
@@ -155,7 +155,7 @@ PARAM_TYPES = frozenset({"str", "int", "bool", "list", "enum", "map", "record", 
 # The namespaces a catalogue slot may derive in, per kind of entry: a type's
 # slot lives per provider host, per service or once per site; a class's per
 # member host or once per site.
-# home-fix-a: `person`: one slot per enabled person and service of the type (the key holds
+# `person`: one slot per enabled person and service of the type (the key holds
 # `{service}`), in the scope of the service's providers.
 TYPE_SLOT_NS = frozenset({"host", "service", "site", "person"})
 CLASS_SLOT_NS = frozenset({"host", "site"})
@@ -237,12 +237,12 @@ class RoleSpec:
     name: str  # the fully qualified role name
     params: dict[str, ParamSpec]
     # The options the row's binding alone sets (meta/fundament.yml `bound`): no level may.
-    # Every other option any level sets, the host's own `params` first (lab-fix-a).
+    # Every other option any level sets, the host's own `params` first.
     bound: frozenset[str] = frozenset()
     # From the site's layer: it runs on its host through fundament.linux.site_role, never in
     # the controller child. `catalogue._merge` sets it; nothing guesses from a namespace.
     site: bool = False
-    # fix-b: a site role's option -> the key of a slot its host's class declares
+    # A site role's option -> the key of a slot its host's class declares
     # (meta/fundament.yml `secrets`): a secret param, set by no level.
     secrets: dict[str, str] = field(default_factory=dict)
 
@@ -321,13 +321,13 @@ class ServiceType:
     realm_ca: tuple[str, ...] | None = None
     # The logins of the service that read user attributes over SSSD's InfoPipe.
     infopipe_readers: tuple[str, ...] = ()
-    # home-fix-a: fronts publications: a publication's `via` names a service of this type.
+    # Fronts publications: a publication's `via` names a service of this type.
     # The product's reverse-proxy and a site's own proxy type alike.
     proxy: bool = False
-    # lab-fix-d: speaks plain HTTP only; published through a proxy service that terminates TLS,
+    # Speaks plain HTTP only; published through a proxy service that terminates TLS,
     # never `via: self`, and no foreign source reaches it but through that proxy.
     tls_front: bool = False
-    # lab-fix-d: endpoints never published and never opened to a foreign source.
+    # Endpoints never published and never opened to a foreign source.
     private_endpoints: tuple[str, ...] = ()
     # The endpoints a consumer relation reaches (the realm's clients at the directory); None:
     # every endpoint.
@@ -379,7 +379,7 @@ class HostClass:
     realm: bool = False  # carries the directory client: its hosts join a directory site's realm
     kernel: KernelBlock | None = None  # fundament.linux.boot: flavour, cmdline
     site: bool = False  # `catalogue._merge` sets it: a site's class outranks a product's
-    # fix-11: the DNS service its hosts use, a `dns` service or a mesh provider with `dns`.
+    # The DNS service its hosts use, a `dns` service or a mesh provider with `dns`.
     resolver: str | None = None
 
 
@@ -438,7 +438,7 @@ class ProfileRow:
     when: str | None  # a predicate; None: always
     after: tuple[str, ...]  # roles this row follows on the same host
     why: str | None  # the reason for `after`
-    # home-fix-a: the bindings (bind_<name>) that supply its model-derived inputs; a site
+    # The bindings (bind_<name>) that supply its model-derived inputs; a site
     # role's row may list several, each key from exactly one of them.
     bind: tuple[str, ...]
     position: int  # product rows in file order, then site rows
@@ -515,9 +515,9 @@ class SiteInfo:
     # Where the controller runs: a segment or group inside `admin-sources`; `connection`
     # checks the rules from it, never from any member. None: no admin sources.
     controller: Ref | None = None
-    # fix-a: domains a short name is also tried in, after the segments' zones and the base
+    # Domains a short name is also tried in, after the segments' zones and the base
     search: tuple[str, ...] = ()
-    # fix-3: a collections directory the sites of one repository share, relative to the
+    # A collections directory the sites of one repository share, relative to the
     # site (`../collections`); None: the site's own `collections/`.
     site_roles: str | None = None
     policy: PolicyModes = field(default_factory=PolicyModes)
@@ -557,12 +557,12 @@ class Segment:
     masquerade: bool  # a backend segment leaves through its gateway host by NAT
     portal: dict[str, Any] | None  # a guest segment's captive portal {zone, template, sso?}
     members: str | None = None  # a vpn segment's identity group
-    # fix-a: clients reach their gateway appliance's resolver, time server and echo unasked
+    # Clients reach their gateway appliance's resolver, time server and echo unasked
     gateway_access: bool = True
-    # home-fix-a: a pool a device leases (`pool: {provider, first, last}`), indices; the product
+    # A pool a device leases (`pool: {provider, first, last}`), indices; the product
     # writes no DHCP server for it and keeps every attachment out of the range.
     pool: tuple[str, int, int] | None = None
-    # fix-9: the segment's router announces prefixes by RA; hosts on it autoconfigure
+    # The segment's router announces prefixes by RA; hosts on it autoconfigure
     slaac: bool = False
     note: str | None = None  # `notes`: for the handbook's reader; nothing converges from it
 
@@ -622,12 +622,12 @@ class Interface:
     peers: tuple[WireguardPeer, ...]  # wireguard
     # network collection: an address without a segment (a 1:1 link, a host-only bridge)
     static: str | None = None
-    # fix-a: the segment a bridge carries for guests, the host holding no address on it
+    # The segment a bridge carries for guests, the host holding no address on it
     carries: str | None = None
-    # lab-fix-a: a bridge pins its MAC to a port beneath it, so the address survives a bond
+    # A bridge pins its MAC to a port beneath it, so the address survives a bond
     # failover; None: the kernel's choice (the first port that joins)
     mac_from: str | None = None
-    # lab-fix-a: the operator's acknowledgement that this NIC's MAC is on one other host too
+    # The operator's acknowledgement that this NIC's MAC is on one other host too
     # (a licence hostid on two L2 domains), and the reason; never a default
     shared_mac: bool = False
     why: str | None = None
@@ -713,13 +713,13 @@ class Host:
     cloud: CloudPlacement | None = None  # a cloud_vm's booking
     os: str | None = None  # an OS definition's key; required on a managed host
     kernel: KernelBlock | None = None  # fundament.linux.boot: every field
-    # home-fix-a: the host whose serial port this host's console hangs on; a recorded relation,
+    # The host whose serial port this host's console hangs on; a recorded relation,
     # rendered by nothing.
     console_via: str | None = None
-    # fix-11: the DNS service the host uses, a `dns` service or a mesh provider with `dns`;
+    # The DNS service the host uses, a `dns` service or a mesh provider with `dns`;
     # None: its classes', else every `dns` service the host reaches (servers.resolvers).
     resolver: str | None = None
-    # lab-fix-d: the host's name in the realm where it is not its name on the attachment the
+    # The host's name in the realm where it is not its name on the attachment the
     # realm reaches it on (`query.realm_name`); `reenrol`: a principal that differs from the
     # model's name is unenrolled and joined again, not refused.
     realm_name: str | None = None
@@ -779,7 +779,7 @@ class Forward:
 
 @dataclass(frozen=True)
 class NetworkAuth:
-    """fix-3: `auth: {network: {segments, foreign}}`: who reaches a publication, by source
+    """`auth: {network: {segments, foreign}}`: who reaches a publication, by source
     prefix; segments of the site and foreign rows of `policy.yml`, at least one of them."""
     segments: tuple[str, ...]
     foreign: tuple[str, ...] = ()
@@ -839,7 +839,7 @@ class Ref:
 CLASS_INTERFACE = "class-interface"
 
 
-# fix-a: where a flow renders: on the segment appliance, on the hosts' own firewalls.
+# Where a flow renders: on the segment appliance, on the hosts' own firewalls.
 AT_ROUTER = "router"
 AT_HOST = "host"
 FLOW_PLACES = (AT_ROUTER, AT_HOST)
@@ -847,7 +847,7 @@ FLOW_PLACES = (AT_ROUTER, AT_HOST)
 
 @dataclass(frozen=True)
 class Foreign:
-    """fix-a: prefixes that are no segment of the site, named so a flow or a forward can."""
+    """Prefixes that are no segment of the site, named so a flow or a forward can."""
     name: str
     prefixes: tuple[Any, ...]  # IPv4 and IPv6 networks
     description: str | None = None
@@ -855,7 +855,7 @@ class Foreign:
 
 @dataclass(frozen=True)
 class FlowPort:
-    """fix-a: what a flow to a segment or a foreign row narrows to: one protocol and port."""
+    """What a flow to a segment or a foreign row narrows to: one protocol and port."""
     proto: str
     ports: PortRange | None  # None for ICMP
     icmp_types: tuple[str, ...] = ()
@@ -886,7 +886,6 @@ class Flow:
     hosts: tuple[str, ...] | None = None
     endpoints: tuple[str, ...] | None = None
     segments: tuple[str, ...] | None = None
-    # fix-a
     at: tuple[str, ...] = FLOW_PLACES
     ports: tuple[FlowPort, ...] = ()  # empty: every port
     # `notes`: for the handbook's reader; `description` is the rule's comment on the firewall
@@ -915,7 +914,7 @@ class Realm:
     # one a site pins, lies inside. None only on a site without a directory.
     id_range: tuple[int, int] | None = None
     hbac: str | None = None  # enforced or allow-all; required on a directory site
-    # fix-b, lab-fix-d: the domain of a member's realm name where the realm reaches it on a
+    # The domain of a member's realm name where the realm reaches it on a
     # segment without a zone (`<host>.<domain>`); None: such a member has none and is refused.
     domain: str | None = None
 
@@ -1227,15 +1226,15 @@ class Cluster:
     master: str  # the node that creates the cluster; every other member joins it
     link: str  # the segment corosync runs on
     ha: bool
-    # home-fix-b: the host that provides the cluster's qnetd service, on the link; None: no
+    # The host that provides the cluster's qnetd service, on the link; None: no
     # quorum device.
     quorum_device: str | None
-    # fix-21: the name pvecm and corosync know, which a live cluster may spell otherwise than
+    # The name pvecm and corosync know, which a live cluster may spell otherwise than
     # its key (case included); the key by default.
     cluster_name: str = ""
 
 
-# home-fix-b: a hypervisor's own guest backup (vzdump), virt.yml `guest_backups`.
+# A hypervisor's own guest backup (vzdump), virt.yml `guest_backups`.
 BACKUP_MODES = frozenset({"snapshot", "suspend", "stop"})
 BACKUP_COMPRESSION = frozenset({"zstd", "gzip", "lzo", "none"})
 # The retention keys the tool's prune-backups takes, in its spelling.
@@ -1260,7 +1259,7 @@ class GuestBackup:
     mail: str | None  # who hears of a failed run
     bandwidth: int | None  # KiB/s; None: the tool's default
     content: tuple[str, ...]  # what a share-backed storage holds
-    # fix-3: ids of the hypervisor's guests the model does not hold, left out of `all`.
+    # Ids of the hypervisor's guests the model does not hold, left out of `all`.
     exclude_ids: tuple[int, ...] = ()
 
 
@@ -1306,7 +1305,7 @@ class Estate:
     endpoint: str  # the anchor's public name, relative to the base domain
     zone: str  # the label instance names live under
     automation_keys: bool
-    # lab-fix-d: the host holding the node tunnel's second row (the WireGuard management
+    # The host holding the node tunnel's second row (the WireGuard management
     # peer): the booking host or its standby; None: the booking host.
     management_peer: str | None = None
 
@@ -1530,7 +1529,7 @@ class Site:
     node_keys: dict[str, str] = field(default_factory=dict)
     # Command account -> its key's public half (public/account/<name>/ssh-key.pub).
     account_public: dict[str, str] = field(default_factory=dict)
-    # home-fix-b: cluster member -> the public half of its cluster key
+    # Cluster member -> the public half of its cluster key
     # (public/host/<name>/cluster-key.pub), root's identity toward the other members and
     # the quorum device; managed host -> the public half of its SSH host key
     # (public/host/<name>/ssh-host-key.pub), a known_hosts line's key part. No entry where
@@ -1558,7 +1557,7 @@ class Site:
     # The commit time of the site commit a converge pins (UTC, `YYYY-MM-DDTHH:MM:SSZ`), given by
     # the runner to the inventory source; None outside a converge. A load reads no clock.
     as_of: str | None = None
-    foreign: dict[str, Foreign] = field(default_factory=dict)  # fix-a: policy.yml `foreign`
+    foreign: dict[str, Foreign] = field(default_factory=dict)  # policy.yml `foreign`
     names: NamePools = field(default_factory=lambda: NamePools({}, {}, None))  # intake
     # A part's load: its `parts/<name>.yml`; None: a site.
     part: Part | None = None

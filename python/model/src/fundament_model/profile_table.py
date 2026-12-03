@@ -513,7 +513,7 @@ def level_values(site: Site, host: str) -> tuple[dict[str, Param], list[str]]:
                 continue
             key = f"{role.name}.{option}"
             found: Param | None = None
-            if key in h.params:  # lab-fix-a: a host may set any option of its roles
+            if key in h.params:  # A host may set any option of its roles
                 found = Param(h.params[key], "host")
             elif hw is not None and key in hw.params:
                 found = Param(hw.params[key], "hardware")
@@ -580,7 +580,7 @@ def _secret_ref(site: Site, host: str, key: str) -> str | None:
 
 def _bound(site: Site, host: str, names: tuple[str, ...], where: str,
            c: Check) -> dict[str, Any] | None:
-    """The row's bindings run and merged (home-fix-a): a key two of them return is a
+    """The row's bindings run and merged: a key two of them return is a
     problem, since the option would have two writers; None when one refused the site."""
     out: dict[str, Any] = {}
     owner: dict[str, str] = {}
@@ -602,7 +602,7 @@ def _bound(site: Site, host: str, names: tuple[str, ...], where: str,
 
 def _secret_value(site: Site, host: str, role: Any, row: ProfileRow, option: str,
                   target: str, c: Check) -> Any:
-    """What a site role's `secrets` option takes (home-fix-a): a `Lookup` of a slot of the
+    """What a site role's `secrets` option takes: a `Lookup` of a slot of the
     host's scope or of a provider's slot, or login -> `Lookup` over the persons the row's
     `site_persons` binding lists; None with a problem."""
     label = f"host {host} {role.name}: {option} takes"
@@ -639,7 +639,7 @@ def _secret_value(site: Site, host: str, role: Any, row: ProfileRow, option: str
 
 def site_role_refs(site: Site, host: str) -> set[str]:
     """The refs the host's site roles declare beyond its own scope (`provider:`, `persons:`),
-    the relation `secret_slots.host_slots` admits them by (home-fix-a)."""
+    the relation `secret_slots.host_slots` admits them by."""
     cat = site.catalogue
     out: set[str] = set()
     for entry in input_roles(site, host):

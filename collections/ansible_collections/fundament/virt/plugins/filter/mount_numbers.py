@@ -1,4 +1,4 @@
-"""fix-16: a container's mount numbers (`mpN`) from its live config, not from the model.
+"""A container's mount numbers (`mpN`) from its live config, not from the model.
 
 The model knows a mount by its guest and its path; the number is the hypervisor's. A path the
 guest holds today keeps its number, a new path takes the lowest number nobody holds, and a row

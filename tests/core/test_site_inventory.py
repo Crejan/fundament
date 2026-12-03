@@ -140,7 +140,7 @@ def test_a_model_error_lists_every_problem(run, tmp_path):
 
 
 def test_a_site_roles_per_person_secret_parses_as_its_refs(run, tmp_path):
-    """fix-7: the first real converge died here, a `Lookup` inside a site role's `persons:`
+    """The first real converge died here, a `Lookup` inside a site role's `persons:`
     param. The projection is JSON with no `Lookup` anywhere, the secret appears as the ref form
     the runner writes beside the role's params and never under the option's name, and the
     plugin's parse path takes it."""

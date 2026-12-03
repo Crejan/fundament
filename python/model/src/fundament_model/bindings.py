@@ -280,13 +280,13 @@ def hosts_address(site: Site, host: str) -> str | Refusal:
 def host_name_fqdn(site: Site, host: str) -> str:
     """The name a host answers to as itself: a realm member's or a directory server's realm
     name (the server's install takes it as its hostname), else its FQDN; empty without one.
-    base writes it, or the node gives it to an LXC guest (fix-18)."""
+    base writes it, or the node gives it to an LXC guest."""
     in_realm = realm_member(site, host) or host in realm(site).servers
     return (realm_name(site, host) if in_realm else fqdn(site, host)) or ""
 
 
 def names_by_node(site: Site, host: str) -> bool:
-    """fix-18: the host is a container of a node that runs lxc_container. `pct` rewrites its
+    """The host is a container of a node that runs lxc_container. `pct` rewrites its
     /etc/hostname and its section of /etc/hosts from the config's `hostname` at every start,
     so the node owns the name and base leaves both files alone."""
     from .profile_table import role_list  # profile_table imports the catalogue, which imports us
@@ -330,7 +330,7 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
         # A member's hostname is its realm name: the directory's install and restore compare
         # the two, and its role would otherwise fight this one over /etc/hostname.
         "base_fqdn": host_name_fqdn(site, host),
-        # lab-fix-d: a member is renamed only where its keytab holds no other principal.
+        # A member is renamed only where its keytab holds no other principal.
         "base_realm": realm(site).name if realm_member(site, host) else "",
         "base_reenrol": h.reenrol,
         "base_hosts_address": "" if loopback else hosts_address(site, host),
@@ -377,7 +377,7 @@ def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
 
 
 def cluster_keys(site: Site, host: str) -> list[str]:
-    """home-fix-b: the cluster keys root trusts on a cluster member and on a quorum device:
+    """The cluster keys root trusts on a cluster member and on a quorum device:
     every member's of that cluster, the public halves the store has written. A missing half
     is left out here; the member's own cluster role refuses without it."""
     clusters = [c for c in site.virt.clusters.values()
@@ -537,7 +537,7 @@ def bind_identity_client(site: Site, host: str) -> dict[str, Any]:
     own = _fqdn_or_refusal(site, host, "the host")
     rec = fqdn_attachment(site, host)
     # The canonical domains: the search list of the FQDN's segment; a member joined by its
-    # realm name alone (no zoned attachment, lab-fix-a) has the realm's domain as its one.
+    # realm name alone (no zoned attachment) has the realm's domain as its one.
     domains: list[str] | Refusal
     if isinstance(own, Refusal):
         domains = own
@@ -795,7 +795,7 @@ def proxmox_network(site: Site, host: str) -> dict[str, Any]:
     by_name = {i.name: i for i in ifaces}
 
     def bridge_mac(iface: Any) -> str | None:
-        # lab-fix-a: `mac_from` pins the bridge to a port beneath it (the load checked it).
+        # `mac_from` pins the bridge to a port beneath it (the load checked it).
         return by_name[iface.mac_from].mac if iface.mac_from else iface.mac
 
     return {
@@ -836,7 +836,7 @@ def _node_nat(site: Site, host: str) -> dict[str, list[dict[str, Any]]]:
 
 
 def _node_resolver(site: Site, host: str) -> dict[str, Any]:
-    """The node's resolver file: its servers, search list and owner (fix-11)."""
+    """The node's resolver file: its servers, search list and owner."""
     rec = fqdn_attachment(site, host)
     return {
         "proxmox_dns_servers": list(resolvers(site, host)),
@@ -916,7 +916,7 @@ def _slot_key(site: Site, host: str) -> str | None:
 
 
 def bind_proxmox_cluster(site: Site, host: str) -> dict[str, Any]:
-    """home-fix-b: the cluster the node is a member of: its name, whether this node creates
+    """The cluster the node is a member of: its name, whether this node creates
     it (the master) or joins the master at its link address, every member's link address
     (the names must resolve to them), root's cluster identity (private half a lookup, public
     half from the site), the host keys the join and the quorum setup trust, the quorum
@@ -1030,7 +1030,7 @@ def bind_proxmox_firewall(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_proxmox_backup_job(site: Site, host: str) -> dict[str, Any]:
-    """home-fix-b: the vzdump jobs this node holds (the datacenter's, on a cluster's master)
+    """The vzdump jobs this node holds (the datacenter's, on a cluster's master)
     and the NFS storages they dump to, as the tool's own configuration takes them: the
     share's server on a segment the nodes reach, its export, the content, the nodes, and
     the retention as prune-backups; per job the guest selection as vmids."""
@@ -1088,7 +1088,7 @@ def _mac(nic: Nic) -> str:
     return "02:00:" + ":".join(f"{int(o):02x}" for o in octets)
 
 
-# lab-fix-b: the node's kernel modules per tunnel type a container dials. IPsec in a container
+# The node's kernel modules per tunnel type a container dials. IPsec in a container
 # is nobody's use yet: it names no module and the container's own stack is on its own.
 TUNNEL_MODULES = {"wireguard": ("wireguard",)}
 
@@ -1115,7 +1115,7 @@ def _guest_common(site: Site, name: str, spec: GuestSpec) -> dict[str, Any]:
         "disk": spec.disk or 0, "swap": spec.swap, "onboot": spec.onboot,
         "startup": spec.startup or {}, "storage": spec.storage or "", "nics": _nics(site, spec),
         "nameservers": list(resolvers(site, name)), "search": search,
-        "resolver_owner": resolver_owner(site, name),  # fix-11
+        "resolver_owner": resolver_owner(site, name),
     }
 
 
@@ -1157,7 +1157,7 @@ def _mount_rows(spec: GuestSpec) -> list[dict[str, Any]]:
                      # A dataset's own mountpoint must be the dataset: a directory made here
                      # would hide a missing one. Any other source no dataset owns.
                      "ensure": bool(m.subdir) or not m.source.startswith("dataset "),
-                     # fix-16: the number is the role's to keep from the live config; a row
+                     # The number is the role's to keep from the live config; a row
                      # carries one only where the site pins it.
                      **({"slot": m.slot} if m.slot is not None else {})})
     return rows
@@ -1191,7 +1191,7 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
         modules.update(m for t in spec.tunnels for m in TUNNEL_MODULES.get(t, ()))
         guests[name] = {
             **_guest_common(site, name, spec),
-            # fix-18: the config's hostname, dotted where the model has an FQDN: pct writes
+            # The config's hostname, dotted where the model has an FQDN: pct writes
             # its first label to /etc/hostname and `<net0 address> <fqdn> <label>` into its
             # section of /etc/hosts at every start (pve-container Setup/Base.pm).
             "hostname": host_name_fqdn(site, name) or name,
@@ -1210,7 +1210,7 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
                                for d in site.storage.datasets.values()
                                if d.received and any(r.host == name for r in d.mounts)),
             "firewall": _ufw_rules(site, name),
-            # fix-20: the node starts it only when it creates it, and never stops it.
+            # The node starts it only when it creates it, and never stops it.
             "operator_run": spec.operator_run,
             "host_key": born.get(name, {}),
         }
@@ -1291,7 +1291,7 @@ def bind_incus_container(site: Site, host: str) -> dict[str, Any]:
             "proxies": [{"listen_address": r.address, "listen_port": r.port, "proto": r.proto,
                          "connect_port": r.to_port} for r in forwards if r.to_address in own],
             "firewall": _ufw_rules(site, name),
-            "operator_run": spec.operator_run,  # fix-20, as in bind_lxc_container
+            "operator_run": spec.operator_run,  # As in bind_lxc_container
             "host_key": born.get(name, {}),
         }
     return {"incus_container_guests": guests,
@@ -1371,7 +1371,7 @@ def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
         "freeipa_server_realm": info.name,
         "freeipa_server_domain": info.domain,
         "freeipa_server_hostname": own,
-        "freeipa_server_names_by_node": names_by_node(site, host),  # fix-18
+        "freeipa_server_names_by_node": names_by_node(site, host),
         "freeipa_server_admin_password": Lookup(f"service/{name}/admin-password"),
         "freeipa_server_dirman_password": Lookup(
             f"service/{name}/directory-manager-password"),
@@ -2101,7 +2101,7 @@ def _export_options(site: Site, share: Any) -> str:
 
 
 def share_rows(site: Site, host: str) -> dict[str, dict[str, Any]]:
-    """Every share the host serves, by name, as a file service renders it (home-fix-a): the
+    """Every share the host serves, by name, as a file service renders it: the
     one source of the product's nfs_server inputs and of the `site_shares` binding. An NFS
     share carries its export options as the exports line's words, an SMB share its `smb`
     block; both the clients' prefixes, the export directory's owner, group and mode."""
@@ -2415,7 +2415,7 @@ BOOT = "fundament.linux.boot"
 
 
 def wol_port(site: Site, host: str) -> tuple[str, bool]:
-    """home-fix-a: (the physical port wake-on-LAN is set on, whether a .link of the product
+    """(the physical port wake-on-LAN is set on, whether a .link of the product
     pins it): the port under the default route's interface (a bridge's first port, a bond's
     first member, a vlan's parent, down to the NIC) on a machine whose board wakes on LAN; ""
     where there is none."""
@@ -2830,7 +2830,7 @@ MESH_DRIVERS = frozenset({"netbird"})
 
 
 def bind_mesh_peer(site: Site, host: str) -> dict[str, Any]:
-    """home-fix-b: the mesh the host peers in: its provider's management URL and setup key
+    """The mesh the host peers in: its provider's management URL and setup key
     (a lookup of the provider's slot, in the peer's scope), the peer's name in the mesh, the
     prefixes of the segments it routes and the exit flag; the peer's own mesh address is the
     client's, reported by the role. A driver the product does not ship is a refusal."""
@@ -2859,14 +2859,14 @@ def bind_mesh_peer(site: Site, host: str) -> dict[str, Any]:
         "mesh_peer_hostname": host,
         "mesh_peer_routes": routes,
         "mesh_peer_exit_node": bool(svc.params.get("exit_node")),
-        # fix-11: the client manages DNS only where the host chose this mesh's resolver.
+        # The client manages DNS only where the host chose this mesh's resolver.
         "mesh_peer_dns": resolver_choice(site, host) == ResolverChoice("mesh", name),
         **_mesh_peer_resolver(site, host),
     }
 
 
 def _mesh_peer_resolver(site: Site, host: str) -> dict[str, list[str]]:
-    """fix-15: the resolver file a product role writes on the host, which the peer writes again
+    """The resolver file a product role writes on the host, which the peer writes again
     after its DNS switch: the node role's, with the node role's values; none elsewhere."""
     from .profile_table import role_list
 
@@ -3532,7 +3532,7 @@ def bind_diag(site: Site, host: str) -> dict[str, Any]:
     }
 
 
-# home-fix-a: the model's entity sets for a site role (doc/model/site-roles.md). Each reads the
+# The model's entity sets for a site role (doc/model/site-roles.md). Each reads the
 # query the product's own role of that job reads, so a site role and a product role never see
 # two tables: `live_names` (the appliance's Unbound overrides), `share_rows` (nfs_server),
 # `local_users` (the local accounts), `edge.publications` (nginx_reverse_proxy). A product
@@ -3573,7 +3573,7 @@ def bind_site_persons(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_local_accounts(site: Site, host: str) -> dict[str, Any]:
-    """fix-27: a local site's users on a converged host (`local_users`), the identity groups
+    """A local site's users on a converged host (`local_users`), the identity groups
     they need with their gids, and the host's sudo grants (`grants_on`). A person with
     `login: none` carries no key: nothing logs in as that person. A person the host admits
     whose login takes a password gets the lookup of its slot (`local_passwords`); every
@@ -3665,7 +3665,7 @@ def bind_site_publications(site: Site, host: str) -> dict[str, Any]:
                 "upstreams": [r.upstream for r in pub.routes],
                 "tls": proxy.tls, "auth": kind,
                 "auth_groups": list(detail) if kind == "oidc" else [],
-                # fix-3: the prefixes the product's proxy allows, one derivation
+                # The prefixes the product's proxy allows, one derivation
                 "auth_allow": network_allow(site, detail) if kind == "network" else [],
                 "listen": pub.listen or "", "hidden": pub.hidden, "default": pub.default,
                 "port": pub.port or https_port(proxy),

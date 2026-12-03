@@ -1,4 +1,4 @@
-"""home-fix-a: a device's pool on a segment, the hypervisor's default memory reserve, a console
+"""A device's pool on a segment, the hypervisor's default memory reserve, a console
 on another host's serial port, and wake-on-LAN owned by the boot role."""
 
 from __future__ import annotations

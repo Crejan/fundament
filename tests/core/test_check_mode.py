@@ -1,4 +1,4 @@
-"""fix-8: every role survives a dry run on a fresh host, and a dry run's diff shows no secret.
+"""Every role survives a dry run on a fresh host, and a dry run's diff shows no secret.
 
 ansible-playbook cannot start in the sandbox, so this reads the roles' task files instead of
 running the converge in check mode. On a fresh host a dry run only announces an install: a
@@ -320,7 +320,7 @@ def test_a_task_writing_a_secret_shows_no_diff(role):
     assert not shown, shown
 
 
-# fix-10: a registered result named like one of the role's own options replaces the option
+# A registered result named like one of the role's own options replaces the option
 # for the rest of the play (registered variables outrank role defaults and inventory), so a
 # template then renders the result's dict where the option's value belongs. The first real
 # run wrote such a dict into a timer's OnCalendar= and systemd refused the unit.
@@ -336,7 +336,7 @@ def test_no_registered_result_shadows_an_option_of_its_role(role):
     assert not options & registered, sorted(options & registered)
 
 
-# fix-14: ansible-core leaves a `\n` inside a Jinja string literal as two characters, so a
+# ansible-core leaves a `\n` inside a Jinja string literal as two characters, so a
 # `join('\n')` in a folded or single-quoted scalar wrote one line: a container's resolv.conf
 # without a nameserver, an appliance's key file with every key on one line. Checked after
 # YAML parsing, so a double-quoted scalar, whose `\n` YAML already turned into a newline, passes.
@@ -362,7 +362,7 @@ def test_no_jinja_expression_relies_on_an_escaped_newline(role):
     assert not hits, hits
 
 
-# fix-15: ansible-core skips a command or shell task in check mode, so a dry run of a node
+# ansible-core skips a command or shell task in check mode, so a dry run of a node
 # reported nothing for its containers while the real run re-synced, rebooted and re-firewalled
 # them. A command that changes state (its changed_when is not constantly false, and it does not
 # run in check mode) is announced by the task right before it in the same list: a `debug` whose

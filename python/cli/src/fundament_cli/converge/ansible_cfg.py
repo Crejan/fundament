@@ -186,7 +186,7 @@ def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
 
 
 def mode_flags(*, check: bool = False, diff: bool = False) -> list[str]:
-    """`--check` and `--diff`: a dry run always shows the differences (fix-8), a real run
+    """`--check` and `--diff`: a dry run always shows the differences, a real run
     only when asked. A task writing a secret carries no_log or diff: false."""
     return [*(["--check"] if check else []), *(["--diff"] if check or diff else [])]
 

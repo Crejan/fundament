@@ -76,7 +76,7 @@ def test_public_records(site, second):
 
 
 def test_the_dashboards_type_authenticates_its_own_users(site, copy):
-    """lab-fix-a: like the idp, the dashboard server signs its users in itself, so it publishes
+    """Like the idp, the dashboard server signs its users in itself, so it publishes
     at a path behind the proxy's TLS with `auth: none` and no second gate."""
     assert site.catalogue.service_types["dashboards"].own_auth is True
     copy.append("services.yml", "boards:\n  type: dashboards\n  provided_by: {host: store}\n"
@@ -87,7 +87,7 @@ def test_the_dashboards_type_authenticates_its_own_users(site, copy):
 
 
 def test_a_cloud_vms_public_name_is_a_dynamic_record_at_no_attachment(copy):
-    """lab-fix-a: a cloud VM holds no public attachment; its `public` extra name is the
+    """A cloud VM holds no public attachment; its `public` extra name is the
     provider's answer, a dynamic record the driver's play writes, answered by no resolver."""
     from fundament_model.edge import public_dns_inputs
 
@@ -228,7 +228,7 @@ def test_a_publication_at_a_path_under_the_proxys_own_name(copy):
     fails(copy, "duplicate name jump.example.org")
 
 
-# lab-fix-d: the IdP's plain ports reach the world only through a TLS front ----------------
+# The IdP's plain ports reach the world only through a TLS front ----------------
 
 @pytest.mark.parametrize("rel, old, new, problem", [
     ("services.yml", "{names: [id], via: proxy, endpoint: http, auth: none}",

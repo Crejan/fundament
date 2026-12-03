@@ -292,7 +292,7 @@ def test_secret_gate_generates_and_lists(store):
 
 def test_secret_gate_in_check_mode_creates_generate_slots_and_stops_on_stop(store, tmp_path,
                                                                            monkeypatch):
-    """fix-8: a dry run gates as a real run: generated named, a missing stop slot fails."""
+    """A dry run gates as a real run: generated named, a missing stop slot fails."""
     from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
 
     store.put("host/h1/bmc-login", b'{"a": "b"}')

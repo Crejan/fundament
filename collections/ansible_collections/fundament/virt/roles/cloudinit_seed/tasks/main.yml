@@ -53,7 +53,7 @@
 # Rebuilt only when a file changed, so a converge run does not churn the ISO -
 # and a changed seed reaches the guest only on a fresh VM, because the drive is
 # attached by `qm create` and a VM that exists is never re-created.
-# fix-15: announced on the same condition; the file diffs above show what changed.
+# Announced on the same condition; the file diffs above show what changed.
 - name: Say that the real run rebuilds the seed ISO
   ansible.builtin.debug:
     msg: "xorrisofs writes {{ cloudinit_seed_iso_dir }}/{{ cloudinit_seed_name }}.iso from the changed seed files"

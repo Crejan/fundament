@@ -110,7 +110,7 @@ def test_slots_follow_the_backend_and_the_active_entries(second):
     slots, shared, problems = derive(second)
     refs = {d.ref for d in slots}
     # One login password per local person whose login takes one; its crypt hash derives at
-    # converge. The SMB passdb's password is the service's own slot per person (home-fix-a).
+    # converge. The SMB passdb's password is the service's own slot per person.
     assert {r for r in refs if r.startswith("person/")} == {
         "person/carol/password", "person/dave/password",
         "person/carol/smb-password/smbfiles", "person/dave/smb-password/smbfiles"}

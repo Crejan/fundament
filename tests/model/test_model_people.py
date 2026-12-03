@@ -222,7 +222,7 @@ def test_a_directory_site_states_its_realm(copy):
     copy.replace("identity.yml", copy.data("identity.yml") and "realm:\n  ticket: {max_life: "
                  "18h, max_renew: 7d}\n  id_range: {first: 1000, last: 199999}\n"
                  "  hbac: enforced\n", "")
-    copy.replace("identity.yml", "  # fix-b: a member's name in the realm, not its segment zone.\n"
+    copy.replace("identity.yml", "  # A member's name in the realm, not its segment zone.\n"
                  "  domain: realm.example.org\n", "")
     copy.replace("identity.yml", "  cert_profiles:\n    remote: {id: remoteCert, description: "
                  "Remote access certificate, eku: 1.3.6.1.5.5.7.3.2,\n             "

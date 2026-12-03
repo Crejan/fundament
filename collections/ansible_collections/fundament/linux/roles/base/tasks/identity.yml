@@ -1,7 +1,7 @@
 ---
 # The host's name, hosts line, time zone and locale.
 
-# fix-18: an LXC guest's node writes /etc/hostname (first label or whole name by family) and `<address> <fqdn>
+# An LXC guest's node writes /etc/hostname (first label or whole name by family) and `<address> <fqdn>
 # <label>` between its markers in /etc/hosts from the guest's config at every start; an edit
 # here would last until the next one. The node owns the name (lxc_container), base neither
 # file, and no line of the model's remains beyond the node's: no other line is written.
@@ -13,7 +13,7 @@
   when: base_names_by_node
 
 # A member the realm knows by another name keeps it: a new static name breaks its keytab's
-# principal, and the client would unenrol and rejoin (lab-fix-d). identity_client
+# principal, and the client would unenrol and rejoin. identity_client
 # refuses the same difference.
 - name: Read the host principals of a realm member
   fundament.linux.krb5_keytab:

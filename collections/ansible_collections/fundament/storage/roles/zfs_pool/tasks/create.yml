@@ -15,7 +15,7 @@
   register: zfs_pool_partitions
   changed_when: false
   failed_when: false
-  # fix-15: in a dry run too, or an empty read would pass the refusal below.
+  # In a dry run too, or an empty read would pass the refusal below.
   check_mode: false
 
 - name: Refuse a drive that is not empty
@@ -51,7 +51,7 @@
          | combine((zfs_pool_encryption | combine({'keylocation': 'file://' ~ zfs_pool_key_dir ~ '/' ~ zfs_pool_item.key ~ '.key'}))
                    if zfs_pool_item.value.key_ref else {}) }}
 
-# fix-15: announced with the layout and the root properties the create sets.
+# Announced with the layout and the root properties the create sets.
 - name: Say that the real run creates the pool
   ansible.builtin.debug:
     msg: >-

@@ -59,7 +59,7 @@ def test_host_fields(site, second):
 
 
 def test_a_declared_gateway6_wins_over_the_derived_one(site, copy):
-    """fix-17: the declared router is the IPv6 gateway wherever one is rendered; without one,
+    """The declared router is the IPv6 gateway wherever one is rendered; without one,
     the hex-octet address of the gateway index."""
     from fundament_model.query import gateway
 
@@ -102,7 +102,7 @@ def test_accept_ra_is_the_management_interface_only(site, second):
 
 
 def test_accept_ra_on_a_slaac_segment(copy):
-    """fix-9: a segment whose router announces makes its interfaces accept and autoconfigure;
+    """A segment whose router announces makes its interfaces accept and autoconfigure;
     the node's bridge on it is no longer turned off. The host switch still wins."""
     copy.replace("segments.yml", "  role: internal\n  vlan: 20\n",
                  "  role: internal\n  vlan: 20\n  slaac: true\n")
@@ -169,7 +169,7 @@ def test_wireguard_peers(site):
     ("hosts/hv1.yml", "sriov: false", "fan_curve: quiet", "bios: unknown key(s) fan_curve"),
     ("hosts/fw.yml", "{host: spoke1, allowed: [remote]}", "{host: desk1, allowed: [remote]}",
      "peer desk1 is no host with a wireguard interface"),
-    # lab-fix-b: a tunnel has no NIC behind it
+    # A tunnel has no NIC behind it
     ("hosts/fw.yml", "type: wireguard\n    key: opt4",
      'type: wireguard\n    mac: "02:00:00:00:0f:04"\n    key: opt4',
      "interface wg0: a tunnel (wireguard) has no NIC and no MAC of its own"),
@@ -190,7 +190,7 @@ def test_network_refusals(copy, rel, old, new, problem):
 
 
 def test_a_ports_role_is_independent_of_how_it_is_addressed(copy):
-    """lab-fix-a: a field port with a static address, or one with an attachment, keeps its
+    """A field port with a static address, or one with an attachment, keeps its
     role; lldp leaves every port with a role out, `unattached` lists the address-less ones."""
     from fundament_model.bindings import bind_lldp
 
@@ -227,7 +227,7 @@ def test_a_bios_policy_needs_a_hardware_profile(copy):
     fails(copy, "container store: a BIOS policy needs the host's hardware profile")
 
 
-# lab-fix-b: the appliance terminates a VPN on an interface with no NIC
+# The appliance terminates a VPN on an interface with no NIC
 
 def test_an_appliance_gateways_a_vpn_segment_on_a_tunnel_interface_without_a_nic(copy):
     copy.replace("hosts/fw.yml", "names:\n", "  - {name: ipsec0, type: ipsec, key: opt5}\nnames:\n")

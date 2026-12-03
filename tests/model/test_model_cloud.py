@@ -45,7 +45,7 @@ def test_bad_provider_entries_are_refused(copy, old, new, problem):
 
 
 def test_a_region_keeps_the_providers_spelling(copy):
-    """lab-fix-a: the region grammar is the driver's; upper case and digits load as written."""
+    """The region grammar is the driver's; upper case and digits load as written."""
     copy.replace("site.yml", "regions: [eu-1, eu-2]", "regions: [eu-1, FIN-03]")
     copy.replace("hosts/spoke1.yml", "location: eu-1", "location: FIN-03")
     copy.replace("cloud.yml", "region: eu-1,", "region: FIN-03,")
@@ -128,7 +128,7 @@ def test_the_node_tunnel(site):
 
 
 def test_a_node_tunnel_without_a_management_peer(copy):
-    """fix-20: a booking host that reaches the anchor routed or on its bridge holds no row."""
+    """A booking host that reaches the anchor routed or on its bridge holds no row."""
     copy.replace("attachments/nodes.yml", "2: {owner: spoke1, interface: wgb, static: true}\n", "")
     tunnel = node_tunnel(copy.load(), "lab")
     assert (tunnel.anchor, tunnel.management_peer) == ("anchor1", None)
@@ -161,7 +161,7 @@ def test_a_node_tunnel_without_a_management_peer(copy):
      "estate lab: standby spoke1 is the active booking host"),
     ("cloud.yml", "    automation_keys: true\n", "    automation_keys: true\n    standby: spare\n",
      "estate lab: standby spare is no host"),
-    # lab-fix-d: the management peer is its own fact, the booking host or its standby.
+    # The management peer is its own fact, the booking host or its standby.
     ("cloud.yml", "    automation_keys: true\n",
      "    automation_keys: true\n    standby: hv1\n    management_peer: desk1\n",
      "estate lab: management_peer desk1 is neither the booking host (spoke1) nor its standby "

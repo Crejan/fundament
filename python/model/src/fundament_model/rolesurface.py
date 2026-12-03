@@ -71,13 +71,13 @@ _GUEST_NODE = ("the guest's node as the projection names it (fundament_operator_
                "model's placement parent, a model host name), never a site value or the "
                "controller: only the node holds the container's run state")
 EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
-    # fix-11: the one writer of a product apt source.
+    # The one writer of a product apt source.
     ("fundament.linux.apt_source", "tasks/main.yml", "apt-insecure",
      "Write the source of {{ apt_source_name }}", "fd6c1b2a149c96ed",
      "ansible.builtin.deb822_repository signed_by: '{{ _apt_source_keyring }}'"):
         "a keyring path: apt_source_keyring or /etc/apt/keyrings/<name>.asc, asserted an "
         "absolute path before this task, so deb822_repository never fetches a key itself",
-    # fix-15: the key as text, so a dry run compares it.
+    # The key as text, so a dry run compares it.
     ("fundament.linux.apt_source", "tasks/main.yml", "apt-insecure",
      "Write the signing key of {{ apt_source_name }}", "25b06d9c63550a72",
      "templated key: {{ _apt_source_key_text.content }}"):
@@ -146,7 +146,7 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
      "ansible.builtin.include_role name '{{ fundament_row.run }}'"):
         "the runner's fundament_run rows, each a collection role name of the release "
         "(release.role_refusals, ROLE fullmatch), checked before the play starts",
-    # fix-20: an on-demand container's run state is held by its node and read or set there.
+    # An on-demand container's run state is held by its node and read or set there.
     **{(_CONVERGE, "tasks/operator_run.yml", "delegate", task, digest, "delegate_to"):
         _GUEST_NODE
        for task, digest in (

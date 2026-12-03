@@ -29,7 +29,7 @@ class NodeTunnel:
     endpoint: str  # the anchor's public name
     port: int
     destinations: tuple[str, ...]  # /32s the flows from the tunnel segment reach
-    # fix-20: None where the tunnel holds the anchor's row alone; no consumer reads it yet
+    # None where the tunnel holds the anchor's row alone; no consumer reads it yet
     management_peer: ManagementPeer | None
     keepalive: int
 

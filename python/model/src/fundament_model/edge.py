@@ -82,7 +82,7 @@ def _fqdn(site: Site, name: str) -> str:
 
 
 def is_proxy(site: Site, service: Service) -> bool:
-    """The service fronts publications: its type says `proxy` (home-fix-a), the product's
+    """The service fronts publications: its type says `proxy`, the product's
     reverse-proxy or a site's own proxy type."""
     stype = site.catalogue.service_types.get(service.type)
     return stype is not None and stype.proxy
@@ -335,7 +335,7 @@ def public_dns_inputs(site: Site, host: str | None = None) -> dict[str, Any]:
 
 
 def web_deploy_inputs(site: Site, service: str) -> dict[str, Any]:
-    """home-fix-b: what the deploy play runs on for a static-site service's one site with
+    """What the deploy play runs on for a static-site service's one site with
     a `target`: the source (repository, ref, make target, dist directory), the web-hosting
     provider (host, account, docroot, transport, kept names, the host's key lines) and the
     deploy key's slot. A site without a source, a provider without its host key, none or
@@ -407,7 +407,7 @@ def certificate_share(site: Site, host: str) -> tuple[str, str] | None:
     return None
 
 
-# fix-3: a publication's network auth, as the prefixes a proxy allows.
+# A publication's network auth, as the prefixes a proxy allows.
 def network_allow(site: Site, auth: Any) -> list[str]:
     """The source prefixes `auth: {network: {segments, foreign}}` admits, v4 and v6, in the
     order named and once each: what the product's proxy renders its allow list from and what

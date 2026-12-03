@@ -38,7 +38,7 @@ def test_a_share_owner_and_group_are_logins(copy, key):
 
 
 
-# fix-b: a realm's logins and their secret refs ------------------------------------------
+# A realm's logins and their secret refs ------------------------------------------
 
 def test_a_login_with_an_underscore_keeps_its_name_and_a_slug_in_its_refs(site):
     assert "svc_reports" in site.identity.accounts

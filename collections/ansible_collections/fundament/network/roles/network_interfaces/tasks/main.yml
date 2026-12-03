@@ -108,7 +108,7 @@
   when: network_interfaces_uplink not in (network_interfaces_netplan.bonds | default({}))
   notify: Reload NetworkManager
 
-# fix-15: the block below runs outside check mode only; this says, on its condition, what it does.
+# The block below runs outside check mode only; this says, on its condition, what it does.
 - name: Say that the real run applies netplan
   ansible.builtin.debug:
     msg: >-

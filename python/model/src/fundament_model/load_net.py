@@ -57,7 +57,7 @@ def _gateway6(c: Check, spec: dict, where: str) -> str | None:
     if prefix6 is None:
         c.add(f"{where}: gateway6 without prefix6")
         return None
-    # fix-17: a declared router wins over the derived one; a global one lies on the segment.
+    # A declared router wins over the derived one; a global one lies on the segment.
     try:
         inside = address in ipaddress.IPv6Network(str(prefix6))
     except ValueError:
@@ -121,7 +121,7 @@ def _not_routable(net: Any) -> Any:
 
 
 def _pool(c: Check, spec: dict, prefix: Any, where: str) -> tuple[str, int, int] | None:
-    """home-fix-a: `pool: {provider: <device>, first: <index>, last: <index>}`: a range a device
+    """`pool: {provider: <device>, first: <index>, last: <index>}`: a range a device
     leases, which the product documents and keeps its attachments out of."""
     raw = spec.get("pool")
     if raw is None:
@@ -255,7 +255,7 @@ _PCI = re.compile(r"([0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
 INTERFACE_KEYS = ("name", "type", "mac", "members", "parent", "bridge", "description", "mtu",
                   "dhcp", "coalesce", "match", "mode", "primary", "uplink", "role", "far_end",
                   "key", "listen_port", "peers", "static", "carries",
-                  "mac_from", "shared_mac", "why", "sealed")  # lab-fix-a
+                  "mac_from", "shared_mac", "why", "sealed")
 
 
 def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
@@ -438,7 +438,6 @@ def _interfaces(c: Check, raw: Any, where: str, rendered: bool = True
             c.add(f"{here}: a radio is pinned by its MAC or matched by its driver")
         if iface.type != "wireguard" and (iface.listen_port or iface.peers):
             c.add(f"{here}: listen_port and peers belong to a wireguard interface")
-        # fix-a
         if iface.carries and iface.type != "bridge":
             c.add(f"{here}: carries {iface.carries} on a {iface.type}; only a bridge carries a "
                   "segment")
@@ -446,7 +445,6 @@ def _interfaces(c: Check, raw: Any, where: str, rendered: bool = True
             c.add(f"{here}: carries {iface.carries}, so it holds no address and has no role")
         if iface.sealed and iface.role != "field":
             c.add(f"{here}: sealed closes a field port; this interface has no role field")
-        # lab-fix-a
         if iface.mac_from and iface.type != "bridge":
             c.add(f"{here}: mac_from on a {iface.type}; only a bridge takes a port's MAC")
         elif iface.mac_from and iface.mac:
@@ -647,7 +645,7 @@ def _serial(c: Check, data: dict, key: str, where: str) -> str | None:
 
 
 def validate_consoles(c: Check, site: Site) -> None:
-    """home-fix-a: a console hangs on a site host's serial port, never on itself."""
+    """A console hangs on a site host's serial port, never on itself."""
     for host in site.hosts.values():
         via = host.console_via
         if via is None:
@@ -732,7 +730,7 @@ def validate_hosts(c: Check, site: Site) -> None:
             other = vmids.setdefault(host.placement.vmid, host.name)
             if other != host.name:
                 c.add(f"{where}: vmid {host.placement.vmid} is {other}'s already")
-    # lab-fix-a: one MAC on two hosts is a refusal unless both NIC rows carry `shared_mac` and
+    # One MAC on two hosts is a refusal unless both NIC rows carry `shared_mac` and
     # the hosts share no segment (a licence hostid on two L2 domains): the operator's
     # acknowledgement, never a default. An attachment row's MAC never shares.
     macs: dict[str, tuple[str, str | None, bool]] = {}

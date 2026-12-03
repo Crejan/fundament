@@ -286,7 +286,7 @@ def test_check_refuses_a_store_path_without_a_secrets_segment(run, store, tmp_pa
 def test_the_site_is_the_option_before_or_after_the_op_else_the_nearest_site_yml(
         store, monkeypatch, tmp_path):
     """`--site DIR` before or after the op; omitted, the nearest site.yml at or above the
-    working directory (fix-7); a relative site follows the working directory; a site as a
+    working directory; a relative site follows the working directory; a site as a
     positional is a usage error."""
     seen = []
     monkeypatch.setattr(cli, "open_store", lambda site: seen.append(site) or store)

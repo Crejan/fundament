@@ -502,7 +502,7 @@ def _hardware(c: Check, name: str, data: Any) -> HardwareProfile | None:
     elif memory is not None and reserve is not None and reserve >= memory:
         c.add(f"{where}: memory_reserve {reserve} is not below memory {memory}")
     elif memory is not None and reserve is None:
-        reserve = memory_reserve_default(memory)  # home-fix-a: the budget has an answer
+        reserve = memory_reserve_default(memory)  # The budget has an answer
     return HardwareProfile(
         name=name, manufacturer=c.text(data, "manufacturer", where) or "",
         model=c.text(data, "model", where) or "", description=str(data["description"]),
@@ -591,7 +591,7 @@ def _profiles(c: Check, data: Any, product: bool
                 if tag in ANSIBLE_TAGS:
                     c.add(f"{at}: tag {tag} is one of Ansible's special tags "
                           f"({', '.join(ANSIBLE_TAGS)}), which change what a run selects")
-            # home-fix-a: one binding as text, or a list of them.
+            # One binding as text, or a list of them.
             if isinstance(row.get("bind"), str):
                 bind = (c.text(row, "bind", at, pattern=BINDING) or "",)
             else:
@@ -731,7 +731,7 @@ def _os(c: Check, data: Any, product: bool
 def _layer(c: Check, root: Path | Traversable, required: bool,
            roles_dir: Path | None = None) -> Catalogue:
     """One catalogue directory as it stands, before merging; a site layer's roles come from
-    `roles_dir`, by default the `collections/` beside the catalogue (fix-3)."""
+    `roles_dir`, by default the `collections/` beside the catalogue."""
     def data(rel: str) -> Any:
         path = root / rel
         if not path.is_file():

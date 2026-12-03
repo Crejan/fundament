@@ -1,4 +1,4 @@
-"""fix-15: a mesh peer whose node role writes the resolver file writes it again after its DNS
+"""A mesh peer whose node role writes the resolver file writes it again after its DNS
 switch, with the node role's values; a peer the product writes no resolver file on gets none."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""home-fix-a: the model's entity sets for a site role (`site_names`, `site_shares`,
+"""The model's entity sets for a site role (`site_names`, `site_shares`,
 `site_persons`, `site_publications`), a row's bind list, the proxy flag of a service type,
 the suffix form of a name and a resolver's own resolvers."""
 
@@ -96,7 +96,7 @@ def test_site_publications_are_the_proxys_publications(site):
     assert bind_site_publications(site, "store")["publications"] == {}
 
 
-# fix-3: a publication's network auth reaches a site proxy as prefixes, foreign rows included.
+# A publication's network auth reaches a site proxy as prefixes, foreign rows included.
 def test_network_auth_reaches_the_site_proxy_as_the_proxys_allow_list(copy):
     copy.replace("services.yml", "{names: [id], via: proxy, endpoint: http, auth: none}",
                  "{names: [id], via: proxy, endpoint: http, "
@@ -276,7 +276,7 @@ def test_a_provider_secret_reaches_a_site_role_in_its_hosts_scope(copy_two):
     assert params_for(site, "store")["example.site.samba.samba_passwords"].value == Lookup(
         "site/provider/overlay/setup-key")
     assert "site/provider/overlay/setup-key" in host_slots(site, "store")
-    # hv1 peers in the mesh and reads the slot by that relation (home-fix-b); hv2 does not.
+    # hv1 peers in the mesh and reads the slot by that relation; hv2 does not.
     assert "site/provider/overlay/setup-key" not in host_slots(site, "hv2")
 
 

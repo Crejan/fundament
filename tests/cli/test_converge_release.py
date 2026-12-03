@@ -326,7 +326,7 @@ def test_the_source_checkout_carries_the_kit():
 
 
 def test_a_release_without_the_kit_is_refused_naming_what_is_missing(tmp_path):
-    """fix-8: the run failed on the host in host_kit; the pre-flight names it first."""
+    """The run failed on the host in host_kit; the pre-flight names it first."""
     assert release.kit_refusals(_kit(tmp_path / "a")) == []
     [refusal] = release.kit_refusals(_kit(tmp_path / "b", wheel=False))
     assert "wheels/fundament_host-*.whl is missing" in refusal

@@ -8,7 +8,7 @@
 opnsense_bootstrap_api_secret_hash: >-
   {{ opnsense_bootstrap_api_secret | fundament.core.sha512_crypt(opnsense_bootstrap_api_key) }}
 
-# fix-14: one key per line from a block literal; a `\n` inside a Jinja string stays two
+# One key per line from a block literal; a `\n` inside a Jinja string stays two
 # characters in ansible-core, so the joined form wrote every key on one line.
 opnsense_bootstrap_authorized_keys_text: |
   {% for key in opnsense_bootstrap_root_authorized_keys %}{{ key }}

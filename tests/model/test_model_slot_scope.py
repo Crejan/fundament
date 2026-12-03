@@ -71,7 +71,7 @@ def test_the_projection_records_its_own_lookups(second):
                                    "service/netboot/install-passphrase",
                                "pxe_server_root_password_hash":
                                    "service/netboot/install-root-hash",
-                               # home-fix-b: the mesh provider's key
+                               # The mesh provider's key
                                "mesh_peer_setup_key": "site/provider/overlay/setup-key",
                                **carol},
                            "lab1": {"ansible_become_password": "host/lab1/become-password"},
@@ -147,7 +147,7 @@ def test_run_slots_are_built_from_host_slots(request, fixture):
 
 @pytest.mark.parametrize("name", ["site", "second"])
 def test_no_lookup_returns_a_blob(name, request):
-    # fix-19: the secret lookup refuses a blob, so a binding hands a blob's ref to the role,
+    # The secret lookup refuses a blob, so a binding hands a blob's ref to the role,
     # which places it with fundament.core.secret_file; the cluster key was a lookup once.
     site = request.getfixturevalue(name)
     kinds = {str(d.ref): d.slot.kind for d in derive(site)[0]}

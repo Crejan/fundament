@@ -408,7 +408,7 @@ def _tree_links(where: str, base: Path, root: Path) -> list[str]:
             for name in sorted(dirs + files) if (Path(folder) / name).is_symlink()]
 
 
-# fix-3: sites of one repository share their roles.
+# Sites of one repository share their roles.
 def _roles_root(c: Check, site_dir: Path, info: SiteInfo | None) -> Path:
     """The directory the site's roles are read from: its own `collections/`, or the one
     `site.yml site_roles` names (`site_roles.shared_root`), never both. A refusal is a
@@ -681,7 +681,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         check_ops(c, site)
     if not c.problems:
         c.problems += check_servers(site)
-        c.problems += check_resolvers(site)  # fix-11
+        c.problems += check_resolvers(site)
         c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone
         c.problems += check_ca(site)  # step-ca
         if site.part is not None:
@@ -707,7 +707,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         return _automation_public(c, site_dir, key, public)
 
     node_keys = {name: half(f"site/estate/{name}/node-key") for name in site.cloud.estates}
-    # home-fix-b: a cluster member's root identity toward the cluster, and every managed
+    # A cluster member's root identity toward the cluster, and every managed
     # host's SSH host key, both `public/host/<h>/<key>.pub` the store writes.
     members = sorted({m for cl in site.virt.clusters.values() for m in cl.members
                       if m in site.hosts})

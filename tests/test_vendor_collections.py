@@ -1,4 +1,4 @@
-"""fix-15: vendoring stages the lock's collections and swaps them in only when all installed;
+"""Vendoring stages the lock's collections and swaps them in only when all installed;
 a Galaxy failure leaves the vendored tree as it was."""
 
 from __future__ import annotations

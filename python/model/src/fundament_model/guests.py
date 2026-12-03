@@ -69,9 +69,9 @@ class GuestSpec:
     nics: tuple[Nic, ...]
     mounts: tuple[GuestMount, ...]
     options: dict[str, Any]  # the VM's or the container's keys, defaults filled in
-    # lab-fix-b: the types of the tunnels the guest dials itself (no NIC, no bridge)
+    # The types of the tunnels the guest dials itself (no NIC, no bridge)
     tunnels: tuple[str, ...] = ()
-    # fix-20: a container whose run state is the operator's (`operator_run`)
+    # A container whose run state is the operator's (`operator_run`)
     operator_run: bool = False
 
 
@@ -154,7 +154,7 @@ def image_of(site: Site, host: Host) -> Image | None:
 
 
 def operator_run(site: Site, host: Host) -> bool:
-    """fix-20: a container guest of `presence: on-demand` is started and stopped by the
+    """A container guest of `presence: on-demand` is started and stopped by the
     operator, never by its node's converge: a standby that must not run beside its active
     twin. Its node creates it with autostart off and starts it only when it creates it."""
     return host.kind == "container" and host.placement is not None \
@@ -174,7 +174,7 @@ def onboot(site: Site, host: Host) -> bool:
 
 
 def guest_mounts(site: Site, host: str) -> list[GuestMount]:
-    """Every directory mounted into the guest, known by its path (fix-16), in the order of
+    """Every directory mounted into the guest, known by its path, in the order of
     its source's name: the order a new guest's numbers are given in. The number (`mpN`) is
     the hypervisor's: the role keeps the one the live config holds for a path and gives a
     new path the lowest free one; only a row that pins `slot` carries it."""
@@ -247,12 +247,12 @@ def memory_budget(site: Site, node: str) -> MemoryBudget:
 
 
 def cluster_of(site: Site, host: str) -> Cluster | None:
-    """home-fix-b: the cluster the host is a member of, or None."""
+    """The cluster the host is a member of, or None."""
     return next((c for c in site.virt.clusters.values() if host in c.members), None)
 
 
 def backup_nodes(site: Site, job: str) -> tuple[str, ...]:
-    """home-fix-b: the nodes a guest backup job covers: its host's cluster's members, or
+    """The nodes a guest backup job covers: its host's cluster's members, or
     the host alone."""
     found = site.virt.guest_backups.get(job)
     if found is None:
@@ -372,7 +372,7 @@ def controller_segments(site: Site) -> set[str]:
 
 
 def _parent_hop(site: Site, host: str) -> Connection | None:
-    """fix-17: a guest whose every address sits on a segment the controller's path does not
+    """A guest whose every address sits on a segment the controller's path does not
     route (a node's host-only bridge, an Incus host's bridge) is reached by ssh with its
     parent as the jump, on a segment both hold, where the guest's own rules admit the
     parent's address there to its ssh endpoint. None: the guest has an address the

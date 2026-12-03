@@ -54,7 +54,7 @@ SHARED = ', shared_mac: true, why: "the licence hostid, one instance per L2 doma
 
 
 def test_one_mac_on_two_hosts_needs_the_acknowledgement_on_both_and_no_common_segment(copy):
-    """lab-fix-a: a licence hostid lives on two hosts of separate L2 domains; both NIC rows say
+    """A licence hostid lives on two hosts of separate L2 domains; both NIC rows say
     `shared_mac` with a `why`, and the hosts share no segment. Anything less is a duplicate."""
     copy.replace("hosts/spoke1.yml", '{name: eth0, type: ethernet, mac: "02:00:00:00:05:01"}',
                  '{name: eth0, type: ethernet, mac: "02:00:00:00:03:01"' + SHARED)

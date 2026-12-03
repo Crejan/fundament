@@ -79,7 +79,7 @@ def verdict(site: Site, source: Network, segment: str, provider: str, address: s
     """Whether traffic from `source` on `segment` reaches the provider's address: its
     own firewall's rules (port rules, not interface ones) and, where it crosses the
     appliance, the appliance's rules for the ingress segment. An address on another
-    segment that no appliance routes is reached by nobody off it (fix-17): a host-only
+    segment that no appliance routes is reached by nobody off it: a host-only
     bridge has no route in. None: admitted; else what denied it, the rule's flow or no
     rule at all, or the unrouted segment, and where. `flows`: the subset of the rendered
     flows to judge by; all of them by default."""
@@ -112,7 +112,7 @@ def admits(site: Site, source: Network, segment: str, provider: str, address: st
 
 def _servers(site: Site, type_name: str, segments: list[str],
              sources: list[tuple[Network, str]], only: str | None = None) -> tuple[str, ...]:
-    """`only`: the one service the client chose (fix-11); None: every one of the type."""
+    """`only`: the one service the client chose; None: every one of the type."""
     addrs = site_addresses(site)
     out: list[str] = []
     for segment in segments:
@@ -148,12 +148,12 @@ def _host_sources(site: Site, host: str) -> list[tuple[Network, str]]:
 
 def resolvers(site: Site, host: str) -> tuple[str, ...]:
     """The `dns` providers the host asks: on its own segments, else the ones the flows
-    admit, nearest first; of the one service the host or its class chose, if any (fix-11),
+    admit, nearest first; of the one service the host or its class chose, if any,
     and none where it chose its mesh client's resolver. A host that provides a `dns`
-    service and chose none asks that service's `upstreams` and never itself (home-fix-a): a
+    service and chose none asks that service's `upstreams` and never itself: a
     resolver that needs itself at boot has nothing to ask."""
     require_host(site, host)
-    # fix-11: a chosen mesh resolver is the client's own address, which the model does not
+    # A chosen mesh resolver is the client's own address, which the model does not
     # hold: nothing to hand out. A chosen `dns` service narrows the rule to that service.
     choice = resolver_choice(site, host)
     if choice is not None and choice.kind == "mesh":
@@ -220,7 +220,7 @@ def check_servers(site: Site) -> list[str]:
 
 
 def check_resolvers(site: Site) -> list[str]:
-    """fix-11: a host's chosen DNS service exists and is reachable from it: a `dns` service
+    """A host's chosen DNS service exists and is reachable from it: a `dns` service
     it does not provide itself and whose providers the rule above admits, or a mesh
     provider with `dns` that the host is a peer of."""
     problems = []

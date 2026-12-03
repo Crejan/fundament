@@ -39,7 +39,7 @@ class Targets:
     hubs: dict[str, dict[str, list[str]]] = field(default_factory=dict)  # hub -> reasons, for
     # Hubs the product does not manage (an appliance): reported, not refreshed by this run.
     dropped: dict[str, dict[str, list[str]]] = field(default_factory=dict, compare=False)
-    # fix-17: managed hubs no connection derives for, with why: reported before any play and
+    # Managed hubs no connection derives for, with why: reported before any play and
     # left out, so they never surface as an unreachable host mid-run.
     unreached: dict[str, dict[str, Any]] = field(default_factory=dict, compare=False)
 
@@ -258,7 +258,7 @@ def write_site_params(run: Path, site, hosts: Iterable[str]) -> None:
             folder = run / SITE_PARAMS / host
             folder.mkdir(parents=True, exist_ok=True)
             params = folder / f"{entry.role}.yml"
-            # A `persons:` secret is login -> Lookup (home-fix-a): its refs nest the same way.
+            # A `persons:` secret is login -> Lookup: its refs nest the same way.
             refs = {k: r for k, v in mine.items() if (r := secret_refs(v)) is not None}
             params.write_text(params_yaml({k: v for k, v in mine.items()
                                            if k not in refs and not isinstance(v, Refusal)}))

@@ -218,7 +218,7 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
 
 def _check_tunnel(site: Site, name: str, addresses: list[Address]) -> list[str]:
     """Every node-tunnel segment, an estate's or not: the anchor's row at the first host
-    index and at most one more, the management peer's (fix-20: a booking host that reaches
+    index and at most one more, the management peer's (a booking host that reaches
     the anchor routed or on its bridge needs none), all on wireguard interfaces, and room for
     at least one node /32 beyond them."""
     where = f"segment {name}"
@@ -291,8 +291,8 @@ def _check_estate(site: Site, estate: Estate, addresses: list[Address],
     anchors = [anchor.provider_host] if anchor is not None and anchor.provider_host else []
     bookers = [booking.provider_host] if booking is not None and booking.provider_host else []
     # One row for the anchor at the first host index, and where the booking host reaches
-    # the anchor only through the tunnel one for the management peer (decision 33; fix-20:
-    # optional): its own fact (lab-fix-d), the booking host unless the estate names the
+    # the anchor only through the tunnel one for the management peer (decision 33;
+    # optional): its own fact, the booking host unless the estate names the
     # standby, which may hold the tunnel while the booking service runs elsewhere.
     # The row count and interfaces are the segment's check (_check_tunnel); here who.
     if rows and rows[0].index == 1 and rows[0].owner not in anchors:

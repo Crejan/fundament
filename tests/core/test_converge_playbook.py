@@ -51,7 +51,7 @@ def test_one_play_per_tier_in_the_model_order(plays):
     for play, tier in zip(tiers, TIERS, strict=True):
         assert play["force_handlers"] is True and play["gather_facts"] is False
         [operator_run, facts, gate, task] = play["tasks"]
-        # fix-20: an on-demand guest's run state is read before any contact, then the facts
+        # An on-demand guest's run state is read before any contact, then the facts
         assert operator_run["ansible.builtin.include_tasks"] == {
             "file": "tasks/operator_run.yml", "apply": {"tags": "always"}}
         assert operator_run["when"] == "fundament_operator_run is defined"
@@ -109,7 +109,7 @@ def test_core_holds_no_host_side_content():
 def test_the_playbook_names_no_host():
     text = (CORE / "playbooks" / "converge.yml").read_text()
     assert "delegate_to" not in text and "inventory_hostname ==" not in text
-    # fix-20: the one delegation is to the guest's node, as the projection names it
+    # The one delegation is to the guest's node, as the projection names it
     tasks = yaml.safe_load((CORE / "playbooks" / "tasks" / "operator_run.yml").read_text())
     assert {t["delegate_to"] for t in tasks if "delegate_to" in t} == {
         "{{ fundament_operator_run.node }}"}

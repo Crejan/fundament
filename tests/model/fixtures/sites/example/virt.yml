@@ -2,7 +2,7 @@ storages:
   guests: {type: zfspool, backing: tank/guests, nodes: [hv1]}
   local: {type: dir, backing: /var/lib/vz, nodes: [hv1]}
   secure: {type: zfspool, backing: vault/vms, nodes: [hv1]}
-# home-fix-b: a standalone node's weekly dump of its named guests onto its dir storage.
+# A standalone node's weekly dump of its named guests onto its dir storage.
 guest_backups:
   weekly:
     host: hv1

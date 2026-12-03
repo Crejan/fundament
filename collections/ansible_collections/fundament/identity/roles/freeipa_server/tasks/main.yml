@@ -3,7 +3,7 @@
 # it received: no bootstrap, no backup, no issuance, no HBAC converge, by one attribute.
 
 # On an LXC guest the node's start writes the same FQDN (its config hostname, the realm
-# name; PVE's RHEL family setup writes the full name), so this is a no-op there (fix-18).
+# name; PVE's RHEL family setup writes the full name), so this is a no-op there.
 - name: Ensure the hostname is the server's FQDN
   ansible.builtin.hostname:
     name: "{{ freeipa_server_hostname }}"
@@ -16,7 +16,7 @@
     line: >-
       {{ ansible_facts['default_ipv4']['address'] | default('127.0.1.1') }}
       {{ freeipa_server_hostname }} {{ freeipa_server_hostname.split('.')[0] }}
-  # fix-18: on an LXC guest the node's start maps the FQDN to net0's address between its
+  # On an LXC guest the node's start maps the FQDN to net0's address between its
   # markers; a line here would be rewritten by every start and written again by every run.
   when: not freeipa_server_names_by_node
 
@@ -124,7 +124,7 @@
     - freeipa_server_acme_cert
     - not (ansible_check_mode and freeipa_server_install is changed)
 
-# fix-15: the ticket is taken in a dry run too, so the reads the announcements compare with
+# The ticket is taken in a dry run too, so the reads the announcements compare with
 # (the members' entries) run; a realm the real run would only now bootstrap has none to read.
 - name: Converge the policies inside one admin ticket
   when:

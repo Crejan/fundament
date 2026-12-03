@@ -38,7 +38,7 @@
     mode: '0644'
   register: nfs_client_tuning
 
-# fix-15: announced on the same condition; the file's diff above shows the values.
+# Announced on the same condition; the file's diff above shows the values.
 - name: Say that the real run applies the slot table
   ansible.builtin.debug:
     msg: "sysctl -p /etc/sysctl.d/90-nfs-tuning.conf"

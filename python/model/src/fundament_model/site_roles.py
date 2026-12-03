@@ -37,7 +37,7 @@ from .yamlio import RoleLoader, load_bounded
 # complete, so one clock bounds them all (a site commit must not stall every converge).
 DEADLINE_SECONDS = 30.0
 COLLECTIONS = "collections"
-# fix-3: the site.yml key naming a collections directory the sites of one repository share.
+# The site.yml key naming a collections directory the sites of one repository share.
 SITE_ROLES = "site_roles"
 ANSIBLE_COLLECTIONS = "ansible_collections"
 # A path component: plain, so no `{{` reaches a controller-side path. A name with a leading
@@ -221,7 +221,7 @@ def site_role_problems(site_dir: Path | str, roles: Path | str | None = None) ->
     return tree_problems(root)
 
 
-# fix-3: sites of one repository share their roles.
+# Sites of one repository share their roles.
 def repository_of(site_dir: Path) -> Path | None:
     """The site's repository: the nearest directory, the site itself included, that holds a
     `.git` entry (a plain directory, or the file of a worktree); None outside any."""

@@ -1,4 +1,4 @@
-"""home-fix-b: the cluster, guest backup and mesh peer bindings, their predicates and rows,
+"""The cluster, guest backup and mesh peer bindings, their predicates and rows,
 the cluster key slot and the mesh peer's slot scope, the deploy query."""
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def test_predicates_and_rows(site, second):
 
 def test_the_cluster_key_slot_takes_an_rsa_import_and_refuses_ed25519(second, tmp_path,
                                                                         monkeypatch):
-    """fix-6: pvecm makes root's id_rsa as an rsa key, so an existing member's key imports
+    """pvecm makes root's id_rsa as an rsa key, so an existing member's key imports
     with `put` (2048 bits, what older pvecm made, included) while `init` makes 4096; an
     ed25519 key is refused naming rsa."""
     from cryptography.hazmat.primitives import serialization
@@ -128,7 +128,7 @@ def test_the_backup_job_binding(site, second, copy):
     job = bound["proxmox_backup_job_jobs"]["nightly"]
     assert (job["all"], job["vmids"], job["exclude"], job["prune"], job["mailto"]) == (
         True, [], [second.hosts["quorum"].placement.vmid, 900], "keep-daily=7,keep-weekly=4",
-        "ops@example.net")  # fix-3: 900 is a guest the model does not hold, excluded by id
+        "ops@example.net")  # 900 is a guest the model does not hold, excluded by id
     assert bound["proxmox_backup_job_storages"] == {}  # a dir storage is the storage phase's
     weekly = bind_proxmox_backup_job(site, "hv1")
     job = weekly["proxmox_backup_job_jobs"]["weekly"]

@@ -10,9 +10,9 @@
 # untrusted (`!unsafe`): its values are read, never rendered. A role is tagged with its
 # row's tags, its phase and its name, the three things --tags may select. A row's `run` is
 # the role itself, or fundament.linux.site_role for a site role, which reads the three vars.
-# The row is `fundament_row`, never `item` (fix-11): a role's own loops bind `item`, and the
+# The row is `fundament_row`, never `item`: a role's own loops bind `item`, and the
 # three vars are lazy, so an `item` row would be shadowed inside every looped task.
-# A tier gathers its facts as a task (fix-20): first a container guest whose run state is the
+# A tier gathers its facts as a task: first a container guest whose run state is the
 # operator's is checked on its node (`tasks/operator_run.yml`) and left out while it is down.
 # Within a tier the host that writes a slot applies its roles before the hosts that read it
 # (`fundament_run.waves`, `tasks/roles.yml`).
@@ -40,7 +40,7 @@
   gather_facts: false
   force_handlers: true
   tasks:
-    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # Before any contact with the host, so a stopped on-demand guest is left out with
     # its line instead of failing the gather as unreachable; the facts come right after.
     - name: Leave out an on-demand guest that is not running
       ansible.builtin.include_tasks:
@@ -80,7 +80,7 @@
   gather_facts: false
   force_handlers: true
   tasks:
-    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # Before any contact with the host, so a stopped on-demand guest is left out with
     # its line instead of failing the gather as unreachable; the facts come right after.
     - name: Leave out an on-demand guest that is not running
       ansible.builtin.include_tasks:
@@ -120,7 +120,7 @@
   gather_facts: false
   force_handlers: true
   tasks:
-    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # Before any contact with the host, so a stopped on-demand guest is left out with
     # its line instead of failing the gather as unreachable; the facts come right after.
     - name: Leave out an on-demand guest that is not running
       ansible.builtin.include_tasks:
@@ -160,7 +160,7 @@
   gather_facts: false
   force_handlers: true
   tasks:
-    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # Before any contact with the host, so a stopped on-demand guest is left out with
     # its line instead of failing the gather as unreachable; the facts come right after.
     - name: Leave out an on-demand guest that is not running
       ansible.builtin.include_tasks:
@@ -200,7 +200,7 @@
   gather_facts: false
   force_handlers: true
   tasks:
-    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # Before any contact with the host, so a stopped on-demand guest is left out with
     # its line instead of failing the gather as unreachable; the facts come right after.
     - name: Leave out an on-demand guest that is not running
       ansible.builtin.include_tasks:
@@ -240,7 +240,7 @@
   gather_facts: false
   force_handlers: true
   tasks:
-    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # Before any contact with the host, so a stopped on-demand guest is left out with
     # its line instead of failing the gather as unreachable; the facts come right after.
     - name: Leave out an on-demand guest that is not running
       ansible.builtin.include_tasks:
@@ -280,7 +280,7 @@
   gather_facts: false
   force_handlers: true
   tasks:
-    # fix-20: before any contact with the host, so a stopped on-demand guest is left out with
+    # Before any contact with the host, so a stopped on-demand guest is left out with
     # its line instead of failing the gather as unreachable; the facts come right after.
     - name: Leave out an on-demand guest that is not running
       ansible.builtin.include_tasks:

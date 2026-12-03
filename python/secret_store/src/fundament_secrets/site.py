@@ -27,7 +27,7 @@ PUBLIC = "public"
 
 def site_directory(argument: str | os.PathLike | None, cwd: str | os.PathLike | None = None,
                    *, part: bool = False) -> Path:
-    """The site directory a fundament command works on (fix-7): `argument` resolved against
+    """The site directory a fundament command works on: `argument` resolved against
     the working directory, absolute and lexically normalised; without one, the nearest
     directory at or above the working directory that holds `site.yml`. Every rule a command
     has for the path (the boundary's real-path rule, the characters ssh cannot carry) runs on

@@ -1,4 +1,4 @@
-"""`fundament iso build`: the site argument, as every fundament command takes it (fix-7)."""
+"""`fundament iso build`: the site argument, as every fundament command takes it."""
 
 from __future__ import annotations
 

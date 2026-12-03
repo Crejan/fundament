@@ -68,7 +68,7 @@
   when: not (ansible_check_mode and apt_source_changed)
 
 # The vendors' installers, once; their updates are app_updates'.
-# fix-15: fetched as text and written with copy, which compares the content in a dry run too;
+# Fetched as text and written with copy, which compares the content in a dry run too;
 # get_url in check mode sends a HEAD only and reports a change on every converged host.
 - name: Download the uv installer
   ansible.builtin.uri:

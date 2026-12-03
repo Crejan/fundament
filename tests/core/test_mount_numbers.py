@@ -1,4 +1,4 @@
-"""fix-16: a container's mount numbers come from its live config (fundament.virt mount_numbers):
+"""A container's mount numbers come from its live config (fundament.virt mount_numbers):
 a path keeps the `mpN` it holds, a new path takes the lowest free one, a pinned slot is taken as
 it is, and a number the model no longer has is never reused."""
 

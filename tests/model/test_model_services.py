@@ -125,7 +125,7 @@ def test_names_flag_retired_and_public_and_answer_under_the_suffixes(site, secon
     desk = {n.fqdn: n for n in names(site, "desk1")}
     assert desk["old-desk.example.org"].retired
     assert "old-desk.intra.example" not in desk
-    # home-fix-a: the FQDN's label under the suffix, not the zoned name.
+    # The FQDN's label under the suffix, not the zoned name.
     assert desk["desk1.intra.example"].suffix == "intra.example"
     assert "desk1.office.intra.example" not in desk
     fw = {n.fqdn: n for n in names(site, "fw")}

@@ -1,4 +1,4 @@
-"""The converge with a shared roles directory (fix-3): the boundary checks it with the site,
+"""The converge with a shared roles directory: the boundary checks it with the site,
 the snapshot carries it beside the site under a marked top, and the loader resolves it there.
 A part of a site lies inside the site's directory and goes with it."""
 

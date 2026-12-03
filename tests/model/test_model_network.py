@@ -61,7 +61,7 @@ def test_a_carried_bridge_gives_the_guest_its_nic_and_the_parent_nothing(site):
 
 
 def test_a_bridge_pins_its_mac_to_a_port_beneath_it(copy):
-    """lab-fix-a: `mac_from` names a port under the bridge, through vlans and bonds; the node's
+    """`mac_from` names a port under the bridge, through vlans and bonds; the node's
     bridge stanza carries that MAC, so the address survives a bond failover. Without it the
     kernel chooses."""
     copy.replace("hosts/hv1.yml", "{name: vmbr2, type: bridge,",

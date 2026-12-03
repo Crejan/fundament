@@ -1,4 +1,4 @@
-"""home-fix-b: the Hetzner zone reconcile plan (plugins/filter/hetzner_dns.py): the IONOS
+"""The Hetzner zone reconcile plan (plugins/filter/hetzner_dns.py): the IONOS
 contract over record sets. Only what the remove list names is deleted, a single-valued type
 replaces its set, a multi-valued type keeps its live siblings, a second run plans nothing."""
 import pytest

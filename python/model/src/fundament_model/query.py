@@ -211,7 +211,7 @@ def fqdn(site: Site, host: str) -> str | None:
 
 def realm_attachment(site: Site, host: str,
                      addresses: list[Address] | None = None) -> Address | None:
-    """lab-fix-d: the attachment the realm reaches the host on: its own first one on a segment
+    """The attachment the realm reaches the host on: its own first one on a segment
     of a directory service's endpoints, in the service's order; else its first on a zoned
     segment (its FQDN's). `addresses`: the resolver's, while the site still loads."""
     require_host(site, host)
@@ -231,7 +231,7 @@ def realm_attachment(site: Site, host: str,
 
 def realm_name(site: Site, host: str, addresses: list[Address] | None = None) -> str | None:
     """The host's name in the realm, what a principal, a join, a member's hostname and a TLS
-    name of the directory say (lab-fix-d): the host's `realm.name` where it states one; else
+    name of the directory say: the host's `realm.name` where it states one; else
     its name on `realm_attachment`, the base-domain name of a `plain` row, the zone's name
     otherwise; `<host>.<domain>` under the realm's `domain` where that segment has no zone;
     None without one."""
@@ -249,7 +249,7 @@ def realm_name(site: Site, host: str, addresses: list[Address] | None = None) ->
 
 def live_names(site: Site) -> list[Name]:
     """Every name a resolver answers: the site's names less the retired ones, one row per
-    FQDN (home-fix-a). The product's resolver renderer and the `site_names` binding read
+    FQDN. The product's resolver renderer and the `site_names` binding read
     this and nothing else."""
     seen: set[str] = set()
     out = []
@@ -356,7 +356,7 @@ def serving(site: Site, addresses: list[Address], segment: str,
 
 def gateway(site: Site, segment: str) -> tuple[str | None, str | None]:
     """The segment's gateway address and IPv6 address (None where it has none). A declared
-    `gateway6` is the IPv6 one (fix-17), a link-local one reached on the attachment's own
+    `gateway6` is the IPv6 one, a link-local one reached on the attachment's own
     interface; else the hex-octet address of the gateway index."""
     require_segment(site, segment)
     seg = site.segments[segment]
@@ -370,7 +370,7 @@ def gateway(site: Site, segment: str) -> tuple[str | None, str | None]:
 
 
 def device_pool(site: Site, segment: str) -> tuple[str, str, str] | None:
-    """home-fix-a: (provider, first address, last address) of the range a device leases on
+    """(provider, first address, last address) of the range a device leases on
     the segment; None where none does."""
     require_segment(site, segment)
     seg = site.segments[segment]
@@ -489,7 +489,7 @@ def ssh_service(site: Site, host: str) -> str | None:
                  and any(e.name == "ssh" for e in svc.endpoints)), None)
 
 
-# fix-11: the DNS service a host uses. A site may run several: every `dns` service, and every
+# The DNS service a host uses. A site may run several: every `dns` service, and every
 # `mesh` provider whose client brings a resolver (`dns: {domain}`). The host or its class
 # chooses one by name; without a choice the host asks every `dns` service it reaches.
 RESOLVER_OWNERS = ("product", "mesh")

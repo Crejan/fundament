@@ -32,7 +32,7 @@
   register: _proxmox_zfs_live
   loop: [zfs_arc_max, zfs_expire_snapshot]
 
-# fix-15: announced value by value, over the same comparison.
+# Announced value by value, over the same comparison.
 - name: Say which ZFS module values the real run applies live
   ansible.builtin.debug:
     msg:

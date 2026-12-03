@@ -102,7 +102,7 @@ def _narrowing(c: Check, to: Any, where: str) -> tuple[Any, dict[str, tuple[str,
 
 
 def _places(c: Check, raw: dict, where: str, source: Ref | None) -> tuple[str, ...]:
-    """fix-a: `at`, where the flow renders; by default on both the router and the hosts. A
+    """`at`, where the flow renders; by default on both the router and the hosts. A
     portal's signed-in clients are a table of the appliance: router only."""
     portal = source is not None and source.kind == "portal"
     if "at" not in raw:
@@ -119,7 +119,7 @@ def _places(c: Check, raw: dict, where: str, source: Ref | None) -> tuple[str, .
 
 
 def _flow_ports(c: Check, raw: dict, target: Ref | None, where: str) -> tuple[FlowPort, ...]:
-    """fix-a: `ports`, a flow to a whole segment, a class, an interface, a foreign row, a
+    """`ports`, a flow to a whole segment, a class, an interface, a foreign row, a
     multicast group or a host name narrowed; a service has its endpoints for that."""
     if "ports" not in raw:
         return ()
@@ -178,7 +178,7 @@ def modes_of(c: Check, data: Any, where: str) -> PolicyModes:
 
 
 def foreign_of(c: Check, data: Any) -> dict[str, Foreign]:
-    """fix-a: `foreign`, prefixes that are no segment. They may overlap one: a foreign plan
+    """`foreign`, prefixes that are no segment. They may overlap one: a foreign plan
     with the site's own uplink segment cut out of it is the usual case."""
     out: dict[str, Foreign] = {}
     if not isinstance(data, dict):

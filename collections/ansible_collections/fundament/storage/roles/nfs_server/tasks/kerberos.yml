@@ -88,7 +88,7 @@
     group: root
     mode: '0755'
 
-# fix-15: the toggle's own test, read in a dry run too, so the switch is announced and run only
+# The toggle's own test, read in a dry run too, so the switch is announced and run only
 # where the kernel is not on gssproxy yet.
 - name: Read the kernel's gssproxy switch
   ansible.builtin.slurp:
@@ -133,7 +133,7 @@
           admin: place a ticket at {{ nfs_server_admin_ccache }} (kinit -c) and converge again.
       when: not nfs_server_ccache.stat.exists
 
-    # fix-15: the block's condition holds for all three; one announcement for the add, which
+    # The block's condition holds for all three; one announcement for the add, which
     # tolerates an existing entry, and for the key fetch after it.
     - name: Say that the real run adds the nfs/ principal and fetches its key
       ansible.builtin.debug:

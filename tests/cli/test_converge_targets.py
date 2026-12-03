@@ -63,7 +63,7 @@ def test_a_host_limit_adds_its_managed_hubs_and_drops_the_rest(site, inv):
 
 
 def test_a_hub_no_connection_derives_for_is_dropped_with_why(site, inv, monkeypatch):
-    """fix-17: reported before any play, never an unreachable host mid-run."""
+    """Reported before any play, never an unreachable host mid-run."""
     from fundament_cli.converge import targets as module
     from fundament_model.inventory import Finding
 

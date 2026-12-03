@@ -1,5 +1,5 @@
 ---
-# fix-15: one announcement for both commands; the include's condition is theirs.
+# One announcement for both commands; the include's condition is theirs.
 - name: Say that the real run installs the diag package
   ansible.builtin.debug:
     msg: >-

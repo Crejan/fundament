@@ -201,7 +201,7 @@ def role_refusals(site, roles, root: Path, snap: Path) -> list[str]:
 
 def shared_dirs(site_dir: Path, top: str) -> boundary.Shared:
     """What the site reads beside its directory, as `/`-terminated paths inside the checkout
-    `top`: the roles directory it shares (`site.yml site_roles`, fix-3). The boundary checks
+    `top`: the roles directory it shares (`site.yml site_roles`). The boundary checks
     it with the site's and the snapshot carries it. A site.yml the model refuses answers
     nothing here: `load_site` names the problem."""
     from fundament_model import ModelError, site_roles_root
@@ -244,7 +244,7 @@ def _seed(site, site_dir: Path, store, strict, keys, hosts, read=None
 
 def contacted(inv, hosts) -> list[str]:
     """The run's hosts and every jump their ssh_config blocks hop through, transitively:
-    each is a host whose key the run accepts. A `pct` guest is none: its node is. fix-20: the
+    each is a host whose key the run accepts. A `pct` guest is none: its node is. The
     node of a guest whose run state is the operator's is, since the run asks it first."""
     out, todo = [], list(hosts)
     while todo:

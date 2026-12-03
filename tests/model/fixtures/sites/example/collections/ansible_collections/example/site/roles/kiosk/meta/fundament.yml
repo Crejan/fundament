@@ -1,4 +1,4 @@
 ---
-# fix-b: an option of the product's binding, and a slot of the class.
+# An option of the product's binding, and a slot of the class.
 bound: [kiosk_base_fqdn]
 secrets: {kiosk_token: kiosk-token}

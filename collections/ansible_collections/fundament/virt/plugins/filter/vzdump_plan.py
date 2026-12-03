@@ -1,4 +1,4 @@
-"""home-fix-b: a hypervisor's guest backup configuration as the tool's own commands take it
+"""A hypervisor's guest backup configuration as the tool's own commands take it
 (unit-tested in tests/core). Two plans against one read of the live state: `pve_storage_plan`
 for the NFS storage a job dumps to, `vzdump_job_plan` for the job. Each answers an action
 (`add`, `set` or none) and the argv's arguments after the program, so the task's argv keeps a

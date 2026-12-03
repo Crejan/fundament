@@ -87,7 +87,7 @@
 
 # The hook runs `upsdrvctl shutdown` when it finds POWERDOWNFLAG, which powers
 # the UPS itself off. A local diversion also catches the reinstall.
-# fix-15: registered, so the dry run does not refuse a hook the real run diverts first.
+# Registered, so the dry run does not refuse a hook the real run diverts first.
 - name: Say that the real run diverts the NUT power-down hook
   ansible.builtin.debug:
     msg: >-

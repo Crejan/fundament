@@ -1,4 +1,4 @@
-"""fix-11: one apt repository, one file. `apt_sources` plan and claim against every other file
+"""One apt repository, one file. `apt_sources` plan and claim against every other file
 that carries the repository: a legacy .list goes with its keyring, a mixed file keeps its other
 entries, an entry that cannot go alone with another Signed-By is refused naming both files."""
 
@@ -127,7 +127,7 @@ def test_a_second_plan_after_the_claim_finds_nothing(apt, tmp_path):
     assert again["removed"] == [] and again["disabled"] == {} and again["keyrings"] == []
 
 
-# fix-12: python3-apt on a live node flagged the vendor's one-line list `invalid` while it
+# python3-apt on a live node flagged the vendor's one-line list `invalid` while it
 # read every field; the claim skipped the file and left the repository configured twice.
 class _FlaggedSourceEntry(_SourceEntry):
     def __init__(self, line: str) -> None:

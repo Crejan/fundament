@@ -244,7 +244,7 @@ def validate_services(c: Check, site: Site, addresses: list) -> None:
         mesh = svc.params.get("provider") if svc.type == "mesh-peer" else None
         if mesh is not None and site.info.providers.get(mesh, {}).get("type") != "mesh":
             c.add(f"{where}: provider {mesh} is no provider of type mesh in site.yml")
-        if svc.type == "mesh-peer":  # home-fix-b: the routed segments are segments
+        if svc.type == "mesh-peer":  # The routed segments are segments
             for seg in svc.params.get("routes") or ():
                 if seg not in site.segments:
                     c.add(f"{where}: routes {seg} is no segment")
@@ -315,7 +315,7 @@ def validate_dhcp(c: Check, site: Site, addresses: list) -> None:
         if not seg.dhcp and servers:
             c.add(f"{where}: no pool, yet service {servers[0][0]} serves DHCP on it")
         if seg.pool is not None:
-            # home-fix-a: a device leases the range; the product reserves nothing on it, so
+            # A device leases the range; the product reserves nothing on it, so
             # no modelled address may lie inside.
             provider, first, last = seg.pool
             device = site.hosts.get(provider)

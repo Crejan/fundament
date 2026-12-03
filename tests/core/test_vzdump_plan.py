@@ -1,4 +1,4 @@
-"""home-fix-b: the guest backup plans (fundament.virt vzdump_plan): a second run plans nothing,
+"""The guest backup plans (fundament.virt vzdump_plan): a second run plans nothing,
 a storage and a job are added when absent, a difference is set, a selection the model moved
 away from is deleted by name."""
 

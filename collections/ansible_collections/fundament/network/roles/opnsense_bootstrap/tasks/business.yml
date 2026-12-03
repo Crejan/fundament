@@ -26,7 +26,7 @@
       generator drops a key without one, and a mirror must be named.
     quiet: true
 
-# fix-15: uri does not run in check mode, so the dry run says what it would post and skips the
+# uri does not run in check mode, so the dry run says what it would post and skips the
 # verdict on a response it never got.
 - name: Say which firmware settings the real run posts
   ansible.builtin.debug:

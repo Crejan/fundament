@@ -28,10 +28,10 @@ PUBLISH_KEYS = ("aliases", "path", "endpoint", "upstream_tls", "rate_limit", "lo
 PROVIDER_FIELDS = {
     # dns_hook: the ACME client's own name for the provider's DNS API.
     "acme": (("directory", "dns", "dns_hook"), ("contact", "key_type", "challenge", "wildcard")),
-    # home-fix-b: known_hosts, the host's key lines, a site fact the deploy pins to.
+    # known_hosts, the host's key lines, a site fact the deploy pins to.
     "web-hosting": (("host", "account", "docroot", "transport"), ("keep", "known_hosts")),
     "public-dns": (("zone", "driver"), ("deletes",)),
-    # fix-11: dns, {domain}: the client brings a resolver at its own address, a DNS service.
+    # dns, {domain}: the client brings a resolver at its own address, a DNS service.
     # api: the management's API base where it is not the management URL's origin.
     "mesh": ((), ("driver", "management", "dns", "api")),
     # Forced IPv4 resolution of the API and provider-side ingress: off unless the site says.
@@ -50,7 +50,7 @@ PROVIDER_FIELDS = {
 CHALLENGES = frozenset({"dns-01", "http-01"})
 TRANSPORTS = frozenset({"sftp", "rsync"})
 SITE_KEYS = ("auth", "target", "keep_releases", "source")
-# home-fix-b: what reaches the deploy's mirror script and argv: a docroot of plain
+# What reaches the deploy's mirror script and argv: a docroot of plain
 # segments, kept names, a git URL, a ref, a make target, a dist directory. Plain words
 # only, so neither lftp nor a shell reads them as anything else.
 _SEGMENT = r"[A-Za-z0-9][A-Za-z0-9._-]*"
@@ -89,7 +89,7 @@ def _auth(c: Check, raw: Any, where: str) -> tuple[str, Any] | None:
         if kind == "basic" and c.mapping(spec, here, ("slot",)):
             return kind, c.text(spec, "slot", here, pattern=NAME)
         if kind == "network" and c.mapping(spec, here, (), ("segments", "foreign")):
-            # fix-3: foreign rows beside segments, so a mesh can reach a published name
+            # Foreign rows beside segments, so a mesh can reach a published name
             auth = NetworkAuth(c.names(spec, "segments", here, pattern=NAME),
                                c.names(spec, "foreign", here, pattern=NAME))
             if not auth.segments and not auth.foreign:
@@ -204,7 +204,7 @@ def provider_problems(site: Site) -> list[str]:
         if kind == "mesh" and "api" in spec and not (
                 isinstance(spec["api"], str) and HTTPS_URL.fullmatch(spec["api"])):
             problems.append(f"{where}: api {spec['api']!r} is an https URL, the API base")
-        if kind == "mesh" and "dns" in spec:  # fix-11
+        if kind == "mesh" and "dns" in spec:
             c = Check()
             if c.mapping(spec["dns"], f"{where} dns", ("domain",)):
                 c.text(spec["dns"], "domain", f"{where} dns", pattern=DOTTED)
@@ -215,7 +215,7 @@ def provider_problems(site: Site) -> list[str]:
 
 
 def _source_problems(raw: Any, where: str) -> list[str]:
-    """home-fix-b: a site's source: the repository, the ref, the make target that builds
+    """A site's source: the repository, the ref, the make target that builds
     it and the directory the build leaves (the clone's root as `.`)."""
     c = Check()
     if c.mapping(raw, where, ("git",), SOURCE_KEYS[1:]):
@@ -381,7 +381,7 @@ def _own_port(site: Site, pub: Publication, here: str) -> list[str]:
 
 
 def _front_hint(svc: Any, pub: Any) -> str:
-    """The rows a site writes instead of a plain publication (lab-fix-d)."""
+    """The rows a site writes instead of a plain publication."""
     names = ", ".join(pub.names)
     return (f"a service of type reverse-proxy (fundament.edge.nginx_reverse_proxy) on "
             f"{svc.provider_host or 'its host'}, or a site's own proxy type, and "
@@ -389,7 +389,7 @@ def _front_hint(svc: Any, pub: Any) -> str:
 
 
 def _fronted_flows(site: Site) -> list[str]:
-    """lab-fix-d: no declared flow opens a TLS-fronted or private endpoint to a foreign
+    """No declared flow opens a TLS-fronted or private endpoint to a foreign
     source or to every address: the proxy's derived flow is the one way in."""
     problems: list[str] = []
     cat = site.catalogue

@@ -37,7 +37,7 @@ from fundament_model.secret_slots import entity_slots
 PREFIX = "reference/catalogue"
 NAMESPACE = "fundament."
 LONG = 160
-# A leading work label (`hosted-dir: `, `fix-27: `) and a citation of a decision say nothing
+# A leading work label (`hosted-dir: `) and a citation of a decision say nothing
 # to a reader of the reference.
 _LABEL = re.compile(r"^[a-z0-9-]+: (?=[a-z`])")
 _CITATION = re.compile(r" \((decision|design note)[^()]*(\([^()]*\))?[^()]*\)")

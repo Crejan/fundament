@@ -30,7 +30,7 @@
         state: stopped
       when: not (ansible_check_mode and freeipa_server_firewall_install is changed)
 
-    # fix-15: the offline steps in the order the real run takes them, then the start.
+    # The offline steps in the order the real run takes them, then the start.
     - name: Say how the real run pre-stages the firewall offline
       ansible.builtin.debug:
         msg:

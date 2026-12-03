@@ -26,7 +26,7 @@ class ActionModule(SecretAction):
         src = Path(args["src"])
         values = {}
         for option, refs in json.loads(secret_refs_path(src).read_text(encoding="utf-8")).items():
-            # One ref, or login -> ref for a `persons:` option (home-fix-a).
+            # One ref, or login -> ref for a `persons:` option.
             nested = isinstance(refs, dict)
             for name, ref in (refs.items() if nested else ((option, refs),)):
                 if problem := self.scope_refusal(task_vars, ref):

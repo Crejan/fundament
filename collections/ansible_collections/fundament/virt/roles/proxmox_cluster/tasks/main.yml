@@ -8,7 +8,7 @@
   register: _proxmox_cluster_status
   changed_when: false
   failed_when: false
-  # fix-15: the reads below run in a dry run too, so it plans from the node as it is.
+  # The reads below run in a dry run too, so it plans from the node as it is.
   check_mode: false
 
 # `Name:` is the cluster's; a node without corosync.conf has no status (rc 2).
@@ -104,7 +104,7 @@
     cache_valid_time: 3600
   when: proxmox_cluster_quorum_device | length > 0
 
-# fix-15: each membership command is announced by the debug before it, on the same condition.
+# Each membership command is announced by the debug before it, on the same condition.
 - name: Say that the real run creates the cluster
   ansible.builtin.debug:
     msg: "pvecm create {{ proxmox_cluster_name }} --link0 {{ proxmox_cluster_link_address }}"

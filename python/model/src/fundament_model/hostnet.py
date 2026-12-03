@@ -56,7 +56,7 @@ def carried_by(host: Host) -> dict[str, str]:
 
 
 def tunnel_interfaces(host: Host) -> set[str]:
-    """lab-fix-b: the interfaces the host dials itself (TUNNEL_TYPES). An attachment on one is
+    """The interfaces the host dials itself (TUNNEL_TYPES). An attachment on one is
     the host's own, so a guest's needs no bridge on its node and gives it no NIC."""
     return {i.name for i in host.interfaces or () if i.type in TUNNEL_TYPES}
 
@@ -128,7 +128,7 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
         own = host_addresses(addrs, host.name)
         for iface in host.interfaces or ():
             here = f"{where} interface {iface.name}"
-            # lab-fix-a: a port's role is independent of how it is addressed (an attachment, a
+            # A port's role is independent of how it is addressed (an attachment, a
             # static address, nothing); lldp follows the role, `unattached` the address.
             if iface.key and host.kind != "appliance":
                 problems.append(f"{here}: an interface key belongs to an appliance")

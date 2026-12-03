@@ -145,7 +145,7 @@ def test_backups(site, second):
     ("site.yml", "port: 23,", "port: 23, quota: 1T,", "unknown key(s) quota"),
     ("services.yml", "backup: wiki-state", "backup: homes",
      "service wiki: backup homes does not take the service as its source"),
-    # home-fix-a: a tree that is a dataset's mountpoint, a mount row onto the pool's host
+    # A tree that is a dataset's mountpoint, a mount row onto the pool's host
     ("backups.yml", "source: {zfs: [tank/homes]}", "source: {tree: [/tank/homes/]}",
      "backup homes: tree /tank/homes/ is the mountpoint of dataset tank/homes; back the "
      "dataset up from its snapshot"),
@@ -231,7 +231,7 @@ def test_a_replica_pool_points_at_its_source_pools_key(copy):
 
 @pytest.mark.parametrize("name", ["backup_box_1", "Tank.0", "a:b"])
 def test_a_pool_name_follows_zfs_grammar(copy, name):
-    """lab-fix-a: the site key is a slug, the on-host name is whatever ZFS accepts, so a drive's
+    """The site key is a slug, the on-host name is whatever ZFS accepts, so a drive's
     real pool loads under its own spelling."""
     copy.replace("storage.yml", "pools:\n",
                  f"pools:\n  extra: {{host: hv1, key: none, name: {name}}}\n")
@@ -297,7 +297,7 @@ def test_a_home_under_a_parent_binds_where_zfs_mounts_it(copy):
 
 
 def test_a_tree_source_loads_and_renders_beside_the_datasets(copy):
-    """home-fix-a: what is no dataset is read live, same repository, no snapshot."""
+    """What is no dataset is read live, same repository, no snapshot."""
     copy.replace("backups.yml", "source: {zfs: [tank/homes]}",
                  "source: {zfs: [tank/homes], tree: [/etc/pve]}")
     with pytest.raises(ModelError, match="source is"):
@@ -311,7 +311,7 @@ def test_a_tree_source_loads_and_renders_beside_the_datasets(copy):
 
 
 def test_a_share_served_by_the_pools_host_is_the_native_mount(copy):
-    """home-fix-a: no mount row of a host onto itself; the export is the dataset's mountpoint."""
+    """No mount row of a host onto itself; the export is the dataset's mountpoint."""
     copy.replace("storage.yml", "dataset: tank/homes\n    export: /srv/homes",
                  "dataset: tank/homes\n    export: /tank/homes")
     copy.replace("storage.yml", "export: /srv/user-scratch", "export: /nas/scratch")

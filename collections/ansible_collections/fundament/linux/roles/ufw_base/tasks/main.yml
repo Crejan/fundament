@@ -28,7 +28,7 @@
       host's rules and enables it where the model says so
   when: ansible_check_mode and ufw_base_install is changed
 
-# fix-15: ufw's dry run answers as the deletion would ("Rule deleted"), the real run's own test.
+# ufw's dry run answers as the deletion would ("Rule deleted"), the real run's own test.
 - name: Ask ufw whether it holds an unrestricted SSH rule
   ansible.builtin.command:
     argv: [ufw, --dry-run, delete, allow, proto, tcp, to, any, port, "22"]
@@ -71,7 +71,7 @@
   when: not (ansible_check_mode and ufw_base_install is changed)
   notify: "ufw_base: reload ufw"
 
-# fix-15: ufw's own dry run says which rules it holds already ("Skipping"), the comparison the
+# ufw's own dry run says which rules it holds already ("Skipping"), the comparison the
 # real run's changed_when reads; the debug names each rule the real run adds. The words of a
 # rule are built twice: the surface check reads only an argv that starts as a literal list.
 - name: Ask ufw which of the host's rules it would add

@@ -1,4 +1,4 @@
-"""fix-11: a site runs several DNS services, a host or its class chooses one, a mesh provider
+"""A site runs several DNS services, a host or its class chooses one, a mesh provider
 with `dns` is one, and every resolver writer is bound from one owner."""
 
 from __future__ import annotations

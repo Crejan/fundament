@@ -181,7 +181,7 @@ def line_entry(line):
     """The entry a one-line sources line holds, or None (a comment, a blank line, a
     commented-out entry)."""
     entry = SourceEntry(line)
-    # fix-12: python3-apt on a live Debian 13 node sets `invalid` on a one-line entry with a
+    # python3-apt on a live Debian 13 node sets `invalid` on a one-line entry with a
     # `[signed-by=...]` block whose type, URI, suite and components it read correctly, so
     # the flag alone would hide a vendor installer's list. An entry is what names a type, a
     # URI and a suite; the flag decides only where those are missing.
@@ -262,7 +262,7 @@ def converted_lines(text, archives):
     return "".join(kept)
 
 
-# fix-11: one repository the product writes, against every other file that carries it.
+# One repository the product writes, against every other file that carries it.
 DISABLED = "# fundament: replaced by {own}: "
 _OPTIONS = re.compile(r"^\s*deb(?:-src)?\s+\[([^\]]*)\]")
 

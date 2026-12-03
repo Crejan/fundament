@@ -26,7 +26,7 @@
         ionos_dns_zone_remove: "{{ cloud_dns.remove }}"
       when: cloud_dns.driver == 'ionos'
 
-    # home-fix-b: the second driver, the same plan-apply shape over record sets.
+    # The second driver, the same plan-apply shape over record sets.
     - name: Reconcile the zone at Hetzner
       ansible.builtin.include_role:
         name: fundament.cloud.hetzner_dns_zone

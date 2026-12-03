@@ -9,7 +9,7 @@
   changed_when: false
   check_mode: false
 
-# fix-15: each bootstrap step is announced by the debug before it, on the same read. A guest
+# Each bootstrap step is announced by the debug before it, on the same read. A guest
 # the dry run would start is not running yet, so its reads fail and every step is announced.
 - name: "Say that the real run installs python3 in {{ _ct.name }}"
   ansible.builtin.debug:

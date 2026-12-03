@@ -10,7 +10,7 @@ resolver:
   type: dns
   provided_by: {host: hv1}
   segments: [admin]
-  # home-fix-a: what the provider itself asks, never its own address.
+  # What the provider itself asks, never its own address.
   params: {upstreams: [203.0.113.53]}
 time:
   type: ntp

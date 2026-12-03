@@ -166,7 +166,7 @@ def test_a_member_without_an_fqdn_is_refused(site, monkeypatch):
 
 def test_a_member_without_a_zoned_attachment_has_the_realm_domain_as_its_one_canonical_domain(
         site, monkeypatch):
-    """lab-fix-a: a backend-only member is joined by its realm name; its canonical domains are
+    """A backend-only member is joined by its realm name; its canonical domains are
     a list of one, the realm's domain, never the name itself (the role takes a list)."""
     import fundament_model.query as query_module
 
@@ -216,7 +216,7 @@ def test_a_ca_file_that_is_not_certificates_alone_is_refused(copy, mutate, probl
 
 
 
-# fix-b, lab-fix-d: a member's name in the realm ------------------------------------------
+# A member's name in the realm ------------------------------------------
 
 def test_a_members_realm_name_is_its_name_where_the_realm_reaches_it(site):
     """A plain row's base-domain name, else the zone's; base and the client read the one."""

@@ -231,7 +231,7 @@ def test_usage_is_exit_2(argv, capsys):
 
 def test_the_site_is_optional_and_a_relative_one_follows_the_working_directory(
         site, monkeypatch, capsys):
-    """fix-7: as converge takes it; nothing above a site.yml is a refusal, exit 2."""
+    """As converge takes it; nothing above a site.yml is a refusal, exit 2."""
     monkeypatch.chdir(site / "hosts")
     assert check_cmd.main([]) == 0
     assert check_cmd.main(["--site", ".."]) == 0

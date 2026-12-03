@@ -22,10 +22,10 @@ SITE_NAMES_TAKEN = {
     "converge": "~/.config/fundament/secrets/converge holds the converge settings of every "
                 "site, and would be taken for this site's store of an earlier release"}
 MAC = re.compile(r"([0-9a-f]{2}:){5}[0-9a-f]{2}")
-# lab-fix-a: a cloud provider's region keeps the provider's spelling (upper case, an underscore,
+# A cloud provider's region keeps the provider's spelling (upper case, an underscore,
 # a dot); the grammar is the driver's, the model only refuses whitespace and an empty value.
 REGION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
-# lab-fix-a: a pool's on-host name follows ZFS's grammar: a letter, then letters, digits, `_`,
+# A pool's on-host name follows ZFS's grammar: a letter, then letters, digits, `_`,
 # `-`, `.` and `:`; never a reserved vdev word, `log`, or a Solaris device name (`c0...`).
 ZPOOL = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]*")
 _ZPOOL_RESERVED = re.compile(r"(mirror|raidz|draid|spare|c[0-9]).*|log")

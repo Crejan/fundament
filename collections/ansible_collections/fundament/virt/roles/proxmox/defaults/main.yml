@@ -20,7 +20,7 @@ proxmox_bond_parameters:
   lacp-rate: fast
   mii-monitor-interval: 100
   transmit-hash-policy: layer3+4
-# fix-13: only what the product's roles need on a node; a site names its own tools.
+# Only what the product's roles need on a node; a site names its own tools.
 proxmox_packages:
   - python3
   - python3-proxmoxer

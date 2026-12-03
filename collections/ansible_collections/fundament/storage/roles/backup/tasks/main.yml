@@ -65,7 +65,7 @@
 
 # Before any unit exists and before the service's phase: a restored dump is in place when it
 # first comes up, and a backup never runs ahead of it.
-# fix-15: the program has no dry run; the dry run names what the real run asks of it.
+# The program has no dry run; the dry run names what the real run asks of it.
 - name: Say which services the real run restores or proves empty
   ansible.builtin.debug:
     msg: >-

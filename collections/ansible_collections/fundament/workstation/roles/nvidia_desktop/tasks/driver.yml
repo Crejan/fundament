@@ -49,7 +49,7 @@
 
 - name: Install with the display manager down
   block:
-    # fix-15: the whole sequence below, announced once; the include's condition is its own.
+    # The whole sequence below, announced once; the include's condition is its own.
     - name: Say how the real run installs the driver
       ansible.builtin.debug:
         msg:

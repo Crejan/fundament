@@ -18,7 +18,7 @@
   loop_control:
     label: "{{ item.key }}"
 
-# fix-15: each command is announced by the debug before it, on the same plan; a correction
+# Each command is announced by the debug before it, on the same plan; a correction
 # shows the live entry it replaces.
 - name: Say which dump storages the real run adds
   ansible.builtin.debug:

@@ -277,7 +277,7 @@ def test_a_role_option_named_like_a_projected_variable_is_refused(copy, option):
         copy.load()
 
 
-# -- what leaves the projection (fix-7) ---------------------------------------------------
+# -- what leaves the projection ---------------------------------------------------
 
 def test_a_site_roles_secret_reaches_the_inventory_as_its_ref_only(copy):
     """A site role's secret is resolved on the host by site_params from the refs the runner

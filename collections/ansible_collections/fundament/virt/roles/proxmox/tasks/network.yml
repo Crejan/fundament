@@ -31,7 +31,7 @@
   notify: "proxmox: reload network"
   when: proxmox_network_managed
 
-# fix-15: the template is shared with mesh_peer, which writes the file again after its DNS switch.
+# The template is shared with mesh_peer, which writes the file again after its DNS switch.
 - name: Configure /etc/resolv.conf
   ansible.builtin.include_role:
     name: fundament.linux.resolver_file
@@ -40,7 +40,7 @@
     resolver_file_search: "{{ proxmox_dns_search }}"
   when: proxmox_resolver_owner == 'product' and proxmox_dns_servers | length > 0
 
-# fix-11: one owner of the file; the mesh client writes it back on every change.
+# One owner of the file; the mesh client writes it back on every change.
 - name: Leave /etc/resolv.conf to the mesh client
   ansible.builtin.debug:
     msg: "/etc/resolv.conf is the mesh client's (the host's resolver is the mesh); not written"

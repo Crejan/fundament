@@ -74,7 +74,7 @@
     dest: /etc/apt/apt.conf.d/no-nag-script
     mode: '0644'
 
-# fix-15: the script's own test, read in a dry run too, so the patch is announced and run only
+# The script's own test, read in a dry run too, so the patch is announced and run only
 # where the nag is back.
 - name: Look for the nag
   ansible.builtin.command:

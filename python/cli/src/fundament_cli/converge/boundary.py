@@ -98,7 +98,7 @@ class _Hung(Exception):
 @dataclass(frozen=True)
 class Shared:
     """What a site reads beside its own directory in its checkout, each a `/`-terminated
-    prefix there: the shared roles directory (`site.yml site_roles`; fix-3), every file of
+    prefix there: the shared roles directory (`site.yml site_roles`), every file of
     which a reader reads. A part lies inside its site's directory and adds nothing."""
     roles: tuple[str, ...] = ()
 

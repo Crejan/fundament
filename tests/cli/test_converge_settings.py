@@ -59,7 +59,7 @@ def write_settings(home: Path, text: str) -> Path:
 
 def test_defaults_under_the_passwd_home(home):
     s = settings_of()
-    # fix-8: no secrets segment
+    # No secrets segment
     assert s.state == home / ".local/state/fundament/example.example.org"
     assert s.output == s.state / "out" and s.agent_key_lifetime == AGENT_KEY_LIFETIME
     assert s.file is None and (s.state.stat().st_mode & 0o777) == 0o700
@@ -89,7 +89,7 @@ def test_bad_settings_are_refused(home, text, rule):
 
 
 def test_a_directory_outside_the_path_rule_is_refused(home):
-    """fix-8: logs and snapshots are no secrets; the rule is the caller's home, real path."""
+    """Logs and snapshots are no secrets; the rule is the caller's home, real path."""
     write_settings(home, f'output = "{home}/plain/out"\n')
     assert settings_of().output == home / "plain" / "out"
     write_settings(home, 'output = "/nonexistent-fundament/out"\n')

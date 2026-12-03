@@ -49,7 +49,7 @@ MAGIC = frozenset({"hostvars", "groups", "group_names", "inventory_hostname",
                    "role_path", "environment", "vars"})
 
 
-# home-fix-a: what a site role's `secrets` option may name: a slot key the host's scope holds,
+# What a site role's `secrets` option may name: a slot key the host's scope holds,
 # a provider's slot (`provider:<name>/<key>`) or a per-person slot set (`persons:<key>`).
 _SECRET = re.compile(r"(provider:[a-z0-9-]+/|persons:)?[a-z0-9-]+(/[a-z0-9-]+)*")
 

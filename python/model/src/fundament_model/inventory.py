@@ -259,7 +259,7 @@ def _transport(site: Site, host: str
             return {}, lookups, Finding(host, conn.via, rule,
                                f"{host}: carrier {conn.via} reached by pct through its node "
                                f"{jump.via}; name a carrier the controller reaches by ssh")
-        if jump.via is not None:  # fix-17: a jump has one hop
+        if jump.via is not None:  # A jump has one hop
             rule = f"{conn.via} is reached through {jump.via} itself, and a jump has one hop"
             return {}, lookups, Finding(host, conn.via, rule,
                                f"{host}: carrier {conn.via} is reached through {jump.via}; name "
@@ -337,7 +337,7 @@ def _host_vars(site: Site, host: str
     return out, lookups, unreachable
 
 
-# fix-20: how a node reads and sets a container's run state, by the role that creates it.
+# How a node reads and sets a container's run state, by the role that creates it.
 CONTAINER_MANAGERS = {"fundament.virt.incus_container": "incus",
                       "fundament.virt.lxc_container": "pct"}
 

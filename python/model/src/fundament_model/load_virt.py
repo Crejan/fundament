@@ -181,7 +181,7 @@ def mount_rows(c: Check, raw: Any, where: str) -> tuple[MountRow, ...]:
 
 
 def _guest_backup(c: Check, name: str, raw: Any) -> GuestBackup | None:
-    """home-fix-b: one vzdump job, keys as the tool names them; the selection is `guests:
+    """One vzdump job, keys as the tool names them; the selection is `guests:
     all` with `exclude`, or `guests: {classes}` or `{hosts}`."""
     where = f"guest backup {name}"
     if not named(c, name, where) or not c.mapping(
@@ -233,7 +233,7 @@ def _guest_backup(c: Check, name: str, raw: Any) -> GuestBackup | None:
 
 
 def _exclusions(c: Check, raw: Any, where: str) -> tuple[tuple[str, ...], tuple[int, ...]]:
-    """fix-3: `exclude` lists modelled guests by name and, beside them, guests the model does
+    """`exclude` lists modelled guests by name and, beside them, guests the model does
     not hold by their id on the hypervisor (the tool excludes by id either way)."""
     value = raw.get("exclude") or []
     if not isinstance(value, list):
@@ -320,7 +320,7 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             carried_by(parent))
         tunnels = tunnel_interfaces(host)
         for rec in host_addresses(addresses, host.name):
-            # lab-fix-b: a tunnel is the guest's own interface; the node forwards nothing.
+            # A tunnel is the guest's own interface; the node forwards nothing.
             if rec.segment not in held and rec.interface not in tunnels:
                 problems.append(f"{where}: on segment {rec.segment}, where parent "
                                 f"{parent.name} holds no address and carries no bridge")
@@ -409,7 +409,7 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
                                 f"{cluster.link}")
         qd = cluster.quorum_device
         if qd is not None:
-            # home-fix-b: the device is a host, on the link, that provides a qnetd service
+            # The device is a host, on the link, that provides a qnetd service
             # (the row runs the product's qnetd role) and votes from outside the cluster.
             if qd not in site.hosts:
                 problems.append(f"{where}: quorum_device {qd} is no host")
@@ -435,7 +435,7 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
 
 
 def _check_guest_backups(site: Site, addresses: list[Address]) -> list[str]:
-    """home-fix-b: a job's host carries guests and is its cluster's master (the job is the
+    """A job's host carries guests and is its cluster's master (the job is the
     datacenter's, written once); its storage is an NFS share every node reaches or a `dir`
     storage of every node; its classes exist and its hosts and exclusions are guests of
     those nodes."""
@@ -488,7 +488,7 @@ def _check_guest_backups(site: Site, addresses: list[Address]) -> list[str]:
         for name in (*job.hosts, *job.exclude):
             if name not in guests:
                 problems.append(f"{where}: {name} is no guest of {', '.join(nodes)}")
-        # fix-3: an id is for a guest the model does not hold; a modelled one goes by name.
+        # An id is for a guest the model does not hold; a modelled one goes by name.
         held = {site.hosts[g].placement.vmid: g for g in guests}
         for vmid in job.exclude_ids:
             if vmid in held:
@@ -498,7 +498,7 @@ def _check_guest_backups(site: Site, addresses: list[Address]) -> list[str]:
 
 
 def _check_carried(site: Site, addresses: list[Address]) -> list[str]:
-    """fix-a: a `carries` bridge belongs to a parent, on a segment it holds no address on, once,
+    """A `carries` bridge belongs to a parent, on a segment it holds no address on, once,
     for a guest of its own or, since the bridge must exist before a guest moves, of a cluster
     member's."""
     problems: list[str] = []
@@ -541,7 +541,7 @@ def _check_carried(site: Site, addresses: list[Address]) -> list[str]:
 
 def check_mounts(site: Site) -> list[str]:
     """Share binds: a guest of a host that mounts the share; a mount is its guest and its
-    path (fix-16), so a path twice on one guest is refused, and so is a pinned slot twice."""
+    path, so a path twice on one guest is refused, and so is a pinned slot twice."""
     problems: list[str] = []
     slots: dict[tuple[str, int], str] = {}
     for share in site.storage.shares.values():

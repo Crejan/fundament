@@ -109,7 +109,7 @@
     label: "{{ item.primary }}"
 
 # The client renews by age only: a changed SAN set forces a reissue. Exit 2 means still fresh.
-# fix-15: the debug before it reads the same SAN comparison, so the dry run says which
+# The debug before it reads the same SAN comparison, so the dry run says which
 # certificate is new, which is forced and which the client renews only by age.
 - name: Say what the real run issues or renews
   ansible.builtin.debug:

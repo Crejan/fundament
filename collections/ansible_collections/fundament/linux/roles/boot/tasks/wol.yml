@@ -1,5 +1,5 @@
 ---
-# home-fix-a: the one owner of the host's wake-on-LAN setting, a board fact of the hardware row.
+# The one owner of the host's wake-on-LAN setting, a board fact of the hardware row.
 # Where the product pins the port (interface_pinning's 10-<port>.link) the setting is a drop-in of
 # that file, applied by udev with the name; elsewhere an ethtool oneshot bound to the device. The
 # other mechanism is removed, and both are where no port is named.

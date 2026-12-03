@@ -88,7 +88,7 @@
   loop_control:
     label: "{{ item.to_address }}:{{ item.to_port }}"
 
-# fix-15: announced rule by rule, over the same plan.
+# Announced rule by rule, over the same plan.
 - name: Say which rules the real run retires
   ansible.builtin.debug:
     msg: "{{ (['iptables', '-w', '-t', 'nat', '-D'] + (item | fundament.virt.iptables_argv)) | join(' ') }}"

@@ -1,5 +1,5 @@
 ---
-# fix-20: a container guest whose run state is the operator's (presence on-demand) is converged
+# A container guest whose run state is the operator's (presence on-demand) is converged
 # only while it runs, and only its node knows whether it does. Read at the guest's own tier, after
 # its node's: a guest the node created and started in this run is converged in the same run, and a
 # stopped one is left out with the line that says how to start it, never failed as unreachable.

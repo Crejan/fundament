@@ -130,7 +130,7 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
             ok = converged(site, entity.name) == value
         elif key == "realm_member":
             ok = realm_member(site, entity.name) == value
-        elif key == "cluster_member":  # home-fix-b: a member of a virt.yml cluster
+        elif key == "cluster_member":  # A member of a virt.yml cluster
             ok = any(entity.name in cl.members for cl in site.virt.clusters.values()) == value
         elif key == "become":
             ok = (entity.login or {}).get("become") == value
@@ -200,7 +200,7 @@ def written_slots(site: Site) -> tuple[Written, ...]:
 
 def _uses_password(site: Site, person: Any) -> bool:
     """A person's login takes a password. A type serving every person (an SMB passdb)
-    derives its own per-service slot (home-fix-a), never a second login password."""
+    derives its own per-service slot, never a second login password."""
     return person.login_method in ("password", "key+password")
 
 
@@ -213,7 +213,7 @@ def _person_slots(site: Site, service: str, slot: Slot) -> list[tuple[str, Slot]
 
 
 def person_type_refs(site: Site, host: str) -> set[str]:
-    """The per-person refs of the services the host provides (home-fix-a): the provider of
+    """The per-person refs of the services the host provides: the provider of
     an SMB service reads its persons' passdb passwords."""
     cat = site.catalogue
     out = set()
@@ -706,7 +706,7 @@ def _consumed(site: Site, host: str, ref: str) -> bool:
     # dns-zone: a zone's host reads its cloud source's one account token, no other slot.
     if ns == SITE and ref in {token_ref(z) for z in zones(site) if z.host == host}:
         return True
-    # home-fix-b: a mesh peer enrols with its provider's setup key, and reads no other slot of
+    # A mesh peer enrols with its provider's setup key, and reads no other slot of
     # it: the management token is the controller's.
     if ns == SITE:
         meshes = {s.params.get("provider") for s in site.services.values()
@@ -739,7 +739,7 @@ def _read_by_host(site: Site, host: str, derived: tuple[list, dict],
     command = command | {name for _, block in command_blocks(site) for name, acct in block.items()
                          if acct.source is not None and acct.source.kind == "type"
                          and acct.source.name in types}
-    # home-fix-a: the per-person slots of the host's services, and what its site roles declare
+    # The per-person slots of the host's services, and what its site roles declare
     # beyond its own scope (`provider:`, `persons:` in meta/fundament.yml), each a relation the
     # model states, never a wildcard.
     from .bindings import backup_reads  # bindings reads this module

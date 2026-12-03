@@ -5,7 +5,7 @@ The site subtree of the pinned commit is written from raw blobs (`ls-tree` plus 
 --batch`, no attribute consulted, replace objects off), each blob's hash checked against its
 id, into `<run>/site/<the site's path in its checkout>`, read-only, with the directories the
 site reads beside it (shared roles) at their own paths and a `.git`
-directory marking `<run>/site` as the checkout's top (`export_site`, fix-3): the loader
+directory marking `<run>/site` as the checkout's top (`export_site`): the loader
 resolves `site_roles` in the snapshot as it did in the checkout, bounded by that
 marker. Objects are immutable by
 id, so once written the snapshot is the commit: an edit, a commit or an ignored file in the

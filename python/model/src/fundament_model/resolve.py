@@ -210,7 +210,7 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
         from .query import realm_attachment, realm_name
 
         # A member's realm name resolves at the attachment the realm reaches it on, else at its
-        # FQDN's, unless a row says it already (lab-fix-d).
+        # FQDN's, unless a row says it already.
         for host in site.hosts.values():
             if not realm_member(site, host.name):
                 continue
@@ -227,7 +227,7 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
         for extra in host.names:
             where = f"{host.kind} {host.name} name {extra.name}"
             if extra.public and host.kind == "cloud_vm":
-                # lab-fix-a: the provider's address, no attachment of the site; the record is
+                # The provider's address, no attachment of the site; the record is
                 # dynamic (`edge.public_records`), written by the driver's play, answered by
                 # no resolver of the site.
                 if extra.at is not None or extra.zoned:
@@ -279,7 +279,7 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
             for name in svc.params.get("redirects", {}):
                 if own and isinstance(name, str) and DOTTED.fullmatch(name):
                     add(f"{name}.{base}", own[0], f"service {svc.name} redirect {name}")
-    # home-fix-a: under a suffix a host's FQDN is its label alone (`<host>.<suffix>`, not
+    # Under a suffix a host's FQDN is its label alone (`<host>.<suffix>`, not
     # `<host>.<zone>.<suffix>`); its names on further zoned segments derive nothing there.
     # home-fix-a2: every other name under the base is its first label too (`nas.home.<base>`
     # answers as `nas.<suffix>`). Two names that meet under a suffix at one owner and address

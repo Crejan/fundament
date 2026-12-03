@@ -42,7 +42,7 @@ def test_virt_yml(site, second):
 
 
 def test_a_cluster_keeps_the_name_pvecm_knows(copy_two):
-    # fix-21: a live cluster may be named otherwise than its key; the role compares that name.
+    # A live cluster may be named otherwise than its key; the role compares that name.
     data = copy_two.data("virt.yml")
     data["clusters"]["pair"]["name"] = "Pair-1"
     copy_two.write("virt.yml", data)
@@ -82,7 +82,7 @@ def test_a_vm_spec(site):
 
 
 def test_guest_mounts_are_paths_with_a_pinned_slot_kept(site, copy):
-    """fix-16: a mount is its guest and its path; only a pinned row carries a number, the rest
+    """A mount is its guest and its path; only a pinned row carries a number, the rest
     come in the order of their source and the role numbers them from the live config."""
     assert guest_mounts(site, "store") == [
         GuestMount(None, "dataset nas/scratch", "/nas/scratch", "/srv/user-scratch", False, None,
@@ -179,7 +179,7 @@ def test_cluster_refusals(copy):
         assert text in problems
 
 
-# home-fix-b: the quorum device is a qnetd provider on the link and no member.
+# The quorum device is a qnetd provider on the link and no member.
 @pytest.mark.parametrize("old, new, problem", [
     ("quorum_device: quorum", "quorum_device: hv2",
      "cluster pair: quorum_device hv2 is a member; the device votes from outside the cluster"),
@@ -197,14 +197,14 @@ def test_a_quorum_device_off_the_link_is_refused(copy_two):
     fails(copy_two, "cluster pair: quorum_device quorum holds no address on link admin")
 
 
-# home-fix-b: guest backups, the hypervisor's own.
+# Guest backups, the hypervisor's own.
 def test_guest_backups(site, second):
     nightly = second.virt.guest_backups["nightly"]
     assert (nightly.host, nightly.storage, nightly.guests, nightly.exclude, nightly.mode,
             nightly.compress, nightly.keep, nightly.content) == (
         "hv1", "dumps", "all", ("quorum",), "snapshot", "zstd", {"daily": 7, "weekly": 4},
         ("backup",))
-    assert nightly.exclude_ids == (900,)  # fix-3: a guest the model does not hold, by id
+    assert nightly.exclude_ids == (900,)  # A guest the model does not hold, by id
     weekly = site.virt.guest_backups["weekly"]
     assert (weekly.guests, weekly.hosts, weekly.bandwidth, weekly.mail) == (
         None, ("jump",), 51200, None)
@@ -222,7 +222,7 @@ def test_guest_backups(site, second):
      "virt.yml"),
     ("exclude: [quorum, 900]", "exclude: [desk1]",
      "guest backup nightly: desk1 is no guest of hv1, hv2"),
-    # fix-3: an id that is a modelled guest's goes by name; an id is a positive integer
+    # An id that is a modelled guest's goes by name; an id is a positive integer
     ("exclude: [quorum, 900]", "exclude: [quorum, 202]",
      "guest backup nightly: exclude id 202 is the modelled guest jump; exclude it by name"),
     ("exclude: [quorum, 900]", "exclude: [quorum, 0]",
@@ -333,7 +333,7 @@ def test_an_appliance_placement_takes_vm_options():
     assert placement.vm["firmware"] == "bios" and placement.vm["machine"] == "q35"
 
 
-# lab-fix-b: a guest's attachment on its own tunnel interface
+# A guest's attachment on its own tunnel interface
 
 def _with_tunnel(copy, interface: str, row: str) -> None:
     copy.replace("hosts/jump.yml", "classes: [bastion]\n",
@@ -372,7 +372,7 @@ def test_a_guests_row_on_a_port_still_needs_the_parents_bridge(copy):
 
 def _backend_guest(copy, kind: str = "container") -> None:
     """A guest whose one address is on hv1's host-only bridge, and a flow that opens its sshd
-    to the controller: before fix-17 that flow alone made a direct ssh connection."""
+    to the controller: that flow alone once made a direct ssh connection."""
     copy.write("hosts/back1.yml", {
         "kind": kind, "os": "debian-12", "classes": ["managed"],
         "interfaces": [{"name": "net0", "type": "ethernet"}],
@@ -386,7 +386,7 @@ def _backend_guest(copy, kind: str = "container") -> None:
 
 
 def test_a_guest_behind_a_host_only_bridge_is_reached_through_its_parent(copy):
-    """fix-17: the controller routes to no host-only bridge, so a guest on one alone is never
+    """The controller routes to no host-only bridge, so a guest on one alone is never
     a direct address: its parent is the jump where the guest's rules admit the parent there
     (the implicit jump flow, from the parent's one address there), else a container falls
     back to pct."""
@@ -414,7 +414,7 @@ def test_a_vm_behind_a_host_only_bridge_without_a_hop_is_refused(copy):
 
 
 def test_an_on_demand_container_is_the_operators_to_run(site, copy):
-    """fix-20: autostart off, flagged to its node's role, and its node and tool projected,
+    """Autostart off, flagged to its node's role, and its node and tool projected,
     so a converge leaves it as it finds it and a stopped one is left out of a run."""
     from fundament_model.inventory import inventory
 

@@ -1,5 +1,5 @@
 ---
-# A previous generation of the gate (lab-fix-d): its PAM line, its sshd drop-in and its
+# A previous generation of the gate: its PAM line, its sshd drop-in and its
 # checker stay beside this gate unless something removes them, and two gates then run.
 # Here, once this gate is in sshd's PAM stack: the PAM lines leave first, then the
 # drop-ins with a checked reload, then the files.

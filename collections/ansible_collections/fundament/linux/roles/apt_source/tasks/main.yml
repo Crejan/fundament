@@ -50,7 +50,7 @@
   when: apt_source_key_url | length > 0
 
 # Armored, so no gpg --dearmor: apt reads a .asc under Signed-By.
-# fix-15: fetched as text and written with copy, which compares the content in a dry run too;
+# Fetched as text and written with copy, which compares the content in a dry run too;
 # get_url in check mode sends a HEAD only and reports a change on every converged host.
 - name: "Fetch the signing key of {{ apt_source_name }}"
   ansible.builtin.uri:

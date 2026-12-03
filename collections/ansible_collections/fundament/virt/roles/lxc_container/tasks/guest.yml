@@ -82,8 +82,8 @@
       changed_when: false
       check_mode: false
 
-    # A vmid another guest holds, or one created by hand: never reconciled into this guest. fix-18:
-    # the config names it by its model name (created before) or by the hostname this role sets.
+    # A vmid another guest holds, or one created by hand: never reconciled into this guest.
+    # The config names it by its model name (created before) or by the hostname this role sets.
     - name: "Refuse a vmid that holds another guest than {{ _ct.name }}"
       ansible.builtin.assert:
         that: >-
@@ -105,7 +105,7 @@
           {{ _vmid }}, then converge); its state is on its datasets.
         quiet: true
 
-    # fix-18: the node owns the guest's name. At every start pct writes the hostname to /etc/hostname
+    # The node owns the guest's name. At every start pct writes the hostname to /etc/hostname
     # (Debian family its first label, RHEL family the whole name) and `<net0 address> <hostname>
     # <label>` between its markers in /etc/hosts. On a running guest `pct set` changes the config
     # only: the name takes effect at the guest's next start, never a reboot by itself.
@@ -130,7 +130,7 @@
       changed_when: true
 
     # Compared marker by marker: Proxmox re-serialises netN sorted and appends type=veth.
-    # fix-15: each sync below is announced by the debug before it, over the same comparison (a YAML
+    # Each sync below is announced by the debug before it, over the same comparison (a YAML
     # alias of its vars and condition), with the config line as it is and as the real run sets it.
     - name: "Say which NICs of {{ _ct.name }} the real run re-syncs"
       ansible.builtin.debug:
@@ -160,7 +160,7 @@
       when: *ct_nic_when
       changed_when: true
 
-    # fix-11: a guest whose resolver is its mesh client's gets none from the product.
+    # A guest whose resolver is its mesh client's gets none from the product.
     - name: "Leave the resolver of {{ _ct.name }} to its mesh client"
       ansible.builtin.debug:
         msg: "{{ _ct.name }}: /etc/resolv.conf is the mesh client's; no nameserver or search set"
@@ -230,7 +230,7 @@
       when: *ct_size_when
       changed_when: true
 
-    # fix-16: a mount is its path; the number is the live config's. A path the guest holds keeps
+    # A mount is its path; the number is the live config's. A path the guest holds keeps
     # its `mpN`, a new one takes the lowest number nobody holds (a fresh guest: in the rows' order),
     # a pinned `slot` is taken as it is. A number the model no longer has is never reused and never
     # removed here: `pct set -delete mpN` is the operator's, after the guest no longer needs it.
@@ -337,8 +337,8 @@
         insertafter: '^onboot:'
       when: _ct.startup | length > 0
 
-    # fix-15: a running guest is not started (the status read says so), so the dry run can tell a
-    # start from a reboot; `already running` stays tolerated for a guest started in between. fix-20: a
+    # A running guest is not started (the status read says so), so the dry run can tell a
+    # start from a reboot; `already running` stays tolerated for a guest started in between. A
     # guest whose run state is the operator's is started only when this run creates it (its bootstrap
     # needs it up); otherwise the run neither starts nor stops it.
     - name: "Say that the real run starts {{ _ct.name }}"
@@ -374,7 +374,7 @@
       when: _ct.operator_run | bool and _ct_status.rc == 0
 
     # Features and device lines apply at start only, and the guest's converge needs them live. A
-    # hostname alone is no reason (fix-18): it takes effect at the next start. fix-20: a stopped
+    # hostname alone is no reason: it takes effect at the next start. A stopped
     # guest the run leaves stopped takes them at its next start.
     - name: "Say that the real run reboots {{ _ct.name }}, and why"
       ansible.builtin.debug:
@@ -402,7 +402,7 @@
 
     # PVE regenerates resolv.conf at start only, and the very next role runs apt. The same lines
     # PVE would write, between its markers, now; nothing else in the guest owns the file.
-    # fix-14: real lines in a block literal (ansible-core leaves a `\n` inside a Jinja string as two
+    # Real lines in a block literal (ansible-core leaves a `\n` inside a Jinja string as two
     # characters, and the joined form wrote one line with no nameserver), and the running file is
     # compared with them, so a guest whose file is wrong is repaired although its config is right.
     - name: "Name the resolver lines of {{ _ct.name }}"
@@ -417,7 +417,7 @@
         - _ct.nameservers | length > 0
         - _ct.resolver_owner | default('product') == 'product'
 
-    # fix-20: over `pct exec`, like the bootstrap and the firewall: a stopped guest the run left
+    # Over `pct exec`, like the bootstrap and the firewall: a stopped guest the run left
     # stopped has nothing to reach.
     - name: "Read the resolver of the running {{ _ct.name }}"
       ansible.builtin.command:

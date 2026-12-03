@@ -64,7 +64,7 @@
       loop_control:
         loop_var: cloud_name
 
-    # home-fix-b: the same for a zone at Hetzner.
+    # The same for a zone at Hetzner.
     - name: Point the dynamic public names at the address (Hetzner)
       ansible.builtin.include_role:
         name: fundament.cloud.hetzner_dns_record

@@ -6,7 +6,7 @@ release: "0.6"
 base_domain: example.net
 realm: EXAMPLE.NET
 providers:
-  # fix-11: the client brings a resolver: a DNS service a peer may choose.
+  # The client brings a resolver: a DNS service a peer may choose.
   overlay: {type: mesh, driver: netbird, management: https://mesh.example.net,
             dns: {domain: mesh.example.net}}
   far-box:

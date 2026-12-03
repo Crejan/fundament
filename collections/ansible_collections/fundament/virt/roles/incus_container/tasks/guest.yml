@@ -25,7 +25,7 @@
   failed_when: false
   check_mode: false
 
-# fix-15: each command below is announced by the debug before it, over the same comparison (a
+# Each command below is announced by the debug before it, over the same comparison (a
 # YAML alias of its vars and condition), with the live value where the role reads one.
 - name: "Say that the real run creates {{ _ct.name }}"
   ansible.builtin.debug:
@@ -129,7 +129,7 @@
       when: [*ct_nic_set_when1, *ct_nic_set_when2]
       changed_when: true
 
-    # fix-16: the device `mpN` of a path is the one the guest holds; see lxc_container.
+    # The device `mpN` of a path is the one the guest holds; see lxc_container.
     - name: "Read the disk devices of {{ _ct.name }}"
       ansible.builtin.command:
         argv: [incus, config, device, show, "{{ _ct.name }}"]
@@ -233,8 +233,8 @@
       loop_control: *ct_proxy_label
       changed_when: true
 
-    # fix-15: a running guest is not started (the info read says so), so the dry run announces only
-    # a real start; `already running` stays tolerated for a guest started in between. fix-20: a guest
+    # A running guest is not started (the info read says so), so the dry run announces only
+    # a real start; `already running` stays tolerated for a guest started in between. A guest
     # whose run state is the operator's is started only when this run creates it (its bootstrap needs
     # it up); otherwise the run neither starts nor stops it.
     - name: "Say that the real run starts {{ _ct.name }}"

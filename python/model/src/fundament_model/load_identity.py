@@ -824,7 +824,7 @@ def _one_address_one_login(site: Site) -> list[str]:
 
 
 def _realm_names(site: Site, directory: bool) -> list[str]:
-    """lab-fix-d: a host's `realm` is a member's or a directory server's; two hosts never
+    """A host's `realm` is a member's or a directory server's; two hosts never
     share a realm name, since a principal names one host."""
     problems: list[str] = []
     servers = {h for s in directory_services(site) for h in providers(site, s)}

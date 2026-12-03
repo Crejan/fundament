@@ -182,7 +182,7 @@ def test_the_child_runs_this_interpreter_isolated(tmp_path):
 
 
 def test_a_dry_run_shows_the_diff_and_a_real_run_only_when_asked(tmp_path):
-    """fix-8: --check passes --diff; --diff alone is a real run that shows it."""
+    """--check passes --diff; --diff alone is a real run that shows it."""
     assert "--diff" not in cfg.child_argv(tmp_path)
     real = cfg.child_argv(tmp_path, diff=True)
     assert "--diff" in real and "--check" not in real

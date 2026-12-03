@@ -80,7 +80,7 @@ def text(report: dict[str, Any]) -> str:
         lines.append(f"store refresh: {refresh}")
     elif refresh:
         lines += [f"store refresh: {t}: {line}" for t, line in sorted(refresh.items())]
-    # fix-17: a limit's hubs say they were added, why, and how to leave them out.
+    # A limit's hubs say they were added, why, and how to leave them out.
     for hub, entry in report.get("hubs", {}).items():
         lines.append(f"hub {hub}: {', '.join(entry['reasons'])} (for {', '.join(entry['for'])}); "
                      "added hub-only, --no-hubs leaves it out")

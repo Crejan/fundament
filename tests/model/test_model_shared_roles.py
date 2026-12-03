@@ -1,4 +1,4 @@
-"""Sites of one repository share their roles (fix-3): `site.yml site_roles` names a
+"""Sites of one repository share their roles: `site.yml site_roles` names a
 collections directory beside the site, resolved without links and inside the repository; the
 contract and each trap."""
 
