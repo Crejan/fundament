@@ -25,7 +25,7 @@ callers itself (`own_auth`). Parameters:
 | `client_release` | record, empty | the release of `pledge` the site has pinned for its persons' machines: `tag`, the tag the source was built from, the one `pledge --version` names (`0.0.0 (release <tag>, built from <commit12>)`), such as `release-2026-11-30`: a letter or digit, then letters, digits, `.`, `_` or `-`, at most 64; never the name of the page the package is published under. `sha256`, the digest of what a person installs (today the darwin archive of that release), which the person compares by hand; `pledge` compares the tag only. `url`, where a person gets that file (https, optional, for the user guide alone). Left out, nobody is invited |
 
 Its TLS is the host's from the site CA ([below](#tls-from-the-site-ca)). The offboarding blocks
-a leaver at it first, while it still knows them
+a leaver at it
 ([../operate/offboard-person.md#the-approval-broker](../operate/offboard-person.md#the-approval-broker)).
 
 ## A service for agents

@@ -33,6 +33,14 @@ PAGE = "/usr/local/bin/page"
 # The broker's verbs as its source says them, one behaviour per person asked: `quill` is
 # blocked; `stranger` is in neither its site file nor a delegation; `unsaved` is blocked in
 # memory by a broker that cannot write its register; for `late` no broker answers any more.
+# `idle` (in its site file) and `delegator` (a delegation alone) are known and never blocked.
+BROKER_FILES = {
+    "/etc/page/site.json": {"v": 1, "persons": [{"name": n} for n in
+                                                ("quill", "idle", "unsaved", "late")]},
+    "/var/lib/page/register.json": {"v": 1, "delegations": [{"person": "delegator"}]},
+    # systemd's copy of the unit's key, written at each start: later than the site file.
+    "/run/credentials/page.service/tls.key": {},
+}
 BROKER = """#!/bin/sh
 here=${0%/*}
 if [ "$2" = late ] || [ -e "$here/down" ]; then
@@ -97,10 +105,10 @@ def test_offboard_goes_on_after_a_failed_holder_and_exits_nonzero(tmp_path: Path
     assert "dashboards dashboards on docs" in last, said
 
 
-def test_a_leaver_is_blocked_before_the_broker_forgets_them(tmp_path: Path):
-    """The broker blocks only a person it still knows, so its block is the first thing the
-    offboarding ends, and only a stored block counts: a refusal, a block in memory alone and a
-    silent broker are each "not ended" with its words, and the status row stays open."""
+def test_a_broker_row_ends_only_by_a_stored_block_or_a_person_it_does_not_know(tmp_path: Path):
+    """A person the broker does not know has nothing to block, and the note says so. For one
+    it knows only a stored block counts: a block in memory alone and a silent broker are each
+    "not ended" with its words, and the status row stays open."""
     site = tmp_path / "example-two"
     shutil.copytree(SITES / "example-two", site)
     services = yaml.safe_load((site / "services.yml").read_text())
@@ -110,24 +118,33 @@ def test_a_leaver_is_blocked_before_the_broker_forgets_them(tmp_path: Path):
     persons["carol"] |= {"enabled": False, "left": "2026-12-01"}
     (site / "persons.yml").write_text(yaml.safe_dump(persons, sort_keys=False))
     ends = leaver.ends(load_site(site), "carol")
-    broker = ends[0]
-    assert (broker["file"], broker["host"], broker["by"]) == ("approval_broker", "jump", "carol")
-    assert all(e["rank"] > broker["rank"] for e in ends[1:])
+    broker = next(e for e in ends if e["file"] == "approval_broker")
+    assert (broker["host"], broker["by"]) == ("jump", "carol")
 
-    # The real task files, with the stand-in at the broker's path: the offboarding's ask, then
-    # status's, per person.
+    # The real task files, with the stand-in at the broker's paths: the offboarding's ask, then
+    # status's, per person; status's alone for the two never blocked.
     tasks = tmp_path / "tasks"
     shutil.copytree(LEAVER.parent, tasks)
     program = stand_in(tmp_path / "broker" / "page", BROKER)
     copy = tasks / "leaver" / "approval_broker.yml"
     assert PAGE in copy.read_text()
-    copy.write_text(copy.read_text().replace(PAGE, program))
-    people = ("quill", "stranger", "unsaved", "late")
+    text = copy.read_text().replace(PAGE, program)
+    for number, (path, content) in enumerate(BROKER_FILES.items()):
+        held = tmp_path / "broker" / Path(path).name
+        held.write_text(json.dumps(content))
+        os.utime(held, (1000 + number, 1000 + number))
+        assert path in text
+        text = text.replace(path, str(held))
+    copy.write_text(text)
+    # In this order: `unsaved` leaves the broker degraded, `late` leaves it down.
+    asks = [(who, end) for who in ("quill", "stranger") for end in (True, False)]
+    asks += [("idle", False), ("delegator", False)]
+    asks += [(who, end) for who in ("unsaved", "late") for end in (True, False)]
     playbook = tmp_path / "ask.yml"
     playbook.write_text(yaml.safe_dump([{"hosts": "docs", "gather_facts": False, "tasks": [
         {"ansible.builtin.include_tasks": str(tasks / "leaver.yml"),
          "loop": [{"ask": {**broker, "by": who, "target": "docs"}, "end": end}
-                  for who in people for end in (True, False)],
+                  for who, end in asks],
          "loop_control": {"loop_var": "run"},
          "vars": {"ask": "{{ run.ask }}", "leaver_end": "{{ run.end }}"}}]}]))
     done = _playbook(tmp_path, playbook, ANSIBLE_SHOW_CUSTOM_STATS="1")
@@ -136,18 +153,19 @@ def test_a_leaver_is_blocked_before_the_broker_forgets_them(tmp_path: Path):
     line = next(x for x in said.splitlines() if x.strip().startswith("docs: {"))
     stated = json.loads(line.split("docs: ", 1)[1])
 
-    # A failed end states no status of its own, so after quill's two rows the rest are status's.
+    # A failed end states no status of its own, so of unsaved and late the rows are status's.
     rows = stated["person_status"]
     assert [(r["state"], r["detail"]) for r in rows[:2]] == [("nothing", "blocked")] * 2, said
-    stranger, unsaved, late = rows[2:]
-    assert (stranger["state"], stranger["detail"]) == ("held", "not blocked")
+    unknown = ("nothing", "the broker does not know the person: nothing to block")
+    assert [(r["state"], r["detail"]) for r in rows[2:4]] == [unknown] * 2, said
+    *known, unsaved, late = rows[4:]
     assert unsaved["state"] == "held" and "cannot store its register" in unsaved["detail"]
     assert late["state"] == "not asked" and "no broker answers" in late["detail"]
+    assert [(r["state"], r["detail"]) for r in known] == [("held", "not blocked")] * 2, said
     failed = [row["failed"] for row in stated["person_offboard"]]
-    assert len(failed) == 3, said
-    assert "page block exit 1: block refused: unknown-person" in failed[0]
-    assert "page block exit 4: blocked, NOT stored: permission-denied" in failed[1]
-    assert "page block exit 3: page block: no broker answers" in failed[2]
+    assert len(failed) == 2, said
+    assert "page block exit 4: blocked, NOT stored: permission-denied" in failed[0]
+    assert "page block exit 3: page block: no broker answers" in failed[1]
 
 
 def _names(path: Path) -> list[str]:

@@ -35,8 +35,7 @@
       changed_when: false
 
 # One rank after the other across all hosts: the linear strategy finishes a task on every host
-# before the next one starts, so the broker has blocked before anything else ends, and the
-# identity system is done before the IdP asks it.
+# before the next one starts, so the identity system is done before the IdP asks it.
 - name: End each holder
   hosts: offboard_asked
   gather_facts: false

@@ -1,11 +1,12 @@
 ---
 # The person at the approval broker, by login, through the broker's own verbs on its host. The
-# offboarding (`leaver_end`) blocks them: any exit but 0 fails the holder with the broker's
-# words (4: in force but not stored; 3: no broker answers; 1: a person it does not know, who
-# stays unblocked). The verb answers the same for a person blocked before, so a read ahead of it
-# says whether the run changed anything. The status read takes the text of `page status`: its
-# exit code is the broker's health and its JSON form carries no blocks. A degraded broker holds a
-# block it may not have stored.
+# offboarding (`leaver_end`) blocks them: exit 0 ends the holder, and so does the refusal of a
+# person the broker does not know, for whom there is nothing to block; any other answer fails
+# it with the broker's words (4: in force but not stored; 3: no broker answers). The verb
+# answers the same for a person blocked before, so a read ahead of it says whether the run
+# changed anything. The status read takes the text of `page status`: its exit code is the
+# broker's health and its JSON form carries no blocks. A degraded broker holds a block it may
+# not have stored.
 - name: Read the broker's blocks before the block
   ansible.builtin.command:
     argv: [/usr/local/bin/page, status]
@@ -33,7 +34,12 @@
       page block exit {{ leaver_broker_block.rc }}:
       {{ leaver_broker_block.stderr | default('') | trim
          or leaver_broker_block.msg | default('no message') }}
-  when: (leaver_end | default(false)) and leaver_broker_block.rc | default(0) != 0
+  when:
+    - leaver_end | default(false)
+    - leaver_broker_block.rc | default(0) != 0
+    - >-
+      leaver_broker_block.rc != 1 or leaver_broker_block.stderr
+      is not search('^block refused: unknown-person\\Z', multiline=true)
 
 - name: Read the broker's blocks
   ansible.builtin.command:
@@ -53,19 +59,67 @@
     leaver_broker_status.stdout | default('')
     is not search('^blocked persons: ', multiline=true)
 
-- name: Answer for the broker
+- name: See whether the broker lists the person as blocked
   ansible.builtin.set_fact:
-    leaver_answer:
-      held: >-
-        {{ ['not blocked'] if not leaver_broker_listed
-           else [leaver_broker_unstored] if leaver_broker_degraded
-           else [] }}
-      notes: "{{ ['blocked'] if leaver_broker_listed and not leaver_broker_degraded else [] }}"
-  vars:
     leaver_broker_listed: >-
       {{ ask.by in (leaver_broker_status.stdout
                     | regex_findall('(?m)^blocked persons: (?!none$)(.*)$')
                     | join(', ')).split(', ') }}
+
+# No verb of `page` says without writing whom the broker knows, so for a person it does not
+# list the two files it decides from are read: the site file it loaded at its start and the
+# delegations of its register. A site file written after that start (a converge whose check
+# failed) says nothing about the running broker. systemd copies the unit's key at each start.
+- name: Ask whether the broker knows a person it does not list
+  when: not leaver_broker_listed | bool
+  block:
+    - name: Look at when the broker started and when its site file was written
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        get_checksum: false
+        get_mime: false
+      loop:
+        - /run/credentials/page.service/tls.key
+        - /etc/page/site.json
+      register: leaver_broker_times
+
+    - name: Fail where the broker has not read its site file
+      ansible.builtin.fail:
+        msg: >-
+          /etc/page/site.json was written after page.service started, so whom the running
+          broker knows cannot be read from it: run `page check`, then restart page.service
+          (not while its register cannot be stored)
+      when: >-
+        leaver_broker_times.results[1].stat.mtime > leaver_broker_times.results[0].stat.mtime
+
+    - name: Read the broker's site file and register
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /etc/page/site.json
+        - /var/lib/page/register.json
+      register: leaver_broker_files
+
+    - name: Note whether the broker knows the person
+      ansible.builtin.set_fact:
+        leaver_broker_known: >-
+          {{ ask.by in (leaver_broker_files.results[0].content | b64decode
+                        | from_json).persons | map(attribute='name')
+             or ask.by in (leaver_broker_files.results[1].content | b64decode
+                           | from_json).delegations | map(attribute='person') }}
+
+- name: Answer for the broker
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {{ ([leaver_broker_unstored] if leaver_broker_degraded else [])
+           if leaver_broker_listed | bool
+           else (['not blocked'] if leaver_broker_known | bool else []) }}
+      notes: >-
+        {{ ([] if leaver_broker_degraded else ['blocked']) if leaver_broker_listed | bool
+           else ([] if leaver_broker_known | bool
+                 else ['the broker does not know the person: nothing to block']) }}
+  vars:
     leaver_broker_degraded: >-
       {{ leaver_broker_status.stdout is search('the broker is degraded ') }}
     leaver_broker_unstored: >-

@@ -63,11 +63,10 @@ ENDS = {
                "person who is not enabled",
 }
 assert set(ENDS) == LEAVER_ASKS
-# The order the offboarding ends the holders in: the approval broker first, which blocks only a
-# person it still knows and refuses requests that wait; then the identity system (no new
-# sign-in), the IdP's own (passkeys, sessions) after the directory it asks, then certificates,
-# then the applications. The account, key files and scratch are a converge's: nothing here ends
-# them.
+# The order the offboarding ends the holders in: the approval broker, whose block refuses requests
+# that wait (its place is no contract); then the identity system (no new sign-in), the IdP's own
+# (passkeys, sessions) after the directory it asks, then certificates, then the applications. The
+# account, key files and scratch are a converge's: nothing here ends them.
 END_ORDER = ("approval_broker", "hosted_directory", "directory", "idp", "ca", "dashboards")
 
 
