@@ -39,6 +39,7 @@ def test_phase_0_runs_first_always_and_stops_every_host(plays):
     # and writes the public halves into the checkout, the site loading from the snapshot
     assert zero["tasks"][1]["fundament.core.secret_gate"] == {
         "slots": "{{ fundament_run.slots }}",
+        "awaited": "{{ fundament_run.awaited }}",
         "public_dir": "{{ fundament_run.checkout }}/public"}
     assert all(t["run_once"] is True for t in zero["tasks"])
 
@@ -57,11 +58,16 @@ def test_one_play_per_tier_in_the_model_order(plays):
         assert "ansible.builtin.setup" in facts and facts["tags"] == "always"
         assert gate["tags"] == "always" and "ansible.builtin.assert" in gate
         assert task["tags"] == "always"
-        assert task["loop"] == f"{{{{ fundament_run.tier_roles.{tier} | default([]) }}}}"
-        assert task["ansible.builtin.include_role"]["name"] == "{{ fundament_row.run }}"
-        assert task["ansible.builtin.include_role"]["apply"] == {
-            "tags": "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
-        assert "inventory_hostname not in fundament_run.hub_only" in task["when"]
+        assert task["loop"] == "{{ fundament_run.waves }}"
+        assert task["ansible.builtin.include_tasks"] == "tasks/roles.yml"
+        assert task["vars"] == {
+            "fundament_tier_roles": f"{{{{ fundament_run.tier_roles.{tier} | default([]) }}}}"}
+    [apply] = yaml.safe_load((CORE / "playbooks" / "tasks" / "roles.yml").read_text())
+    assert apply["tags"] == "always" and apply["loop"] == "{{ fundament_tier_roles }}"
+    assert apply["ansible.builtin.include_role"]["name"] == "{{ fundament_row.run }}"
+    assert apply["ansible.builtin.include_role"]["apply"] == {
+        "tags": "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+    assert "inventory_hostname not in fundament_run.hub_only" in apply["when"]
 
 
 @pytest.mark.parametrize("distribution, version, distributions, release, holds", [
@@ -170,7 +176,7 @@ def plan(inv, targets, hub_only=()):
     return {"site_dir": str(EXAMPLE), "checkout": str(EXAMPLE), "commit": "c1", "run_id": "r",
             "targets": list(targets),
             "hub_only": list(hub_only), "hubs": {}, "tier_roles": {}, "tiers": tiers,
-            "slots": list(run_slots(load_site(EXAMPLE), [*targets, *hub_only]))}
+            "slots": list(run_slots(load_site(EXAMPLE), targets, hub_only))}
 
 
 def check(site, inv, hosts, run, store=None, site_dirs=None, snapshot=None, tiers=None,

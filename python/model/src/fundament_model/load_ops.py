@@ -8,6 +8,7 @@ from typing import Any
 
 from ._check import NAME, Check
 from ._parse import named, table
+from .chat import server_problems
 from .entities import (
     COLLECTOR_TIERS,
     DIAG_AGENT,
@@ -148,7 +149,7 @@ def observability_of(c: Check, data: Any) -> Observability:
         for name, raw in table(c, alerting, "receivers", f"{where} alerting"):
             at = f"receiver {name}"
             if named(c, name, at) and c.mapping(raw, at, ("kind",), (
-                    "driver", "settings", "persons", "group")):
+                    "driver", "settings", "persons", "group", "server")):
                 kind = c.text(raw, "kind", at, choices=RECEIVER_KINDS)
                 settings = raw.get("settings") or {}
                 if not isinstance(settings, dict):
@@ -158,7 +159,8 @@ def observability_of(c: Check, data: Any) -> Observability:
                     receivers[name] = Receiver(
                         name, kind, c.text(raw, "driver", at, default=None, pattern=NAME),
                         dict(settings), c.names(raw, "persons", at),
-                        c.text(raw, "group", at, default=None, pattern=NAME))
+                        c.text(raw, "group", at, default=None, pattern=NAME),
+                        c.text(raw, "server", at, default=None))
         digest = alerting.get("digest")
         if digest is not None and not c.mapping(digest, f"{where} digest", ("receiver",),
                                                 ("schedule",)):
@@ -259,6 +261,7 @@ def check_ops(c: Check, site: Site) -> None:
                 c.add(f"receiver {rec.name}: person {person} has no mail")
         if rec.group and rec.group not in groups:
             c.add(f"receiver {rec.name}: no identity group {rec.group}")
+    c.problems += server_problems(site)
     if obs.digest and obs.digest["receiver"] not in obs.receivers:
         c.add(f"observability.yml digest: no receiver {obs.digest['receiver']}")
     for role, group in obs.dashboard_roles.items():

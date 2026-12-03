@@ -26,6 +26,12 @@ options:
         hosts only.
     type: list
     elements: str
+  awaited:
+    description:
+      - Refs of C(slots) that a host this run does not converge writes, each to that host
+        (C(fundament_model.awaited_slots)). An absent one fails the run as a C(stop) slot
+        does, naming the writer.
+    type: dict
   public_dir:
     description:
       - Where the public halves the gate generates are written, existence-checked and

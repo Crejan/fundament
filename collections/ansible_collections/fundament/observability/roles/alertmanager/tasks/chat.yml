@@ -1,17 +1,12 @@
 ---
-- name: Refuse a bot credential the bridge cannot read
+# The bridge itself refuses a zuliprc it cannot read.
+- name: Refuse a chat bridge nobody reads
   ansible.builtin.assert:
-    that:
-      - alertmanager_zulip_subscribers | length > 0
-      - alertmanager_zulip_rc is search('(?m)^\\s*\\[api\\]\\s*\\Z') or alertmanager_zulip_rc is search('\\[api\\]')
-      - alertmanager_zulip_rc is search('(?m)^\\s*email\\s*=\\s*\\S')
-      - alertmanager_zulip_rc is search('(?m)^\\s*key\\s*=\\s*\\S')
-      - alertmanager_zulip_rc is search('(?m)^\\s*site\\s*=\\s*\\S')
+    that: alertmanager_zulip_subscribers | length > 0
     fail_msg: >-
       The chat receiver needs at least one subscriber (its identity group's persons with a
-      mail address) and the bot's zuliprc with an [api] section carrying email, key and site.
+      mail address).
     quiet: true
-  no_log: true
 
 - name: Deploy the chat bridge
   ansible.builtin.copy:
@@ -31,14 +26,14 @@
     mode: "0644"
   notify: "alertmanager: restart the chat bridge"
 
-- name: Deploy the bot credential
-  ansible.builtin.copy:
-    content: "{{ alertmanager_zulip_rc }}"
+- name: Place the bot credential
+  fundament.core.secret_file:
+    ref: "{{ alertmanager_zulip_rc_ref }}"
     dest: /etc/alertmanager/zuliprc
     owner: alertmanager
     group: alertmanager
     mode: "0600"
-  no_log: true
+    on_differ: replace
   notify: "alertmanager: restart the chat bridge"
 
 - name: Deploy the chat bridge's unit

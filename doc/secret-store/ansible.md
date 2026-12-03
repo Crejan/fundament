@@ -189,6 +189,10 @@ parallel forks that queue on the store's lock
 
 A ref no slot derives is refused.
 
+`awaited`, refs of `slots` that a host the run does not converge writes, each to that host
+([../model/secrets.md#a-slot-a-converge-writes](../model/secrets.md#a-slot-a-converge-writes)):
+an absent one fails the run as a `stop` slot does, and the message names the host to converge.
+
 `public_dir`, where the generated public halves are written,
 existence-checked and walked: absent, the site directory's `public/`; set,
 an absolute path that is its own real path and whose parent is a

@@ -22,6 +22,9 @@ from .profile_table import input_roles, params_for
 from .query import providers
 from .secret_slots import derived_from, row_keys
 
+# The inputs that name refs a role writes: naming one there reads nothing.
+_WRITTEN = frozenset({"fundament.edge.zulip.zulip_bots"})
+
 
 def _refs(value: Any) -> Iterator[str]:
     if isinstance(value, Lookup):
@@ -86,8 +89,8 @@ def unread_slots(site: Site) -> list[str]:
     found, shared, _ = derived_from(site)
     running = [h for h in sorted(site.hosts)
                if not site.hosts[h].parked and site.hosts[h].kind != "device"]
-    read = {ref for h in running for param in params_for(site, h).values()
-            for ref in _refs(param.value)}
+    read = {ref for h in running for key, param in params_for(site, h).items()
+            if key not in _WRITTEN for ref in _refs(param.value)}
     read |= {ref for refs in controller_refs(site).values() for ref in refs}
     roles = {entry.role for h in running for entry in input_roles(site, h)}
     stated = [(ns, pattern) for ns, pattern, reader in _stated(site)

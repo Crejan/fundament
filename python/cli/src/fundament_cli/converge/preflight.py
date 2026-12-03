@@ -20,7 +20,7 @@ from typing import Any
 
 from fundament_model.entities import MANAGED
 from fundament_model.inventory import refused_inputs, unreachable_targets
-from fundament_model.secret_slots import host_keys, run_slots
+from fundament_model.secret_slots import awaited_slots, host_keys, run_slots
 from fundament_secrets.site import split_part
 
 from . import release
@@ -111,7 +111,10 @@ def check(site, inv, play_hosts: list[str], run: dict[str, Any], *,
         if not variables.get("ansible_host") and host not in findings:
             out.refusals.append(f"{host}: no ansible_host, so no ssh_config block; a host is "
                                 "reached by its model address only")
-    slots = run_slots(site, targets)
+    slots = run_slots(site, run["targets"], run["hub_only"])
+    if awaited_slots(site, run["targets"]) != dict(run.get("awaited") or {}):
+        out.refusals.append("the run's awaited slots differ from the model's for its targets; "
+                            "the gate takes the run's set")
     if list(slots) != list(run.get("slots") or []):
         missing = sorted(set(slots) - set(run.get("slots") or []))
         extra = sorted(set(run.get("slots") or []) - set(slots))

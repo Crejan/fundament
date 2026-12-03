@@ -124,9 +124,9 @@ argument_specs:
         description: Seeded when the bridge creates the channel, and only then. Bound.
         elements: str
         default: []
-      alertmanager_zulip_rc:
+      alertmanager_zulip_rc_ref:
         type: str
-        description: The bot's zuliprc, a store lookup. Bound.
+        description: The slot of the bot's zuliprc, a blob. Bound.
         default: ''
       alertmanager_zulip_ungrouped_topic:
         type: str

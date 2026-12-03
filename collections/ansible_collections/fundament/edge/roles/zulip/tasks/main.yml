@@ -112,3 +112,6 @@
   no_log: true
   when: zulip_oidc_issuer | length > 0
   notify: Restart Zulip
+
+- name: Make the organisation and the bots
+  ansible.builtin.import_tasks: accounts.yml

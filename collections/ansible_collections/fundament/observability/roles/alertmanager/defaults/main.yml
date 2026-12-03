@@ -31,7 +31,7 @@ alertmanager_github_token: ''
 alertmanager_github_webhook_port: 9094
 alertmanager_zulip_stream: ''
 alertmanager_zulip_subscribers: []
-alertmanager_zulip_rc: ''
+alertmanager_zulip_rc_ref: ''
 alertmanager_zulip_ungrouped_topic: digest
 alertmanager_zulip_webhook_port: 9095
 alertmanager_zulip_timeout: 10

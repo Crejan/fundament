@@ -167,8 +167,9 @@ of the same block naming it
 ([people.md#command-accounts](people.md#command-accounts)).
 
 Slots: per estate the node login key (`node-key`, generated; its public
-half is baked into images) and the notifier credential (`notifier`, gate
-`stop`); the management and anchor tunnel keys are the WireGuard interface
+half is baked into images) and the notifier credential (`notifier`,
+[written by the chat server's converge](secrets.md#a-slot-a-converge-writes) where that is a
+chat service of the site, else gate `stop`); the management and anchor tunnel keys are the WireGuard interface
 slots ([secrets.md#entity-slots](secrets.md#entity-slots)). A person's
 automation key for booked nodes:
 [secrets.md#person-and-account-slots](secrets.md#person-and-account-slots).
@@ -181,7 +182,7 @@ automation key for booked nodes:
 - `cloud.yml`: registry rows for every family it books or places, image
   names under the provider's prefix; per estate the fields above, a
   `node-tunnel` segment with the two rows on WireGuard interfaces, a
-  `public-dns` zone holding the endpoint, the notifier credential.
+  `public-dns` zone holding the endpoint, the notifier credential where no converge writes it.
 - The flows from the tunnel segment to whatever nodes must reach.
 - A `dcv` service the node class provides, naming the nodes' license service.
 

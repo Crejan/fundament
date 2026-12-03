@@ -370,6 +370,7 @@ last column says what the source did, in words.
 | Key | What it is | Default | The source |
 |---|---|---|---|
 | `alerting.receivers.<name>` kind `chat`, driver `zulip`, `settings.stream`, `group` or `persons` | the chat bridge; subscribers are the persons' mail, seeded once | no chat | role variables |
+| `alerting.receivers.<name>.server` | the chat server that holds the receiver's bot: a `zulip` service of the site, a host name outside it, or `none` ([model/secrets.md](model/secrets.md#a-slot-a-converge-writes)) | the site's one `zulip` service | a bot imported by hand |
 | kind `mail`, `persons`, `settings.from` | digest recipients and sender | no digest; sender `alerts@<base domain>` | three literals |
 | kind `issues`, `settings.repo` | the issue bridge | off | off, role variables |
 | `alerting.digest.receiver` | which mail receiver gets the digest | none | the one admin |
@@ -433,7 +434,7 @@ last column says what the source did, in words.
 
 | Slot | When | Gate |
 |---|---|---|
-| `site/alerting/<receiver>/bot` | a chat receiver: the bot's zuliprc with `[api]`, `email`, `key`, `site` | stop |
+| `site/alerting/<receiver>/bot` | a chat receiver: the bot's zuliprc with `[api]`, `email`, `key`, `site` | mint where a chat service of the site [writes it](model/secrets.md#a-slot-a-converge-writes), else stop |
 | `site/alerting/<receiver>/token` | an issues receiver | stop |
 | `service/<dashboards service>/admin-password` | the server's admin; only its first value takes effect | generated |
 

@@ -22,12 +22,15 @@ from fundament_secrets.slots import DerivedSlot, Slot, parse_slot, slot_ref
 from ._check import Check, ref_entity
 from .approvals import SETUP_CODE
 from .catalogue import PRODUCT
+from .chat import bot_server
 from .datasets import replicas
 from .dns_zone import token_ref, zones
-from .entities import PUBLIC_AUTH, Site
+from .entities import PUBLIC_AUTH, TIERS, Estate, Receiver, Site
 from .errors import ModelError
 from .hosted import external_issuer
 from .idp import gate_services, has_issuer, idp_clients, idp_service, sso_services
+from .memo import per_site
+from .operations import tier_of
 from .people import (
     account_hosts,
     active_accounts,
@@ -58,7 +61,9 @@ WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password"
              "param", "protocol", "target", "realm_member", "cluster_member", "carrier",
              # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
              # groups_api and kind, a provider entry's fields
-             "issuer", "groups_api", "kind")
+             "issuer", "groups_api", "kind",
+             # a receiver or estate whose bot a chat service of the site writes
+             "chat_server")
 IFACE_ROWS = ("wireguard",)  # interface types slots.yml keys rows by
 # What a pointer and its owner share: everything but the key.
 SLOT_FIELDS = ("kind", "gate", "required", "generator", "params", "replace", "pinned")
@@ -144,6 +149,8 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
             ok = _param_on(site, entity, value)
         elif key == "issuer":
             ok = ("external" if external_issuer(site) else "engine") == value
+        elif key == "chat_server":
+            ok = (bot_server(site, _bot_receiver(site, entity)) is not None) == value
         elif key == "active":
             ok = value in active_types(site) | active_classes(site)
         else:
@@ -152,6 +159,43 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
         if not ok:
             return False
     return True
+
+
+def _bot_receiver(site: Site, entity: Receiver | Estate) -> Receiver | None:
+    """The receiver whose chat server holds the bot of a receiver or of an estate."""
+    return site.observability.receivers.get(entity.notify) if isinstance(entity, Estate) \
+        else entity
+
+
+# The slots.yml rows that give a bot, by entity: the short name its account is made under.
+BOTS = {"receiver": "alerts", "estate": "booking"}
+
+
+@dataclass(frozen=True)
+class Written:
+    """A slot the converge of `host` writes: the zuliprc of a bot its chat service makes."""
+    ref: str
+    host: str
+    bot: str  # the bot account's short name
+    title: str  # the name the bot shows
+
+
+@per_site
+def written_slots(site: Site) -> tuple[Written, ...]:
+    """The slots a converge writes before another role reads them, with the writer's host."""
+    rows = entity_slots()
+    receiver = alert_receiver(site, "chat")
+    entities = [("receiver", rows["receiver"].get("chat", ()), r) for r in (receiver,) if r]
+    entities += [("estate", rows["estate"], e) for e in site.cloud.estates.values()]
+    out = []
+    for kind, kind_rows, entity in entities:
+        for row in kind_rows:
+            if row.when.get("chat_server") and _applies(site, row, entity):
+                server = bot_server(site, _bot_receiver(site, entity))
+                out.append(Written(slot_ref(SITE, None, _keyed(row, entity.name)),
+                                   providers(site, server)[0], f"{BOTS[kind]}-{entity.name}",
+                                   f"{BOTS[kind].capitalize()} ({entity.name})"))
+    return tuple(out)
 
 
 def _uses_password(site: Site, person: Any) -> bool:
@@ -318,7 +362,8 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
     for kind, kind_rows in rows.get("receiver", {}).items():
         rec = alert_receiver(site, kind)
         for row in kind_rows if rec is not None else ():
-            add(SITE, None, _keyed(row, rec.name), f"receiver {rec.name}")
+            if _applies(site, row, rec):
+                add(SITE, None, _keyed(row, rec.name), f"receiver {rec.name}")
     for repo in site.backups.repositories.values():
         for row in rows.get("repository", ()):
             add(SITE, None, _keyed(row, repo.name), f"repository {repo.name}")
@@ -333,7 +378,8 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
                         f"cloud account {name}/{account}")
     for estate in site.cloud.estates.values():
         for row in rows.get("estate", ()):
-            add(SITE, None, _keyed(row, estate.name), f"estate {estate.name}")
+            if _applies(site, row, estate):
+                add(SITE, None, _keyed(row, estate.name), f"estate {estate.name}")
     if has_issuer(site):
         for name in (*sso_services(site, confidential=True), *gate_services(site)):
             for row in rows.get("client", ()):
@@ -675,8 +721,14 @@ def _setup_code(ref: Any) -> bool:
     return parsed.namespace == "person" and parsed.key == SETUP_CODE
 
 
-def _host_slots(site: Site, host: str, derived: tuple[list, dict],
-                carried: bool = True) -> frozenset[str]:
+def _host_slots(site: Site, host: str, derived: tuple[list, dict]) -> frozenset[str]:
+    """The refs a play on `host` may touch: what it reads and what its converge writes."""
+    return _read_by_host(site, host, derived) | {w.ref for w in written_slots(site)
+                                                 if w.host == host}
+
+
+def _read_by_host(site: Site, host: str, derived: tuple[list, dict],
+                  carried: bool = True) -> frozenset[str]:
     slots, shared = derived
     services, command = _host_scope(site, host)
     machine = site.hosts[host].kind == "machine"
@@ -724,39 +776,99 @@ def _host_slots(site: Site, host: str, derived: tuple[list, dict],
 def host_slots(site: Site, host: str) -> frozenset[str]:
     """The slots derived for `host`: its own, those of the services it provides and of the
     command accounts it carries, the host keys of the containers it creates
-    (`guest_host_keys`), each as derived and, for a pointer, as resolved. The secret lookup
-    renders a ref for a host only from this set, and `run_slots` is built from it (decisions
-    46 ruling 3, 47 B)."""
+    (`guest_host_keys`), the slots its converge writes (`written_slots`), each as derived and,
+    for a pointer, as resolved. The secret lookup renders a ref for a host only from this set,
+    and `run_slots` is built from it (decisions 46 ruling 3, 47 B)."""
     slots, shared, _ = derive_all(site)
     return _host_slots(site, host, (slots, shared))
 
 
-def run_slots(site: Site, hosts: Iterable[str]) -> tuple[str, ...]:
-    """The slots a converge of `hosts` (its targets and hub-only hosts) gates: each host's
+def run_slots(site: Site, targets: Iterable[str],
+              hubs: Iterable[str] = ()) -> tuple[str, ...]:
+    """The slots a converge of `targets` and its hub-only `hubs` gates: each host's
     `host_slots`, pointers resolved to their owner, plus the site-wide ones (`site/*`,
     every person, every identity account), less the setup codes. A `site/` slot the controller
     plays read (`controller_reads`) is no site-wide one: it reaches a converge through a host
-    that reads it, or as a `generate` slot, which the gate makes. One function for the runner
-    and the pre-flight, which compare it."""
+    that reads it, or as a `generate` slot, which the gate makes. Nor is a slot a converge
+    writes (`written_slots`): the run gates it only where a target writes or reads it, a hub
+    running no role. One function for the runner and the pre-flight, which compare it."""
     from .controller_reads import controller_refs  # mesh -> derived -> people read this one
 
     slots, shared, _ = derive(site)
     identity = set(active_accounts(site))
     played = {r for refs in controller_refs(site).values() for r in refs}
     made = {d.ref for d in slots if d.slot.gate == "generate"}
-    out = set()
-    for host in set(hosts):
+    written = {w.ref: w.host for w in written_slots(site)}
+    targets = set(targets)
+    out = {ref for ref, host in written.items() if host in targets}
+    for host in targets | set(hubs):
         # A carrier's converge gates nothing of the play targets behind it, a node's nothing
         # of its containers: a guest key its gate made would come too late for the guest the
         # same run creates.
-        out |= {str(shared.get(ref, ref))
-                for ref in _host_slots(site, host, (slots, shared), carried=False)}
+        refs = _read_by_host(site, host, (slots, shared), carried=False)
+        if host not in targets:
+            refs -= written.keys()
+        out |= {str(shared.get(ref, ref)) for ref in refs}
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
-        if _setup_code(ref):
+        if _setup_code(ref) or ref in written:
             continue
         if (ns == SITE and (ref not in played or ref in made)) or ns == "person" or (
                 ns == "account" and entity in map(ref_entity, identity)):
             out.add(str(shared.get(ref, ref)))  # plain text: it is written into run vars
     return tuple(sorted(out))
+
+
+def awaited_slots(site: Site, targets: Iterable[str]) -> dict[str, str]:
+    """Of the run's slots, those a target reads and a host that is no target writes -> that
+    host: the gate asks for such a value as for any missing one, naming the writer."""
+    slots, shared, _ = derive(site)
+    targets = set(targets)
+    read = {ref for host in targets for ref in _read_by_host(site, host, (slots, shared))}
+    return {w.ref: w.host for w in written_slots(site)
+            if w.host not in targets and w.ref in read}
+
+
+def converge_waves(site: Site) -> tuple[dict[str, int], list[str]]:
+    """Each host that reads a slot another host of its tier writes -> its wave in that tier
+    (the writer's hosts come in earlier ones; every other host is in wave 0), and what refuses
+    a load: a reader in an earlier tier than its writer, and hosts that each need at converge
+    a value only another of them writes."""
+    slots, shared, _ = derive_all(site)
+    problems: list[str] = []
+    after: dict[str, dict[str, str]] = {}  # reader -> writer in its tier -> one ref
+    for w in written_slots(site):
+        late = TIERS.index(tier_of(site, w.host))
+        for host in sorted(site.hosts):
+            if host == w.host or site.hosts[host].parked or not converged(site, host) \
+                    or w.ref not in _read_by_host(site, host, (slots, shared), carried=False):
+                continue
+            early = TIERS.index(tier_of(site, host))
+            if early < late:
+                problems.append(
+                    f"slot {w.ref}: host {host} (tier {TIERS[early]}) reads it at converge and "
+                    f"host {w.host} (tier {TIERS[late]}) writes it; the tiers converge in order, "
+                    "so the writer's host may not be of a later tier than a reader's")
+            elif early == late:
+                after.setdefault(host, {}).setdefault(w.host, w.ref)
+    waves: dict[str, int] = {}
+
+    def wave(host: str, path: tuple[str, ...]) -> int:
+        if host in path:
+            ring = path[path.index(host):]
+            needs = ", ".join(f"{r} needs {after[r][ring[(n + 1) % len(ring)]]} of "
+                              f"{ring[(n + 1) % len(ring)]}" for n, r in enumerate(ring))
+            line = (f"hosts {', '.join(sorted(ring))}: each needs at converge a value only "
+                    f"another of them writes ({needs})")
+            if not any(p.startswith(f"hosts {', '.join(sorted(ring))}:") for p in problems):
+                problems.append(line)
+            return 0
+        if host not in waves:
+            waves[host] = max((wave(before, (*path, host)) + 1
+                               for before in sorted(after.get(host, ()))), default=0)
+        return waves[host]
+
+    for host in sorted(after):
+        wave(host, ())
+    return {h: n for h, n in waves.items() if n}, problems

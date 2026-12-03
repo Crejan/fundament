@@ -307,6 +307,15 @@ def test_secret_gate_in_check_mode_creates_generate_slots_and_stops_on_stop(stor
     assert result["fundament_exit"] == 3
 
 
+def test_an_awaited_slot_without_a_value_stops_the_run_naming_its_writer(store):
+    ref = "account/svc-a/keytab"  # a mint slot: alone it stops no run
+    assert not action("secret_gate", {"slots": [ref]}).run(task_vars=VARS).get("failed")
+    result = action("secret_gate", {"slots": [ref], "awaited": {ref: "chat1"}}).run(
+        task_vars=VARS)
+    assert result["failed"] and result["fundament_exit"] == 3
+    assert result["missing"] == [ref] and "by the converge of chat1" in result["msg"]
+
+
 def test_secret_gate_refuses_an_underived_ref(store):
     result = action("secret_gate", {"slots": ["site/nothing"]}).run(task_vars=VARS)
     assert result["failed"] and "no slot derives site/nothing" in result["msg"]

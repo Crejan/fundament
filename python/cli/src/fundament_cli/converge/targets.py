@@ -149,6 +149,14 @@ def tiers(inv, chosen: Targets) -> dict[str, list[str]]:
     return out
 
 
+def waves(of: Mapping[str, int], hosts: Iterable[str]) -> list[list[str]]:
+    """The run's hosts in the order a tier applies their roles, a slot's writer before its
+    readers (`converge_waves`: host -> wave, others in wave 0)."""
+    hosts = sorted(set(hosts))
+    numbers = sorted({of.get(h, 0) for h in hosts}) or [0]
+    return [[h for h in hosts if of.get(h, 0) == n] for n in numbers]
+
+
 def site_role_sources(site, site_dir: Path) -> dict[str, str]:
     """Each site role -> its directory under the snapshot `site_dir`'s roles directory
     (`site_roles_root`: its own `collections/` or the shared one). A row of one runs
@@ -161,17 +169,21 @@ def site_role_sources(site, site_dir: Path) -> dict[str, str]:
 
 
 def run_vars(site_dir: Path, checkout: Path, commit: str, run_id: str, chosen: Targets,
-             roles, plan, slots: tuple[str, ...], sources: Mapping[str, str],
+             roles, plan, slots: tuple[str, ...], awaited: Mapping[str, str],
+             order: list[list[str]], sources: Mapping[str, str],
              site_params: Path) -> dict[str, Any]:
     """`site_dir` is the run's snapshot of the checked commit, every loader's site;
     `checkout` the operator's site directory, where the gate writes public halves; `slots`
-    is `run_slots(site, targets + hub_only)`, the set the gate takes; `sources` the site
+    is `run_slots(site, targets, hub_only)`, the set the gate takes, `awaited` the ones of
+    them another host's converge writes (`awaited_slots`), `order` the waves a tier applies
+    its roles in (`waves`); `sources` the site
     roles (`site_role_sources`). A row's `run` is what converge.yml includes."""
     return {RUN_VAR: {
         "site_dir": str(site_dir), "checkout": str(checkout), "commit": commit,
         "run_id": run_id,
         "targets": list(chosen.hosts), "hub_only": list(chosen.hub_only),
         "hubs": chosen.hubs, "tiers": plan, "slots": list(slots),
+        "awaited": dict(awaited), "waves": order,
         "site_params": str(site_params),
         "tier_roles": {t: [{"role": e.role, "run": SITE_ROLE if e.role in sources else e.role,
                             "source": sources.get(e.role, ""), "phase": e.phase,

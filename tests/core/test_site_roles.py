@@ -75,7 +75,7 @@ def test_a_site_role_name_never_reaches_include_role():
     chosen = targets.targets(site, inv, [])
     sources = targets.site_role_sources(site, EXAMPLE)
     rows = targets.run_vars(EXAMPLE, EXAMPLE, "c", "r", chosen, roles, targets.tiers(inv, chosen),
-                            (), sources, Path("params"))[targets.RUN_VAR]["tier_roles"]
+                            (), {}, [[]], sources, Path("params"))[targets.RUN_VAR]["tier_roles"]
     mixed = [row for tier in rows.values() for row in tier]
     assert {r["role"] for r in mixed} >= {"fundament.linux.base", "example.site.realtime"}
     runs = {r["run"] for r in mixed}

@@ -695,9 +695,11 @@ def bind_dkms_signing(site: Site, host: str) -> dict[str, Any]:
 # site-roles: the chat server.
 def bind_zulip(site: Site, host: str) -> dict[str, Any]:
     """The server's name (its first `via: self` publication, else the host's), the host's one
-    LUKS volume with its slot, and the sign-in at the site's issuer where it has one."""
+    LUKS volume with its slot, the sign-in at the site's issuer where it has one, and the bots
+    whose slots its converge writes."""
     from .datasets import volumes_on
     from .idp import _fqdn, has_issuer
+    from .secret_slots import written_slots
 
     require_host(site, host)
     svc = _service_on(site, host, "zulip")
@@ -720,6 +722,8 @@ def bind_zulip(site: Site, host: str) -> dict[str, Any]:
         "zulip_oidc_issuer": idp_issuer(site).url if idp else "",
         "zulip_oidc_client_id": svc.name if idp else "",
         "zulip_oidc_secret": Lookup(f"service/{svc.name}/oidc-client-secret") if idp else "",
+        "zulip_bots": [{"ref": w.ref, "name": w.bot, "full_name": w.title}
+                       for w in written_slots(site) if w.host == host],
     }
 
 
@@ -3267,7 +3271,8 @@ def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
         "alertmanager_github_token": Lookup(f"site/alerting/{issues.name}/token") if issues else "",
         "alertmanager_zulip_stream": stream,
         "alertmanager_zulip_subscribers": subscribers,
-        "alertmanager_zulip_rc": Lookup(f"site/alerting/{chat.name}/bot") if chat else "",
+        # A blob: secret_file places it.
+        "alertmanager_zulip_rc_ref": f"site/alerting/{chat.name}/bot" if chat else "",
     }
 
 

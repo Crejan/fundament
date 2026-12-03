@@ -10,4 +10,4 @@ bound:
 - alertmanager_github_token
 - alertmanager_zulip_stream
 - alertmanager_zulip_subscribers
-- alertmanager_zulip_rc
+- alertmanager_zulip_rc_ref

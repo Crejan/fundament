@@ -142,14 +142,10 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
            ("Move the BMC login to the administrator password", "93cea2fa11167081"),
            ("Set the BIOS administrator password, stage the attributes and the power restore "
             "policy", "aa9b53d52ce43c1e"))},
-    **{(_CONVERGE, "converge.yml", "include", "Apply the roles of the host", digest,
-        "ansible.builtin.include_role name '{{ fundament_row.run }}'"):
+    (_CONVERGE, "tasks/roles.yml", "include", "Apply the roles of the host", "ce13708c36416fbb",
+     "ansible.builtin.include_role name '{{ fundament_row.run }}'"):
         "the runner's fundament_run rows, each a collection role name of the release "
-        "(release.role_refusals, ROLE fullmatch), checked before the play starts"
-       # one per tier play, in the playbook's order
-       for digest in ("727e7035d2a8fc46", "99c8c400c89dae46", "f54e68d847b2c4f3",
-                      "a118b48ec3191492", "9584e54f06dd5420", "123d4d6b091422f8",
-                      "2d5e489da809a8d2")},
+        "(release.role_refusals, ROLE fullmatch), checked before the play starts",
     # fix-20: an on-demand container's run state is held by its node and read or set there.
     **{(_CONVERGE, "tasks/operator_run.yml", "delegate", task, digest, "delegate_to"):
         _GUEST_NODE

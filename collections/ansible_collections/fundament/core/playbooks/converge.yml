@@ -14,6 +14,8 @@
 # three vars are lazy, so an `item` row would be shadowed inside every looped task.
 # A tier gathers its facts as a task (fix-20): first a container guest whose run state is the
 # operator's is checked on its node (`tasks/operator_run.yml`) and left out while it is down.
+# Within a tier the host that writes a slot applies its roles before the hosts that read it
+# (`fundament_run.waves`, `tasks/roles.yml`).
 
 - name: Phase 0, pre-flight and secret gates
   hosts: all
@@ -28,6 +30,7 @@
     - name: Secret gates
       fundament.core.secret_gate:
         slots: "{{ fundament_run.slots }}"
+        awaited: "{{ fundament_run.awaited }}"
         # The site loads from the run's read-only snapshot; the halves go to the checkout.
         public_dir: "{{ fundament_run.checkout }}/public"
       run_once: true
@@ -64,19 +67,12 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
-    - name: Apply the roles of the host
-      ansible.builtin.include_role:
-        name: "{{ fundament_row.run }}"
-        apply: {tags: "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+    - name: Apply the roles, a slot's writer before its readers
+      ansible.builtin.include_tasks: tasks/roles.yml
       vars:
-        site_role_name: "{{ fundament_row.role }}"
-        site_role_source: "{{ fundament_row.source }}"
-        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ fundament_row.role }}.yml"
-      loop: "{{ fundament_run.tier_roles.appliance | default([]) }}"
-      loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}
-      when:
-        - fundament_row.role in fundament_roles | map(attribute='role')
-        - inventory_hostname not in fundament_run.hub_only
+        fundament_tier_roles: "{{ fundament_run.tier_roles.appliance | default([]) }}"
+      loop: "{{ fundament_run.waves }}"
+      loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
 
 - name: Tier hypervisor
@@ -111,19 +107,12 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
-    - name: Apply the roles of the host
-      ansible.builtin.include_role:
-        name: "{{ fundament_row.run }}"
-        apply: {tags: "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+    - name: Apply the roles, a slot's writer before its readers
+      ansible.builtin.include_tasks: tasks/roles.yml
       vars:
-        site_role_name: "{{ fundament_row.role }}"
-        site_role_source: "{{ fundament_row.source }}"
-        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ fundament_row.role }}.yml"
-      loop: "{{ fundament_run.tier_roles.hypervisor | default([]) }}"
-      loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}
-      when:
-        - fundament_row.role in fundament_roles | map(attribute='role')
-        - inventory_hostname not in fundament_run.hub_only
+        fundament_tier_roles: "{{ fundament_run.tier_roles.hypervisor | default([]) }}"
+      loop: "{{ fundament_run.waves }}"
+      loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
 
 - name: Tier identity
@@ -158,19 +147,12 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
-    - name: Apply the roles of the host
-      ansible.builtin.include_role:
-        name: "{{ fundament_row.run }}"
-        apply: {tags: "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+    - name: Apply the roles, a slot's writer before its readers
+      ansible.builtin.include_tasks: tasks/roles.yml
       vars:
-        site_role_name: "{{ fundament_row.role }}"
-        site_role_source: "{{ fundament_row.source }}"
-        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ fundament_row.role }}.yml"
-      loop: "{{ fundament_run.tier_roles.identity | default([]) }}"
-      loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}
-      when:
-        - fundament_row.role in fundament_roles | map(attribute='role')
-        - inventory_hostname not in fundament_run.hub_only
+        fundament_tier_roles: "{{ fundament_run.tier_roles.identity | default([]) }}"
+      loop: "{{ fundament_run.waves }}"
+      loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
 
 - name: Tier storage
@@ -205,19 +187,12 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
-    - name: Apply the roles of the host
-      ansible.builtin.include_role:
-        name: "{{ fundament_row.run }}"
-        apply: {tags: "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+    - name: Apply the roles, a slot's writer before its readers
+      ansible.builtin.include_tasks: tasks/roles.yml
       vars:
-        site_role_name: "{{ fundament_row.role }}"
-        site_role_source: "{{ fundament_row.source }}"
-        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ fundament_row.role }}.yml"
-      loop: "{{ fundament_run.tier_roles.storage | default([]) }}"
-      loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}
-      when:
-        - fundament_row.role in fundament_roles | map(attribute='role')
-        - inventory_hostname not in fundament_run.hub_only
+        fundament_tier_roles: "{{ fundament_run.tier_roles.storage | default([]) }}"
+      loop: "{{ fundament_run.waves }}"
+      loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
 
 - name: Tier shared
@@ -252,19 +227,12 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
-    - name: Apply the roles of the host
-      ansible.builtin.include_role:
-        name: "{{ fundament_row.run }}"
-        apply: {tags: "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+    - name: Apply the roles, a slot's writer before its readers
+      ansible.builtin.include_tasks: tasks/roles.yml
       vars:
-        site_role_name: "{{ fundament_row.role }}"
-        site_role_source: "{{ fundament_row.source }}"
-        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ fundament_row.role }}.yml"
-      loop: "{{ fundament_run.tier_roles.shared | default([]) }}"
-      loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}
-      when:
-        - fundament_row.role in fundament_roles | map(attribute='role')
-        - inventory_hostname not in fundament_run.hub_only
+        fundament_tier_roles: "{{ fundament_run.tier_roles.shared | default([]) }}"
+      loop: "{{ fundament_run.waves }}"
+      loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
 
 - name: Tier client
@@ -299,19 +267,12 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
-    - name: Apply the roles of the host
-      ansible.builtin.include_role:
-        name: "{{ fundament_row.run }}"
-        apply: {tags: "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+    - name: Apply the roles, a slot's writer before its readers
+      ansible.builtin.include_tasks: tasks/roles.yml
       vars:
-        site_role_name: "{{ fundament_row.role }}"
-        site_role_source: "{{ fundament_row.source }}"
-        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ fundament_row.role }}.yml"
-      loop: "{{ fundament_run.tier_roles.client | default([]) }}"
-      loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}
-      when:
-        - fundament_row.role in fundament_roles | map(attribute='role')
-        - inventory_hostname not in fundament_run.hub_only
+        fundament_tier_roles: "{{ fundament_run.tier_roles.client | default([]) }}"
+      loop: "{{ fundament_run.waves }}"
+      loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
 
 - name: Tier hub
@@ -346,17 +307,10 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
-    - name: Apply the roles of the host
-      ansible.builtin.include_role:
-        name: "{{ fundament_row.run }}"
-        apply: {tags: "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+    - name: Apply the roles, a slot's writer before its readers
+      ansible.builtin.include_tasks: tasks/roles.yml
       vars:
-        site_role_name: "{{ fundament_row.role }}"
-        site_role_source: "{{ fundament_row.source }}"
-        site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ fundament_row.role }}.yml"
-      loop: "{{ fundament_run.tier_roles.hub | default([]) }}"
-      loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}
-      when:
-        - fundament_row.role in fundament_roles | map(attribute='role')
-        - inventory_hostname not in fundament_run.hub_only
+        fundament_tier_roles: "{{ fundament_run.tier_roles.hub | default([]) }}"
+      loop: "{{ fundament_run.waves }}"
+      loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always

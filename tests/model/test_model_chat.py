@@ -1,0 +1,117 @@
+"""The chat server's bots: its converge writes their slots, so a run asks for one only where
+it converges a reader without the writer, and the writer's roles come first."""
+
+from __future__ import annotations
+
+import pytest
+
+from fundament_model import ModelError, awaited_slots, converge_waves, host_slots, run_slots
+from fundament_model.profile_table import role_list
+from fundament_model.secret_slots import derive
+
+ALERT, NOTIFIER = "site/alerting/ops/bot", "site/estate/lab/notifier"
+BOTS = {ALERT, NOTIFIER}
+
+
+def chat_service(copy, name: str, host: str, volume: str | None = None,
+                 segment: str | None = "office") -> None:
+    """A chat server on `host`, with the volume it keeps the data on where it has none."""
+    services = copy.data("services.yml")
+    services[name] = {"type": "zulip", "provided_by": {"host": host},
+                      "publish": [{"names": [name], "via": "self", "endpoint": "https",
+                                   "auth": "none"}]}
+    if segment:
+        services[name]["segments"] = [segment]
+    copy.write("services.yml", services)
+    if volume:
+        storage = copy.data("storage.yml")
+        storage["volumes"][volume] = {"host": host, "mount": f"/srv/{volume}", "size": 50,
+                                      "device": "/dev/disk/by-id/ata-EXAMPLE-0009"}
+        copy.write("storage.yml", storage)
+    stated = copy.data(f"hosts/{host}.yml")
+    stated.setdefault("params", {}).update({
+        "fundament.edge.zulip.zulip_admin_email": "admin@example.org",
+        "fundament.edge.zulip.zulip_organization_name": "Example",
+        "fundament.edge.zulip.zulip_organization_owner": {
+            "email": "admin@example.org", "full_name": "Example Admin"}})
+    copy.write(f"hosts/{host}.yml", stated)
+    people = copy.data("people.yml")
+    for profile in people["profiles"].values():
+        profile["deliveries"]["chat"] = False
+    copy.write("people.yml", people)
+
+
+def alerting(copy, host: str) -> None:
+    services = copy.data("services.yml")
+    services["alerts"] = {"type": "alerting", "provided_by": {"host": host},
+                          "segments": ["office"]}
+    copy.write("services.yml", services)
+
+
+@pytest.fixture
+def chatting(copy):
+    """The chat server and the alerting on `jump`; the booking host `spoke1` notifies in it."""
+    chat_service(copy, "chat", "jump", volume="chatdata")
+    alerting(copy, "jump")
+    return copy
+
+
+def gates(site) -> dict[str, str]:
+    return {d.ref: d.slot.gate for d in derive(site)[0] if d.ref in BOTS}
+
+
+def test_a_run_that_writes_a_bot_does_not_ask_for_it(chatting):
+    site = chatting.load()
+    assert gates(site) == dict.fromkeys(BOTS, "mint")
+    assert BOTS <= set(run_slots(site, ["jump"])) and awaited_slots(site, ["jump"]) == {}
+    assert awaited_slots(site, ["jump", "spoke1"]) == {}
+    assert BOTS <= host_slots(site, "jump")  # the writer may look up what it writes
+    # Neither writing nor reading one, or reading it on a hub that runs no role: not asked.
+    assert not BOTS & set(run_slots(site, ["hv1"]))
+    assert not BOTS & set(run_slots(site, ["hv1"], ["jump"]))
+
+
+def test_a_run_that_reads_a_bot_without_its_writer_awaits_it(chatting):
+    site = chatting.load()
+    assert NOTIFIER in run_slots(site, ["spoke1"], ["jump"])
+    assert awaited_slots(site, ["spoke1"]) == {NOTIFIER: "jump"}
+
+
+def test_the_writer_of_a_bot_converges_before_its_readers(chatting):
+    site = chatting.load()
+    assert converge_waves(site) == ({"spoke1": 1}, [])
+    roles = [e.role for e in role_list(site, "jump")]
+    assert roles.index("fundament.edge.zulip") < roles.index("fundament.observability.alertmanager")
+
+
+@pytest.mark.parametrize("server", ["chat.example.net", "none"])
+def test_a_bot_of_a_chat_server_the_site_does_not_run_is_the_operators_import(chatting, server):
+    ops = chatting.data("observability.yml")
+    ops["alerting"]["receivers"]["ops"]["server"] = server
+    chatting.write("observability.yml", ops)
+    assert gates(chatting.load()) == dict.fromkeys(BOTS, "stop")
+
+
+def test_a_reader_of_an_earlier_tier_than_the_writer_does_not_load(copy):
+    chat_service(copy, "chat", "jump", volume="chatdata")
+    alerting(copy, "store")
+    refusal = r"host store \(tier identity\).*host jump \(tier shared\)"
+    with pytest.raises(ModelError, match=refusal):
+        copy.load()
+
+
+def test_hosts_that_each_need_a_value_of_the_other_do_not_load(copy):
+    chat_service(copy, "chat", "jump", volume="chatdata")
+    chat_service(copy, "talk", "spoke1", segment=None)  # a cloud VM, on no site segment
+    alerting(copy, "jump")  # reads the alert bot of `talk` on spoke1
+    ops = copy.data("observability.yml")
+    ops["alerting"]["receivers"]["ops"]["server"] = "talk"
+    ops["alerting"]["receivers"]["book"] = {
+        "kind": "chat", "driver": "zulip", "server": "chat", "settings": {"stream": "book"},
+        "group": "admins"}
+    copy.write("observability.yml", ops)
+    cloud = copy.data("cloud.yml")
+    cloud["estates"]["lab"]["notify"] = {"receiver": "book"}  # spoke1 reads it from jump
+    copy.write("cloud.yml", cloud)
+    with pytest.raises(ModelError, match=r"hosts jump, spoke1: each needs"):
+        copy.load()

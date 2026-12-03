@@ -1,0 +1,4 @@
+---
+# Where zulip_accounts.py leaves the new bots' credentials until the store holds them: memory,
+# the zulip user's alone.
+zulip_accounts_dir: /run/fundament-zulip-accounts

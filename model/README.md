@@ -1280,8 +1280,11 @@ cannot place a host.
 ### observability.yml
 
 - `alerting`: `{receivers, digest?, relay?, runbook_base?}`; a receiver is
-  name -> `{kind, driver?, settings?, persons?, group?}` (`chat`, `mail`,
-  `issues`; persons need a `mail`); `digest` is `{receiver, schedule?}`;
+  name -> `{kind, driver?, settings?, persons?, group?, server?}` (`chat`, `mail`,
+  `issues`; persons need a `mail`; `server`, on a `chat` receiver of driver `zulip`, the
+  chat server holding its bot where it is not the site's one `zulip` service: another of
+  the site, a host name outside it, or `none`
+  ([../doc/model/secrets.md](../doc/model/secrets.md#a-slot-a-converge-writes))); `digest` is `{receiver, schedule?}`;
   `relay` the mail relay `host:port`.
 - `retention`: `metrics_days`, `metrics_size`, `logs_days`,
   `archive_days`.
@@ -1371,7 +1374,8 @@ Python:
   (`site/backup/<repo>/...`), `provider` (per provider type; an
   `offsite-backup` provider of kind `zfs-host` has the quota `probe-key`),
   `receiver` (the first receiver of each kind the alerting provider sends
-  through: `chat` a bot, `issues` a token; a `mail` receiver has none),
+  through: `chat` a bot, `issues` a token; a `mail` receiver has none; a bot, a
+  receiver's or an estate's, is `mint` or `stop` by `when: {chat_server: ...}`),
   `person` (without a directory `password` where the login
   uses one or a type serving every person is active, the password itself,
   from which the crypt and SMB NT hashes derive at converge; with a directory

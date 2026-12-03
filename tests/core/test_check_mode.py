@@ -379,6 +379,9 @@ _BIRTH_KEY = ("its block runs outside check mode only, for a guest the run creat
 _NODE_SWITCH = ("its block runs outside check mode only, on a switch the run makes; the debug "
                 "before the block says what the real run switches on, under the timer")
 SILENT: dict[tuple[str, str], str] = {
+    ("edge.zulip", "Make the organisation where there is none, and the missing bots"):
+        "its block runs outside check mode only; the debug before the block says what the "
+        "real run makes",
     ("virt.lxc_container", "Save the firewall state of {{ _ct.name }}"):
         "the reset's announcement names the state hash it records",
     ("network.mesh_peer", "Bring it up with the host's DNS choice"):

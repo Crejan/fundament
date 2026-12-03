@@ -199,6 +199,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 | `service/SERVICE/cookie-secret`, `secret-key` | product | new value, converge the host; everyone signs in again | none |
 | `site/alerting/NAME/bot`, `site/alerting/NAME/token` | product | import, converge the alerting host: `alertmanager` writes them and restarts | issue the new one first, revoke the old one last |
 | `site/estate/NAME/notifier` | product | import, converge the booking host: `booking` replaces the file | as above |
+| a bot slot above that the chat server's converge writes (gate `mint`) | product, with a hand step in Zulip | the chat server writes an empty slot only; the reader's converge replaces its file | renew the bot's key in Zulip, `rm` the slot, converge the chat server, then the reader |
 | `site/estate/NAME/node-key` | product | new value, commit the half, converge the booking host, `fundament play cloud.build_cloud_node_image` | booked nodes and images from before keep the old half until they are rebuilt |
 
 ## Backup repositories

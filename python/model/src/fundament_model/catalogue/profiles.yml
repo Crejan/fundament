@@ -117,8 +117,10 @@ profiles:
          why: "the first run restores through the backup role's units"}
       # fundament.cloud: an estate's booking service, in its own environment under the kit's prefix.
       - {role: fundament.cloud.booking, phase: service, when: cloud_booking_provider,
-         os: [debian, ubuntu], bind: booking, after: [fundament.linux.host_kit],
-         why: "the kit's uv and interpreter build the service's environment"}
+         os: [debian, ubuntu], bind: booking,
+         after: [fundament.linux.host_kit, fundament.edge.zulip],
+         why: "the kit's uv and interpreter build the service's environment, and a chat server
+           on the host writes the notifier's bot first"}
       # fundament.cloud: the anchor's half of the booking peer push, the forced command and the replay.
       - {role: fundament.cloud.node_anchor, phase: service, when: node_anchor,
          os: [debian, ubuntu], bind: node_anchor, after: [fundament.linux.host_kit],
@@ -408,8 +410,10 @@ profiles:
       - {role: fundament.observability.grafana, phase: service, when: dashboards,
          os: [debian, ubuntu], bind: grafana}
       - {role: fundament.observability.alertmanager, phase: service, when: alerting,
-         os: [debian, ubuntu], bind: alertmanager, after: [fundament.linux.host_kit],
-         why: "the bridges run on the kit"}
+         os: [debian, ubuntu], bind: alertmanager,
+         after: [fundament.linux.host_kit, fundament.edge.zulip],
+         why: "the bridges run on the kit, and a chat server on the host writes the alert bot
+           first"}
       - {role: fundament.observability.loki, phase: service, when: log_store,
          os: [debian, ubuntu], bind: loki}
       - {role: fundament.observability.log_aggregator, phase: service, when: log_sink,

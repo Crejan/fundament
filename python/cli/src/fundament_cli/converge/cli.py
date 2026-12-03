@@ -532,7 +532,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
 
 def converge(args, facts: dict[str, Any]) -> int:
     """The converge's plan: the targets and their hubs, the role orders, the slots."""
-    from fundament_model import run_slots
+    from fundament_model import awaited_slots, converge_waves, run_slots
 
     from . import targets
 
@@ -559,12 +559,15 @@ def converge(args, facts: dict[str, Any]) -> int:
         if refusal := tag_refusal(args.tags, roles):
             raise Refused(refusal)
         run_hosts = (*chosen.hosts, *chosen.hub_only)
-        slots = run_slots(ctx.site, run_hosts)
+        slots = run_slots(ctx.site, chosen.hosts, chosen.hub_only)
+        awaited = awaited_slots(ctx.site, chosen.hosts)
+        waves = targets.waves(converge_waves(ctx.site)[0], run_hosts)
         tiers = targets.tiers(ctx.inv, chosen)
 
         def write(run: Path) -> None:
             variables = targets.run_vars(
                 ctx.snapshot, ctx.site_dir, ctx.commit, ctx.run_id, chosen, roles, tiers, slots,
+                awaited, waves,
                 targets.site_role_sources(ctx.site, ctx.snapshot), run / targets.SITE_PARAMS)
             targets.write_run_files(run, ctx.snapshot, variables, chosen, as_of=ctx.as_of)
             targets.write_site_params(run, ctx.site, chosen.hosts)

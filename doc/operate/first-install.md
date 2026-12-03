@@ -22,8 +22,9 @@ nothing can install yet. Adding one host to a running site is [add-host.md](add-
   creates them. Where a value exists already (a pool key, a repository password, an appliance's
   API pair), import it first: a generated value opens nothing that exists
   ([../converge/index.md#the-secret-store-the-operators-half](../converge/index.md#the-secret-store-the-operators-half)).
-- `gate=mint` slots are made by the roles at converge; `required=no` slots switch their feature off
-  while empty.
+- `gate=mint` slots are made by the roles at converge, the chat bots among them where a chat
+  service of the site writes them ([The chat server's bots](#the-chat-servers-bots));
+  `required=no` slots switch their feature off while empty.
 - The automation key reaches a host by the install: the boot service's user-data and the ISO put
   it in root's key file, `lxc_container` and `proxmox_vm` put it into the guests they create. On a
   machine installed by hand it goes into `/root/.ssh/authorized_keys` by hand. From the host's
@@ -53,6 +54,8 @@ fundament converge --limit <host or class> --no-hubs
   takes every managed host: one not yet installed fails as unreachable (exit 1) while the others
   go on, and the gate has written its host key's half before it was ever reached
   ([question b](#b-what-trust-does-a-first-contact-get)).
+- A chat server of the site writes bots that other hosts read: converge its host before them, or
+  in one run with them ([The chat server's bots](#the-chat-servers-bots)).
 - `--no-hubs` keeps out the hubs a limit adds. Use it until the hubs exist ([question a](#a-skipping-the-hubs-before-the-monitoring-hub-exists)).
 - A directory converges before its realm members: it arms their host entries. After its first
   converge, copy its CA file into `public/realm-ca.pem` and commit it
@@ -68,7 +71,7 @@ the public halves of the last one are uncommitted) and the store `usable`.
 
 | Run | May start when | Leaves |
 |---|---|---|
-| Any converge | every `stop` slot of the run imported: the targets' own (`host/<target>/...`) and, from the first run on, every site-wide one (`site/...` but a provider slot only controller plays read, every enabled person's, every identity account's: `secret_slots.run_slots`); else exit 3 naming them all. The targets load without a refused input (`fundament check` shows none for them), else the pre-flight refuses with exit 2 | public halves to commit (`commit:` lines) |
+| Any converge | every `stop` slot of the run imported: the targets' own (`host/<target>/...`) and, from the first run on, every site-wide one (`site/...` but a provider slot only controller plays read, every enabled person's, every identity account's: `secret_slots.run_slots`); a chat bot its chat server's converge writes only where a target reads it and that server is no target, naming the server; else exit 3 naming them all. The targets load without a refused input (`fundament check` shows none for them), else the pre-flight refuses with exit 2 | public halves to commit (`commit:` lines) |
 | The appliance's play | the box installed (by hand, or a router VM its node's converge created); its slots filled by `init` or `put`; its host key imported where it is a play target | the policy on the box |
 | A hypervisor's first converge | the machine installed with the automation key in root's key file | its half and its generated slots; the guests it creates, absent before |
 | A cluster member's first converge | `public/host/<member>/cluster-key.pub` and `public/host/<member>/ssh-host-key.pub` committed, the quorum device's half too: the cluster binding refuses the member without them ([../virt.md#proxmox_cluster](../virt.md#proxmox_cluster)). A half that is not the host's live key makes the probe refuse it ([question b](#b-what-trust-does-a-first-contact-get)): adopt the live key instead (`fundament secret put host/<member>/ssh-host-key --from-file <its private key file>`), or plan the `--rekey` run | |
@@ -77,6 +80,7 @@ the public halves of the last one are uncommitted) and the store `usable`.
 | The directory's first converge | its tier's predecessors | `public/realm-ca.pem` to copy from the server and commit by hand |
 | A realm member's first converge | the directory converged (it arms the member's entry) and `public/realm-ca.pem` committed: until then `identity_client` is refused and so is the member as a target | |
 | Each host's second converge | its half committed | the slot key installed (`ssh_host_key`) |
+| The chat server's first converge | its tier's predecessors; `zulip_organization_name` and `zulip_organization_owner` stated | the organisation and each bot, its zuliprc in the store |
 | A hub's converge, or the whole site | every host it derives from converged | |
 
 ```mermaid
@@ -84,6 +88,31 @@ flowchart LR
   A[appliance: its plays] --> H[hypervisor: node converge creates guests]
   H --> I[identity] --> S[storage] --> SH[shared] --> C[client] --> HB[hub]
 ```
+
+## The chat server's bots
+
+The alerting provider posts as a bot of the chat receiver, and the booking service of an estate as
+a bot of the receiver the estate notifies. Where that bot lives on a chat service of the site
+([../model/secrets.md#a-slot-a-converge-writes](../model/secrets.md#a-slot-a-converge-writes)),
+the converge of its host makes it: the organisation where the server has none, then each bot, its
+zuliprc into the slot. Nothing is imported. The site states the organisation's name and owner
+(`fundament.edge.zulip.zulip_organization_name`, `zulip_organization_owner: {email, full_name}`).
+
+A new site gets to a running chat without those values: converge the tiers before the chat
+server's, then its host, by a limit that names none of the readers:
+
+```
+fundament converge --site <site directory> --limit <chat host> --no-hubs --check
+fundament converge --site <site directory> --limit <chat host> --no-hubs
+```
+
+Then converge the readers, or the whole site. A run with the chat host and a reader applies the
+chat server's roles first. A check run writes no bot: until the chat host's first real converge,
+a check run that includes a reader fails at the reader's role, the value missing.
+
+The owner is made without a password. With a sign-in at the site's issuer the owner signs in
+there, under the address stated; without one the operator sets a password on the chat host:
+`su zulip -c "/home/zulip/deployments/current/manage.py change_password -r '' <mail>"`.
 
 ## The very first machine
 
@@ -199,7 +228,8 @@ A `--check` run writes public halves. Phase 0 runs under `--check`: the pre-flig
 into the checkout's `public/`, `public/host/<host>/ssh-host-key.pub` among them. The report names
 each on a `generated:` and a `commit: public/...` line; the next run, `--check` or not, is refused
 by the boundary until they are committed. A missing `stop` slot stops a `--check` run with exit 3
-as it stops a real one; a `mint` slot is only listed (`to mint:`). Beside the site: the first
+as it stops a real one, and so does a chat bot a target reads without its writer in the run;
+any other `mint` slot is only listed (`to mint:`). Beside the site: the first
 contacts are merged into `<state>/known_hosts`, and the outputs are kept under `<output>/<run-id>/`.
 
 ## Host key delivery

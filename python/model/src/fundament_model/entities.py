@@ -1427,6 +1427,9 @@ class Receiver:
     settings: dict[str, Any]
     persons: tuple[str, ...]
     group: str | None
+    # A chat receiver's chat server where it is not the site's one: another chat service of
+    # the site, a host name outside it, or `none` (`chat.bot_server`).
+    server: str | None = None
 
 
 @dataclass(frozen=True)

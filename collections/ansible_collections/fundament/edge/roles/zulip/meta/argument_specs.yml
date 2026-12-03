@@ -17,6 +17,8 @@ argument_specs:
         type: str
         default: "12.1"
         description: The pinned release; a restore installs this, so it must match the backup's.
+          The organisation and bot step calls into Zulip's code and is checked again at every
+          bump.
       zulip_installer_url:
         type: str
         default: "https://download.zulip.com/server/"
@@ -25,6 +27,24 @@ argument_specs:
         type: str
         required: true
         description: The server administrator the installer registers.
+      zulip_organization_name:
+        type: str
+        required: true
+        description: The first organisation's name, made at the root of the server's name where
+          the server has no organisation.
+      zulip_organization_owner:
+        type: dict
+        required: true
+        description: The first organisation's owner, made with it, without a password.
+        options:
+          email:
+            type: str
+            required: true
+            description: The owner's address, the one the sign-in at the issuer states.
+          full_name:
+            type: str
+            required: true
+            description: The owner's name as Zulip shows it.
       zulip_oidc_issuer:
         type: str
         default: ""
@@ -61,3 +81,9 @@ argument_specs:
         type: str
         default: ""
         description: The data volume's passphrase, slot host/<host>/luks-<volume>. Bound.
+      zulip_bots:
+        type: list
+        elements: dict
+        default: []
+        description: The bots whose zuliprc slots this server's converge writes, each C(ref),
+          C(name) (the account's short name) and C(full_name). Bound.

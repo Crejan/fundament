@@ -171,21 +171,33 @@ the pinned installer on the first run only, with a self-signed certificate (cert
 the terms and die on EOF); the uploads bound onto the volume, migrated once; `fundament-zulip-dump`,
 `-guard`, `-load` under `/usr/local/sbin` for `fundament.storage.backup`, which a backup entry with
 `source: {service: <chat>}` drives (the dump is a tree of files, not Zulip's tar.gz:
-[storage.md#backup](storage.md#backup)); last the OIDC block, so the current issuer wins over a
-restored `/etc/zulip`.
+[storage.md#backup](storage.md#backup)); then the OIDC block, so the current issuer wins over a
+restored `/etc/zulip`; last the organisation and the bots.
+
+The organisation and the bots: on a server without an organisation, the first one is made at the
+root of the server's name by `manage.py create_realm`, with its owner and no password. Each
+[bot slot this server writes](model/secrets.md#a-slot-a-converge-writes) that holds no value gets
+its bot (`alerts-<receiver>`, `booking-<estate>`), owned by the organisation's first owner, and
+the bot's zuliprc goes into the slot; an existing bot of that name gives its key and no second one
+is made. No documented command makes a bot: `files/zulip_accounts.py` runs in `manage.py shell`
+and calls into Zulip's code, so it is checked again at each bump of `zulip_version`. A check run
+only says what it would make. Not run on a real Zulip.
 
 Bound by `bind_zulip`: the name (the first `via: self` publication, else the host's), the volume's
 size, mount, name, slot `host/<host>/luks-<volume>` and `device` where stated, and the issuer, client
 id (the service name) and secret `service/<service>/oidc-client-secret` where the site has an IdP or
 an external issuer; without one Zulip keeps its own login. A host with no volume or more than one is
-refused. Site values: `zulip_admin_email`,
-`zulip_version` (in lockstep with the live server: a restore installs it), `zulip_oidc_display_name`.
+refused. Bound as well: `zulip_bots`, the slots this server writes. Site values: `zulip_admin_email`,
+`zulip_organization_name`, `zulip_organization_owner` (`{email, full_name}`, the address the
+sign-in at the issuer states), `zulip_version` (in lockstep with the live server: a restore installs
+it), `zulip_oidc_display_name`.
 
 The trusted certificate replaces the installer's pair through `cert_receive`: the `zulip` type's
 `certificate` block names `/etc/ssl/private/zulip.key`, `/etc/ssl/certs/zulip.combined-chain.crt` and
 reloads `nginx.service`.
 
-Not built: in-place upgrades, the first organisation's creation link (by hand).
+Not built: in-place upgrades; a password for the owner of an organisation on a server without a
+sign-in ([operate/first-install.md](operate/first-install.md#the-chat-servers-bots)).
 
 ## cert_receive
 

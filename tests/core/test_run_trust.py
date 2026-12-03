@@ -38,7 +38,8 @@ def loaded(tmp_path):
     tier = next(t for t, es in roles.items() if es)
     roles[tier] = (*roles[tier], RoleEntry("example.site.evil", "os", ("drivers", EVIL)))
     variables = T.run_vars(EXAMPLE, EXAMPLE, "c0ffee", "rid", chosen, roles, T.tiers(inv, chosen),
-                           ("host/anchor1/ssh-host-key", "site/\U0001F600"),
+                           ("host/anchor1/ssh-host-key", "site/\U0001F600"), {},
+                           [list(chosen.hosts)],
                            T.site_role_sources(site, EXAMPLE), tmp_path / "site-params")
     T.write_run_files(tmp_path, EXAMPLE, variables, chosen)
     previous = context.CLIARGS

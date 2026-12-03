@@ -107,7 +107,7 @@ from .people import converged
 from .profile_table import CARRIER_KEY, carried_targets, check_table
 from .relations import PROPOSED_FILE
 from .resolve import resolve_addresses, resolve_names
-from .secret_slots import derive
+from .secret_slots import converge_waves, derive
 from .servers import check_resolvers, check_servers
 from .site_roles import COLLECTIONS, SITE_ROLES, shared_root
 from .yamlio import MAX_BYTES, load_budget, read_yaml
@@ -693,6 +693,8 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         c.problems += check_kernels(site)
         c.problems += check_inventory(site)
         c.problems += check_reach(site)
+    if not c.problems:  # who reads at converge is read off the table checked above
+        c.problems += converge_waves(site)[1]
     check_storage(c, site)
     if not c.problems and home is not None:
         site = settle(site, home)

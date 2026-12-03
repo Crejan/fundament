@@ -1,0 +1,59 @@
+---
+# The organisation where the server has none, and the bot of each slot this server writes that
+# holds no value, its zuliprc into the slot. A filled slot is left as it is.
+- name: Find the bot slots without a value
+  ansible.builtin.set_fact:
+    zulip_bots_empty: >-
+      {{ zulip_bots_empty | default([])
+         + ([] if lookup('fundament.core.secret', zulip_bot.ref, exists=true) else [zulip_bot]) }}
+  loop: "{{ zulip_bots }}"
+  loop_control: {loop_var: zulip_bot, label: "{{ zulip_bot.ref }}"}
+
+- name: Say what the real run makes
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run makes the organisation {{ zulip_organization_name }} where the
+      server has none, and the bots of
+      {{ zulip_bots_empty | default([]) | map(attribute='ref') | join(', ') or 'no empty slot' }}
+  changed_when: zulip_bots_empty | default([]) | length > 0
+  when: ansible_check_mode
+
+- name: Make what is missing in Zulip and keep the bots' credentials
+  when: not ansible_check_mode
+  block:
+    - name: Create the credentials' work directory
+      ansible.builtin.file:
+        path: "{{ zulip_accounts_dir }}"
+        state: directory
+        owner: zulip
+        group: zulip
+        mode: "0700"
+      changed_when: false
+
+    # manage.py refuses to run as root.
+    - name: Make the organisation where there is none, and the missing bots
+      become: true
+      become_user: zulip
+      ansible.builtin.command:
+        argv: [/home/zulip/deployments/current/manage.py, shell]
+        stdin: "{{ lookup('ansible.builtin.file', 'zulip_accounts.py') }}"
+        chdir: /home/zulip
+      environment:
+        FUNDAMENT_ZULIP_ACCOUNTS: >-
+          {{ {'organization': zulip_organization_name, 'owner': zulip_organization_owner,
+              'bots': zulip_bots_empty | default([]), 'dir': zulip_accounts_dir} | to_json }}
+      register: zulip_accounts
+      changed_when: "'fundament: made' in zulip_accounts.stdout"
+
+    - name: Write each new credential into its slot
+      fundament.core.secret_put:
+        ref: "{{ zulip_bot.ref }}"
+        src: "{{ zulip_accounts_dir }}/{{ zulip_bot.name }}.zuliprc"
+      loop: "{{ zulip_bots_empty | default([]) }}"
+      loop_control: {loop_var: zulip_bot, label: "{{ zulip_bot.ref }}"}
+  always:
+    - name: Remove the credentials' work directory
+      ansible.builtin.file:
+        path: "{{ zulip_accounts_dir }}"
+        state: absent
+      changed_when: false

@@ -1111,11 +1111,12 @@ without facts, `any_errors_fatal`, tagged `always`:
    - a target or `hub_only` host in `unreachable_targets` or with a refused input
      ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs));
    - a target without `ansible_host`;
-   - `fundament_run.slots` other than `run_slots` recomputed from the model;
+   - `fundament_run.slots` or `awaited` other than `run_slots` and `awaited_slots`
+     recomputed from the model;
    - a play target whose host-key slot is in the run's slots and empty.
 
    A refusal or a model error sets `fundament_exit` 2, an unavailable store 4.
-2. `fundament.core.secret_gate`, `run_once`, with the run's slots and
+2. `fundament.core.secret_gate`, `run_once`, with the run's slots, its `awaited` ones and
    `public_dir` the checkout's `public/`: a limited run creates values for its own hosts
    only, and a `stop` slot of a host outside the run does not stop it
    ([../secret-store/ansible.md#secret_gate](../secret-store/ansible.md#secret_gate)).
@@ -1123,7 +1124,11 @@ without facts, `any_errors_fatal`, tagged `always`:
    `generated:` line, its public half is to commit) and stops on a missing `stop` slot.
 
 Then one play per tier, in the model's `TIERS` order, with `hosts` from
-`fundament_run.tiers`, facts gathered, `force_handlers`. The include loop runs over
+`fundament_run.tiers`, facts gathered, `force_handlers`. The roles of a tier run wave by wave
+(`fundament_run.waves`, `tasks/roles.yml`): a host that writes a slot applies its roles before
+the hosts of its tier that read it
+([../model/secrets.md#a-slot-a-converge-writes](../model/secrets.md#a-slot-a-converge-writes));
+a run without such a pair has one wave. The include loop runs over
 `fundament_run.tier_roles[<tier>]` for the roles in the host's `fundament_roles`, including
 each row's `run`, tagged through `apply` with the row's tags, its phase and its role name.
 Host lists come from the runner, not from groups: under `host_pattern_mismatch=error` a

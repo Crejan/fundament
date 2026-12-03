@@ -10,3 +10,4 @@ bound:
   - zulip_data_mount
   - zulip_luks_mapper_name
   - zulip_luks_key
+  - zulip_bots

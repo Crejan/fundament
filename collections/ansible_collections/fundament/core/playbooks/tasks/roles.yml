@@ -1,0 +1,20 @@
+---
+# A tier's roles on the hosts of one wave (`fundament_run.waves`). Every host of the play
+# includes this file for every wave, so Ansible runs a wave's roles to the end before the next
+# wave's: the order of roles alone holds on one host, not across hosts. No `apply` on the
+# include, whose tags every role task would inherit.
+- name: Apply the roles of the host
+  ansible.builtin.include_role:
+    name: "{{ fundament_row.run }}"
+    apply: {tags: "{{ fundament_row.tags + [fundament_row.phase, fundament_row.role] }}"}
+  vars:
+    site_role_name: "{{ fundament_row.role }}"
+    site_role_source: "{{ fundament_row.source }}"
+    site_role_params: "{{ fundament_run.site_params }}/{{ inventory_hostname }}/{{ fundament_row.role }}.yml"
+  loop: "{{ fundament_tier_roles }}"
+  loop_control: {loop_var: fundament_row, label: "{{ fundament_row.role }}"}
+  when:
+    - inventory_hostname in fundament_wave
+    - fundament_row.role in fundament_roles | map(attribute='role')
+    - inventory_hostname not in fundament_run.hub_only
+  tags: always

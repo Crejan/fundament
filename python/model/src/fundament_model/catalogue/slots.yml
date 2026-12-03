@@ -92,13 +92,19 @@ cloud-account:
 estate:
   # The node login key the booking service holds; its public half is baked into images.
   - {ns: site, key: "estate/{name}/node-key", kind: blob, gate: generate, generator: ssh-key}
-  - {ns: site, key: "estate/{name}/notifier", kind: blob, gate: stop}
+  # The notifier bot's zuliprc, on the chat server of the receiver the estate notifies: written
+  # by that server's converge where it is a chat service of the site, else imported.
+  - {ns: site, key: "estate/{name}/notifier", kind: blob, gate: mint, when: {chat_server: true}}
+  - {ns: site, key: "estate/{name}/notifier", kind: blob, gate: stop, when: {chat_server: false}}
 
 receiver:
   # The credential of the one receiver of each kind the alerting provider sends through. A
-  # mail receiver has none: it sends through the site's relay without AUTH.
+  # mail receiver has none: it sends through the site's relay without AUTH. A chat bot's
+  # zuliprc is written by the converge of its chat server where that is a chat service of the
+  # site (`mint`), else imported.
   chat:
-    - {ns: site, key: "alerting/{name}/bot", kind: blob, gate: stop}
+    - {ns: site, key: "alerting/{name}/bot", kind: blob, gate: mint, when: {chat_server: true}}
+    - {ns: site, key: "alerting/{name}/bot", kind: blob, gate: stop, when: {chat_server: false}}
   issues:
     - {ns: site, key: "alerting/{name}/token", kind: text, gate: stop}
 

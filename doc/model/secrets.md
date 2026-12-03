@@ -102,7 +102,8 @@ a backup repository's password and key, a credential per provider of
 each provider type (an offsite backup provider of kind `zfs-host` has the quota
 probe's key; no other kind of box is probed), the credential of the one alert
 receiver of each kind the alerting provider sends through (a bot for `chat`, a token for
-`issues`; a mail receiver has none: it sends through the site's relay without AUTH), and a
+`issues`; a mail receiver has none: it sends through the site's relay without AUTH; a bot is
+[written by a converge](#a-slot-a-converge-writes) or imported), and a
 BMC's login on each host whose hardware profile has one,
 with the site's BMC administrator password and an optional factory
 login. A slot exists only where a reader does
@@ -146,7 +147,8 @@ derives; the finding lists it and the site acknowledges the line with that use. 
   armed ([../linux.md#identity_client](../linux.md#identity_client));
 - per account of a cloud provider its credential, imported, in place of one
   token per provider; per estate the node login key and the notifier
-  credential ([cloud.md](cloud.md));
+  credential ([cloud.md](cloud.md)), a bot's
+  [written by a converge](#a-slot-a-converge-writes) or imported;
 - per confidential OIDC client its secret, held under the consumer's
   service, a portal's under the site, an OIDC relying party's imported
   ([idp.md#derived-flows-and-slots](idp.md#derived-flows-and-slots)).
@@ -347,7 +349,7 @@ derived and, for a pointer, as resolved: every `host/<host>/` ref, the
 `service/<s>/` refs of every service it provides (`providers`), the
 `account/<a>/` refs of every command account it carries
 (`account_hosts`), the per-person refs of a provided service's `ns: person`
-slots, and what the host's site roles declare as `provider:` or `persons:`
+slots, the slots its converge writes (`written_slots`), and what the host's site roles declare as `provider:` or `persons:`
 secrets ([site-roles.md#values-from-the-model](site-roles.md#values-from-the-model)).
 No other `site/`, `person/` or identity account ref.
 
@@ -377,10 +379,10 @@ its binding probes the quota (`bindings.backup_reads`).
 
 ## The slots of a run
 
-`run_slots(site, hosts)` gives the slots a converge of `hosts` (its
-targets and hub-only hosts) gates, sorted, each pointer resolved to its
-owner: the `host_slots` of every host of the run, plus, whatever the
-hosts, every `site/` ref, every `person/` ref (people are the
+`run_slots(site, targets, hubs)` gives the slots a converge of its targets
+and hub-only hosts gates, sorted, each pointer resolved to its owner: what
+every host of the run reads and its converge writes, plus, whatever the
+hosts, every `site/` ref but a [written one](#a-slot-a-converge-writes), every `person/` ref (people are the
 directory's, not a host's) and the refs of every identity account. One
 scope for both, so what the gate creates and what a lookup may read
 cannot drift apart. A provider slot a controller play reads
@@ -394,6 +396,35 @@ It is a derivation from the model, so the runner and the converge's
 pre-flight call the same function and compare the results
 ([../converge/index.md#convergeyml](../converge/index.md#convergeyml)). A
 limited run so creates values and public halves for its own hosts only.
+
+## A slot a converge writes
+
+The zuliprc of the alerting provider's chat bot (`site/alerting/<receiver>/bot`) and of each
+estate's notifier (`site/estate/<estate>/notifier`) is made by the converge of the chat server
+that holds the bot, where that is a chat service of the site: the slot's gate is `mint`
+(`slots.yml` WHEN key `chat_server`). Elsewhere it is `stop`, the operator's import.
+
+- **Which server** (`chat.bot_server`). A receiver of kind `chat` with driver `zulip` is on the
+  site's one chat service (type `zulip`) by convention; an estate's notifier follows the receiver
+  the estate notifies. The receiver's `server` says otherwise: another chat service of the site
+  (the load asks for it where there are several), a host name outside the site, or `none`. A
+  chat service has one provider.
+- **What the writer does** ([../edge.md#zulip](../edge.md#zulip)). It fills an empty slot only. A
+  filled slot is left as it is and no bot is made for it; for an empty slot whose bot exists, that
+  bot's key is written. A check run writes nothing.
+- **What a run asks.** A run that converges neither the writer nor a reader does not gate the
+  slot; a hub-only host runs no role, so it neither reads nor writes. A run that converges the
+  writer does not ask for the value. A run that converges a reader without the writer asks for it
+  as for a `stop` slot, naming the writer (`awaited_slots`, `fundament_run.awaited`).
+- **Order.** The writer's tier comes before the reader's, or both are in one: then the writer
+  applies its roles before the reader does (`converge_waves`, `fundament_run.waves`), and on one
+  host the profile table orders the writing role first. The load refuses a reader in an earlier
+  tier than its writer, and hosts that each need at converge a value only another of them writes,
+  naming them.
+
+A chat server rebuilt without its dump leaves in the store keys no bot has, and a key renewed in
+Zulip does not reach the store: in both cases the operator removes the value
+(`fundament secret rm --site <site directory> <ref>`) and converges the chat server.
 
 ## Who reads a slot
 
@@ -461,10 +492,11 @@ Per gate:
 ## What a site provides
 
 - The values of its `stop` slots before the gate passes: provider tokens
-  and keys, alert receiver credentials, BMC login
+  and keys, alert receiver credentials (a chat bot's only where
+  [no converge writes it](#a-slot-a-converge-writes)), BMC login
   records, the installer's root hash, the appliance's root password (a router VM's as a hash),
   cloud account
-  and estate notifier credentials, OIDC relying-party secrets, play targets'
+  and estate notifier credentials (the notifier's by the same rule), OIDC relying-party secrets, play targets'
   become passwords, wherever the
   entity or the active entry exists. The gate generates the rest. A local
   site's person login passwords are generated, never imported; an SMB

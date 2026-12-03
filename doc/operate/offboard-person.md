@@ -179,7 +179,8 @@ provider; such a user has no password of its own and cannot sign in again once t
 account is suspended, so the run records `sessions ended, the account is the IdP's` and goes on.
 The other rows are by hand, by what `services.yml` holds; `<mail>` is the directory's `mail`.
 Not run on a real system: the `zulip` command follows the server's source at 12.1 (the product's
-`zulip_version`).
+`zulip_version`). It deactivates the person's bots with them: the bots a converge made belong to
+the organisation's first owner, so give them another owner before that person is deactivated.
 
 | Type | Do | See |
 |---|---|---|
