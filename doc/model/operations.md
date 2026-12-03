@@ -94,7 +94,7 @@ and `classes` (the host's classes with implication followed, sorted: the
 inventory's `fundament_classes`,
 [inventory.md#the-projection](inventory.md#the-projection); one `class`
 label cannot hold several). The scraper is the provider of the product type
-`prometheus`, and its flows derive ([policy.md#derived-flows](policy.md#derived-flows)).
+`prometheus`, and its flows derive ([policy.md#implicit-flows](policy.md#implicit-flows)).
 Which hosts a host's change must refresh, the scraper among them:
 [inventory.md#hubs](inventory.md#hubs).
 

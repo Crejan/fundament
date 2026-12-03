@@ -595,7 +595,7 @@ endpoint (the product type `ssh`, a host's SSH daemon;
   meant to run sshd on.
 
 The model derives the callers' flow to each account host
-([policy.md#derived-flows](policy.md#derived-flows)) and the caller's key
+([policy.md#implicit-flows](policy.md#implicit-flows)) and the caller's key
 slot ([secrets.md#person-and-account-slots](secrets.md#person-and-account-slots)).
 A broader declared flow, such as a site's admin ssh flow to every sshd,
 covers the caller flow in rendering only; the caller flow stays in

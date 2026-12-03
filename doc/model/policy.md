@@ -129,8 +129,8 @@ host's firewall: `firewalls.firewall_role`.
 
 ## Implicit flows
 
-<a id="derived-flows"></a>The model writes the flows that follow from other entities, so a site
-does not write them down. Each kind and the flows it derives: [The kinds](#the-kinds).
+The model writes the flows that follow from other entities, so a site does not write them
+down. Each kind and the flows it derives: [The kinds](#the-kinds).
 
 Each is `allow`, order class `normal` (so after the declared `early` and `normal` flows and
 before the `late` ones, [Rules](#rules)), carries `Flow.origin`, its kind, and

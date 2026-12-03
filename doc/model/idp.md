@@ -179,7 +179,7 @@ cannot name.
 
 ## Derived flows and slots
 
-Two flows derive ([policy.md#derived-flows](policy.md#derived-flows)):
+Two flows derive ([policy.md#implicit-flows](policy.md#implicit-flows)):
 `idp-federation`, the IdP to the directory's `ldaps`, and `oidc-<service>`,
 each confidential client's host to the proxy that publishes the IdP (the
 client talks to the issuer's public front, not to the IdP host). One flow

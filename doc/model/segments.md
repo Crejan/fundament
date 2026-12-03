@@ -77,7 +77,7 @@ how traffic between segments flows:
   decides what passes ([policy.md#where-a-flow-renders](policy.md#where-a-flow-renders)).
   Such a segment states `egress` ([policy.md#egress](policy.md#egress)); its clients reach
   the appliance's resolver, time server and echo by derived flows unless `gateway_access:
-  false` ([policy.md#derived-flows](policy.md#derived-flows)). The interface the row sits on
+  false` ([policy.md#implicit-flows](policy.md#implicit-flows)). The interface the row sits on
   carries a `key` (`opnsense.served_segments`).
 - **Any other host** (a gateway host of a `backend` segment). The segment is routed from no
   other segment: a host on another segment reaches nobody on it (`servers.verdict`), except

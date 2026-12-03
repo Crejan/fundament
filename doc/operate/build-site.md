@@ -33,7 +33,7 @@ the role.
 | Operating systems, kernels, system accounts | `os.yml`, `kernels.yml`, `system-accounts.yml` of the catalogue files |
 | Rights a group gets from a role input | [../model/groups.md#a-right-from-a-role-input](../model/groups.md#a-right-from-a-role-input) |
 | Grants in force on one site, with their origin | `fundament doc`, `people.md`, column "From" |
-| How derived flows apply | [../model/policy.md#derived-flows](../model/policy.md#derived-flows) |
+| How derived flows apply | [../model/policy.md#implicit-flows](../model/policy.md#implicit-flows) |
 
 The catalogue files lie in `python/model/src/fundament_model/catalogue/` of the product, and in
 an installed release under `fundament_model/catalogue/` of the tool environment that

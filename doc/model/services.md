@@ -130,7 +130,7 @@ Binding a service changes what its providers get, with nothing else written:
   now active, on the providers.
 - **Implicit flows.** The flows a mechanism needs (scrape, proxy, dns, ntp, share,
   command account and the other kinds of `derived.KINDS`), each between the providers
-  and the hosts or segments they serve ([policy.md#derived-flows](policy.md#derived-flows)).
+  and the hosts or segments they serve ([policy.md#implicit-flows](policy.md#implicit-flows)).
 - **Scrape targets**, one per provider, where the binding keeps a monitoring block.
 - **Findings.** A required `role_only` param the binding leaves out is a refused input
   on every provider, and the pre-flight refuses a run that targets one
@@ -251,7 +251,7 @@ clients the same:
 1. A provider serving on one of the client's own segments is reached
    there. The model derives the flow that admits the segment to it
    (`dns-<segment>-<provider>`, `ntp-<segment>-<provider>`,
-   [policy.md#derived-flows](policy.md#derived-flows)), so its own
+   [policy.md#implicit-flows](policy.md#implicit-flows)), so its own
    firewall lets the clients in.
 2. Otherwise, per provider, the nearest address the declared flows admit:
    routed segments first, then site order, taking the first address that

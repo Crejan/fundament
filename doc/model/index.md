@@ -167,7 +167,7 @@ when present.
 | `public/` | the store's public halves; the loader reads the ones [loading.md#the-public-halves](loading.md#the-public-halves) lists, among them the automation key's and the site CA's (`site/ca/x509.pub`, `site/ca/ssh.pub`, [secrets.md#the-site-ca](secrets.md#the-site-ca)); the realm CA's file | [loading.md#the-automation-keys-public-half](loading.md#the-automation-keys-public-half), [loading.md#the-realm-cas-public-file](loading.md#the-realm-cas-public-file) |
 | `catalogue/` | the site's own types and classes, every hardware profile it uses | [catalogue.md](catalogue.md) |
 | `catalogue/profiles.yml`, `cpus.yml` | the site's profiles and class values; CPU rows | [roles.md](roles.md) |
-| `catalogue/os.yml` | the site's own operating systems, optional | [catalogue.md#what-a-site-adds](catalogue.md#what-a-site-adds) |
+| `catalogue/os.yml` | the site's own operating systems, optional | [catalogue.md#a-sites-own-operating-systems](catalogue.md#a-sites-own-operating-systems) |
 | `collections/` | the site's own roles; or `site.yml site_roles` naming the directory the sites of one repository share, never both | [site-roles.md](site-roles.md) |
 | `segments.yml`, `attachments/` | the address plan, egress and NAT per segment, VPN members | [segments.md](segments.md), [policy.md](policy.md), [people.md#vpn-identities](people.md#vpn-identities) |
 | `hosts/` | one file per host: `os` (required with `managed`), interfaces, routes, placement, BIOS policy, role values, login and reach, parked | [hosts.md](hosts.md), [virt.md](virt.md), [inventory.md](inventory.md), [cloud.md](cloud.md) |

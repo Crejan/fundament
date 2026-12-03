@@ -33,7 +33,7 @@ derives its flows, slots and tier. A type the catalogue lacks is a question to t
 | Command | Expect |
 |---|---|
 | `fundament check` | loads; a required param no level sets is a finding naming the host, role and option ([../model/inventory.md#refused-inputs](../model/inventory.md#refused-inputs)); the lock finding when derived flows change |
-| `fundament flows` | the derived flows of the type (scrape, proxy, dns, share and the others, [../model/policy.md#derived-flows](../model/policy.md#derived-flows)) as `+` lines; review, `--apply` |
+| `fundament flows` | the derived flows of the type (scrape, proxy, dns, share and the others, [../model/policy.md#implicit-flows](../model/policy.md#implicit-flows)) as `+` lines; review, `--apply` |
 | `fundament secret slots` | the type's slots, under `service/<name>/...` or the entity the type keys them by |
 | `fundament doc` | `services.md` (endpoints, publications, auth) and the host's page with the new role in converge order |
 

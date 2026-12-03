@@ -267,8 +267,6 @@ fails, `host_kit`'s Linux guard first.
 
 ### A site's own operating systems
 
-<a id="what-a-site-adds"></a>
-
 The same file in `<site>/catalogue/`, as the fixture site's
 (`tests/model/fixtures/sites/example/catalogue/os.yml`) shows:
 

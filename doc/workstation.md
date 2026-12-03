@@ -208,7 +208,7 @@ name is what `place` and the viewer reach), and the issuer's client for the serv
 | `site/provider/<issuer>/service-account` | with `groups_api: google`: the group lookup's service account key, with domain-wide delegation of the group read scope |
 
 The model derives the flow from `place`'s host to each seat's `sshd` (a `command-account` flow of
-`place-dcv`, [model/policy.md#derived-flows](model/policy.md#derived-flows)); `fundament flows` shows what
+`place-dcv`, [model/policy.md#implicit-flows](model/policy.md#implicit-flows)); `fundament flows` shows what
 the lock gains. The flow from `place`'s host to the metrics server's `http` endpoint is the site's.
 
 Traps:

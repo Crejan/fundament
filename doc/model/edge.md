@@ -104,7 +104,7 @@ handbook's address carry the port.
   names are public records at the exposed address
   ([Public records](#public-records)).
 - A proxy reaches each upstream on another host by a derived flow
-  ([policy.md#derived-flows](policy.md#derived-flows)).
+  ([policy.md#implicit-flows](policy.md#implicit-flows)).
 
 ## TLS and certificate delivery
 

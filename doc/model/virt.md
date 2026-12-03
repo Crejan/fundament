@@ -206,7 +206,7 @@ elsewhere (`bootstrap`); which hosts a run reaches at all is the host's state
    bridge are neither), ssh to its address on a segment its parent holds, with
    the parent as the jump, where the guest's own rules admit the parent's
    address there to its ssh endpoint; the implicit `jump-<parent>-<guest>` flow
-   admits exactly that ([policy.md#derived-flows](policy.md#derived-flows)), so in
+   admits exactly that ([policy.md#implicit-flows](policy.md#implicit-flows)), so in
    auto this step holds without a declared flow, and with the kind `jump` in check or
    manual a container falls back to `pct`;
 5. else, for a container on an `incus-host`, ssh to its first address through

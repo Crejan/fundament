@@ -1201,8 +1201,8 @@ disagree silently. It fails that host in its tier play; the others go on, the ru
 Around a release upgrade the gate refuses rather than warns:
 
 1. Have a definition for the new release
-   ([../model/catalogue.md#what-a-site-adds](../model/catalogue.md#what-a-site-adds)) and,
-   for a managed guest, an image of it.
+   ([../model/catalogue.md#a-sites-own-operating-systems](../model/catalogue.md#a-sites-own-operating-systems))
+   and, for a managed guest, an image of it.
 2. Upgrade the host.
 3. Change its `os`, commit, converge.
 
