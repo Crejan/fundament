@@ -3,7 +3,7 @@
 The host's containers on Incus, the same contract as `lxc_container` without vmid-keyed Proxmox parts:
 init when absent, limits, NIC, disk and proxy devices re-applied, start, bootstrap over `incus exec`, the
 inbound firewall from outside. A guest is an inventory host reached with its Incus host as the ssh hop.
-A guest whose record says `operator_run` (presence on-demand, fix-20) is created with autostart off and
+A guest whose record says `operator_run` (presence on-demand) is created with autostart off and
 started only when created; a stopped one stays stopped and skips bootstrap and firewall until a converge
 finds it running (`fundament.virt.guest_state` starts and stops it).
 

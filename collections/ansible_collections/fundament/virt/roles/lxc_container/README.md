@@ -5,7 +5,7 @@ mounts, features, device and idmap lines and startup reconciled against `pct con
 reboot when features or devices changed, bootstrap over `pct exec` (python3, sshd, the automation
 key, the sshd drop-in), the inbound firewall from outside. The guest's own converge is its own host's
 profile, in a later tier; `pct exec` is only for what must precede the first ssh.
-A guest whose record says `operator_run` (presence on-demand, fix-20) is created with onboot 0 and
+A guest whose record says `operator_run` (presence on-demand) is created with onboot 0 and
 started only when created; a stopped one stays stopped: its config is reconciled, its resolver,
 bootstrap and firewall wait for a converge that finds it running, and it is never rebooted.
 

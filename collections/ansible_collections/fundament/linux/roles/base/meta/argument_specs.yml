@@ -83,7 +83,7 @@ argument_specs:
         default: false
         description: The host is an LXC guest of a Proxmox node, which writes its
           /etc/hostname and its names into /etc/hosts at every start from the guest's
-          config; base then writes neither (fix-18). Bound.
+          config; base then writes neither. Bound.
       base_container_guest:
         type: bool
         default: false

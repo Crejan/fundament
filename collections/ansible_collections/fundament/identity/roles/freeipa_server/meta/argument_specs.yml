@@ -20,7 +20,7 @@ argument_specs:
         default: false
         description: The server is an LXC guest of a Proxmox node, whose start writes the FQDN
           (the guest's config hostname) into /etc/hostname on this family and maps it in
-          its section of /etc/hosts; the role then writes no hosts line (fix-18). Bound.
+          its section of /etc/hosts; the role then writes no hosts line. Bound.
       freeipa_server_admin_password:
         type: str
         required: true

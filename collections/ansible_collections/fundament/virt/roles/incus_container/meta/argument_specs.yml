@@ -13,7 +13,7 @@ argument_specs:
         type: dict
         default: {}
         description: Guest name to its record (size, image, bridge, mac, address, mounts, proxies,
-          firewall, onboot, unprivileged, operator_run, whether its run state is the operator's - fix-20,
+          firewall, onboot, unprivileged, operator_run, whether its run state is the operator's,
           host_key, the ref of its ssh-host-key slot and its committed Ed25519 half `{ref, public}` that a
           guest this run creates is born with, or empty where the site holds no half). Bound.
       incus_container_automation_key:

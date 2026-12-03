@@ -18,7 +18,7 @@ description:
     other line stays as it is) and removes a deb822 file only when every URI of every
     stanza is the distribution's; otherwise it fails naming the file and the URI.
   - A path that is a link is refused.
-  - C(state=plan) and C(state=claim) (fix-11) serve one repository the product writes in
+  - C(state=plan) and C(state=claim) serve one repository the product writes in
     C(own_file). They read C(main_list) and every C(.list) and C(.sources) file in
     C(directory) and find each enabled entry with one of C(uris) and one of C(suites).
     A file holding only such entries is removed (never C(main_list)); inside a file that
