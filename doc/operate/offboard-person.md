@@ -90,8 +90,9 @@ with the broker's words:
   like a person it does not list.
 - **Undo**, for a person who returns: `page unblock LOGIN` on the broker's host.
 
-The verbs, their output and their exit codes are the broker's source's; nothing here has run
-against a broker ([hand check](#hand-check-a-real-approval-broker)).
+The run's tasks have met a broker built from the tools' source on one machine with throwaway
+keys, never a broker's host with a site, `sudo` or an administrators' group
+([hand check](#hand-check-a-real-approval-broker)).
 
 ### A login or uid that does not match
 

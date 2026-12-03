@@ -20,9 +20,10 @@
     argv: [/usr/local/bin/page, block, "{{ ask.by }}"]
   register: leaver_broker_block
   changed_when: >-
-    leaver_broker_block.rc in [0, 4] and ask.by not in
-    (leaver_broker_before.stdout | default('')
-     | regex_findall('(?m)^blocked persons: (?!none$)(.*)$') | join(', ')).split(', ')
+    leaver_broker_block.rc in [0, 4]
+    and (leaver_broker_before.stdout | default('') is search('the broker is degraded ')
+         or ask.by not in (leaver_broker_before.stdout | default('')
+           | regex_findall('(?m)^blocked persons: (?!none$)(.*)$') | join(', ')).split(', '))
   failed_when: false
   when: leaver_end | default(false)
 
