@@ -103,9 +103,9 @@ converge checks the commit). Code: `fundament_cli.check`. In order:
 
 1. `load_site`: every model problem at once, one `model:` line each on stderr, exit 2.
 2. The load's findings ([../model/findings.md](../model/findings.md)), one `finding:` line
-   each on stdout, and one for each entry of `vulnerabilities.yml` past its `until`. The
-   pre-flight of a converge refuses a target only for an unreachable host or a refused
-   input; the other findings refuse nothing.
+   each on stdout, and one for each entry of `vulnerabilities.yml` past its `until`. A
+   converge's pre-flight refuses on two kinds of them alone, an unreachable host and a
+   refused input ([../model/findings.md#the-three-outcomes](../model/findings.md#the-three-outcomes)).
 3. The site's `policy.lock` ([../model/policy.md#policylock](../model/policy.md#policylock)):
    one `finding:` line while it differs from the rule set the model gives (`policy.lock: N
    rules added, M removed, K sources changed; ...`), and one where the site has none; one
