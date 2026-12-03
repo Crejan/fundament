@@ -124,7 +124,9 @@ converge checks the commit). Code: `fundament_cli.check`. In order:
    one `layout:` line each.
 
 A site with parts is answered for itself and then for each part: the part's load, its
-findings and its lock (`parts/<part>.lock`), every line behind `part <part>: `, a closing line
+findings, its lock (`parts/<part>.lock`) and whether the part is fresh (a `finding:` line for
+what its file names and no pack sent, and for an outdated directory archive, read from this
+controller's run state), every line behind `part <part>: `, a closing line
 `check <site>/<part>: ...` per part, the exit status the worst of all. A part's path as
 `--site` answers for that part alone, without the prefix; the roles, the release pin and
 the pages are the site's and checked with it. A part's line is acknowledged in the site's
