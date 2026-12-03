@@ -117,3 +117,28 @@ def test_a_directory_that_does_not_answer_whole_changes_nothing(directory, broke
         answers[USERS] += _user("ann")
     assert approval_directory.main(["--settings", settings("freeipa")]) == 1
     assert out.read_text() == BEFORE
+
+
+# `page status` as the approval tools print it: the age on a line of its own, also past the
+# limit (exit 5), "not set" on a broker without one.
+_STATUS = ("conditions: none\npledges connected: 0\n"
+           "directory: source freeipa, as of 2026-01-01T00:00:00Z\n"
+           "directory age seconds: 400000 (directory_max_age_seconds: {})\n"
+           "  names not in the site file: none\n")
+
+
+@pytest.mark.parametrize(("rc", "limit", "samples", "outcome"), [
+    (5, "259200", {"as_of_seconds": 600000, "max_age_seconds": 259200}, 0),
+    (0, "not set", {"as_of_seconds": 600000}, 0),
+    (3, "259200", {}, 1)])  # no broker answers: nothing of the last run stays
+def test_the_age_collector_publishes_what_page_status_says_of_the_held_file(
+        tmp_path, monkeypatch, rc, limit, samples, outcome):
+    out = tmp_path / "approval-directory.prom"
+    out.write_text("fundament_approval_directory_as_of_seconds 1\n")
+    monkeypatch.setattr(approval_directory, "run",
+                        lambda argv, *, timeout: Result(rc, _STATUS.format(limit), "", False, True))
+    monkeypatch.setattr(approval_directory.time, "time", lambda: 1_000_000.0)
+    assert approval_directory.age_main(["--out", str(out)]) == outcome
+    written = [line.split() for line in out.read_text().splitlines() if not line.startswith("#")]
+    assert {name.removeprefix("fundament_approval_directory_"): int(value)
+            for name, value in written} == samples

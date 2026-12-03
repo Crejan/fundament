@@ -317,6 +317,20 @@ broker's settings: then nobody gets a standing or a clearance (`page status`:
 `directory-stale`, exit 5). Stopping someone at once is `page block`
 ([../operate/offboard-person.md#the-approval-broker](../operate/offboard-person.md#the-approval-broker)).
 
+**Watched** by the monitoring's general means. The sync is a job, so the `jobs` rule pack
+alerts a run that fails or stops. The age the broker sees is the `approval-broker` type's: on
+the broker's host the collector `approval-directory` (`fundament-approval-directory-age`, fast
+tier) reads the line `directory age seconds:` of `page status` and publishes
+`fundament_approval_directory_as_of_seconds` and, where the broker states a limit,
+`fundament_approval_directory_max_age_seconds`. The rule pack `approval-directory`:
+
+| Alert (warning) | When |
+|---|---|
+| `ApprovalDirectoryOld` | the file has been older than 600 s, twice the sync's interval, for 5 minutes. With the default limit that is days before the broker refuses it; a `directory_max_age_seconds` under 900 can pass before the warning |
+| `ApprovalDirectoryAgeMissing` | on a directory site, the broker's host is scraped and has published no limit for an hour: no answer from `page status`, no file held, or no collector |
+
+A local site's file ages from the pinned commit and its broker states no limit: no alert.
+
 **The release.** `directory_max_age_seconds` and the reread of a changed file need the
 approval tools' commit `e65dd17` or later. An older release refuses the setting: `page check`
 fails in the handler chain before the restart.
@@ -365,6 +379,10 @@ backend and each result. Valid for that commit only.
    `active` and in `members` of its group.
 2. `sudo page status`: `directory: source <freeipa or hosted-ldap>, as of <now>`, and
    `directory age seconds:` with `directory_max_age_seconds: 259200` or the site's value.
+   Then `sudo systemctl start node-exporter-collectors@fast.service;
+   grep ^fundament /var/lib/node_exporter/textfile/approval-directory.prom` (the kit's textfile
+   directory, here its default): `..._as_of_seconds`, the Unix time of that `as of`, and
+   `..._max_age_seconds` with the same limit.
 3. Take the person out of the directory's access. **freeipa:** on the directory server,
    `kinit admin`, then `ipa user-disable <throwaway>`. **hosted-ldap:** at the provider, remove
    the throwaway from every group the broker's services name (a suspension alone is not read).

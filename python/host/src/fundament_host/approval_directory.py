@@ -13,6 +13,9 @@ read that attribute would see every account unlocked: a hand check proves it can
 
 hosted-ldap: bound by the host's LDAP client certificate. The provider states no suspension, so
 a person is active who is found as a member of one of the groups.
+
+fundament-approval-directory-age is a fast-tier collector on every broker's host: how old the
+directory.json the broker holds is and the age it refuses it at, as `page status` says both.
 """
 
 from __future__ import annotations
@@ -20,6 +23,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import sys
 import tempfile
 import time
 from typing import Any
@@ -27,6 +32,7 @@ from typing import Any
 from .files import atomic_write
 from .ldif import escape_filter, parse_ldif
 from .log import journal
+from .metrics import Metric, metric, write_metrics
 from .process import run
 from .query import CommandFailed
 from .settings import SettingsError, load_settings
@@ -47,6 +53,16 @@ TIME_LIMIT = 60  # s the server may take; past it ldapsearch exits non-zero
 CHILD_TIMEOUT = 90  # s; the kill comes later, so ldapsearch says why in its own words
 KINIT_TIMEOUT = 30
 AS_OF = "%Y-%m-%dT%H:%M:%SZ"  # the one form the broker reads
+
+# The broker's own program and settings, by the approval tools' names.
+STATUS = ("/usr/local/bin/page", "status", "--config", "/etc/page.json")
+# Done, degraded (a stale file among it), a person or the broker without a certificate: each
+# prints the whole text.
+ANSWERED = (0, 5, 6, 7)
+STATUS_TIMEOUT = 30  # s; under the fast tier's own
+# The one place the age shows before the file is too old; --format json lists conditions only.
+_AGE = re.compile(r"^directory age seconds: (\d+) \(directory_max_age_seconds: (\d+|not set)\)$",
+                  re.MULTILINE)
 
 log = journal("fundament-approval-directory")
 
@@ -183,3 +199,30 @@ def main(argv: list[str] | None = None) -> int:
         log.error("directory.json stays as it is: %s", exc)
         return 1
     return 0
+
+
+def age_metrics(status: str, now: float) -> list[Metric]:
+    """The `as_of` of the held file, as a time so that a collector that stops reads as ageing,
+    and the limit; no sample for what the text does not say (no file held, no limit set)."""
+    found = _AGE.search(status)
+    as_of = int(now) - int(found[1]) if found else None
+    limit = int(found[2]) if found and found[2] != "not set" else None
+    return [metric("fundament_approval_directory_as_of_seconds",
+                   "Unix time of the as_of of the directory.json the broker holds", as_of),
+            metric("fundament_approval_directory_max_age_seconds",
+                   "Age past which the broker refuses directory.json", limit)]
+
+
+def age_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fundament-approval-directory-age")
+    parser.add_argument("--out", required=True, help="the textfile to write")
+    args = parser.parse_args(argv)
+    result = run(list(STATUS), timeout=STATUS_TIMEOUT)
+    answered = result.started and not result.timed_out and result.returncode in ANSWERED
+    # Written either way: an age nobody can read is no sample, never the last one.
+    write_metrics(args.out, age_metrics(result.stdout if answered else "", time.time()))
+    if answered:
+        return 0
+    print(f"no answer from page status (exit {result.returncode}): {result.stderr.strip()}",
+          file=sys.stderr)
+    return 1

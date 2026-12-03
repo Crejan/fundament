@@ -63,7 +63,8 @@ contribution is active when the site has a provider of the type or a host of the
 
 Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `jobs.yml` and
 `backups.yml`), `updates`, `disk-unseal`, `network`, `fallback-ssh`, `smart`, `psu`, `ups`,
-`hypervisors`, `zfs-backup`, `nfs-server`, `directory-access`, `log-pull`, `certificates`.
+`hypervisors`, `zfs-backup`, `nfs-server`, `directory-access`, `log-pull`, `certificates`,
+`approval-directory` ([model/approvals.md](model/approvals.md#on-a-site-with-a-directory)).
 
 ## Contracts with other roles
 

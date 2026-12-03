@@ -1,0 +1,39 @@
+# Rule pack approval-directory. Producer: fundament-approval-directory-age on the approval
+# broker's host, from `page status`: the age as the broker sees it, whoever is at fault. A sync
+# that fails or stops is also the jobs pack's.
+groups:
+  - name: approval_directory
+    rules:
+      - alert: ApprovalDirectoryOld
+        # Twice the sync's 300 s. The broker refuses the file at directory_max_age_seconds, and
+        # only a broker with that limit publishes it: a local site's file does not age.
+        expr: |
+          time() - fundament_approval_directory_as_of_seconds > 600
+          and fundament_approval_directory_max_age_seconds
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "directory.json of the approval broker on {{ '{{ $labels.instance }}' }} is {{ '{{ $value | humanizeDuration }}' }} old"
+          description: >-
+            Past directory_max_age_seconds the broker gives nobody a standing or a clearance.
+            On the host: `sudo page status` says what the broker holds,
+            `journalctl -u approval-directory.service` why the sync did not replace it.
+{# The sync's job is a directory site's, the one kind whose broker has to state an age. #}
+{% if 'approval-directory' in prometheus_jobs %}
+      - alert: ApprovalDirectoryAgeMissing
+        expr: |
+          absent(fundament_approval_directory_max_age_seconds{instance="{{ item.value.host }}"})
+          and on(instance) up{instance="{{ item.value.host }}", job="node"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
+          summary: "the age of directory.json on {{ item.value.host }} is not published"
+          description: >-
+            Nothing warns before the broker refuses the file. On the host: `sudo page status`
+            (does the broker answer and hold a directory.json), and
+            `journalctl -u node-exporter-collectors@fast.service` for the collector.
+{% endif %}

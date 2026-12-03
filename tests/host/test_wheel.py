@@ -50,6 +50,7 @@ def test_pyproject_contract():
         "fundament-disk-unseal": "fundament_host.disks:main",
         "fundament-krb-sync": "fundament_host.identity.sync:main",
         "fundament-approval-directory": "fundament_host.approval_directory:main",
+        "fundament-approval-directory-age": "fundament_host.approval_directory:age_main",
         "fundament-job-metric": "fundament_host.jobmetric:main",
         "fundament-vuln-scan": "fundament_host.vulns:main",
         "fundament-package-inventory": "fundament_host.package_inventory:main",

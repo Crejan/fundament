@@ -824,6 +824,11 @@ approval-broker:
   endpoints:
     https: {port: 8443, proto: tcp}
   units: [page.service]
+  observability:
+    # Fast tier: the alert compares the age with ten minutes.
+    collectors: [{name: approval-directory, tier: fast, entry: fundament-approval-directory-age}]
+    rules:
+      - {id: approval-directory}
   # It authenticates its callers itself: a person's machine by its connection key, a service
   # by its signed request.
   own_auth: true

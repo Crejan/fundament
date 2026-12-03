@@ -1,3 +1,3 @@
 ---
 # The rule packs this role carries a template for; a contribution outside it is reported.
-prometheus_shipped_packs: ['backup', 'directory-access', 'disk-unseal', 'fallback-ssh', 'hypervisors', 'jobs', 'log-pull', 'network', 'nfs-server', 'node', 'psu', 'smart', 'updates', 'ups', 'vulnerabilities', 'watchdog', 'zfs-backup']
+prometheus_shipped_packs: ['approval-directory', 'backup', 'directory-access', 'disk-unseal', 'fallback-ssh', 'hypervisors', 'jobs', 'log-pull', 'network', 'nfs-server', 'node', 'psu', 'smart', 'updates', 'ups', 'vulnerabilities', 'watchdog', 'zfs-backup']
