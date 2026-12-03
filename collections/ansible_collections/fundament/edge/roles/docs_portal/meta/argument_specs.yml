@@ -99,3 +99,14 @@ argument_specs:
         type: str
         default: 8h
         description: The session cookie's lifetime, below the IdP's SSO maximum.
+  oauth2_binary:
+    short_description: The pinned oauth2-proxy binary alone, for a gate of another role
+    options:
+      docs_portal_oauth2_version:
+        type: str
+        default: "7.15.3"
+        description: As for main.
+      docs_portal_oauth2_sha256:
+        type: str
+        default: "0ae5a43adde4d6c5081ba018e70a76041f496377b12a173da36b419082dd1ab6"
+        description: As for main.
