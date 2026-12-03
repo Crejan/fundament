@@ -78,6 +78,7 @@ from .entities import (
     TUNNEL_ROLES,
     Site,
     public_file,
+    site_option,
 )
 from .entitlements import group_limits, right_group
 from .errors import ModelError
@@ -353,13 +354,14 @@ def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
     the host's sudo grants where no identity role renders them (`unrendered_grants`)."""
     require_host(site, host)
     shared_home = bool(home_mounts(site, host))
+    where = site_option(site)
     # Never an authorized_keys file without the key the runner logs in with (decision 51).
     key = site.automation_public or Refusal(
         f"host {host}: {public_file(site, AUTOMATION_KEY)} is missing; admin_keys writes root's "
-        "key file only "
-        "with the automation key: import it (`fundament secret put --from-file "
-        "site/automation-key KEYFILE`, or create one with `fundament secret init "
-        "site/automation-key`), which writes that file, then commit the file to the site")
+        f"key file only with the automation key: import it (`fundament secret put{where} "
+        "site/automation-key --from-file KEYFILE`, or create one with `fundament secret "
+        f"init{where} site/automation-key`), which writes that file, then commit the file "
+        "to the site")
     return {
         "admin_keys_automation_key": key,
         "admin_keys_root_persons": list(root_keys(site)),

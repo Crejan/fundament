@@ -108,7 +108,7 @@ def test_the_binding_renders_after_the_put_and_the_commit(tmp_path):
     shutil.copytree(ROOT / "tests" / "model" / "fixtures" / "sites" / "example", site_dir)
     refusal = bind_admin_keys(load_site(site_dir), "hv1")["admin_keys_automation_key"]
     assert isinstance(refusal, Refusal)
-    assert "fundament secret put --from-file site/automation-key KEYFILE" in refusal.why
+    assert "fundament secret put site/automation-key --from-file KEYFILE" in refusal.why
     assert "commit the file" in refusal.why
     store = build_store(site_dir, slots=(derived("site/automation-key", "blob", "generate",
                                                  generator="ssh-key"),))

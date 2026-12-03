@@ -8,8 +8,8 @@ them: Read a finding (`operate/read-findings.md`).
 
 Explained in `model/findings.md#finding-refused-input`.
 
-- host desk1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
-- host docs: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put --from-file site/automation-key KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
+- host desk1: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put site/automation-key --from-file KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
+- host docs: public/site/automation-key.pub is missing; admin_keys writes root's key file only with the automation key: import it (`fundament secret put site/automation-key --from-file KEYFILE`, or create one with `fundament secret init site/automation-key`), which writes that file, then commit the file to the site
 
 ## Grants of every command
 

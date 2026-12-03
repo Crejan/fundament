@@ -226,9 +226,9 @@ the specification it comes from, are `catalogue/service-types.yml` and
   `smb` declares `smb-password/{service}`, generated: the SMB account's
   password. No product role reads it; the product has no SMB role. A live
   passdb is imported into it before the first gate (`fundament
-  secret put person/<login>/smb-password/<service>`), and the gate generates
-  only what is missing. A `persons: true` type derives no second login
-  password.
+  secret put person/<login>/smb-password/<service> --from-file FILE`), and
+  the gate generates only what is missing. A `persons: true` type derives no
+  second login password.
 - A person on a directory site has these slots: the initial
   password, typed by hand and so generated in the grouped alphabet; the
   bundle salt that keeps a rebuilt certificate bundle byte-stable (not
