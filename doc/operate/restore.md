@@ -33,15 +33,15 @@ lock for its deadline (`--hours`, a day unless given; exit 75 when the lock is n
 
 ## The appliance's configuration
 
-The operator, on the controller: the store holds the box's `config.xml` as the last converge saw
+The operator, on the controller in the site directory: the store holds the box's `config.xml` as the last converge saw
 it, and the git history of the store clone holds every earlier one
 ([../network.md#the-configuration-snapshot](../network.md#the-configuration-snapshot)). FILE
 carries the box's private keys: write it outside any checkout and remove it afterwards. CLONE is
-the store's checkout, which `fundament secret SITE status` names.
+the store's checkout, which `fundament secret status` names.
 
 | Command | Expect |
 |---|---|
-| `fundament secret SITE get host/<fw>/config-snapshot --to-file FILE` | the newest snapshot in FILE |
+| `fundament secret get host/<fw>/config-snapshot --to-file FILE` | the newest snapshot in FILE |
 | for an earlier one: `git -C CLONE log --format='%h %ad %s' --date=iso -- host/<fw>/config-snapshot` | a line per change, newest first |
 | then `(umask 077; git -C CLONE cat-file --filters <commit>:host/<fw>/config-snapshot > FILE)` | the file as that commit holds it, decrypted by the checkout's git-crypt filter |
 

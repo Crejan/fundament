@@ -42,6 +42,23 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### The site is named with --site
+
+Every command that works on a site takes it as the option `--site DIR` and never as a
+positional; the environment variable `FUNDAMENT_SITE_DIR` is gone. Inside the site directory
+nothing names the site, as before: omitted, it is the nearest `site.yml` at or above the
+working directory. A call in the old form (`fundament check <dir>`, `fundament secret <dir> list`,
+`fundament part <dir>/<part> build`) is refused with exit 2 and runs on no site. What a site
+changes:
+
+| File or habit | Change |
+|---|---|
+| `Makefile` | take the release's: `fundament check --makefile-template > Makefile`; it names no site and has no `SITE` variable, so `make SITE=...` does nothing |
+| step lists, handover pages, scripts, CI | drop the site where the command runs in the site directory; from elsewhere spell `--site DIR`; a part is `--site <site dir>/<part>` |
+| `FUNDAMENT_SITE_DIR` | delete it from every shell profile and job: nothing reads it |
+
+`fundament check` lists a `Makefile` that differs from the release's as a `layout:` line.
+
 ### A booking estate on a hosted directory
 
 From the release where the booking service reads the estate's group over SSSD on a hosted
@@ -92,9 +109,9 @@ controller, in the site checkout:
 
 | Command | Expect |
 |---|---|
-| `fundament secret SITE exists host/<fw>/config-push-key` | exit 0: a value is stored; exit 3: none, and only a file `public/host/<fw>/config-push-key.pub`, where there is one, is removed with `git rm` |
-| after exit 0: `fundament secret SITE rm host/<fw>/config-push-key`, typing the ref back | `removed with its public file`, or `removed` |
-| commit `public/`, then `fundament secret SITE check` | no line names `config-push-key` |
+| `fundament secret exists host/<fw>/config-push-key` | exit 0: a value is stored; exit 3: none, and only a file `public/host/<fw>/config-push-key.pub`, where there is one, is removed with `git rm` |
+| after exit 0: `fundament secret rm host/<fw>/config-push-key`, typing the ref back | `removed with its public file`, or `removed` |
+| commit `public/`, then `fundament secret check` | no line names `config-push-key` |
 
 By hand outside the model, since no converge removes anything:
 
@@ -112,8 +129,8 @@ From the release where the directory's converge sets the SSH keys of its host en
 directory server replaces the keys of each member's entry, and of its own, with the committed
 half of the host's `ssh-host-key` slot. Realm machines refuse a member that does not present that
 key yet: one whose half was committed after its last converge. Before the directory's converge,
-converge each such host (`fundament converge SITE --limit HOST`). A host without a committed half
-(`fundament check SITE` names it) keeps the keys its join published.
+converge each such host (`fundament converge --limit HOST`). A host without a committed half
+(`fundament check` names it) keeps the keys its join published.
 
 ### A data volume is found by its label
 
@@ -128,7 +145,7 @@ A volume set up before carries no label. Per such volume, before the host's next
 |---|---|---|
 | `storage.yml` states its `device` | none | the run opens that device as before |
 | it states none, or its `device` is to go | operator, on the host as root: `cryptsetup status NAME` (the line `device:` names DEVICE; a volume that is not open: `blkid -t TYPE=crypto_LUKS` lists the candidates), then `cryptsetup config DEVICE --label NAME`, then `blkid --probe DEVICE` | `LABEL="NAME"` and `TYPE="crypto_LUKS"`; no data is touched |
-| after that | delete `device` from the volume in `storage.yml`; `fundament converge SITE --limit HOST --check` | the volume's `Find and open` task reports no change |
+| after that | delete `device` from the volume in `storage.yml`; `fundament converge --limit HOST --check` | the volume's `Find and open` task reports no change |
 
 NAME is the volume's name in `storage.yml`. Without the label a converge of a host with no stated
 `device` stops and lists the disks it saw; it formats nothing. A new volume is set up on the one
@@ -150,9 +167,9 @@ delivered firewall appliance sees:
   stays open as the warning it is; a site that runs the community firmware for good acknowledges
   it with that reason.
 - With a licence: the operator puts the key into the slot
-  (`fundament secret SITE put host/<fw>/firmware-subscription --from-file <file>`, one line),
+  (`fundament secret put host/<fw>/firmware-subscription --from-file <file>`, one line),
   the site states the vendor's business mirror in `hosts/<fw>.yml`, then
-  `fundament play SITE network.opnsense_converge -e fundament_firewall=<fw> --check` says what
+  `fundament play network.opnsense_converge -e fundament_firewall=<fw> --check` says what
   would be written, and the confirmed run writes it. A delivered box that stated
   `opnsense_bootstrap_firmware_type` and `_mirror` states the converge's mirror instead: the
   bootstrap's switches do nothing on it. A key stored before is read as it stands.
@@ -177,20 +194,20 @@ In the site, in the repin's commit:
 | a row of the site's `secrets-sources.md` for `host/<fw>/root-password-hash` names no slot | rename it to `host/<fw>/root-password` and say where the password comes from |
 | a `model:` line over a `secrets:` pointer or `shared_slots` entry that names `root-password-hash` for such a box | point `root-password` instead, at a value that is the password, or delete the pointer |
 
-On the controller and the box, the operator, before the first converge, `SITE` the site's
-directory and `<fw>` the appliance's host name:
+On the controller in the site directory and on the box, the operator, before the first
+converge, `<fw>` the appliance's host name:
 
 | Step | Command or place | Expect |
 |---|---|---|
 | a way back | the box's web interface: System, Configuration, Backups, download; and know how to reach its console | a file kept off the box |
 | the privilege | System, Access, Users: the API user gets "System: Access: Users" | saved |
 | root's SSH keys | System, Access, Users, `root`, "Authorized keys": every key root is to log in with, the controller's too where the run reaches the box over SSH | listed there; a key that stands only in root's `authorized_keys` file is removed by the first write |
-| the password | write it to a file as one line of printable ASCII, no space at either end, then `fundament secret SITE put host/<fw>/root-password --from-file <file>`; delete the file | stored |
-| plan | `fundament play SITE network.opnsense_converge -e fundament_firewall=<fw> --check` | `root password: slot host/<fw>/root-password is written to root on every run, this --check writes nothing; ...`; a line `root password: ... Root is left as it is.` names what to fix |
+| the password | write it to a file as one line of printable ASCII, no space at either end, then `fundament secret put host/<fw>/root-password --from-file <file>`; delete the file | stored |
+| plan | `fundament play network.opnsense_converge -e fundament_firewall=<fw> --check` | `root password: slot host/<fw>/root-password is written to root on every run, this --check writes nothing; ...`; a line `root password: ... Root is left as it is.` names what to fix |
 | keep a session | log in to the web interface and leave it open | |
 | first run | the same without `--check`, with `-e opnsense_converge_target_confirmed=<fw>` where the box is not disposable | `root password: slot host/<fw>/root-password is written to root on every run; ...`, no failure, one changed task for it |
 | the check | in a private browser window log in as `root` with the new password; where root logs in at the console or over SSH by password, try that too | logged in; System, Access, Users shows root's groups as before |
-| the old value | `fundament secret SITE rm host/<fw>/root-password-hash`, once the password it was made from lies elsewhere or is known to be unneeded | removed |
+| the old value | `fundament secret rm host/<fw>/root-password-hash`, once the password it was made from lies elsewhere or is known to be unneeded | removed |
 
 A wrong value: put the right one (`put ... --replace`) and run the play again; the API pair does
 not depend on root's password.
@@ -429,23 +446,6 @@ From the release with `fundament person offboard`
   directory's `ipausers`, the recovery group first, and prints them before it does. A group a
   leaver was in only for a right they had is gone with them; a group that was kept for them by hand
   is not. Nothing runs by itself: only the operator's `fundament person offboard` does.
-
-### The site is named with --site
-
-Every command that works on a site takes it as the option `--site DIR` and never as a
-positional; the environment variable `FUNDAMENT_SITE_DIR` is gone. Inside the site directory
-nothing names the site, as before: omitted, it is the nearest `site.yml` at or above the
-working directory. A call in the old form (`fundament check <dir>`, `fundament secret <dir> list`,
-`fundament part <dir>/<part> build`) is refused with exit 2 and runs on no site. What a site
-changes:
-
-| File or habit | Change |
-|---|---|
-| `Makefile` | take the release's: `fundament check --makefile-template > Makefile`; it names no site and has no `SITE` variable, so `make SITE=...` does nothing |
-| step lists, handover pages, scripts, CI | drop the site where the command runs in the site directory; from elsewhere spell `--site DIR`; a part is `--site <site dir>/<part>` |
-| `FUNDAMENT_SITE_DIR` | delete it from every shell profile and job: nothing reads it |
-
-`fundament check` lists a `Makefile` that differs from the release's as a `layout:` line.
 
 ## Who does what
 

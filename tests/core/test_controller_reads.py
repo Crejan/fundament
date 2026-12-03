@@ -58,7 +58,7 @@ def play_vars(tmp_path, monkeypatch):
 
         monkeypatch.setattr(play_module, "run_playbook", run_playbook)
         play_module.play(Namespace(playbook=playbook, extra=[], check=False, diff=False,
-                                   site_dir=str(site_dir)), {})
+                                   site=str(site_dir)), {})
         return {**DataLoader().load_from_file(str(out / PLAY_VARS)),
                 "fundament_site_dir": str(site_dir), "inventory_hostname": "localhost"}
 

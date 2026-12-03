@@ -249,7 +249,7 @@ What SSSD does not let the service tell apart:
   is not a lock, and its keys stay.
 - **A suspended user of a hosted directory.** The provider's LDAP still finds the user and states nothing
   that says suspended: the person stays in the table while in the estate's group with a key. `fundament
-  play SITE identity.offboard` removes the memberships and the keys before it suspends
+  play identity.offboard` removes the memberships and the keys before it suspends
   ([identity.md#people-on-a-hosted-directory](identity.md#people-on-a-hosted-directory)); a suspension by
   hand at the provider takes nobody out until the person also leaves the group
   ([adr](adr/hosted-directory-access-ends-by-membership-and-key.md), proposed).

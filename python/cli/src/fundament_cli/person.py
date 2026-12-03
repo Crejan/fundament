@@ -322,7 +322,7 @@ def enrol(args: argparse.Namespace) -> int:
         store.delete(mine.ref)
     except BaseException:
         _say(f"the keys are in {PERSONS}, but the code is still in {mine.ref}: run `fundament "
-             f"secret {path} rm {mine.ref}`")
+             f"secret rm --site {path} {mine.ref}`")
         raise
     if written:
         _say(f"person enrol {mine.person}: {PERSONS} holds the four keys, the code is deleted. "

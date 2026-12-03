@@ -20,8 +20,8 @@ the operator commits. Store rules:
 
 ## The commands every section uses
 
-On the controller, from any directory; SITE is the site directory, REF a line of
-`fundament secret slots`. A pointer (`shared_slots`, an entity's `secrets:`) is rotated at
+On the controller, in the site directory (from elsewhere add `--site SITE`; SITE is that
+directory), REF a line of `fundament secret slots`. A pointer (`shared_slots`, an entity's `secrets:`) is rotated at
 its owner, for every entity that points there.
 
 | Name | Commands | For |

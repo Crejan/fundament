@@ -139,8 +139,8 @@ docs/build: ## Build the reference tree, a fixture site's tree and its user guid
 	uv sync --locked
 	rm -rf $(DOCS_BUILD)
 	uv run --locked fundament doc --reference-only --out $(DOCS_BUILD)/reference
-	uv run --locked fundament doc tests/model/fixtures/sites/example --out $(DOCS_BUILD)/example
-	uv run --locked fundament doc tests/model/fixtures/sites/example --audience users \
+	uv run --locked fundament doc --site tests/model/fixtures/sites/example --out $(DOCS_BUILD)/example
+	uv run --locked fundament doc --site tests/model/fixtures/sites/example --audience users \
 		--out $(DOCS_BUILD)/example-users
 	uv run --locked python tools/docs_build.py $(DOCS_BUILD)/reference $(DOCS_BUILD)/example \
 		$(DOCS_BUILD)/example-users

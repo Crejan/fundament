@@ -80,7 +80,7 @@ with the broker's words:
   without a disabled person; one who registered no delegation is then unknown to the broker and
   cannot be blocked. The same answer comes for a person who never had approval keys. Either way
   the broker's row stays `held`: `fundament` cannot tell the two apart.
-- **After the block**, converge the broker's host (`fundament converge SITE --limit <host>
+- **After the block**, converge the broker's host (`fundament converge --limit <host>
   --no-hubs`): the person leaves its site file and their certificates are removed. The block
   stays in the broker's register.
 - **Not reached by a block:** a clearance the broker delivered before it. A service accepts a
@@ -218,7 +218,7 @@ throwaway person (a row with a passkey registered in the IdP, a membership in on
 directory's own, and one SSH key), then keep the date, the product commit and the result in the
 site's decisions file. Valid for that commit only.
 
-1. On the controller: `fundament person status <throwaway>`. See: the directory row `held`
+1. On the controller, in the site directory: `fundament person status <throwaway>`. See: the directory row `held`
    with the groups and the key, the IdP row `held` with `passkeys: 1` (and the line that the
    federation filters locked users out, or the line that it does not), and the person's passkey
    login works in a browser.
@@ -247,14 +247,13 @@ who is enrolled (a row with `approval_keys`, the broker's host converged), then 
 product commit and the result in the site's decisions file. Valid for that commit only.
 
 1. On the broker's host: `sudo page status`. See: `blocked persons:` does not name the throwaway.
-2. On the controller: mark the row disabled (`enabled: false`, `left: <today>`), `fundament check
-   SITE`, commit. Converge nothing.
-3. `fundament person offboard SITE <throwaway>`. See: no `not ended:` line for the broker, and its
+2. On the controller, in the site directory: mark the row disabled (`enabled: false`, `left: <today>`), `fundament check`, commit. Converge nothing.
+3. `fundament person offboard <throwaway>`. See: no `not ended:` line for the broker, and its
    row `nothing` with `blocked`.
 4. On the broker's host: `sudo page status`. See: `blocked persons:` names the throwaway.
-5. `fundament converge SITE --limit <broker host> --no-hubs`, then `fundament person status SITE
+5. `fundament converge --limit <broker host> --no-hubs`, then `fundament person status
    <throwaway>`. See: the broker's row is still `nothing`.
-6. `fundament person offboard SITE <throwaway>` once more. See: the task `Block the person at the
+6. `fundament person offboard <throwaway>` once more. See: the task `Block the person at the
    broker` reports no change.
 7. On the broker's host: `sudo page unblock <throwaway>`. See: `unblocked and stored: <throwaway>`.
 

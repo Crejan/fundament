@@ -56,13 +56,14 @@ warn findings go to `.cache/docslint/warn-report.md`. Both need the docratchet p
 checkout (`DOCRATCHET=<path>`, by default found beside `BEADS_DIR`) and the project
 environment of `make sync`.
 
-A site's interface is the `fundament` command, the site directory first:
+A site's interface is the `fundament` command, run in the site directory; from elsewhere
+`--site DIR` names it:
 
 ```
-fundament check SITE_DIR        # the load, the findings, the site roles, the release pin
-fundament secret SITE_DIR <op>  # the store
-fundament converge SITE_DIR     # the hosts, from a clean clone on main
-fundament play SITE_DIR <collection>.<playbook>
+fundament check                 # the load, the findings, the site roles, the release pin
+fundament secret <op>           # the store
+fundament converge              # the hosts, from a clean clone on main
+fundament play <collection>.<playbook>
 ```
 
 [doc/converge/index.md#the-commands](doc/converge/index.md#the-commands).
