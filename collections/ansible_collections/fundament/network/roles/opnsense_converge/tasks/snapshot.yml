@@ -1,0 +1,66 @@
+---
+# The appliance's whole configuration, private keys included, kept in the store's
+# opnsense_converge_snapshot_slot, once before the run's first write and once after its last
+# (opnsense_converge_snapshot_stage). The download is the newest file of /conf/backup, which
+# OPNsense writes after every save, a GUI change among them.
+
+- name: Download the appliance's configuration
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ opnsense_converge_backup_path }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    return_content: true
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_backup
+
+# A box with no backup to offer answers 200 and nothing; a cut transfer lacks the end.
+- name: Fail if no whole configuration came back
+  ansible.builtin.fail:
+    msg: >-
+      configuration snapshot {{ opnsense_converge_snapshot_stage }}: GET
+      {{ opnsense_converge_backup_path }} answered HTTP
+      {{ opnsense_converge_backup.status | default('none') }} and no whole configuration:
+      the API user needs the privilege "Diagnostics: Configuration History", and the box
+      must keep at least one backup (System, Configuration, History).
+      {{ opnsense_converge_snapshot_lost[opnsense_converge_snapshot_stage] }}
+  when: >-
+    opnsense_converge_backup.status | default(0) != 200
+    or '<opnsense>' not in (opnsense_converge_backup.content | default(''))
+    or not (opnsense_converge_backup.content | default('') | trim).endswith('</opnsense>')
+
+# A secret task's output is hidden, its reason with it: the rescue says it.
+- name: Keep the configuration in the store where it changed
+  block:
+    - name: Write the configuration into the store
+      fundament.core.secret_put:
+        ref: "{{ opnsense_converge_snapshot_slot }}"
+        content: "{{ opnsense_converge_backup.content }}"
+        replace: true
+      no_log: true
+      register: opnsense_converge_snapshot
+  rescue:
+    - name: Fail with why the store did not take the configuration
+      ansible.builtin.fail:
+        msg: >-
+          configuration snapshot {{ opnsense_converge_snapshot_stage }}:
+          {{ ansible_failed_result.msg | default('the store refused it') }}.
+          {{ opnsense_converge_snapshot_lost[opnsense_converge_snapshot_stage] }}
+
+- name: Report the configuration snapshot
+  ansible.builtin.debug:
+    msg: >-
+      configuration snapshot {{ opnsense_converge_snapshot_stage }}:
+      {{ opnsense_converge_snapshot_slot }}
+      {{ 'unchanged' if not opnsense_converge_snapshot.changed
+         else 'differs; a run would store it' if ansible_check_mode
+         else 'committed in the controller store, not pushed' if opnsense_converge_snapshot.push_pending
+         else 'stored' }}

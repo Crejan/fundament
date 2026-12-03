@@ -50,7 +50,7 @@ from .errors import (
     StoreUnreachable,
     TransactionConflict,
 )
-from .provider import Provider, Status, outside_sandbox
+from .provider import Provider, Status, Unpushed, outside_sandbox
 from .refs import Ref, parse_stored
 
 SENTINEL = ".fundament-store"
@@ -824,6 +824,50 @@ class GitCrypt(Provider):
         finally:
             handle.close()
 
+    def unpushed(self) -> Unpushed | None:
+        if not self.present():
+            return None
+        git, _branch = self._ready()
+        with self._shared(git):
+            commits = git.out("log", "--reverse", "--abbrev=12", "--format=%h %s",
+                              "@{upstream}..HEAD").splitlines()
+        if not commits:
+            return None
+        return Unpushed(str(self.root), self.settings["remote"], tuple(commits))
+
+    def push(self) -> int:
+        git, branch = self._ready(write=True)
+        handle = self._lock(git, "push", branch)
+        try:
+            _survivors_gone(git)
+            if git.out("status", "--porcelain"):
+                raise TransactionConflict(f"{self.root}: the checkout is not clean; "
+                                          "nothing pushed")
+            count = int(git.out("rev-list", "--count", "@{upstream}..HEAD"))
+            if count:
+                self._push_pending(git, branch)
+            return count
+        finally:
+            handle.close()
+
+    def _push_pending(self, git: _Git, branch: str) -> None:
+        """The commits an earlier call left, checked and pushed; under the store's lock."""
+        self._pending_encrypted(git)
+        outcome = self._push(git, branch)
+        if outcome == "conflict":
+            # A pending commit may hold a minted value whose old one is already void
+            # (decision 15): it is kept, and a person resolves the conflict.
+            pending = git.out("log", "--format=%s", "@{upstream}..HEAD").splitlines()
+            refs = ", ".join(s.split(" ", 2)[-1] for s in pending)
+            raise NotPushed(
+                f"{self.root}: the unpushed commit(s) for {refs} conflict with the "
+                "remote; resolve by hand (pull --rebase, keep the minted value, "
+                "push); every write fails until then; nothing changed",
+                committed=False)
+        if outcome != "pushed":
+            raise NotPushed(f"{self.root}: earlier commits are not pushed; "
+                            "nothing changed", committed=False)
+
     def _transaction(self, op: str, ref: Ref, data: bytes | None) -> bool:
         git, branch = self._ready(write=True)
         if data is not None:
@@ -836,21 +880,7 @@ class GitCrypt(Provider):
                 raise TransactionConflict(f"{self.root}: the checkout is not clean; "
                                           "nothing changed")
             if int(git.out("rev-list", "--count", "@{upstream}..HEAD")):
-                self._pending_encrypted(git)
-                outcome = self._push(git, branch)
-                if outcome == "conflict":
-                    # A pending commit may hold a minted value whose old one is already void
-                    # (decision 15): it is kept, and a person resolves the conflict.
-                    pending = git.out("log", "--format=%s", "@{upstream}..HEAD").splitlines()
-                    refs = ", ".join(s.split(" ", 2)[-1] for s in pending)
-                    raise NotPushed(
-                        f"{self.root}: the unpushed commit(s) for {refs} conflict with the "
-                        "remote; resolve by hand (pull --rebase, keep the minted value, "
-                        "push); every write fails until then; nothing changed",
-                        committed=False)
-                if outcome != "pushed":
-                    raise NotPushed(f"{self.root}: earlier commits are not pushed; "
-                                    "nothing changed", committed=False)
+                self._push_pending(git, branch)
             if not self._pull(git, branch):
                 if not self._reachable(git):
                     raise StoreUnreachable(f"{self.settings['remote']}: pull failed; "

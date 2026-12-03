@@ -342,7 +342,8 @@ In order, each step refusing before the next:
 8. The [configuration](#hermetic-ansible), the run files, the store and
    [its refresh](#the-store-refresh), the host-key files and `ssh_config`, the agent,
    the scan and probe of hosts.
-9. `ansible-playbook`, then the [report](#the-report).
+9. `ansible-playbook`, then the [report](#the-report) and
+   [the end-of-run check](#the-end-of-run-check).
 
 Teardown runs on every exit path, signals included: it stops the child (TERM, then
 KILL), merges first contacts back into the carried known-hosts file, stops the
@@ -836,7 +837,7 @@ copy of its own (the keychain) does nothing.
 A clone only ahead of its remote (a write whose push failed, a minted value among them) holds
 everything the remote has: the run goes on, nothing is pushed, and the report says
 `store refresh: git-crypt: the clone holds <n> commit(s) its remote lacks; the next store write
-pushes them`.
+pushes them`. The run's end [names them and asks](#the-end-of-run-check).
 
 Refused with exit 4, nothing changed:
 
@@ -852,6 +853,44 @@ Refused with exit 4, nothing changed:
 
 `store_refresh = false` in the [controller settings](#controller-settings) skips the refresh;
 every report then has the line `store refresh: skipped: store_refresh = false in <file>`.
+
+## The end-of-run check
+
+A write that stays in one controller's clone is read by no other controller. So every run that
+opened the store ends by saying which commits the clone holds and its remote lacks
+(`cli.run_verb`, `Store.unpushed`): `converge`, `play`, `ca revoke` and the plays of
+`person status` and `person offboard`, each run of `part build` its own; failed runs and
+`--check` too. A run refused before it opens the store has nothing to check. Nothing is
+fetched: the answer is what the remote lacked at the clone's last fetch or push, so it is given
+offline as well. The lines close the report:
+
+```
+store unpushed: git-crypt: the clone <dir> holds 2 commit(s) its remote origin lacks:
+store unpushed: git-crypt:   <commit> secret: replace host/fw/config-snapshot
+store unpushed: git-crypt:   <commit> secret: put host/hv1/zfs-key-tank
+```
+
+With a terminal (stdin and stderr both one, and no `--json`) the run then asks, after the
+report:
+
+```
+git-crypt: push the 2 commit(s) now? [y/N]
+```
+
+`y` or `yes` pushes them under the checks of a store write
+([../secret-store/providers.md#the-transaction](../secret-store/providers.md#the-transaction)),
+rebasing as one does. The outcome is printed and joins the report:
+
+| Case | Line |
+|---|---|
+| pushed | `store push: git-crypt: pushed 2 commit(s)` |
+| the push failed (remote out of reach or refusing, a conflict, an unclean checkout) | `store push: git-crypt: not pushed: <why>; the commits stay in the clone` |
+| any other answer, end of input, Ctrl-C | `store push: git-crypt: not pushed; the next store write pushes them` |
+| no terminal, or `--json` | no question: `store push: git-crypt: not pushed (no terminal to ask); the next store write pushes them` |
+
+The exit code is the run's own in every case, whatever the answer or the push's outcome. A clone
+that cannot be read (locked, mid-rebase) says `store unpushed: cannot be checked: <why>`. A
+provider without a copy of its own (the keychain) says nothing.
 
 ## Hermetic Ansible
 
@@ -1138,7 +1177,8 @@ public fields, the first `fundament_exit` and the recap per host, in `play.json`
 adds site, commit, product versions, targets, `mode: check (diff)` under `--check` (`mode: diff` under `--diff` alone), hubs, refusals,
 per contacted host the key its connections accept, the probes, the hosts whose host key
 delivery is pending (`carried-pre-delivery` or `rekey`, a run line, not a load finding), first contacts, scans with the import to make, the public files
-to commit and the hosts trusted on first use, and writes `report.json` and `report.txt`, with the
+to commit, the hosts trusted on first use and, last,
+[the end-of-run check](#the-end-of-run-check), and writes `report.json` and `report.txt`, with the
 text to stderr. `report.text` escapes control characters, so site text cannot drive the terminal
 or forge a line. The store's walk warning at half the bound appears here too.
 

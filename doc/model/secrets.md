@@ -201,7 +201,7 @@ for one; among them the directory's admin and directory manager passwords,
 the dashboards' admin password, the installer's disk passphrase and root
 hash (site), the controller's automation key (class `managed`, site) and
 the appliance's API pair, root password (a router VM's as a hash, a delivered box's itself),
-config push key and optional firmware subscription (class `firewall`). The rows, each commented with
+configuration snapshot and optional firmware subscription (class `firewall`). The rows, each commented with
 the specification it comes from, are `catalogue/service-types.yml` and
 `catalogue/classes.yml`.
 

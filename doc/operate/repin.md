@@ -42,6 +42,52 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### The export receiver is gone; the converge keeps the appliance's configuration
+
+From the release where every converge of the appliance keeps its configuration in the secret
+store ([../network.md#the-configuration-snapshot](../network.md#the-configuration-snapshot)),
+the product has no role `fundament.network.opnsense_config_repo`, no class
+`firewall-config-repo` and no slot `host/<fw>/config-push-key`. Every site with an appliance
+sees:
+
+- The line `slot host/<fw>/config-push-key (class firewall): nothing on this site reads it, ...`
+  is gone; an acknowledged entry of that text shows as `no such finding any more`: delete it.
+- A new slot, `host/<fw>/config-snapshot`, which the converge writes; nothing is imported.
+- The appliance's API user needs the privilege "Diagnostics: Configuration History" unless it
+  holds every privilege: the operator sets it on the box (System, Access) before the next run,
+  else the run, `--check` included, stops at the snapshot. A run's first `--check` says
+  `configuration snapshot before: host/<fw>/config-snapshot differs; a run would store it`.
+- Every run now ends by asking the operator to push where the store clone holds commits its
+  remote lacks ([../converge/index.md#the-end-of-run-check](../converge/index.md#the-end-of-run-check)).
+
+A site that modelled the receiver removes, in its files (the load refuses the class and the
+params by their old names):
+
+| Where | Removed |
+|---|---|
+| `hosts/<receiver>.yml` or `classes.yml` | the class `firewall-config-repo` |
+| the receiver's `params` | `fundament.network.opnsense_config_repo.opnsense_config_repo_dataset`, `_home`, and `_user`, `_shell` where set |
+| `backups.yml`, `storage.yml` | what names the receiver's dataset, once its history is no longer wanted |
+| `policy.yml` | the flow that admitted the appliance to the receiver's SSH for the push; then `fundament flows --site SITE --apply` |
+
+A site that holds halves of the key, modelled receiver or not, drops them. The operator, on the
+controller, in the site checkout:
+
+| Command | Expect |
+|---|---|
+| `fundament secret SITE exists host/<fw>/config-push-key` | exit 0: a value is stored; exit 3: none, and only a file `public/host/<fw>/config-push-key.pub`, where there is one, is removed with `git rm` |
+| after exit 0: `fundament secret SITE rm host/<fw>/config-push-key`, typing the ref back | `removed with its public file`, or `removed` |
+| commit `public/`, then `fundament secret SITE check` | no line names `config-push-key` |
+
+By hand outside the model, since no converge removes anything:
+
+- On the appliance: switch the os-git-backup plugin's push off (System, Configuration, Backups)
+  and delete the private key entered there; the plugin may go (System, Firmware, Plugins).
+- On a host that was the receiver, as root, HOME and DATASET being the two removed params:
+  `userdel opnsense-git` (or the `_user` set), `git config --global --fixed-value --unset-all
+  safe.directory HOME/config.git`, and `zfs destroy -r DATASET` only once the repository's history is
+  no longer wanted: the store does not take it over.
+
 ### A host's directory entry holds its slot key alone
 
 From the release where the directory's converge sets the SSH keys of its host entries

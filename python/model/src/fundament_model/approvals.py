@@ -76,7 +76,6 @@ def _held(site: Site) -> list[tuple[str, str]]:
         if site.broker_key_public else []
     for what, halves in (("account {}'s key", site.account_public),
                          ("estate {}'s node key", site.node_keys),
-                         ("host {}'s config push key", site.config_push_keys),
                          ("host {}'s cluster key", site.cluster_keys),
                          ("host {}'s SSH host key", site.host_key_public),
                          ("host {}'s carrier key", site.carrier_keys)):

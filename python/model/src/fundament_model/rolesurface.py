@@ -221,9 +221,6 @@ ROLE_EXCEPTIONS: dict[tuple[str, str], str] = {
     ("fundament.network.netbird_inventory", "apt-insecure"):
         "the mesh inventory's report renders on the controller into the run's output "
         "directory; the role writes no apt text",
-    # the module `user` has an argument called shell, and the rule reads keys
-    ("fundament.network.opnsense_config_repo", "shell"):
-        "ansible.builtin.user's shell argument, not a shell task",
     ("fundament.network.opnsense_bootstrap", "delegate"):
         "the reboot is watched from the carrier, the one host that sees the box go down",
     ("fundament.network.opnsense_converge", "delegate"):

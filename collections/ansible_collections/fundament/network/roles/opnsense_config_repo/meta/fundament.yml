@@ -1,5 +1,0 @@
----
-bound:
-  - opnsense_config_repo_pubkey
-  - opnsense_config_repo_from
-  - opnsense_config_repo_kit_prefix

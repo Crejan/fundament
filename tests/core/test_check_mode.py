@@ -149,10 +149,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         "the base system's unit; failed_when: false takes its absence as the wanted state",
     ("edge.acme_issuer", "Read the SANs of the existing certificates"):
         "failed_when false: a missing openssl reads as no certificate",
-    ("network.opnsense_config_repo", "Look for the receiving dataset"):
-        "failed_when false: zfs ships with the host's base",
-    ("network.opnsense_config_repo", "Read the paths root already trusts"):
-        "failed_when false: a missing git reads as nothing trusted",
     ("virt.proxmox", "Look for the nag"): "grep ships with the base system",
     ("virt.proxmox", "Read the node config"): "pvenode ships with Proxmox VE",
     ("virt.proxmox_cluster", "Read the cluster state"): "pvecm ships with Proxmox VE",

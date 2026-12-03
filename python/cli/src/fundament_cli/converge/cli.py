@@ -63,6 +63,8 @@ SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT)
 TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]*")
 # ansible-playbook gets this long to stop on TERM before it is killed.
 CHILD_STOP_SEC = 10.0
+# The fact that holds the run's open store until `run_verb` takes it; never part of a report.
+STORE = "store"
 
 
 class Interrupted(ConvergeError):
@@ -449,6 +451,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             plan.write(run)
             # The view from the snapshot; public halves the gate writes go to the checkout.
             store = open_store(snap, public_root=site_dir / "public", checkout=site_dir)
+            facts[STORE] = store  # for the end-of-run check, which outlives this run's failure
             if settings.store_refresh:
                 refresh_store(store, info.key, facts)
             strict = ssh.play_targets(site, inv.groups.get(MANAGED, ()))
@@ -586,9 +589,49 @@ def _code(exc: Exception) -> int:
     return FAILED
 
 
-def run_verb(body: Callable[[dict[str, Any]], int], verb: str = "converge") -> int:
+def unpushed_writes(store, facts: dict[str, Any]) -> dict[str, int]:
+    """The end-of-run check: the commits of the store's clones their remotes lack, named in
+    the report, and how many each provider holds. A write that stays on one controller is
+    read by no other, so every run says it, whatever its own outcome."""
+    try:
+        found = store.unpushed()
+    except Exception as exc:  # a check that cannot run says so, and never the run's failure
+        facts["store_unpushed"] = [f"cannot be checked: {exc}"]
+        return {}
+    for type_, held in found.items():
+        facts.setdefault("store_unpushed", []).extend([
+            f"{type_}: the clone {held.copy} holds {len(held.commits)} commit(s) its remote "
+            f"{held.remote} lacks:", *(f"{type_}:   {line}" for line in held.commits)])
+    return {type_: len(held.commits) for type_, held in found.items()}
+
+
+def push_answer(store, type_: str, count: int, ask: bool) -> str:
+    """What became of `type_`'s unpushed commits: pushed where the person at the terminal
+    says so, else left, with why."""
+    left = "not pushed; the next store write pushes them"
+    if not (ask and sys.stdin.isatty() and sys.stderr.isatty()):
+        return f"{type_}: not pushed (no terminal to ask); the next store write pushes them"
+    sys.stderr.write(f"{type_}: push the {count} commit(s) now? [y/N] ")
+    sys.stderr.flush()
+    try:
+        answer = sys.stdin.readline()
+    except KeyboardInterrupt:
+        answer = ""
+    if not answer.endswith("\n"):  # EOF or Ctrl-C leaves the prompt's line open
+        sys.stderr.write("\n")
+    if answer.strip().lower() not in ("y", "yes"):
+        return f"{type_}: {left}"
+    try:
+        return f"{type_}: pushed {store.push(type_)} commit(s)"
+    except Exception as exc:
+        return f"{type_}: not pushed: {exc}; the commits stay in the clone"
+
+
+def run_verb(body: Callable[[dict[str, Any]], int], verb: str = "converge",
+             ask: bool = True) -> int:
     """`body` under the signals, and its report: every failure is a report line and a code,
-    never a trace."""
+    never a trace. A run that opened the store ends with the check for unpushed commits,
+    which asks to push them at a terminal unless `ask` is off; the code stays the run's."""
     facts: dict[str, Any] = {"verb": verb, "site": "-", "versions": release.versions(),
                              "targets": []}
     previous = {s: signal.signal(s, _raise_on) for s in SIGNALS}
@@ -609,9 +652,19 @@ def run_verb(body: Callable[[dict[str, Any]], int], verb: str = "converge") -> i
         for s, handler in previous.items():
             signal.signal(s, handler)
     facts["exit"] = code
+    store = facts.pop(STORE, None)
+    unpushed = unpushed_writes(store, facts) if store is not None else {}
     out = Path(facts["output"]) if facts.get("output") else None
-    text = report.write(out, facts) if out is not None and out.is_dir() else report.text(facts)
-    sys.stderr.write(text)
+
+    def written() -> str:
+        return report.write(out, facts) if out is not None and out.is_dir() else report.text(facts)
+
+    sys.stderr.write(written())
+    for type_, count in unpushed.items():
+        line = push_answer(store, type_, count, ask)
+        facts.setdefault("store_push", []).append(line)
+        sys.stderr.write(report.escaped(f"store push: {line}") + "\n")
+        written()  # the kept report says what became of them
     return code
 
 

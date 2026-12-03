@@ -199,5 +199,14 @@ opnsense_converge_nat:
   probe_path: /api/firewall/source_nat/get
   minimum: "26.1"
 
+# The configuration: the newest backup the box holds, as it is stored there ("this" is the
+# box itself). What a failed snapshot leaves, by its stage.
+opnsense_converge_backup_path: /api/core/backup/download/this
+opnsense_converge_snapshot_lost:
+  before: Nothing was written to the appliance.
+  after: >-
+    The appliance is written; the snapshot before the next run's writes records the state
+    this run left.
+
 # The firmware status: a GET returns the last check and starts none (a POST runs one first).
 opnsense_converge_firmware_path: /api/core/firmware/status

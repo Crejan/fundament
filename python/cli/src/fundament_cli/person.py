@@ -369,7 +369,7 @@ def _line(row: dict[str, str]) -> str:
     return text
 
 
-def _asked(path: Path, site: Site, login: str, playbook: str, check: bool
+def _asked(path: Path, site: Site, login: str, playbook: str, check: bool, ask: bool
            ) -> tuple[int, dict[str, Any], list[leaver.Holder]]:
     """A people play on the site's hosts through the runner: its code and what it reported."""
     from .converge import play as plays
@@ -383,7 +383,7 @@ def _asked(path: Path, site: Site, login: str, playbook: str, check: bool
         seen["facts"] = facts
         return plays.play(run, facts)
 
-    code = cli.run_verb(body, "play")
+    code = cli.run_verb(body, "play", ask=ask)
     return code, (seen["facts"].get("play") or {}), plan
 
 
@@ -414,7 +414,7 @@ def status(args: argparse.Namespace) -> int:
     own rows come from its listing; the model names the rest. A holder without an answer is
     `not asked`. Exit 0 only where every row is `nothing`."""
     path, site = _site(args.site_dir)
-    code, reported, plan = _asked(path, site, args.login, STATUS_PLAY, True)
+    code, reported, plan = _asked(path, site, args.login, STATUS_PLAY, True, not args.json)
     rows = _rows(path, site, args.login, reported, plan)
     _print(rows, args.json)
     return _verdict(code, rows)
@@ -432,13 +432,14 @@ def offboard(args: argparse.Namespace) -> int:
         raise Refused("; ".join(exc.problems)) from None
     ended, failed = OK, []
     if not args.check:
-        ended, reported, _ = _asked(path, site, args.login, OFFBOARD_PLAY, False)
+        ended, reported, _ = _asked(path, site, args.login, OFFBOARD_PLAY, False,
+                                    not args.json)
         stated = (reported.get("stated") or {}).values()
         failed = [f"{row['holder']}: {row['failed']}" for host in stated
                   for row in host.get("person_offboard", [])]
         for line in failed:
             _say(f"person offboard: not ended: {line}")
-    code, reported, plan = _asked(path, site, args.login, STATUS_PLAY, True)
+    code, reported, plan = _asked(path, site, args.login, STATUS_PLAY, True, not args.json)
     rows = _rows(path, site, args.login, reported, plan)
     if args.check:
         would = [r["holder"] for r in rows if (r["holder"], r["host"]) in ending

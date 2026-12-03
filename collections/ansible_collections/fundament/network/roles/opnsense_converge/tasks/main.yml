@@ -2,7 +2,8 @@
 # One appliance's whole run: refuse an unconfirmed target, report its firmware status, read what
 # stands, resolve the hand-made subnets the model's reservations point at and adopt the ones the
 # model owns, say what the repo did not derive, stop at a hand-made item that holds a row
-# (unless this run takes them over), converge.
+# (unless this run takes them over), keep its configuration in the store, converge, keep it
+# again.
 
 - name: Check who this run is allowed to write to
   ansible.builtin.import_tasks: guard.yml
@@ -62,26 +63,41 @@
       --check run has shown the steps.
     quiet: true
 
-- name: Take the hand-made items over
-  ansible.builtin.include_tasks: takeover.yml
+# Nothing is written to the box without it.
+- name: Keep the configuration as it stands before the first write
+  ansible.builtin.include_tasks: snapshot.yml
   vars:
-    opnsense_converge_takeover_steps: >-
-      {{ opnsense_converge_wanted | fundament.network.opnsense_takeover_steps(opnsense_converge_foreign) }}
-  when: opnsense_converge_takeover | bool
+    opnsense_converge_snapshot_stage: before
 
-- name: Converge what the model declares
-  ansible.builtin.import_tasks: apply.yml
+- name: Write the appliance
+  block:
+    - name: Take the hand-made items over
+      ansible.builtin.include_tasks: takeover.yml
+      vars:
+        opnsense_converge_takeover_steps: >-
+          {{ opnsense_converge_wanted | fundament.network.opnsense_takeover_steps(opnsense_converge_foreign) }}
+      when: opnsense_converge_takeover | bool
 
-# Last, so a refused key holds back no policy; a run narrowed to one host leaves it alone.
-- name: Give a delivered box the subscription key its slot holds
-  ansible.builtin.include_tasks: subscription.yml
-  when:
-    - opnsense_converge_subscription_slot | length > 0
-    - opnsense_converge_owner | length == 0
+    - name: Converge what the model declares
+      ansible.builtin.import_tasks: apply.yml
 
-# After the rest, so neither a refused value nor a missing privilege holds back anything else.
-- name: Give a delivered box the root password its slot holds
-  ansible.builtin.include_tasks: root_password.yml
-  when:
-    - opnsense_converge_root_password_slot | length > 0
-    - opnsense_converge_owner | length == 0
+    # Last, so a refused key holds back no policy; a run narrowed to one host leaves it alone.
+    - name: Give a delivered box the subscription key its slot holds
+      ansible.builtin.include_tasks: subscription.yml
+      when:
+        - opnsense_converge_subscription_slot | length > 0
+        - opnsense_converge_owner | length == 0
+
+    # After the rest, so neither a refused value nor a missing privilege holds back anything else.
+    - name: Give a delivered box the root password its slot holds
+      ansible.builtin.include_tasks: root_password.yml
+      when:
+        - opnsense_converge_root_password_slot | length > 0
+        - opnsense_converge_owner | length == 0
+  # A run that stops halfway has written too.
+  always:
+    - name: Keep the configuration as the run leaves it
+      ansible.builtin.include_tasks: snapshot.yml
+      vars:
+        opnsense_converge_snapshot_stage: after
+      when: not ansible_check_mode

@@ -32,7 +32,7 @@ from .errors import (
 from .generators import Public, generator
 from .kinds import decode, normalise
 from .owner import require
-from .provider import Provider, Scoped, Status, outside_sandbox, provider_class
+from .provider import Provider, Scoped, Status, Unpushed, outside_sandbox, provider_class
 from .refs import PARTS, Ref, entity_check, parse_prefix, parse_ref, under
 from .settings import load_settings
 from .settings import settings_path as default_settings
@@ -409,6 +409,14 @@ class Store:
         (`Provider.refresh`): type -> what was done."""
         return {t: line for t, p in sorted(self.providers.items())
                 if (line := p.refresh()) is not None}
+
+    def unpushed(self) -> dict[str, Unpushed]:
+        """Each provider whose copy holds writes its remote lacks (`Provider.unpushed`)."""
+        return {t: found for t, p in sorted(self.providers.items())
+                if (found := p.unpushed()) is not None}
+
+    def push(self, type_: str) -> int:
+        return self.providers[type_].push()
 
     # -- check and gate -----------------------------------------------------------------
 

@@ -493,7 +493,7 @@ def test_status_writes_nothing(world, monkeypatch):
         return 0
 
     monkeypatch.setattr(plays, "play", stub)
-    monkeypatch.setattr(person.cli, "run_verb", lambda body, verb: body({}))
+    monkeypatch.setattr(person.cli, "run_verb", lambda body, verb, ask: body({}))
     tree = {p: p.read_bytes() for p in world.site.rglob("*") if p.is_file()}
     code, out, _err = world.run("status", str(world.site), "carol", "--json", terminal=False)
     assert code == 1 and json.loads(out)
@@ -508,7 +508,7 @@ def test_offboard_refuses_an_enabled_row(world, monkeypatch):
         raise AssertionError("a play started for an enabled person")
 
     monkeypatch.setattr(plays, "play", never)
-    monkeypatch.setattr(person.cli, "run_verb", lambda body, verb: body({}))
+    monkeypatch.setattr(person.cli, "run_verb", lambda body, verb, ask: body({}))
     for argv in (("offboard", str(world.site), "carol"),
                  ("offboard", str(world.site), "carol", "--check")):
         code, _out, err = world.run(*argv, terminal=False)

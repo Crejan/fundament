@@ -196,15 +196,14 @@ firewall:
   kinds: [appliance]
   profiles: [firewall]
   # The appliance's API pair, root's password (a router VM's seed takes its hash, a delivered
-  # box's converge the password itself), config push key and an optional firmware
-  # subscription.
+  # box's converge the password itself), the converge's snapshot of its configuration and an
+  # optional firmware subscription.
   secrets:
     - {ns: host, key: api-key, kind: text, gate: generate, generator: token}
     - {ns: host, key: api-secret, kind: text, gate: generate, generator: token}
     - {ns: host, key: root-password-hash, kind: hash, gate: stop, placed: true}
     - {ns: host, key: root-password, kind: text, gate: stop, placed: false}
-    - {ns: host, key: config-push-key, kind: blob, gate: generate, generator: ssh-key,
-       read_by: fundament.network.opnsense_config_repo}
+    - {ns: host, key: config-snapshot, kind: blob, gate: mint, replace: true, required: false}
     - {ns: host, key: firmware-subscription, kind: text, gate: stop, required: false}
 
 # fundament.virt
@@ -239,8 +238,3 @@ wireguard-fallback:
   description: Opens public SSH only while the tunnel's deciding peer has no handshake.
   implies: [wireguard-spoke]
   profiles: [network-fallback]
-
-firewall-config-repo:
-  description: Receives the firewall's config export in a bare repository.
-  implies: [managed]
-  profiles: [firewall-config-repo]

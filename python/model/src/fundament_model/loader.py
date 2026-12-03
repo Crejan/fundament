@@ -718,12 +718,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
                    approval_ca_public=half(APPROVAL_CA),
                    broker_key_public=half(
                        f"service/{broker.name}/{BROKER_KEY}") if broker else None,
-                   node_keys={name: key for name, key in node_keys.items() if key},
-                   # network collection: the export receiver authorises the firewall's key.
-                   config_push_keys={
-                       h: key for h in sorted(site.hosts)
-                       if "firewall" in site.hosts[h].classes
-                       and (key := half(f"host/{h}/config-push-key"))})
+                   node_keys={name: key for name, key in node_keys.items() if key})
     if site.part is None:  # a part has no CA: it reads no half of one, its site's neither
         site = replace(site, site_ca_cert=_site_ca_cert(c, site_dir),
                        site_ca_intermediate=_site_ca_cert(c, site_dir, SITE_CA_INTERMEDIATE,

@@ -2847,6 +2847,7 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
             f"host/{host}/firmware-subscription" if h.placement is None else "",
         "opnsense_converge_root_password_slot":
             f"host/{host}/root-password" if h.placement is None else "",
+        "opnsense_converge_snapshot_slot": f"host/{host}/config-snapshot",
     }
 
 
@@ -2920,26 +2921,6 @@ def bind_opnsense_captive_portal(site: Site, host: str) -> dict[str, Any]:
             "opnsense_captive_portal_api_key": Lookup(f"host/{host}/api-key"),
             "opnsense_captive_portal_api_secret": Lookup(f"host/{host}/api-secret"),
             "opnsense_captive_portal_portals": _portal_rows(site, host)}
-
-
-def bind_opnsense_config_repo(site: Site, host: str) -> dict[str, Any]:
-    """The push key and management address of the site's one firewall."""
-    require_host(site, host)
-    firewalls = [h for h in sorted(site.hosts) if "firewall" in site.hosts[h].classes]
-    if len(firewalls) != 1:
-        why = Refusal(f"host {host}: {len(firewalls)} firewalls; the export repository takes one")
-        pubkey: str | Refusal = why
-        source: str | Refusal = why
-    else:
-        fw = firewalls[0]
-        pubkey = site.config_push_keys.get(fw) or Refusal(
-            f"host {host}: public/host/{fw}/config-push-key.pub is missing; create the slot "
-            f"(`fundament secret init host/{fw}/config-push-key`) and commit the file")
-        source = _management_address(site, fw) or Refusal(
-            f"host {host}: firewall {fw} holds no address on a management segment")
-    return {"opnsense_config_repo_pubkey": pubkey, "opnsense_config_repo_from": source,
-            "opnsense_config_repo_kit_prefix": _level_value(
-                site, host, f"{HOST_KIT}.host_kit_prefix")}
 
 
 # fundament.observability: the hubs take the domains' contributions from the model, and

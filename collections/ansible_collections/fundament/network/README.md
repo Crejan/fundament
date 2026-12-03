@@ -12,7 +12,6 @@ Options of each role: `ansible-doc -t role`; the traps are in each role's README
 | `mesh_peer` | the client of the site's mesh provider, enrolled once, forwarding where it routes | a `mesh-peer` service whose provider names `driver: netbird` (home-fix-b) |
 | `dns_zone` | NSD serving the host's `dns-zone` services, filled by their sync jobs | a `dns-zone` service on the host |
 | `unbound_stub_zones` | a stub zone per `dns-zone` in the site's Unbound | a converged host providing a `dns` service on a site with zones |
-| `opnsense_config_repo` | the receiver of the appliance's export | class `firewall-config-repo` |
 | `opnsense_bootstrap`, `opnsense_converge`, `opnsense_captive_portal` | the appliance | the playbooks below, never a converge |
 | `netbird_inventory` | the mesh account's objects against the model's, a report | `mesh_inventory.yml`, never a converge |
 

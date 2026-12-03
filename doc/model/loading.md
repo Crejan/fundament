@@ -151,8 +151,7 @@ Stage 7 reads the public halves the store writes under `public/`: the
 automation key's, each estate's node key, each cluster member's cluster key,
 each carrier's carrier key, each converged host's SSH host key, the command
 accounts' keys, the site CA's certificate, online signer certificate and SSH CA
-key, the approvals CA's key, the broker's signing key, each firewall's config
-push key, and the realm CA's file. Every file is read under the same rules
+key, the approvals CA's key, the broker's signing key, and the realm CA's file. Every file is read under the same rules
 (`loader._public_text`: no link on any component, a regular file, the ceiling,
 ASCII; absent is `None`). A key's half is one whole SSH public key line, as the
 automation key's below; the site CA's and the online signer's certificate is one

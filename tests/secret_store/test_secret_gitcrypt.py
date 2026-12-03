@@ -329,6 +329,27 @@ def test_a_clone_only_ahead_passes_the_refresh_and_a_diverged_one_is_refused(wor
     assert world.git(world.b, "rev-parse", "HEAD").stdout.strip() == head
 
 
+def test_unpushed_writes_are_named_and_pushed_on_request(world, monkeypatch):
+    """What a run's end reads and sends: the commits the remote lacks by their subjects,
+    offline too; a push that cannot reach the remote keeps them."""
+    a = world.provider(world.a)
+    assert a.unpushed() is None
+    push, down = a._push, world.root / "down.git"
+    monkeypatch.setattr(a, "_push", lambda git, branch: (world.remote.rename(down),
+                                                         push(git, branch))[1])
+    with pytest.raises(NotPushed, match="committed, not pushed"):
+        a.put(R("host/h1/minted"), b"m")
+    monkeypatch.undo()
+    held = a.unpushed()  # the remote is still gone: nothing is fetched
+    assert held.remote == "origin" and held.copy == str(world.a)
+    assert [line.split(" ", 1)[1] for line in held.commits] == ["secret: put host/h1/minted"]
+    with pytest.raises(NotPushed, match="not pushed"):
+        a.push()
+    down.rename(world.remote)
+    assert a.push() == 1 and a.unpushed() is None
+    assert world.log()[0] == "secret: put host/h1/minted"
+
+
 def test_a_put_after_an_interrupted_write_repairs_and_stores(world, tmp_path):
     """Each state a dead write leaves that a write repairs (the store's own rebase, a
     marker without a rebase, a commit not pushed), then a write through the Store: put,

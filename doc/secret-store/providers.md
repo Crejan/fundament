@@ -12,6 +12,10 @@ an interrupted write left, as its `put` would: `Store.put`, `init` and
 those reads see the repaired store; `Store.gate` calls it only when a read
 is refused on a provider that one of its `generate` slots routes to (a gate
 with none stays a read).
+`refresh`, `unpushed` and `push` (none, none and `0` unless the provider overrides them) are for
+a provider with a copy of its own on the controller
+([The refresh before a run](#the-refresh-before-a-run),
+[Unpushed commits at a run's end](#unpushed-commits-at-a-runs-end)).
 `planted` (none unless the provider overrides it) is the refs whose value
 took no key to put there, for `check`
 ([What a read checks](#what-a-read-checks)).
@@ -392,6 +396,16 @@ ahead of its remote holds all the remote has and passes; its commits stay for th
 step 3 to push. A clone that diverged is refused with `TransactionConflict`, naming both commits;
 nothing is pushed, merged or reset, since a pending commit may hold a minted value
 ([A conflicting pending commit](#a-conflicting-pending-commit)).
+
+### Unpushed commits at a run's end
+
+`unpushed` answers the commits of `@{upstream}..HEAD`, oldest first, each as its short id and
+subject (`secret: <op> <ref>`, no value), with the checkout and the remote's name; None for none.
+It takes the shared lock and fetches nothing. `push` is the transaction's step 3 alone: the
+lock (operation `push`), the clean tree, the check that every pending blob is ciphertext, the
+push with its rebase; it answers how many commits it sent and raises `NotPushed` where they
+stay. A run asks for it at its end
+([../converge/index.md#the-end-of-run-check](../converge/index.md#the-end-of-run-check)).
 
 ### A conflicting pending commit
 

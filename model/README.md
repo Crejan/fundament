@@ -1396,7 +1396,7 @@ types and classes declare the credentials the area specifications name:
 admin password, `pxe` the installer passphrase and root hash (per service; a machine holds
 the passphrase in its own scope, it was handed it at install),
 `managed` the automation key (site), `firewall` the appliance's API pair,
-root hash, config push key and optional firmware subscription. Three command
+root password, configuration snapshot and optional firmware subscription. Three command
 accounts carry a product default expiry of a year: `managed` contributes
 `diag-agent` (the diag dispatcher's agent entrance, the kit program
 `fundament-diag-dispatch agent`, `from: site`: its reach is the site's

@@ -126,14 +126,24 @@ never written to the controller's disk:
 
 ## secret_put
 
-Writes back a credential a target minted (`ref`, `src`, `remove_src`,
-`replace`) into a `mint` slot only: a `stop` slot is the operator's import
-and a `generate` slot its generator's, and a ref no slot derives is
-refused. `replace` is refused unless the slot declares it
+Writes back a credential a target minted (`ref`, `src` or `content`,
+`remove_src`, `replace`) into a `mint` slot only: a `stop` slot is the
+operator's import and a `generate` slot its generator's, and a ref no slot
+derives is refused. `replace` is refused unless the slot declares it
 ([index.md#slots-and-gates](index.md#slots-and-gates)). The rule is checked
-(`Store.mintable`) before `src` is read. The action slurps `src` from the
-target into memory and puts it create-only and kind-checked; a minted value
-is never lost:
+(`Store.mintable`) before `src` is read. Exactly one of `src` and `content`
+is given.
+
+`content` is a value the run already holds, a copy of something the target
+keeps (an appliance's configuration,
+[../network.md#the-configuration-snapshot](../network.md#the-configuration-snapshot)):
+its UTF-8 bytes are compared with the stored value first, and where the ref
+holds them already nothing is written, `changed: false`, without a remote.
+Check mode compares too. A value committed but not pushed is stored
+(`push_pending: true`); any other failure fails the task.
+
+With `src` the action slurps it from the target into memory and puts it
+create-only and kind-checked; a minted value is never lost:
 
 - Stored: `src` is removed. A removal that fails fails the task, saying the
   value is stored and `src` must be removed by hand.

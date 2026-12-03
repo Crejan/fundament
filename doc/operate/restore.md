@@ -24,12 +24,30 @@ dataset, a service's database. Those come from the backups below.
 | the directory's archives (`fundament-ipa-backup data\|full`, scheduled in `jobs.yml`) | `fundament.identity.freeipa_server` | `fundament play SITE identity.restore_directory -e host=<server> -e archive=<ipa-full-...> [-e resolv=<text>]`, for a full archive already on that server's backup storage |
 | ZFS snapshots (sanoid, from `storage.yml snapshots`) | `fundament.storage.backup` | none. Restoring is by hand: ZFS's own `zfs rollback`, `zfs clone` or a copy out of `.zfs/snapshot` |
 | guest backups (`virt.yml guest_backups`, vzdump) | `fundament.virt.proxmox_backup_job` | none. Restoring is by hand: Proxmox's own `qmrestore` and `pct restore` |
-| the appliance's configuration export (os-git-backup push) | received by `fundament.network.opnsense_config_repo` | none. Restoring is by hand: OPNsense's own configuration restore |
+| the appliance's configuration (`host/<fw>/config-snapshot` in the secret store) | `fundament.network.opnsense_converge`, before and after each run's writes | none. Restoring is by hand: [below](#the-appliances-configuration) |
 | the secret store | the git-crypt store's remote: every write is a commit pushed there | a new checkout: clone, unlock with the exported key ([new-controller.md](new-controller.md#a-second-controller)) |
 
 `fundament-backup` runs on the host that holds the entry (`/usr/local/sbin/fundament-backup`);
 `snapshots <entry> [--pool <pool>]` lists the ids `restore` takes. A restore takes the target's
 lock for its deadline (`--hours`, a day unless given; exit 75 when the lock is not had).
+
+## The appliance's configuration
+
+The operator, on the controller: the store holds the box's `config.xml` as the last converge saw
+it, and the git history of the store clone holds every earlier one
+([../network.md#the-configuration-snapshot](../network.md#the-configuration-snapshot)). FILE
+carries the box's private keys: write it outside any checkout and remove it afterwards. CLONE is
+the store's checkout, which `fundament secret SITE status` names.
+
+| Command | Expect |
+|---|---|
+| `fundament secret SITE get host/<fw>/config-snapshot --to-file FILE` | the newest snapshot in FILE |
+| for an earlier one: `git -C CLONE log --format='%h %ad %s' --date=iso -- host/<fw>/config-snapshot` | a line per change, newest first |
+| then `(umask 077; git -C CLONE cat-file --filters <commit>:host/<fw>/config-snapshot > FILE)` | the file as that commit holds it, decrypted by the checkout's git-crypt filter |
+
+FILE goes into the box through OPNsense's own configuration restore (System, Configuration,
+Backups). The two git commands were run against a throwaway git-crypt 0.7.0 store; no restore
+into an appliance was.
 
 ## The rules of a restore
 

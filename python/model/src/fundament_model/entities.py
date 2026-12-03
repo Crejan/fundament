@@ -1523,8 +1523,6 @@ class Site:
     # Each estate's node login key, the public half (public/site/estate/<name>/node-key.pub);
     # no entry where the store has not written it yet. The image bakes it.
     node_keys: dict[str, str] = field(default_factory=dict)
-    # network collection: firewall host -> the public half of its config push key
-    config_push_keys: dict[str, str] = field(default_factory=dict)
     # Command account -> its key's public half (public/account/<name>/ssh-key.pub).
     account_public: dict[str, str] = field(default_factory=dict)
     # home-fix-b: cluster member -> the public half of its cluster key

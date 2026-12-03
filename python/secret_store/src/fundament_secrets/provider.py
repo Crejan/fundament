@@ -64,6 +64,15 @@ def _coerce(type_: str, key: str, kind: type, value: Any) -> Any:
     return value
 
 
+@dataclass(frozen=True)
+class Unpushed:
+    """Where the unpushed writes lie, the remote that lacks them, and a line per commit,
+    oldest first: its id and subject, which names refs and no value."""
+    copy: str
+    remote: str
+    commits: tuple[str, ...]
+
+
 class Provider(ABC):
     """`settings_schema` maps a key to (type, default or REQUIRED).
 
@@ -128,6 +137,17 @@ class Provider(ABC):
         """Bring this controller's copy of the store to its remote's tip before a run reads
         it; what was done, or None for a provider without such a copy."""
         return None
+
+    def unpushed(self) -> Unpushed | None:
+        """The writes this controller's copy of the store holds and its remote lacked at the
+        last fetch or push, without asking the remote; None for none, and for a provider
+        without such a copy."""
+        return None
+
+    def push(self) -> int:
+        """Bring `unpushed`'s writes to the remote, under the checks of a write; how many
+        were sent. Raises `NotPushed` when they stay."""
+        return 0
 
     def planted(self) -> dict[Ref, str]:
         """The refs whose stored value could be put there without the store's key, each with

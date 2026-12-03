@@ -38,7 +38,7 @@ EXAMPLE_REFS = {
     "host/desk1/dkms-mok-key", "host/desk1/dkms-mok-cert", "host/desk1/mok-enroll-password",
     # The realm members' join passwords.
     *(f"host/{h}/join-password" for h in ("desk1", "jump", "store")), "host/fw/api-key",
-    "host/fw/api-secret", "host/fw/config-push-key", "host/fw/firmware-subscription",
+    "host/fw/api-secret", "host/fw/config-snapshot", "host/fw/firmware-subscription",
     "host/fw/root-password", "host/hv1/bmc-login", "service/directory/admin-password",
     "service/directory/directory-manager-password",
     "site/alerting/ops/bot", "site/automation-key",
@@ -319,14 +319,12 @@ def _unread(site) -> set[str]:
 
 def test_a_slot_no_role_reads_is_a_finding(second, second_copy):
     smb = {f"person/{p}/smb-password/smbfiles" for p in ("carol", "dave")}
-    assert smb | {"host/fw/config-push-key"} <= _unread(second)
+    assert smb <= _unread(second)
     # What a binding, the runner, a program or a play reads is no finding.
     assert not {"person/carol/password", "host/hv1/ssh-host-key", "site/automation-key",
                 "site/ca/x509", "host/lab1/become-password"} & _unread(second)
-    # A site role reads what its `secrets` names, and a row's `read_by` role counts while a host
-    # of the site runs it.
+    # A site role reads what its `secrets` names.
     samba_role(second_copy.root, "persons:smb-password/smbfiles")
-    second_copy.replace("hosts/hv1.yml", "classes: [", "classes: [firewall-config-repo, ")
     unread = _unread(second_copy.load())
-    assert not (smb | {"host/fw/config-push-key"}) & unread
+    assert not smb & unread
     assert unread  # the rest of the fixture's unread slots still are

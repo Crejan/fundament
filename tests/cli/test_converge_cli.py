@@ -42,6 +42,54 @@ def git(cwd: Path, *args: str) -> str:
                           capture_output=True, text=True, check=True).stdout.strip()
 
 
+def test_a_run_ends_with_the_unpushed_commits_and_keeps_its_code(monkeypatch, capsys):
+    """Pushed only on a yes at a terminal; the code is the run's whatever happens."""
+    import io
+
+    from fundament_secrets.provider import Unpushed
+
+    pushed = []
+
+    class Held:
+        broken = False
+
+        def unpushed(self):
+            return {"git-crypt": Unpushed("/s", "origin", ("abc secret: put site/x",))}
+
+        def push(self, type_):
+            if self.broken:
+                raise OSError("remote gone")
+            pushed.append(type_)
+            return 1
+
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    def run(typed, terminal=True, ask=True, broken=False):
+        store = Held()
+        store.broken = broken
+
+        def body(facts):
+            facts[cli.STORE] = store
+            return 3
+
+        monkeypatch.setattr(sys, "stdin", Terminal(typed))
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: terminal)
+        assert cli.run_verb(body, ask=ask) == 3
+        err = capsys.readouterr().err
+        assert "store unpushed: git-crypt:   abc secret: put site/x" in err
+        return err
+
+    for options in ({"terminal": False}, {"ask": False}):
+        assert "not pushed (no terminal to ask)" in run("y\n", **options)
+    for typed in ("\n", "n\n", ""):
+        assert "not pushed; the next store write" in run(typed)
+    assert pushed == []
+    assert "not pushed: remote gone" in run("y\n", broken=True)
+    assert "pushed 1 commit(s)" in run("y\n") and pushed == ["git-crypt"]
+
+
 def can_unix_socket(directory: Path) -> bool:
     sock = socket.socket(socket.AF_UNIX)
     try:

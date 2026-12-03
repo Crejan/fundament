@@ -313,6 +313,9 @@ from, since the store opens for one repository
   anything else is refused naming the rule.
 - `delete(ref)` - removes the ref and its public file: a stale public half
   is worse than none.
+- `unpushed()`, `push(type)` - the writes a provider's copy holds and its
+  remote lacks, and sending them
+  ([providers.md#unpushed-commits-at-a-runs-end](providers.md#unpushed-commits-at-a-runs-end)).
 - `check()` - findings, never changes: required slots missing, values that
   break their kind, refs not encrypted in the store's commit
   ([providers.md#what-a-read-checks](providers.md#what-a-read-checks)),

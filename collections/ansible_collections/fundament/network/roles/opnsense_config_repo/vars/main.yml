@@ -1,4 +1,0 @@
----
-opnsense_config_repo_path: "{{ opnsense_config_repo_home }}/config.git"
-# git-shell dispatches unknown commands to this directory under the home only.
-opnsense_config_repo_wrapper_dir: "{{ opnsense_config_repo_home }}/git-shell-commands"

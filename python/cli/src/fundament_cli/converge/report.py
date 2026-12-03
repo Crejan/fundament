@@ -132,6 +132,9 @@ def text(report: dict[str, Any]) -> str:
     if report.get("first_use"):  # last, where an operator reads first
         lines.append("trusted on first use (no public half, nothing carried; check their "
                      "fingerprints out of band): " + ", ".join(report["first_use"]))
+    # The end of the run: what it leaves on this controller alone, and what became of it.
+    lines += [f"store unpushed: {line}" for line in report.get("store_unpushed", [])]
+    lines += [f"store push: {line}" for line in report.get("store_push", [])]
     return "\n".join(escaped(line) for line in lines) + "\n"
 
 

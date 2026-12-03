@@ -48,7 +48,6 @@ Explained in [`model/findings.md#finding-firewall-off`](product/model/findings.m
 Explained in [`model/findings.md#finding-slot-unread`](product/model/findings.md#finding-slot-unread).
 
 - slot host/anchor1/wireguard-wgn (wireguard anchor1/wgn): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
-- slot host/fw/config-push-key (class firewall): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/fw/wireguard-wg0 (wireguard fw/wg0): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/spoke1/luks-data (volume data): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/spoke1/wireguard-wg0 (wireguard spoke1/wg0): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
@@ -129,7 +128,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 45 findings |
+| [Findings](findings.md) | 44 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -243,7 +242,7 @@ Hosts kept in the model that no converge reaches.
 
 ## Findings
 
-45 findings, as `fundament check` lists them: [findings](findings.md).
+44 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -555,7 +554,6 @@ Where a run finds no value: the store makes the value.
 | `host/dir1/ssh-host-key` | blob | ssh-key | yes | `public/host/dir1/ssh-host-key.pub` missing | [dir1](hosts/dir1.md), [hv1](hosts/hv1.md) |  |  |
 | `host/fw/api-key` | text | token | yes |  | [fw](hosts/fw.md) |  |  |
 | `host/fw/api-secret` | text | token | yes |  | [fw](hosts/fw.md) |  |  |
-| `host/fw/config-push-key` | blob | ssh-key | yes | `public/host/fw/config-push-key.pub` missing | [fw](hosts/fw.md) |  |  |
 | `host/fw/wireguard-wg0` | text | wireguard | yes | `public/host/fw/wireguard-wg0.pub` missing | [fw](hosts/fw.md) |  |  |
 | `host/hv1/bmc-admin-password` | text | password | yes |  | [hv1](hosts/hv1.md) |  |  |
 | `host/hv1/ssh-host-key` | blob | ssh-key | yes | `public/host/hv1/ssh-host-key.pub` missing | [hv1](hosts/hv1.md) |  |  |
@@ -600,6 +598,7 @@ Where a run finds no value: the play that creates the secret on its target write
 | Ref | Kind | Required | Read by |
 |---|---|---|---|
 | `account/svc-desktops/keytab` | blob | yes | [dir1](hosts/dir1.md), [jump](hosts/jump.md) |
+| `host/fw/config-snapshot` | blob | no | [fw](hosts/fw.md) |
 | `person/alice/automation-key` | blob | no | every converge |
 | `person/alice/automation-key-previous` | blob | no | every converge |
 | `person/alice/certificate` | record | yes | [dir1](hosts/dir1.md) |

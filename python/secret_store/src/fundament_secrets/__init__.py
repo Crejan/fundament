@@ -12,7 +12,7 @@ Exports, resolved lazily (importing the package loads no provider):
 | KINDS, encode, decode | kinds |
 | Slot, DerivedSlot, GATES, parse_slot, slot_ref | slots |
 | Generator, Public, generator | generators |
-| Provider, Status, Limits, STATES, provider_class | provider |
+| Provider, Status, Limits, Unpushed, STATES, provider_class | provider |
 | Route, StoreConfig, parse_config | routes |
 | SiteView, load_view | site |
 | load_settings | settings |
@@ -46,6 +46,7 @@ _EXPORTS: dict[str, str] = {
     "Provider": "provider",
     "Status": "provider",
     "Limits": "provider",
+    "Unpushed": "provider",
     "STATES": "provider",
     "provider_class": "provider",
     "Route": "routes",

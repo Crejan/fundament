@@ -18,7 +18,6 @@ phases, predicates and `after` reasons live in
 | `roaming_uplink` | `hypervisor`, predicate `roaming_uplink`, `os`, after `fundament.virt.proxmox` | [roaming_uplink](#roaming_uplink) |
 | `wireguard_spoke` | `network-spoke`, `os` | [Tunnels](#tunnels) |
 | `wg_fallback_ssh` | `network-fallback`, `harden` | [Tunnels](#tunnels) |
-| `opnsense_config_repo` | `firewall-config-repo`, `service` | [The export receiver](#the-export-receiver) |
 | `opnsense_bootstrap` | `firewall`, predicate `router_vm`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_converge` | `firewall`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_captive_portal` | `firewall`, predicate `captive_portal`; playbook only | [The appliance](#the-appliance) |
@@ -29,8 +28,8 @@ phases, predicates and `after` reasons live in
 
 Classes: `workstation` carries `network-endpoint`; `managed` carries `network-machine` on debian and
 ubuntu; `hypervisor` carries the pins and, on a travelling node, the roaming uplink; its
-`/etc/network/interfaces` is `fundament.virt.proxmox`'s ([virt.md](virt.md#proxmox)). `wireguard-spoke`, `wireguard-fallback` (implies the spoke) and
-`firewall-config-repo` are classes a site gives a host.
+`/etc/network/interfaces` is `fundament.virt.proxmox`'s ([virt.md](virt.md#proxmox)). `wireguard-spoke` and `wireguard-fallback`
+(implies the spoke) are classes a site gives a host.
 
 ## Interfaces
 
@@ -331,22 +330,6 @@ Traps: a host override of the appliance or a local-data line under the zone shad
 names the site answers itself never go into a zone. A zone removed from the model leaves its files
 and its forward behind (nothing is pruned).
 
-## The export receiver
-
-`opnsense_config_repo` keeps a bare repository for the appliance's os-git-backup push, behind one key, one
-source and one forced command. `bind_opnsense_config_repo` reads the public half of the site's one
-firewall's `config-push-key` and its management address; two firewalls or none is a refusal.
-
-Inputs: per host `_dataset`, `_home`; bound `_pubkey`, `_from`, `_kit_prefix`; `_user`, `_shell` by level.
-
-Traps:
-
-- The export carries IPsec and CA private keys: `sharedRepository 0600`, since receive-pack writes under the
-  login umask. A dataset outside the backup chain hosts the export and backs it up nowhere.
-- The plugin force-pushes; the reflog is what recovers a diverged history.
-- The home stays root-owned, it holds the grant. Ownership is taken with `go-rwx`, not set, or every push
-  reports a change. `safe.directory` goes through git: `ini_file` drops another entry.
-
 ## The appliance
 
 The `firewall` class is not `managed`, so no converge runs its rows. They carry the phase and the
@@ -404,7 +387,7 @@ A router VM's key is its build's (`opnsense_bootstrap`). Not verified on an appl
 <a id="the-root-password"></a>
 Root's password. A delivered appliance (no `placement`) gets the password its
 `host/<fw>/root-password` slot holds on every converge, so one set by hand does not outlive the
-next run. The step comes last (`tasks/root_password.yml`) and writes to the user API
+next run. The step is the run's last write (`tasks/root_password.yml`) and writes to the user API
 (`/api/auth/user/`) root's name and the password alone. It refuses, root untouched: an empty
 slot; a value that is not one line of printable ASCII, begins or ends with a space or starts like
 a crypt hash; an appliance before OPNsense 26.1; an API user who cannot read the users (it needs
@@ -419,6 +402,28 @@ removed. A run narrowed with `opnsense_converge_owner` leaves the password alone
 a router VM's converge sets none (its seed holds `root-password-hash`). The reasons:
 [adr/delivered-appliance-root-password-comes-from-the-store.md](adr/delivered-appliance-root-password-comes-from-the-store.md).
 Not verified on an appliance.
+
+<a id="the-configuration-snapshot"></a>
+The configuration snapshot. Every converge of the appliance keeps its whole configuration in
+the secret store, `host/<fw>/config-snapshot` (class `firewall`, written by the run): once after
+its reads and before its first write, and once after its last, in a run that stops halfway too.
+The run downloads it with its own API pair, where its other calls run
+(`GET /api/core/backup/download/this`): the newest file of the box's `/conf/backup`, which
+OPNsense writes after every save, so what was changed in the web interface between two converges
+is in the next run's first snapshot. The ref is written only where the bytes differ; they carry
+OPNsense's revision stamp, so a save without an edit counts. The git history of the store is the
+history ([operate/restore.md](operate/restore.md#the-appliances-configuration)). Without the
+first snapshot the run writes nothing to the box: a refused or empty download, or a store that
+does not take the value, fails the run there. A value committed in the controller's store and
+not pushed counts as stored, and the run's end says so
+([converge/index.md#the-end-of-run-check](converge/index.md#the-end-of-run-check)). A failed
+second snapshot fails the run with the box written; the next run's first one records that state.
+`--check` reads and compares, says `unchanged` or `differs; a run would store it`, and stores
+nothing. On a delivered box every converge writes root's password, so the second snapshot differs
+in every run: each adds a commit and needs the store's remote. A run narrowed with
+`opnsense_converge_owner` takes both. `opnsense_bootstrap`, which
+writes over SSH, and `opnsense_portal` take none; what they change is in the next converge's
+first snapshot. Not verified on an appliance.
 
 `fundament_model.opnsense` derives:
 
@@ -490,7 +495,7 @@ source and destination, hybrid source NAT ahead of the automatic rules. No play 
 has run.
 
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
-`_patches`, `_subnets`, `_inactive`, `_owned`, `_subscription_slot`, `_root_password_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
+`_patches`, `_subnets`, `_inactive`, `_owned`, `_subscription_slot`, `_root_password_slot`, `_snapshot_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
 `_sequence_base`, `_firmware_mirror`; by level `_tag`,
 `_timeout`; with `-e` `_target_confirmed`, `_takeover`, `_owner`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
 `_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
@@ -500,6 +505,13 @@ firmware switches and `_dns_servers`. `opnsense_captive_portal`: bound `_url`, `
 
 Traps:
 
+- The configuration snapshot holds the box's private keys, password hashes and API secrets:
+  whoever reads the store reads them. git-crypt stores every version whole, so the store's
+  repository grows by the file with each change. A `keychain` route whose `max_bytes` is below
+  the file's size refuses it: route `host/<fw>` to git-crypt.
+- The download needs an API user with all privileges or with "Diagnostics: Configuration
+  History", and a box that keeps at least one backup; without either every run stops before its
+  first write.
 - `setBase` upserts a caller's uuid, so `add<Item>` is never called. `isUUID` takes version 4 only, hence the
   forced nibbles; Ansible's `to_uuid` is rejected.
 - A miss answers 200 with the model's defaults, so an item without a description could never be told from
@@ -604,9 +616,6 @@ refreshes it, and nothing alerts on the box's copy.
 | class `wireguard-fallback` | host | class | the door |
 | `wg_fallback_ssh_peer` | host | str | the deciding peer's public key; required |
 | `wg_fallback_ssh_backend` | host | enum | `ufw` or `iptables` |
-| class `firewall-config-repo` | host | class | the receiver |
-| `opnsense_config_repo_dataset`, `_home` | host | str, path | its dataset, in the backup chain, and mountpoint |
-| `public/host/<fw>/config-push-key.pub` | site, committed | file | written by `fundament secret init host/<fw>/config-push-key` |
 | class `firewall`, `kind: appliance` | `hosts/<fw>.yml` | class | the appliance |
 | `key` on every interface that gateways a segment | interface | `wan`, `lan`, `opt<N>` | a missing one fails the load |
 | a `wireguard` or `ipsec` interface with a `key`, no MAC | `hosts/<fw>.yml` | interface | the gateway row of a VPN segment the appliance terminates; `enc0` on an `ipsec` one |
@@ -621,6 +630,7 @@ refreshes it, and nothing alerts on the box's copy.
 | `host/<fw>/api-key`, `api-secret` | store, generated | text | the API pair |
 | `host/<fw>/root-password-hash` | store, gate stop; a router VM | hash | `openssl passwd -6` |
 | `host/<fw>/root-password` | store, gate stop; a delivered box | text | the password itself, one line, the operator's; every converge writes it ([The root password](#the-root-password)) |
+| `host/<fw>/config-snapshot` | store, written by the converge | blob | nothing to provide: [the configuration snapshot](#the-configuration-snapshot) |
 | `host/<fw>/firmware-subscription` | store, gate stop, optional | text | one key, one installation; a delivered box's converge applies it ([The subscription key](#the-subscription-key)), a router VM's build reads it when the type is `business` |
 | `opnsense_converge_areas` | host | list | an appliance with hand-made policy: `[host, reservation]` |
 | `opnsense_converge_delegate` | host | str | where the calls run; empty is on the box over loopback, else a converged host of the site (the load refuses any other name) |

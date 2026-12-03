@@ -371,13 +371,6 @@ profiles:
       - {role: fundament.network.wg_fallback_ssh, phase: harden, os: [debian, ubuntu],
          bind: wg_fallback_ssh, after: [fundament.linux.host_kit],
          why: "the watchdog runs on the kit's interpreter"}
-  # The receiver of the firewall's config export.
-  firewall-config-repo:
-    description: "The bare repository that receives the firewall's config export."
-    rows:
-      - {role: fundament.network.opnsense_config_repo, phase: service, os: [debian, ubuntu],
-         bind: opnsense_config_repo, after: [fundament.linux.host_kit],
-         why: "the forced command runs on the kit's interpreter"}
   # The appliance's own rows run from the collection's playbooks, never in a converge: the class
   # is not `managed`. The rows carry the phase and the binding.
   firewall:

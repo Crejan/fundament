@@ -231,6 +231,29 @@ def test_secret_put_after_a_mint_fails_loudly_and_keeps_src(store, monkeypatch):
     assert mem(store).data["account/svc-a/keytab"] == b"OLD"
 
 
+def test_secret_put_content_writes_only_a_change(store, monkeypatch):
+    from secret_fakes import derived
+
+    snapshot = derived("host/h1/config-snapshot", "blob", "mint", required=False, replace=True)
+    store._slots[snapshot.ref] = snapshot.slot
+    writes, put = [], mem(store).put
+    monkeypatch.setattr(mem(store), "put",
+                        lambda ref, data, **kw: (writes.append(data), put(ref, data, **kw))[1])
+
+    def run(content, check_mode=False):
+        args = {"ref": str(snapshot.ref), "content": content, "replace": True}
+        return action("secret_put", args, check_mode=check_mode).run(task_vars=VARS)
+
+    assert run("<a/>\n", check_mode=True)["changed"] and writes == []
+    assert run("<a/>\n")["changed"]
+    # Unchanged: no write reaches the provider, which on git-crypt would need its remote.
+    again = run("<a/>\n")
+    assert again["changed"] is False and not again.get("failed")
+    assert run("<b/>\n", check_mode=True)["changed"]
+    assert writes == [b"<a/>\n"] and "<b/>" not in repr(run("<b/>\n"))
+    assert writes == [b"<a/>\n", b"<b/>\n"]
+
+
 def test_secret_init_returns_public_fields_only(store):
     plugin = action("secret_init", {"ref": "host/h1/ssh-host-key"})
     result = plugin.run(task_vars=VARS)

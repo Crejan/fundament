@@ -149,8 +149,8 @@ Every block is active only while the class has a host
     ([storage.md#shares](storage.md#shares));
   - a run's `--limit <class>`, the inventory group of the class
     ([../converge/index.md#targets-and-hubs](../converge/index.md#targets-and-hubs)).
-- **A few product class names the code reads.** `firewall` (the appliance's config
-  push key, the config repository's one firewall), `bastion` (the jump addresses sshd
+- **A few product class names the code reads.** `firewall` (the intake's next
+  steps name the appliance's own play), `bastion` (the jump addresses sshd
   pins), `tls-host` (the host's TLS certificate), `incus-host` (an Incus guest's
   connection), `cloud-hub` (no ufw). `firewall` and `incus-host` are read on the host's
   own `classes` list, the others through implied classes as well.

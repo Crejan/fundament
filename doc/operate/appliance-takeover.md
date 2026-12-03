@@ -16,6 +16,9 @@ to know before running them. A router VM the product builds is [first-install.md
   area: `alias`, `rule`, `outbound`, `forward`, `host`, `unbound_forward`, `subnet4`,
   `reservation`, `unbound_general`, `kea_general`, `trust`, `ipsec`). An area with nothing derived
   is skipped, never emptied.
+- It keeps the box's whole configuration in the secret store before its first write and after
+  its last, and writes nothing without the first
+  ([../network.md#the-configuration-snapshot](../network.md#the-configuration-snapshot)).
 - It deletes nothing it derived and prunes nothing: an item the model no longer derives stays on
   the box.
 - It reads the hand-made items of six areas (`reservation`, `host`, `unbound_forward`, `subnet4`,
@@ -38,9 +41,10 @@ to know before running them. A router VM the product builds is [first-install.md
   keys, `attachments/` rows; `disposable` stays false for a box in service.
 - **The API pair:** the box's own, made in its web interface for an API user, imported into
   `host/<fw>/api-key` and `host/<fw>/api-secret` with `fundament secret SITE put <ref>
-  --from-file <file>` (a play has no secret gate). `config-push-key` is the export's, not the
-  converge's. The API user needs "System: Access: Users" besides the privileges of the areas,
-  for root's password.
+  --from-file <file>` (a play has no secret gate). Besides the privileges of the areas the API
+  user needs, unless it holds every privilege, "System: Access: Users" for root's password and
+  "Diagnostics: Configuration History" for the snapshot: without the second the run, `--check`
+  included, stops there. `host/<fw>/root-password-hash` is the bootstrap's, not the converge's.
 - **Root's password:** every converge sets it from `host/<fw>/root-password`, which the operator
   fills with the password itself; one set by hand does not outlive the run
   ([../network.md#the-root-password](../network.md#the-root-password)). Before the first write:
@@ -54,8 +58,9 @@ to know before running them. A router VM the product builds is [first-install.md
   (`gate=stop` in `fundament secret SITE slots`) holds the box's public key lines, imported after
   an out-of-band check. Missing, the play scans the box, names fingerprint and ref, and exits 3
   ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
-- **A backup of the box:** the product makes none before it writes. Take the box's own
-  configuration backup by hand.
+- **A backup of the box:** the first run's snapshot is the configuration as it stood before the
+  product wrote anything. A copy outside the secret store is the box's own configuration
+  backup, by hand.
 - **Narrowing (optional):** the per-host option `opnsense_converge_areas` names the areas the
   model owns. A staged takeover sets it in `hosts/<fw>.yml`, then widens it run by run:
 
@@ -89,14 +94,13 @@ to know before running them. A router VM the product builds is [first-install.md
 The product has no rollback. A deleted hand-made item is gone from the box; a written derived
 item stays until deleted by hand (its description carries `[fundament]`). Narrowing
 `opnsense_converge_areas` stops later writes to an area and removes nothing. Back out with the
-box's own configuration backup or history, by hand.
+box's own configuration history or backup, or a snapshot of the store
+([restore.md](restore.md#the-appliances-configuration)), by hand.
 
 ## What the product does not do
 
-- No backup or export of the box before a write. The export receiver
-  (`fundament.network.opnsense_config_repo`) keeps a bare repository the box's os-git-backup
-  plugin pushes to; setting the plugin up on the box is by hand
-  ([../network.md#the-export-receiver](../network.md#the-export-receiver)).
+- No restore of a snapshot into the box: by hand
+  ([restore.md](restore.md#the-appliances-configuration)).
 - No report or removal of hand-made filter rules and aliases, and no removal of a
   hand-made item that clashes with no derived one (`foreign, left alone`).
 - No pruning of items the model stopped deriving, and no rollback.
