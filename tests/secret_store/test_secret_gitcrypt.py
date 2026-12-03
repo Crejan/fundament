@@ -656,15 +656,17 @@ def state(world, clone: Path) -> tuple:
 
 
 KEY_REF, NEW_REF = R("host/h1/key"), R("host/h1/new")
+# Longer than git-crypt's header and nonce: 0.7.0 checks a shorter file in the clear out empty.
+PLANTED = b"chosen by whoever may push, in the clear"
 ENCODING = "host/h1/key working-tree-encoding=UTF-7\n"
 
 
 @pytest.mark.parametrize("ref, files, opens", [
-    (KEY_REF, {KEY_REF: b"chosen"}, True),
-    (NEW_REF, {NEW_REF: b"chosen"}, True),
+    (KEY_REF, {KEY_REF: PLANTED}, True),
+    (NEW_REF, {NEW_REF: PLANTED}, True),
     # The blob has git-crypt's header; git recodes it before the filter, which then finds none.
     # A fresh clone is dirty with it, and git-crypt refuses to unlock one.
-    (KEY_REF, {KEY_REF: HEADER + b"chosen", ".gitattributes": (ATTRIBUTES + ENCODING).encode()},
+    (KEY_REF, {KEY_REF: HEADER + PLANTED, ".gitattributes": (ATTRIBUTES + ENCODING).encode()},
      False),
 ], ids=["over a ref", "a new ref", "an encoding"])
 def test_a_value_is_read_only_from_a_blob_that_was_encrypted_in_the_commit(world, ref, files,
@@ -682,6 +684,21 @@ def test_a_value_is_read_only_from_a_blob_that_was_encrypted_in_the_commit(world
             world.provider(clone).get(ref)
 
 
+def test_a_blob_with_less_than_header_and_nonce_is_no_value(world):
+    """git-crypt 0.7.0 smudges one to an empty file and exits 0: an empty value planted
+    without the key."""
+    a, b = world.provider(world.a), world.provider(world.b)
+    a.put(KEY_REF, b"right")
+    b.refresh()
+    commit = plant(world, {KEY_REF: HEADER})
+    with pytest.raises(StoreDenied, match=f"{KEY_REF} .*{commit}"):
+        b.refresh()
+    world.git(world.b, "pull", "-q", "--ff-only")
+    with pytest.raises(SecretError):
+        b.get(KEY_REF)
+    assert list(b.planted()) == [KEY_REF]
+
+
 @pytest.mark.parametrize("path, held", [("host/h1/KEY", True), ("host/h1/\u212aey", False)])
 def test_a_path_the_file_system_takes_for_a_ref_is_not_read_as_it(world, path, held):
     """Where the file system folds case, the planted path is the ref's own file while the
@@ -691,9 +708,9 @@ def test_a_path_the_file_system_takes_for_a_ref_is_not_read_as_it(world, path, h
     a.put(KEY_REF, b"right")
     if held:
         b.refresh()
-    plant(world, {path: b"chosen"})
+    plant(world, {path: PLANTED})
     world.git(world.b, "pull", "-q", "--ff-only")  # no ref of its own: only the read sees it
-    if (world.b / KEY_REF).read_bytes() == b"chosen":
+    if (world.b / KEY_REF).read_bytes() == PLANTED:
         with pytest.raises(StoreDenied, match=f"{KEY_REF} .commit .*: the file in the checkout"):
             b.get(KEY_REF)
     else:

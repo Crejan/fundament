@@ -57,6 +57,8 @@ SENTINEL = ".fundament-store"
 # The branch init-store creates and the controllers' checkouts track.
 BRANCH = "main"
 HEADER = b"\0GITCRYPT\0"
+# git-crypt's nonce, which follows the header in every ciphertext.
+NONCE_BYTES = 12
 LOCK = "fundament-store.lock"
 # In the git dir while the store's own pull --rebase runs, holding a nonce that the rebase
 # writes into its state directory once it has started: a rebase whose state directory holds
@@ -496,8 +498,7 @@ class GitCrypt(Provider):
             sentinel.chmod(0o600)
             git.run("add", "-A")
             git.run("commit", "-q", "-m", f"store: init {self.site}")
-            if not git.run("cat-file", "blob", f"HEAD:{SENTINEL}", data=True).stdout.startswith(
-                    HEADER):
+            if not _encrypted(git, f"HEAD:{SENTINEL}"):
                 raise StoreDenied(f"{root}: the sentinel was committed in clear; git-crypt "
                                   "did not take the filter")
         except BaseException:
@@ -542,7 +543,7 @@ class GitCrypt(Provider):
                 f"{git.out('rev-parse', 'HEAD')} has none (untracked, or only staged; git: "
                 f"{blob.stderr.decode(errors='replace').strip()}): not read, nothing changed. "
                 f"Look where it came from: git -C {self.root} status")
-        if blob.stdout[:len(HEADER)] != HEADER:
+        if not _ciphertext(blob.stdout):
             raise SecretPlanted(self._in_the_clear(git, [ref], "HEAD"))
         if self._decrypted(git, blob.stdout) != data:
             raise SecretPlanted(
@@ -906,7 +907,9 @@ class GitCrypt(Provider):
                     _atomic_write(self.root, ref, data)
                     git.run("add", "--", ref)
                     staged.append(git.out("rev-parse", f":{ref}"))
-                    if git.ok("diff", "--cached", "--quiet", "--", ref):
+                    # Plumbing: `git diff` compares what the store's textconv prints, and
+                    # git-crypt 0.7.0 prints nothing for a value of up to 22 bytes.
+                    if git.ok("diff-index", "--cached", "--quiet", "HEAD", "--", ref):
                         return False  # identical bytes: git-crypt encrypts deterministically
                 git.run("commit", "-q", "-m", f"secret: {op} {ref}")
                 committed = True
@@ -1070,11 +1073,16 @@ def _unmark(git: _Git) -> None:
     (Path(git.out("rev-parse", "--absolute-git-dir")) / REBASING).unlink(missing_ok=True)
 
 
+def _ciphertext(blob: bytes) -> bool:
+    """Header and nonce in full. git-crypt 0.7.0 smudges anything shorter to nothing and
+    exits 0: an empty value for whoever may push."""
+    return blob.startswith(HEADER) and len(blob) >= len(HEADER) + NONCE_BYTES
+
+
 def _encrypted(git: _Git, commit: str, ref: Ref | None = None) -> bool:
-    """The blob at `commit:ref`, or the blob `commit` itself, starts with the header."""
-    blob = git.run("cat-file", "blob", commit if ref is None else f"{commit}:{ref}",
-                   data=True).stdout
-    return blob[:len(HEADER)] == HEADER
+    """The blob at `commit:ref`, or the object `commit` itself names, is ciphertext."""
+    return _ciphertext(git.run("cat-file", "blob",
+                               commit if ref is None else f"{commit}:{ref}", data=True).stdout)
 
 
 def _refs(git: _Git, commit: str) -> dict[Ref, str]:
@@ -1100,7 +1108,7 @@ def _in_clear(git: _Git, blobs: Mapping[Ref, str]) -> list[Ref]:
         kind, *size = raw[at:end].split()[1:]  # `<id> <type> <size>`, or `<id> missing`
         at = end + 1
         stop = at + int(size[0]) if size else at
-        if kind != b"blob" or raw[at:stop][:len(HEADER)] != HEADER:
+        if kind != b"blob" or not _ciphertext(raw[at:stop]):
             clear.append(ref)
         at = stop + 1 if size else at
     return clear

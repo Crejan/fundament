@@ -153,8 +153,9 @@ settings file):
 3. `git init -b main`, `git-crypt init` (with `-k key_name` where set),
    `.gitattributes` putting `**` under the filter except itself, the
    [sentinel](#the-sentinel) naming the site, one commit `store: init
-   <site>`, whose sentinel blob is verified to start with the git-crypt
-   header. A failure in this step removes the directory again.
+   <site>`, whose sentinel blob is verified to be ciphertext (check 3
+   [below](#three-checks-keep-plaintext-off-the-remote)). A failure in this
+   step removes the directory again.
 4. With `--remote`, the URL is added as `remote` and the branch pushed with
    `-u`, so every operation's upstream exists; a failed push leaves the
    store with its remote and names the push to make by hand. Without it,
@@ -198,8 +199,9 @@ Together, because each one alone has a gap:
    `git-crypt` (or `git-crypt-<key_name>`); a path outside coverage is
    refused before any commit. The check runs again after the pull, which
    may have changed `.gitattributes`.
-3. After the commit, `git cat-file blob HEAD:<ref>` must start with the
-   git-crypt header; otherwise the commit is rolled back and expunged
+3. After the commit, `git cat-file blob HEAD:<ref>` must be ciphertext,
+   git-crypt's header and its 12-byte nonce in full; otherwise the commit is
+   rolled back and expunged
    ([The transaction](#the-transaction), step 7) and the write fails before
    any push.
 
@@ -276,7 +278,8 @@ for every named blob. The next write then pushes the sound commits.
 Whoever may push to the remote (its host's administrator, a taken push
 credential) can commit any blob over any ref, without the key. git-crypt
 passes a file that is not encrypted through to the unlocked checkout with a
-warning and exit 0, so `git pull` brings it in as a value. They cannot read a
+warning and exit 0, so `git pull` brings it in as a value (git-crypt 0.7.0 on
+Debian checks one of up to 22 bytes out empty instead). They cannot read a
 value that way, they would choose one. So `get` returns a value only when it
 was encrypted in the commit, under the shared lock:
 
@@ -284,7 +287,8 @@ was encrypted in the commit, under the shared lock:
    longer ciphertext (else `StoreLocked`);
 2. the checkout's commit (`HEAD`) holds a blob at the ref: a file that is
    untracked or only staged is refused;
-3. that blob starts with the git-crypt header;
+3. that blob is ciphertext, header and nonce in full: git-crypt 0.7.0 makes
+   an empty file of a shorter one and exits 0, which check 4 would take;
 4. `git-crypt smudge`, with the store's key, makes of that blob exactly what
    the file holds.
 
