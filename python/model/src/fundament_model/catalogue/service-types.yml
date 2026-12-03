@@ -772,9 +772,7 @@ approval-broker:
   # It authenticates its callers itself: a person's machine by its connection key, a service
   # by its signed request.
   own_auth: true
-  # Whether the broker's own status names a blocked person is not known to the product.
-  leaver: {do: "block the person at the broker (`page block`, on its host), then converge the
-    host: it certifies enabled persons only"}
+  leaver: {by: login, ask: approval_broker}
   secrets:
     # The approvals CA: services and persons' machines trust its public half, so a replace
     # in one step leaves approvals nobody accepts. Never in a host's scope.

@@ -40,7 +40,7 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `recovery_window` | `directory`, `idp`, `person`, `window`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
 | `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); the operator's alone |
-| `offboard` | `person` | ends what the person holds at the hosted directory or the directory, the IdP, the online signer and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
+| `offboard` | `person` | ends what the person holds at the approval broker (a block), the hosted directory or the directory, the IdP, the online signer and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
 | `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode; `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |

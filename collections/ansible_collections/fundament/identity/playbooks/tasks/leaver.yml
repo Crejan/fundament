@@ -18,6 +18,10 @@
       ansible.builtin.include_tasks: leaver/account.yml
       when: ask.file == 'account'
 
+    - name: Ask the holder (approval_broker)
+      ansible.builtin.include_tasks: leaver/approval_broker.yml
+      when: ask.file == 'approval_broker'
+
     - name: Ask the holder (ca)
       ansible.builtin.include_tasks: leaver/ca.yml
       when: ask.file == 'ca'

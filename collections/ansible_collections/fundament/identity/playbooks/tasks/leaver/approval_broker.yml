@@ -1,0 +1,72 @@
+---
+# The person at the approval broker, by login, through the broker's own verbs on its host. The
+# offboarding (`leaver_end`) blocks them: any exit but 0 fails the holder with the broker's
+# words (4: in force but not stored; 3: no broker answers; 1: a person it does not know, who
+# stays unblocked). The verb answers the same for a person blocked before, so a read ahead of it
+# says whether the run changed anything. The status read takes the text of `page status`: its
+# exit code is the broker's health and its JSON form carries no blocks. A degraded broker holds a
+# block it may not have stored.
+- name: Read the broker's blocks before the block
+  ansible.builtin.command:
+    argv: [/usr/local/bin/page, status]
+  register: leaver_broker_before
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: leaver_end | default(false)
+
+- name: Block the person at the broker
+  ansible.builtin.command:
+    argv: [/usr/local/bin/page, block, "{{ ask.by }}"]
+  register: leaver_broker_block
+  changed_when: >-
+    leaver_broker_block.rc in [0, 4] and ask.by not in
+    (leaver_broker_before.stdout | default('')
+     | regex_findall('(?m)^blocked persons: (?!none$)(.*)$') | join(', ')).split(', ')
+  failed_when: false
+  when: leaver_end | default(false)
+
+- name: Fail where the broker has not blocked the person
+  ansible.builtin.fail:
+    msg: >-
+      page block exit {{ leaver_broker_block.rc }}:
+      {{ leaver_broker_block.stderr | default('') | trim
+         or leaver_broker_block.msg | default('no message') }}
+  when: (leaver_end | default(false)) and leaver_broker_block.rc | default(0) != 0
+
+- name: Read the broker's blocks
+  ansible.builtin.command:
+    argv: [/usr/local/bin/page, status]
+  register: leaver_broker_status
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Fail where the broker does not say whom it blocks
+  ansible.builtin.fail:
+    msg: >-
+      page status exit {{ leaver_broker_status.rc | default('none') }}, no line `blocked
+      persons:`: {{ leaver_broker_status.stderr | default('') | trim
+                   or leaver_broker_status.msg | default('no message') }}
+  when: >-
+    leaver_broker_status.stdout | default('')
+    is not search('^blocked persons: ', multiline=true)
+
+- name: Answer for the broker
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {{ ['not blocked'] if not leaver_broker_listed
+           else [leaver_broker_unstored] if leaver_broker_degraded
+           else [] }}
+      notes: "{{ ['blocked'] if leaver_broker_listed and not leaver_broker_degraded else [] }}"
+  vars:
+    leaver_broker_listed: >-
+      {{ ask.by in (leaver_broker_status.stdout
+                    | regex_findall('(?m)^blocked persons: (?!none$)(.*)$')
+                    | join(', ')).split(', ') }}
+    leaver_broker_degraded: >-
+      {{ leaver_broker_status.stdout is search('the broker is degraded ') }}
+    leaver_broker_unstored: >-
+      blocked, but the broker is degraded and cannot store its register: a restart may drop the
+      block

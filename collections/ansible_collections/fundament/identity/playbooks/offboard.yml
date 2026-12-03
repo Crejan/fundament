@@ -4,13 +4,13 @@
 # exits with status's code.
 # fundament play SITE identity.offboard -e person=<login>
 # The model names the holders in the order they are ended (`fundament_model.leaver.ends`: the
-# identity system, the IdP, the certificates, the applications); each is ended on its host by
-# its task file under tasks/leaver/, status and end together, and each failure is stated in the
-# run's report (`person_offboard`) and recorded for the last task. A holder that fails never
-# stops the next; nothing done is undone; the same run again finishes what a failed one left,
-# since each task file acts on what it finds. The account, the key files and the scratch shares
-# are a converge's and are not touched here. A person whose row is enabled is refused by the
-# model, so the next converge cannot undo the run.
+# approval broker, the identity system, the IdP, the certificates, the applications); each is
+# ended on its host by its task file under tasks/leaver/, status and end together, and each
+# failure is stated in the run's report (`person_offboard`) and recorded for the last task. A
+# holder that fails never stops the next; nothing done is undone; the same run again finishes
+# what a failed one left, since each task file acts on what it finds. The account, the key files
+# and the scratch shares are a converge's and are not touched here. A person whose row is enabled
+# is refused by the model, so the next converge cannot undo the run.
 - name: Find the holders the site has
   hosts: localhost
   gather_facts: false
@@ -35,7 +35,8 @@
       changed_when: false
 
 # One rank after the other across all hosts: the linear strategy finishes a task on every host
-# before the next one starts, so the identity system is done before the IdP asks it.
+# before the next one starts, so the broker has blocked before anything else ends, and the
+# identity system is done before the IdP asks it.
 - name: End each holder
   hosts: offboard_asked
   gather_facts: false

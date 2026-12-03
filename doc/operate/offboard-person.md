@@ -10,8 +10,10 @@ which holder, and what stays by hand. The backend decides most of it; read it fr
 
 - `persons.yml`: the row stays, with `enabled: false` and `left: <date>` (one is set exactly when
   the other is; [../model/people.md#persons](../model/people.md#persons)). A disabled row keeps
-  its login and uid; a returning person is enabled again with `left` cleared. Commit it before
-  anything else: the command refuses a person whose row is enabled, so no converge can undo it.
+  its login and uid; a returning person is enabled again with `left` cleared (and unblocked at
+  the [approval broker](#the-approval-broker)). Commit it before anything else: the command
+  refuses a person whose row is enabled, so no converge can undo it. On a site with an approval
+  broker, run the command before the next converge of the broker's host.
 - Leaving for good: delete the row and add the uid and login to `retired_uids` in `people.yml`,
   so neither is handed out again ([../model/people.md#retired-ids](../model/people.md#retired-ids)).
   The command takes a retired login too, and on a hosted site, where rows are optional, a login
@@ -43,7 +45,7 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 
 | Order | Holder | What the run does | Read again |
 |---|---|---|---|
-| 1 | the broker's block | by hand, first: `page block` on the broker's host, then converge the host ([the row's `do`](#what-a-person-still-holds)) | not asked |
+| 1 | approval broker | blocks the person, `page block LOGIN` on the broker's host ([below](#the-approval-broker)) | `page status` there: the line `blocked persons:` |
 | 2 | hosted directory | removes every group membership and the SSH keys, then suspends the user, then signs it out; a person the provider does not know is no failure | the provider: active, memberships, keys |
 | 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; revokes the certificates of its CA that are valid (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder); a preserved entry is not disabled again but is ended otherwise and says so; clears its SSH keys | the entry over ldapi |
 | 3 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
@@ -55,8 +57,41 @@ key files of each host, which the next converge of that host locks and removes (
 SITE --limit <host>`; without `--limit` where the person's access did not admit every host), the
 shared logins' keys of a directory site (converge the directory's host once the entry is
 disabled), the scratch directories, and the holders of [the lists below](#what-a-person-still-holds)
-that name a hand step. On a local site the command blocks nothing beside the converge: it is the
-act, and the rows say `held: converge per host` until it ran.
+that name a hand step. On a local site the command locks no account on a host: the converge is
+the act, and the rows stay `held` until it ran. Nor does it converge the broker's host
+([below](#the-approval-broker)).
+
+### The approval broker
+
+The run blocks the person first, on the broker's host: `page block LOGIN` against the running
+broker, as root. The broker refuses their waiting requests at once, passes nothing more on under
+a delegation of theirs and tells their machine. Only exit 0 counts; anything else is `not ended:`
+with the broker's words:
+
+| `page block` exit | Means | Do |
+|---|---|---|
+| 0, `blocked and stored: LOGIN` | blocked; the same for a person blocked before | converge the broker's host |
+| 4, `blocked, NOT stored: <why>` | in force in the broker's memory alone: a restart drops it | repair what keeps it from writing its register (`page status` names it), run the command again; no restart and no converge of the host before |
+| 3, `no broker answers` | the broker is down, or does not admit the account | start `page.service`, run the command again |
+| 1, `block refused: unknown-person` | not blocked: the broker knows a person only while its site file lists them or they hold a registered delegation | see the first point below |
+| 2 | usage, or `/etc/page.json` cannot be read | on the host, `sudo page status` says why; repair that, run the command again |
+
+- **The block comes before the converge.** A converge of the broker's host writes the site file
+  without a disabled person; one who registered no delegation is then unknown to the broker and
+  cannot be blocked. The same answer comes for a person who never had approval keys. Either way
+  the broker's row stays `held`: `fundament` cannot tell the two apart.
+- **After the block**, converge the broker's host (`fundament converge SITE --limit <host>
+  --no-hubs`): the person leaves its site file and their certificates are removed. The block
+  stays in the broker's register.
+- **Not reached by a block:** a clearance the broker delivered before it. A service accepts a
+  clearance for 60 seconds, and the broker cannot call it back.
+- **Status** reads the line `blocked persons:` of `page status` on the same host. A person listed
+  there is `nothing`, unless the broker is degraded (it cannot write its register): then `held`,
+  like a person it does not list.
+- **Undo**, for a person who returns: `page unblock LOGIN` on the broker's host.
+
+The verbs, their output and their exit codes are the broker's source's; nothing here has run
+against a broker ([hand check](#hand-check-a-real-approval-broker)).
 
 ### A login or uid that does not match
 
@@ -105,11 +140,11 @@ A holder that was to be asked and gave no answer (the host was not reached, a re
 file stated nothing, a signer's journal that does not reach back) is `not asked`, never `nothing`.
 The IdP row also says whether its federation filters locked users out of the realm.
 
-Asked: the account and the key files of each converged host, the directory, the IdP, the online
-signer (the serials the journal names; a revoked one is not told apart, so a signer with an issued
-certificate stays `held` after the revocation), the dashboards, the scratch shares, the hosted
-directory, the store's slots and an open invitation. Named with their hand step: the chat, the
-remote console, the seat manager, the approval broker, booking, file shares, an appliance's root
+Asked: the account and the key files of each converged host, the approval broker, the directory,
+the IdP, the online signer (the serials the journal names; a revoked one is not told apart, so a
+signer with an issued certificate stays `held` after the revocation), the dashboards, the scratch
+shares, the hosted directory, the store's slots and an open invitation. Named with their hand
+step: the chat, the remote console, the seat manager, booking, file shares, an appliance's root
 keys and identity list, the directory's own CA (its revocation runs, its read needs a ticket a
 status does not write), a mesh, a gate's cookie, shared passwords, the administrator's own access.
 A site's own type with `own_auth` adds one `leaver` line
@@ -203,6 +238,24 @@ site's decisions file. Valid for that commit only.
    so, and a converge of the IdP's host pushes it.
 7. `fundament person offboard SITE <throwaway>` once more. See: nothing changes and no `not
    ended:` line.
+
+## Hand check: a real approval broker
+
+That a leaver is blocked is shown only on a broker. Do it once per site with a throwaway person
+who is enrolled (a row with `approval_keys`, the broker's host converged), then keep the date, the
+product commit and the result in the site's decisions file. Valid for that commit only.
+
+1. On the broker's host: `sudo page status`. See: `blocked persons:` does not name the throwaway.
+2. On the controller: mark the row disabled (`enabled: false`, `left: <today>`), `fundament check
+   SITE`, commit. Converge nothing.
+3. `fundament person offboard SITE <throwaway>`. See: no `not ended:` line for the broker, and its
+   row `nothing` with `blocked`.
+4. On the broker's host: `sudo page status`. See: `blocked persons:` names the throwaway.
+5. `fundament converge SITE --limit <broker host> --no-hubs`, then `fundament person status SITE
+   <throwaway>`. See: the broker's row is still `nothing`.
+6. `fundament person offboard SITE <throwaway>` once more. See: the task `Block the person at the
+   broker` reports no change.
+7. On the broker's host: `sudo page unblock <throwaway>`. See: `unblocked and stored: <throwaway>`.
 
 ## Who does what
 

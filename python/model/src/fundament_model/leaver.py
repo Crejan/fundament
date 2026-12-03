@@ -48,6 +48,8 @@ OFFBOARD_PAGE = "doc/operate/offboard-person.md"
 ENDS = {
     "account": "fundament converge SITE --limit {host}: local_accounts locks the account and "
                "removes its key file",
+    "approval_broker": "fundament person offboard SITE {login}: blocks the person at the broker "
+                       "(`page block`, on its host)",
     "key_files": "fundament converge SITE --limit {host}: the key files are written exactly",
     "directory": "fundament person offboard SITE {login}: disables the entry, takes it out of "
                  "its groups, clears its SSH keys",
@@ -61,10 +63,12 @@ ENDS = {
                "person who is not enabled",
 }
 assert set(ENDS) == LEAVER_ASKS
-# The order the offboarding ends the holders in: the identity system first (no new sign-in), the
-# IdP's own (passkeys, sessions) after the directory it asks, then certificates, then the
-# applications. The account, key files and scratch are a converge's: nothing here ends them.
-END_ORDER = ("hosted_directory", "directory", "idp", "ca", "dashboards")
+# The order the offboarding ends the holders in: the approval broker first, which blocks only a
+# person it still knows and refuses requests that wait; then the identity system (no new
+# sign-in), the IdP's own (passkeys, sessions) after the directory it asks, then certificates,
+# then the applications. The account, key files and scratch are a converge's: nothing here ends
+# them.
+END_ORDER = ("approval_broker", "hosted_directory", "directory", "idp", "ca", "dashboards")
 
 
 @dataclass(frozen=True)

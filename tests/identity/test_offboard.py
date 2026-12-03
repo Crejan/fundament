@@ -2,48 +2,152 @@
 
 The run: a hosted site, a person it has no row for. The hosted directory fails (no store opens,
 no provider is asked), the dashboards' host fails (nothing listens, no secret is read). The
-second is still ended, and the run fails naming both. What a real directory or IdP does is the
-hand check of doc/operate/offboard-person.md.
+second is still ended, and the run fails naming both. The broker's holder runs against a
+stand-in of its `page`. What a real directory, IdP or broker does is the hand check of
+doc/operate/offboard-person.md.
 
 In the sandbox ansible-playbook starts only with TMPDIR under /tmp/claude."""
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 import yaml
+from stand_in import stand_in
+
+from fundament_model import leaver, load_site
 
 ROOT = Path(__file__).resolve().parents[2]
 IDENTITY = ROOT / "collections/ansible_collections/fundament/identity"
 PLAYBOOK = IDENTITY / "playbooks/offboard.yml"
 LEAVER = IDENTITY / "playbooks/tasks/leaver"
-SITE = ROOT / "tests/model/fixtures/sites/example-hosted"
+SITES = ROOT / "tests/model/fixtures/sites"
+SITE = SITES / "example-hosted"
+PAGE = "/usr/local/bin/page"
+# The broker's verbs as its source says them, one behaviour per person asked: `quill` is
+# blocked; `stranger` is in neither its site file nor a delegation; `unsaved` is blocked in
+# memory by a broker that cannot write its register; for `late` no broker answers any more.
+BROKER = """#!/bin/sh
+here=${0%/*}
+if [ "$2" = late ] || [ -e "$here/down" ]; then
+    touch "$here/down"
+    echo "page $1: no broker answers" >&2
+    exit 3
+fi
+case "$1 $2" in
+    "status ")
+        if [ -e "$here/degraded" ]; then
+            printf '%s\\n' "conditions (the exit code is the gravest; this is the complete list):" \
+                "  5  the broker is degraded (permission-denied): the register cannot be stored"
+        else
+            echo "conditions: none"
+        fi
+        names=$(paste -sd, "$here/blocked" 2>/dev/null | sed 's/,/, /g')
+        echo "blocked persons: ${names:-none}"
+        echo "blocked keys: none"
+        if [ -e "$here/degraded" ]; then exit 5; fi ;;
+    "block stranger")
+        echo "block refused: unknown-person" >&2
+        exit 1 ;;
+    "block unsaved")
+        echo unsaved >> "$here/blocked"
+        touch "$here/degraded"
+        why="permission-denied (unsaved is in force in the broker's memory)"
+        echo "blocked, NOT stored: $why" >&2
+        exit 4 ;;
+    "block "*)
+        echo "$2" >> "$here/blocked"
+        echo "blocked and stored: $2" ;;
+esac
+"""
 
 
-def test_offboard_goes_on_after_a_failed_holder_and_exits_nonzero(tmp_path: Path):
+def _playbook(tmp_path: Path, playbook: Path, *extra: str, **env: str
+              ) -> subprocess.CompletedProcess[str]:
+    """The real ansible-playbook, on the controller alone."""
     python = {"ansible_connection": "local", "ansible_python_interpreter": sys.executable,
               "ansible_become": False}
     inventory = tmp_path / "inventory.yml"
     inventory.write_text(yaml.safe_dump({"all": {"hosts": {"docs": python}}}))
     (tmp_path / "home").mkdir()
     env = {**os.environ, "HOME": str(tmp_path / "home"), "ANSIBLE_NOCOLOR": "1",
-           "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections")}
+           "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections"), **env}
     done = subprocess.run(
         [str(Path(sys.executable).parent / "ansible-playbook"), "-i", str(inventory),
-         str(PLAYBOOK), "-e", "person=zed", "-e", f"fundament_site_dir={SITE}"],
+         str(playbook), *extra],
         cwd=tmp_path, capture_output=True, text=True, env=env, check=False, timeout=300)
-    said = done.stdout + done.stderr
-    if "Local RPC server did not start" in said:
+    if "Local RPC server did not start" in done.stdout + done.stderr:
         pytest.skip("ansible-playbook cannot start in the sandbox; TMPDIR under /tmp/claude "
                     "lets it")
+    return done
+
+
+def test_offboard_goes_on_after_a_failed_holder_and_exits_nonzero(tmp_path: Path):
+    done = _playbook(tmp_path, PLAYBOOK, "-e", "person=zed", "-e", f"fundament_site_dir={SITE}")
+    said = done.stdout + done.stderr
     assert done.returncode != 0, said
     last = said[said.rindex("TASK [Fail with every holder not ended]"):]
     assert "hosted directory on localhost" in last, said
     assert "dashboards dashboards on docs" in last, said
+
+
+def test_a_leaver_is_blocked_before_the_broker_forgets_them(tmp_path: Path):
+    """The broker blocks only a person it still knows, so its block is the first thing the
+    offboarding ends, and only a stored block counts: a refusal, a block in memory alone and a
+    silent broker are each "not ended" with its words, and the status row stays open."""
+    site = tmp_path / "example-two"
+    shutil.copytree(SITES / "example-two", site)
+    services = yaml.safe_load((site / "services.yml").read_text())
+    services["approvals"] = {"type": "approval-broker", "provided_by": {"host": "jump"}}
+    (site / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    persons = yaml.safe_load((site / "persons.yml").read_text())
+    persons["carol"] |= {"enabled": False, "left": "2026-12-01"}
+    (site / "persons.yml").write_text(yaml.safe_dump(persons, sort_keys=False))
+    ends = leaver.ends(load_site(site), "carol")
+    broker = ends[0]
+    assert (broker["file"], broker["host"], broker["by"]) == ("approval_broker", "jump", "carol")
+    assert all(e["rank"] > broker["rank"] for e in ends[1:])
+
+    # The real task files, with the stand-in at the broker's path: the offboarding's ask, then
+    # status's, per person.
+    tasks = tmp_path / "tasks"
+    shutil.copytree(LEAVER.parent, tasks)
+    program = stand_in(tmp_path / "broker" / "page", BROKER)
+    copy = tasks / "leaver" / "approval_broker.yml"
+    assert PAGE in copy.read_text()
+    copy.write_text(copy.read_text().replace(PAGE, program))
+    people = ("quill", "stranger", "unsaved", "late")
+    playbook = tmp_path / "ask.yml"
+    playbook.write_text(yaml.safe_dump([{"hosts": "docs", "gather_facts": False, "tasks": [
+        {"ansible.builtin.include_tasks": str(tasks / "leaver.yml"),
+         "loop": [{"ask": {**broker, "by": who, "target": "docs"}, "end": end}
+                  for who in people for end in (True, False)],
+         "loop_control": {"loop_var": "run"},
+         "vars": {"ask": "{{ run.ask }}", "leaver_end": "{{ run.end }}"}}]}]))
+    done = _playbook(tmp_path, playbook, ANSIBLE_SHOW_CUSTOM_STATS="1")
+    said = done.stdout + done.stderr
+    assert done.returncode == 0, said
+    line = next(x for x in said.splitlines() if x.strip().startswith("docs: {"))
+    stated = json.loads(line.split("docs: ", 1)[1])
+
+    # A failed end states no status of its own, so after quill's two rows the rest are status's.
+    rows = stated["person_status"]
+    assert [(r["state"], r["detail"]) for r in rows[:2]] == [("nothing", "blocked")] * 2, said
+    stranger, unsaved, late = rows[2:]
+    assert (stranger["state"], stranger["detail"]) == ("held", "not blocked")
+    assert unsaved["state"] == "held" and "cannot store its register" in unsaved["detail"]
+    assert late["state"] == "not asked" and "no broker answers" in late["detail"]
+    failed = [row["failed"] for row in stated["person_offboard"]]
+    assert len(failed) == 3, said
+    assert "page block exit 1: block refused: unknown-person" in failed[0]
+    assert "page block exit 4: blocked, NOT stored: permission-denied" in failed[1]
+    assert "page block exit 3: page block: no broker answers" in failed[2]
 
 
 def _names(path: Path) -> list[str]:
