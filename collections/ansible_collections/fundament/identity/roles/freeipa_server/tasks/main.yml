@@ -158,6 +158,11 @@
       ansible.builtin.include_tasks: members.yml
       when: not freeipa_server_restored_copy
 
+    # On a copy too: its entries came with the original's keys, and a stand-in has its own.
+    - name: Converge the host entries' SSH keys
+      ansible.builtin.include_tasks: host_keys.yml
+      when: freeipa_server_host_keys | length > 0
+
     # A copy's realm already holds the source's rules, naming hosts this site may not know.
     - name: Converge HBAC
       ansible.builtin.include_tasks: hbac.yml

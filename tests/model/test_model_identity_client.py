@@ -266,3 +266,25 @@ def test_a_realm_domain_without_a_directory_is_refused(second_copy):
                        "  domain: realm.example.net\n")
     with pytest.raises(ModelError, match="domain names the directory's members"):
         second_copy.load()
+
+
+# -- the directory's host entries ------------------------------------------------------
+
+def test_the_directory_holds_exactly_each_members_slot_key(copy):
+    from fundament_model.bindings import bind_freeipa_server, bind_ssh_host_key
+
+    def half(host, line):
+        path = copy.root / "public" / "host" / host / "ssh-host-key.pub"
+        path.parent.mkdir(parents=True)
+        path.write_text(line + "\n")
+
+    half("dir1", "ssh-ed25519 AAAAdirectory root@dir1")
+    half("desk1", "ssh-ed25519 AAAAdesk")
+    half("jump", "ssh-rsa AAAAjump")  # ssh_host_key installs no RSA key
+    half("hv1", "ssh-ed25519 AAAAnode")  # no realm member
+    site = copy.load()
+    got = bind_freeipa_server(site, "dir1")
+    # Members and the server itself, each the key `ssh_host_key` installs there, no comment.
+    assert got["freeipa_server_host_keys"] == {
+        got["freeipa_server_hostname"]: "ssh-ed25519 AAAAdirectory",
+        fqdn(site, "desk1"): bind_ssh_host_key(site, "desk1")["ssh_host_key_public"]}

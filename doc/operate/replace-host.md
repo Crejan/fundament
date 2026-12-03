@@ -32,7 +32,8 @@ fundament converge SITE --limit <host>
   ([../converge/index.md#host-keys](../converge/index.md#host-keys)). A site that would rather
   keep the reinstalled host's own key adopts it into the slot instead (`fundament secret SITE put
   host/<host>/ssh-host-key --from-file <key file> --replace`, commit the half); the converge
-  then finds it in place. On a host that runs a service for agents a new host key is something
+  then finds it in place, and on a directory site the directory server's converge puts the new
+  half into the host's entry. On a host that runs a service for agents a new host key is something
   the persons see: a `pledge` whose settings list the host with its old key refuses its requests
   and `pledge status` shows it, until the person changes or removes the line
   ([../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services](../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services)).

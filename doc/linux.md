@@ -1054,6 +1054,8 @@ half, refused while it is missing or not Ed25519.
   stay, the run's own master connection among them (`ControlPersist`); a new connection
   verifies against the seed, which holds the half.
 - A dry run reports the pending switch (`host key switch pending`) and skips the validation.
+- On a directory site the role publishes nothing: the directory's converge sets the host's entry
+  to the half ([identity.md#freeipa_server](identity.md#freeipa_server)).
 
 From no half to delivered: `fundament check` prints a host without a committed half
 ([model/findings.md#finding-host-key-half-missing](model/findings.md#finding-host-key-half-missing)).

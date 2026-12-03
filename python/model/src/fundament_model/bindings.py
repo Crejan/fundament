@@ -897,6 +897,15 @@ def _host_key_line(site: Site, host: str) -> str | Refusal:
     return " ".join(line.split()[:2])
 
 
+def _slot_key(site: Site, host: str) -> str | None:
+    """The `ssh-ed25519 <key>` of the host's ssh-host-key slot, the one key
+    `ssh_host_key` makes it present; None where the site holds no such half."""
+    half = _host_key_line(site, host)
+    if isinstance(half, Refusal) or not half.startswith("ssh-ed25519 "):
+        return None
+    return half
+
+
 def bind_proxmox_cluster(site: Site, host: str) -> dict[str, Any]:
     """home-fix-b: the cluster the node is a member of: its name, whether this node creates
     it (the master) or joins the master at its link address, every member's link address
@@ -1154,8 +1163,7 @@ def _birth_keys(site: Site, node: str) -> dict[str, dict[str, str]]:
 
     out = {}
     for name, key in guest_host_keys(site, node).items():
-        half = _host_key_line(site, name)
-        if not isinstance(half, Refusal) and half.startswith("ssh-ed25519 "):
+        if half := _slot_key(site, name):
             out[name] = {"ref": key.ref, "public": half}
     return out
 
@@ -1323,6 +1331,17 @@ def _account_row(acct: Any) -> dict[str, Any]:
     }
 
 
+def _directory_host_keys(site: Site, host: str, own: str | Refusal) -> dict[str, str]:
+    """The SSH key each host entry of the directory holds: the realm's members and the
+    server itself, whose install published its keys like a join, each by FQDN. A host
+    without a slot half is left out: nothing gives its entry another key."""
+    named = {name: h for h in sorted(site.hosts)
+             if realm_member(site, h) and (name := realm_name(site, h))}
+    if not isinstance(own, Refusal):
+        named[own] = host
+    return {name: key for name, h in sorted(named.items()) if (key := _slot_key(site, h))}
+
+
 def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
     """The realm, the host's name, the policy tables the directory converges, and whether
     this server carries a restored copy, which one attribute decides whole."""
@@ -1338,10 +1357,11 @@ def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
     grants = {n: g for n, g in active_grants(site).items() if not local_grant(site, g)}
     for grant in grants.values():
         classes += [c for c in grant.hosts or () if c not in classes]
+    own = _fqdn_or_refusal(site, host, "the directory server")
     return {
         "freeipa_server_realm": info.name,
         "freeipa_server_domain": info.domain,
-        "freeipa_server_hostname": _fqdn_or_refusal(site, host, "the directory server"),
+        "freeipa_server_hostname": own,
         "freeipa_server_names_by_node": names_by_node(site, host),  # fix-18
         "freeipa_server_admin_password": Lookup(f"service/{name}/admin-password"),
         "freeipa_server_dirman_password": Lookup(
@@ -1367,6 +1387,7 @@ def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
         "freeipa_server_members": {
             m: f"host/{h}/{JOIN_PASSWORD_KEY}" for h in sorted(site.hosts)
             if realm_member(site, h) and (m := realm_name(site, h))},
+        "freeipa_server_host_keys": _directory_host_keys(site, host, own),
         "freeipa_server_hostgroups": {
             _HOSTGROUP.format(c): {"description": f"The hosts of class {c}",
                                    "hosts": _members(site, c)} for c in classes},

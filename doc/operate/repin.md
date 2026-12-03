@@ -42,6 +42,16 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### A host's directory entry holds its slot key alone
+
+From the release where the directory's converge sets the SSH keys of its host entries
+([../identity.md#freeipa_server](../identity.md#freeipa_server)), the first converge of a
+directory server replaces the keys of each member's entry, and of its own, with the committed
+half of the host's `ssh-host-key` slot. Realm machines refuse a member that does not present that
+key yet: one whose half was committed after its last converge. Before the directory's converge,
+converge each such host (`fundament converge SITE --limit HOST`). A host without a committed half
+(`fundament check SITE` names it) keeps the keys its join published.
+
 ### A data volume is found by its label
 
 From the release where an encrypted data volume is found by its LUKS2 label

@@ -16,6 +16,7 @@ bound:
 - freeipa_server_groups
 - freeipa_server_cert_profiles
 - freeipa_server_members
+- freeipa_server_host_keys
 - freeipa_server_hostgroups
 - freeipa_server_hbac_rules
 - freeipa_server_grants

@@ -1,0 +1,31 @@
+---
+# Each entry holds the slot's public half and nothing else. The installer replaces an entry's
+# keys with every key file of /etc/ssh at a join (and the server's own at its install), and
+# ssh_host_key publishes nothing: a key replaced later would be refused by every realm machine.
+# Only an entry that exists: a restored copy creates none.
+- name: Read which of the hosts have an entry
+  ansible.builtin.command:
+    argv: [ipa, host-show, "{{ item.key }}"]
+  environment:
+    KRB5CCNAME: "FILE:{{ freeipa_server_ccache }}"
+  loop: "{{ freeipa_server_host_keys | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: freeipa_server_host_entries
+  changed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and freeipa_server_install is changed)
+  failed_when:
+    - freeipa_server_host_entries.rc != 0
+    - "'host not found' not in freeipa_server_host_entries.stderr"
+
+- name: Hold each entry to its slot's SSH key
+  freeipa.ansible_freeipa.ipahost:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.item.key }}"
+    sshpubkey: ["{{ item.item.value }}"]
+    state: present
+  loop: "{{ freeipa_server_host_entries.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: item.rc == 0

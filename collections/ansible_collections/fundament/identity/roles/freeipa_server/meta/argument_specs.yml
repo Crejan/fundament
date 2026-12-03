@@ -78,6 +78,11 @@ argument_specs:
         type: dict
         required: true
         description: A realm member's FQDN to its join-password slot.
+      freeipa_server_host_keys:
+        type: dict
+        required: true
+        description: The FQDN of a member or of this server to the one `ssh-ed25519 <key>` its
+          host entry holds; a host whose slot has no committed half is absent. Bound.
       freeipa_server_hostgroups:
         type: dict
         required: true

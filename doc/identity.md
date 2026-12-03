@@ -54,8 +54,8 @@ here.
 
 Order: the host's name, the packages, the install on a first run, the backup wrapper, IPA started, the
 firewall pin, the web certificate, then inside one admin ticket: ticket policy, global config,
-certificate issuance, groups, RBAC scaffold, accounts, grants, members, HBAC. The ticket is removed in
-`always`, because one left behind is valid for the ticket life.
+certificate issuance, groups, RBAC scaffold, accounts, grants, members, host keys, HBAC. The ticket
+is removed in `always`, because one left behind is valid for the ticket life.
 
 **The name on an LXC guest**. `ipa-server-install` needs `hostname` to answer the FQDN. A
 Proxmox start writes the guest's config hostname, which `lxc_container` sets to the realm name, whole
@@ -72,6 +72,17 @@ restored realm holds rules naming hosts this site may not know).
 **Members.** Each realm member's entry is created and armed with its one-time join password; an entry
 without a keytab is armed again, and one with a keytab is left alone. The hostgroups then bind every member.
 A directory converges before its members, or their join finds no entry.
+
+**Host keys.** Realm machines take a host's SSH key from its directory entry. The entry of each
+member, and the server's own, is held to one value: the committed half of the host's
+`ssh-host-key` slot, which `ssh_host_key` installs ([linux.md#ssh_host_key](linux.md#ssh_host_key)).
+`ipa-client-install` replaces an entry's keys with every `/etc/ssh/*.pub` of the host when it joins
+(the server's install does the same for its own), so after a join the entry holds more until the
+directory converges again. The host needs no right for it, and a changed half reaches the entry
+only at a directory converge: until then realm machines refuse the host, and so they do while the
+entry holds a new half the host has not installed. A host without a committed Ed25519 half is not
+touched. A restored copy is converged the same way, so its entries drop the original's keys; an
+entry it does not hold is not created.
 
 **HBAC.** One hostgroup `<class>-hosts` per class in `access` or in a grant's `hosts`, one rule
 `<class>-login` per access entry; `all` is `hostcategory: all`. Binds use `action: member`, which only

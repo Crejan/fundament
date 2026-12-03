@@ -63,7 +63,9 @@ the half (a container, an installer medium, a cloud image) takes the new one at 
    ([../linux.md#ssh_host_key](../linux.md#ssh_host_key)).
 3. `fundament converge SITE --limit HOST`: `host key accepted for HOST: its public half`.
 4. `fundament converge SITE`: the cluster members, the approval broker and the log sinks pin the
-   new half.
+   new half, and on a directory site the host's directory entry takes it; until the directory
+   server has converged, every realm machine refuses the host
+   ([../identity.md#freeipa_server](../identity.md#freeipa_server)).
 
 By hand: people who pinned the plain key remove it from their known hosts; who trusts the
 site's SSH CA does nothing.
