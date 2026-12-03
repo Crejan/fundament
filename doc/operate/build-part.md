@@ -49,6 +49,7 @@ the status named.
 | A run fails | the run's | what its report says ([failed-converge.md](failed-converge.md)); after a run that generated values, commit the public halves its `commit:` lines name, or the next run is refused |
 | The node's converge fails at a guest whose image is not on the node | 1 | the image at its `source` on the node (`fundament cp SITE/<part> <file> <node>:<path>`); the stop names the image and the guests |
 | A restored copy's converge fails: it has no realm | 1 | `fundament part SITE/<part> pack`, which sends the site's newest full archive with its `.versions` file onto the dataset behind the copy's backup directory and prints the restore: `fundament play SITE/<part> identity.restore_directory -e host=<host> -e archive=<ipa-full-...>` ([pack-part.md](pack-part.md), [restore.md](restore.md)). By hand into that directory, which the failed task names, where no dataset holds it |
+| The node's converge fails at a guest that binds a `received` dataset | 1 | `fundament part SITE/<part> pack`, which creates it; then the build again |
 | A share's content | 3 | `fundament part SITE/<part> pack` where the share names a dataset, which the stop names; else bring it to the twin that serves the share, which the stop names with the export |
 
 A host that presents another key than its committed half is refused by its run with exit 3,

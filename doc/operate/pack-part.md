@@ -26,9 +26,14 @@ role: [../storage.md#pack](../storage.md#pack).
   `storage`; a `dataset` on each share of `shares`, stated by the part too; the dataset mounted at
   the directory server's backup directory, in the site and in the part. All of one side lie on one
   host, reached by ssh itself, its host key's half committed. What no dataset holds is named
-  `left to a hand` and is not sent. A home the part snapshots by a policy of its own is stated
-  there as a `received` dataset ([../model/storage.md](../model/storage.md#pools-and-datasets)):
-  a snapshot taken on the part reads as written there.
+  `left to a hand` and is not sent.
+- Each share's dataset on the part is stated `received: true`
+  ([../model/storage.md](../model/storage.md#pools-and-datasets)), and so is a listed home the
+  part states, for instance for a snapshot policy of its own: the first pack creates it. One the
+  node's converge creates is empty and refuses the pack whole; `fundament check` names it
+  ([../model/findings.md#finding-part-creates-pack-target](../model/findings.md#finding-part-creates-pack-target)).
+  A `received` dataset takes only a snapshot policy it states itself: a snapshot taken on the
+  part reads as written there.
 - The controller reaches both ends at once, each at the address a run of its own load connects
   to: it stands on the site's network and on the part's.
 
@@ -52,8 +57,8 @@ home what is to be kept first ([publish-user-guide.md](publish-user-guide.md#a-p
 - The pack prints the restore and never runs it: `fundament play SITE/<part>
   identity.restore_directory -e host=<copy> -e archive=<ipa-full-...>` ([restore.md](restore.md)).
 - `fundament check SITE` says whether the part is fresh: a `part <part>: finding:` line for each
-  home, share or archive the part's file asks for and no pack of this controller sent, and for an
-  archive older than the time within which the site's job writes a newer one
+  home, share with a dataset or archive the part's file asks for and no pack of this controller
+  sent, and for an archive older than the time within which the site's job writes a newer one
   ([../model/findings.md#finding-part-not-fresh](../model/findings.md#finding-part-not-fresh)).
   The record is this controller's: on another one every line reads `never sent`.
 - A run that fails keeps what it sent before; the next pack goes on from the snapshots both hold.

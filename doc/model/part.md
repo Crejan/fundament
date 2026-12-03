@@ -265,8 +265,12 @@ hosts is read from the two loads together, `fundament_model.pack.plan`:
 | the newest full directory archive, where the part holds a restored copy (`restored_copy`) | the dataset mounted at the directory server's backup directory | the dataset mounted at the copy's backup directory |
 
 A home and a share travel as datasets and the archive between two datasets; what no dataset
-holds is not sent, and the pack names it as left to a hand. Everything of one side lies on one
-host.
+holds is not sent, the pack names it as left to a hand, and `fundament check` asks no pack of
+it. A share's dataset, and a listed home the part states, is `received`
+([storage.md#pools-and-datasets](storage.md#pools-and-datasets)): the first pack creates it.
+One the part's node creates instead is empty and refuses the pack whole
+([findings.md#finding-part-creates-pack-target](findings.md#finding-part-creates-pack-target)).
+Everything of one side lies on one host.
 
 **The two ends.** Each is a host as its own load reaches it: at the address the controller of
 that load connects to (`guests.connection`, ssh itself, no jump and no `pct`), pinned on the

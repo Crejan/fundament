@@ -28,7 +28,7 @@ from .entities import Site
 from .errors import ModelError
 from .guests import connection
 from .people import converged, directory_services
-from .profile_table import params_for
+from .profile_table import params_for, runs_row
 from .query import providers
 
 ARCHIVE = "archive"
@@ -42,6 +42,8 @@ BACKUP_COMMAND = "fundament-ipa-backup"
 FULL = "full"
 ARCHIVE_PREFIX = "ipa-full-"
 ARCHIVE_SIBLING = ".versions"
+# The role whose converge creates every dataset of its node that is not `received`.
+CREATES_DATASETS = "fundament.virt.container_state_datasets"
 
 
 @dataclass(frozen=True)
@@ -106,13 +108,41 @@ def restored_copies(site: Site) -> list[str]:
 
 
 def wanted(site: Site) -> dict[str, str]:
-    """What a part is to hold of its site, from the part's load alone: the record's name of
-    each thing -> how a line calls it. The archive counts where the part has a restored
-    copy."""
+    """What a pack is to send a part, from the part's load alone: the record's name of each
+    thing -> how a line calls it. The archive counts where the part has a restored copy, a
+    share where it names a dataset: no pack sends another."""
     part = site.part
     out = {ARCHIVE: "the directory archive"} if restored_copies(site) else {}
     out |= {f"{HOME}/{login}": f"home {login}" for login in part.homes}
-    out |= {f"{SHARE}/{name}": f"share {name}" for name in part.shares}
+    out |= {f"{SHARE}/{name}": f"share {name}" for name in part.shares
+            if site.storage.shares[name].dataset is not None}
+    return out
+
+
+def created_targets(site: Site) -> list[str]:
+    """The check findings of a part whose own converge creates what a pack is to create: the
+    dataset of a listed home or share, stated without `received` on a node that creates its
+    datasets. Empty there before the first pack, it shares no snapshot with the site's."""
+    part = site.part
+    if part is None:
+        return []
+    parents = [d.name for d in site.storage.datasets.values() if d.homes is not None]
+    targets = [(f"home {login}", f"{parents[0]}/{login}", "take the login off homes")
+               for login in part.homes if len(parents) == 1]
+    targets += [(f"share {name}", site.storage.shares[name].dataset,
+                 "take the share off shares and state it under storage shares")
+                for name in part.shares]
+    out = []
+    for what, name, own in targets:
+        ds = site.storage.datasets.get(name)
+        if ds is None or ds.received:
+            continue
+        host = zfs_dataset(site, name).host
+        if runs_row(site, host, CREATES_DATASETS):
+            out.append(f"part {part.name}: {what}: the converge of {host} creates its dataset "
+                       f"{name}, and a pack refuses a dataset that shares no snapshot with "
+                       "the site's, sending nothing at all; state it under storage datasets "
+                       f"as received: true, or, where the part keeps its own, {own}")
     return out
 
 

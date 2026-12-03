@@ -498,6 +498,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
         ("A travelling machine its site keeps from the part's ssh",
          "travelling-ssh-unadmitted", "travelling machine "),
         ("What a twin leaves in its site", "twin-left-behind", None)),
+    "created_targets": (("Datasets a part creates though its pack is to",
+                         "part-creates-pack-target", None),),
     "unpulled_findings": (("Hosts the vulnerability scanner has no path to",
                            "inventory-unpulled", None),),
     "unread_slots": (("Secret slots nothing reads", "slot-unread", None),),

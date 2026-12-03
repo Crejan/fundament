@@ -104,6 +104,34 @@ def test_a_part_is_stale_when_it_was_not_sent_since_the_site_changed(away, capsy
     assert not [line for line in lines if "never sent" in line]
 
 
+def test_check_asks_no_pack_of_a_share_without_a_dataset_and_names_a_created_target(away, capsys):
+    """Two lines `fundament check` got wrong of a part's pack: it asked one for a share that
+    names no dataset, which no pack sends, and said nothing of a listed share whose dataset
+    the part's own node creates empty, which refuses the pack whole."""
+    site, where = away["site"], away["where"]
+    row = "  {}: {{service: nfs, {}clients: {{segment: office}}, sec: sys}}\n"
+    service = "nfs: {{type: nfs, provided_by: {{host: {}}}, segments: [office]}}\n"
+    with (site / "storage.yml").open("a") as storage:
+        storage.write("  tank/keys: {}\nshares:\n"
+                      + row.format("keys", "dataset: tank/keys, export: /tank/keys, ")
+                      + row.format("loose", "export: /srv/loose, "))
+    with (site / "services.yml").open("a") as services:
+        services.write(service.format("bench-1"))
+    part = site / "parts" / f"{PART}.yml"
+    stated = part.read_text().replace("homes: [fay]", "homes: [fay]\nshares: [keys, loose]")
+    part.write_text(stated.replace("  datasets:\n", "  datasets:\n    tank/keys: {}\n")
+                    + "services:\n  " + service.format("case"))
+    lines = _findings(where, capsys)
+    assert [line.split(":")[1].strip() for line in lines if "never sent" in line] == [
+        "home fay", "share keys"]
+    [created] = [line for line in lines if "creates its dataset" in line]
+    assert created.startswith("finding: part example-away: share keys: the converge of case "
+                              "creates its dataset tank/keys")
+
+    part.write_text(part.read_text().replace("tank/keys: {}", "tank/keys: {received: true}"))
+    assert not [line for line in _findings(where, capsys) if "creates its dataset" in line]
+
+
 def test_the_pack_names_both_ends_by_address_or_key(away, capsys):
     """A twin carries its original's name, and here bench-1 is a host of both loads, so no
     name connects anything: the command hands the run the part's path and no host; the

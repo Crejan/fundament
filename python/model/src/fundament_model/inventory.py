@@ -27,6 +27,7 @@ from .guests import connection, operator_run
 from .load_storage import open_nfs_shares
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
 from .operations import tier_of
+from .pack import created_targets
 from .params import SECRET_PLUGIN
 from .part import part_findings
 from .people import converged, directory_services, full_root, passwordless_grants, realm_member
@@ -490,7 +491,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     service's flows (`firewalls.class_port_surplus`), the grants that ask a key-only person
     for a password (`people.passwordless_grants`), a broker that would admit nobody
     (`approvals.approvals_serve_nobody`), what a part's load says of the part against its
-    site (`part.part_findings`), the hosts a vulnerability scanner has no path
+    site (`part.part_findings`), the datasets a part's converge creates though a pack is to
+    (`pack.created_targets`), the hosts a vulnerability scanner has no path
     to (`vulns.unpulled_findings`), the slots nothing on the site reads
     (`slot_reads.unread_slots`) and the delivered appliances without business firmware
     (`slot_reads.unkeyed_appliances`). One fact a role refuses several of its inputs
@@ -543,5 +545,5 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    carrier_key_findings, implicit_findings, host_key_findings,
                    tunnel_nat_unconfigured, entitlement_findings, firewall_findings,
                    class_port_surplus, passwordless_grants, approvals_serve_nobody,
-                   part_findings, unpulled_findings, unread_slots,
+                   part_findings, created_targets, unpulled_findings, unread_slots,
                    unkeyed_appliances)

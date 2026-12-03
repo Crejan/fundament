@@ -271,6 +271,18 @@ each named), or holds an attachment on a segment the part lacks (left out). One 
 twin. Listed only: what is dropped is the site's to keep, and a value the part wants is its
 own under `values` or on the service's row. [part.md#twins](part.md#twins).
 
+<a id="finding-part-creates-pack-target"></a>
+### A dataset a part creates though its pack is to
+
+`pack.created_targets`: in a part's load, the dataset of a share of `shares` or of a home of
+`homes` that the part's `storage` states without `received`, on a node whose converge creates
+its datasets (`fundament.virt.container_state_datasets`). Created empty there, it shares no
+snapshot with the site's, and the pack refuses whole. One line per share or home: state the
+dataset as `received: true`, so that the pack creates it, or, where the part keeps its own,
+take the share off `shares` and state it under `storage` `shares` (the login off `homes`). One
+the node already created is still destroyed by hand, as the pack's refusal says. Listed only.
+[part.md#what-the-pack-sends](part.md#what-the-pack-sends).
+
 <a id="finding-part-not-fresh"></a>
 ### A part not sent since its site changed
 
@@ -278,8 +290,8 @@ No line of `Site.findings`: what was sent and when is a fact of a run, so `funda
 it for a part (`fundament_cli.pack.stale`) from the record the part's pack keeps in the part's
 run state on this controller, `<state>/pack.json`
 ([../operate/pack-part.md](../operate/pack-part.md)). One line per home of the part's `homes`,
-share of its `shares` and, where the part holds a restored copy of the directory, the archive,
-that no pack sent: `never sent`. One line for an archive older than the time within which the
+share of its `shares` that names a dataset and, where the part holds a restored copy of the
+directory, the archive, that no pack sent: `never sent`. One line for an archive older than the time within which the
 site's job writes a newer full one (the `stale_after` of the `full` schedule of
 `fundament-ipa-backup` on the directory server, kept with the record). A record that cannot be
 read is one line, and the part is not known to be fresh. The record is one controller's: on
