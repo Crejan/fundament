@@ -2,7 +2,7 @@
 id: hosted-directory-access-ends-by-membership-and-key
 title: On a hosted directory, access ends by group membership and key, not by suspension
 date: 2026-12-03
-status: proposed
+status: accepted
 ---
 
 # On a hosted directory, access ends by group membership and key, not by suspension

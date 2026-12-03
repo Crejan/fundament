@@ -252,7 +252,7 @@ What SSSD does not let the service tell apart:
   play identity.offboard` removes the memberships and the keys before it suspends
   ([identity.md#people-on-a-hosted-directory](identity.md#people-on-a-hosted-directory)); a suspension by
   hand at the provider takes nobody out until the person also leaves the group
-  ([adr](adr/hosted-directory-access-ends-by-membership-and-key.md), proposed).
+  ([adr](adr/hosted-directory-access-ends-by-membership-and-key.md)).
 
 A start without an answer begins with no account, says `users-unanswered`, strips no node and takes the first
 answer a later poll gets. A booked node that runs keeps the accounts it has until `fundament-booking job

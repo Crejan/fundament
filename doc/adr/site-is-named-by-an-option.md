@@ -2,7 +2,7 @@
 id: site-is-named-by-an-option
 title: The site is named by the option --site, never by a positional
 date: 2026-12-02
-status: proposed
+status: accepted
 ---
 
 # The site is named by the option --site, never by a positional
