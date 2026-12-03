@@ -26,6 +26,7 @@ import secrets
 import shlex
 import shutil
 import socket
+import stat
 import tomllib
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -254,15 +255,22 @@ def _in_use(state: Path) -> str | None:
         with socket.socket(socket.AF_UNIX) as probe:
             probe.settimeout(1)
             try:
+                # Asked first: Linux refuses a connect to a plain file as to a dead socket.
+                if not stat.S_ISSOCK(os.stat(agent).st_mode):
+                    return _untold(agent, path, "not a socket")
                 probe.connect(str(agent))
             except (FileNotFoundError, NotADirectoryError, ConnectionRefusedError):
                 continue  # none, or a dead agent's
             except OSError as exc:
-                return (f"the agent socket {agent} of {path} cannot be told from an open run's "
-                        f"({exc}); where none is open, remove it")
+                return _untold(agent, path, exc)
         return (f"an agent answers on {agent}, the socket of {path}: a run or a session is open, "
                 f"or died and left it (pkill -f {shlex.quote(str(agent))} stops it)")
     return None
+
+
+def _untold(agent: Path, path: Path, why: object) -> str:
+    return (f"the agent socket {agent} of {path} cannot be told from an open run's ({why}); "
+            "where none is open, remove it")
 
 
 def _entries(folder: Path, prefix: str = "") -> list[Path]:
