@@ -158,37 +158,8 @@ flock -u 9
 # caller's ccache - the user password-logs-in at the greeter, which mints a
 # renewable, SSSD-tracked TGT for their kerberized NFS home.
 if [[ "$FUNDAMENT_LOGIN_MODE" == "gdm_autologin" ]]; then
-    # Set gdm autologin to the caller; console/FBC need Xorg, not Wayland.
-    # Restart gdm only when the autologin user changes (or gdm is down) so an
-    # idempotent re-claim does not kill a live desktop.
-    GDM=/etc/gdm3/custom.conf
-    install -d -m0755 /etc/gdm3
-    crudini --set "$GDM" daemon WaylandEnable false
-    crudini --set "$GDM" daemon AutomaticLoginEnable true
-    CURRENT=$(crudini --get "$GDM" daemon AutomaticLogin 2>/dev/null || true)
-    NEED_RESTART=0
-    if [[ "$CURRENT" != "$CALLER" ]]; then
-        crudini --set "$GDM" daemon AutomaticLogin "$CALLER"
-        NEED_RESTART=1
-    fi
-    systemctl is-active --quiet gdm3 || NEED_RESTART=1
-    if [[ "$NEED_RESTART" == 1 ]]; then
-        systemctl restart gdm3 || err "could not restart gdm3"
-    fi
-    # Wait for the caller's graphical session on :0 (autologin can take a moment).
-    ready=0
-    for _ in $(seq 1 45); do
-        while read -r sid; do
-            [[ -n "$sid" ]] || continue
-            [[ "$(loginctl show-session "$sid" -p Name --value 2>/dev/null || true)" == "$CALLER" ]] || continue
-            case "$(loginctl show-session "$sid" -p Type --value 2>/dev/null || true)" in
-                x11|wayland) ready=1; break ;;
-            esac
-        done < <(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}')
-        [[ "$ready" == 1 ]] && break
-        sleep 1
-    done
-    [[ "$ready" == 1 ]] || err "autologin desktop for $CALLER did not come up on :0"
+    # Console and FBC capture need Xorg, which the autologin pins.
+    fundament_autologin_desktop "$CALLER" || err "no desktop for $CALLER"
 fi
 
 # --- 3. Ensure the DCV console session for the caller -----------------------

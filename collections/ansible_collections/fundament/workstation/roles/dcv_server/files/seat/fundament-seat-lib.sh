@@ -106,6 +106,38 @@ fundament_disable_autologin() {
     chmod 644 "$FUNDAMENT_GDM_CONF"
 }
 
+# gdm_autologin: make :0 USER's desktop. gdm restarts only when the autologin user changes
+# or gdm is down, so claiming again does not kill a live desktop. Needs crudini.
+fundament_autologin_desktop() {
+    local user="$1" current restart=0 sid _i
+    # A caller tests the status, which switches `set -e` off in here.
+    install -d -m0755 /etc/gdm3 || return 1
+    crudini --set "$FUNDAMENT_GDM_CONF" daemon WaylandEnable false || return 1
+    crudini --set "$FUNDAMENT_GDM_CONF" daemon AutomaticLoginEnable true || return 1
+    current=$(crudini --get "$FUNDAMENT_GDM_CONF" daemon AutomaticLogin 2>/dev/null || true)
+    if [[ "$current" != "$user" ]]; then
+        crudini --set "$FUNDAMENT_GDM_CONF" daemon AutomaticLogin "$user" || return 1
+        restart=1
+    fi
+    systemctl is-active --quiet gdm3 || restart=1
+    if [[ "$restart" == 1 ]]; then
+        systemctl restart gdm3 || { echo "Error: could not restart gdm3" >&2; return 1; }
+    fi
+    # Autologin takes a moment.
+    for _i in $(seq 1 45); do
+        while read -r sid; do
+            [[ -n "$sid" ]] || continue
+            [[ "$(loginctl show-session "$sid" -p Name --value 2>/dev/null || true)" == "$user" ]] || continue
+            case "$(loginctl show-session "$sid" -p Type --value 2>/dev/null || true)" in
+                x11|wayland) return 0 ;;
+            esac
+        done < <(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}')
+        sleep 1
+    done
+    echo "Error: autologin desktop for $user did not come up on :0" >&2
+    return 1
+}
+
 # --- reservation record ------------------------------------------------------
 
 # Seat ownership NEVER expires: a reservation ends only on an explicit release

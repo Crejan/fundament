@@ -23,13 +23,11 @@
 # labels - making /run/fundament/reservation.json the single source of truth
 # for who reserved the workstation, no separate seat-side state file.
 #
-# This helper does NOT propagate any Kerberos TGT: dcv-manager has no
-# access to per-user TGTs. The user connects via DCV, types their IPA
-# password at the gdm greeter, and pam_sss does the kinit so /home (NFS
-# sec=krb5p) becomes accessible with a renewable, SSSD-tracked TGT. It also
-# clears any leftover gdm autologin (legacy state) to force the greeter. The
-# CLI helper (_fundament-claim-seat-helper) does the same greeter-only bring-up;
-# neither copies a ticket.
+# The login mode of /etc/fundament/seat.conf, as the CLI helper's:
+#   password_greeter (default): no Kerberos ticket is propagated, since the manager has none
+#     of the user's. Leftover gdm autologin is cleared, and the user types their password at
+#     the greeter, which mints the ticket their home needs.
+#   gdm_autologin (no directory password): :0 becomes the user's desktop.
 
 set -eEuo pipefail
 
@@ -50,6 +48,7 @@ FUNDAMENT_LIB=/usr/local/lib/fundament/seat-lib.sh
 . "$FUNDAMENT_LIB"
 
 # --- Caller authorization (defense-in-depth; directory sudo rule is primary) ------
+FUNDAMENT_LOGIN_MODE=password_greeter
 FUNDAMENT_MANAGER_ACCOUNT=
 FUNDAMENT_SEAT_GROUP=
 [ -r /etc/fundament/seat.conf ] && . /etc/fundament/seat.conf
@@ -124,7 +123,7 @@ fundament_ensure_dcvserver 5 || true
 
 # gdm restart owed later? Detect before step 1 strips autologin.
 GDM_RESTART_PENDING=0
-if fundament_autologin_enabled; then
+if [[ "$FUNDAMENT_LOGIN_MODE" != "gdm_autologin" ]] && fundament_autologin_enabled; then
     GDM_RESTART_PENDING=1
 fi
 
@@ -160,7 +159,9 @@ fi
 # If autologin is currently set, an auto-session has already started without
 # a Kerberos TGT and is broken (plasma can't write /home). We need to clear
 # it AND restart gdm to drop back to the greeter (step 4).
-fundament_disable_autologin
+if [[ "$FUNDAMENT_LOGIN_MODE" != "gdm_autologin" ]]; then
+    fundament_disable_autologin
+fi
 
 # --- 2. Pre-select the desktop session (only if --session given) -----------
 # Set it in AccountsService so GDM pre-selects this session at the greeter.
@@ -238,6 +239,10 @@ flock -u 9
 # claim) to avoid disrupting an in-flight DCV connection.
 if (( GDM_RESTART_PENDING )); then
     systemctl restart gdm3 || err "gdm3 restart failed"
+fi
+
+if [[ "$FUNDAMENT_LOGIN_MODE" == "gdm_autologin" ]]; then
+    fundament_autologin_desktop "$TARGET_USER" || err "no desktop for $TARGET_USER"
 fi
 
 # --- 5. After a gdm restart, wait for the fresh greeter on :0 --------------
