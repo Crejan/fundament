@@ -85,8 +85,10 @@ CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accoun
 AGENTS_NAME = re.compile(r"[a-z][a-z0-9-]*")
 
 
-def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str]) -> tuple[CatalogueSlot, ...]:
-    """A `secrets` block: slots as the store's parse_slot reads them, plus the namespace."""
+def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str],
+           placeable: bool = False) -> tuple[CatalogueSlot, ...]:
+    """A `secrets` block: slots as the store's parse_slot reads them, plus the namespace and,
+    where `placeable` (a class's), a host slot's `placed`."""
     if raw is None:
         return ()
     if not isinstance(raw, list):
@@ -99,14 +101,19 @@ def _slots(c: Check, raw: Any, where: str, allowed: frozenset[str]) -> tuple[Cat
             c.add(f"{here}: ns is one of {', '.join(sorted(allowed))}")
             continue
         read_by = c.text(entry, "read_by", here, default=None)
-        body = {k: v for k, v in entry.items() if k not in ("ns", "read_by")}
+        extra = ("ns", "read_by", "placed") if placeable else ("ns", "read_by")
+        placed = entry.get("placed") if placeable else None
+        if placed is not None and (not isinstance(placed, bool) or entry["ns"] != "host"):
+            c.add(f"{here}: placed is true or false, on a host slot")
+        body = {k: v for k, v in entry.items() if k not in extra}
         # A per-person key holds `{service}`; the store's grammar sees a slug in its place.
         slot = parse_slot({**body, "key": str(body.get("key", "")).replace("{service}", "x")},
                           here, c.problems)
         if slot is not None:
             if entry["ns"] == "person" and "{service}" not in str(body.get("key")):
                 c.add(f"{here}: a person slot's key holds {{service}}, one slot per service")
-            out.append(CatalogueSlot(entry["ns"], replace(slot, key=str(body["key"])), read_by))
+            out.append(CatalogueSlot(entry["ns"], replace(slot, key=str(body["key"])), read_by,
+                                     placed))
     keys = [(s.ns, s.slot.key) for s in out]
     for ns, key in sorted({k for k in keys if keys.count(k) > 1}):
         c.add(f"{where} secrets: {ns} slot {key} declared twice")
@@ -412,7 +419,7 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
             profiles=() if by_family else c.names(spec, "profiles", here, pattern=NAME),
             os_profiles={str(family): c.names(by_family, family, f"{here} profiles", pattern=NAME)
                          for family in by_family},
-            secrets=_slots(c, spec.get("secrets"), here, CLASS_SLOT_NS),
+            secrets=_slots(c, spec.get("secrets"), here, CLASS_SLOT_NS, placeable=True),
             grants=grants_of(c, spec.get("grants"), here, origin=here),
             command_accounts=command_accounts_of(c, spec.get("command_accounts"), here, here),
             accounts=accounts_of(c, spec.get("accounts"), here, origin=here),

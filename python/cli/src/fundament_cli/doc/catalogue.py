@@ -76,7 +76,9 @@ def _slot_rows(slots: tuple[CatalogueSlot, ...], owner: str = "") -> list[dict[s
     out = []
     for s in slots:
         notes = [n for n, on in (("optional", not s.slot.required), ("pinned", s.slot.pinned),
-                                 ("replace", s.slot.replace)) if on]
+                                 ("replace", s.slot.replace),
+                                 ("with a placement", s.placed is True),
+                                 ("without a placement", s.placed is False)) if on]
         out.append({"owner": owner, "ns": s.ns, "key": s.slot.key, "kind": s.slot.kind,
                     "gate": s.slot.gate, "generator": s.slot.generator or "",
                     "notes": ", ".join(notes)})
@@ -96,8 +98,9 @@ def _observability(block: Contribution | None) -> str:
 def _blocks(entry: HostClass | ServiceType) -> list[tuple[str, str]]:
     """What a class or a type contributes, as (label, text) where it has any."""
     return [(label, text) for label, text in (
-        ("Secret slots", "; ".join(f"{r['ns']} {r['key']} ({r['kind']}, {r['gate']})"
-                                   for r in _slot_rows(entry.secrets))),
+        ("Secret slots", "; ".join(
+            f"{r['ns']} {r['key']} ({', '.join(filter(None, (r['kind'], r['gate'], r['notes'])))})"
+            for r in _slot_rows(entry.secrets))),
         ("Grants", _names(entry.grants)),
         ("Accounts", _names(entry.accounts)),
         ("Command accounts", _names(entry.command_accounts)),

@@ -143,7 +143,9 @@ The appliance is not converged. Its plays take `-e fundament_firewall=<host>`
   `-e opnsense_converge_target_confirmed=<host>`, a first run past hand-made items
   `-e opnsense_converge_takeover=true`.
 - A play has no secret gate: the appliance's slots (`host/<fw>/api-key`, `api-secret`,
-  `config-push-key` generated, `root-password-hash` imported) hold values before its play:
+  `config-push-key` generated; imported `root-password-hash` on a router VM, `root-password` on a
+  box installed by hand, which every converge writes to it
+  ([../network.md#the-root-password](../network.md#the-root-password))) hold values before its play:
   `fundament secret SITE init <ref>` for a generated one, `put` for an imported one or for the API
   pair a hand-installed box made. A play target's host key is imported before its play; missing,
   the run scans it, names the fingerprint and the ref, and exits 3

@@ -401,6 +401,25 @@ leaves the settings alone; a run narrowed with `opnsense_converge_owner` does ne
 ([model/findings.md#finding-appliance-no-subscription](model/findings.md#finding-appliance-no-subscription)).
 A router VM's key is its build's (`opnsense_bootstrap`). Not verified on an appliance.
 
+<a id="the-root-password"></a>
+Root's password. A delivered appliance (no `placement`) gets the password its
+`host/<fw>/root-password` slot holds on every converge, so one set by hand does not outlive the
+next run. The step comes last (`tasks/root_password.yml`) and writes to the user API
+(`/api/auth/user/`) root's name and the password alone. It refuses, root untouched: an empty
+slot; a value that is not one line of printable ASCII, begins or ends with a space or starts like
+a crypt hash; an appliance before OPNsense 26.1; an API user who cannot read the users (it needs
+"System: Access: Users") or finds no account `root` with user id 0. `--check` refuses the same and
+writes nothing. After the write it reads the account again and fails unless the change is newly
+dated and groups, privileges, shell, keys, expiry and the disabled flag read as before. It tries
+no login, and every run reports the one change: the API returns nothing to compare. The API pair
+does not depend on the password, so a wrong value is repaired by putting the right one into the
+slot and running again. The write has the box sync root's system account, which rewrites root's
+`authorized_keys` file from the account, as a boot does: a key that stands in the file alone is
+removed. A run narrowed with `opnsense_converge_owner` leaves the password alone;
+a router VM's converge sets none (its seed holds `root-password-hash`). The reasons:
+[adr/delivered-appliance-root-password-comes-from-the-store.md](adr/delivered-appliance-root-password-comes-from-the-store.md).
+Not verified on an appliance.
+
 `fundament_model.opnsense` derives:
 
 | Area | From |
@@ -471,7 +490,7 @@ source and destination, hybrid source NAT ahead of the automatic rules. No play 
 has run.
 
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
-`_patches`, `_subnets`, `_inactive`, `_owned`, `_subscription_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
+`_patches`, `_subnets`, `_inactive`, `_owned`, `_subscription_slot`, `_root_password_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,
 `_sequence_base`, `_firmware_mirror`; by level `_tag`,
 `_timeout`; with `-e` `_target_confirmed`, `_takeover`, `_owner`. `opnsense_bootstrap`: bound `_hostname`, `_domain`,
 `_timezone`, `_webgui_port`, `_interfaces`, `_wan_gateway`, `_admin_source`, `_api_key`, `_api_secret`,
@@ -600,7 +619,8 @@ refreshes it, and nothing alerts on the box's copy.
 | `placement` | host | model | a router VM; enables `opnsense_bootstrap` |
 | a `firewall-gui` service | `services.yml` | model | the GUI port; default 443 |
 | `host/<fw>/api-key`, `api-secret` | store, generated | text | the API pair |
-| `host/<fw>/root-password-hash` | store, gate stop | hash | `openssl passwd -6` |
+| `host/<fw>/root-password-hash` | store, gate stop; a router VM | hash | `openssl passwd -6` |
+| `host/<fw>/root-password` | store, gate stop; a delivered box | text | the password itself, one line, the operator's; every converge writes it ([The root password](#the-root-password)) |
 | `host/<fw>/firmware-subscription` | store, gate stop, optional | text | one key, one installation; a delivered box's converge applies it ([The subscription key](#the-subscription-key)), a router VM's build reads it when the type is `business` |
 | `opnsense_converge_areas` | host | list | an appliance with hand-made policy: `[host, reservation]` |
 | `opnsense_converge_delegate` | host | str | where the calls run; empty is on the box over loopback, else a converged host of the site (the load refuses any other name) |

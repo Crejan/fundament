@@ -88,6 +88,42 @@ delivered firewall appliance sees:
 
 Nothing here has been run against an appliance.
 
+### A delivered appliance's root password is set from the store
+
+From the release where the appliance's converge sets a delivered box's root password
+([../network.md#the-root-password](../network.md#the-root-password)), **the next converge of a
+delivered firewall appliance changes its root password** to what the new slot
+`host/<fw>/root-password` holds, and every later one writes it again. A router VM (an appliance
+with a `placement`) keeps `root-password-hash` and sees no change.
+
+In the site, in the repin's commit:
+
+| What `check` shows | Do |
+|---|---|
+| `slot host/<fw>/root-password-hash (class firewall): nothing on this site reads it, ...` is gone; an acknowledged entry of that text shows as `no such finding any more` | delete the entry |
+| a row of the site's `secrets-sources.md` for `host/<fw>/root-password-hash` names no slot | rename it to `host/<fw>/root-password` and say where the password comes from |
+| a `model:` line over a `secrets:` pointer or `shared_slots` entry that names `root-password-hash` for such a box | point `root-password` instead, at a value that is the password, or delete the pointer |
+
+On the controller and the box, the operator, before the first converge, `SITE` the site's
+directory and `<fw>` the appliance's host name:
+
+| Step | Command or place | Expect |
+|---|---|---|
+| a way back | the box's web interface: System, Configuration, Backups, download; and know how to reach its console | a file kept off the box |
+| the privilege | System, Access, Users: the API user gets "System: Access: Users" | saved |
+| root's SSH keys | System, Access, Users, `root`, "Authorized keys": every key root is to log in with, the controller's too where the run reaches the box over SSH | listed there; a key that stands only in root's `authorized_keys` file is removed by the first write |
+| the password | write it to a file as one line of printable ASCII, no space at either end, then `fundament secret SITE put host/<fw>/root-password --from-file <file>`; delete the file | stored |
+| plan | `fundament play SITE network.opnsense_converge -e fundament_firewall=<fw> --check` | `root password: slot host/<fw>/root-password is written to root on every run, this --check writes nothing; ...`; a line `root password: ... Root is left as it is.` names what to fix |
+| keep a session | log in to the web interface and leave it open | |
+| first run | the same without `--check`, with `-e opnsense_converge_target_confirmed=<fw>` where the box is not disposable | `root password: slot host/<fw>/root-password is written to root on every run; ...`, no failure, one changed task for it |
+| the check | in a private browser window log in as `root` with the new password; where root logs in at the console or over SSH by password, try that too | logged in; System, Access, Users shows root's groups as before |
+| the old value | `fundament secret SITE rm host/<fw>/root-password-hash`, once the password it was made from lies elsewhere or is known to be unneeded | removed |
+
+A wrong value: put the right one (`put ... --replace`) and run the play again; the API pair does
+not depend on root's password.
+
+Nothing here has been run against an appliance.
+
 ### Every site has its own CA
 
 From the release where every site has its own CA

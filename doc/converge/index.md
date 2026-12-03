@@ -203,7 +203,7 @@ Every sentence about what a type or a right gives a person is the catalogue's `u
   ```
   | Ref | Source |
   |---|---|
-  | `host/fw/root-password-hash` | Set at the appliance's console on delivery |
+  | `host/fw/root-password` | Chosen by the operator; written to the appliance on every converge |
   ```
 
   A `stop` slot without a row reads "no source stated"; a row naming no slot is listed.

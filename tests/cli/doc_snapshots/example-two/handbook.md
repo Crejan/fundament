@@ -49,7 +49,6 @@ Explained in `model/findings.md#finding-slot-unread`.
 
 - slot account/media/password (account media): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/fw/config-push-key (class firewall): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
-- slot host/fw/root-password-hash (class firewall): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/fw/wireguard-wg0 (wireguard fw/wg0): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/probe/wireguard-wg0 (wireguard probe/wg0): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot person/carol/smb-password/smbfiles (service type smb service smbfiles): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
@@ -118,7 +117,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Providers](providers.md) | 3 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 2 pools, 3 datasets, 3 shares, 1 backup |
 | [People](people.md) | 2 persons |
-| [Findings](findings.md) | 30 findings |
+| [Findings](findings.md) | 29 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -221,7 +220,7 @@ Hosts no run reaches: devices, or hosts without the class `managed`.
 
 ## Findings
 
-30 findings, as `fundament check` lists them: [findings](findings.md).
+29 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -493,7 +492,7 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `host/desk1/dkms-mok-cert` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/desk1/dkms-mok-key` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/fw/firmware-subscription` | text | no | [fw](hosts/fw.md) | no source stated |
-| `host/fw/root-password-hash` | hash | yes | [fw](hosts/fw.md) | no source stated |
+| `host/fw/root-password` | text | yes | [fw](hosts/fw.md) | no source stated |
 | `host/hv1/bmc-login` | record | yes | [hv1](hosts/hv1.md) | no source stated |
 | `host/hv2/bmc-login` | record | yes | [hv2](hosts/hv2.md) | no source stated |
 | `host/lab1/become-password` | text | yes | [lab1](hosts/lab1.md) | no source stated |

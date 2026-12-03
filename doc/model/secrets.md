@@ -200,8 +200,8 @@ credentials of the product's own mechanisms, so no site invents a slot
 for one; among them the directory's admin and directory manager passwords,
 the dashboards' admin password, the installer's disk passphrase and root
 hash (site), the controller's automation key (class `managed`, site) and
-the appliance's API pair, root hash, config push key and optional
-firmware subscription (class `firewall`). The rows, each commented with
+the appliance's API pair, root password (a router VM's as a hash, a delivered box's itself),
+config push key and optional firmware subscription (class `firewall`). The rows, each commented with
 the specification it comes from, are `catalogue/service-types.yml` and
 `catalogue/classes.yml`.
 
@@ -462,7 +462,8 @@ Per gate:
 
 - The values of its `stop` slots before the gate passes: provider tokens
   and keys, alert receiver credentials, BMC login
-  records, the installer's and the appliance's root hashes, cloud account
+  records, the installer's root hash, the appliance's root password (a router VM's as a hash),
+  cloud account
   and estate notifier credentials, OIDC relying-party secrets, play targets'
   become passwords, wherever the
   entity or the active entry exists. The gate generates the rest. A local

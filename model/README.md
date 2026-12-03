@@ -1352,7 +1352,9 @@ Python:
   (`service/<service>/<key>`), `site` slots once while the entry is active
   (`site/<key>`); a row may carry `read_by`, the reader no role input shows (a role, the
   runner, a play, a program or a caller by hand), which keeps the finding for a slot nothing
-  reads quiet ([doc/model/secrets.md](../doc/model/secrets.md#who-reads-a-slot));
+  reads quiet ([doc/model/secrets.md](../doc/model/secrets.md#who-reads-a-slot)); a class's
+  `host` row may carry `placed`, true or false: it then derives for hosts with a `placement`
+  alone, or without one alone;
 - the product's `catalogue/slots.yml`, keyed by entity: `host`
   (`ssh-host-key` per managed host, generated with its public half beside the
   site, and per play target, a `stop` text slot whose value is the host's

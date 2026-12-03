@@ -392,3 +392,21 @@ def test_a_delivered_appliance_takes_its_subscription_slot_and_is_listed_without
     placed = next(h.placement for h in bare.hosts.values() if h.placement is not None)
     vm = replace(bare, hosts=bare.hosts | {"fw": replace(bare.hosts["fw"], placement=placed)})
     assert bind_opnsense_converge(vm, "fw")["opnsense_converge_subscription_slot"] == ""
+
+
+def test_a_delivered_appliance_holds_root_s_password_and_a_router_vm_the_hash_of_it(site):
+    """Two slots, so a stored hash is never sent to a box as the password."""
+    def roots(model):
+        return {str(s.ref): s.slot.kind for s in derive_all(model)[0]
+                if str(s.ref).startswith("host/fw/root-")}
+
+    def bound(model):
+        return bind_opnsense_converge(model, "fw")["opnsense_converge_root_password_slot"]
+
+    assert roots(site) == {"host/fw/root-password": "text"}
+    assert bound(site) == "host/fw/root-password"
+    assert not [f for f in site.findings if "host/fw/root-" in f]
+    placed = next(h.placement for h in site.hosts.values() if h.placement is not None)
+    vm = replace(site, hosts=site.hosts | {"fw": replace(site.hosts["fw"], placement=placed)})
+    assert roots(vm) == {"host/fw/root-password-hash": "hash"}
+    assert bound(vm) == ""

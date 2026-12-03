@@ -177,6 +177,27 @@ def test_an_install_keeps_the_key_the_box_made():
                     "crt_payload": "PEM"}
 
 
+@pytest.mark.parametrize("value", ["$6$salt$made-up", "$2y$11$made-up", "made-up-\u00e4",
+                                   "made-up\ttab", "made-up ", " made-up"])
+def test_a_value_that_could_shut_root_out_is_refused_without_quoting_it(value):
+    why = f.opnsense_password_refusal(value)
+    assert why and "made-up" not in why
+
+
+def test_a_printable_password_passes_spaces_inside_and_signs_included():
+    assert f.opnsense_password_refusal("Made-up $1 {{ pass }} word") == ""
+
+
+def test_a_password_write_must_date_the_change_and_keep_root_s_account():
+    admins = {"1999": {"selected": 1}, "2000": {"selected": 0}}
+    before = {"name": "root", "uid": "0", "group_memberships": admins, "pwd_changed_at": "1.0"}
+    assert f.opnsense_root_problems(before, before | {"pwd_changed_at": "2.0"}) == []
+    assert f.opnsense_root_problems(before, before) == ["it shows no new password change time"]
+    lost = before | {"pwd_changed_at": "2.0", "group_memberships": {"1999": {"selected": 0}}}
+    assert f.opnsense_root_problems(before, lost) == ["its group_memberships changed"]
+    assert f.opnsense_root_problems(before, {}) == ["the account could not be read back"]
+
+
 # opnsense-rules: the whole appliance policy from the model
 
 def _rules(site, host="fw"):

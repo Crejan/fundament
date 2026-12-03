@@ -30,6 +30,7 @@ to know before running them. A router VM the product builds is [first-install.md
   rule below the base is evaluated before them, one above after them.
 - With `outbound` it sets source NAT to `hybrid`: the box's automatic rules stay, after the
   model's.
+- Last, it sets root's password from the slot, on every run, so every run reports that change.
 
 ## Before the first write
 
@@ -37,8 +38,14 @@ to know before running them. A router VM the product builds is [first-install.md
   keys, `attachments/` rows; `disposable` stays false for a box in service.
 - **The API pair:** the box's own, made in its web interface for an API user, imported into
   `host/<fw>/api-key` and `host/<fw>/api-secret` with `fundament secret SITE put <ref>
-  --from-file <file>` (a play has no secret gate). `host/<fw>/root-password-hash` and
-  `config-push-key` are the bootstrap's and the export's, not the converge's.
+  --from-file <file>` (a play has no secret gate). `config-push-key` is the export's, not the
+  converge's. The API user needs "System: Access: Users" besides the privileges of the areas,
+  for root's password.
+- **Root's password:** every converge sets it from `host/<fw>/root-password`, which the operator
+  fills with the password itself; one set by hand does not outlive the run
+  ([../network.md#the-root-password](../network.md#the-root-password)). Before the first write:
+  the configuration backup below, a session logged in at the web interface that stays open, and a
+  way to the console.
 - **The subscription key, where the box has a licence:** imported into
   `host/<fw>/firmware-subscription` the same way, and the vendor's business mirror stated as
   `opnsense_converge_firmware_mirror` in `hosts/<fw>.yml`; the converge writes both to the box
@@ -66,7 +73,7 @@ to know before running them. A router VM the product builds is [first-install.md
 | First write past hand-made items | the same with `-e opnsense_converge_target_confirmed=<fw> -e opnsense_converge_takeover=true` | per derived item, each hand-made item in its way deleted, then the derived one written, one call at a time; a failing call stops the run before the next, with every earlier call written and nothing reconfigured yet |
 | Widen | `opnsense_converge_areas` extended, commit, `--check`, then the write | the new areas as above |
 | Hand-made rules | by hand in the box's web interface | delete or disable each hand-made rule the model's rules replace; the converge never does |
-| Later runs | `--check`, then `-e opnsense_converge_target_confirmed=<fw>` | only what differs |
+| Later runs | `--check`, then `-e opnsense_converge_target_confirmed=<fw>` | only what differs, and root's password, always |
 
 - The run refuses without the takeover flag while a `takeover` or `adopt` line stands: `N hand-made
   item(s) hold a row's MAC, address, name, prefix or NAT ... Run again with -e

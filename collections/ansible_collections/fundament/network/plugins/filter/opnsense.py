@@ -604,6 +604,37 @@ def opnsense_cert_install(entry, key, certificate):
                   "crt_payload": certificate}}
 
 
+# What a password write must leave of root's account as it was: whoever loses one of these
+# may no longer log in.
+ROOT_KEPT = ("name", "uid", "disabled", "expires", "shell", "group_memberships", "priv",
+             "authorizedkeys")
+
+
+def opnsense_password_refusal(value):
+    """Why `value` must not become a login password, "" where it may. Never quotes it."""
+    text = str(value)
+    if re.match(r"\$[0-9a-z]+\$", text):
+        return "holds a password hash, and the box takes the password itself"
+    if not re.fullmatch(r"[ -~]+", text):
+        return "holds a character outside printable ASCII, which a console may not type"
+    if text != text.strip():
+        return "begins or ends with a space"
+    return ""
+
+
+def opnsense_root_problems(before, after):
+    """What a read of root's account after a password write does not show as it should,
+    against the read before it. `pwd_changed_at` is the one sign of a new password: the API
+    never returns the password or its hash."""
+    if not after:
+        return ["the account could not be read back"]
+    problems = []
+    if after.get("pwd_changed_at") in (None, "", before.get("pwd_changed_at")):
+        problems.append("it shows no new password change time")
+    kept = {field: flatten(before.get(field)) for field in ROOT_KEPT}
+    return problems + [f"its {field} changed" for field in opnsense_diff(kept, after)]
+
+
 def zip_b64(text, name):
     """`text` as the one member of a zip, base64: what the portal's save_template takes. A
     fixed date, so the same template is the same upload."""
@@ -640,5 +671,7 @@ class FilterModule:
             "opnsense_owner_items": opnsense_owner_items,
             "opnsense_cert_held": opnsense_cert_held,
             "opnsense_cert_install": opnsense_cert_install,
+            "opnsense_password_refusal": opnsense_password_refusal,
+            "opnsense_root_problems": opnsense_root_problems,
             "zip_b64": zip_b64,
         }

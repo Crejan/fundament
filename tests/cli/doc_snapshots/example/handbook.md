@@ -49,7 +49,6 @@ Explained in [`model/findings.md#finding-slot-unread`](product/model/findings.md
 
 - slot host/anchor1/wireguard-wgn (wireguard anchor1/wgn): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/fw/config-push-key (class firewall): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
-- slot host/fw/root-password-hash (class firewall): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/fw/wireguard-wg0 (wireguard fw/wg0): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/spoke1/luks-data (volume data): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot host/spoke1/wireguard-wg0 (wireguard spoke1/wg0): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
@@ -130,7 +129,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 46 findings |
+| [Findings](findings.md) | 45 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -244,7 +243,7 @@ Hosts kept in the model that no converge reaches.
 
 ## Findings
 
-46 findings, as `fundament check` lists them: [findings](findings.md).
+45 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 
@@ -518,7 +517,7 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `host/desk1/dkms-mok-cert` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/desk1/dkms-mok-key` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/fw/firmware-subscription` | text | no | [fw](hosts/fw.md) | no source stated |
-| `host/fw/root-password-hash` | hash | yes | [fw](hosts/fw.md) | [Set at the appliance's console on delivery](site/doc/secrets-sources.md) |
+| `host/fw/root-password` | text | yes | [fw](hosts/fw.md) | [Chosen by the operator; written to the appliance on every converge](site/doc/secrets-sources.md) |
 | `host/hv1/bmc-login` | record | yes | [hv1](hosts/hv1.md) | no source stated |
 | `host/robot1/ssh-host-key` | text | yes | [robot1](hosts/robot1.md) | no source stated |
 | `service/issuer/dns-env` | record | yes | [acme1](hosts/acme1.md) | [The DNS host's account page, API token section](site/doc/secrets-sources.md) |

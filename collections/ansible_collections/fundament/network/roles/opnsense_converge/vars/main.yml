@@ -5,6 +5,14 @@ opnsense_converge_firmware_get_path: /api/core/firmware/get
 opnsense_converge_firmware_set_path: /api/core/firmware/set
 opnsense_converge_firmware_type: business
 
+# Root's account on the user API (Auth/Api/UserController.php, stable/26.1). Releases before
+# `minimum` set a password without dating the change, so a run could not tell that one took.
+opnsense_converge_user:
+  search_path: /api/auth/user/search
+  get_path: /api/auth/user/get
+  set_path: /api/auth/user/set
+  minimum: "26.1"
+
 # Where each area lives in the API. Facts about OPNsense 26.7, not choices, so
 # they sit in vars rather than defaults. Order is load-bearing: an alias must
 # exist before a rule can name it, and a Kea subnet before a reservation can

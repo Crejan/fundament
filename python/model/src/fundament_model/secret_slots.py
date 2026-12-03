@@ -285,7 +285,8 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
                 add(SITE, None, cs.slot, source, True)
             else:
                 for host in hosts_with_class(site, name):
-                    add("host", host, cs.slot, source, True)
+                    if cs.placed in (None, site.hosts[host].placement is not None):
+                        add("host", host, cs.slot, source, True)
     rows = entity_slots()
     pool_refs: dict[tuple[str, int], str] = {}  # (pool, row) -> ref, for the replicas
     for host in site.hosts.values():

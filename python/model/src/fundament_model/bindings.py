@@ -2790,7 +2790,7 @@ def _api_url(site: Site, host: str, delegate: str) -> str | Refusal:
 def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
     """The items, roots and patches of the areas the model owns on this box, its URL and pair,
     the site's time zone, which dates its firmware check, and a delivered box's subscription
-    slot (a router VM's key is its bootstrap's)."""
+    and root password slots (a router VM's key and root hash are its bootstrap's)."""
     h = require_host(site, host)
     def value(option: str) -> Any:
         return _level_value(site, host, f"{_CONVERGE}.opnsense_converge_{option}")
@@ -2824,6 +2824,8 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         "opnsense_converge_timezone": site.info.timezone,
         "opnsense_converge_subscription_slot":
             f"host/{host}/firmware-subscription" if h.placement is None else "",
+        "opnsense_converge_root_password_slot":
+            f"host/{host}/root-password" if h.placement is None else "",
     }
 
 

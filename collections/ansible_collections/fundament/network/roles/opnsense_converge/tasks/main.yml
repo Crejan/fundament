@@ -78,3 +78,10 @@
   when:
     - opnsense_converge_subscription_slot | length > 0
     - opnsense_converge_owner | length == 0
+
+# After the rest, so neither a refused value nor a missing privilege holds back anything else.
+- name: Give a delivered box the root password its slot holds
+  ansible.builtin.include_tasks: root_password.yml
+  when:
+    - opnsense_converge_root_password_slot | length > 0
+    - opnsense_converge_owner | length == 0

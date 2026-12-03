@@ -39,7 +39,7 @@ EXAMPLE_REFS = {
     # The realm members' join passwords.
     *(f"host/{h}/join-password" for h in ("desk1", "jump", "store")), "host/fw/api-key",
     "host/fw/api-secret", "host/fw/config-push-key", "host/fw/firmware-subscription",
-    "host/fw/root-password-hash", "host/hv1/bmc-login", "service/directory/admin-password",
+    "host/fw/root-password", "host/hv1/bmc-login", "service/directory/admin-password",
     "service/directory/directory-manager-password",
     "site/alerting/ops/bot", "site/automation-key",
     "site/bmc/factory", "host/hv1/bmc-admin-password",
