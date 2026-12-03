@@ -1,0 +1,104 @@
+---
+# The gate: nginx on the service's endpoint asks oauth2-proxy on loopback who calls, and hands
+# place that person in its identity headers.
+- name: Create the gate's account
+  ansible.builtin.user:
+    name: "oauth2-proxy"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Create the oauth2-proxy config directory
+  ansible.builtin.file:
+    path: /etc/oauth2-proxy
+    state: directory
+    owner: root
+    group: "oauth2-proxy"
+    mode: "0750"
+
+- name: Deploy the group API's service account key
+  ansible.builtin.template:
+    src: google-service-account.json.j2
+    dest: /etc/oauth2-proxy/place-google-sa.json
+    owner: root
+    group: "oauth2-proxy"
+    mode: "0640"
+  no_log: true
+  notify: "place: restart oauth2-proxy"
+  when: place_oauth2_provider == 'google'
+
+- name: Remove the group API's key without a group API
+  ansible.builtin.file:
+    path: /etc/oauth2-proxy/place-google-sa.json
+    state: absent
+  when: place_oauth2_provider != 'google'
+
+- name: Deploy the gate's config
+  ansible.builtin.template:
+    src: oauth2-proxy.cfg.j2
+    dest: /etc/oauth2-proxy/place.cfg
+    owner: root
+    group: "oauth2-proxy"
+    mode: "0640"
+  no_log: true
+  notify: "place: restart oauth2-proxy"
+
+- name: Deploy the gate's unit
+  ansible.builtin.template:
+    src: oauth2-proxy-place.service.j2
+    dest: /etc/systemd/system/oauth2-proxy-place.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: place_gate_unit
+  notify: "place: restart oauth2-proxy"
+
+- name: Say that the real run starts the gate
+  ansible.builtin.debug:
+    msg: "check mode: the gate's unit is not written yet; the real run enables and starts it"
+  when: ansible_check_mode and place_gate_unit is changed
+
+- name: Enable and start the gate
+  ansible.builtin.systemd_service:
+    name: oauth2-proxy-place.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and place_gate_unit is changed)
+
+# The distribution default site listens on 80 and would answer any probe.
+- name: Remove the default nginx site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: "place: reload nginx"
+
+- name: Deploy the gate's vhost
+  ansible.builtin.template:
+    src: place.conf.j2
+    dest: /etc/nginx/sites-available/place.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: place_vhost
+  notify: "place: reload nginx"
+
+- name: Say what the real run does after writing it
+  ansible.builtin.debug:
+    msg: "check mode: the vhost is not written yet; the real run links it into sites-enabled"
+  when: ansible_check_mode and place_vhost is changed
+
+- name: Enable the gate's vhost
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/place.conf
+    dest: /etc/nginx/sites-enabled/place.conf
+    state: link
+  notify: "place: reload nginx"
+  when: not (ansible_check_mode and place_vhost is changed)
+
+- name: Enable and start nginx
+  ansible.builtin.systemd_service:
+    name: nginx.service
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and place_install is changed)

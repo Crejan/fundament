@@ -1,0 +1,45 @@
+## {{ ansible_managed }} - the gate of {{ place_server_name }}
+
+client_id = "{{ place_client_id }}"
+client_secret = "{{ place_client_secret }}"
+code_challenge_method = "S256"
+{% if place_oauth2_provider == 'google' %}
+
+# The issuer's ID token carries no groups: the gate reads each user's groups from the
+# directory API, acting as the admin through the service account's delegation, and reports
+# those of google_groups the user is in.
+provider = "google"
+google_admin_email = "{{ place_google_admin_email }}"
+google_service_account_json = "/etc/oauth2-proxy/place-google-sa.json"
+google_groups = {{ place_allowed_groups | to_json }}
+{% else %}
+
+provider = "oidc"
+oidc_issuer_url = "{{ place_oidc_issuer }}"
+# Explicit: oauth2-proxy otherwise asks for a scope `groups` the client does not carry.
+scope = "openid email profile"
+oidc_groups_claim = "groups"
+allowed_groups = {{ place_allowed_groups | to_json }}
+{% endif %}
+email_domains = ["*"]
+
+http_address = "127.0.0.1:{{ place_oauth2_port }}"
+proxy_prefix = "/oauth2"
+redirect_url = "https://{{ place_server_name }}/oauth2/callback"
+whitelist_domains = ["{{ place_server_name }}"]
+reverse_proxy = true
+skip_provider_button = true
+# The auth answer names the user and the groups; nginx hands them on.
+set_xauthrequest = true
+upstreams = ["static://202"]
+
+cookie_name = "_fundament_place"
+cookie_secret = "{{ place_cookie_secret }}"
+cookie_secure = true
+cookie_httponly = true
+cookie_samesite = "lax"
+cookie_expire = "{{ place_cookie_expire }}"
+# One cookie: nginx auth_request copies only the first Set-Cookie of a subrequest.
+session_cookie_minimal = true
+
+silence_ping_logging = true

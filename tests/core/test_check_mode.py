@@ -116,6 +116,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "sshd is the base system's, set up by the ssh_server role",
     ("observability.diag", "Read sshd's view of the account"):
         "sshd is the base system's, set up by the ssh_server role",
+    ("workstation.dcv_server", "Read the effective sshd configuration"):
+        "sshd is on every managed host before the seat roles",
     ("edge.cert_receive", "Read the effective sshd configuration"):
         "sshd is the base system's, set up by the ssh_server role",
     ("cloud.node_anchor", "Read the effective sshd configuration"):
@@ -443,6 +445,9 @@ SILENT: dict[tuple[str, str], str] = {
         "its counterpart is the task before it, the inner play run with --check",
     ("linux.site_role", "Run the role against the play target"):
         "its counterpart is the task before it, the inner play run with --check",
+    ("workstation.place", "Import the seats"):
+        "a dry run writes no import file to ask about; the debug after the file says the real "
+        "run imports where place reports a change",
     ("workstation.seat_manager", "Unpack the build, sync it and switch to it"):
         "a dry run builds nothing to compare; the debug before the build says the real run "
         "deploys when the content differs",

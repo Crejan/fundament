@@ -145,7 +145,7 @@ Asked: the account and the key files of each converged host, the approval broker
 the IdP, the online signer (the serials the journal names; a revoked one is not told apart, so a
 signer with an issued certificate stays `held` after the revocation), the dashboards, the scratch
 shares, the hosted directory, the store's slots and an open invitation. Named with their hand
-step: the chat, the remote console, the seat manager, booking, file shares, an appliance's root
+step: the chat, the remote console, the seat manager, `place`, booking, file shares, an appliance's root
 keys and identity list, the directory's own CA (its revocation runs, its read needs a ticket a
 status does not write), a mesh, a gate's cookie, shared passwords, the administrator's own access.
 A site's own type with `own_auth` adds one `leaver` line
@@ -173,6 +173,7 @@ Not run on a real system: the `zulip` command follows the server's source at 12.
 |---|---|---|
 | `zulip` | on its host: `su zulip -c "/home/zulip/deployments/current/manage.py deactivate_user -f -r '<organisation>' <mail>"` (empty for the organisation at the server's own name), then once more without `-f` | `user deactivated`; the dry run lists no active session |
 | `remote-console` | delete the user in its web interface; it has no session API | the user is gone |
+| `place` | on its host, as root: release the person's reservations in `place`; `place token list`, then `place token revoke` for each of theirs: a token acts for days with the groups last seen | the list shows none of theirs |
 | `seat-manager` | nothing for one person; a new `service/<service>/secret-key` ends everyone's session ([rotate-secret.md](rotate-secret.md#services-and-alerts)) | everyone signs in again |
 | a gate (`auth: oidc`) | its cookie ends by itself after `docs_portal_cookie_expire` (8h by default); sooner with a new `service/<service>/cookie-secret`, everyone's | everyone signs in again |
 | a guest portal with `sso`, a relying party, a site's own type | the session is the appliance's, the party's or the application's: end it there | no session of the person |

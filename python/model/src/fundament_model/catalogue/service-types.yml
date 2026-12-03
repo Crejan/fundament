@@ -631,6 +631,59 @@ dcv-license:
     - {ns: service, key: license-file, kind: blob, gate: stop}
     - {ns: service, key: isv-settings, kind: blob, gate: stop}
 
+# procession's place on the seats' side: people reserve a desktop and start it there. It has no
+# login of its own: a gate on its host takes the person from the site's issuer, and its dcv
+# adapter takes the manager's part of the seat protocol, by a restricted key.
+place:
+  description: The register of the desktops and who holds them (procession's place), behind a gate on its host; plain HTTP behind the site's proxy.
+  user_text: Shows the desktops and who holds them; you reserve one and start your desktop there.
+  user_rights:
+    admin_groups: You administer the desktops.
+  endpoints:
+    http: {port: 8447, proto: tcp}
+  units: [p-lace.service, nginx.service, oauth2-proxy-place.service]
+  oidc_gate: true
+  tls_front: true
+  leaver: {do: "release the person's reservations in `place`, and revoke their tokens (`place
+    token list`, `place token revoke` on the host): a token acts for days with the groups last
+    seen"}
+  command_accounts:
+    # The dcv adapter's way onto the seats: the seat protocol's two server helpers, alone.
+    place-dcv:
+      command: fundament-seat-command
+      from: {type: place}
+      expiry_days: 365
+      at: seats
+      grant: seat-manage
+  grants:
+    seat-manage:
+      description: place's dcv adapter claims and releases a desktop seat for who holds it.
+      account: place-dcv
+      commands: [/usr/local/sbin/_fundament-server-claim-helper,
+                 /usr/local/sbin/_fundament-server-release-helper]
+      # The account has no password: sudo -n would refuse the commands it exists for.
+      options: ["!authenticate"]
+  params:
+    # procession's archive of `place` and the wheel of its Python binding, a release asset of
+    # its own; each exactly one of path (on the controller) and url. Left out until they are
+    # built: the provider then carries a finding and does not converge.
+    release:
+      type: record
+      role_only: true
+      fields: {path: {type: str, default: ""}, url: {type: url, default: ""}, sha256: {type: str}}
+    binding:
+      type: record
+      role_only: true
+      fields: {path: {type: str, default: ""}, url: {type: url, default: ""}, sha256: {type: str}}
+    # Identity groups whose members administer place and every desktop.
+    admin_groups: {type: list}
+    # Shared accounts a desktop may be started as beside one's own.
+    accounts: {type: list, default: []}
+    # The desktops offered at a start, as their names under /usr/share/xsessions.
+    sessions: {type: list, default: []}
+    # How long a connect link opens new connections.
+    token_ttl: {type: str, default: 8h}
+
 # The seats' web front: people reserve a seat, it calls the seat's server helpers over SSH as
 # its account, by the account's ticket, and reads the seats' state from the metrics server.
 seat-manager:

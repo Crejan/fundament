@@ -62,6 +62,9 @@ lint: ## Lint the Python sources
 WHEELS := collections/ansible_collections/fundament/linux/roles/host_kit/files/wheels
 # The booking service's wheel, which fundament.cloud's booking role installs the same way.
 BOOKING_WHEELS := collections/ansible_collections/fundament/cloud/roles/booking/files/wheels
+# The host wheel again, for the environment fundament.workstation's place role builds around
+# the binding it fetches.
+PLACE_WHEELS := collections/ansible_collections/fundament/workstation/roles/place/files/wheels
 
 # Without build isolation the backend comes from .venv, which a fresh checkout
 # (every new worktree) does not have yet; the locked sync is a no-op otherwise.
@@ -74,10 +77,11 @@ DIST := dist
 # A converge from a source checkout ships it to every host: the pre-flight refuses a release
 # without it (`release.kit_refusals`).
 .PHONY: kit
-kit: ## Build the host wheel into the host_kit role and the booking wheel into the booking role
+kit: ## Build the host wheel into the host_kit and place roles and the booking wheel into the booking role
 	uv sync --locked
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
 	rm -rf $(BOOKING_WHEELS) && uv build --wheel --no-build-isolation --out-dir $(BOOKING_WHEELS) python/booking
+	rm -rf $(PLACE_WHEELS) && mkdir -p $(PLACE_WHEELS) && cp $(WHEELS)/fundament_host-*.whl $(PLACE_WHEELS)/
 
 .PHONY: wheels
 wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the host_kit role, then the model, store, CLI (with every collection), iso and intake wheels into dist/ (DIST=<dir> for another; no build isolation: the lock pins the backend)

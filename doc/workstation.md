@@ -14,8 +14,8 @@ The roles of a person's machine and what serves it. Rows, phases, predicates and
 | `camera-host` | `managed` | `gige_camera`: a GigE Vision SDK's packages and the camera ports' tuning |
 | `license-server` | `managed` | `dcv_license_server` |
 
-`seat_manager` runs where a `seat-manager` service row says, and `player` where a `player` service
-row says, each by no class of its own.
+`seat_manager` runs where a `seat-manager` service row says, `place` where a `place` service row
+says, and `player` where a `player` service row says, each by no class of its own.
 
 `workstation` admits `machine` and `vm`. `realtime` and `camera-host` admit `machine`.
 
@@ -75,12 +75,19 @@ Traps:
 
 `fundament-claim-seat` and `fundament-release-seat` for a logged-in user, `_fundament-claim-seat-helper` and
 `_fundament-release-seat-helper` through sudo, identity from `$SUDO_UID`, no argv; `_fundament-server-claim-helper`
-and `_fundament-server-release-helper` for a seat manager calling as `dcv_server_manager_account` (empty refuses
+and `_fundament-server-release-helper` for a manager calling as `dcv_server_manager_account` (empty refuses
 them). Shared: `/usr/local/lib/fundament/seat-lib.sh`, `/etc/fundament/seat.conf`, `/run/fundament/reservation.json`.
+Both claim helpers follow the login mode: with `password_greeter` the user types their password at the
+greeter; with `gdm_autologin` the claim sets gdm's automatic login to the claimed account, restarts gdm
+where that changed and waits up to 45 s for the desktop.
+
+For [place](#place) the manager's account is local on the seats: the role makes it and writes its key to
+`/etc/ssh/admin_keys/`, restricted to the sources place arrives from and forced to
+`fundament-seat-command`, which runs the two server helpers through sudo and nothing else.
 
 `fundament-token-verifier` listens on loopback and is what DCV asks: it accepts a token matching the reservation
 while unexpired, and names the session's user. A seat is held until released; `expires` is the connect token's.
-The seat manager is [seat_manager](#seat_manager).
+The manager is [seat_manager](#seat_manager) or [place](#place), never both for one seat.
 
 ## seat_probe
 
@@ -119,6 +126,104 @@ ticket and the seats' GSSAPI logins need the realm's client. Without `shared_acc
 program's own default applies. It reads the metrics server's `http` endpoint and logs in at the
 seats over SSH: on a host firewall both need a flow the site states. A check run builds nothing and
 says so.
+
+## place
+
+procession's `place`, the register of the desktops and who holds them, on the provider of a `place`
+service; a row of the base profile, phase `service`, Debian and Ubuntu, bound by `bind_place`. `place`
+has no login of its own: it believes the person its gate names. It needs no realm and no IdP of the
+site's: the gate signs in at whatever issuer the site's web services use.
+
+The role installs:
+
+- `place` and its unit from the `release` archive ([linux.md#release_archive](linux.md#release_archive));
+  a drop-in points the unit at `/usr/local/bin/place`.
+- The adapters' environment, `<kit prefix>/envs/place-adapters`: the host library's wheel beside the
+  wheel of procession's Python binding (`p_ermit`), which the controller takes by `binding` (path or
+  https url, and sha256, [core.md#controller_wheels](core.md#controller_wheels)). It becomes current only
+  if the adapter loads there.
+- The gate: nginx on the service's endpoint and `oauth2-proxy-place` on loopback. nginx sets
+  `Remote-User`, `Remote-Groups`, `Remote-Name` (always empty) and `Remote-Email` on every request, so a
+  caller's own never reach `place`. A request with `Authorization: Bearer place_...` passes without a
+  session and with none of them: `place` judges the token.
+- `/etc/p-lace.toml`, the key of the account `place-dcv` for `place`'s own user, the seats' pinned host
+  keys and an `ssh_config.d` block for that user.
+- The seats, imported from the model (`/etc/p-lace/import.json`, `place import --check`, then the
+  import where that names a change).
+
+**Login.** `place` and the seats name a person by the POSIX login. Where the issuer's token carries it,
+the gate takes the claim `preferred_username`. With an external issuer without a groups claim
+(`groups_api: google`) the token carries no login, and nginx derives it from the address: an address of a
+`persons.yml` row gives that login; any other `<name>@<base domain>` gives `<name>` where that is a login
+name; everything else gives none, and `place` answers 401. Groups are then the groups' addresses. The gate
+asserts no display name.
+
+**Seats.** The providers of `dcv` services, a booking estate's node class aside. The import makes one
+resource per seat: the host's name as its id, its FQDN, `reserve_groups` the seat's
+`dcv_server_seat_group`, `admin_groups` the service's, and the capability `dcv`.
+
+**The dcv adapter** (`fundament_host.place_dcv`, beside [dcv_server](#dcv_server)) is the manager's part
+of the seat protocol, one process per question:
+
+| Verb | What it does |
+|---|---|
+| `describe` | the settings `host`, `sessions`, `accounts`; the actions `start`, `connect`, `stop` |
+| `status` | from the seat's metrics (`dcv_exporter`) in the site's metrics server, never from a shell: desktop running, whose, until when its link opens, and who holds the seat on the host. A seat without metrics is unreachable, never free |
+| `act start` | the server claim helper for the account chosen: the holder, or a name of the service's `accounts`, which the reservation then lists |
+| `act connect` | the same claim again, which makes a new token; answers the viewer's URL |
+| `act stop` | the server release helper: the console session ends, the reservation stays |
+
+It serves no events: nothing ends a desktop when a reservation ends. The holder or an administrator
+stops it, or the next claim takes the seat only once it is released.
+
+### How a site models it
+
+```yaml
+# services.yml
+desktops:
+  type: place
+  provided_by: {host: portal}
+  segments: [office]
+  params:
+    release: {url: "https://releases.example.org/place.tar.gz", sha256: "<64 hex digits>"}
+    binding: {url: "https://releases.example.org/p_ermit-<version>-cp312-abi3-<platform>.whl",
+              sha256: "<64 hex digits>"}
+    admin_groups: [it-admins]
+    sessions: [ubuntu-xorg]
+  publish:
+    - {names: [desktops], via: web, endpoint: http, auth: {oidc: {groups: [it-admins, engineers]}}}
+```
+
+Beside it the site holds: a reverse proxy to publish through (`web` above), a `prometheus` service, a
+`dcv` service on the seats, `dcv_server_seat_group` per seat class, a zoned segment under each seat (its
+name is what `place` and the viewer reach), and the issuer's client for the service
+(`https://<name>/oauth2/callback`; with an external issuer registered by hand). The publication admits
+`admin_groups` and every seat group. Slots, in the site directory:
+
+| Slot | How |
+|---|---|
+| `account/place-dcv/ssh-key` | `fundament secret init account/place-dcv/ssh-key`, then commit `public/account/place-dcv/ssh-key.pub` |
+| `service/<service>/cookie-secret` | `fundament secret init service/<service>/cookie-secret` |
+| `service/<service>/oidc-client-secret` | with an external issuer, the secret of the client registered there: `fundament secret put service/<service>/oidc-client-secret --from-file FILE` |
+| `site/provider/<issuer>/service-account` | with `groups_api: google`: the group lookup's service account key, with domain-wide delegation of the group read scope |
+
+The model derives the flow from `place`'s host to each seat's `sshd` (a `command-account` flow of
+`place-dcv`, [model/policy.md#derived-flows](model/policy.md#derived-flows)); `fundament flows` shows what
+the lock gains. The flow from `place`'s host to the metrics server's `http` endpoint is the site's.
+
+Traps:
+
+- With `groups_api: google`, a person whose login differs from the local part of their primary address
+  needs a `persons.yml` row with `mail`, or `place` knows them under the wrong name.
+- `place` believes whoever reaches it on loopback: a local account on its host can name any person,
+  administrators included. Run it on a host only administrators log in to.
+- A seat whose class sets `ssh_server_allow_groups` has to name `place-dcv` there.
+- Users without a password log in to the desktop by autologin: set `desktop_kiosk_lock_idle_seconds: 0`.
+- A new token acts for days with the groups last seen: a leaver's tokens are revoked by hand
+  ([operate/offboard-person.md](operate/offboard-person.md#applications-with-a-session-of-their-own)).
+- Not installed: `place host` on the seats (no notice on the desktop, no token on a seat, no PAM gate).
+- Not run: no host, no DCV, no external issuer, no release of procession; the adapter's contract with
+  `place` is read from procession's specification.
 
 ## player
 
@@ -209,6 +314,7 @@ spelled out.
 | `dcv_server_session_owner` (str, default empty) | host | A named console owner, sudo for `dcv` | One person's account, on some hosts |
 | Service of type `seat-manager` with `params: {account, entitled_group, trusted_segments, shared_account}` | `services.yml` | The seat manager's host, its account (an identity account with `auth: [keytab]` whose groups the seats' access admits), who may reserve, whose sources its verify endpoints trust; published through the proxy, which derives its OIDC client | Host values of the source's container |
 | Directory sudo rule for the seat manager's account | `identity.yml` grants | Runs `/usr/local/sbin/_fundament-server-claim-helper` and the release helper as root without a password, on the seats' class | A rule of the directory server |
+| Service of type `place` with `params: {release, binding, admin_groups, accounts, sessions, token_ttl}`, published with `auth: {oidc: {groups}}` | `services.yml` | [How a site models it](#how-a-site-models-it); instead of a seat manager, whose account, keytab, sudo rule and checkout it needs none of | - |
 | `seat_manager_checkout` (path, required) | host or class | The seat manager's checkout on the controller | A path beside the provisioning checkout |
 | `seat_manager_dashboard_url_template` (str, default empty) | host or class | A seat's dashboard link, `{instance}` and `{hostname}` substituted in the browser; empty hides it | A link to the node dashboard |
 | `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum | The same URL |
@@ -249,7 +355,8 @@ names the license service the nodes reach ([model/cloud.md](model/cloud.md#dcv-o
 - **A `dcv.conf` change drops sessions,** and no seat gate stands before it.
 - **The verifier is not restarted on a new host kit build:** it stays on the old environment until its next restart.
 - **The seat manager's sudo rule** is the site's: a grant in `identity.yml`, since the product cannot name the
-  account. Without it the server helpers refuse through sudo, not through `seat.conf`.
+  account. Without it the server helpers refuse through sudo, not through `seat.conf`. `place`'s account and
+  its rule are the type's own.
 
 ## Not run on a host
 

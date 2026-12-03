@@ -347,6 +347,7 @@ PREDICATES: dict[str, Predicate] = {
         lambda site, host: bindings.anchor_estate(site, host) is not None),
     # fundament.workstation
     "seat_manager_provider": _provider_of("seat-manager"),
+    "place_provider": _provider_of("place"),
     # fundament.linux.boot and fundament.workstation
     "own_kernel": Predicate(
         "The host owns its kernel: a machine, VM or cloud VM.", kernel_audit),

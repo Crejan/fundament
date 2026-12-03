@@ -1,0 +1,35 @@
+---
+# First: a host whose sshd does not read the path gets an account with no reachable key.
+- name: Read the effective sshd configuration
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -T]
+  register: dcv_server_sshd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Require sshd to read the admin keys path
+  ansible.builtin.assert:
+    that: >-
+      dcv_server_sshd.stdout_lines | default([]) | select('match', '^authorizedkeysfile ')
+      | select('search', '/etc/ssh/admin_keys/%u') | list | length > 0
+    fail_msg: sshd does not read /etc/ssh/admin_keys/%u, which fundament.linux.admin_keys sets; converge it first.
+
+- name: Create the seat manager's account
+  ansible.builtin.user:
+    name: "{{ dcv_server_manager_account }}"
+    system: true
+    shell: /bin/bash  # sshd runs the forced command through the login shell
+    home: /nonexistent
+    create_home: false
+    password_lock: true
+
+# restrict drops pty, forwarding and rc files; command= replaces whatever the caller asked
+# for, and the program runs the two server helpers alone. Root-owned, outside any home.
+- name: Bind the seat manager's key to the server helpers' command
+  ansible.builtin.template:
+    src: manager_authorized_keys.j2
+    dest: "/etc/ssh/admin_keys/{{ dcv_server_manager_account }}"
+    owner: root
+    group: root
+    mode: "0644"

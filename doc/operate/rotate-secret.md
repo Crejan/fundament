@@ -83,7 +83,7 @@ next run that contacts the target reads them
 |---|---|---|---|
 | `host/HOST/carrier-key` | new value, commit the half | the next `fundament play linux.site_roles -e host=TARGET` installs it on the carrier | before that play: append the new half to the target login's `authorized_keys`; after it: remove the old line |
 | `host/HOST/cluster-key` | new value, commit the half, `fundament converge` with every member and the quorum device in one run | `admin_keys` authorizes the new half on each of them, `proxmox_cluster` installs the private one as root's `id_rsa` | none; a limited run leaves members that do not know the key |
-| `account/ACCOUNT/ssh-key` of `cert-push`, `log-pull`, `inventory-pull`, `anchor-sync` | new value, commit the half, `fundament converge` with the caller and every account host in one run | the caller's role replaces the private half, the account hosts the key line with a new expiry | none; a push or pull between the two halves of the run fails once and its next one works |
+| `account/ACCOUNT/ssh-key` of `cert-push`, `log-pull`, `inventory-pull`, `anchor-sync`, `place-dcv` | new value, commit the half, `fundament converge` with the caller and every account host in one run | the caller's role replaces the private half, the account hosts the key line with a new expiry | none; a push or pull between the two halves of the run fails once and its next one works |
 | `account/diag-agent/ssh-key` and any account whose caller is no host | the same; the account hosts only | the account hosts replace the key line | hand the private half to the caller: `get REF --to-file FILE` |
 
 The account keys expire after a year (`expiry_days`): the yearly rotation is this row.

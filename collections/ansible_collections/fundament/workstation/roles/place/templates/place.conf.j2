@@ -1,0 +1,82 @@
+# {{ ansible_managed }}
+# The gate of place: plain HTTP behind the proxy's TLS. place has no login of its own and
+# believes the four identity headers of its loopback proxy, which are set here and nowhere
+# else: a caller's own are replaced, and an empty value sends none.
+
+# A token is place's to judge: such a request passes without a session and names nobody.
+map $http_authorization $place_token {
+    default 0;
+    "~^Bearer place_" 1;
+}
+{% if place_login_domain %}
+
+# The issuer names a person by an address; place and the seats by a login. The model decides
+# the addresses below; any other address of the domain gives its local part where that is a
+# login, and everything else gives none. Expressions throughout, the first that matches: an
+# exact key would have to fit nginx's hash bucket, which a long address does not.
+map $place_email $place_login {
+    default "";
+{% for known in place_login_addresses %}
+    "~*^{{ known.address | regex_escape }}$" "{{ known.login }}";
+{% endfor %}
+    "~^(?<place_local>[a-z_][a-z0-9_-]{0,31})@{{ place_login_domain | replace('.', '\\.') }}$" $place_local;
+}
+{% endif %}
+
+server {
+    listen {{ place_http_port }} default_server;
+    server_name {{ place_server_name }};
+    # Relative redirects: this listener is plain HTTP, the browser's origin is not.
+    absolute_redirect off;
+    # An import is the largest body place takes, and it comes over the socket.
+    client_max_body_size 1m;
+
+    location /oauth2/ {
+        proxy_pass http://127.0.0.1:{{ place_oauth2_port }};
+        proxy_set_header Host              {{ place_server_name }};
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host  {{ place_server_name }};
+        proxy_set_header X-Forwarded-Uri   $request_uri;
+    }
+
+    location = /oauth2/auth {
+        internal;
+        if ($place_token) {
+            return 202;
+        }
+        proxy_pass http://127.0.0.1:{{ place_oauth2_port }};
+        proxy_set_header Host              {{ place_server_name }};
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host  {{ place_server_name }};
+        proxy_set_header X-Forwarded-Uri   $request_uri;
+        proxy_set_header Content-Length "";
+        proxy_pass_request_body off;
+    }
+
+    location @signin {
+        return 302 /oauth2/start?rd=https://{{ place_server_name }}$request_uri;
+    }
+
+    location / {
+        auth_request /oauth2/auth;
+        error_page 401 = @signin;
+        auth_request_set $place_email  $upstream_http_x_auth_request_email;
+        auth_request_set $place_groups $upstream_http_x_auth_request_groups;
+{% if not place_login_domain %}
+        auth_request_set $place_login  $upstream_http_x_auth_request_preferred_username;
+{% endif %}
+        auth_request_set $place_cookie $upstream_http_set_cookie;
+        add_header Set-Cookie $place_cookie;
+
+        proxy_pass http://127.0.0.1:8470;
+        proxy_set_header Host          {{ place_server_name }};
+        proxy_set_header Remote-User   $place_login;
+        proxy_set_header Remote-Groups $place_groups;
+        proxy_set_header Remote-Name   "";
+        proxy_set_header Remote-Email  $place_email;
+    }
+}

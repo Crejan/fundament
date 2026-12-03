@@ -124,7 +124,7 @@ PUBLIC_AUTH = "pubkey"  # the key is model data, so the one auth that needs no s
 KEYTAB_AUTH = "keytab"  # minted by the directory's KDC: a site without one has none
 # A bind account exists to bind with a password (identity/model-shape.md 2.5).
 BIND_KIND, BIND_AUTH = "bind", "password"
-COMMAND_AT = frozenset({"providers", "push-consumers"})
+COMMAND_AT = frozenset({"providers", "push-consumers", "seats"})
 # Below this, ids belong to the distribution's system accounts and groups (adm, sudo).
 FIRST_ID = 1000
 # The product class every converged class implies: a host the product configures.
@@ -1000,7 +1000,7 @@ class CommandAccount:
     # `from: site`, which command_blocks replaces with the site's group or segment.
     source: Ref | None
     expiry_days: int
-    at: str  # providers (of the entry's type or members of its class) or push-consumers
+    at: str  # providers (of the entry's type or members of its class), push-consumers or seats
     origin: str  # the catalogue entry that declares it
     grant: str | None = None  # a grant of the same block for the privilege its command needs
 

@@ -124,6 +124,10 @@ profiles:
          os: [debian, ubuntu], bind: seat_manager,
          after: [fundament.linux.identity_client, fundament.linux.host_kit],
          why: "kinit and GSSAPI need the realm's client; the deploy syncs with the kit's uv"}
+      # fundament.workstation: place, the desktops' register, where a place service row says.
+      - {role: fundament.workstation.place, phase: service, when: place_provider,
+         os: [debian, ubuntu], bind: place, after: [fundament.linux.host_kit],
+         why: "the kit's uv and interpreter build the adapter's environment"}
       # A delivered certificate where its server reads it: pushed by the issuer, or signed by the
       # site CA at this converge.
       - {role: fundament.edge.cert_receive, phase: service, when: cert_receiver,

@@ -1,0 +1,134 @@
+---
+# Every input of place; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: procession's place behind a gate, with its dcv adapter
+    description:
+      - Installs place from its release, builds the adapters' environment from the pinned wheel of
+        procession's binding, gates it with nginx and oauth2-proxy on the host, and imports the
+        seats the model states.
+    options:
+      place_release:
+        type: dict
+        required: true
+        description: procession's archive of place, {path|url, sha256}. Bound, C(release).
+      place_binding:
+        type: dict
+        required: true
+        description: >-
+          The wheel of procession's Python binding, {path|url, sha256}; an url is fetched by the
+          controller. Bound, C(binding).
+      place_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, under which the adapters' environment is built. Bound.
+      place_uv_bin:
+        type: path
+        required: true
+        description: The host kit's uv. Bound.
+      place_uv_extra_args:
+        type: list
+        elements: str
+        default: []
+        description: The host kit's extra uv arguments. Bound.
+      place_python_mirror:
+        type: str
+        default: ""
+        description: The host kit's interpreter mirror. Bound.
+      place_http_port:
+        type: int
+        required: true
+        description: The gate's plain-HTTP port, the service's endpoint. Bound.
+      place_server_name:
+        type: str
+        required: true
+        description: The canonical name, the service's publication. Bound.
+      place_oidc_issuer:
+        type: str
+        required: true
+        description: The issuer's URL. Bound.
+      place_client_id:
+        type: str
+        required: true
+        description: The gate's client id, the service's name. Bound.
+      place_client_secret:
+        type: str
+        required: true
+        no_log: true
+        description: The client's secret, slot service/<service>/oidc-client-secret. Bound.
+      place_cookie_secret:
+        type: str
+        required: true
+        no_log: true
+        description: The gate's cookie secret, slot service/<service>/cookie-secret. Bound.
+      place_oauth2_provider:
+        type: str
+        default: "oidc"
+        description: >-
+          How the gate learns groups; oidc from the token's groups claim, google from the vendor's
+          directory API. Bound.
+      place_allowed_groups:
+        type: list
+        elements: str
+        required: true
+        description: The groups the gate admits, as it reports them. Bound, C(auth oidc groups).
+      place_google_admin_email:
+        type: str
+        default: ""
+        description: The admin the group lookup acts as, with the google provider. Bound.
+      place_google_service_account:
+        type: str
+        default: ""
+        no_log: true
+        description: The service account key (JSON) for the group lookup. Bound.
+      place_login_domain:
+        type: str
+        default: ""
+        description: >-
+          The domain whose addresses name logins, where the token carries no login (google);
+          empty, the login is the preferred_username claim. Bound.
+      place_login_addresses:
+        type: list
+        elements: dict
+        default: []
+        description: >-
+          {address, login} the model decides, an empty login for an address that gives none.
+          Bound.
+      place_admin_groups:
+        type: list
+        elements: str
+        required: true
+        description: place's administrators' groups, as the gate reports them. Bound.
+      place_import:
+        type: dict
+        required: true
+        description: The resources place imports, one per seat. Bound.
+      place_ssh_user:
+        type: str
+        required: true
+        description: The account the dcv adapter reaches the seats as. Bound.
+      place_ssh_key_ref:
+        type: str
+        required: true
+        description: The ref of that account's private key, placed by fundament.core.secret_file. Bound.
+      place_known_hosts:
+        type: list
+        elements: str
+        default: []
+        description: The seats' host key lines. Bound.
+      place_token_ttl:
+        type: str
+        default: "8h"
+        description: How long a connect link opens new connections. Bound, C(token_ttl).
+      place_prometheus_url:
+        type: str
+        required: true
+        description: The metrics server the dcv adapter reads the seats' state from. Bound.
+      place_oauth2_port:
+        type: int
+        default: 4181
+        description: The gate's loopback port.
+      place_cookie_expire:
+        type: str
+        default: "8h"
+        description: The session cookie's lifetime, below the issuer's session.

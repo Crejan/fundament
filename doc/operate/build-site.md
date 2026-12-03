@@ -76,6 +76,8 @@ its `catalogue/` ([../model/catalogue.md#two-layers](../model/catalogue.md#two-l
   class provides, `license` naming the `dcv-license` service it reaches, empty only where the
   provider licenses DCV itself. The binding refuses a host that runs the server without one
   ([../model/cloud.md#dcv-on-booked-nodes](../model/cloud.md#dcv-on-booked-nodes)).
+- People are to reserve those desktops and start theirs from a browser: a `place` service, which
+  needs no realm ([../workstation.md#how-a-site-models-it](../workstation.md#how-a-site-models-it)).
 
 **A product role with inputs, or a site role.** If the role reference has a role for the job,
 set its inputs by the levels above, never copy it into `collections/`. A product role's input

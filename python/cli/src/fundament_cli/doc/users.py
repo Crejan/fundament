@@ -34,6 +34,7 @@ from fundament_model import (
     hosts_with_class,
     names,
     persons,
+    place_seats,
     providers,
     realm,
     rendered_flows,
@@ -90,8 +91,9 @@ IDP = "idp"
 CA = "ca"
 SEAT = "dcv"
 RESERVE = "seat-manager"
+PLACE = "place"
 BOOKING = "cloud-booking"
-DESKTOPS = (SEAT, RESERVE, BOOKING)
+DESKTOPS = (SEAT, RESERVE, PLACE, BOOKING)
 SECTION_TYPES = frozenset({ENTRY, VPN, IDP, CA, *DESKTOPS})
 # The role input that names who may claim a seat on a host.
 SEAT_GROUP = "fundament.workstation.dcv_server.dcv_server_seat_group"
@@ -721,8 +723,8 @@ def data(site: Site, name: str, hosts: list[str]) -> dict[str, Any]:
 def desktops(site: Site, groups: set[str]) -> dict[str, Any]:
     """Where the site provides seats, reservations or bookable nodes: the seats the groups may
     claim, the seat managers they may reserve at, the estates they may book from."""
-    # With a seat manager a seat is one it offers (`seat_manager_seats`); without, the group.
-    offered = seat_manager_seats(site)
+    # With a seat manager or place a seat is one it offers; without, the group.
+    offered = place_seats(site) if _of_type(site, PLACE) else seat_manager_seats(site)
     seats = []
     for svc in _of_type(site, SEAT):
         for host in providers(site, svc.name):
@@ -739,13 +741,20 @@ def desktops(site: Site, groups: set[str]) -> dict[str, Any]:
         stype = site.catalogue.service_types[svc.type]
         for param, text in stype.user_rights.items():
             if _named(svc.params.get(param)) & groups:
-                reserve.append({"service": svc.name, "text": text,
+                reserve.append({"service": svc.name,
+                                "text": f"{text} {_text(site, RESERVE)}".strip(),
                                 "urls": _urls(site, svc.name, groups)})
+    # place states no right of its own for seats: who may claim one reserves it there, past
+    # its gate.
+    for svc in _of_type(site, PLACE):
+        urls = _urls(site, svc.name, groups)
+        if seats and urls:
+            reserve.append({"service": svc.name, "text": _text(site, PLACE), "urls": urls})
     booking = [{"estate": e.name, "families": ", ".join(e.families), "service": e.booking}
                for _, e in sorted(site.cloud.estates.items()) if e.group in groups]
     return {"provided": any(_of_type(site, k) for k in DESKTOPS),
             "seats": _unique(seats), "seat_text": _text(site, SEAT),
-            "reserve": reserve, "reserve_text": _text(site, RESERVE),
+            "reserve": reserve,
             "booking": booking, "booking_text": _text(site, BOOKING)}
 
 

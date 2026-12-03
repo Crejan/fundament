@@ -1,0 +1,11 @@
+[project]
+name = "fundament-place-adapters-env"
+version = "0"
+description = "The environment of place's adapters on its host: no dependency; the host library's wheel and the pinned wheel of procession's binding are installed without resolving."
+# The binding's wheel is abi3 from 3.12.
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+# Not a package: the wheels are installed into the environment after the sync.
+package = false

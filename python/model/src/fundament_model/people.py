@@ -29,6 +29,7 @@ from .query import (
     expand_classes,
     hosts_with_class,
     hypervisor,
+    place_seats,
     providers,
     require_host,
     ssh_service,
@@ -384,9 +385,12 @@ def push_consumers(site: Site) -> list[str]:
 
 def account_hosts(site: Site, entry: str, acct: CommandAccount) -> list[str]:
     """Where a command account lives: the providers of its entry's type, the hosts of its
-    entry's class that provide an ssh endpoint, or the hosts a certificate is pushed to."""
+    entry's class that provide an ssh endpoint, the hosts a certificate is pushed to, or
+    place's seats."""
     if acct.at == "push-consumers":
         return push_consumers(site)
+    if acct.at == "seats":
+        return place_seats(site)
     hosts = entry_hosts(site, entry)
     if entry.startswith("class "):  # a class's account lands where its hosts run sshd
         return [h for h in hosts if ssh_service(site, h) is not None]

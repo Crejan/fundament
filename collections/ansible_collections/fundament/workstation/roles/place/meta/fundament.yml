@@ -1,0 +1,28 @@
+---
+# Options the profile row's binding (bind_place) alone sets; no level may.
+bound:
+  - place_release
+  - place_binding
+  - place_kit_prefix
+  - place_uv_bin
+  - place_uv_extra_args
+  - place_python_mirror
+  - place_http_port
+  - place_server_name
+  - place_oidc_issuer
+  - place_client_id
+  - place_client_secret
+  - place_cookie_secret
+  - place_oauth2_provider
+  - place_allowed_groups
+  - place_google_admin_email
+  - place_google_service_account
+  - place_login_domain
+  - place_login_addresses
+  - place_admin_groups
+  - place_import
+  - place_ssh_user
+  - place_ssh_key_ref
+  - place_known_hosts
+  - place_token_ttl
+  - place_prometheus_url

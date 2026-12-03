@@ -1,0 +1,1 @@
+command="{{ dcv_server_kit_prefix | regex_replace('/+$', '') }}/current/venv/bin/fundament-seat-command",restrict,expiry-time="{{ now(utc=true, fmt='%Y') | int + (dcv_server_manager_expiry_days | int // 365) }}1231"{% if dcv_server_manager_from %},from="{{ dcv_server_manager_from }}"{% endif %} {{ dcv_server_manager_key }}

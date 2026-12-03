@@ -157,7 +157,7 @@ The site provides desktops, but your profile holds no seat, reservation or booki
 - **Seats you may claim:** {{ k.seats | join(", ") }}.{{ (" " ~ k.seat_text) if k.seat_text else "" }}
 {% endif %}
 {% for r in k.reserve %}
-- **Reservations ({{ r.service }}):** {{ r.text }}{% if k.reserve_text %} {{ k.reserve_text }}{% endif %}{% for u in r.urls %} <{{ u }}>{% endfor %}
+- **Reservations ({{ r.service }}):** {{ r.text }}{% for u in r.urls %} <{{ u }}>{% endfor %}
 
 {% endfor %}
 {% for b in k.booking %}

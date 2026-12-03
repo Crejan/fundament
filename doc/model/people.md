@@ -570,6 +570,8 @@ both backends. Each names the command, who may call (`from`: `site`, the
 callers the site names, or `{type}` for that type's providers), the key
 expiry, and where the
 account lives (`at`: the type's providers or the class's hosts, or
+`seats`, the desktops `place` offers
+([../workstation.md#place](../workstation.md#place)), or
 `push-consumers`, the hosts a certificate is pushed to (a grant of the
 block for such an account lands where the account is, not on the type's
 providers),

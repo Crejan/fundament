@@ -245,6 +245,11 @@
     group: root
     mode: "0755"
 
+# A manager that is no identity account: place, by its restricted key.
+- name: Bind the seat manager's key to the server helpers
+  ansible.builtin.include_tasks: manager.yml
+  when: dcv_server_manager_key | length > 0
+
 - name: Allow the seat group to run the claim and release helpers
   ansible.builtin.template:
     src: seat-sudoers.j2

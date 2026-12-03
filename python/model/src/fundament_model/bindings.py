@@ -89,7 +89,7 @@ from .guests import (
     guest_mounts,
     reach_hop,
 )
-from .hosted import external_issuer, hosted_ldap
+from .hosted import external_issuer, group_mail, hosted_ldap
 from .hostnet import (
     accept_ra,
     default_of,
@@ -154,6 +154,7 @@ from .query import (
     names,
     names_attachment,
     os_like,
+    place_seats,
     providers,
     realm_name,
     require_host,
@@ -2368,7 +2369,6 @@ def bind_bmc_setup(site: Site, host: str) -> dict[str, Any]:
 
 def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
     """The name its certificate carries; OIDC from the site's IdP where it has one."""
-    from .hosted import group_mail
     from .idp import _fqdn, has_issuer, idp_issuer
     from .netboot import provided
 
@@ -2513,6 +2513,30 @@ def _tunnel_rlm(site: Site, host: str, estate: Any, svc: Any) -> Any:
         f"{estate.tunnel} to it")
 
 
+def _seat_manager(site: Site, host: str) -> dict[str, Any]:
+    """Who may call the host's server helpers: on place's seats its command account with its
+    restricted key line, else the seat manager's identity account, which brings its own."""
+    account = next((str(s.params["account"]) for s in site.services.values()
+                    if s.type == SEAT_MANAGER_TYPE and providers(site, s.name)), "")
+    key: Any = ""
+    sources: list[str] = []
+    days = 0
+    if host in place_seats(site):
+        found = _account_on(site, host, PLACE_ACCOUNT)
+        if account:
+            key = Refusal(f"host {host}: the site models a {SEAT_MANAGER_TYPE} and a "
+                          f"{PLACE_TYPE} service; the seat helpers admit one manager: remove "
+                          f"the {SEAT_MANAGER_TYPE} service")
+        else:
+            key = _caller_key(site, host, PLACE_ACCOUNT, "place")
+        account, days = PLACE_ACCOUNT, found.expiry_days
+        sources = ssh_arrivals(site, host, found.sources)
+    return {"dcv_server_manager_account": account,
+            "dcv_server_manager_key": key,
+            "dcv_server_manager_from": ",".join(sources),
+            "dcv_server_manager_expiry_days": days}
+
+
 def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
     """The license endpoint of the `dcv` service the host provides, by name so that moving
     the license server is a DNS edit, or through the forward that publishes it where its
@@ -2550,9 +2574,130 @@ def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
             "dcv_server_login_mode": "password_greeter" if realm_member(site, host)
             else "gdm_autologin",
             "dcv_server_kit_prefix": _kit_prefix(site, host),
-            "dcv_server_manager_account": next(
-                (str(s.params["account"]) for s in site.services.values()
-                 if s.type == SEAT_MANAGER_TYPE and providers(site, s.name)), "")}
+            **_seat_manager(site, host)}
+
+
+# fundament.workstation: place, the desktops' register behind a gate on its host.
+PLACE_TYPE = "place"
+PLACE_ACCOUNT = "place-dcv"
+DCV_SEAT_GROUP = "fundament.workstation.dcv_server.dcv_server_seat_group"
+
+
+def _place_logins(site: Site) -> list[dict[str, str]]:
+    """Where an issuer's token carries no login: the addresses the model decides, each with
+    the login it stands for. A row's addresses give its login (people.person_addresses, one
+    address one login); <login>@<base domain> of a row whose person uses another address gives
+    none. Any other address of the base domain gives its local part, which the gate does."""
+    from .load_identity import person_addresses
+
+    decided: dict[str, str] = {}
+    for login in sorted(site.persons):
+        for address in person_addresses(site, login):
+            decided[address] = login
+    for login in sorted(site.persons):
+        decided.setdefault(f"{login}@{site.info.base_domain}".lower(), "")
+    return [{"address": a, "login": decided[a]} for a in sorted(decided)]
+
+
+def _place_import(site: Site, host: str, svc: Any, named: Any, admitted: list[str]) -> Any:
+    """The resources place imports, one per seat, `named` giving a group as the gate asserts
+    it; a refusal where a group a seat or place names could not pass the gate."""
+    problems: list[str] = []
+    admins = [str(g) for g in svc.params["admin_groups"]]
+    if not admins:
+        problems.append("admin_groups names no group")
+    resources = []
+    wanted = {g: "admin_groups" for g in admins}
+    for seat in sorted(place_seats(site)):
+        from .profile_table import level_values  # imports the catalogue, which imports us
+
+        values, _ = level_values(site, seat)
+        if DCV_SEAT_GROUP not in values:
+            problems.append(f"seat {seat}: {DCV_SEAT_GROUP} is not stated")
+            continue
+        group = str(values[DCV_SEAT_GROUP].value)
+        wanted.setdefault(group, f"the seat group of {seat}")
+        name = fqdn(site, seat)
+        if name is None:
+            problems.append(f"seat {seat}: has no DNS name place could reach it by")
+            continue
+        resources.append({
+            "id": seat, "kind": "workstation", "name": seat,
+            "reserve_groups": [named(group)], "admin_groups": [named(g) for g in admins],
+            "capabilities": {"dcv": {
+                "host": name, "sessions": [str(x) for x in svc.params["sessions"]],
+                "accounts": [str(x) for x in svc.params["accounts"]]}}})
+    for group, why in wanted.items():
+        if group not in site.identity.groups:
+            problems.append(f"{why}: {group} is no identity group")
+        elif group not in admitted:
+            problems.append(f"{why}: the publication's gate does not admit {group}; name it "
+                            "in the publication's auth.oidc.groups")
+    if problems:
+        return Refusal(f"service {svc.name} (host {host}): " + "; ".join(problems))
+    return {"schema_version": 1, "source": "provisioning", "resources": resources}
+
+
+def bind_place(site: Site, host: str) -> dict[str, Any]:
+    """The releases, the kit's uv and interpreter, the gate (its name, client, groups and how
+    it names a person), the import rendered from the seats, what the dcv adapter reaches them
+    with, and the metrics server it reads their state from."""
+    require_host(site, host)
+    svc = _service_on(site, host, PLACE_TYPE)
+    where = f"service {svc.name}"
+    pub = svc.publish[0] if svc.publish else None
+    gated = pub is not None and pub.auth[0] == "oidc"
+    no_gate = Refusal(f"{where}: place has no login of its own; publish it through the proxy "
+                      "with auth: {oidc: {groups: [...]}}")
+    admitted = list(pub.auth[1]) if gated else []
+    external = external_issuer(site)
+    google = external is not None and external.groups_api == "google"
+
+    def named(group: str) -> str:
+        return group_mail(site, group) if google else group
+
+    def secret(key: str) -> Any:
+        return Lookup(f"service/{svc.name}/{key}") if gated else no_gate
+
+    known: list[str] = []
+    missing: list[str] = []
+    for seat in sorted(place_seats(site)):
+        line = _host_key_line(site, seat)
+        if isinstance(line, Refusal):
+            missing.append(line.why)
+        else:
+            known.append(f"{fqdn(site, seat) or seat} {line}")
+    metrics = _url(site, host, "prometheus", "http", "/prometheus")
+    return {
+        "place_release": _release(site, host, svc),
+        "place_binding": _release(site, host, svc, "binding"),
+        "place_kit_prefix": _kit_prefix(site, host),
+        "place_uv_bin": _level_value(site, host, f"{HOST_KIT}.host_kit_uv_bin"),
+        "place_uv_extra_args": _level_value(site, host, f"{HOST_KIT}.host_kit_uv_extra_args"),
+        "place_python_mirror": _level_value(site, host, f"{HOST_KIT}.host_kit_python_mirror"),
+        "place_http_port": _port(svc, "http"),
+        "place_server_name": f"{pub.names[0]}.{site.info.base_domain}" if gated else no_gate,
+        "place_oidc_issuer": idp_issuer(site).url if gated else no_gate,
+        "place_client_id": svc.name if gated else no_gate,
+        "place_client_secret": secret("oidc-client-secret"),
+        "place_cookie_secret": secret("cookie-secret"),
+        "place_oauth2_provider": "google" if google else "oidc",
+        "place_allowed_groups": [named(g) for g in admitted] if gated else no_gate,
+        "place_google_admin_email": (external.admin_email or "") if google else "",
+        "place_google_service_account": (
+            Lookup(f"site/provider/{external.name}/service-account") if google else ""),
+        "place_login_domain": site.info.base_domain if google else "",
+        "place_login_addresses": _place_logins(site) if google else [],
+        "place_admin_groups": [named(str(g)) for g in svc.params["admin_groups"]],
+        "place_import": _place_import(site, host, svc, named, admitted) if gated else no_gate,
+        "place_ssh_user": PLACE_ACCOUNT,
+        "place_ssh_key_ref": f"account/{PLACE_ACCOUNT}/ssh-key",
+        "place_known_hosts": Refusal("; ".join(missing)) if missing else known,
+        "place_token_ttl": svc.params["token_ttl"],
+        "place_prometheus_url": metrics or Refusal(
+            f"{where}: the dcv adapter reads the seats' state from the metrics server; the "
+            "site has no prometheus service"),
+    }
 
 
 def bind_seat_manager(site: Site, host: str) -> dict[str, Any]:
@@ -3125,7 +3270,6 @@ def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
 def bind_grafana(site: Site, host: str) -> dict[str, Any]:
     """The hubs' URLs, the active dashboards, the admin slot, single sign-on where an identity
     provider carries this service's client."""
-    from .hosted import group_mail
     from .idp import clients, has_issuer, idp_issuer, idp_service
     from .operations import observability_contributions
 
@@ -3707,13 +3851,13 @@ def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
 # --- approvals: the broker page (fundament.identity.approval_broker) ---
 
 
-def _release(site: Site, host: str, svc: Any) -> Any:
-    """The approval tools' archive a service's binding states, or the refusal its finding names."""
+def _release(site: Site, host: str, svc: Any, param: str = "release") -> Any:
+    """A release record a service's binding states, or the refusal its finding names."""
     # profile_table imports the catalogue, which imports us
     from .profile_table import unstated_params
 
-    return (Refusal(unstated_params(site, host)[f"{svc.name}.release"])
-            if "release" in svc.unstated else dict(svc.params["release"]))
+    return (Refusal(unstated_params(site, host)[f"{svc.name}.{param}"])
+            if param in svc.unstated else dict(svc.params[param]))
 
 
 def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:

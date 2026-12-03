@@ -66,6 +66,8 @@ def test_pyproject_contract():
         "fundament-crl-fetch": "fundament_host.certs:crl_main",
         "fundament-ca-revoke": "fundament_host.certs:revoke_main",
         "fundament-nic-tune": "fundament_host.nictune:main",
+        "fundament-seat-command": "fundament_host.seat_command:main",
+        "fundament-place-dcv": "fundament_host.place_dcv:main",
         "fundament-ptp-offset": "fundament_host.ptpprobe:main"}
     assert "version" not in project.get("dynamic", [])
 

@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# place's dcv adapter reaches the seats with its one key, to hosts the model pins.
+Match localuser p-lace
+    IdentityFile /etc/p-lace/seat-key
+    IdentitiesOnly yes
+    UserKnownHostsFile /etc/p-lace/known_hosts
+    GlobalKnownHostsFile /dev/null
+    StrictHostKeyChecking yes

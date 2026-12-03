@@ -1,0 +1,13 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+place_uv_extra_args: []
+place_python_mirror: ""
+place_oauth2_provider: oidc
+place_google_admin_email: ""
+place_google_service_account: ""
+place_login_domain: ""
+place_login_addresses: []
+place_known_hosts: []
+place_token_ttl: 8h
+place_oauth2_port: 4181
+place_cookie_expire: 8h

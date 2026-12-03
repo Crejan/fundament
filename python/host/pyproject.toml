@@ -35,7 +35,9 @@ fundament-anchor-apply = "fundament_host.anchor:apply_main"
 fundament-cert-expiry = "fundament_host.certs:expiry_main"
 fundament-crl-fetch = "fundament_host.certs:crl_main"
 fundament-ca-revoke = "fundament_host.certs:revoke_main"
-# fundament.workstation
+# fundament.workstation: with the seat manager's forced command and place's dcv adapter
+fundament-seat-command = "fundament_host.seat_command:main"
+fundament-place-dcv = "fundament_host.place_dcv:main"
 fundament-nic-tune = "fundament_host.nictune:main"
 fundament-ptp-offset = "fundament_host.ptpprobe:main"
 

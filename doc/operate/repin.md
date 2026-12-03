@@ -447,6 +447,36 @@ From the release with `fundament person offboard`
   leaver was in only for a right they had is gone with them; a group that was kept for them by hand
   is not. Nothing runs by itself: only the operator's `fundament person offboard` does.
 
+### `place` can stand where the seat manager did
+
+A new type, `place` ([../workstation.md#place](../workstation.md#place)): nothing changes for a site that
+keeps its `seat-manager`, whose roles stay. At the next converge of every seat, `dcv_server` writes new
+seat helpers: the server claim helper now follows the seat's login mode, so on a seat without a realm
+(`gdm_autologin`) a manager's claim sets gdm's automatic login and restarts gdm where that changed, where
+it cleared it before. A seat of a realm is as it was. On a documentation portal with a gate, the next
+converge writes the gate's unit, which now names the `oauth2-proxy` release, and restarts it once.
+
+A site that modelled the seat manager and moves its seats to `place` changes this; the two never manage
+one seat, since the helpers admit one account:
+
+| Was | Becomes |
+|---|---|
+| a `seat-manager` service, `params: {account, entitled_group, trusted_segments, shared_account}` | a `place` service, `params: {release, binding, admin_groups, accounts, sessions, token_ttl}` ([../workstation.md#how-a-site-models-it](../workstation.md#how-a-site-models-it)). Who may reserve a seat is its `dcv_server_seat_group`, no longer one group for all; a shared account is a name in `accounts` |
+| published with `auth: none`, the program's own sign-in | published with `auth: {oidc: {groups}}`: the administrators' groups and every seat group |
+| the seat manager's OIDC client at the site's IdP (callback `/auth/callback`) | the gate's client (callback `/oauth2/callback`), at the site's IdP or an external issuer |
+| the identity account with `auth: [keytab]`, its slot `account/<account>/keytab` | drop both; `place-dcv` is a command account the type declares: `fundament secret init account/place-dcv/ssh-key`, commit the public half |
+| the directory's sudo rule for that account (`identity.yml` grants) | drop it: the type's grant is the rule, on the seats |
+| `seat_manager_checkout`, `seat_manager_dashboard_url_template`, git, Node and npm on the controller | drop them; the release and the binding's wheel are named by `release` and `binding` |
+| slot `service/<service>/secret-key` | `service/<service>/cookie-secret` and `oidc-client-secret`, under the new service's name |
+| flows to the seat manager's endpoint and from its host to the seats' `sshd` and the metrics server | the endpoint's flow names the new service; the one to the seats is derived (a `command-account` flow of `place-dcv`); the one to the metrics server stays the site's. `fundament flows --site DIR` shows the change, `--apply` rewrites the lock |
+| `ssh_server_allow_groups` of a seat naming the manager's group | name `place-dcv` |
+
+Before the converge: `fundament check --site DIR`. The converge: `fundament converge --site DIR --check`,
+then the real run over the seats, the `place` host and the proxy in one run. Reservations are not carried
+over. What nothing here does that the seat manager's site may rely on: whatever calls its verify or
+test-token endpoints finds none, and no desktop is ended when a reservation ends (the adapter serves no
+events).
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

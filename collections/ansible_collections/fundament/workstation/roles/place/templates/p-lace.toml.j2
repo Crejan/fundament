@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+# place's settings (its SPEC 12). The adapters' environment: build {{ place_adapter_build }}.
+[server]
+# Only the gate on this host asserts who calls.
+listen = "127.0.0.1:8470"
+admin_groups = {{ place_admin_groups | to_json }}
+
+[adapters.dcv]
+command = [{{ place_adapter_python | to_json }}, "-I", "-m", "fundament_host.place_dcv"]
+# A claim restarts the display manager and waits for the desktop.
+timeout = "120s"
+# From here on the adapter's own: the seat protocol's manager, and where it reads a seat's state.
+ssh_user = {{ place_ssh_user | to_json }}
+claim_helper = "/usr/local/sbin/_fundament-server-claim-helper"
+release_helper = "/usr/local/sbin/_fundament-server-release-helper"
+token_ttl = {{ place_token_ttl | to_json }}
+port = 8443
+prometheus_url = {{ place_prometheus_url | to_json }}
+reservation_metric = "fundament_reservation_active"
+expiry_metric = "fundament_reservation_expires_timestamp"
+session_metric = "dcv_session_info"

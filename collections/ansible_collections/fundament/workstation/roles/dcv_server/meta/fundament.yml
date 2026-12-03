@@ -5,5 +5,8 @@ bound:
   - dcv_server_login_mode
   - dcv_server_kit_prefix
   - dcv_server_manager_account
+  - dcv_server_manager_key
+  - dcv_server_manager_from
+  - dcv_server_manager_expiry_days
 url:
   - dcv_server_package_url

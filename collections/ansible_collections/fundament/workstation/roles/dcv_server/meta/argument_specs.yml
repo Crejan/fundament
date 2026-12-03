@@ -29,8 +29,21 @@ argument_specs:
       dcv_server_manager_account:
         type: str
         default: ""
-        description: The account the site's seat manager calls the server helpers as; empty, without
-          a seat-manager service, refuses them. Bound.
+        description: The account the site's seat manager calls the server helpers as, place's
+          command account on its seats; empty, without either, refuses them. Bound.
+      dcv_server_manager_key:
+        type: str
+        default: ""
+        description: That account's public key line where the role makes the account, for place;
+          empty for a seat manager, whose identity account the directory brings. Bound.
+      dcv_server_manager_from:
+        type: str
+        default: ""
+        description: The sources that key is admitted from, comma separated. Bound.
+      dcv_server_manager_expiry_days:
+        type: int
+        default: 365
+        description: The key's lifetime, which ends with a year. Bound.
       dcv_server_session_owner:
         type: str
         default: ""

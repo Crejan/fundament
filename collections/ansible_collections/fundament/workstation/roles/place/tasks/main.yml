@@ -1,0 +1,260 @@
+---
+# place of procession behind a gate on its host: its release, the dcv adapter's environment, the
+# way onto the seats, the gate, and the import of the seats from the model.
+
+- name: Refuse a malformed release
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+    tasks_from: refuse
+  vars:
+    release_archive_release: "{{ place_release }}"
+
+- name: Refuse inputs out of grammar
+  ansible.builtin.assert:
+    that:
+      - place_token_ttl is match('^[0-9]+[smhd]\\Z')
+      - place_ssh_user is match('^[a-z_][a-z0-9_-]*\\Z')
+      - place_server_name is match('^[a-z0-9.-]+\\Z')
+      - place_login_domain is match('^[a-z0-9.-]*\\Z')
+      - place_allowed_groups | length > 0
+    fail_msg: >-
+      place needs a token_ttl of digits and one of s, m, h, d (it is {{ place_token_ttl }}), a
+      login name for its seat account, its publication's name and the groups its gate admits
+    quiet: true
+
+# The role's own directory, before an include moves role_path.
+- name: Note where the role's files lie
+  ansible.builtin.set_fact:
+    place_files: "{{ role_path }}/files"
+
+- name: Install nginx and the ssh client
+  ansible.builtin.apt:
+    name: [nginx, openssh-client]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: place_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: >-
+      check mode: nginx and the ssh client are not installed yet; the real run enables, starts
+      and reloads nginx
+  when: ansible_check_mode and place_install is changed
+
+- name: Create place's group
+  ansible.builtin.group:
+    name: "p-lace"
+    system: true
+
+- name: Create place's account
+  ansible.builtin.user:
+    name: "p-lace"
+    group: "p-lace"
+    system: true
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+  register: place_user
+
+# --- place, from its release -------------------------------------------------
+- name: Take the release
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+  vars:
+    release_archive_release: "{{ place_release }}"
+    release_archive_members: [bin/place, contrib/p-lace/p-lace.service]
+
+- name: Note whether a dry run can show what comes from the release
+  ansible.builtin.set_fact:
+    place_unreleased: "{{ ansible_check_mode and release_archive_new }}"
+
+- name: Say what the real run does with the new archive
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the archive is not on the host yet; the real run installs place and its unit
+      from it, starts it and imports the seats
+  changed_when: true
+  when: place_unreleased
+
+- name: Install place and its unit
+  when: not place_unreleased
+  block:
+    - name: Install place
+      ansible.builtin.copy:
+        src: "{{ release_archive_unpacked }}/bin/place"
+        dest: /usr/local/bin/place
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+      notify: "place: restart place"
+
+    - name: Install the unit from the release, unchanged
+      ansible.builtin.copy:
+        src: "{{ release_archive_unpacked }}/contrib/p-lace/p-lace.service"
+        dest: /etc/systemd/system/p-lace.service
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      register: place_unit
+      notify: "place: restart place"
+
+- name: Create the unit's drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/p-lace.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# The release's unit names /usr/bin; a binary of ours does not go there.
+- name: Point the unit at the installed binary
+  ansible.builtin.template:
+    src: p-lace-exec.conf.j2
+    dest: /etc/systemd/system/p-lace.service.d/exec.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: place_dropin
+  notify: "place: restart place"
+
+# A dry run on a host without place writes no unit to start.
+- name: Say that the real run starts place
+  ansible.builtin.debug:
+    msg: "check mode: place is not installed yet; the real run starts it and imports the seats"
+  when: ansible_check_mode and (place_install is changed or place_dropin is changed)
+
+# --- the dcv adapter ---------------------------------------------------------
+- name: Take the pinned wheel of procession's binding beside the host library's
+  fundament.core.controller_wheels:
+    release: "{{ place_binding }}"
+    beside: ["{{ place_files }}/wheels"]
+  register: place_wheels
+
+# The kit's own build: beside the live environment, proved by loading the binding, switched.
+- name: Build the adapters' environment
+  ansible.builtin.include_role:
+    name: fundament.linux.host_kit
+    tasks_from: env.yml
+  vars:
+    host_kit_root: "{{ place_kit_prefix | regex_replace('/+$', '') }}"
+    host_kit_uv_bin: "{{ place_uv_bin }}"
+    host_kit_uv_extra_args: "{{ place_uv_extra_args }}"
+    host_kit_python_mirror: "{{ place_python_mirror }}"
+    host_kit_env_name: place-adapters
+    host_kit_env_manifest: "{{ place_files }}/env"
+    host_kit_env_wheels: "{{ place_wheels.dir }}"
+    host_kit_env_check: [fundament-place-dcv, check]
+
+# place's settings name the build, so a new one restarts it and it reads the description anew.
+- name: Record the adapters' build
+  ansible.builtin.set_fact:
+    place_adapter_build: "{{ host_kit_env_build_id }}"
+    place_adapter_python: "{{ host_kit_env_root }}/current/venv/bin/python"
+
+- name: Write place's settings
+  ansible.builtin.template:
+    src: p-lace.toml.j2
+    dest: /etc/p-lace.toml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "place: restart place"
+
+# --- the way onto the seats --------------------------------------------------
+- name: Create place's configuration directory
+  ansible.builtin.file:
+    path: /etc/p-lace
+    state: directory
+    owner: root
+    group: "p-lace"
+    mode: "0750"
+
+- name: Say that the real run places the seat account's key
+  ansible.builtin.debug:
+    msg: "check mode: place's account does not exist yet; the real run places its key"
+  when: ansible_check_mode and place_user is changed
+
+- name: Place the seat account's key
+  fundament.core.secret_file:
+    ref: "{{ place_ssh_key_ref }}"
+    dest: /etc/p-lace/seat-key
+    owner: "p-lace"
+    group: "p-lace"
+    mode: "0600"
+    on_differ: replace
+  when: not (ansible_check_mode and place_user is changed)
+
+- name: Pin the seats' host keys
+  ansible.builtin.template:
+    src: known_hosts.j2
+    dest: /etc/p-lace/known_hosts
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Say how place's account reaches the seats
+  ansible.builtin.template:
+    src: ssh_config.j2
+    dest: /etc/ssh/ssh_config.d/50-fundament-place.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+# --- the gate ----------------------------------------------------------------
+- name: Install the oauth2-proxy binary
+  ansible.builtin.include_role:
+    name: fundament.edge.docs_portal
+    tasks_from: oauth2_binary
+
+- name: Set up the gate
+  ansible.builtin.include_tasks: gate.yml
+
+# --- start, then import ------------------------------------------------------
+- name: Write the seats the model states
+  ansible.builtin.template:
+    src: import.json.j2
+    dest: /etc/p-lace/import.json
+    owner: root
+    group: root
+    mode: "0644"
+  register: place_seats_file
+
+- name: Say that the real run imports them
+  ansible.builtin.debug:
+    msg: "check mode: the real run imports the seats where place says that changes something"
+  changed_when: true
+  when: ansible_check_mode and place_seats_file is changed
+
+- name: Enable and start place
+  ansible.builtin.systemd_service:
+    name: p-lace.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and (place_install is changed or place_dropin is changed))
+
+- name: Run what changed before the import
+  ansible.builtin.meta: flush_handlers
+
+# place refuses new or changed dcv settings until the adapter has described itself, so the
+# difference is asked until it can be told; as root over the socket, place's administrator.
+- name: Ask place what the import would change
+  ansible.builtin.command:
+    argv: [/usr/local/bin/place, import, /etc/p-lace/import.json, --check]
+  register: place_import_check
+  until: place_import_check.rc == 0
+  retries: 10
+  delay: 3
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Import the seats
+  ansible.builtin.command:
+    argv: [/usr/local/bin/place, import, /etc/p-lace/import.json]
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - place_import_check.stdout is search('(?m)^(created|changed|un-retired|retired):')
