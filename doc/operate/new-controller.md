@@ -66,8 +66,8 @@ configuration.
    ```
    A clone at another path goes into the store's settings file as `[git-crypt] checkout`.
 3. Clone the site repository's remote (`git clone <site remote>`, not shallow) and stay on `main`;
-   `SITE` below is the site directory in that clone. `fundament secret status` then refuses
-   with exit 4, `does not record the repository the store belongs to`, and prints one command: it
+   run the commands below in the site directory of that clone. `fundament secret status` then
+   refuses with exit 4, `does not record the repository the store belongs to`, and prints one command: it
    appends the repository to the store's settings file. Run it
    ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
 4. `fundament controller check`, or `make init` in the site directory, which runs it once
