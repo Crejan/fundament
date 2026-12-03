@@ -39,10 +39,12 @@ design.
   snapshot. git-crypt stores each whole.
 - A router VM that did not change converges while the store's remote is out of reach; a changed
   one does not, except where the commit was made and only the push failed.
-- A delivered box's converge writes root's password every time
-  ([delivered-appliance-root-password-comes-from-the-store.md](delivered-appliance-root-password-comes-from-the-store.md)),
-  so its configuration differs after every run: one commit per converge, and the second snapshot
-  needs the store's remote.
+- A delivered box's converge writes root's password only where the store's password and root's
+  hash on the box differ
+  ([delivered-appliance-root-password-comes-from-the-store.md](delivered-appliance-root-password-comes-from-the-store.md)):
+  a run that writes nothing to a box whose configuration the store holds makes no snapshot
+  commit. While the box holds a hash the run cannot verify, every run writes over it and adds
+  one.
 - Rejected, reading `/conf/config.xml` over SSH as the intake does: it needs a shell on the box
   also where the calls run on another host.
 - Rejected, a slot per snapshot or a file of the site: the store's history holds every version,
