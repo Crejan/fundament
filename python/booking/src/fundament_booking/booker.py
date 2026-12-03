@@ -3,8 +3,9 @@
 Two halves of one job. Picking decides WHICH queued booking can be served now
 and, just as importantly, tells every other one what it is waiting for.
 Preparation then turns a created instance into the machine that was ordered:
-the login database, the tunnel, the volume plan, and the owner's startup
-script - after which, and only after which, the booking is `ready`.
+the login database, the tunnel where there is one, the volume plan, and the
+owner's startup script - after which, and only after which, the booking is
+`ready`.
 
 Both run off the poll thread. A node that takes minutes to answer SSH must not
 stall the cycle, and a booking is not committed until it does, which is why
@@ -241,22 +242,19 @@ class Booker:
                     ip=created.ip,
                     status=created.status,
                 )
-                prep = bool(script) or self.svc.vpn.on
-                job.state = JobState.PREPARING if prep else JobState.READY
-                job.preparing_at = time.time() if prep else 0.0
+                # Every booking: accounts and mounts reach a node only here.
+                job.state = JobState.PREPARING
+                job.preparing_at = time.time()
                 job.message = ("the instance exists; it is ready once it is "
-                               "prepared") if prep else ""
+                               "prepared")
                 self.svc.save()
-            if not prep:
-                self.svc.notify(job, self.svc._ready_message(job), "ready")
             log.info(fields(event="booked", job=job.job_id, user=job.owner_name,
                              instance=created.id, type=cand.instance_type,
                              region=cand.location_code, hostname=hostname,
                              boot_volume=boot,
                              startup="yes" if script else "none"))
-            if prep:
-                threading.Thread(target=self.prepare, args=(job,),
-                                 name=f"prepare-{job.job_id}", daemon=True).start()
+            threading.Thread(target=self.prepare, args=(job,),
+                             name=f"prepare-{job.job_id}", daemon=True).start()
             return
         with self.svc.lock:
             if job.state != JobState.QUEUED:
@@ -302,7 +300,7 @@ class Booker:
             self.svc.save()
 
     def prepare(self, job: Job) -> None:
-        """Put the startup script on the instance, run it once, mark the job ready.
+        """Give the instance its accounts, mounts and startup script, mark the job ready.
 
         Its own thread: a fresh instance refuses SSH for a minute or more while
         it personalizes, and the poll must keep booking meanwhile. Every path out of

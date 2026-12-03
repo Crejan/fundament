@@ -184,6 +184,11 @@ runtime from `cloud_node_image/files/node/central` to `/usr/share/fundament-book
 and `job update`; nodes keep the per-booking data under the same `/var/lib/fundament-booking`), and runs
 `cloud-booking.service` and the CLI `fundament-booking`.
 
+A booking the service creates stays `preparing` until its node is prepared over SSH: the accounts, the
+tunnel where it is on, the mount plans and the startup script, with or without a script in the request.
+While the service has no account table at all (empty, and no directory answer yet) it logs
+`identity-empty` and the node gets the accounts only with `job update`.
+
 Inputs, bound by `bind_booking` from the estate whose `booking` service the host provides: the account's
 token (`site/provider/<provider>/<account>/token`), `api_base` and `ipv4_only`; the node key
 (`site/estate/<estate>/node-key`); the notifier (`site/estate/<estate>/notifier`, a zuliprc: the receiver

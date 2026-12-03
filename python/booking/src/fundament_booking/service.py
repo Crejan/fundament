@@ -174,7 +174,7 @@ class BookingService:
             log.info(fields(event="legacy-remove-adopted", job=job.job_id))
         for job in [j for j in self.state.jobs if j.state == JobState.PREPARING]:
             self.strand(job, "the booking service restarted while preparing this "
-                             "instance, so its startup script may not have run")
+                             "instance, so the preparation may not have finished")
 
     def handle(self, uid: int, request: dict) -> dict:
         """The one way in, for the socket and for the chat frontend alike.

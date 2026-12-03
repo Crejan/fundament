@@ -22,16 +22,15 @@ from fundament_booking.model import BookingConfig, JobState, UserRecord
 from fundament_booking.service import BookingService
 from fundament_booking.wire import VerdaInstance
 
-# With no [startup] block the service never touches the node - a booking is
-# ready the moment the instance exists. Every test that wants the preparation
-# path therefore asks for a script.
-REQUEST = '''
+BARE_REQUEST = '''
 max_wait = "8h"
 name = "run"
 
 [[hardware]]
 type = "1V100.6V"
+'''
 
+REQUEST = BARE_REQUEST + '''
 [startup]
 script = """
 #!/bin/bash
@@ -111,6 +110,18 @@ def test_a_booking_reaches_ready(booking):
     assert any("extrausers" in path for path in host.files), host.files
     assert "/var/lib/fundament-booking/job.env" in host.files
     assert host.commands and host.commands[0][1] == ["true"]  # reachability
+
+
+def test_booked_node_has_its_accounts_before_ready(booking):
+    """Neither a startup script nor the tunnel is what a node needs accounts for."""
+    svc, _, host = booking
+    assert not svc.vpn.on
+    job_id = submit(svc, toml=BARE_REQUEST)
+
+    run(svc)
+    job = job_of(svc, job_id)
+    assert job.state == JobState.READY, job.message
+    assert "extrausers/passwd" in host.files, host.files
 
 
 def test_the_login_line_names_the_booking(booking):
