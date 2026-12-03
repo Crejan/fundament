@@ -359,7 +359,8 @@ TABLE_DIRS = ("hosts", "attachments", PARTS_DIR)
 CATALOGUE_DIR = "catalogue"
 # The layout the loader reads: a directory -> (the files it names, or None for one file per
 # entity; its subdirectories). Nothing else under a site directory is read. PUBLIC_DIR is
-# the secret store's (the public halves it writes on init): named, never read or checked.
+# the secret store's (the public halves it writes): its files are no model files, so the
+# layout check passes over them; the halves the load uses are read by name further down.
 # The top level's `policy.lock` (`policy_lock.LOCK_FILE`) is `fundament flows`'s: no YAML
 # suffix, so the layout check passes it, and the loader never reads it. The same command's
 # `policy.proposed.yml` (UNREAD_FILES) is named here so the layout check passes it; it is

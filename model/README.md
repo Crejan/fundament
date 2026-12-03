@@ -69,10 +69,13 @@ tests.
   VMs) and the blocks below. A class declares no parameters: a parameter is
   declared once, at its role.
 - `roles.yml` - every role's parameters, in the declaration form below:
-  role (fully qualified) -> `{params, per_host}`. Built, never written: `make
+  role (fully qualified) -> `{params, bound?, secrets?}`. Built, never written: `make
   catalogue/roles` reads each role's `meta/argument_specs.yml` (its `main`
-  entry point) and `meta/fundament.yml` (`{per_host: [option]}`, the options
-  a host may set) through `fundament-catalogue-roles --out <file> <root>...`,
+  entry point) and its optional `meta/fundament.yml` (`{url?, signed?, bound?,
+  secrets?}`: `url` lists `str` options checked as URLs, `signed` those of them that
+  admit `http` because the role verifies a signature, `bound` the options the profile
+  row's binding alone sets, `secrets` maps a site role's option to the key of the slot
+  it reads) through `fundament-catalogue-roles --out <file> <root>...`,
   before the wheel; the file is untracked and for installs only: the wheel
   and the sdist carry it (`make wheels` builds the model wheel into
   `dist/model`), and the package's build hook refuses a wheel or sdist whose
@@ -81,8 +84,9 @@ tests.
   sdist checks the parse). A package run from a source checkout never reads
   the file: `collections/` is the source and the catalogue is generated in
   memory, so an argument spec edited without a rebuild is never loaded
-  stale; an installed package without it is refused. Ansible types map to the model's: `str` to `str`, `path` to `path`, `int`,
-  `bool`, a `list` of strings to `list`, `choices` to `enum`, a `dict` with
+  stale; an installed package without it is refused. Ansible types map to the model's:
+  `str` to `str`, `path` to `path`, `int`, `bool`, a `list` of strings or paths to `list`,
+  a `list` of dicts to `rows`, `choices` to `enum`, a `dict` with
   `options` to `record`, one without to `map`; an option needs a `default` or
   `required: true`, and any other type is refused. A site's own roles live
   under `<site>/collections/ansible_collections/<ns>/<collection>/roles/`, or
@@ -160,7 +164,8 @@ reads only the active ones (`active_types`, `active_classes`).
   binding sets `params:` (a service in `services.yml`, by bare name); every
   declared parameter comes back, defaults filled in, and nothing undeclared
   passes. Role parameters use the same form (`roles.yml`); their values are
-  keyed `<role>.<option>` on hardware rows and hosts.
+  keyed `<role>.<option>` at every level that sets one
+  ([../doc/model/roles.md#parameter-values](../doc/model/roles.md#parameter-values)).
 - `restore` (types): `{dump, guard?, load?}`, how a provider's state is
   dumped and loaded back; a `{service}` backup source needs it.
 - `secrets`: a list of secret slots, each the secret store's slot
@@ -203,12 +208,17 @@ from `fundament play linux.site_roles`, never in a converge
 `role_list(site, host)`: the profiles of the host's classes (implied
 included; `profiles(site, host)` in table order), their rows whose
 predicate holds, sorted, each role once at its earliest row, as `(role,
-phase, tags)`. `params_for(site, host)`: every option of every role in the
-list as `Param(value, level)`, first match from the top: `host` (per-host
-options only), `hardware` row, its `cpu` row, `part-class` (a part's load),
-`site-class`, `product-class`, the role `default`. Two classes giving different values at
-one level with nothing above are refused, so is a required option no level
-sets; a value for a role the host does not run is inert. The loader
+phase, tags)`. `params_for(site, host)`: every option of every role the host
+runs as `Param(value, level)`. An option the row's binding or a secret slot
+writes has level `binding`; every other takes the first match from the top:
+`host` (the host's `params`), `hardware` row, its `cpu` row, `part-class` (a part's load),
+`site-class`, `product-class`, the role `default`. Two classes giving
+different values at one level with nothing above are a load problem. A
+required option no level sets is a refused input, as one its binding refuses:
+the site loads with a finding on the host, and a converge of that host is
+refused ([../doc/model/findings.md](../doc/model/findings.md)). A value for a
+role the host does not run is inert; a key no role declares, or one a binding
+writes, is a load problem. The loader
 resolves every host once. `params_redundant(site)` reports values equal to
 the role default.
 
@@ -259,7 +269,8 @@ policy.proposed.yml        rows that would admit what a check or manual kind lea
 vulnerabilities.yml        known vulnerabilities the site accepts, each with a reason and an until
 parts/<part>.yml           a part of the site that travels, loaded as <site>/<part> (never read by the site's load)
 acknowledged.yml           the check lines the site accepts, each with its reason (never read)
-public/<ref>.pub           the secret store's public halves (written by init, not read)
+public/<ref>.pub           the secret store's public halves, read where present
+public/realm-ca.pem        the realm CA's certificates, copied from a directory server
 ```
 
 A host, a segment, a service, a source group, a flow and a person take an optional `note`:
@@ -273,9 +284,12 @@ a file with a YAML suffix other than `.yml` in any case (`.yaml`, `.YML`)
 is refused, and so is a `.yml` the directory does not name (any but the
 files above at the top level; any but `service-types.yml` and
 `classes.yml` in `catalogue/`) and a directory the layout does not name,
-nested ones included. `public/` belongs to the layout but is never read:
-the secret store writes the public halves there
-(`doc/secret-store/index.md`). `policy.lock` belongs to the layout and is never read
+nested ones included. `public/` belongs to the layout, and its files are no
+model files, so the layout check passes over them: the secret store writes
+the public halves there (`doc/secret-store/index.md`) and the operator
+`realm-ca.pem`. The load reads the ones it has a use for
+([../doc/model/loading.md#the-public-halves](../doc/model/loading.md#the-public-halves)):
+a missing one is no load problem, a linked or malformed one is. `policy.lock` belongs to the layout and is never read
 either: `fundament flows` writes it, `fundament check` compares it
 (`doc/model/policy.md#policylock`). So does `policy.proposed.yml`, which `fundament flows
 --apply` writes and `--accept` moves rows out of (`doc/model/policy.md#proposed-rows`), and
@@ -345,13 +359,14 @@ and class tags live in the site's export namespace.
 ### segments.yml
 
 Segment name -> `{prefix, role, prefix6?, vlan?, gateway?, zone?,
-interface_prefix?, dhcp?, pool?, gateway6?, search?, members?, gateway_access?, slaac?, note?}` (`members`: a `vpn`
-segment's identity group, `people.yml`). A segment is an address
-plan and nothing else. `search` lists the zones (of segments) a short name
-is tried in. `gateway6` is the segment's IPv6 router where the hex-octet
+interface_prefix?, dhcp?, pool?, gateway6?, search?, members?, egress?, masquerade?,
+portal?, gateway_access?, slaac?, note?}` (`members`: a `vpn` segment's identity group,
+`people.yml`). A segment is an address plan and what holds at its gateway (`egress`,
+`masquerade`, `portal`, `gateway_access`, described under [policy.yml](#policyyml)); what
+runs on it is a service. `search` lists the zones (of segments) a short name is tried in. `gateway6` is the segment's IPv6 router where the hex-octet
 rule does not give it: link-local (reached on the attachment's own interface)
 or an address in `prefix6`; it wins over the derived address everywhere an
-IPv6 gateway is rendered (fix-17). A static address without a segment of its own (a host-only
+IPv6 gateway is rendered. A static address without a segment of its own (a host-only
 bridge, a transfer link) is a one-row segment of role `backend`.
 An address is (segment, index): the index counts from the prefix's network
 address, so index 0 (the network address) and the last index (the
@@ -417,8 +432,6 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   (`../doc/model/people.md#realms-domain`), unique; `reenrol: true` lets base and
   the client rename a host the keytab holds under another principal (unenrol,
   join again) instead of refusing it.
-- `names`: `[{name, at?, retired?, public?, zoned?}]`: extra names under the
-  base domain, or under the attachment's zone where `zoned`.
 - `kernel`: `{flavour, isolated_cpus, cmdline: {add, remove}}`: what the host boots; also on a class
   (`flavour`, `cmdline`), a CPU row (`isolated_cpus`, `cmdline`) and a hardware row (`cmdline`).
 - `network_managed` (default true): false leaves a cold spare's installer
@@ -437,8 +450,8 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   `virtualization`, `iommu`, `sriov`, `hyperthreading`, `c_states`,
   `power_on_ac`, `wake_on_lan`, `pxe_boot`, `tpm`; needs `hardware`, and
   never contradicts the profile's required settings.
-- `params`: `<role>.<option>` -> value, only for options the role declares
-  per host (`meta/fundament.yml`); one host's deviation from its classes.
+- `params`: `<role>.<option>` -> value, one host's deviation from its classes
+  and hardware: any option of a role that no binding or secret slot writes.
 - `login`: `{user, become}` (`none`, `sudo`, `sudo-password`) and `reach`:
   `{via: <host>}`: a play target outside the converge (no `managed` class)
   with a login the product does not own, reached through a carrier host
@@ -500,11 +513,12 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   `static` address, and any other type, is not listed. The converge writes nothing for such a
   port: no model-driven netplan or interfaces writer runs on a `cloud_vm`, so the provider's
   configuration stays as the image brought it.
-- `names`: list of `{name, at?, retired?, public?}`: extra names under the
-  base domain, at one of the host's attachments, by default its only one on
-  a segment with a pool. `retired` keeps a name so nobody takes it; nobody
-  answers it. `public` marks a name at a `public` segment that is also a
-  public record.
+- `names`: list of `{name, at?, retired?, public?, zoned?}`: extra names under the
+  base domain, or under the attachment's zone where `zoned`, at one of the host's
+  attachments: the one `at` names, else its only one on a segment with `dhcp`.
+  `retired` keeps a name so nobody takes it; nobody answers it. `public` marks a name
+  at a `public` segment that is also a public record; on a `cloud_vm` it is the
+  provider's address, at no attachment.
 - `os`: an OS definition's key; required on a host with `managed`, optional on
   any other, where it is checked and no gate reads it.
 - `placement`: `{parent, vmid, chassis?, storage?, efi_storage?, image?,
@@ -538,14 +552,17 @@ free, nor is a retired name ([../doc/enroll.md#names](../doc/enroll.md#names)).
 ### services.yml
 
 Service name -> `{type, provided_by, segments?, endpoints?, exposure?, tls?,
-monitoring?, units?, params?, forwards?, note?}`. `params` binds the type's
+monitoring?, units?, params?, forwards?, publish?, backup?, secrets?, note?}`. `params` binds the type's
 parameters. `provided_by` is `{host: <name>}` or `{class: <name>}`; a class
 must have at least one host. Endpoints come from the type;
-`endpoints` overrides one by name (`port`, `proto`, `segments`) or adds one.
+`endpoints` overrides one by name (`port`, `proto`, `segments`, `icmp_types`) or adds one.
 `segments` are the segments every endpoint is reached on; an endpoint
 without segments listens on every address of its provider. `exposure` is
 `{segment, index}`: the row on a `public` segment the service is reached at
-from outside. `tls` is `none`, `acme` or `internal-ca`. `monitoring`
+from outside. `tls` and `publish` are below (Publications and TLS). `backup` names the
+entry of [backups.yml](#backupsyml) that takes the service as its source; `secrets`
+points a slot of the service at another ref
+([../doc/model/secrets.md#pointers](../doc/model/secrets.md#pointers)). `monitoring`
 overrides the type's block (`via`: the segments a scraper reaches providers
 on, in preference order) or switches it off with `false`.
 
@@ -614,7 +631,7 @@ is a list of `{names, via, auth, aliases?, path?, endpoint?, upstream_tls?,
 rate_limit?, locations?, listen?, hidden?, default?, port?}`: `names` relative to
 the base domain, canonical first; `aliases` redirect to it; `via` a
 `reverse-proxy` service or `self`; `endpoint` the upstream (default
-`http`); `upstream_tls` `none`, `internal-ca` or `insecure`; `auth` is
+`http`); `upstream_tls` `none` (the default), `plain`, `internal-ca` or `insecure`; `auth` is
 required: `none` (only on a type with `own_auth` or with `listen`),
 `{oidc: {groups}}`, `{basic: {slot}}` or `{network: {segments, foreign}}`
 (segments of the site, foreign rows of `policy.yml`, at least one);
@@ -623,9 +640,9 @@ binds to the proxy's address on a segment; `default` marks a single-purpose
 proxy; `port` the proxy serves this publication on instead of its `https`
 endpoint's, only through a proxy, with `listen` and `auth: network`, on no
 port an endpoint of the proxy holds, and one listen segment per port of a
-proxy (the pass from the network sources derives, kind `publication`). A
-plain upstream runs only on a backend segment or on the proxy
-itself. Type flags: `proxy` (fronts publications: a `via` names a service of
+proxy (the pass from the network sources derives, kind `publication`). An
+upstream with `upstream_tls: none` runs only across a backend segment or on the proxy
+itself; `plain` says the segment carries it in clear and the site accepts that. Type flags: `proxy` (fronts publications: a `via` names a service of
 such a type, the product's `reverse-proxy` or a site's own), `own_auth`
 (authenticates its own users), `trusts_proxy` (reads the forwarded headers),
 `tls_front` (serves plain HTTP: published only `via` a proxy service, never
@@ -772,8 +789,8 @@ segment)`); `allow` derives the segment's flow to the internet
 (`egress-<segment>`, after every other flow, so the forward filter carries
 its internet term), `deny` derives none; `masquerade` on a `backend` segment: its gateway host NATs it
 out of its default route, the one NAT mechanism (`nat(site, host)`, which
-also lists the forwards naming the host); `portal: {zone, template, sso?:
-{origin, logout_return}}` on a `guest` segment, the captive portal that gates
+also lists the forwards naming the host); `portal: {zone, template, zone_id?,
+landing?, sso?: {origin, logout_return, groups?}}` on a `guest` segment, the captive portal that gates
 it (with `sso` it logs guests in at the IdP, one client per portal); `gateway_access: false`
 on a routed segment takes away the rules that let its clients reach their gateway's resolver,
 time server and echo unasked. An ICMP endpoint takes
@@ -1243,7 +1260,7 @@ refused because its node is names the node and gives the node's reason).
 A `node-tunnel` segment, an estate's or not, holds node /32s allocated at
 run time: the first host index the anchor's and at most one more (an
 estate's: its anchor's provider and its active booking host, the management
-peer; fix-20: none where the booking host reaches the anchor routed or on its
+peer; none where the booking host reaches the anchor routed or on its
 bridge, and `management_peer` is then None), all on wireguard interfaces; no
 pool; its prefix leaves at least one node address beyond the rows. `node_tunnel(site, estate) -> (prefix, anchor, anchor_address,
 endpoint, port, destinations, management_peer, keepalive)`: `destinations`
@@ -1320,7 +1337,7 @@ inventory's `fundament_classes`).
 Base: class flags `presence` (`always`, `on-demand`, `ephemeral`; whether a
 missing host is an incident) and `encrypted` (its hosts install onto an
 encrypted layout); a host may state its own `presence`. A container guest of
-`on-demand` is the operator's to start and stop (fix-20: autostart off, started by
+`on-demand` is the operator's to start and stop (autostart off, started by
 its node only when created, left out of a converge while down). `presence(site,
 host)` (the host's, its declared classes', its implied classes', else
 `always`), `expected_up(site)`, `install_layout(site, host)` (`encrypted`
