@@ -299,6 +299,20 @@ def test_a_push_consumer_without_the_caller_key_is_a_finding(copy):
     assert found and "fundament secret init account/cert-push/ssh-key" in found[0]
 
 
+def test_the_chat_servers_volume_needs_no_device(copy):
+    from fundament_model.bindings import bind_zulip
+
+    copy.append("services.yml", "chat:\n  type: zulip\n  provided_by: {host: spoke1}\n"
+                "  segments: [remote]\n  publish:\n    - {names: [chat], via: self, "
+                "endpoint: https, auth: none, listen: remote}\n")
+    copy.replace("people.yml", "wiki-account: true}", "wiki-account: true, chat: false}")
+    copy.replace("people.yml", "wiki-account: false}", "wiki-account: false, chat: false}")
+    bound = bind_zulip(copy.load(), "spoke1")
+    assert (bound["zulip_data_device"], bound["zulip_data_size"]) == ("", 100)
+    copy.replace("storage.yml", "size: 100,", "size: 100, device: /dev/sdb,")
+    assert bind_zulip(copy.load(), "spoke1")["zulip_data_device"] == "/dev/sdb"
+
+
 def test_a_proxy_on_the_site_ca_reads_what_the_receiver_writes(copy):
     from fundament_model.bindings import bind_cert_receive, bind_nginx_reverse_proxy
 

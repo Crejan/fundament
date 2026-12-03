@@ -6,6 +6,7 @@ bound:
   - zulip_oidc_client_id
   - zulip_oidc_secret
   - zulip_data_device
+  - zulip_data_size
   - zulip_data_mount
   - zulip_luks_mapper_name
   - zulip_luks_key

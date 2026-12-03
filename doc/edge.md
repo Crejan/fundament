@@ -166,7 +166,7 @@ Traps:
 
 The provider of a `zulip` service, a type with its own nginx on 443 (`trusts_proxy: false`), an `sso`
 client (callback `/complete/oidc/`), a `restore` block and a `chat` delivery. In order: the host's one
-LUKS2 volume opened (formatted only when blank, a foreign signature aborts) and Postgres bound onto it;
+LUKS2 volume found and opened ([linux.md#luks_volume](linux.md#luks_volume)) and Postgres bound onto it;
 the pinned installer on the first run only, with a self-signed certificate (certbot would prompt for
 the terms and die on EOF); the uploads bound onto the volume, migrated once; `fundament-zulip-dump`,
 `-guard`, `-load` under `/usr/local/sbin` for `fundament.storage.backup`, which a backup entry with
@@ -174,10 +174,10 @@ the terms and die on EOF); the uploads bound onto the volume, migrated once; `fu
 `/etc/zulip`.
 
 Bound by `bind_zulip`: the name (the first `via: self` publication, else the host's), the volume's
-device, mount, name and slot `host/<host>/luks-<volume>`, and the issuer, client id (the service
-name) and secret `service/<service>/oidc-client-secret` where the site has an IdP or an external
-issuer; without one Zulip keeps its own login. A host with no volume, more than one, or one without
-`device` is refused: the role does not probe for the disk. Site values: `zulip_admin_email`,
+size, mount, name, slot `host/<host>/luks-<volume>` and `device` where stated, and the issuer, client
+id (the service name) and secret `service/<service>/oidc-client-secret` where the site has an IdP or
+an external issuer; without one Zulip keeps its own login. A host with no volume or more than one is
+refused. Site values: `zulip_admin_email`,
 `zulip_version` (in lockstep with the live server: a restore installs it), `zulip_oidc_display_name`.
 
 The trusted certificate replaces the installer's pair through `cert_receive`: the `zulip` type's

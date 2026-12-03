@@ -1,20 +1,8 @@
 #!/bin/sh
-# Open the LUKS2 data volume, formatting it only when blank, and bind Postgres onto it. Arguments:
-# device, mapper name, mountpoint, key file. A re-run never reformats; a foreign signature aborts.
+# Mount the opened data volume at boot and now, and bind Postgres onto it. Arguments: LUKS UUID,
+# mapper name, mountpoint, key file.
 set -eu
-dev="$1"; name="$2"; mount="$3"; key="$4"
-if ! cryptsetup isLuks "$dev"; then
-  sig=$(blkid -o value -s TYPE "$dev" || true)
-  if [ -n "$sig" ]; then
-    echo "fundament-zulip-data-volume: $dev carries a $sig signature and is not LUKS; refusing" >&2
-    exit 1
-  fi
-  cryptsetup luksFormat --type luks2 --batch-mode --key-file "$key" "$dev"
-  cryptsetup luksOpen --key-file "$key" "$dev" "$name"
-  mkfs.ext4 -q -L zulip-data "/dev/mapper/$name"
-fi
-[ -e "/dev/mapper/$name" ] || cryptsetup luksOpen --key-file "$key" "$dev" "$name"
-uuid=$(cryptsetup luksUUID "$dev")
+uuid="$1"; name="$2"; mount="$3"; key="$4"
 grep -q "^$name " /etc/crypttab 2>/dev/null || echo "$name UUID=$uuid $key luks,nofail" >> /etc/crypttab
 mkdir -p "$mount"
 grep -q " $mount " /etc/fstab || echo "/dev/mapper/$name $mount ext4 defaults,nofail 0 2" >> /etc/fstab

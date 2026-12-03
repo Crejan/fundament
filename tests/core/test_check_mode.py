@@ -92,14 +92,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         "klist comes with identity_client's Kerberos client on a joined host",
     ("virt.proxmox_cluster", "Run the HA services where the cluster declares HA"):
         "the HA services ship with Proxmox VE, which proxmox converged",
-    ("virt.incus_host", "Identify the non-root data block device"):
-        "its block carries the guard over the probe's copy",
-    ("virt.incus_host", "Probe whether the data device is already a LUKS container"):
-        "its block carries the guard over the probe's copy",
-    ("virt.incus_host", "Probe any existing on-device filesystem signature"):
-        "its block carries the guard over the probe's copy",
-    ("virt.incus_host", "Get the LUKS container UUID"):
-        "its block carries the guard over the probe's copy",
     ("virt.proxmox", "Disable the HA services"):
         "the HA services ship with Proxmox VE, the node's base",
     ("virt.proxmox", "Read the NAT table as it stands"):
@@ -422,8 +414,6 @@ SILENT: dict[tuple[str, str], str] = {
     ("virt.proxmox_firewall", "Start the revert timer of the datacenter"): _NODE_SWITCH,
     ("virt.proxmox_firewall", "Start the revert timer of the node's input"): _NODE_SWITCH,
     ("virt.proxmox_firewall", "Stop the revert timer, the node answers"): _NODE_SWITCH,
-    ("virt.incus_host", "Create the ext4 filesystem (only on a freshly formatted container)"):
-        "announced with the format, on the same fact",
     ("storage.nfs_server", "Retrieve the existing key"):
         "announced with the principal's add, under the block's condition",
     ("storage.nfs_server", "Generate the first key"):

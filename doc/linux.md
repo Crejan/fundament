@@ -663,6 +663,32 @@ Traps:
 The program writes a report and the gauges `fundament_disk_unseal_state` and
 `fundament_disk_unseal_checked_timestamp_seconds`, at converge only.
 
+## luks_volume
+
+The module `fundament.linux.luks_volume` finds, sets up and opens an encrypted data volume of
+`storage.yml`, for `fundament.virt.incus_host` and `fundament.edge.zulip`.
+
+- The volume's name is its LUKS2 label. A block device that carries the label is the volume,
+  whatever disk or id the provider gives it: a clone or a restored snapshot keeps the label. Two
+  such devices stop the run.
+- While no device carries the label, the volume is set up on the one blank whole disk whose size
+  differs from `size` (GiB) by less than one: `cryptsetup luksFormat` with the label, the open,
+  one `mkfs.ext4`. None, or more than one, stops the run, and the message lists the disks it saw.
+  Two new volumes of one size on a host need a `device` each, or attaching one at a time.
+- Blank is no file system, partition table or other signature (`blkid --probe`), no partition or
+  holder and not read-only, so the root disk is never taken. A disk with a signature is never
+  formatted.
+- A stated `device` replaces the search: that disk is set up when blank. A LUKS container without
+  a label on it is opened as it is. Once a device carries the label it is used, and a `device`
+  that names another one is a warning.
+- Nothing is formatted where the name is already open or stands in `/etc/crypttab`.
+- A volume set up without a label, with no `device` stated, stops the run until a hand labels
+  it: `cryptsetup config <device> --label <name>` (writes the header; no data is touched).
+- `/etc/crypttab` names the volume by its LUKS UUID, which a clone keeps.
+
+Not run on a host. Not verified: whether udev makes `/dev/disk/by-label/` for a LUKS2 label
+(nothing here reads it; `blkid --probe` reads the device).
+
 ## ca_trust
 
 Makes the realm CA a trust anchor on a host outside the realm that talks TLS to the

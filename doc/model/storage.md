@@ -118,6 +118,9 @@ dataset)` reads what sanoid keeps of a dataset from the sections it renders; the
 
 A LUKS volume belongs to a host, and a host with one carries the
 encrypted-volume marker (`volumes_on`); nothing declares the marker itself.
+The model names no disk of it: the host finds it by the volume's name, its
+LUKS2 label, and sets it up on the one blank disk of `size`; `device` is the
+override ([../linux.md#luks_volume](../linux.md#luks_volume)).
 Its `mounts` are mount rows handing directories of it to guests of that host.
 Its passphrase is a slot
 ([secrets.md#entity-slots](secrets.md#entity-slots)). A volume row with

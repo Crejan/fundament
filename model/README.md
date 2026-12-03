@@ -1105,7 +1105,9 @@ like a group a product role creates (`product_groups`, the player role's
   policy of its own is left alone.
 - `volumes`: name -> `{host, mount, size, device?, type?, mounts?}`: a LUKS
   volume (size in GiB) the host unlocks; a host with one carries the
-  encrypted-volume marker (`volumes_on`). `type` is a cloud data volume's
+  encrypted-volume marker (`volumes_on`). The name is its LUKS2 label, by which
+  the host finds it. Without `device` it is set up on the one blank disk of
+  `size`; `device` names that disk instead. `type` is a cloud data volume's
   type, the provider's name, on a `cloud_vm` only. `mounts` are mount rows
   handing directories of it to guests of its host.
 - `shares`: name -> `{service, export, clients, dataset?, mount?, binds?,

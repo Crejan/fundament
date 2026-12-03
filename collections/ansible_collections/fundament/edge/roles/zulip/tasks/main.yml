@@ -26,10 +26,17 @@
     mode: "0755"
   loop: [fundament-zulip-data-volume, fundament-zulip-uploads, fundament-zulip-dump, fundament-zulip-guard, fundament-zulip-load]
 
-- name: Open the encrypted data volume and bind Postgres onto it
-  ansible.builtin.command:
-    argv: [/usr/local/sbin/fundament-zulip-data-volume, "{{ zulip_data_device }}", "{{ zulip_luks_mapper_name }}", "{{ zulip_data_mount }}", /root/.zulip-data-luks.key]
+- name: Find and open the encrypted data volume
+  fundament.linux.luks_volume:
+    name: "{{ zulip_luks_mapper_name }}"
+    size: "{{ zulip_data_size }}"
+    device: "{{ zulip_data_device }}"
+    key_file: /root/.zulip-data-luks.key
   register: zulip_volume
+
+- name: Mount the data volume and bind Postgres onto it
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-zulip-data-volume, "{{ zulip_volume.uuid }}", "{{ zulip_luks_mapper_name }}", "{{ zulip_data_mount }}", /root/.zulip-data-luks.key]
   changed_when: false
 
 - name: Check for an existing deployment

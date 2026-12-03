@@ -5,8 +5,9 @@ argument_specs:
     short_description: A Zulip chat server with its encrypted data volume and its dump and load programs
     description:
       - The pinned installer with a self-signed certificate, Postgres and uploads bound onto a LUKS2
-        data volume the role opens (formatting it only when blank), the sign-in at the site's issuer,
-        and the three programs the zulip type's restore block names for the backup role.
+        data volume the role finds by its label and opens (formatting only a blank disk), the
+        sign-in at the site's issuer, and the three programs the zulip type's restore block names
+        for the backup role.
     options:
       zulip_hostname:
         type: str
@@ -42,8 +43,12 @@ argument_specs:
         description: The login button's label.
       zulip_data_device:
         type: str
+        default: ""
+        description: The disk the volume is set up on, the volume's device; empty finds it by size. Bound.
+      zulip_data_size:
+        type: int
         required: true
-        description: The data volume's block device, the volume's device. Bound.
+        description: The volume's size in GiB, the volume's size. Bound.
       zulip_data_mount:
         type: path
         default: /opt/zulip-data

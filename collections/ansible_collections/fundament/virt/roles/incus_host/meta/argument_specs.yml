@@ -16,8 +16,8 @@ argument_specs:
       incus_host_volumes:
         type: dict
         default: {}
-        description: Volume name to {mount, size, device, slot, subdirs}; slot is the key's ref.
-          Bound.
+        description: Volume name to {mount, size, device, slot, subdirs}; size in GiB, device
+          empty unless stated, slot is the key's ref. Bound.
       incus_host_forward_limits:
         type: list
         elements: dict

@@ -7,8 +7,8 @@ through it. Not the tunnel, nor the host firewall.
 Inputs: bound (`bind_incus_host`: the bridge on the host's `backend` segment, the volumes with their
 `luks-<name>` slots, the forwards with a `from` limit); pool and driver by option.
 
-Traps: a device that is LUKS is opened, never reformatted; a foreign signature aborts; one fact gates
-`luksFormat` and `mkfs`. The host owns the volume: device-mapper needs `CAP_SYS_ADMIN`, and a guest that could
+Traps: a volume is found by its LUKS2 label and set up only on a blank disk
+(`fundament.linux.luks_volume`, `doc/linux.md#luks_volume`). The host owns the volume: device-mapper needs `CAP_SYS_ADMIN`, and a guest that could
 open it would be privileged. The bridge's address and NAT are re-applied every run. A proxy device (`nat=true`) is a
 DNAT Incus writes at prerouting priority -100 and takes no source: the limit is the chain `fundament-forward`
 in mangle `PREROUTING` (-150), RETURN per source then DROP, rebuilt whole by one `iptables-restore --noflush`

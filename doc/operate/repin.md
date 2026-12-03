@@ -42,6 +42,26 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### A data volume is found by its label
+
+From the release where an encrypted data volume is found by its LUKS2 label
+([../linux.md#luks_volume](../linux.md#luks_volume)), a `storage.yml` volume of an `incus_host`
+or a `zulip` host needs no `device`, and the finding `volume NAME: state its device; the chat
+server does not probe for it` is gone; delete an acknowledged entry under that text.
+
+A volume set up before carries no label. Per such volume, before the host's next converge:
+
+| Where | Command | Expect |
+|---|---|---|
+| `storage.yml` states its `device` | none | the run opens that device as before |
+| it states none, or its `device` is to go | operator, on the host as root: `cryptsetup status NAME` (the line `device:` names DEVICE; a volume that is not open: `blkid -t TYPE=crypto_LUKS` lists the candidates), then `cryptsetup config DEVICE --label NAME`, then `blkid --probe DEVICE` | `LABEL="NAME"` and `TYPE="crypto_LUKS"`; no data is touched |
+| after that | delete `device` from the volume in `storage.yml`; `fundament converge SITE --limit HOST --check` | the volume's `Find and open` task reports no change |
+
+NAME is the volume's name in `storage.yml`. Without the label a converge of a host with no stated
+`device` stops and lists the disks it saw; it formats nothing. A new volume is set up on the one
+blank disk of the volume's `size` (GiB); a disk that carries a file system the provider made is
+not blank.
+
 ### Every site has its own CA
 
 From the release where every site has its own CA

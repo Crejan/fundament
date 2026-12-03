@@ -519,8 +519,8 @@ IPv6: the proxy device listens on the host's IPv4 address on the segment, so not
 IPv6 through a forward; a source's IPv6 prefixes are left out, and a source with none is refused at load.
 The host's own connections to the listener take `OUTPUT`, not `PREROUTING`, and are not limited.
 
-Traps: a device that is LUKS is opened, never reformatted; a foreign signature aborts; one fact gates
-`luksFormat` and `mkfs`. The key is on the root disk, so the volume protects a detached or snapshotted disk,
+Traps: a volume is found by its LUKS2 label and set up only on a blank disk
+([linux.md#luks_volume](linux.md#luks_volume)). The key is on the root disk, so the volume protects a detached or snapshotted disk,
 not a live VM. The host owns the volume, because a guest able to open it would be privileged.
 
 ## incus_container

@@ -1170,7 +1170,7 @@ class Volume:
     host: str
     mount: str
     size: int  # GiB
-    device: str | None  # the disk, where the host's first data disk is not it
+    device: str | None  # the disk to set the volume up on, instead of the search
     type: str | None = None  # a cloud host's data volume type, the provider's name
     mounts: tuple[MountRow, ...] = ()  # directories of it handed to the host's guests
 

@@ -707,9 +707,8 @@ def bind_zulip(site: Site, host: str) -> dict[str, Any]:
         "zulip_hostname": name or Refusal(
             f"service {svc.name}: host {host} has no name on a zoned segment and the service no "
             "publication via self; the installer registers the name"),
-        "zulip_data_device": (vol.device or Refusal(
-            f"volume {vol.name}: state its device; the chat server does not probe for it"))
-        if vol else no_vol,
+        "zulip_data_device": (vol.device or "") if vol else no_vol,
+        "zulip_data_size": vol.size if vol else no_vol,
         "zulip_data_mount": vol.mount if vol else no_vol,
         "zulip_luks_mapper_name": vol.name if vol else no_vol,
         "zulip_luks_key": Lookup(f"host/{host}/luks-{vol.name}") if vol else no_vol,
