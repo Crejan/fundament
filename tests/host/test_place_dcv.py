@@ -51,3 +51,32 @@ def test_a_seat_without_metrics_is_unreachable_never_free(config, monkeypatch):
                         lambda url, timeout: HttpResponse(200, answer, "", False))
     with pytest.raises(place_dcv.Unreachable):
         place_dcv.metrics(config, "desk1")
+
+
+def reservation(holder, sharees=(), logins=()):
+    return {"id": "r1", "holder": holder, "logins": list(logins),
+            "shared_with": [{"login": s, "mail": ""} for s in sharees]}
+
+
+@pytest.mark.parametrize(("holder", "released", "drift"), [
+    ("ann", True, False),  # the holder before a hand-over, under the same identifier
+    ("lab", True, False),
+    ("cy", True, False),
+    ("bo", False, False),
+    ("dee", False, False),
+    ("eve", False, True),
+    ("", False, False)])
+def test_a_seat_is_released_only_for_a_login_the_register_ended(config, monkeypatch, holder,
+                                                                released, drift):
+    applied = [reservation("ann", sharees=["cy"], logins=["lab"]), reservation("bo")]
+    now = [reservation("bo", sharees=["dee"])]
+    seat = {"holder": holder, "expires": 0, "sessions": []}
+    sent = []
+    monkeypatch.setattr(place_dcv, "metrics", lambda config, resource: seat)
+    monkeypatch.setattr(place_dcv, "on_seat", lambda config, host, argv: sent.append(argv))
+    place_dcv.reconcile(config, {"id": "desk1", "settings": {"host": "desk1"}}, now, applied)
+    assert sent == ([place_dcv.release(config)] if released else [])
+    said = place_dcv.status(seat, now, applied)
+    assert (said["differs"] is not None, said["foreign_holder"] is not None) == (released, drift)
+    # A row with no state yet ends nobody's seat.
+    assert place_dcv.status(seat, now, None)["differs"] is None

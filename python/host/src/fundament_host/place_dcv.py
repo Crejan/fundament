@@ -63,8 +63,8 @@ DESCRIPTION: dict[str, Any] = {
          "confirm": "The desktop ends and unsaved work is lost. The reservation stays.",
          "rating": _rating("internal", "lasting", "brief")},
     ],
-    # place's outbox sends none to an adapter that asks for none.
-    "events": [],
+    # The changes that can end a login's hold on a seat.
+    "events": ["released", "handed-over"],
 }
 
 
@@ -144,18 +144,43 @@ def metrics(config: dict, resource: str) -> dict[str, Any]:
             "sessions": [labels.get("owner", "") for labels in ordered]}
 
 
-def status(seat: dict, reservations: list[dict]) -> dict[str, Any]:
-    """The contract's status answer of a seat as `metrics` read it. A holder on the host who is
-    neither a holder here nor an account of one is drift."""
+def named(reservations: list[dict] | None) -> set[str]:
+    """Every login the reservations name, in any role. A hand-over keeps the identifier, so
+    `applied` can hold one twice, with two holders: nothing here is keyed by it."""
+    return {login for r in reservations or []
+            for login in (r["holder"], *(s["login"] for s in r["shared_with"]), *r["logins"])}
+
+
+def ended(holder: str, reservations: list[dict], applied: list[dict] | None) -> bool:
+    """Whether the seat's holder is a login the register had and has no longer: the only seat
+    the adapter releases unasked."""
+    return holder in named(applied) - named(reservations)
+
+
+def status(seat: dict, reservations: list[dict],
+           applied: list[dict] | None) -> dict[str, Any]:
+    """The contract's status answer of a seat as `metrics` read it. A holder on the host whom
+    the register ended differs; one it names in neither state is drift."""
     holder, sessions = seat["holder"], seat["sessions"]
-    known = {login for r in reservations for login in (r["holder"], *r["logins"])}
+    left = ended(holder, reservations, applied)
+    drift = bool(holder) and not left and holder not in named(reservations)
     expires = (datetime.fromtimestamp(seat["expires"], UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
                if holder and seat["expires"] else None)
     return {"fields": {"desktop": bool(sessions),
                        "session_owner": sessions[0] if sessions else "",
                        "token_expires": expires, "seat_holder": holder},
             "in_use": bool(sessions),
-            "foreign_holder": holder if holder and holder not in known else None}
+            "foreign_holder": holder if drift else None,
+            "differs": f"seat still held by {holder}, whom no reservation names any more"
+                       if left else None}
+
+
+def reconcile(config: dict, resource: dict, reservations: list[dict],
+              applied: list[dict] | None) -> None:
+    """Make the seat follow the register, by the metrics as `status` reads it. A new holder
+    starts their own desktop; drift is a person's to decide."""
+    if ended(metrics(config, resource["id"])["holder"], reservations, applied):
+        on_seat(config, resource["settings"]["host"], release(config))
 
 
 def desktop_account(reservation: dict, holder_on_seat: str) -> str:
@@ -217,7 +242,10 @@ def main(argv: list[str] | None = None) -> None:
             # Text from a host is escaped by the adapter before it answers.
             seen["holder"] = text.escape(seen["holder"]).text
             seen["sessions"] = [text.escape(owner).text for owner in seen["sessions"]]
-            adapter.answer(status(seen, call.reservations))
+            adapter.answer(status(seen, call.reservations, call.applied))
+        if call.verb == "reconcile":
+            reconcile(call.config, call.resource, call.reservations, call.applied)
+            adapter.answer({})
         if call.verb == "act":
             try:
                 adapter.check_params(DESCRIPTION, call)

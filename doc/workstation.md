@@ -167,14 +167,21 @@ of the seat protocol, one process per question:
 
 | Verb | What it does |
 |---|---|
-| `describe` | the settings `host`, `sessions`, `accounts`; the actions `start`, `connect`, `stop` |
-| `status` | from the seat's metrics (`dcv_exporter`) in the site's metrics server, never from a shell: desktop running, whose, until when its link opens, and who holds the seat on the host. A seat without metrics is unreachable, never free |
+| `describe` | the settings `host`, `sessions`, `accounts`; the actions `start`, `connect`, `stop`; asks to be reconciled after a release, an expiry too, and a hand-over |
+| `status` | from the seat's metrics (`dcv_exporter`) in the site's metrics server, never from a shell: desktop running, whose, until when its link opens, and who holds the seat on the host; whether the resource differs from the register. A seat without metrics is unreachable, never free |
+| `reconcile` | the server release helper where the seat's holder, by the same metrics, is a login `place` says the register had and no open reservation names any more; any other seat is left |
 | `act start` | the server claim helper for the account chosen: the holder, or a name of the service's `accounts`, which the reservation then lists |
 | `act connect` | the same claim again, which makes a new token; answers the viewer's URL |
 | `act stop` | the server release helper: the console session ends, the reservation stays |
 
-It serves no events: nothing ends a desktop when a reservation ends. The holder or an administrator
-stops it, or the next claim takes the seat only once it is released.
+So a desktop ends with its reservation: a release, an expiry too, ends the desktop of its holder or
+of a shared account it listed, unsaved work included. A hand-over ends the former holder's desktop, and
+the new holder starts their own; the reservation keeps its sharees and listed accounts, so a desktop on
+one of those stays. A login that an open reservation still names, as holder, sharee or account, keeps
+its seat. A seat held by a login the register never named is drift: `place` shows it and nothing ends
+it by itself. A release that does not get through (the seat or the metrics server not reached, the
+helper refusing) shows the resource as differing from the register, with the reason, and is tried
+again until the seat matches.
 
 ### How a site models it
 
@@ -218,12 +225,18 @@ Traps:
 - `place` believes whoever reaches it on loopback: a local account on its host can name any person,
   administrators included. Run it on a host only administrators log in to.
 - A seat whose class sets `ssh_server_allow_groups` has to name `place-dcv` there.
+- Who holds a seat is read from the metrics, which lag the host by up to a scrape. A desktop claimed
+  less than that before its reservation ends can be missed and then stands as drift; a seat just
+  released can show as drift until the next scrape; and a retry after a release whose answer was lost
+  can end the desktop of someone who claimed within that time.
+- `release` and `binding` have to be of a procession whose `place` reconciles (the adapter verb
+  `reconcile`): an older binding does not hand the adapter the register's last state.
 - Users without a password log in to the desktop by autologin: set `desktop_kiosk_lock_idle_seconds: 0`.
 - A new token acts for days with the groups last seen: a leaver's tokens are revoked by hand
   ([operate/offboard-person.md](operate/offboard-person.md#applications-with-a-session-of-their-own)).
 - Not installed: `place host` on the seats (no notice on the desktop, no token on a seat, no PAM gate).
-- Not run: no host, no DCV, no external issuer, no release of procession; the adapter's contract with
-  `place` is read from procession's specification.
+- Not run: no host, no DCV, no external issuer, no release of procession; `place` and the adapter
+  have met only as built from procession's source, with stand-ins for the seat and the metrics server.
 
 ## player
 

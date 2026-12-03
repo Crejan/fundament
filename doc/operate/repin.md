@@ -499,8 +499,8 @@ one seat, since the helpers admit one account:
 Before the converge: `fundament check --site DIR`. The converge: `fundament converge --site DIR --check`,
 then the real run over the seats, the `place` host and the proxy in one run. Reservations are not carried
 over. What nothing here does that the seat manager's site may rely on: whatever calls its verify or
-test-token endpoints finds none, and no desktop is ended when a reservation ends (the adapter serves no
-events).
+test-token endpoints finds none. A reservation that ends or is handed over ends the former holder's
+desktop; `release` and `binding` have to be of a procession whose `place` reconciles.
 
 ## Who does what
 
