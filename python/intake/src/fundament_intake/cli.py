@@ -60,9 +60,11 @@ class Output:
         return BAD if exc.code in (MODEL, USAGE) else FAILED
 
 
-def _base(prog: str, doc: str) -> argparse.ArgumentParser:
+def _base(prog: str, doc: str, verbs: bool = False) -> argparse.ArgumentParser:
+    """With `verbs`, the caller adds `--site` once its sub-verbs exist."""
     p = argparse.ArgumentParser(prog=f"fundament {prog}", description=doc, allow_abbrev=False)
-    add_site_option(p)
+    if not verbs:
+        add_site_option(p)
     p.add_argument("--json", action="store_true", help="events and the result as JSON lines")
     return p
 
@@ -143,7 +145,7 @@ def _names_text(r: pools.NamesReport) -> str:
 
 
 def names_main(argv: list[str] | None = None) -> int:
-    p = _base("names", "The site's name pools: in use, parked, retired, free.")
+    p = _base("names", "The site's name pools: in use, parked, retired, free.", verbs=True)
     sub = p.add_subparsers(dest="verb")
     sub.add_parser("show", help="per pool: in use, parked, retired, free (the default)")
     nxt = sub.add_parser("next", help="the first free name")
@@ -157,6 +159,7 @@ def names_main(argv: list[str] | None = None) -> int:
     ret.add_argument("name")
     ret.add_argument("--went-to", required=True, help="where the machine went")
     ret.add_argument("--apply", action="store_true")
+    add_site_option(p, *sub.choices.values())
 
     def body(args: argparse.Namespace, out: Output) -> int:
         site_dir, site = _site(args.site)
