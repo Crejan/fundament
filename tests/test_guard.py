@@ -7,9 +7,9 @@ import pytest
 
 @pytest.fixture
 def guard(run_tool):
-    def call(command: str, cwd: Path) -> subprocess.CompletedProcess:
+    def call(command: str, cwd: Path, city: str = "") -> subprocess.CompletedProcess:
         payload = json.dumps({"tool_input": {"command": command}, "cwd": str(cwd)})
-        return run_tool("guard.py", stdin=payload)
+        return run_tool("guard.py", stdin=payload, env={"GC_SESSION_ID": city})
     return call
 
 
@@ -57,6 +57,15 @@ def test_worktree_verbs_are_blocked_but_list_passes(guard, repo: Path):
     assert guard("git worktree add ../x", repo).returncode == 2
     assert guard("git worktree remove x", repo).returncode == 2
     assert guard("git worktree list", repo).returncode == 0
+
+
+def test_a_city_session_pushes_and_changes_worktrees_and_nothing_more(guard, repo: Path):
+    wt = repo / ".claude" / "worktrees" / "task"
+    for cmd in ("git push origin HEAD", "git worktree add ../x", "git worktree remove x"):
+        assert guard(cmd, wt, city="ws-1").returncode == 0, cmd
+    assert guard("git commit --no-verify -m x", wt, city="ws-1").returncode == 2
+    assert guard("git commit -m x", repo, city="ws-1").returncode == 2
+    assert guard("git update-ref refs/heads/main HEAD", wt, city="ws-1").returncode == 2
 
 
 def test_compound_commands_are_inspected_per_segment(guard, repo: Path):

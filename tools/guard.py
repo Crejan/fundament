@@ -22,6 +22,10 @@ tripwire; the sandbox, the ref hook and the operator are the wall. A heredoc
 line that reads like a git command is inspected too: a false refusal is the
 safe direction.
 
+A Gas City session (GC_SESSION_ID in the hook's environment) may push and change
+worktrees: its polecats hand their branch to the guest-local origin and its
+refinery lands there from a worktree of its own. The rest is refused to it too.
+
 Everything else passes. A command the parser cannot read passes too, with a
 note: a guard that blocks on its own confusion wedges the session, and the
 worst a pass can do here is what the operator's review catches.
@@ -138,15 +142,15 @@ def parse(args: list[str], cwd: Path) -> tuple[Path, str, list[str]]:
     return repo, args[i], args[i + 1:]
 
 
-def check(command: str, cwd: Path) -> list[str]:
+def check(command: str, cwd: Path, city: bool = False) -> list[str]:
     reasons = []
     for seg_cwd, args in git_segments(command, cwd):
         repo, verb, rest = parse(args, seg_cwd)
-        if verb == "push":
+        if verb == "push" and not city:
             reasons.append("git push: nobody pushes; the operator does")
         if "--no-verify" in args:
             reasons.append("--no-verify: the hooks are the contract, fix what they report")
-        if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED:
+        if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED and not city:
             reasons.append(f"git worktree {rest[0]}: worktrees come from the harness "
                            "and the operator's cleanup removes them")
         if verb == "branch" and any(a in ("-d", "-D", "-m", "-M") for a in rest):
@@ -187,7 +191,7 @@ def main() -> int:
     if not command or "git" not in command:
         return 0
     cwd = Path(data.get("cwd") or os.getcwd())
-    reasons = check(command, cwd)
+    reasons = check(command, cwd, city=bool(os.environ.get("GC_SESSION_ID")))
     if not reasons:
         return 0
     sys.stderr.write("Blocked:\n" + "\n".join(f"  {r}" for r in reasons) + "\n")

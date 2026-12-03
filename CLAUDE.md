@@ -100,8 +100,9 @@ needed.
 - **The guard hook** (`tools/guard.py`) refuses `git push`, `--no-verify`, direct
   `git worktree` changes, any write to `main`, and every history move in the root
   checkout but the landing `git merge --ff-only agent/<slug>` on `agent/main`. A refusal
-  is not a thing to work around. A hook that cannot run reports a non-blocking error:
-  read it.
+  is not a thing to work around. A Gas City session (`GC_SESSION_ID` set) may push and
+  change worktrees, which its landing needs; the rest holds there too. A hook that
+  cannot run reports a non-blocking error: read it.
 - **Docs check.** `make docs/check` builds `doc/generated` and lints the docs with docslint.
 - **Tracker comment.** `bd comments add <id> -f <file>`; the handover and reports go there.
 - **Tracker entry.** `bd create '<title>' -l proj:fundament --body-file <file>`; the
