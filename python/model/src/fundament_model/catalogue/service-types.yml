@@ -887,3 +887,36 @@ player:
       type: record
       role_only: true
       fields: {path: {type: str, default: ""}, url: {type: url, default: ""}, sha256: {type: str}}
+
+# procession's porter: compiled catalogues of a host's commands as actions for agents, each run
+# under the catalogue's own account through one sudo rule. Today one catalogue: the city mail.
+porter:
+  description: Commands of a host as actions for agents, each run under its catalogue's account; the command service porter, acting on a person's approval.
+  user_text: Lets the agents of the one person it is set up for read and write a city's mail, each call on that person's approval.
+  user_rights:
+    groups: Your agents may call it, where you are the person it performs for.
+  tier: client
+  endpoints:
+    https: {port: 8445, proto: tcp}
+  # The service; its certificate's daily renewal.
+  units: [porter.service, porter-setup.timer]
+  agents: true
+  params:
+    # Whose agents may use it: identity groups, declared, never defaulted.
+    groups: {type: list}
+    # The one person it performs for, a login of persons.yml.
+    person: {type: str}
+    # Calls rated, waiting or performed at once; the tool's default.
+    max_waiting: {type: int, default: 16}
+    # The catalogue mail: the account that owns the city, its home, the city's directory, gc.
+    mail:
+      type: record
+      fields:
+        account: {type: str}
+        home: {type: path}
+        city: {type: path}
+        gc: {type: path, default: /usr/local/bin/gc}
+    release:
+      type: record
+      role_only: true
+      fields: {path: {type: str, default: ""}, url: {type: url, default: ""}, sha256: {type: str}}

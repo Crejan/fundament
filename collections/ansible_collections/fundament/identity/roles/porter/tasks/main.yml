@@ -1,0 +1,475 @@
+---
+# porter in the order its unit needs: everything it refuses first, then sudo, account,
+# release, files, the key's certificate, units, start. Every change notifies one handler chain:
+# `porter check` as the account with the TLS credential, restart, wait for the listener.
+
+- name: Refuse a malformed release
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+    tasks_from: refuse
+  vars:
+    release_archive_release: "{{ porter_release }}"
+
+# The two names go into a sudo rule: nothing but a login reaches it.
+- name: Refuse inputs the service cannot run on
+  ansible.builtin.assert:
+    that:
+      - porter_host is match('[A-Za-z0-9._-]{1,64}\Z')
+      - porter_person is match('[a-z_][a-z0-9_-]{0,31}\Z')
+      - porter_mail.account is match('[a-z_][a-z0-9_-]{0,31}\Z')
+      - porter_mail.account != 'root'
+      - porter_broker_address is match('[A-Za-z0-9.-]+:[0-9]+\Z')
+      - porter_ca_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
+      - porter_host_key_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*\Z')
+    fail_msg: >-
+      the service needs a host name of 1 to 64 of [A-Za-z0-9._-], the person's and the
+      catalogue account's logins (the account not root), the broker as host:port, and the
+      approvals CA's and the host key's public lines (Ed25519 or P-256)
+    quiet: true
+
+- name: Look up the catalogue's account
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ porter_mail.account }}"
+    fail_key: false
+  register: porter_mail_account
+
+- name: Say that the real run checks the catalogue's account
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the account {{ porter_mail.account }} is not on the host yet; the real run
+      refuses the host unless it is there with the home {{ porter_mail.home }}
+  when: ansible_check_mode and porter_mail_account.ansible_facts.getent_passwd[porter_mail.account] is none
+
+# porter check does not look under the catalogue's account: a missing one, or another home as
+# gc's HOME, would show only at the first call.
+- name: Refuse a host without the catalogue's account at the stated home
+  ansible.builtin.assert:
+    that:
+      - porter_found is not none
+      - porter_found[4] | default('') == porter_mail.home
+    fail_msg: >-
+      {{ 'the host has no account ' ~ porter_mail.account if porter_found is none else
+         'the home of ' ~ porter_mail.account ~ ' is ' ~ porter_found[4] }};
+      the service's binding states the account {{ porter_mail.account }} with the home
+      {{ porter_mail.home }}
+    quiet: true
+  vars:
+    porter_found: "{{ porter_mail_account.ansible_facts.getent_passwd[porter_mail.account] }}"
+  when: not (ansible_check_mode and porter_mail_account.ansible_facts.getent_passwd[porter_mail.account] is none)
+
+# porter setup and the service sign with /usr/bin/ssh-keygen, and the comparisons below run it.
+- name: Install openssh-client
+  ansible.builtin.apt:
+    name: openssh-client
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: porter_ssh_keygen_install
+
+- name: Say that the real run reads the keys with ssh-keygen
+  ansible.builtin.debug:
+    msg: >-
+      check mode: openssh-client is not installed yet; the real run names the fingerprints of a
+      differing host key and reads the host certificate before it decides on url and host_cert
+  when: ansible_check_mode and porter_ssh_keygen_install is changed
+
+# setup certifies the service's key with the live host key, and the broker verifies the service
+# against the committed half. Only the public half beside the key is read, never the key.
+- name: Read the public half of the host key the host presents
+  ansible.builtin.slurp:
+    src: "{{ porter_host_key }}.pub"
+  register: porter_live_host_key
+  failed_when: false
+
+- name: Read the fingerprints of the live and the committed host key
+  ansible.builtin.command:
+    argv: [ssh-keygen, -l, -E, sha256, -f, "{{ item.file }}"]
+    stdin: "{{ item.stdin | default(omit) }}"
+  loop:
+    - {file: "{{ porter_host_key }}.pub"}
+    - {file: "-", stdin: "{{ porter_host_key_public }}"}
+  loop_control:
+    label: "{{ item.file }}"
+  register: porter_host_key_prints
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - not (ansible_check_mode and porter_ssh_keygen_install is changed)
+    - ((porter_live_host_key.content | default('')) | b64decode).split()[:2] | join(' ')
+      != porter_host_key_public
+
+- name: Refuse a host whose live host key is not the committed half
+  ansible.builtin.assert:
+    that: >-
+      ((porter_live_host_key.content | default('')) | b64decode).split()[:2] | join(' ')
+      == porter_host_key_public
+    fail_msg: >-
+      {{ porter_host_key }}.pub
+      {{ 'is missing' if porter_live_host_key.content is not defined else
+         'is ' ~ ((porter_host_key_prints.results | default([{}]))[0].stdout | default('a key ssh-keygen cannot read')) }};
+      the committed public/host/{{ porter_host }}/ssh-host-key.pub is
+      {{ (porter_host_key_prints.results | default([{}, {}]))[1].stdout | default('another key') }}.
+      The committed half must be the key the host presents: porter setup certifies the
+      service's key with it and the broker verifies with the committed one. The host's
+      converge installs the slot key (fundament.linux.ssh_host_key, phase access) before
+      this role: converge the host without --tags, so that role runs first.
+    quiet: true
+
+# porter reaches the catalogue's account through it, and so does Ansible's become.
+- name: Install sudo
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: porter_sudo_install
+
+- name: Create the service's group
+  ansible.builtin.group:
+    name: "{{ porter_account }}"
+    system: true
+
+- name: Create the service's account
+  ansible.builtin.user:
+    name: "{{ porter_account }}"
+    group: "{{ porter_account }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+# Refuses a malformed release before anything of it is used; on a host that takes the same
+# archive for another service, the same copy and unpack.
+- name: Take the release
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+  vars:
+    release_archive_release: "{{ porter_release }}"
+    release_archive_members:
+      - bin/porter
+      - contrib/p-orter/porter.service
+      - contrib/p-orter/porter-setup.service
+      - contrib/p-orter/porter-setup.timer
+
+- name: Say what the real run does with the new archive
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the archive is not on the host yet; the real run installs porter and its
+      units from it, checks the settings with porter check and starts the service
+  register: porter_release_new
+  changed_when: true
+  when: ansible_check_mode and release_archive_new
+
+- name: Install porter
+  ansible.builtin.copy:
+    src: "{{ release_archive_unpacked }}/bin/porter"
+    dest: "{{ porter_binary }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  notify: "porter: check and restart"
+  when: not (ansible_check_mode and porter_release_new is changed)
+
+# A dry run writes nothing into a directory that is not there yet; each file is skipped for its
+# own directory alone.
+- name: Look at the service's directories
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    get_checksum: false
+    get_mime: false
+  loop: "{{ porter_dirs }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: porter_dirs_held
+
+- name: Note the service's directories a dry run cannot write into
+  ansible.builtin.set_fact:
+    porter_dirs_new: >-
+      {{ porter_dirs_held.results | rejectattr('stat.exists') | map(attribute='item') | list
+         if ansible_check_mode else [] }}
+
+- name: Create the service's directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ porter_dirs }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# Made once, as the account: serve sets its mode itself and cannot make it under a root-owned
+# parent.
+- name: Look at the used-identifier directory
+  ansible.builtin.stat:
+    path: "{{ porter_used_dir }}"
+    get_checksum: false
+    get_mime: false
+  register: porter_used
+
+- name: Create the used-identifier directory, once
+  ansible.builtin.file:
+    path: "{{ porter_used_dir }}"
+    state: directory
+    owner: "{{ porter_account }}"
+    group: "{{ porter_account }}"
+    mode: "0700"
+  when: not porter_used.stat.exists
+
+- name: Say what the dry run cannot show in the new directories
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ porter_dirs_new | map(attribute='path') | join(', ') }} not there yet; the
+      real run writes into it what this run does not show:
+      {{ porter_dirs_new | map(attribute='holds') | join('; ') }}
+  when: porter_dirs_new | length > 0
+
+- name: Say that the real run writes the sudo rule
+  ansible.builtin.debug:
+    msg: >-
+      check mode: sudo is not installed yet; the real run writes {{ porter_sudoers }}, which
+      lets {{ porter_account }} run `{{ porter_binary }} run mail *` as {{ porter_mail.account }}
+  when: ansible_check_mode and porter_sudo_install is changed
+
+- name: Write the one sudo rule to the catalogue's account
+  ansible.builtin.template:
+    src: porter.sudoers.j2
+    dest: /etc/sudoers.d/porter
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  when: not (ansible_check_mode and porter_sudo_install is changed)
+
+- name: Write the approvals CA's public half
+  ansible.builtin.template:
+    src: site-ca.pub.j2
+    dest: /etc/porter/site-ca.pub
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "porter: check and restart"
+  when: porter_dir not in porter_dirs_new | map(attribute='path')
+
+# The service enters itself in the broker's list only with a URL and a host certificate that
+# porter check takes: one for the live key, valid now. Another fails that check in the
+# handlers, which would end the host's run before phase harden renews it; so such a one leaves
+# both members out, and the converge after enters it.
+- name: Read the host certificate the service would send
+  ansible.builtin.command:
+    argv: [ssh-keygen, -L, -f, "{{ porter_host_cert }}"]
+  register: porter_host_cert_said
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - porter_url | length > 0
+    - not (ansible_check_mode and porter_ssh_keygen_install is changed)
+
+- name: Read the live host key's fingerprint
+  ansible.builtin.command:
+    argv: [ssh-keygen, -l, -E, sha256, -f, "{{ porter_host_key }}.pub"]
+  register: porter_host_key_print
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - porter_url | length > 0
+    - not (ansible_check_mode and porter_ssh_keygen_install is changed)
+
+- name: Note whether the service enters itself in the broker's list
+  ansible.builtin.set_fact:
+    # An empty why renders as None, not ''.
+    porter_entry: >-
+      {{ porter_url | length > 0 and porter_cert_why | default('', true) | length == 0 }}
+    porter_entry_why: "{{ porter_cert_why | default('', true) }}"
+  vars:
+    porter_cert_lines: "{{ porter_host_cert_said.stdout | default('') }}"
+    porter_live_print: "{{ (porter_host_key_print.stdout | default('')).split()[1:2] }}"
+    porter_cert_print: "{{ porter_cert_lines | regex_findall('Public key: \\S+ (SHA256:\\S+)') }}"
+    porter_cert_valid: "{{ porter_cert_lines | regex_findall('Valid: from (\\S+) to (\\S+)') }}"
+    porter_now: "{{ ansible_facts['date_time']['date'] }}T{{ ansible_facts['date_time']['time'] }}"
+    porter_cert_why: >-
+      {% if porter_url | length == 0 %}{% elif porter_host_cert_said.rc | default(1) != 0
+      %}{{ porter_host_cert }} is not there or ssh-keygen cannot read it{% elif not porter_cert_print
+      or porter_cert_print != porter_live_print %}{{ porter_host_cert }} certifies another key than
+      {{ porter_host_key }}.pub{% elif 'Valid: forever' not in porter_cert_lines and not
+      (porter_cert_valid and porter_cert_valid[0][0] <= porter_now < porter_cert_valid[0][1])
+      %}{{ porter_host_cert }} is not valid now{% endif %}
+
+- name: Say why the service enters itself nowhere this run
+  ansible.builtin.debug:
+    msg: >-
+      {{ porter_entry_why }}: {{ porter_settings }} leaves url and host_cert out, so no
+      person's pledge learns of the service from the broker. fundament.linux.ssh_host_cert
+      (phase harden, later in this run) signs the live key; the next converge enters it.
+  when: porter_url | length > 0 and not porter_entry | bool
+
+# No validate: check reads the key and certificate that setup makes, and setup reads this file.
+- name: Write the service's settings
+  ansible.builtin.template:
+    src: porter.json.j2
+    dest: /etc/porter.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "porter: check and restart"
+
+# The same settings but the key's path, which names the check unit's credentials directory.
+- name: Write the settings the check reads
+  ansible.builtin.template:
+    src: porter.json.j2
+    dest: /etc/porter/check.json
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    porter_credentials: "/run/credentials/{{ porter_check_unit }}"
+  notify: "porter: check and restart"
+  when: porter_dir not in porter_dirs_new | map(attribute='path')
+
+- name: Hand the service the host's TLS key as a credential
+  ansible.builtin.template:
+    src: tls.conf.j2
+    dest: /etc/systemd/system/porter.service.d/tls.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "porter: check and restart"
+  when: porter_dropin_dir not in porter_dirs_new | map(attribute='path')
+
+- name: Look at the service's key
+  ansible.builtin.stat:
+    path: "{{ porter_service_key }}"
+    get_checksum: false
+    get_mime: false
+  register: porter_service_key_held
+
+- name: Say that the real run makes or renews the service's key's certificate
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run runs porter setup --if-due as root; it makes
+      {{ porter_service_key }} and a certificate of 30 days as porter@{{ porter_host }} where
+      there is none, and renews one with 10 or fewer days left
+  changed_when: not porter_service_key_held.stat.exists
+  when: ansible_check_mode
+
+# Root reads the host key. --config stands before the command: porter reads none after it.
+# "Not due" on standard output is the one answer that changed nothing.
+- name: Make or renew the service's key's certificate
+  ansible.builtin.command:
+    argv: [/usr/local/bin/porter, --config, "{{ porter_settings }}", setup, --if-due]
+    chdir: /
+  register: porter_setup
+  changed_when: not porter_setup.stdout.startswith('Not due')
+  when: not ansible_check_mode
+
+# setup makes both root's; a renewal gives the certificate to the key's owner, so this holds
+# after the first run. A new key is what the running service must be restarted onto.
+- name: Give the service's key and certificate to its account
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: file
+    owner: "{{ porter_account }}"
+    group: "{{ porter_account }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ porter_service_key }}", mode: "0600"}
+    - {path: "{{ porter_service_cert }}", mode: "0644"}
+  loop_control:
+    label: "{{ item.path }}"
+  notify: "porter: check and restart"
+  when: porter_service_key_held.stat.exists or not ansible_check_mode
+
+# The unit sets no NoNewPrivileges and the role adds nothing that implies it: sudo would stop.
+- name: Install the service's unit from the release, unchanged
+  ansible.builtin.copy:
+    src: "{{ release_archive_unpacked }}/contrib/p-orter/{{ porter_unit }}"
+    dest: "/etc/systemd/system/{{ porter_unit }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  register: porter_unit_file
+  notify: "porter: check and restart"
+  when: not (ansible_check_mode and porter_release_new is changed)
+
+# A renewal needs no restart.
+- name: Install the renewal's unit and timer from the release, unchanged
+  ansible.builtin.copy:
+    src: "{{ release_archive_unpacked }}/contrib/p-orter/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop: ["{{ porter_setup_unit }}", "{{ porter_setup_timer }}"]
+  register: porter_setup_unit_files
+  when: not (ansible_check_mode and porter_release_new is changed)
+
+- name: Say that the real run enables the service and starts the renewal timer
+  ansible.builtin.debug:
+    msg: >-
+      check mode: {{ porter_unit }} or {{ porter_setup_timer }} is new; the real run enables
+      both and starts the timer, and the handlers check the files and start the service
+  when: >-
+    ansible_check_mode and (porter_unit_file is changed
+    or porter_setup_unit_files is changed or porter_release_new is changed)
+
+- name: Enable and start the renewal timer
+  ansible.builtin.systemd_service:
+    name: "{{ porter_setup_timer }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not (ansible_check_mode and (porter_setup_unit_files is changed or porter_release_new is changed))
+
+- name: Enable the service's unit
+  ansible.builtin.systemd_service:
+    name: "{{ porter_unit }}"
+    enabled: true
+    daemon_reload: true
+  register: porter_enabled
+  when: not (ansible_check_mode and (porter_unit_file is changed or porter_release_new is changed))
+
+# A service that is down although nothing changed is started through the same chain, so the
+# check still comes first.
+- name: Start a service that is not running through the handlers
+  ansible.builtin.debug:
+    msg: "{{ porter_unit }} is {{ (porter_enabled.status | default({})).ActiveState | default('active') }}; the handlers check its files and start it"
+  changed_when: true
+  notify: "porter: check and restart"
+  when: (porter_enabled.status | default({})).ActiveState | default('active') != 'active'
+
+# The unit holds the key as of its start, when systemd made its copy. A pair written since
+# (fundament.linux.host_tls earlier in this run, or before a run whose check failed) reaches
+# the service through the same chain, so the check still comes first.
+- name: Look at the TLS files the service reads
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+    get_mime: false
+  loop: ["{{ porter_tls_source }}", "{{ porter_tls_cert }}", "{{ porter_tls_root }}"]
+  register: porter_tls_on_disk
+
+- name: Look at the copy of the key the service holds
+  ansible.builtin.stat:
+    path: "{{ porter_credentials }}/{{ porter_credential }}"
+    get_checksum: false
+    get_mime: false
+  register: porter_tls_copy
+
+- name: Restart a service that holds an older TLS pair through the handlers
+  ansible.builtin.debug:
+    msg: >-
+      {{ porter_unit }} started before the TLS pair on disk was written; the handlers check
+      its files and restart it
+  changed_when: true
+  notify: "porter: check and restart"
+  when:
+    - porter_tls_copy.stat.exists
+    - porter_tls_on_disk.results | map(attribute='stat.mtime', default=0) | max
+      > porter_tls_copy.stat.mtime

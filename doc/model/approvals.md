@@ -2,10 +2,10 @@
 
 *Explanation.*
 
-What the model says about the approval tools: the broker `page`, a service
-that offers actions to agents (the root daemon `p-layer`, service name
-`player`), the approvals CA, the two files the broker reads, and how a
-person's machine is set up. Queries and checks are `approvals.py`; the
+What the model says about the approval tools: the broker `page`, the services
+that offer actions to agents (`player`, beside the root daemon `p-layer`, and
+the command service `porter`), the approvals CA, the two files the broker
+reads, and how a person's machine is set up. Queries and checks are `approvals.py`; the
 person's field is
 [people.md#approval-keys](people.md#approval-keys). The tools' own
 reference is their install document and the example files the broker's
@@ -33,7 +33,8 @@ a leaver at it
 A type flagged `agents: true` offers actions to agents. Its name is the
 service's name on the wire (`<name>@<host>` in a call), so it matches
 `[a-z][a-z0-9-]*`, checked when the catalogue loads, and a host provides at
-most one service of each such type. The product's one is `player`: units
+most one service of each such type. The product has two: `player` here and
+[`porter`](#porter-commands-of-a-host). `player` has the units
 `p-layer.service` (the root daemon), `p-layer-agents.service` (the service
 process) and `p-layer-agents-setup.timer` (its certificate's renewal),
 endpoint `https` on 8444. Parameters:
@@ -52,14 +53,66 @@ no parameter either: the type contributes the entitlement `rt-tuning`
 its members, and on a local site the group's gid
 ([groups.md#entitlements](groups.md#entitlements)).
 
+### porter: commands of a host
+
+`porter` offers compiled catalogues of a host's commands, each run under its
+catalogue's account, for one person: units `porter.service` and
+`porter-setup.timer` (its certificate's renewal), endpoint `https` on 8445.
+Its contract is the tools' `crates/p-orter/SPEC.md`. Parameters:
+
+| Param | Type | Meaning |
+|---|---|---|
+| `groups` | list, required | as above |
+| `person` | str, required | the one person of `persons.yml` it performs for; a call by another person's agent is refused by the service |
+| `mail` | record, required | the catalogue `mail`, the mailbox of a Gas City: `account`, the local account that owns the city, never root; `home`, its home; `city`, the city's directory; `gc`, the path of gc (`/usr/local/bin/gc`). The one catalogue there is |
+| `max_waiting` | int, 16 | as above |
+| `release` | record, required, `role_only` | as above |
+
+The site brings the city: the account's rows, gc at the stated path, what gc
+runs (found in gc's directory, `/usr/local/bin`, `/usr/bin` or `/bin`, since
+porter hands it no other environment than `HOME`, that `PATH` and gc's
+switch for usage metrics) and the city's directory. The product installs none
+of them and checks only the account and its home.
+
+What a site states, beside the [broker](#the-broker) and the person's
+[approval keys](people.md#approval-keys):
+
+```yaml
+# services.yml
+citymail:
+  type: porter
+  provided_by: {host: city1}
+  params:
+    groups: [team]
+    person: ada
+    mail: {account: city, home: /srv/city, city: /srv/city/workspace}
+    release: {url: "https://releases.example.org/tools.tar.gz", sha256: "<64 hex>"}
+
+# policy.yml, under flows
+agents-porter: {from: {segment: office}, to: {service: citymail}, action: allow}
+porter-broker: {from: {host: city1}, to: {service: approvals}, action: allow}
+```
+
+- `city1` is a Debian host of the site with a DNS name, and its host key's
+  public half is committed ([the order of runs](#the-order-of-runs)).
+- The first flow opens the service's port from wherever the person's agents
+  run; the second is the outbound TLS from the host to the broker (`approvals`
+  here), which the broker's host must admit.
+- On a local site, `city` is an account of `identity.yml` with that home, in a
+  group that `access` gives one of `city1`'s classes
+  ([people.md#local-users](people.md#local-users)), and every person the
+  service admits has an account there too, `ada` among them
+  ([Checks](#checks)).
+
 ## TLS from the site CA
 
-Both types listen with the host's TLS pair from the site CA, which every site has
+The broker and the services for agents listen with the host's TLS pair from the site CA, which every site has
 ([../adr/every-site-has-its-own-ca.md](../adr/every-site-has-its-own-ca.md)). Their provider
 holds the certificate `fundament.linux.host_tls` makes for its DNS name, the name a person's
 machine and a service dial (`bind_host_tls`; a provider without a DNS name is refused it,
 [../linux.md#host_tls](../linux.md#host_tls)). The key, `/etc/fundament/tls/host.key`, stays
-root's. A drop-in `tls.conf` of the listening unit (`page.service`, `p-layer-agents.service`)
+root's. A drop-in `tls.conf` of the listening unit (`page.service`, `p-layer-agents.service`,
+`porter.service`)
 hands it over with systemd's `LoadCredential=tls.key:/etc/fundament/tls/host.key`: at each start
 systemd, as root, copies it into the unit's credentials directory for the unit's user alone, and
 the settings name that copy, `/run/credentials/<unit>/tls.key`, as `tls_key`. The certificate,
@@ -86,13 +139,14 @@ clock passes it.
 
 A unit's credentials exist only while it runs, so the check before a restart runs the tool's
 `check` in a transient unit given the same credential (`systemd-run`, `page-check.service` or
-`player-check.service`, as the account), on settings that differ from the unit's only in the
-key's path (`/etc/page/check.json`, `/etc/player/check.json`). The hand-made TLS files of
+`player-check.service`, `porter-check.service`, as the account), on settings that differ from
+the unit's only in the key's path (`/etc/page/check.json`, `/etc/player/check.json`,
+`/etc/porter/check.json`). The hand-made TLS files of
 earlier releases (`/etc/page/tls`, `/etc/player/tls`) are no longer read.
 
 ## Before the archive exists
 
-A site may bind either type without `release` (`role_only`: the model reads
+A site may bind any of these types without `release` (`role_only`: the model reads
 nothing from it, only the later role). The site then loads, with its service
 rows, flows, slots and views; each provider host carries the finding
 `host <host>: service <service> (type <type>) leaves out param release,
@@ -133,13 +187,20 @@ file and the floor. Every top-level key the role writes into the file must
 be one of the line's words; else the role refuses, naming the file, the key
 and the line. The line cannot show a changed meaning of a key.
 
+A release that carries `porter` is built from the tools' commit `6d62937` or
+later with `porter` named to their `ci/package`, which leaves it out of its
+default set for Linux; such an archive serves the broker and `player` too
+where it was built with them. porter's `BUILD-INFO` states no keys, so the
+`porter` role cannot tell an older archive's settings apart: `porter check` in
+the handler chain is the refusal.
+
 ### The public half of the host key
 
 From the tools' commit `8e88a2d` on, each service's daily `setup --if-due` reads the host key
 by its public half, `<host key>.pub` beside the key, and the renewal timer's unit fails without
 it. `fundament.linux.ssh_host_key` lays that file (root, 0644, the committed half) and the
-`player` role compares it with the committed half before the service is written; the broker
-runs no `setup` and has no host key of its own to certify with.
+`player` and `porter` roles compare it with the committed half before the service is written;
+the broker runs no `setup` and has no host key of its own to certify with.
 
 ### The floor for a site that pins pledge or lists its services
 
@@ -327,8 +388,8 @@ login grammar is the tools' rule for a person's name
 (`[a-z_][a-z0-9_-]{0,31}`), so no login is narrowed further. The tools refuse
 `broker` and `hosts` as a person's name: a person with `approval_keys` under
 either login is refused on a site that binds a broker or a service for agents.
-The tools' service accounts `page-svc` and `player-svc` are product accounts no person
-takes (`catalogue/system-accounts.yml`).
+The tools' service accounts `page-svc`, `player-svc` and `porter-svc` are product
+accounts no person takes (`catalogue/system-accounts.yml`).
 
 ## Checks
 
@@ -339,6 +400,8 @@ On a site that binds a broker or a service for agents, refused at load:
   group that is no identity group; an `administrators_group` likewise;
 - two services of one `agents` type on one host, or such a service on a host
   the product does not converge;
+- a `porter` whose `person` is no row of `persons.yml`, or that leaves out
+  `person` or `mail`;
 - a `release` with both or neither of `path` and `url`, a `path` that is no
   canonical absolute path, a `sha256` that is not 64 lowercase hex digits;
 - a `client_release` with a part stated and a `tag` outside its grammar or a
@@ -346,13 +409,16 @@ On a site that binds a broker or a service for agents, refused at load:
 - on a local site: a person a service for agents admits (enabled, with
   approval keys, in one of its groups) without an account on each of its
   hosts (`local_users`); an `administrators_group` no account on the
-  broker's host carries, since the host then has no such group.
+  broker's host carries, since the host then has no such group; a `porter`
+  whose `mail.account` is no local user of its host.
 - an effect of `rt-tuning` on a provider where the role does not run (a
   provider not on Debian), or a second entitlement bringing
   `thread-scheduling` to it ([groups.md#entitlements](groups.md#entitlements)).
 
 On a directory or hosted site the memberships are the directory's: the model
-cannot say who of a group has an account on a host, and checks neither.
+cannot say who of a group or which account is on a host, and checks none of
+these. The `porter` role refuses its host where `mail.account` is missing or
+has another home, and where it is root.
 
 ## Findings
 
@@ -361,8 +427,11 @@ A broker that would admit nobody (`approvals.approvals_serve_nobody`,
 no enabled person in `persons.yml` holds approval keys; no service for agents is
 bound, so nothing asks the broker; on a local site, a service for agents none of
 whose groups holds an enabled person with approval keys, one line per service.
-On a directory site the memberships are the directory's, so the last is not
-checked. A site without a broker gets none of these, persons with keys or not.
+A `porter` whose `person` is disabled or holds no approval keys, or, on a local
+site, is in none of the service's groups, performs for nobody: one line per
+such service. On a directory site the memberships are the directory's, so what
+the groups hold is not checked. A site without a broker gets none of these,
+persons with keys or not.
 
 A provider of a binding without `release` ([above](#before-the-archive-exists)).
 A host that runs a service for agents and whose host key's public half the
@@ -582,6 +651,84 @@ A dry run on a fresh host announces the archive, the units, the account, the
 service's files and the setup, and needs no binary; `validate:` does not run
 in check mode.
 
+## The porter role
+
+`fundament.identity.porter` runs on the provider of a `porter` binding in phase
+`service`, on Debian, bound by `bind_porter`. It follows the tools'
+`crates/p-orter/SPEC.md` and the unit files of `contrib/p-orter`:
+
+1. Refuses, before it installs anything: a malformed release; inputs the
+   service cannot run on (a host name or `person` outside the tools' rules, a
+   catalogue account that is root, a broker address that is no `host:port`, a
+   malformed CA or host key line); a host without `mail.account` or where its
+   home is not `mail.home`.
+2. Installs `openssh-client` and refuses a live host key that is not the
+   committed half (compared as for [`player`](#the-player-role), step 7). Then
+   `sudo`, which the service reaches the catalogue's account by, and the group
+   and account `porter-svc` (system, no shell, no home).
+3. The release through `fundament.linux.release_archive`: `bin/porter` to
+   `/usr/local/bin/porter` and `porter.service`, `porter-setup.service` and
+   `porter-setup.timer` from `contrib/p-orter` unchanged.
+4. `/etc/porter`, `/var/lib/porter` and the unit's drop-in directory;
+   `/var/lib/porter/used` as `porter-svc`, 0700, only where it is absent.
+5. `/etc/sudoers.d/porter` (root, 0440, checked by `visudo`), the one rule:
+   `porter-svc ALL=(<mail.account>) NOPASSWD: /usr/local/bin/porter run mail *`.
+6. `/etc/porter/site-ca.pub`, `/etc/porter.json` (root, 0644: the runner reads
+   it under the catalogue's account too; no secret in it), the check's
+   `/etc/porter/check.json` and the drop-in `porter.service.d/tls.conf`
+   ([above](#tls-from-the-site-ca)). The members: `host`, `person`,
+   `service_key`, `used_dir`, `listen` (`0.0.0.0:<https port>`), `tls_cert`,
+   `tls_key`, `max_waiting`, `broker` as for `player`, `host_key`, `sudo`,
+   `runner`, `catalogues.mail`, and `url` and `host_cert`, both or neither, on
+   the same conditions as [`player`'s](#the-player-role) (step 9).
+7. `porter --config /etc/porter.json setup --if-due` as root, then the key
+   (0600) and its certificate (0644) given to `porter-svc`.
+8. The renewal timer enabled and started, the service enabled. A service not
+   running is started through the chain.
+
+The settings, the drop-in, the CA file, the binary, the service's unit, a new
+key and a newer TLS pair notify one chain: `porter check` as `porter-svc` in a
+transient unit given the TLS key; restart; the listener answers on its port and
+the unit is active, else the host fails with the unit's last journal lines. The
+sudo rule notifies nothing: sudo reads it at each call.
+
+`porter check` runs neither sudo nor anything under the catalogue's account,
+and does not bind the port or reach the broker: the
+[hand check](#hand-check-porter) does. The unit must not set `NoNewPrivileges`,
+nor anything that implies it: sudo would stop, and the role installs no
+hardening drop-in.
+
+A dry run on a fresh host announces the archive, the files and the setup, and
+needs no binary.
+
+## sudo's log holds a mail's text
+
+porter reaches the city by `sudo ... porter run mail <verb> <parameter>...`, and
+sudo logs the command line: the recipient, subject and body of every mail sent
+or replied stand in the porter host's log under the account `porter-svc`, and
+the process list shows them to every account of the host while the call runs.
+
+The product does nothing about this log in either direction: it neither
+suppresses sudo's lines nor holds them back from forwarding.
+
+- The lines are in the host's journal, and in `/var/log/auth.log` where rsyslog
+  writes one, for as long as the host keeps them. A backup or snapshot of the
+  host's system disk carries them with it.
+- **They leave the host where the site forwards logs**: on a site with a
+  `syslog` service that receives by push on another host,
+  `fundament.observability.syslog_client` sends them there, in both of its
+  modes (`security`, the workstation class's, includes `authpriv` and `sudo`),
+  over plain TCP. The sink archives what it receives
+  (`retention.archive_days`, 90 by default,
+  [observability.md](../observability.md)) and, where a log store is bound,
+  ships it there under the store's retention.
+- Without such a service, or where the porter host is the sink itself, no role
+  sends them off the host.
+
+No parameter excludes one host or sudo's lines from forwarding: where they are
+forwarded, whoever reads the sink or the log store reads the mails sent through
+porter.
+
 ## The order of runs
 
 The site file's `hosts` holds the service guests with their host keys, which
@@ -617,6 +764,13 @@ CA in each guest's own converge. So the runs go in this order:
    guest again. Its host certificate, which phase `harden` of step 5 wrote, is
    in place now, so `/etc/player.json` gains `url` and `host_cert` and the
    service enters itself in the broker's list.
+
+A `porter` host goes through the same steps as the service guest: the same
+release floor [above](#which-commit-a-release-names), its host key's half
+committed before its converge, the broker converged after it so that
+`site.json` lists it, and a second converge of it to enter itself. A host that
+already runs with a key of its own meets the probe as in step 5. The
+catalogue's account and the city are in place before its converge.
 
 The broker may also be converged first with an empty `hosts` list, and again
 after the half is committed; the service does not reach the broker before a
@@ -701,6 +855,42 @@ On the service guest, as root, after its converge (step 5 of
     <commit12>)`, the tools' commit the release was built from (`cdf9039` or
     later); `grep '^binary: player' /usr/local/lib/releases/<archive less
     .tar.gz>/BUILD-INFO` shows `features: service`.
+
+<a id="hand-check-porter"></a>
+### Hand check: porter
+
+Property: `porter_reaches_the_city_by_its_one_rule`. On the porter host, as
+root, after its converge. `<account>` and `<city>` are the binding's
+`mail.account` and `mail.city`.
+
+1. `systemctl status porter.service --no-pager`: `active (running)`.
+2. `systemctl show porter.service -p NoNewPrivileges`: `NoNewPrivileges=no`.
+3. `sudo -l -U porter-svc`: one command,
+   `(<account>) NOPASSWD: /usr/local/bin/porter run mail *`, and nothing else
+   but the `Defaults` lines of the host.
+4. `sudo -u porter-svc sudo -n -u <account> -- /usr/local/bin/porter run mail
+   inbox; echo "exit $?"`: the city's inbox as records, one JSON object per
+   line, and `exit 0`. Anything gc needs and does not find on the `PATH`
+   porter gives it shows here.
+5. `sudo -u porter-svc sudo -n -u <account> -- /usr/bin/id; echo "exit $?"`:
+   sudo refuses to run it, and the exit is not 0.
+6. `journalctl -t sudo -o cat --no-pager -n 5`: the line of step 4 with its
+   command ([sudo's log](#sudos-log-holds-a-mails-text)).
+7. `ls -ld /etc/porter.json /etc/porter/service-key /var/lib/porter/used`:
+   `-rw-r--r-- root root`, `-rw------- porter-svc porter-svc` and
+   `drwx------ porter-svc porter-svc`.
+8. `systemctl list-timers porter-setup.timer --no-pager`: listed with its next
+   run within a day.
+9. After the second converge: `grep -E '"(url|host_cert)"' /etc/porter.json`:
+   both lines.
+10. A second `fundament converge --site <site> --limit <porter host> --no-hubs`
+    from the same commit: the role reports no change and no handler runs.
+11. [H10](#hand-check-h10) with `porter.service`, the account `porter-svc` and
+    in step 6 `/usr/local/bin/porter --config /etc/porter/check.json check`
+    in the unit `porter-check.service`.
+
+One call by the person's agent against `https://<the host's DNS name>:8445/mcp`,
+confirmed in `pledge`, shows the way through the broker.
 
 <a id="hand-check-h10"></a>
 ### Hand check H10: the TLS key systemd hands a service passes the tools' secret rule

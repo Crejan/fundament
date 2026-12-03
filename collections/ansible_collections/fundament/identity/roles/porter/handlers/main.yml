@@ -1,0 +1,74 @@
+---
+# One chain on one topic, in this order. A failed check ends it for the host before the service
+# is restarted onto files it refuses. The check runs as the account in a transient unit that
+# systemd hands the TLS key as the service's unit gets it. The argv is literal: a wrapped
+# program takes no templated word (vars/main.yml names the same).
+- name: "porter: check the service's files as its account"
+  listen: "porter: check and restart"
+  ansible.builtin.command:
+    argv:
+      - systemd-run
+      - --quiet
+      - --wait
+      - --pipe
+      - --collect
+      - --unit=porter-check.service
+      - --uid=porter-svc
+      - --gid=porter-svc
+      - --working-directory=/
+      - --property=LoadCredential=tls.key:/etc/fundament/tls/host.key
+      - /usr/local/bin/porter
+      - --config
+      - /etc/porter/check.json
+      - check
+  changed_when: false
+
+- name: "porter: restart the service"
+  listen: "porter: check and restart"
+  ansible.builtin.systemd_service:
+    name: "{{ porter_unit }}"
+    state: restarted
+    daemon_reload: true
+  when: not (ansible_check_mode and ((porter_unit_file | default({})) is changed or (porter_release_new | default({})) is changed))
+
+# porter has no status command: the listener, then the unit still running (it exits where it
+# cannot bind, and another program on the port would answer for it).
+- name: "porter: wait for the listener"
+  listen: "porter: check and restart"
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ porter_listen.rsplit(':', 1) | last | int }}"
+    timeout: "{{ porter_ready_timeout }}"
+  register: porter_listener
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: "porter: read the service's state"
+  listen: "porter: check and restart"
+  ansible.builtin.command:
+    argv: [systemctl, is-active, porter.service]
+  register: porter_state
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: "porter: read the service's own lines"
+  listen: "porter: check and restart"
+  ansible.builtin.command:
+    argv: [journalctl, --unit, porter.service, --lines, "20", --no-pager, --output, cat]
+  register: porter_journal
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: "porter: assert the service runs"
+  listen: "porter: check and restart"
+  ansible.builtin.assert:
+    that:
+      - porter_listener.state is defined
+      - porter_state.stdout == 'active'
+    fail_msg: >-
+      {{ porter_unit }} is {{ porter_state.stdout }} after its restart and
+      {{ 'its listener answers' if porter_listener.state is defined else porter_listener.msg }};
+      its journal: {{ porter_journal.stdout_lines | default([]) }}
+  when: not ansible_check_mode

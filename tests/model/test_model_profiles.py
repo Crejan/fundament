@@ -51,7 +51,7 @@ def test_the_product_table(site):
         "fundament.virt.qnetd", "fundament.network.mesh_peer",
         "fundament.network.dns_zone", "fundament.network.unbound_stub_zones",
         "fundament.identity.step_ca", "fundament.identity.approval_broker",
-        "fundament.workstation.player"] + [
+        "fundament.workstation.player", "fundament.identity.porter"] + [
         f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral")] + [
         "fundament.edge.zulip", "fundament.cloud.booking", "fundament.cloud.node_anchor",
         "fundament.workstation.seat_manager", "fundament.workstation.place",

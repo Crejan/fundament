@@ -31,6 +31,8 @@ from .query import fqdn, providers
 # The purposes the issuer certifies, each under the principal `<login>:<purpose>`.
 CERTIFIED = ("confirmed", "automatic")
 APPROVAL_BROKER = "approval-broker"
+# The command service: it performs for one person and reaches a catalogue's account by sudo.
+PORTER = "porter"
 # The approvals CA's slot, derived while a broker is bound; its public half is the bare key
 # line the broker's and the services' `site_ca` file holds.
 APPROVAL_CA = "site/ca/approvals"
@@ -46,7 +48,8 @@ AGENT_PATH = "/mcp"
 RESERVED_NAMES = ("broker", "hosts")
 # Per approval type, the unit that listens with TLS: it takes the host's key from the site CA
 # (fundament.linux.host_tls) as a systemd credential at its start.
-TLS_UNITS = {APPROVAL_BROKER: "page.service", "player": "p-layer-agents.service"}
+TLS_UNITS = {APPROVAL_BROKER: "page.service", "player": "p-layer-agents.service",
+             PORTER: "porter.service"}
 # The forms the built broker reads (stage 2 of the approval tools).
 SITE_FILE_VERSION = 1
 DIRECTORY_SOURCE = "model"
@@ -371,11 +374,34 @@ def _local_accounts(site: Site, agents: list[AgentService], broker: Service | No
     return out
 
 
+def _porters(site: Site) -> list[Service]:
+    return [s for _, s in sorted(site.services.items()) if s.type == PORTER]
+
+
+def _porter_persons(site: Site) -> list[str]:
+    return [f"service {s.name} param person: {s.params['person']!r} is no person of persons.yml"
+            for s in _porters(site) if s.params["person"] not in site.persons]
+
+
+def _porter_accounts(site: Site) -> list[str]:
+    """A local site: the account a catalogue runs as is one each of porter's hosts has; the
+    sudo rule would name a user nobody made."""
+    out = []
+    for svc in _porters(site):
+        account = svc.params["mail"]["account"]
+        for host in providers(site, svc.name):
+            if account not in {u.name for u in local_users(site, host)}:
+                out.append(f"service {svc.name} param mail: account {account!r} is not on {host}; "
+                           "declare it in identity.yml and give one of the host's classes one "
+                           "of its groups in access")
+    return out
+
+
 def check_approvals(site: Site) -> list[str]:
     """One broker on one host; the services for agents: their groups, one per type and host,
-    on a managed host, beside a broker; the release in shape; the names the tools refuse for
-    a person; on a local site, every admitted person's account. Nothing for a site that
-    binds neither."""
+    on a managed host, beside a broker; the release in shape; porter's person; the names the
+    tools refuse for a person; on a local site, every admitted person's account and
+    porter's catalogue accounts. Nothing for a site that binds neither."""
     brokers = [s for _, s in sorted(site.services.items()) if s.type == APPROVAL_BROKER]
     agents = agent_services(site)
     if not brokers and not agents:
@@ -411,6 +437,7 @@ def check_approvals(site: Site) -> list[str]:
         if not converged(site, a.host):
             problems.append(f"service {a.service}: host {a.host} is not managed; a service for "
                             "agents runs where the product converges and holds the host's key")
+    problems += _porter_persons(site)
     for name in RESERVED_NAMES:
         person = site.persons.get(name)
         if person is not None and person.approval_keys:
@@ -418,14 +445,33 @@ def check_approvals(site: Site) -> list[str]:
                             "name; a person with approval_keys takes another login")
     if not problems and backend(site) == "local":
         problems += _local_accounts(site, agents, brokers[0] if brokers else None)
+        problems += _porter_accounts(site)
     return problems
+
+
+def _porter_serves_nobody(site: Site) -> list[str]:
+    """porter refuses every caller but its person, so one the broker never admits to it
+    leaves it performing nothing."""
+    out = []
+    for svc in _porters(site):
+        person = site.persons[svc.params["person"]]
+        if not (person.enabled and person.approval_keys):
+            why = "is disabled or holds no approval keys"
+        elif backend(site) == "local" and not set(person.groups or ()) & set(svc.params["groups"]):
+            why = f"is in none of its groups ({', '.join(sorted(svc.params['groups']))})"
+        else:
+            continue
+        out.append(f"service {svc.name}: its person {person.login} {why}, so porter performs "
+                   "for nobody")
+    return out
 
 
 def approvals_serve_nobody(site: Site) -> list[str]:
     """On a site with a broker, what would make it admit nobody, as findings: no enabled
-    person with approval keys; no service for agents to ask it; on a local site, a service
-    for agents none of whose groups holds such a person (on a directory site the directory
-    holds the memberships). Nothing on a site without a broker."""
+    person with approval keys; no service for agents to ask it; a porter whose person is
+    not one it can serve; on a local site, a service for agents none of whose groups holds
+    such a person (on a directory site the directory holds the memberships). Nothing on a
+    site without a broker."""
     broker = approval_broker(site)
     if broker is None:
         return []
@@ -439,6 +485,7 @@ def approvals_serve_nobody(site: Site) -> list[str]:
     if not agents:
         out.append(f"service {broker.name}: no service for agents is bound, so nothing ever "
                    "asks the broker")
+    out += _porter_serves_nobody(site)
     if approvers and backend(site) == "local":
         for name in sorted({a.service for a in agents}):
             groups = set(site.services[name].params["groups"])

@@ -1,0 +1,109 @@
+---
+# Every input of porter; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: porter, commands of this host for agents
+    description:
+      - The command service `porter serve` on the provider of a service of type porter.
+        Refuses a malformed release and a host without the catalogue's account at the stated
+        home before it installs anything, and after openssh-client a live host key that is
+        not the committed half. Installs sudo, makes the account porter-svc, installs
+        porter and its three units from the release, writes the one sudo rule to the
+        catalogue's account, the settings (with `url` and `host_cert` where the host has a
+        URL and a valid certificate of its live host key), the approvals CA's public half
+        and the drop-in that hands the unit the host's TLS key from the site CA as a systemd
+        credential, runs `porter setup --if-due`, enables the renewal timer, and after every
+        change checks, restarts and waits for the listener.
+    options:
+      porter_release:
+        type: dict
+        required: true
+        description: >-
+          The archive: exactly one of `path` (on the controller, copied) and `url` (https,
+          fetched on the host), and its `sha256`. Bound; a binding that leaves it out refuses
+          the host.
+        options:
+          path:
+            type: str
+            default: ""
+            description: The archive on the controller.
+          url:
+            type: str
+            default: ""
+            description: The archive's https address.
+          sha256:
+            type: str
+            required: true
+            description: The archive's digest, 64 lowercase hex digits.
+      porter_host:
+        type: str
+        required: true
+        description: >-
+          The host's model name: the settings' `host`, the site file's name for it and the
+          principal `porter@<host>`, byte for byte. Bound.
+      porter_listen:
+        type: str
+        required: true
+        description: The service's listener, `0.0.0.0:<port of the https endpoint>`. Bound.
+      porter_broker_address:
+        type: str
+        required: true
+        description: The broker's DNS name and the port of its https endpoint, `host:port`. Bound.
+      porter_broker_server_name:
+        type: str
+        required: true
+        description: The name the broker's TLS certificate carries, its DNS name. Bound.
+      porter_ca_public:
+        type: str
+        required: true
+        description: The approvals CA's public key line. Bound.
+      porter_host_key_public:
+        type: str
+        required: true
+        description: >-
+          The committed public half of the host's SSH host key, `<type> <blob>`; the live key
+          must be this one. Bound.
+      porter_max_waiting:
+        type: int
+        required: true
+        description: Calls rated, waiting or performed at once. Bound.
+      porter_person:
+        type: str
+        required: true
+        description: The login of the one person porter performs for. Bound.
+      porter_mail:
+        type: dict
+        required: true
+        description: >-
+          The catalogue mail's site values, the settings' `catalogues.mail`. Bound.
+        options:
+          account:
+            type: str
+            required: true
+            description: >-
+              The account that owns the city, not root: porter's runner runs gc as it, and
+              the sudo rule names it.
+          home:
+            type: path
+            required: true
+            description: That account's home directory, `HOME` of what the runner starts.
+          city:
+            type: path
+            required: true
+            description: The city's directory.
+          gc:
+            type: path
+            required: true
+            description: gc by absolute path.
+      porter_url:
+        type: str
+        required: true
+        description: >-
+          Where agents reach the service, `https://<the host's DNS name>:<port>/mcp`; empty
+          where the host has no DNS name. With a host certificate for the live key it is the
+          settings' `url`, beside `host_cert`, and the service enters itself in the broker's
+          list; else both are left out. Bound.
+      porter_ready_timeout:
+        type: int
+        default: 20
+        description: Seconds a handler waits for the listener after a restart.

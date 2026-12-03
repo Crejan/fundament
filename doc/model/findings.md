@@ -238,9 +238,10 @@ person. Listed only. [people.md#grants](people.md#grants).
 ### An approval broker that serves nobody
 
 `approvals.approvals_serve_nobody`: on a site with an approval broker, no enabled person
-holds approval keys; no service for agents is bound; or, on a local site, a service for
-agents none of whose groups holds an enabled person with approval keys, one line per such
-service. Listed only. [approvals.md#findings](approvals.md#findings).
+holds approval keys; no service for agents is bound; on a local site, a service for
+agents none of whose groups holds an enabled person with approval keys; or a `porter` whose
+person is disabled, holds no approval keys or, on a local site, is in none of its groups.
+One line per such service. Listed only. [approvals.md#findings](approvals.md#findings).
 
 The next three are `part.part_findings`: what a part's load says of the part against its
 site, kept as lines when the two are loaded together.

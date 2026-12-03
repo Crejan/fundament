@@ -238,6 +238,7 @@ PREDICATES: dict[str, Predicate] = {
     "ca_provider": _provider_of("ca"),
     "approval_broker_provider": _provider_of("approval-broker"),
     "player_provider": _provider_of("player"),
+    "porter_provider": _provider_of("porter"),
     "group_limits": Predicate(
         "An entitlement in force on the host brings resource limits to a group.",
         lambda site, host: bool(group_limits(site, host))),

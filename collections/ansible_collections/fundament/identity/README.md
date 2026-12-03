@@ -18,6 +18,7 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `keycloak` | `idp-server`, phase `service` | the engine and its realm |
 | `step_ca` | `base`, predicate `ca_provider`, phase `service` | the online signer under the site CA (step-ca) |
 | `approval_broker` | `base`, predicate `approval_broker_provider`, phase `service` | the approval tools' broker, its files and certificates |
+| `porter` | `base`, predicate `porter_provider`, phase `service` | a host's commands as actions for agents, each under its catalogue's account |
 
 | Playbook | Variables | What |
 |---|---|---|

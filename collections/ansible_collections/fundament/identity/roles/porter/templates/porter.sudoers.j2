@@ -1,0 +1,3 @@
+# fundament.identity.porter: the one rule of the catalogue mail. The service's account may run,
+# as the city's account, porter's runner for this catalogue and nothing else.
+{{ porter_account }} ALL=({{ porter_mail.account }}) NOPASSWD: {{ porter_binary }} run mail *

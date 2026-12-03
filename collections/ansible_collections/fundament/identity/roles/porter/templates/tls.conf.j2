@@ -1,0 +1,4 @@
+# The host's TLS key from the site CA (fundament.identity.porter): systemd copies it at each
+# start into the unit's credentials directory, readable by the service's account alone.
+[Service]
+LoadCredential={{ porter_credential }}:{{ porter_tls_source }}

@@ -1,0 +1,78 @@
+---
+# porter's own names (its specification and contrib files), not inputs: the shipped units name
+# the binary, the account and the settings path.
+porter_binary: /usr/local/bin/porter
+porter_unit: porter.service
+porter_setup_unit: porter-setup.service
+porter_setup_timer: porter-setup.timer
+porter_account: porter-svc
+porter_settings: /etc/porter.json
+porter_dir: /etc/porter
+porter_service_key: /etc/porter/service-key
+porter_service_cert: /etc/porter/service-key-cert.pub
+porter_ca_file: /etc/porter/site-ca.pub
+porter_state_dir: /var/lib/porter
+porter_used_dir: /var/lib/porter/used
+porter_dropin_dir: "/etc/systemd/system/{{ porter_unit }}.d"
+porter_sudo: /usr/bin/sudo
+porter_sudoers: /etc/sudoers.d/porter
+# The directories the role makes, and what of the run a dry run cannot show where one is not
+# there yet.
+porter_dirs:
+  - path: "{{ porter_dir }}"
+    holds: "{{ porter_dir }}: the approvals CA's public half and the check's settings"
+  - path: "{{ porter_state_dir }}"
+    holds: "{{ porter_state_dir }}: the used-identifier directory under it"
+  - path: "{{ porter_dropin_dir }}"
+    holds: "{{ porter_dropin_dir }}: the drop-in tls.conf with the TLS credential"
+# The host key `porter setup` certifies the service's key with; its public half beside it is
+# what the role compares with the committed one, never the private key.
+porter_host_key: /etc/ssh/ssh_host_ed25519_key
+# That key's certificate from the site's SSH CA, where fundament.linux.ssh_host_cert writes it
+# (phase harden, so after this role on a host's first converge). The service sends it with its
+# entry in the broker's list.
+porter_host_cert: /etc/ssh/ssh_host_ed25519_key-cert.pub
+
+# The host's TLS pair from the site CA (fundament.linux.host_tls, phase identity). The key
+# reaches the unit as a systemd credential: systemd, as root, copies it at each start into the
+# unit's credentials directory for the unit's user alone. The certificate and the root, which
+# the broker's certificate is verified with, are read in place.
+porter_tls_source: /etc/fundament/tls/host.key
+porter_tls_cert: /etc/fundament/tls/host.pem
+porter_tls_root: /etc/fundament/tls/ca.pem
+porter_credential: tls.key
+porter_credentials: "/run/credentials/{{ porter_unit }}"
+# `porter check` reads the key too, and a unit's credentials exist only while it runs: the
+# check runs in a transient unit handed the same credential (handlers/main.yml), with settings
+# that differ only in the key's path, /etc/porter/check.json.
+porter_check_unit: porter-check.service
+
+# With url and host_cert, both or neither, the service enters itself in the broker's list;
+# tasks/main.yml sets porter_entry.
+porter_config: >-
+  {{ porter_config_base
+     | combine({'url': porter_url, 'host_cert': porter_host_cert}
+               if porter_entry | default(false) | bool else {}) }}
+porter_config_base:
+  host: "{{ porter_host }}"
+  person: "{{ porter_person }}"
+  service_key: "{{ porter_service_key }}"
+  used_dir: "{{ porter_used_dir }}"
+  listen: "{{ porter_listen }}"
+  tls_cert: "{{ porter_tls_cert }}"
+  tls_key: "{{ porter_credentials }}/{{ porter_credential }}"
+  max_waiting: "{{ porter_max_waiting | int }}"
+  broker:
+    address: "{{ porter_broker_address }}"
+    server_name: "{{ porter_broker_server_name }}"
+    tls_root: "{{ porter_tls_root }}"
+    site_ca: "{{ porter_ca_file }}"
+  host_key: "{{ porter_host_key }}"
+  sudo: "{{ porter_sudo }}"
+  runner: "{{ porter_binary }}"
+  catalogues:
+    mail:
+      account: "{{ porter_mail.account }}"
+      home: "{{ porter_mail.home }}"
+      city: "{{ porter_mail.city }}"
+      gc: "{{ porter_mail.gc }}"

@@ -1,0 +1,14 @@
+---
+# Options the profile row's binding (bind_porter) alone sets; no level may.
+bound:
+  - porter_release
+  - porter_url
+  - porter_host
+  - porter_listen
+  - porter_broker_address
+  - porter_broker_server_name
+  - porter_ca_public
+  - porter_host_key_public
+  - porter_max_waiting
+  - porter_person
+  - porter_mail

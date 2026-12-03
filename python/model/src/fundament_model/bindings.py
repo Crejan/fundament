@@ -25,6 +25,7 @@ from .approvals import (
     APPROVAL_CA,
     BROKER_KEY,
     CERTIFIED,
+    PORTER,
     agent_services,
     agent_url,
     approval_broker,
@@ -3903,18 +3904,15 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
     }
 
 
-# --- approvals: the root daemon of p-layer (fundament.workstation.player) ---
+# --- approvals: the services for agents ---
 
 
-def bind_player(site: Site, host: str) -> dict[str, Any]:
-    """The root daemon's release and the service process's settings: the host's model name
-    (the site file's, byte for byte), the URL agents reach it by, its listener, the broker's
-    DNS name and port, the
-    approvals CA's public line, the host key half the role compares the live
-    key with (doc/model/approvals.md), and the group whose entitlement brings the right to
-    have the daemon change the scheduling of one's own threads."""
-    require_host(site, host)
-    svc = _service_on(site, host, "player")
+def _agent_inputs(site: Site, host: str, svc: Any) -> dict[str, Any]:
+    """What a service for agents is bound on its provider, by the name its role gives each
+    after its prefix: the release, the host's model name (the site file's, byte for byte),
+    the URL agents reach it by, its listener, the broker's DNS name and port, the approvals
+    CA's public line, the host key half the role compares the live key with and
+    `max_waiting` (doc/model/approvals.md)."""
     broker = approval_broker(site)
     assert broker is not None  # load refuses a service for agents without a broker
     provider = providers(site, broker.name)[0]
@@ -3927,19 +3925,43 @@ def bind_player(site: Site, host: str) -> dict[str, Any]:
     url = next((agent_url(site, a) for a in agent_services(site)
                 if a.host == host and a.service == svc.name), None)
     return {
-        "player_release": _release(site, host, svc),
+        "release": _release(site, host, svc),
         # Empty without a DNS name: the service then enters itself nowhere.
-        "player_url": url or "",
-        "player_host": host,
-        "player_listen": f"0.0.0.0:{_port(svc, 'https')}",
-        "player_broker_address": f"{found[0]}:{found[1]}" if found else dial,
-        "player_broker_server_name": dial,
-        "player_ca_public": site.approval_ca_public or Refusal(
+        "url": url or "",
+        "host": host,
+        "listen": f"0.0.0.0:{_port(svc, 'https')}",
+        "broker_address": f"{found[0]}:{found[1]}" if found else dial,
+        "broker_server_name": dial,
+        "ca_public": site.approval_ca_public or Refusal(
             f"host {host}: public/{APPROVAL_CA}.pub is missing; `fundament secret init "
             f"{APPROVAL_CA}` writes it; commit the file"),
-        "player_host_key_public": (" ".join(key.split()[:2]) if key
-                                   else Refusal(host_key_missing(site, host))),
-        "player_max_waiting": svc.params["max_waiting"],
-        # The tools read an empty value as nobody, as they read no entitlement in force here.
-        "player_user_group": right_group(site, host, "thread-scheduling") or "",
+        "host_key_public": (" ".join(key.split()[:2]) if key
+                            else Refusal(host_key_missing(site, host))),
+        "max_waiting": svc.params["max_waiting"],
     }
+
+
+# --- approvals: the root daemon of p-layer (fundament.workstation.player) ---
+
+
+def bind_player(site: Site, host: str) -> dict[str, Any]:
+    """What every service for agents is bound (`_agent_inputs`), and the group whose
+    entitlement brings the right to have the daemon change the scheduling of one's own
+    threads."""
+    require_host(site, host)
+    svc = _service_on(site, host, "player")
+    return {f"player_{k}": v for k, v in _agent_inputs(site, host, svc).items()} | {
+        # The tools read an empty value as nobody, as they read no entitlement in force here.
+        "player_user_group": right_group(site, host, "thread-scheduling") or ""}
+
+
+# --- approvals: the command service porter (fundament.identity.porter) ---
+
+
+def bind_porter(site: Site, host: str) -> dict[str, Any]:
+    """What every service for agents is bound (`_agent_inputs`), the one person porter
+    performs for and the catalogue mail's site values."""
+    require_host(site, host)
+    svc = _service_on(site, host, PORTER)
+    return {f"porter_{k}": v for k, v in _agent_inputs(site, host, svc).items()} | {
+        "porter_person": svc.params["person"], "porter_mail": dict(svc.params["mail"])}

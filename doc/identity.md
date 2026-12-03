@@ -18,6 +18,7 @@ role: `meta/argument_specs.yml`; bound options: `meta/fundament.yml`.
 | `keycloak` | `idp-server`, predicate `idp_provider`, `service` | [keycloak](#keycloak) |
 | `step_ca` | `base`, predicate `ca_provider`, `service` | [The online signer](#the-online-signer-step_ca) |
 | `approval_broker` | `base`, predicate `approval_broker_provider`, `service` | [The approval broker](#the-approval-broker-approval_broker) |
+| `porter` | `base`, predicate `porter_provider`, `service` | [porter](#porter-porter) |
 
 Classes: `directory-server` and `idp-server` both imply `managed`. The class joins a host to the rows;
 the predicate holds only where the host provides the service, so a class without its service runs no
@@ -279,6 +280,16 @@ package's digest, no url), which the broker names to every `pledge`; that needs 
 from the tools' commit `06cd3b1` or later, and an older one is refused by `page check` before the
 restart, not by the role
 ([model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services](model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services)).
+
+## porter (porter)
+
+The command service `porter` of the approval tools on the provider of a service of type
+`porter`, on Debian: compiled catalogues of a host's commands offered to the agents of one
+person, each run under its catalogue's account by one sudo rule, on that person's approval.
+It sits here because it acts under an account of the host for a person. What a site states,
+the role's order of work, what sudo's log keeps of a call and the hand check:
+[model/approvals.md](model/approvals.md#porter-commands-of-a-host). Every input is bound by
+`bind_porter`.
 
 ## People on a hosted directory
 
