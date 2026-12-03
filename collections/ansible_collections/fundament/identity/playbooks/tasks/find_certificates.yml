@@ -1,0 +1,40 @@
+---
+# The certificates the directory's CA holds for a person and what it says of each, read with the
+# admin's ticket in the cache file `revoke_ccache`. Inputs: `revoke_login`, `revoke_ccache`.
+# Leaves `revoke_shown`, one `cert-show` per serial. An answer that cannot be read, for the
+# find or for one serial, fails: it is never an empty one.
+- name: Read the person's certificates
+  ansible.builtin.command:
+    argv: [ipa, cert-find, "--user={{ revoke_login }}", --sizelimit=0, --raw]
+  environment: &revoke_env
+    KRB5CCNAME: "FILE:{{ revoke_ccache }}"
+    LC_ALL: C.UTF-8
+  register: revoke_found
+  changed_when: false
+  failed_when:
+    - revoke_found.rc != 0
+    - "'0 certificates matched' not in (revoke_found.stdout ~ revoke_found.stderr)"
+
+- name: Stop when the find names no serial and does not say none matched
+  ansible.builtin.fail:
+    msg: "ipa cert-find names no serial and does not say that no certificate matched."
+  when:
+    - "'0 certificates matched' not in (revoke_found.stdout ~ revoke_found.stderr)"
+    - revoke_found.stdout is not search('(?m)^\s*serial_number:\s*\d')
+
+- name: Ask the CA about each
+  ansible.builtin.command:
+    argv: [ipa, cert-show, "{{ item }}", --raw]
+  environment: *revoke_env
+  loop: "{{ revoke_found.stdout | regex_findall('(?m)^\\s*serial_number:\\s*(\\d+)') }}"
+  register: revoke_shown
+  changed_when: false
+  failed_when: false
+
+- name: Stop when the CA could not answer for one
+  ansible.builtin.fail:
+    msg: "The CA could not say whether certificate {{ item.item }} is revoked."
+  when: (item | fundament.identity.ipa_cert_show_state) == 'unknown'
+  loop: "{{ revoke_shown.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"

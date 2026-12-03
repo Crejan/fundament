@@ -3,9 +3,16 @@ person's live certificates in the signer's log."""
 
 from __future__ import annotations
 
+import datetime
 import json
 
-from fundament_host import certs
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+from fundament_host import certs, process
 from fundament_host.metrics import parse_metrics
 from fundament_host.process import Result
 
@@ -47,6 +54,49 @@ def test_a_person_s_live_certificates(tmp_path):
     assert certs.issued([*lines, "not json", "{}"], "carol", 1_800_000_000) == ["11"]
 
 
+# A serial as long as the signer's own, one openssl prints in hexadecimal and the journal in
+# decimal.
+REVOKED_SERIAL = 0xC3A1F00D5B9E47A2810F6D2C94B7E501
+
+
+def _crl(*serials: int) -> str:
+    key = ec.generate_private_key(ec.SECP256R1())
+    now = datetime.datetime.now(datetime.UTC)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "signer.example.org")])
+    crl = x509.CertificateRevocationListBuilder().issuer_name(name).last_update(now).next_update(
+        now + datetime.timedelta(days=1))
+    for serial in serials:
+        crl = crl.add_revoked_certificate(
+            x509.RevokedCertificateBuilder().serial_number(serial).revocation_date(now).build())
+    return crl.sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM).decode()
+
+
+@pytest.mark.parametrize(("crl", "code", "listed"), [
+    ((_crl(REVOKED_SERIAL), ""), 0, ["12"]),
+    ((_crl(REVOKED_SERIAL, 12), ""), 0, []),
+    ((_crl(), ""), 0, [str(REVOKED_SERIAL), "12"]),
+    (("", "no CRL from u: refused"), 1, []),
+    (("-----BEGIN X509 CRL-----\ncut off", ""), 1, []),
+])
+def test_a_revoked_certificate_is_not_held(monkeypatch, capsys, crl, code, listed):
+    """The signer's list drops what its CRL names, as openssl reads it; a CRL that cannot be
+    had or read fails the list, so the signer is never `nothing` without it."""
+    entries = "\n".join(json.dumps(
+        {"serial": str(s), "subject": "carol", "valid-to": "2999-01-01T00:00:00Z"})
+        for s in (REVOKED_SERIAL, 12))
+
+    def run(argv, **kwargs):
+        if argv[0] != "journalctl":
+            return process.run(argv, **kwargs)
+        return _ok(entries)
+
+    monkeypatch.setattr(certs, "run", run)
+    monkeypatch.setattr(certs, "fetch_crl", lambda url, root: crl)
+    assert certs.revoke_main(["--person", "carol", "--list", "--ca-url", "u", "--root", "r",
+                              "--provisioner", "p", "--key", "k", "--days", "30"]) == code
+    assert capsys.readouterr().out.split() == listed
+
+
 def test_a_signer_without_its_journal_is_not_asked(monkeypatch, capsys):
     entry = json.dumps({"serial": "11", "subject": "carol", "valid-to": "2999-01-01T00:00:00Z"})
 
@@ -57,6 +107,8 @@ def test_a_signer_without_its_journal_is_not_asked(monkeypatch, capsys):
 
     args = ["--person", "carol", "--list", "--ca-url", "u", "--root", "r", "--provisioner", "p",
             "--key", "k", "--days", "30"]
+    monkeypatch.setattr(certs, "fetch_crl", lambda url, root: (_crl(), ""))
+    monkeypatch.setattr(certs, "revoked_serials", lambda pem: (set(), ""))
     monkeypatch.setattr(certs, "run", journal(""))
     assert certs.revoke_main(args) == certs.OPEN_LEDGER
     assert capsys.readouterr().out.split() == ["11"]

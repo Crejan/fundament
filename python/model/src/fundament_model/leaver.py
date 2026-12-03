@@ -28,7 +28,14 @@ from .entities import LEAVER_ASKS, Person, Site
 from .errors import ModelError
 from .hosted import HOSTED_LDAP, external_issuer, primary_mail
 from .idp import gate_services, has_issuer, idp_clients
-from .people import active_accounts, backend, converged, realm, recovery_group
+from .people import (
+    active_accounts,
+    backend,
+    converged,
+    directory_services,
+    realm,
+    recovery_group,
+)
 from .profile_table import role_list
 from .query import providers
 
@@ -53,6 +60,8 @@ ENDS = {
     "key_files": "fundament converge --limit {host}: the key files are written exactly",
     "directory": "fundament person offboard {login}: disables the entry, takes it out of "
                  "its groups, clears its SSH keys",
+    "directory_certificate": "fundament person offboard {login}: revokes the certificates "
+                             "the directory's CA holds for them",
     "hosted_directory": "fundament person offboard {login}",
     "idp": "fundament person offboard {login}: the user cache, the local user, its "
            "passkeys, sessions and grants",
@@ -64,10 +73,11 @@ ENDS = {
 }
 assert set(ENDS) == LEAVER_ASKS
 # The order the offboarding ends the holders in: the approval broker, whose block refuses requests
-# that wait (its place is no contract); then the identity system (no new sign-in), the IdP's own
-# (passkeys, sessions) after the directory it asks, then certificates, then the applications. The
-# account, key files and scratch are a converge's: nothing here ends them.
-END_ORDER = ("approval_broker", "hosted_directory", "directory", "idp", "ca", "dashboards")
+# that wait (its place is no contract); then the identity system (no new sign-in) and its CA, the
+# IdP's own (passkeys, sessions) after the directory it asks, then the signer's certificates, then
+# the applications. The account, key files and scratch are a converge's: nothing here ends them.
+END_ORDER = ("approval_broker", "hosted_directory", "directory", "directory_certificate",
+             "idp", "ca", "dashboards")
 
 
 @dataclass(frozen=True)
@@ -155,12 +165,9 @@ def _identity(site: Site, login: str, person: Person | None) -> list[Holder]:
     if kind == "directory":
         info = realm(site)
         servers = ", ".join(info.servers)
-        out.append(Holder(
-            "directory certificate", servers,
-            detail="asking the directory's CA takes an admin ticket cached on its host, "
-                   "which a status does not write; the offboarding revokes the valid ones",
-            do=f"on the directory, to see it: kinit admin; ipa cert-find --user={login}; "
-               "kdestroy; every certificate is revoked"))
+        # One CA for the realm: asked on one server.
+        out.append(_asked("directory certificate", info.servers[0], "directory_certificate",
+                          login, login, {"service": directory_services(site)[0]}))
         if any(a.pubkeys_from_group for a in active_accounts(site).values()):
             out.append(Holder(
                 "shared logins' keys", servers,

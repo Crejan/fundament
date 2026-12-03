@@ -3,34 +3,8 @@
 # the cache file `revoke_ccache`. Inputs: `revoke_login`, `revoke_ccache`, `revoke_reason` (the
 # RFC 5280 reason code). The CA answers for each serial whether it is revoked already; a serial it
 # cannot answer for stops the run before any revocation.
-- name: Read the person's certificates
-  ansible.builtin.command:
-    argv: [ipa, cert-find, "--user={{ revoke_login }}", --sizelimit=0, --raw]
-  environment:
-    KRB5CCNAME: "FILE:{{ revoke_ccache }}"
-  register: revoke_found
-  changed_when: false
-  failed_when:
-    - revoke_found.rc != 0
-    - "'0 certificates matched' not in (revoke_found.stdout ~ revoke_found.stderr)"
-
-- name: Ask the CA about each
-  ansible.builtin.command:
-    argv: [ipa, cert-show, "{{ item }}", --raw]
-  environment:
-    KRB5CCNAME: "FILE:{{ revoke_ccache }}"
-  loop: "{{ revoke_found.stdout | regex_findall('(?m)^\\s*serial_number:\\s*(\\d+)') }}"
-  register: revoke_shown
-  changed_when: false
-  failed_when: false
-
-- name: Stop when the CA could not answer for one
-  ansible.builtin.fail:
-    msg: "The CA could not say whether certificate {{ item.item }} is revoked."
-  when: (item | fundament.identity.ipa_cert_show_state) == 'unknown'
-  loop: "{{ revoke_shown.results | default([]) }}"
-  loop_control:
-    label: "{{ item.item }}"
+- name: Ask the CA what the person holds
+  ansible.builtin.include_tasks: find_certificates.yml
 
 - name: Revoke them
   ansible.builtin.command:

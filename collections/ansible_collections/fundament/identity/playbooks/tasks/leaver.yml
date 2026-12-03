@@ -34,6 +34,10 @@
       ansible.builtin.include_tasks: leaver/directory.yml
       when: ask.file == 'directory'
 
+    - name: Ask the holder (directory_certificate)
+      ansible.builtin.include_tasks: leaver/directory_certificate.yml
+      when: ask.file == 'directory_certificate'
+
     - name: Ask the holder (hosted_directory)
       ansible.builtin.include_tasks: leaver/hosted_directory.yml
       when: ask.file == 'hosted_directory'

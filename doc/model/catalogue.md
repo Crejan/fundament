@@ -376,8 +376,8 @@ without one:
 
 - `leaver: {by: login|mail, ask: <task file>}`: a task file of the identity collection
   (`playbooks/tasks/leaver/`, the names `account`, `approval_broker`, `ca`, `dashboards`,
-  `directory`, `hosted_directory`, `idp`, `key_files`, `scratch`) asks the provider read-only, by
-  the person's login or mail address.
+  `directory`, `directory_certificate`, `hosted_directory`, `idp`, `key_files`, `scratch`) asks the
+  provider read-only, by the person's login or mail address.
 - `leaver: {do: <the step a hand does>}`: nobody can ask the provider; the step is printed as
   the row's `do`.
 

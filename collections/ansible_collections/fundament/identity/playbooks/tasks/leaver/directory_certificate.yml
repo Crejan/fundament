@@ -1,0 +1,66 @@
+---
+# The certificates the directory's CA holds for the person and does not say are revoked, asked
+# on one directory server with the admin's ticket in a file of its own that is destroyed after.
+# In the offboarding they are revoked first (`leaver_end`), after the entry is ended
+# (leaver/directory.yml). The read runs in check mode too and changes no state of the site or of
+# a holder. A CA that cannot be asked, or cannot answer for one serial, fails: "not asked".
+- name: Ask the directory's CA with an admin ticket
+  block:
+    - name: Make a file for the ticket of the CA
+      ansible.builtin.tempfile:
+        state: file
+        prefix: leaver-ccache-
+      register: leaver_certificate_ccache
+      changed_when: false
+      check_mode: false
+
+    - name: Cache an admin ticket for the CA
+      ansible.builtin.command:
+        argv: [kinit, -c, "{{ leaver_certificate_ccache.path }}", admin]
+        stdin: "{{ lookup('fundament.core.secret', 'service/' ~ ask.service ~ '/admin-password') }}"
+        stdin_add_newline: true
+      no_log: true
+      changed_when: false
+      check_mode: false
+
+    # Reason 0 is the tool's default: it states nothing about why.
+    - name: Revoke the person's certificates at the directory's CA
+      ansible.builtin.include_tasks: ../revoke_certificates.yml
+      vars:
+        revoke_login: "{{ ask.by }}"
+        revoke_ccache: "{{ leaver_certificate_ccache.path }}"
+        revoke_reason: 0
+      when: leaver_end | default(false)
+
+    - name: Read the person's certificates at the directory's CA
+      ansible.builtin.include_tasks:
+        file: ../find_certificates.yml
+        apply:
+          check_mode: false
+      vars:
+        revoke_login: "{{ ask.by }}"
+        revoke_ccache: "{{ leaver_certificate_ccache.path }}"
+  always:
+    - name: Destroy the ticket of the CA
+      ansible.builtin.command:
+        argv: [kdestroy, -c, "{{ leaver_certificate_ccache.path }}"]
+      when: leaver_certificate_ccache.path is defined
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: Remove the file of the CA's ticket
+      ansible.builtin.file:
+        path: "{{ leaver_certificate_ccache.path }}"
+        state: absent
+      when: leaver_certificate_ccache.path is defined
+      changed_when: false
+      check_mode: false
+
+- name: Answer for the directory's CA
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {{ revoke_shown.results | fundament.identity.ipa_live_serials
+           | map('regex_replace', '^(.*)$', 'serial \1') | list }}
+      notes: []

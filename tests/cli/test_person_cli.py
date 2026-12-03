@@ -472,15 +472,23 @@ def _modules(node):
 
 def test_status_writes_nothing(world, monkeypatch):
     files = [PLAYBOOKS / "person_status.yml", PLAYBOOKS / "tasks/leaver.yml",
+             PLAYBOOKS / "tasks/find_certificates.yml",
              *sorted(f for f in (PLAYBOOKS / "tasks/leaver").glob("*.yml")
                      if f.name != "idp_end.yml")]
     assert len(files) > 3
     for path in files:
         for module, task in _modules(yaml.safe_load(path.read_text())):
             where = f"{path.name}: {task.get('name')}"
+            # The one thing written: the ticket of the read of the directory's CA, removed after.
+            if path.name == "directory_certificate.yml" and (
+                    module == "tempfile"
+                    or module == "file" and task["ansible.builtin.file"]["state"] == "absent"):
+                continue
             assert module in READS, f"{where}: {module} is no read"
             if module == "command":
-                assert task.get("changed_when") is False and task.get("check_mode") is False, where
+                # find_certificates.yml is shared with the revocation; status marks its include.
+                assert task.get("changed_when") is False and (
+                    task.get("check_mode") is False or path.name == "find_certificates.yml"), where
             if module == "uri":
                 body = task["ansible.builtin.uri"]
                 assert body.get("method", "GET") == "GET" or "/openid-connect/token" in str(

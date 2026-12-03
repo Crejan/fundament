@@ -16,6 +16,7 @@ Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_acme`, `_revoke
 
 Traps: a root made with path length 0 signs no intermediate: `fundament play
 identity.ca_root` re-issues it first. The person revoke reads the signer's journal (JSON
-lines, one per issued certificate): journald must keep the longest validity. A person
+lines, one per issued certificate): journald must keep the longest validity. Its `--list`
+drops what the CRL names, asked of the running signer; no CRL, no list. A person
 removed from a vpn segment gets no new certificate, but one already issued renews until
 it is revoked.

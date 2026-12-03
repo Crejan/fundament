@@ -14,8 +14,9 @@ and exits with status's code; a holder that fails is named and the run goes on. 
 is status.
 
 `fundament person status [--site DIR] LOGIN [--json]` says what a person still holds, one row per
-holder; it runs `identity.person_status` and writes nothing, on no host and in no file of the
-site. Exit 0 only when every row is `nothing`.
+holder; it runs `identity.person_status`, which changes no state of the site or of a holder (an
+admin ticket is on the directory's host while its CA is read). Exit 0 only when every row is
+`nothing`.
 
 All four are the operator's: an agent session is refused before the site loads and the store
 opens.

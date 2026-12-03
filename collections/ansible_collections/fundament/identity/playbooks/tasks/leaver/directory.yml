@@ -63,14 +63,6 @@
       register: leaver_directory_removed
       changed_when: "'Number of members removed 1' in leaver_directory_removed.stdout"
 
-    # Reason 0 is the tool's default: it states nothing about why.
-    - name: Revoke the person's certificates at the directory's CA
-      ansible.builtin.include_tasks: ../revoke_certificates.yml
-      vars:
-        revoke_login: "{{ ask.by }}"
-        revoke_ccache: "{{ leaver_directory_ccache.path }}"
-        revoke_reason: 0
-
     - name: Remove the SSH keys of the entry
       ansible.builtin.command:
         argv: [ipa, user-mod, "{{ ask.by }}", "--sshpubkey="]

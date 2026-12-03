@@ -41,10 +41,10 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `recovery_window` | `directory`, `idp`, `person`, `window`, `recovery_group` | opens or closes a person's passkey recovery window |
 | `export_realm` | `host`, `dest` | read-only capture of the live realm to the controller |
 | `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); the operator's alone |
-| `offboard` | `person` | ends what the person holds at the approval broker (a block), the hosted directory or the directory, the IdP, the online signer and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
+| `offboard` | `person` | ends what the person holds at the approval broker (a block), the hosted directory or the directory, the directory's CA, the IdP, the online signer and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
-| `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode; `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |
+| `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode (the read of the directory's CA keeps an admin ticket on its host while it lasts); `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |
 | `ca_revoke` | `cert_serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
 
 No test runs a role of this collection in a play: the checks read its files or render one, and the
@@ -240,6 +240,8 @@ NFS-over-TLS servers fetch it at converge and by a timer ([storage.md](storage.m
 party past the CRL's nextUpdate alerts (`CrlStale`, [observability.md](observability.md)).
 `fundament ca revoke <serial|login>` runs `identity.ca_revoke` on the signer's host; the
 offboarding (`identity.offboard`) revokes every certificate still valid issued to the person.
+`fundament-ca-revoke --person <login> --list` prints those still valid that the signer's CRL, asked
+of the signer itself, does not name; a CRL it cannot read fails it, and status shows `not asked`.
 A person's certificates are found in the signer's journal (one JSON line per issued
 certificate): journald on that host must keep at least the longest validity it issues. A signer
 whose journal holds nothing of it from before that window (vacuumed, or younger than the

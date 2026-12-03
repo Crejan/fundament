@@ -5,9 +5,10 @@
 # fundament play identity.person_status -e person=<login> --check
 # Read-only: the model names the holders the site has (`fundament_model.leaver`), each is asked
 # on its host by its task file under tasks/leaver/, and each answer travels in the run's report
-# (`set_stats`): no play task writes a file, on the controller or on a host. Run in check mode,
-# where a task that is not marked a read does not run at all. A holder that fails or is not
-# reached is "not asked" in the report, never "nothing", and does not stop the next.
+# (`set_stats`): no state of the site or of a holder changes. The one file a play task writes
+# is the admin's ticket for the read of the directory's CA, on its host, removed after. Run in
+# check mode, where a task that is not marked a read does not run at all. A holder that fails or
+# is not reached is "not asked" in the report, never "nothing", and does not stop the next.
 - name: Find the holders the site has
   hosts: localhost
   gather_facts: false

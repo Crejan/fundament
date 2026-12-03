@@ -38,7 +38,7 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 - A holder that fails never stops the next. The run names it (`not ended:` on stderr) and exits
   1. Nothing done is undone. The same command again finishes a half offboarding, since each holder
   acts on what it finds, and a holder that has nothing to end changes nothing.
-- `--check` is status, plus a line naming the holders it would end. It writes nothing.
+- `--check` is status, plus a line naming the holders it would end. It ends nothing.
 - Access only, never data: passkeys, sessions, certificates, memberships and keys go; homes,
   files and mail stay.
 
@@ -46,10 +46,11 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 |---|---|---|---|
 | 1 | approval broker | blocks the person, `page block LOGIN` on the broker's host ([below](#the-approval-broker)) | `page status` there: the line `blocked persons:` |
 | 2 | hosted directory | removes every group membership and the SSH keys, then suspends the user, then signs it out; a person the provider does not know is no failure | the provider: active, memberships, keys |
-| 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; revokes the certificates of its CA that are valid (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder); a preserved entry is not disabled again but is ended otherwise and says so; clears its SSH keys | the entry over ldapi |
-| 3 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
-| 4 | online signer | revokes every certificate still valid issued to the person | the signer's journal; a signer whose journal does not reach back is `not asked` |
-| 5 | dashboards | ends the sessions through the admin API, disables the user ([below](#applications-with-a-session-of-their-own)) | the admin API |
+| 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; a preserved entry is not disabled again but is ended otherwise and says so; clears its SSH keys | the entry over ldapi |
+| 3 | directory certificate | on one directory server, revokes the person's certificates at the directory's CA that it does not say are revoked (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder) | the CA, with the admin's ticket; a CA that cannot answer for a serial is `not asked` |
+| 4 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
+| 5 | online signer | revokes every certificate still valid issued to the person | the signer's journal and its revocation list; a signer whose journal does not reach back, or whose list cannot be read, is `not asked` |
+| 6 | dashboards | ends the sessions through the admin API, disables the user ([below](#applications-with-a-session-of-their-own)) | the admin API |
 
 Not ended by the command, and named by status with their step: on a local site the account and the
 key files of each host, which the next converge of that host locks and removes (`fundament converge
@@ -136,9 +137,11 @@ with the reason behind the login. Repair it on the host, then converge it again:
 
 `fundament person status LOGIN [--json]`, from the controller, by the operator. It asks every
 holder the site has, whatever the person's profile says (a profile says what a person should get,
-not what they have), and writes nothing: no file of the site, nothing on a host (the play runs in
-check mode and uses reads alone), nothing in the store. `LOGIN` is a row of `persons.yml`, a retired
-login, or on a hosted site any login. An agent session is refused.
+not what they have), and writes nothing: no file of the site, nothing in the store, and on a host
+nothing but the ticket below (the play runs in check mode and uses reads alone). The read of the
+directory's CA takes an admin ticket: no state of the site or of a holder changes; a ticket file
+exists on the directory's host for the length of the read. `LOGIN` is a row of `persons.yml`, a
+retired login, or on a hosted site any login. An agent session is refused.
 
 One row per holder: `holder`, `host`, `state`, `detail`, `do` (the step that ends it). The states:
 
@@ -150,16 +153,17 @@ One row per holder: `holder`, `host`, `state`, `detail`, `do` (the step that end
 | `not asked` | not asked, and `detail` says why; `do` is the hand step |
 
 A holder that was to be asked and gave no answer (the host was not reached, a read failed, a task
-file stated nothing, a signer's journal that does not reach back) is `not asked`, never `nothing`.
+file stated nothing, a signer's journal that does not reach back, a revocation list that cannot be
+read, a CA that cannot answer for a serial) is `not asked`, never `nothing`.
 The IdP row also says whether its federation filters locked users out of the realm.
 
 Asked: the account and the key files of each converged host, the approval broker, the directory,
-the IdP, the online signer (the serials the journal names; a revoked one is not told apart, so a
-signer with an issued certificate stays `held` after the revocation), the dashboards, the scratch
-shares, the hosted directory, the store's slots and an open invitation. Named with their hand
-step: the chat, the remote console, the seat manager, `place`, booking, file shares, an appliance's root
-keys and identity list, the directory's own CA (its revocation runs, its read needs a ticket a
-status does not write), a mesh, a gate's cookie, shared passwords, the administrator's own access.
+the directory's CA (the person's certificates it does not say are revoked), the IdP, the online
+signer (the serials its journal names as still valid and its revocation list does not name), the
+dashboards, the scratch shares, the hosted directory, the store's slots and an open invitation.
+Named with their hand step: the chat, the remote console, the seat manager, `place`, booking, file
+shares, an appliance's root keys and identity list, a mesh, a gate's cookie, shared passwords, the
+administrator's own access.
 A site's own type with `own_auth` adds one `leaver` line
 ([../model/catalogue.md#the-leaver-block](../model/catalogue.md#the-leaver-block)).
 
@@ -274,6 +278,34 @@ product commit and the result in the site's decisions file. Valid for that commi
    and its row `nothing` with `the broker does not know the person: nothing to block` (step 5 took
    the person out of the site file; one who registered a delegation is still known, is blocked
    again and reads `blocked`: then run step 7 again).
+
+## Hand check: a revoked certificate is not held
+
+That both certificate rows end at `nothing` is shown only on a real directory CA and a real online
+signer. Do it once per site with a throwaway person, enabled, in a group the directory's
+certificate profile admits and, for a site with a `ca` service with `oidc: true`, in the `members`
+of a VPN segment; keep the date, the product commit and the result in the site's decisions file.
+Valid for that commit only. `<site>` is the site directory. A signer whose journal does not yet
+reach back as far as its longest validity reads `not asked` in steps 4 and 5, as designed.
+
+1. On the controller: `fundament converge --site <site> --limit <signer's host>` (the host kit
+   carries the revoke program). See: no failed task.
+2. On the controller: `fundament play --site <site> identity.issue_certificate -e host=<directory
+   host> -e person=<throwaway>`. See: no failed task.
+3. Where the site has a `ca` service: on a device with the `step` CLI, `fundament ca client-config
+   --site <site>` on the controller names `ca_url` and `root_fingerprint`; then on the device
+   `step ca bootstrap --ca-url <ca_url> --fingerprint <root_fingerprint>` and `step ca certificate
+   <throwaway's mail> throwaway.crt throwaway.key --provisioner login`, signing in as the
+   throwaway. See: both files written.
+4. On the controller: `fundament person status --site <site> <throwaway>`. See: the row `directory
+   certificate` `held` with a serial, and the signer's row `held` with the serial of step 3.
+5. In the site directory: set the row to `enabled: false`, `left: <today>`, `fundament check
+   --site <site>`, commit. Then `fundament person offboard --site <site> <throwaway>`. See: no
+   `not ended:` line for either, and both rows `nothing`.
+6. On the directory host: `sudo find /tmp -name 'leaver-ccache-*'`. See: no output.
+7. On the signer's host: `sudo systemctl stop step-ca`, then on the controller `fundament person
+   status --site <site> <throwaway>`. See: the signer's row `not asked` with `no CRL from`. Then
+   `sudo systemctl start step-ca` on the signer's host.
 
 ## Who does what
 

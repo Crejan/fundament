@@ -83,7 +83,7 @@ def _playbook(tmp_path: Path, playbook: Path, *extra: str, **env: str
               "ansible_become": False}
     inventory = tmp_path / "inventory.yml"
     inventory.write_text(yaml.safe_dump({"all": {"hosts": {"docs": python}}}))
-    (tmp_path / "home").mkdir()
+    (tmp_path / "home").mkdir(exist_ok=True)
     env = {**os.environ, "HOME": str(tmp_path / "home"), "ANSIBLE_NOCOLOR": "1",
            "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections"), **env}
     done = subprocess.run(
@@ -166,6 +166,75 @@ def test_a_broker_row_ends_only_by_a_stored_block_or_a_person_it_does_not_know(t
     assert len(failed) == 2, said
     assert "page block exit 4: blocked, NOT stored: permission-denied" in failed[0]
     assert "page block exit 3: page block: no broker answers" in failed[1]
+
+
+# The directory's tools as the task files read them in raw mode: `nobody` holds no certificate,
+# `quill` holds two until they are revoked, and of `mute`'s one the CA cannot answer.
+IPA = """#!/bin/sh
+here=${0%/*}
+case "${0##*/} $1" in
+    "kinit -c") cat >/dev/null; echo "$2" >> "$here/tickets"; echo ticket > "$2" ;;
+    "kdestroy -c") : > "$2" ;;
+    "ipa cert-find")
+        case "$2" in
+            --user=nobody) echo "0 certificates matched"; exit 1 ;;
+            --user=mute) echo "  serial_number: 99" ;;
+            *) printf '  serial_number: %s\\n' 11 12 ;;
+        esac
+        echo "Number of entries returned" ;;
+    "ipa cert-show")
+        if [ "$2" = 99 ]; then echo "ipa: ERROR: the CA does not answer" >&2; exit 1; fi
+        echo "  serial_number: $2"
+        if grep -qx "$2" "$here/revoked" 2>/dev/null; then echo "  revocation_reason: 0"; fi ;;
+    "ipa cert-revoke") echo "$2" >> "$here/revoked" ;;
+    *) exit 2 ;;
+esac
+"""
+
+
+def test_a_revoked_certificate_is_not_held_at_the_directory_ca(tmp_path: Path):
+    """Status reads the CA in check mode, where a task not marked a read does not run and its
+    silence would read as nothing held; it revokes nothing and leaves no ticket. After the
+    offboarding's revocation the row is nothing; a serial the CA cannot answer for is not
+    asked."""
+    ask = next(a for a in leaver.asks(load_site(SITES / "example"), "alice")
+               if a["file"] == "directory_certificate")
+    tasks = tmp_path / "tasks"
+    shutil.copytree(LEAVER.parent, tasks)
+    copy = tasks / "leaver" / "directory_certificate.yml"
+    lookup = "lookup('fundament.core.secret', 'service/' ~ ask.service ~ '/admin-password')"
+    assert lookup in copy.read_text()
+    copy.write_text(copy.read_text().replace(lookup, "'no-password'"))
+    bin_ = tmp_path / "bin"
+    for tool in ("ipa", "kinit", "kdestroy"):
+        stand_in(bin_ / tool, IPA)
+    path = f"{bin_}{os.pathsep}{os.environ['PATH']}"
+
+    def rows(asks: list[tuple[str, bool]], *extra: str) -> list[tuple[str, str]]:
+        playbook = tmp_path / "ask.yml"
+        playbook.write_text(yaml.safe_dump([{"hosts": "docs", "gather_facts": False, "tasks": [
+            {"ansible.builtin.include_tasks": str(tasks / "leaver.yml"),
+             "loop": [{"ask": {**ask, "by": who, "target": "docs"}, "end": end}
+                      for who, end in asks],
+             "loop_control": {"loop_var": "run"},
+             "vars": {"ask": "{{ run.ask }}", "leaver_end": "{{ run.end }}"}}]}]))
+        done = _playbook(tmp_path, playbook, *extra, ANSIBLE_SHOW_CUSTOM_STATS="1", PATH=path)
+        said = done.stdout + done.stderr
+        assert done.returncode == 0, said
+        line = next(x for x in said.splitlines() if x.strip().startswith("docs: {"))
+        return [(r["state"], r["detail"])
+                for r in json.loads(line.split("docs: ", 1)[1])["person_status"]]
+
+    held, nothing, mute = rows([("quill", False), ("nobody", False), ("mute", False)],
+                               "--check")
+    assert held == ("held", "serial 11; serial 12")
+    assert nothing == ("nothing", "")
+    assert mute[0] == "not asked" and "could not answer for one" in mute[1]
+    assert not (bin_ / "revoked").exists()
+    assert rows([("quill", True)]) == [("nothing", "")]
+    assert (bin_ / "revoked").read_text().split() == ["11", "12"]
+    tickets = (bin_ / "tickets").read_text().split()
+    assert len(tickets) == 4 and not any(Path(t).exists() for t in tickets)
 
 
 def _names(path: Path) -> list[str]:

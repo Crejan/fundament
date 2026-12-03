@@ -13,7 +13,9 @@ The parsing is openssl's and ssh-keygen's: these programs only run them and shap
 - `fundament-ca-revoke` (the signer's host) revokes a serial, or every certificate still
   valid that the signer issued to a login. The signer logs each issued certificate as one
   JSON line (serial, subject, valid-to); the journal is the ledger, so it must keep at
-  least the longest validity the signer issues.
+  least the longest validity the signer issues. Which of them are revoked the signer's CRL
+  says, asked of the signer itself: it keeps no file of it. `--list` drops those and fails
+  where the CRL cannot be read.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import argparse
 import calendar
 import datetime
 import json
+import re
 import ssl
 import sys
 import time
@@ -39,6 +42,9 @@ NEXT_UPDATE = "fundament_crl_next_update_seconds"
 UNREADABLE = "fundament_cert_unreadable"
 TIMEOUT_SEC = 30.0
 _OPENSSL_TIME = "%b %d %H:%M:%S %Y GMT"
+# Where step-ca serves its CRL; `?pem` answers PEM instead of DER.
+CRL_PATH = "/1.0/crl?pem"
+_REVOKED = re.compile(r"^\s*Serial Number:\s*([0-9A-F]+)\s*$", re.M)
 
 Runner = Callable[[list[str]], Result]
 
@@ -133,6 +139,24 @@ def expiry_main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def fetch_crl(url: str, root: str) -> tuple[str, str]:
+    """(the CRL's PEM, "") over TLS checked against the site CA, or ("", why there is none)."""
+    context = ssl.create_default_context(cafile=root)
+    answer = http_request(url, timeout=TIMEOUT_SEC, context=context, max_bytes=16 << 20)
+    body = answer.body.decode("ascii", errors="replace") if answer.ok else ""
+    if "-----BEGIN X509 CRL-----" not in body:
+        return "", f"no CRL from {url}: {answer.error or answer.status}"
+    return body, ""
+
+
+def revoked_serials(pem: str) -> tuple[set[str], str]:
+    """(the serials, decimal, a CRL names, "") or (nothing, why openssl cannot read it)."""
+    result = run(["openssl", "crl", "-noout", "-text"], timeout=TIMEOUT_SEC, input=pem)
+    if not result.ok:
+        return set(), f"openssl cannot read the CRL: {result.stderr.strip()}"
+    return {str(int(found, 16)) for found in _REVOKED.findall(result.stdout)}, ""
+
+
 def crl_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fundament-crl-fetch", description=__doc__)
     parser.add_argument("--url", required=True, help="the signer's CRL, PEM")
@@ -141,12 +165,9 @@ def crl_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--restart", action="append", default=[],
                         help="a unit that reads the file; repeatable")
     args = parser.parse_args(argv)
-    context = ssl.create_default_context(cafile=args.root)
-    answer = http_request(args.url, timeout=TIMEOUT_SEC, context=context, max_bytes=16 << 20)
-    body = answer.body.decode("ascii", errors="replace") if answer.ok else ""
-    if not answer.ok or "-----BEGIN X509 CRL-----" not in body:
-        print(f"no CRL from {args.url}: {answer.error or answer.status}; "
-              f"{args.dest} kept", file=sys.stderr)
+    body, why = fetch_crl(args.url, args.root)
+    if why:
+        print(f"{why}; {args.dest} kept", file=sys.stderr)
         return 1
     try:
         held = Path(args.dest).read_text(encoding="ascii")
@@ -214,7 +235,8 @@ def revoke_main(argv: list[str] | None = None) -> int:
                         help="the longest validity the signer issues: the journal looked back")
     parser.add_argument("--unit", default="step-ca.service")
     parser.add_argument("--list", action="store_true",
-                        help="with --person: print the serials that would be revoked, revoke none")
+                        help="with --person: print the serials still valid and not on the "
+                             "signer's CRL, revoke none")
     args = parser.parse_args(argv)
     if args.list and not args.person:
         parser.error("--list goes with --person")
@@ -230,6 +252,13 @@ def revoke_main(argv: list[str] | None = None) -> int:
         serials = issued(log.stdout.splitlines(), args.person, time.time())
         reaches = journal_reaches_back(args.unit, args.days)
     if args.list:
+        if serials:
+            body, why = fetch_crl(args.ca_url + CRL_PATH, args.root)
+            gone, why = (set(), why) if why else revoked_serials(body)
+            if why:
+                print(why, file=sys.stderr)
+                return 1
+            serials = [s for s in serials if s not in gone]
         print("\n".join(serials), flush=True)
         return OPEN_LEDGER if not reaches else 0
     common = ["--ca-url", args.ca_url, "--root", args.root]
