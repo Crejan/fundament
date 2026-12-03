@@ -843,6 +843,9 @@ approval-broker:
     max_connections_per_address: {type: int, default: 64}
     # An identity group whose members administer the broker; empty: none.
     administrators_group: {type: str, default: ""}
+    # On a site with a directory: the age past which the broker refuses directory.json, which
+    # the sync writes every 300 s; three days. Not read on a local site.
+    directory_max_age_seconds: {type: int, default: 259200}
     # Exactly one of path (on the controller) and url; left out until the archive is built,
     # its provider then carries a finding and does not converge.
     release:

@@ -78,11 +78,13 @@ person the broker does not know; anything else is `not ended:` with the broker's
 - **One transaction.** The offboarding runs to its end. A holder that fails is fixed by the
   admin at once, whichever service it is, otherwise nobody can be sure the person is blocked.
 - **What keeps a leaver from approving** is that the broker learns of the deactivation, through
-  the converge of its host on a local site and through the sync on a directory site (not built:
-  the product refuses a broker's converge there,
-  [../model/approvals.md#directoryjson](../model/approvals.md#directoryjson)), and accepts no
-  approval from a person who is not active. `page block` in the offboarding makes it immediate,
-  at any position in the run.
+  the converge of its host on a local site and through the sync on a site with a directory, which
+  reads a disabled entry (the site's own directory) or lost memberships (a hosted one) within
+  300 s ([../model/approvals.md#on-a-site-with-a-directory](../model/approvals.md#on-a-site-with-a-directory)),
+  and accepts no approval from a person who is not active. `page block` in the offboarding makes
+  it immediate, at any position in the run, and is what stops someone while the directory does
+  not answer the sync: the broker keeps the last answer until it is older than
+  `directory_max_age_seconds`.
 - **Converge the broker's host** (`fundament converge --limit <host> --no-hubs`): the person
   leaves its site file and their certificates are removed. A block stays in the broker's
   register.

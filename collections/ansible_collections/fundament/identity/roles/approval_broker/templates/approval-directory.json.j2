@@ -1,0 +1,4 @@
+{{ approval_broker_directory_sync.reader
+    | combine(approval_broker_sync_credentials[approval_broker_directory_sync.reader.source],
+              {"output": approval_broker_directory_file})
+    | to_nice_json(indent=2) }}

@@ -35,7 +35,6 @@ It runs on the host kit's interpreter, which sees no distribution packages, so
 the directory is asked through `ldapsearch` and certificates through `openssl`.
 """
 
-import base64
 import calendar
 import http.server
 import os
@@ -47,6 +46,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from fundament_host import CommandFailed, env, journal, metric, render_metrics, tool
+from fundament_host.ldif import escape_filter, parse_ldif
 
 log = journal("fundament-ipa-access-exporter")
 
@@ -172,37 +172,6 @@ def rdn_value(dn, attr):
     return re.sub(r"\\(.)", r"\1", m.group("value"))
 
 
-def parse_ldif(text):
-    """Entries of `ldapsearch -LLL -o ldif-wrap=no` as (dn, {attribute: [bytes]}),
-    attribute names lowercased and without their options (`;binary`). Strict:
-    a line that is not LDIF raises, because a half-read answer is a scrape
-    that drops members."""
-    entries, entry = [], None
-    for line in text.splitlines():
-        if not line.strip():
-            entry = None
-            continue
-        if line.startswith("#"):
-            continue
-        name, marker, rest = line.partition(":")
-        if not marker or line[0] == " " or rest.startswith("<"):
-            raise ValueError(f"not an LDIF line: {line[:60]!r}")
-        # `attr:: base64`, for a certificate and for any value that is not plain ASCII.
-        if rest.startswith(":"):
-            value = base64.b64decode(rest[1:].strip(), validate=True)
-        else:
-            value = rest.strip().encode("utf-8")
-        key = name.lower().split(";")[0]
-        if key == "dn":
-            entry = {}
-            entries.append((value.decode("utf-8", "replace"), entry))
-        elif entry is not None:
-            entry.setdefault(key, []).append(value)
-        elif key != "ref":  # a search reference stands alone and names another server
-            raise ValueError(f"an LDIF attribute outside an entry: {line[:60]!r}")
-    return entries
-
-
 def search(password, rdn, filterstr, attrs):
     """One subtree search under BASE_DN. The password goes to the child on
     stdin: `-y` takes the whole file as the password, trailing newline
@@ -247,11 +216,6 @@ def search(password, rdn, filterstr, attrs):
 
 def text(value):
     return value.decode("utf-8", "replace")
-
-
-def escape_filter(value):
-    """RFC 4515: the five characters a filter value may not carry bare."""
-    return "".join(f"\\{ord(char):02x}" if char in "\\*()\0" else char for char in value)
 
 
 class CrlCache:

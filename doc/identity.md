@@ -271,8 +271,11 @@ The broker `page` of the approval tools on the provider of the site's `approval-
 on Debian: it weighs a person's approval and vouches for it in its own name. It sits here
 because it is an authority over persons: it holds their approval certificates, issued by the
 approvals CA on the controller (`site_ca_sign` kind `ssh_user`), beside its own. What the model
-says of it, the files it reads, its order of work and the hand check:
-[model/approvals.md](model/approvals.md). Every input is bound by `bind_approval_broker`; a
+says of it, the files it reads, its order of work and the hand checks:
+[model/approvals.md](model/approvals.md). On a site with a directory its `directory.json` is
+kept by the host's sync, bound as the host itself
+([model/approvals.md#on-a-site-with-a-directory](model/approvals.md#on-a-site-with-a-directory)).
+Every input is bound by `bind_approval_broker`; a
 binding without `release` refuses the host, and so does a missing public half of the approvals CA
 or of the broker's key until `fundament secret init` writes it and the site commits it. Where the
 site pins `pledge`, the settings carry `client_release` (the tag `pledge --version` names and the

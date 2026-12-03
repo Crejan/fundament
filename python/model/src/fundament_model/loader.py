@@ -29,7 +29,9 @@ from .approvals import (
     APPROVAL_CA,
     BROKER_KEY,
     approval_broker,
+    approval_jobs,
     as_of_problem,
+    check_approval_jobs,
     check_approval_keys,
     check_approvals,
 )
@@ -670,6 +672,10 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         c.problems += check_edge(site, addresses)
         c.problems += check_idp(site)
     if not c.problems:
+        # approvals: the directory sync's job beside the declared ones, once the backend and
+        # the broker's host are known.
+        c.problems += check_approval_jobs(site, declared_jobs)
+        site = replace(site, jobs={**site.jobs, **approval_jobs(site)})
         c.problems += check_rules(site, addresses)
         check_ops(c, site)
     if not c.problems:

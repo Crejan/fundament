@@ -1,0 +1,71 @@
+---
+# On a site with a directory: the kit program that writes directory.json, its settings, and one
+# read now. The timer that runs it every 300 s is monitored_job's, from the model's job.
+
+- name: Install what the sync asks the directory with
+  ansible.builtin.apt:
+    name: "{{ approval_broker_sync_packages[approval_broker_directory_sync.reader.source][ansible_facts['os_family']] }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: approval_broker_sync_install
+
+- name: Put the sync program on the path
+  ansible.builtin.file:
+    src: "{{ approval_broker_directory_sync.kit_prefix }}/current/venv/bin/fundament-approval-directory"
+    dest: /usr/local/sbin/fundament-approval-directory
+    state: link
+    force: true
+  register: approval_broker_sync_link
+
+- name: Create the product's configuration directory
+  ansible.builtin.file:
+    path: "{{ approval_broker_sync_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Names and paths only; the keytab and the client key stay where the directory client holds them.
+- name: Write the sync's settings
+  ansible.builtin.template:
+    src: approval-directory.json.j2
+    dest: /etc/fundament/approval-directory.json
+    owner: root
+    group: root
+    mode: "0644"
+  register: approval_broker_sync_settings
+
+- name: Look for directory.json
+  ansible.builtin.stat:
+    path: "{{ approval_broker_directory_file }}"
+    get_checksum: false
+    get_mime: false
+  register: approval_broker_sync_file
+
+- name: Note whether directory.json has to be read now
+  ansible.builtin.set_fact:
+    approval_broker_sync_due: >-
+      {{ approval_broker_sync_settings is changed or approval_broker_sync_link is changed
+         or not approval_broker_sync_file.stat.exists }}
+
+- name: Say that the real run reads the directory
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run runs fundament-approval-directory, which writes
+      {{ approval_broker_directory_file }} from the directory or fails
+  when:
+    - ansible_check_mode
+    - approval_broker_sync_due
+  changed_when: true
+
+# Between converges the timer reads; here a new or changed sync proves it can, so a reader the
+# directory refuses fails the converge rather than a timer nobody watches yet.
+- name: Read the directory once
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-approval-directory]
+    chdir: /
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - approval_broker_sync_due

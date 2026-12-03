@@ -13,10 +13,14 @@ and the certificate in place. One handler chain: `page check` as `page-svc` in a
 given the same credential (`/etc/page/check.json`, the settings but that path), restart,
 `page status` until it answers, exit 0 with the directory loaded.
 
-Inputs: all bound by `bind_approval_broker` (release, listeners, limits, the two files, the
-public halves, the key's slot, the certificates, `client_release`: the pinned `pledge` as tag
-and `sha256:<hex>`, empty where none); mechanism defaults for the clock slack, certificate days
-and the readiness wait.
+On a site with a directory the role writes no `directory.json`: it sets up the kit's
+`fundament-approval-directory`, runs it once where the sync changed or the file is missing, and
+states `directory_max_age_seconds`; the timer is `monitored_job`'s (job `approval-directory`).
+
+Inputs: all bound by `bind_approval_broker` (release, listeners, limits, the site file,
+directory.json or how the sync reads it, the converge's time, the public halves, the key's slot,
+the certificates, `client_release`: the pinned `pledge` as tag and `sha256:<hex>`, empty where
+none); mechanism defaults for the clock slack, certificate days and the readiness wait.
 
 Traps: the release is built from the tools' commit the site pins, `cdf9039` or later (one release
 for both roles, `player` enforces the floor); `BUILD-INFO` and `page --version` ("built from
@@ -35,5 +39,7 @@ refuses outside a converge
 (no `as_of`) and on a host whose clock is behind the pinned site commit. The state directory is
 never touched once made. The broker runs `/usr/bin/ssh-keygen` by that path, never from PATH:
 the role installs `openssh-client` and refuses the host unless that file is executable; without
-it the broker starts and vouches for nothing (`page status`: ssh-keygen-unusable, exit 7). A dry
-run on a fresh host writes nothing under `/etc/page`.
+it the broker starts and vouches for nothing (`page status`: ssh-keygen-unusable, exit 7). With
+a directory the release is `e65dd17` or later (an older `page check` refuses the age), and no
+test meets a real directory: the hand check `doc/model/approvals.md#hand-check-directory` comes
+before anyone relies on it. A dry run on a fresh host writes nothing under `/etc/page`.

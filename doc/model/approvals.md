@@ -21,6 +21,7 @@ callers itself (`own_auth`). Parameters:
 |---|---|---|
 | `waiting_per_agent`, `max_connections`, `max_connections_per_address` | int, 5, 512, 64 | the tool's limits, its own defaults |
 | `administrators_group` | str, empty | an identity group whose members administer the broker |
+| `directory_max_age_seconds` | int, 259200 (three days) | on a site with a directory, the age past which the broker refuses [directory.json](#on-a-site-with-a-directory), from 60 to 31536000; not read on a local site |
 | `release` | record, required, `role_only` | the archive: exactly one of `path` (on the controller) and `url` (https), and its `sha256` |
 | `client_release` | record, empty | the release of `pledge` the site has pinned for its persons' machines: `tag`, the tag the source was built from, the one `pledge --version` names (`0.0.0 (release <tag>, built from <commit12>)`), such as `release-2026-11-30`: a letter or digit, then letters, digits, `.`, `_` or `-`, at most 64; never the name of the page the package is published under. `sha256`, the digest of what a person installs (today the darwin archive of that release), which the person compares by hand; `pledge` compares the tag only. `url`, where a person gets that file (https, optional, for the user guide alone). Left out, nobody is invited |
 
@@ -293,14 +294,87 @@ its members among them); no other member exists, and no other person's name
 reaches the broker's host. `as_of` is the
 caller's: the time of the site commit the converge pins, so the file stays
 while the model stays; the function reads no clock. On a directory or
-hosted site the file comes from the directory, not from the model.
+hosted site the file comes from the directory ([below](#on-a-site-with-a-directory)).
 
 How the time reaches the binding: the runner reads the committer time of the
 commit its boundary pinned (`boundary.commit_time`, UTC to the second) and
 writes it as `as_of` into the run's inventory source; the inventory plugin
 loads the site with it, `load_site(site_dir, as_of=...)`, and it is
 `Site.as_of`. Outside a converge it is `None` and the binding gives the role
-an empty map, which the role refuses: no stand-in time is ever written.
+an empty map and no time, which the role refuses: no stand-in time is ever written.
+
+### On a site with a directory
+
+On a directory (FreeIPA) or hosted-ldap site the role writes no `directory.json`. The kit
+program `fundament-approval-directory` on the broker's host writes it, with the `source`
+`freeipa` or `hosted-ldap`, `as_of` the time the run began to ask, and the same `v`, `active`
+and `members`. It is a job of the model, `approval-directory`, which the model adds on the
+broker's host: a run every 300 s, its outcome in `fundament_job_last_run` and
+`fundament_job_last_success`, its unit among the monitored ones; a declared job of that name
+does not load. The running broker takes a changed file within a minute, without a restart, and
+refuses it once it is older than `directory_max_age_seconds`, which the role states in the
+broker's settings: then nobody gets a standing or a clearance (`page status`:
+`directory-stale`, exit 5). Stopping someone at once is `page block`
+([../operate/offboard-person.md#the-approval-broker](../operate/offboard-person.md#the-approval-broker)).
+
+**The release.** `directory_max_age_seconds` and the reread of a changed file need the
+approval tools' commit `e65dd17` or later. An older release refuses the setting: `page check`
+fails in the handler chain before the restart.
+
+The sync asks for the persons of the site file and the groups its services name, nothing else:
+
+| | `freeipa` | `hosted-ldap` |
+|---|---|---|
+| bound as | the host's own principal `host/<realm name>@<REALM>`, a ticket from `/etc/krb5.keytab`, GSSAPI over LDAPS, the server verified by `/etc/ipa/ca.crt` | the host's LDAP client certificate and key, the files `ldap_client` writes; the server verified by the system's CA bundle |
+| asked | the realm's directory servers; users under `cn=users,cn=accounts`, groups under `cn=groups,cn=accounts` of the realm domain's DN | the provider's `uri`, `users` and `groups` |
+| `active` | found, and not locked (`nsAccountLock`); an expiry date or a password lockout is not read | found as a member of at least one of the groups; no suspended state is read ([../adr/hosted-directory-access-ends-by-membership-and-key.md](../adr/hosted-directory-access-ends-by-membership-and-key.md)) |
+| `members` | per group, the active persons whose `memberOf` names it, nested membership included | per group, the active persons whose `memberOf` names it |
+
+The broker's host is a realm member on a directory site (a class that joins the realm,
+`directory-client`); one that is not is a finding and does not converge. Realm members reach
+the directory's `ldaps` by the derived `directory` flows. On a hosted site the host is a managed
+one, whose LDAP client in the provider's console needs "read user information" and "read group
+information", and it reaches the provider as `ldap_client` does.
+
+**Nothing changes** unless every question was answered whole. A directory that does not answer,
+an answer cut short by a size or time limit, a reference to another server, text that is no
+LDIF, two entries for one name, or a group of the site file the search does not find (renamed,
+deleted or unreadable) leave the standing file and fail the run; the journal of
+`approval-directory.service` says which. A group found without members is an empty list. A
+person the search does not find is not active.
+
+The role installs `ldap-utils` (freeipa also `krb5-user` and
+`libsasl2-modules-gssapi-mit`), links the program, writes
+`/etc/fundament/approval-directory.json` (names and paths, no secret) and, where the program's
+link or those settings changed or no `directory.json` is there, runs the sync once before the
+broker starts, so a reader the directory refuses fails the converge. The timer is
+`monitored_job`'s, later in the same converge.
+
+<a id="hand-check-directory"></a>
+### Hand check: a leaver leaves directory.json
+
+The tests meet a stand-in for `ldapsearch`, no directory: not shown are the bind of either
+identity, what it may read, and the form of a real answer. The operator runs this once per
+backend a site has, **before anyone relies on it**, with a throwaway person who holds approval
+keys and is in one of the groups, after the broker's host has converged. Record the property
+`approval_directory_drops_a_leaver`, the date, the site commit and the product commit, the
+backend and each result. Valid for that commit only.
+
+1. On the broker's host: `sudo systemctl start approval-directory.service; echo "exit $?"`:
+   `exit 0`. `sudo cat /etc/page/directory.json`: `source` the backend's, the throwaway in
+   `active` and in `members` of its group.
+2. `sudo page status`: `directory: source <freeipa or hosted-ldap>, as of <now>`, and
+   `directory age seconds:` with `directory_max_age_seconds: 259200` or the site's value.
+3. Take the person out of the directory's access. **freeipa:** on the directory server,
+   `kinit admin`, then `ipa user-disable <throwaway>`. **hosted-ldap:** at the provider, remove
+   the throwaway from every group the broker's services name (a suspension alone is not read).
+4. On the broker's host: `sudo systemctl start approval-directory.service; echo "exit $?"`:
+   `exit 0`, and `sudo cat /etc/page/directory.json`: the throwaway is in neither `active` nor
+   any list of `members`. A name still there fails the check: on freeipa the host's principal
+   may not read `nsAccountLock`, on a hosted directory a removed membership may take longer to
+   show (record how long, with the timer left running).
+5. Give the access back (`ipa user-enable <throwaway>`, or the memberships at the provider),
+   run step 4's start again: the name is back.
 
 ## A person's machine
 
@@ -406,6 +480,8 @@ On a site that binds a broker or a service for agents, refused at load:
   canonical absolute path, a `sha256` that is not 64 lowercase hex digits;
 - a `client_release` with a part stated and a `tag` outside its grammar or a
   `sha256` that is not 64 lowercase hex digits;
+- a `directory_max_age_seconds` outside 60 to 31536000; a job of `jobs.yml`
+  named `approval-directory` on a site with a directory and a broker;
 - on a local site: a person a service for agents admits (enabled, with
   approval keys, in one of its groups) without an account on each of its
   hosts (`local_users`); an `administrators_group` no account on the
@@ -443,6 +519,9 @@ and the load shows it once. The binding also refuses the host while
 `public/site/ca/approvals.pub` is missing, and while the broker's host has no
 DNS name. On a local site, a provider where no local user is in the group of
 `rt-tuning` is a finding: the right admits nobody there.
+On a directory site, a broker's host that is no realm member (or has no realm name) is refused
+the broker's input `approval_broker_directory_sync`; on a site with a directory, so is one the
+product does not converge ([above](#on-a-site-with-a-directory)).
 
 ## Queries
 
@@ -453,7 +532,10 @@ of the site file; `approval_hosts(site)` the hosts with their keys;
 `broker_endpoint(site)` the DNS name and port the broker is dialled at;
 `agent_url(site, agent)` the URL an agent reaches a service by;
 `client_release(site)` the pinned release of `pledge`; `setup_members(site)`
-what a site bundle says of the site, or every reason there is none yet.
+what a site bundle says of the site, or every reason there is none yet;
+`approval_directory(site, as_of)` a local site's `directory.json`,
+`approval_reader(site)` what the sync asks a directory for, `approval_jobs(site)`
+the sync's job.
 
 ## The broker's role
 
@@ -463,10 +545,10 @@ the tools' install document's (section 9):
 
 1. Refuses, before it makes anything: a release without exactly one of path
    and https url, a malformed sha256 or archive name; a `client_release` that is
-   neither empty nor exactly a tag and a `sha256:<64 hex>`; a run without `as_of`
-   (outside a converge); a host whose clock is more than
-   `approval_broker_clock_slack` (5) seconds behind `as_of`, since the broker
-   would refuse `directory.json` and admit nobody.
+   neither empty nor exactly a tag and a `sha256:<64 hex>`; a run without the site
+   commit's time (outside a converge); a host whose clock is more than
+   `approval_broker_clock_slack` (5) seconds behind it, since the broker
+   would refuse a `directory.json` of that time and admit nobody.
 2. Installs `sudo` (Ansible's way to run a command as the account; the
    baseline installs it only for a grant) and `openssh-client`, and refuses a
    host whose `/usr/bin/ssh-keygen` is not an executable file (the broker runs
@@ -488,7 +570,8 @@ the tools' install document's (section 9):
    [above](#tls-from-the-site-ca), the listener from the `https` endpoint on
    `0.0.0.0`, `"log": "stderr"`, the limits, the administrators' group where
    set, `client_release` where the site pins `pledge`: `tag` and `sha256` as
-   `sha256:<hex>`, no url), the check's `/etc/page/check.json`, `site.json`, `directory.json`
+   `sha256:<hex>`, no url; on a site with a directory `directory_max_age_seconds`), the
+   check's `/etc/page/check.json`, `site.json`, `directory.json` (a local site)
    and `site-ca.pub`, all root 0644.
 6. The broker's key from `service/<broker>/signing-key` (`page-svc`, 0600,
    `secret_file`, no_log), its public half beside it and its certificate
@@ -505,14 +588,15 @@ the tools' install document's (section 9):
    `page.service.d/administrators.conf` with `SupplementaryGroups=` where the
    binding sets `administrators_group`, removed where it does not.
 9. `page init` as `page-svc` where `register.json` is absent (it reads the
-   settings, so it comes after them); the unit enabled. A broker that is not
-   running is started through the chain.
+   settings, so it comes after them); the unit enabled; on a site with a directory the
+   sync set up and, where due, run ([above](#on-a-site-with-a-directory)). A broker that
+   is not running is started through the chain.
 
 Every write of 3, 5, 6 and 8 notifies one handler chain, in order: `page
 check` as `page-svc` in a transient unit given the TLS key
 ([above](#tls-from-the-site-ca)); restart; `page status` until it no longer exits 3 (no
-broker answers); then exit 0 and the line `directory: source model, as of`
-are asserted, and a failure prints the tool's lines (5 no valid
+broker answers); then exit 0 and the line `directory: source <model, freeipa or
+hosted-ldap>, as of` are asserted, and a failure prints the tool's lines (5 no valid
 `directory.json` or register, 6 a person without a valid certificate, 7 no
 valid certificate of its own). Handlers, because the converge forces them: a
 failed check ends the chain for that host before a restart puts the broker
@@ -789,7 +873,8 @@ On the broker guest, as root, after the first converge of the broker:
 2. `/usr/local/bin/page status; echo "exit $?"` (as an administrator, or as
    root): `exit 0`, a line `administrators: group <the group> (gid N)` where
    one is set, a line `directory: source model, as of <the pinned commit's
-   time>`, the broker's certificate with its days left, and no line saying
+   time>` (a site with a directory: [its own check](#hand-check-directory)), the broker's
+   certificate with its days left, and no line saying
    `ssh-keygen-unusable`.
 3. `journalctl -u page.service -o cat --no-pager -n 50`: the line
    `page: ready: the administrators' socket and the listeners are up`; every

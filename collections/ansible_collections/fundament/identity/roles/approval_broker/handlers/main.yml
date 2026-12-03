@@ -52,7 +52,9 @@
   ansible.builtin.assert:
     that:
       - approval_broker_status.rc == 0
-      - "approval_broker_status.stdout is search('(?m)^directory: source model, as of ')"
+      - >-
+        approval_broker_status.stdout is search('(?m)^directory: source '
+        ~ (approval_broker_directory_sync.reader.source | default('model')) ~ ', as of ')
     fail_msg: >-
       page status exits {{ approval_broker_status.rc }} (3 no broker answers, 5 no valid
       directory.json or register, 6 a person without a valid certificate, 7 no valid certificate

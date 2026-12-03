@@ -18,6 +18,8 @@
         or approval_broker_administrators_group is match('[a-z_][a-z0-9_-]*\Z')
       - approval_broker_ca_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
       - approval_broker_key_public is match('(ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/]+=*( [^\n]*)?\Z')
+      - not approval_broker_directory_sync
+        or approval_broker_directory_sync.reader.source in approval_broker_sync_credentials
       - not approval_broker_client_release
         or (approval_broker_client_release | list | sort == ['sha256', 'tag']
             and approval_broker_client_release.tag is match('[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z')
@@ -28,14 +30,18 @@
       that is empty or exactly a tag and a sha256:<64 hex> digest
     quiet: true
 
-# directory.json states the time of the site commit the converge pins; outside a converge the
-# binding has none, and a stand-in time would make every run a change.
-- name: Refuse a run that does not state the directory's time
+# A local site's directory.json states the time of the site commit the converge pins, and
+# every site's host clock is held to it; outside a converge the binding has none, and a
+# stand-in time would make every run a change.
+- name: Refuse a run that does not state the site commit's time
   ansible.builtin.assert:
-    that: approval_broker_directory.as_of | default('') is match('[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z')
+    that:
+      - approval_broker_as_of is match('[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z')
+      - approval_broker_directory_sync | length > 0
+        or approval_broker_directory.as_of | default('') == approval_broker_as_of
     fail_msg: >-
-      approval_broker_directory holds no as_of: directory.json carries the time of the site
-      commit `fundament converge` pins, which no other run knows
+      approval_broker_as_of and, on a local site, approval_broker_directory carry the time of
+      the site commit `fundament converge` pins, which no other run knows
     quiet: true
 
 - name: Read the host's clock
@@ -46,18 +52,19 @@
   check_mode: false
 
 # The broker refuses a directory.json more than 60 s ahead of its clock and then admits nobody.
-# A host whose clock is behind the pinned commit lacks time sync: the fault to see, not to hide.
+# A host whose clock is behind the pinned commit lacks time sync: the fault to see, not to hide,
+# whoever writes the file.
 - name: Refuse a host whose clock is behind the pinned site commit
   ansible.builtin.assert:
     that: >-
-      ((approval_broker_directory.as_of | to_datetime(approval_broker_time_format))
+      ((approval_broker_as_of | to_datetime(approval_broker_time_format))
        - (approval_broker_clock.stdout | to_datetime(approval_broker_time_format))).total_seconds()
       <= approval_broker_clock_slack
     fail_msg: >-
       the host's clock reads {{ approval_broker_clock.stdout }}, behind
-      {{ approval_broker_directory.as_of }}, the time of the site commit this converge pins
-      (directory.json's as_of): the broker would refuse directory.json and admit nobody. Set
-      the host's time (its time sync), then converge again.
+      {{ approval_broker_as_of }}, the time of the site commit this converge pins: the broker
+      would refuse a directory.json of that time and admit nobody. Set the host's time (its
+      time sync), then converge again.
     quiet: true
 
 # Ansible's become runs a command as the broker's account through sudo; the managed baseline
@@ -258,6 +265,13 @@
     daemon_reload: true
   register: approval_broker_enabled
   when: not (ansible_check_mode and (approval_broker_unit_file is changed or approval_broker_release_new is changed))
+
+# On a site with a directory; before the broker is started, so it starts with the answer.
+- name: Set up the directory sync and read the directory once
+  ansible.builtin.include_tasks: directory_sync.yml
+  when:
+    - approval_broker_directory_sync | length > 0
+    - approval_broker_config_dir not in approval_broker_dirs_new
 
 # A broker that is down although nothing changed is started through the same chain, so the
 # check still comes first.

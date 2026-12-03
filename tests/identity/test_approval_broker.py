@@ -7,13 +7,17 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
 import yaml
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 
+from fundament_host import approval_directory as sync
 from fundament_model import load_site
 from fundament_model.approvals import release_pin
 from fundament_model.bindings import Refusal
+from fundament_model.errors import ModelError
+from fundament_model.operations import monitored_units
 from fundament_model.profile_table import bound_values
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,8 +73,8 @@ def _site(tmp_path: Path, release: bool = True, group: str = "team") -> Path:
     return site
 
 
-def _bound(site_dir: Path, as_of: str | None = AS_OF) -> dict:
-    values, problems = bound_values(load_site(site_dir, as_of=as_of), "jump")
+def _bound(site_dir: Path, as_of: str | None = AS_OF, host: str = "jump") -> dict:
+    values, problems = bound_values(load_site(site_dir, as_of=as_of), host)
     assert problems == []
     return {k.removeprefix(PREFIX): p.value for k, p in values.items() if k.startswith(PREFIX)}
 
@@ -108,6 +112,84 @@ def test_the_files_the_role_renders_have_the_shape_of_the_tools_examples(tmp_pat
     # The settings name the administrators' group only where the binding sets one.
     assert set(_render("page.json.j2", _bound(_site(tmp_path / "none", group="")))) == (
         SETTINGS - {"administrators_group"})
+
+
+def _directory_site(tmp_path: Path, fixture: str, host: str, person: str, group: str,
+                    **params) -> Path:
+    """A copy of a fixture site with a directory, the broker and a service for agents on
+    `host`, `person` with approval keys."""
+    site = tmp_path / fixture
+    shutil.copytree(SITES / fixture, site)
+    services = yaml.safe_load((site / "services.yml").read_text())
+    release = {"path": "/srv/tools.tar.gz", "sha256": SHA}
+    services["approvals"] = {"type": "approval-broker", "provided_by": {"host": host},
+                             "params": {"release": release, **params}}
+    services["agents"] = {"type": "player", "provided_by": {"host": host},
+                          "params": {"groups": [group], "release": release}}
+    (site / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    persons = yaml.safe_load((site / "persons.yml").read_text())
+    persons[person]["approval_keys"] = {p: {"key": _public()} for p in PURPOSES}
+    (site / "persons.yml").write_text(yaml.safe_dump(persons, sort_keys=False))
+    for ref in ("site/ca/approvals", "service/approvals/signing-key"):
+        half = site / "public" / f"{ref}.pub"
+        half.parent.mkdir(parents=True, exist_ok=True)
+        half.write_text(_public() + "\n")
+    return site
+
+
+@pytest.mark.parametrize(("fixture", "host", "person", "group", "source"), [
+    ("example", "jump", "alice", "team", "freeipa"),
+    ("example-hosted", "docs", "ann", "engineers", "hosted-ldap")])
+def test_on_a_site_with_a_directory_a_job_on_the_brokers_host_keeps_directory_json(
+        tmp_path, fixture, host, person, group, source):
+    """The role renders no directory.json there: it renders the settings the sync's own schema
+    takes, tells the broker the age to refuse the file past, and the sync is a job of the
+    model, so the job metrics and alerts cover it."""
+    site_dir = _directory_site(tmp_path, fixture, host, person, group)
+    bound = _bound(site_dir, host=host)
+    assert bound["approval_broker_directory"] == {}
+    assert bound["approval_broker_as_of"] == AS_OF
+    assert _render("page.json.j2", bound)["directory_max_age_seconds"] == 259200
+    rendered = tmp_path / "approval-directory.json"
+    rendered.write_text(json.dumps(_render("approval-directory.json.j2", bound)))
+    settings = sync.settings(str(rendered))
+    assert (settings["source"], settings["persons"], settings["groups"]) == (
+        source, [person], [group])
+    assert settings["output"] == "/etc/page/directory.json"
+    if source == "freeipa":
+        assert settings["uri"] == "ldaps://dir1.office.example.org:636"
+        assert settings["principal"] == "host/jump.example.org@EXAMPLE.ORG"
+        assert settings["user_base"] == "cn=users,cn=accounts,dc=realm,dc=example,dc=org"
+    else:
+        # The files ldap_client writes.
+        client = (ROLE.parents[2] / "linux" / "roles" / "ldap_client" / "templates"
+                  / "sssd.conf.j2").read_text()
+        assert f"ldap_tls_cert = {settings['certificate']}\n" in client
+        assert f"ldap_tls_key = {settings['key']}\n" in client
+    site = load_site(site_dir, as_of=AS_OF)
+    job = site.jobs["approval-directory"]
+    assert (job.host, job.schedules[0].on_calendar) == (host, "*:0/5")
+    assert job.command == "/usr/local/sbin/fundament-approval-directory"
+    assert "approval-directory.service" in monitored_units(site, host)
+    # A local site writes the file from the model, and states no age: it ages from a commit.
+    local = _bound(_site(tmp_path / "local"))
+    assert local["approval_broker_directory_sync"] == {}
+    assert "directory_max_age_seconds" not in _render("page.json.j2", local)
+
+
+def test_a_brokers_host_outside_the_realm_is_a_finding_that_refuses_its_converge(tmp_path):
+    site = load_site(_directory_site(tmp_path, "example", "anchor1", "alice", "team"),
+                     as_of=AS_OF)
+    refused = bound_values(site, "anchor1")[0][f"{PREFIX}approval_broker_directory_sync"].value
+    assert isinstance(refused, Refusal) and "no realm member" in refused.why
+    assert refused.why in site.findings
+
+
+def test_the_age_is_one_the_broker_takes(tmp_path):
+    site_dir = _directory_site(tmp_path, "example", "jump", "alice", "team",
+                               directory_max_age_seconds=30)
+    with pytest.raises(ModelError, match="directory_max_age_seconds"):
+        load_site(site_dir)
 
 
 def test_the_settings_pin_the_tag_pledge_was_built_as_and_no_url(tmp_path):

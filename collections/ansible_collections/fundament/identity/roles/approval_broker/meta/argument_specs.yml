@@ -65,8 +65,24 @@ argument_specs:
         type: dict
         required: true
         description: >-
-          directory.json, `approval_directory` at the time of the site commit the converge pins;
-          empty outside a converge, which the role refuses. Bound.
+          directory.json of a local site, `approval_directory` at the time of the site commit
+          the converge pins; empty outside a converge and on a site with a directory. Bound.
+      approval_broker_directory_sync:
+        type: dict
+        required: true
+        description: >-
+          Empty on a local site. On a site with a directory the role writes no directory.json,
+          the host's sync does: `reader`, the settings of `fundament-approval-directory` but its
+          output and credential paths (`source` freeipa or hosted-ldap, `uri`, `user_base`,
+          `group_base`, `persons`, `groups`; freeipa: `principal`, the host's own);
+          `max_age_seconds`, the broker's `directory_max_age_seconds`; `kit_prefix`, the host
+          kit's. Bound.
+      approval_broker_as_of:
+        type: str
+        required: true
+        description: >-
+          The time of the site commit the converge pins, UTC to the second; empty outside a
+          converge, which the role refuses. Bound.
       approval_broker_ca_public:
         type: str
         required: true

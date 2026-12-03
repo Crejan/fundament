@@ -31,6 +31,7 @@ from .approvals import (
     approval_broker,
     approval_directory,
     approval_principals,
+    approval_reader,
     approval_signers,
     approval_tls_units,
     approval_view,
@@ -91,7 +92,7 @@ from .guests import (
     guest_mounts,
     reach_hop,
 )
-from .hosted import external_issuer, group_mail, hosted_ldap
+from .hosted import HOSTED_LDAP, external_issuer, group_mail, hosted_ldap
 from .hostnet import (
     accept_ra,
     default_of,
@@ -3863,22 +3864,61 @@ def _release(site: Site, host: str, svc: Any, param: str = "release") -> Any:
             if param in svc.unstated else dict(svc.params[param]))
 
 
+def _directory_sync(site: Site, host: str, max_age: int) -> dict[str, Any] | Refusal:
+    """On a site with a directory, how the broker's host keeps directory.json: what the sync
+    asks and where, as whom where the model says it (freeipa: the host's own principal), the
+    age the broker refuses the file past, and the kit's prefix."""
+    if not converged(site, host):
+        return Refusal(f"host {host}: the approval broker's directory sync runs on a host the "
+                       "product converges (class managed)")
+    reader = approval_reader(site)
+    if backend(site) == HOSTED_LDAP:
+        hosted = hosted_ldap(site)
+        assert hosted is not None  # the backend says so
+        reader |= {"uri": hosted.uri, "user_base": hosted.users, "group_base": hosted.groups}
+    else:
+        if not realm_member(site, host):
+            return Refusal(f"host {host}: the approval broker's directory sync reads the "
+                           f"directory as the host's own principal, and {host} is no realm "
+                           "member; give it a class that joins the realm (directory-client)")
+        info = realm(site)
+        urls = []
+        for name in directory_services(site):
+            for server in providers(site, name):
+                dns = realm_name(site, server)
+                if dns is None:
+                    return Refusal(f"host {host}: the directory server {server} has no realm "
+                                   "name the sync could verify its certificate by")
+                urls.append(f"ldaps://{dns}:{_port(site.services[name], 'ldaps')}")
+        own = _fqdn_or_refusal(site, host, "the host")
+        if isinstance(own, Refusal):
+            return own
+        kind = site.services[directory_services(site)[0]].type
+        containers = site.catalogue.service_types[kind].directory or {}
+        base = ",".join(f"dc={label}" for label in info.domain.split("."))
+        reader |= {"uri": " ".join(urls), "user_base": f"{containers['users']},{base}",
+                   "group_base": f"{containers['groups']},{base}",
+                   "principal": f"host/{own}@{info.name}"}
+    return {"reader": reader, "max_age_seconds": max_age,
+            "kit_prefix": _level_value(site, host, KIT_PREFIX)}
+
+
 def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
-    """The broker's release, listeners and limits, the site file and directory.json, the
-    approvals CA's and its own key's public halves, its key's slot, the persons'
-    certificates the CA issues, and the pinned pledge as the bundle carries it
-    (doc/model/approvals.md). Its TLS pair is the host's from the
-    site CA (host_tls), named by the role."""
+    """The broker's release, listeners and limits, the site file and directory.json (a local
+    site) or how its host reads the directory for it, the converge's time, the approvals CA's
+    and its own key's public halves, its key's slot, the persons' certificates the CA issues,
+    and the pinned pledge as the bundle carries it (doc/model/approvals.md). Its TLS pair is
+    the host's from the site CA (host_tls), named by the role."""
     require_host(site, host)
     svc = _service_on(site, host, APPROVAL_BROKER)
     params = svc.params
     key_ref = f"service/{svc.name}/{BROKER_KEY}"
     release = _release(site, host, svc)
     directory: Any = {}
+    sync: Any = {}
     if backend(site) != "local":
-        directory = Refusal(f"host {host}: on a {backend(site)} site directory.json comes from "
-                            "the directory, which the product does not sync yet")
-    elif site.as_of:  # the converge's; outside one the role refuses the empty map
+        sync = _directory_sync(site, host, params["directory_max_age_seconds"])
+    elif site.as_of:  # the converge's; outside one the role refuses the run
         directory = approval_directory(site, site.as_of)
     return {
         "approval_broker_release": release,
@@ -3889,6 +3929,8 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
         "approval_broker_max_connections_per_address": params["max_connections_per_address"],
         "approval_broker_site": approval_view(site),
         "approval_broker_directory": directory,
+        "approval_broker_directory_sync": sync,
+        "approval_broker_as_of": site.as_of or "",
         "approval_broker_ca_public": site.approval_ca_public or Refusal(
             f"host {host}: public/{APPROVAL_CA}.pub is missing; `fundament secret init "
             f"{APPROVAL_CA}` writes it; commit the file"),

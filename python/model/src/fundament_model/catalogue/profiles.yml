@@ -98,7 +98,8 @@ profiles:
       # The approval broker, where an approval-broker service row says; its archive is built
       # on Debian.
       - {role: fundament.identity.approval_broker, phase: service, when: approval_broker_provider,
-         os: [debian], bind: approval_broker}
+         os: [debian], bind: approval_broker, after: [fundament.linux.host_kit],
+         why: "on a site with a directory its sync is a kit program"}
       # The root daemon of p-layer, where a player service row says.
       - {role: fundament.workstation.player, phase: service, when: player_provider,
          os: [debian], bind: player}

@@ -9,6 +9,8 @@ bound:
   - approval_broker_max_connections_per_address
   - approval_broker_site
   - approval_broker_directory
+  - approval_broker_directory_sync
+  - approval_broker_as_of
   - approval_broker_ca_public
   - approval_broker_key_ref
   - approval_broker_key_public

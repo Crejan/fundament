@@ -39,6 +39,26 @@ approval_broker_dirs:
 approval_broker_ssh_keygen: /usr/bin/ssh-keygen
 approval_broker_ssh_keygen_package:
   Debian: openssh-client
+# On a site with a directory the host's sync writes directory.json, as root, with what the
+# directory client of the host holds: the keytab and the realm CA the join wrote
+# (identity_client), or the client certificate and key ldap_client wrote and the system's bundle.
+approval_broker_directory_file: /etc/page/directory.json
+approval_broker_sync_dir: /etc/fundament
+approval_broker_sync_settings_file: /etc/fundament/approval-directory.json
+approval_broker_sync_credentials:
+  freeipa:
+    keytab: /etc/krb5.keytab
+    ca_cert: /etc/ipa/ca.crt
+  hosted-ldap:
+    certificate: /etc/sssd/ldap/client.crt
+    key: /etc/sssd/ldap/client.key
+    ca_cert: /etc/ssl/certs/ca-certificates.crt
+# ldapsearch, and for freeipa kinit and SASL's GSSAPI, per OS family.
+approval_broker_sync_packages:
+  freeipa:
+    Debian: [ldap-utils, krb5-user, libsasl2-modules-gssapi-mit]
+  hosted-ldap:
+    Debian: [ldap-utils]
 # The approvals CA's slot (doc/model/approvals.md); no host scope holds it, site_ca_sign signs
 # with it on the controller.
 approval_broker_ca_ref: site/ca/approvals
@@ -75,4 +95,6 @@ approval_broker_settings: >-
      | combine({"administrators_group": approval_broker_administrators_group}
                if approval_broker_administrators_group else {})
      | combine({"client_release": approval_broker_client_release}
-               if approval_broker_client_release else {}) }}
+               if approval_broker_client_release else {})
+     | combine({"directory_max_age_seconds": approval_broker_directory_sync.max_age_seconds | int}
+               if approval_broker_directory_sync else {}) }}

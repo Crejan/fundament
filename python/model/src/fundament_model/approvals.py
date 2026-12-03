@@ -18,12 +18,15 @@ from fundament_secrets.generators import ssh_line, ssh_public_key
 from .entities import (
     APPROVAL_KEY_TYPES,
     APPROVAL_PURPOSES,
+    Job,
+    Schedule,
     Service,
     Site,
     public_file,
     site_option,
 )
 from .errors import ModelError
+from .hosted import HOSTED_LDAP
 from .params import path_problem
 from .people import active_accounts, backend, converged, local_users, persons
 from .query import fqdn, providers
@@ -53,6 +56,13 @@ TLS_UNITS = {APPROVAL_BROKER: "page.service", "player": "p-layer-agents.service"
 # The forms the built broker reads (stage 2 of the approval tools).
 SITE_FILE_VERSION = 1
 DIRECTORY_SOURCE = "model"
+# On a site with a directory, directory.json's `source` by backend, as the broker names them.
+DIRECTORY_SOURCES = {"directory": "freeipa", HOSTED_LDAP: HOSTED_LDAP}
+# The sync that writes it there, a job of the model on the broker's host every 300 s.
+DIRECTORY_JOB = "approval-directory"
+DIRECTORY_COMMAND = "/usr/local/sbin/fundament-approval-directory"
+# What the broker takes as directory_max_age_seconds.
+DIRECTORY_MAX_AGE = (60, 31_536_000)
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 # A release of pledge by its tag, as a site bundle carries it.
 RELEASE_TAG = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
@@ -217,6 +227,32 @@ def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
             "active": [p.login for p in enabled],
             "members": {g: [p.login for p in enabled if g in (p.groups or ())]
                         for g in approval_groups(site)}}
+
+
+def approval_reader(site: Site) -> dict[str, Any]:
+    """On a site with a directory, what the sync asks it for: the persons of the site file,
+    the groups its services name; `approval_directory` is a local site's answer."""
+    return {"source": DIRECTORY_SOURCES[backend(site)],
+            "persons": [p.login for p in _approvers(site)], "groups": approval_groups(site)}
+
+
+def approval_jobs(site: Site) -> dict[str, Job]:
+    """The sync's job on the broker's host of a site with a directory, so the job metrics and
+    alerts cover a sync that stops; none on a local site, none without a broker."""
+    broker = approval_broker(site)
+    if broker is None or backend(site) == "local" or len(providers(site, broker.name)) != 1:
+        return {}
+    return {DIRECTORY_JOB: Job(
+        name=DIRECTORY_JOB, host=providers(site, broker.name)[0],
+        description="Write the approval broker's directory.json from the site's directory.",
+        command=DIRECTORY_COMMAND, schedules=(Schedule("*:0/5", "15m", "4m", None),),
+        runbook=None, after=("network-online.target",), idle=False, stop_timeout=None)}
+
+
+def check_approval_jobs(site: Site, declared: dict[str, Job]) -> list[str]:
+    """A declared job that takes the sync's name."""
+    return [f"job {name}: the name is the approval broker's directory sync"
+            for name in approval_jobs(site) if name in declared]
 
 
 def _https_port(svc: Service) -> int | None:
@@ -417,6 +453,10 @@ def check_approvals(site: Site) -> list[str]:
         group = svc.params["administrators_group"]
         problems += _groups(site, svc, [group] if group else [], "administrators_group")
         problems += _release(svc) + _client_release(svc)
+        low, high = DIRECTORY_MAX_AGE
+        if not low <= svc.params["directory_max_age_seconds"] <= high:
+            problems.append(f"service {svc.name} param directory_max_age_seconds: from {low} "
+                            f"to {high}, what the broker takes")
     for name in sorted({a.service for a in agents}):
         svc = site.services[name]
         if not svc.params["groups"]:

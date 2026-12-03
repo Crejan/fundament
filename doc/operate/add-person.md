@@ -117,8 +117,12 @@ first service enters itself; an older one ends its connection at either
 | operator | send the file by mail; give the code by another way (in person, by phone), never in the same message; clear the scrollback | |
 | person | installs `pledge` and runs `pledge setup <file>`, as their page of the user guide says | `<login>-<site>.enrolment` beside the file, which they send back |
 | operator | `fundament person enrol <file>`; with the person present, `--in-person`, and compare the four fingerprints it prints with the ones on their screen before the commit | `persons.yml` holds the four keys; `fundament check`'s lines; the code is deleted. A key that did not change keeps its `verified_on`, a changed one loses it, `--in-person` dates all four; where nothing changes the file is not written and the last line says so |
-| operator | commit `persons.yml`; `fundament converge --limit <broker host> --no-hubs` | the broker has the person's certificates; `pledge` connects at its next retry |
+| operator | commit `persons.yml`; `fundament converge --site <site> --limit <broker host> --no-hubs` | the broker has the person's certificates; `pledge` connects at its next retry |
 
+- **On a site with a directory** the person is active at the broker only as the directory says:
+  enabled (the site's own) or in one of the groups the broker's services name (hosted). The
+  converge adds the name to what the sync asks for
+  ([../model/approvals.md#on-a-site-with-a-directory](../model/approvals.md#on-a-site-with-a-directory)).
 - **The code is lost, or its days are over:** `invite` again; file and code before are void.
 - **The person sets up again with the same keys** (after a full expiry): `enrol` takes it, keeps
   the dates and, where nothing changed, writes nothing; the broker's converge is still what

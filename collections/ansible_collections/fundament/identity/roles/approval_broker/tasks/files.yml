@@ -53,7 +53,9 @@
     group: root
     mode: "0644"
   notify: "approval_broker: check and restart"
-  when: approval_broker_config_dir not in approval_broker_dirs_new
+  when:
+    - approval_broker_directory_sync | length == 0
+    - approval_broker_config_dir not in approval_broker_dirs_new
 
 - name: Write the approvals CA's public half
   ansible.builtin.template:

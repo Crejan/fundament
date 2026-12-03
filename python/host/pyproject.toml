@@ -12,6 +12,8 @@ fundament-updates-collect = "fundament_host.updates.collect:main"
 fundament-restart-pass = "fundament_host.updates.restart:main"
 fundament-disk-unseal = "fundament_host.disks:main"
 fundament-krb-sync = "fundament_host.identity.sync:main"
+# fundament.identity: the approval broker's directory.json on a site with a directory
+fundament-approval-directory = "fundament_host.approval_directory:main"
 fundament-job-metric = "fundament_host.jobmetric:main"
 # fundament.observability: the vulnerability scan of the pinned releases and the hosts'
 # packages, and the inventory each host publishes for it

@@ -170,4 +170,6 @@ that is no advisory id, and a target that is neither a host of the site nor an a
 A job is a host's scheduled command (`jobs.yml`). Each schedule becomes one
 unit `<job>[-<mode>]`, so two schedules need a mode each. The job's units
 join `monitored_units`. Each `dns-zone` service adds its sync job,
-`dns-zone-<service>`, on its host; a declared job of that name does not load.
+`dns-zone-<service>`, on its host, and the approval broker of a site with a directory
+its [directory sync](approvals.md#on-a-site-with-a-directory), `approval-directory`; a
+declared job of either name does not load.
