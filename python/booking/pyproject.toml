@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "The cloud booking service of fundament: a queue in front of the provider's API, a socket for its users, and the node push."
 requires-python = ">=3.12"
 # Exact pins, moved together with the booking environment's manifest in fundament.cloud's
-# booking role (files/env): client.py patches requests and urllib3 internals.
+# booking role (files/env), then `make booking/lock`: client.py patches requests and urllib3
+# internals.
 dependencies = [
     # 2.12: the first line with wheels for the host kit's interpreter.
     "pydantic==2.12.5",

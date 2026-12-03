@@ -3,8 +3,9 @@ name = "fundament-booking-env"
 version = "0"
 description = "The booking service's environment on its host: these pins, then the booking wheel without resolving."
 requires-python = ">=3.12"
-# The dependencies of python/booking/pyproject.toml, pin for pin; the lock pins the
-# transitive set too, which client.py's patches of requests and urllib3 depend on.
+# The dependencies of python/booking/pyproject.toml, pin for pin. The lock is derived from
+# the workspace's (`make booking/lock`): client.py patches requests and urllib3 internals,
+# so the host runs the transitive versions the tests run.
 dependencies = [
     "pydantic==2.12.5",
     "verda==1.24.0",

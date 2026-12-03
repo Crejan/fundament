@@ -21,6 +21,16 @@ sync: ## Create or update the dev environment (.venv) from pyproject.toml, the v
 	uv run --locked python tools/vendor_collections.py install
 	$(MAKE) kit
 
+# The booking host's environment is the tested one: its lock starts as the workspace's, so
+# `uv lock` keeps those versions and drops what the service does not need. After every
+# change of uv.lock that a check names.
+BOOKING_ENV := collections/ansible_collections/fundament/cloud/roles/booking/files/env
+
+.PHONY: booking/lock
+booking/lock: ## Derive the booking host's lock (fundament.cloud's booking role) from uv.lock
+	cp uv.lock $(BOOKING_ENV)/uv.lock
+	uv lock --project $(BOOKING_ENV)
+
 # The external collections the release carries, gitignored under collections/; the runner's
 # only collection path is the release's root. First run per checkout: galaxy.ansible.com and
 # its download host. Staged under .cache/ and swapped in only when the whole lock installed, so a

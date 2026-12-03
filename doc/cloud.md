@@ -175,8 +175,9 @@ Traps:
 The booking service is the package `python/booking` (`fundament-booking`); `make wheels` builds its wheel
 into the role's `files/wheels`, which ships in the release like the host kit's. The role builds the
 service's environment under the kit's prefix (`envs/booking`) with the kit's own build-beside-and-switch
-(`host_kit` `tasks/env.yml`): `files/env` pins what `python/booking` pins, then the wheel goes in without
-resolving and `fundament-booking --version` proves the build. It writes `/etc/fundament-booking`
+(`host_kit` `tasks/env.yml`): `files/env` pins what `python/booking` pins and its lock, derived from
+the workspace's (`make booking/lock`), holds the versions the tests run; then the wheel goes in
+without resolving and `fundament-booking --version` proves the build. It writes `/etc/fundament-booking`
 (`config.toml`, world-readable and without a secret; `users.toml`; `credentials`, `node.key`, `zuliprc`,
 `tunnel.key`, 0600 to the service account), keeps its state in `/var/lib/fundament-booking`, ships the node
 runtime from `cloud_node_image/files/node/central` to `/usr/share/fundament-booking/node` (pushed at prepare

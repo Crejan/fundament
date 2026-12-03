@@ -16,7 +16,8 @@ description carries its marker and service id. A new build restarts the unit (th
 it); the account table alone reloads in place. On a directory or hosted-directory site the service reads
 the group itself, at every poll and before every push: a person the directory removed or disabled is out
 (a hosted directory states no disabled account: there it is the removal), a directory that does not
-answer changes nothing (`doc/cloud.md`). `files/env` pins what `python/booking` pins.
+answer changes nothing (`doc/cloud.md`). `files/env` pins what `python/booking` pins and locks
+the versions `uv.lock` locks (`make booking/lock`).
 A missing `state.yaml` is an empty state: where `booking_state_mount` is set, the role refuses before
 anything starts when it is not mounted and never creates the directory beneath it, and the unit requires
 and asserts the mount at every start. Non-empty state owned by another account is refused (role and
