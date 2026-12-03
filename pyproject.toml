@@ -44,6 +44,10 @@ dev = [
 testpaths = ["tests"]
 # One worker per core; worksteal evens out the files whose tests run plays.
 addopts = "-p no:cacheprovider -q -n auto --dist worksteal"
+# A run holds many files and a temp directory on tmpfs has few inodes: a passing run leaves
+# nothing there, and of the failed ones the last keeps its failed tests' directories.
+tmp_path_retention_policy = "failed"
+tmp_path_retention_count = 1
 
 [tool.ruff]
 line-length = 100

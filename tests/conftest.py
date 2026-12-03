@@ -24,6 +24,15 @@ def pytest_unconfigure():
     shutil.rmtree(HOME, ignore_errors=True)
 
 
+@pytest.fixture
+def tmp_path(tmp_path: Path):
+    """A run's snapshot is read-only, and pytest drops a passed test's directory without
+    opening such a tree: it would stay, and say nothing."""
+    yield tmp_path
+    for folder, _dirs, _files in os.walk(tmp_path):
+        os.chmod(folder, 0o700)
+
+
 @pytest.fixture(autouse=True)
 def no_test_looks_below_the_operators_secrets():
     """The look itself raises; this fails the test that swallowed it."""

@@ -14,8 +14,9 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 TEMPLATE = (ROOT / "collections/ansible_collections/fundament/virt/roles/proxmox/templates"
             / "fundament-kernel-cmdline.j2")
+SCRATCH = tempfile.TemporaryDirectory()  # removed when the interpreter exits
 # The role renders the kit's interpreter into the first line; nothing else is templated.
-SCRIPT = pathlib.Path(tempfile.mkdtemp()) / "kernel_cmdline.py"
+SCRIPT = pathlib.Path(SCRATCH.name) / "kernel_cmdline.py"
 SCRIPT.write_text(TEMPLATE.read_text().split("\n", 1)[1])
 
 _spec = importlib.util.spec_from_file_location("kernel_cmdline", SCRIPT)

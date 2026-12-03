@@ -67,7 +67,9 @@ def _tree(tmp_path: Path, roles: str | None) -> Path:
     model = tmp_path / "python" / "model"
     shutil.copytree(MODEL, model, ignore=shutil.ignore_patterns(
         "roles.yml", "__pycache__", "dist", "build"))
-    shutil.copytree(ROOT / "collections", tmp_path / "collections",
+    # The product's alone: the collector passes over the vendored ones, thousands of files.
+    product = Path("collections", "ansible_collections", "fundament")
+    shutil.copytree(ROOT / product, tmp_path / product,
                     ignore=shutil.ignore_patterns("wheels"))
     if roles is not None:
         (model / ROLES.relative_to(MODEL)).write_text(roles)
