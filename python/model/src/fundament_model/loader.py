@@ -77,6 +77,7 @@ from .load_svc import check_forwards, services_of, validate_dhcp, validate_servi
 from .load_virt import check_guests, check_mounts, virt_of
 from .machine import check_kernels
 from .notes import check_notes
+from .opnsense import check_ipsec
 from .part import (
     PARTS_DIR,
     ca_problems,
@@ -682,6 +683,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         c.problems += check_entitlements(site)
         c.problems += derive(site)[2]
         c.problems += check_table(site)
+        c.problems += check_ipsec(site)
         c.problems += check_kernels(site)
         c.problems += check_inventory(site)
         c.problems += check_reach(site)

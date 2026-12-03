@@ -17,3 +17,7 @@ names:
   - {name: gw, at: admin}
   # What a VPN client dials, and the server certificate's name.
   - {name: vpn, at: uplink, public: true}
+# The site's hosts hold certificates of the site CA, so the load refuses the ipsec area here.
+params:
+  fundament.network.opnsense_converge.opnsense_converge_areas: [alias, rule, outbound, forward,
+    host, unbound_forward, subnet4, reservation, unbound_general, kea_general, trust]

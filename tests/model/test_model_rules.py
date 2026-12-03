@@ -7,6 +7,7 @@ import ipaddress
 import re
 
 import pytest
+import yaml
 
 from fundament_model import (
     ModelError,
@@ -363,8 +364,10 @@ def test_a_tunnel_source_nat_no_converge_area_writes_is_a_finding(copy_two, area
     """fw gets tunnel NAT rows derived; with its converge narrowed so the outbound area is
     out, nothing configures them and the model says so."""
     if areas:
-        copy_two.append("hosts/fw.yml", "params:\n  fundament.network.opnsense_converge."
-                                        f"opnsense_converge_areas: {areas}\n")
+        fw = copy_two.data("hosts/fw.yml")
+        fw["params"]["fundament.network.opnsense_converge.opnsense_converge_areas"] = (
+            yaml.safe_load(areas))
+        copy_two.write("hosts/fw.yml", fw)
     two = copy_two.load()
     assert tunnel_sources(two, "fw")
     lines = [f for f in two.findings if "tunnel source NAT rows" in f]

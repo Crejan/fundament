@@ -408,7 +408,9 @@ and need OPNsense 25.7 or later, which a read of the IPsec remote's defaults che
 write. Every site has its CA, so they derive wherever an appliance's areas name them, and the
 run is refused until `public/site/ca/x509.pub` is committed; an appliance that keeps its own IPsec
 and trust store leaves both out of its areas. An IPsec segment on an appliance without a public
-name does not load. `outbound` and `forward` need OPNsense
+name does not load, and neither does one under `ipsec` where a host of the site holds a
+certificate of the site CA ([linux.md](linux.md#host_tls)): the connection below would admit it.
+`outbound` and `forward` need OPNsense
 26.1 or later (source NAT's mode on the API, the port forwards' controller), which a read of the source
 NAT settings checks before any search. An appliance whose converge leaves `outbound` out, or runs no role, configures no source NAT: where the model still derives tunnel NAT rows for it, a check finding says so and the rules that admit its tunnel address rest on a hand-made state. Without `subnet4` the subnets are hand-made: found by
 prefix, and only their boot fields patched. With it a subnet that stands by a derived one's prefix is
@@ -504,6 +506,10 @@ Traps:
   (`vpn_client_cert`). The connection does not tell persons apart, so two IPsec vpn segments share
   it and a client takes an address from the pools in order. The pool is IPv4; `prefix6` is not
   handed out.
+- A host's certificate carries the client usage under the same authority, so on a site with one
+  its key would be a VPN credential with no revocation on the controller's path. Until the VPN
+  has an authority of its own, the load refuses `ipsec` there for a box that terminates an IPsec
+  segment.
 
 ## VPN client certificates
 
@@ -520,7 +526,8 @@ The router's IPsec trusts the site CA's certificate, `public/site/ca/x509.pub`: 
 `trust` area imports it and `ipsec` limits the IKEv2 clients to it
 ([The appliance](#the-appliance)). A site whose appliance keeps hand-made IPsec leaves both
 out of `opnsense_converge_areas` and imports the CA by hand (System, Trust, Authorities,
-without its key). The controller path has no revocation: a departed person's certificate stays
+without its key); where a host holds a certificate of that CA, a hand-made connection that
+admits the CA admits the host too. The controller path has no revocation: a departed person's certificate stays
 valid until it expires, so keep `days` short. A site with a `ca` service issues short-lived
 certificates from the online signer instead ([identity.md](identity.md#the-online-signer-step_ca)):
 the `trust` area imports the signer's certificate and its CRL, which the IPsec responder checks

@@ -660,6 +660,23 @@ def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[s
     }
 
 
+def check_ipsec(site: Site) -> list[str]:
+    """No IKEv2 responder of the model's where a host holds a certificate of the site CA: the
+    connection admits whatever that authority signed, and a host's certificate carries the
+    client usage. Goes when the VPN has an authority of its own."""
+    from .ca import tls_hosts
+    from .profile_table import converge_areas  # it imports the catalogue, which imports us
+
+    holders = tls_hosts(site)
+    if not holders:
+        return []
+    return [f"host {box}: the ipsec area admits every certificate of the site CA, host "
+            f"certificates too (held by {', '.join(holders)}), so such a key is a VPN "
+            "credential; leave ipsec out of its opnsense_converge_areas"
+            for box in sorted(site.hosts)
+            if "ipsec" in (converge_areas(site, box) or []) and ipsec_segments(site, box)]
+
+
 def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dict[str, Any]:
     """Area -> its items, of the areas the model owns on this box. `trust` and `ipsec` stand
     for several endpoints each and are left out where they derive nothing."""

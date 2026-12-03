@@ -37,7 +37,9 @@ argument_specs:
           outbound (source NAT, hybrid mode) and forward (port forwards) need OPNsense 26.1 or later.
           unbound_forward forwards each dns-zone to its server.
           trust is the site CA as an authority and the IKEv2 server certificate, ipsec the IKEv2
-          connection, its pools and the service; both need OPNsense 25.7 or later.
+          connection, its pools and the service; both need OPNsense 25.7 or later. The load refuses
+          ipsec on a box that terminates an IPsec segment while a host of the site holds a
+          certificate of the site CA, which the connection would admit.
       opnsense_converge_sequence_base: {type: int, default: 1000, description: "The derived rules (filter, source NAT, forwards) hold sequences base+1 to base+N in the model's order; a hand-made rule sits ahead of them below that, after them above it."}
       opnsense_converge_cert_days: {type: int, default: 365, description: Validity of a newly signed server certificate.}
       opnsense_converge_cert_renew_days: {type: int, default: 30, description: A server certificate with fewer days left is signed again.}
