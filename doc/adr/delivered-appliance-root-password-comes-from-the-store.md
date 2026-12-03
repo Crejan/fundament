@@ -2,7 +2,7 @@
 id: delivered-appliance-root-password-comes-from-the-store
 title: A converge sets a delivered appliance's root password from the secret store
 date: 2026-12-03
-status: proposed
+status: accepted
 ---
 
 # A converge sets a delivered appliance's root password from the secret store
