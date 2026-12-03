@@ -16,7 +16,9 @@ appliance nothing read it.
 
 OPNsense's user API takes a password in clear text and hashes it itself; it takes no hash and
 returns neither (`Auth/Api/UserController.php` and `Auth/User.xml`, `stable/26.1`, read and not
-run).
+run). The box's configuration holds the hash, and the converge downloads that configuration for
+its snapshot: bcrypt (`$2y$`), or SHA-512 crypt (`$6$`) under password-policy compliance
+(`Auth/User.php` and `etc/inc/auth.inc`, same branch, read and not run).
 
 ## Decision
 
@@ -30,6 +32,12 @@ slot (A) or the slot is not asked of such a box (B):
 > text; that is what it is for. I enter the value; no agent generates it. How a run avoids locking
 > root out with a wrong value is for the builder to state in the ADR.
 
+Later the same day, on a run that wrote every time, so that each added a snapshot commit:
+
+> Root password: every run checks the password in the store against the hash on the box and
+> writes only where they differ. A hand change on the box is still reset, and a converge that
+> changes nothing writes no snapshot commit.
+
 ### The slot
 
 A delivered appliance derives `host/<fw>/root-password`, kind `text`, stop gate: the password
@@ -37,6 +45,17 @@ itself. A router VM keeps `host/<fw>/root-password-hash`, kind `hash`, for its s
 converge sets no password. The name is a new one so that a stored hash is never sent to a box as
 the password. A site that stored a hash for a delivered box puts the password into the new slot;
 the old value is derived by nothing.
+
+### How a run compares (the builder's)
+
+The run downloads the configuration anew (`GET /api/core/backup/download/this`), takes the
+password field of the one account `root` with user id 0 and verifies the slot's value against it
+on the controller, with passlib over bcrypt. It verifies `$2a$`, `$2b$` and `$2y$` (bcrypt, which
+reads 72 bytes of a password, as the box does) and `$6$` (SHA-512 crypt). Only a verified match
+skips the write. A value it cannot verify (another scheme, a cut hash, an empty field, no crypt
+hash at all) is written over: the run says so, with the scheme's prefix and never the value, and
+does so on every run while the box holds such a value. A download that is no whole configuration
+with that one account fails the run and writes nothing.
 
 ### How a run avoids locking root out (the builder's)
 
@@ -53,7 +72,7 @@ The write carries root's name and the password, nothing else. Fields a request d
 stay, group memberships included, and the name is what makes the box sync the system account
 (read in the source, not run).
 
-After the write the run reads root's account again. It fails, naming what it found, unless the
+After a write the run reads root's account again. It fails, naming what it found, unless the
 password change is newly dated and name, user id, disabled, expiry, shell, groups, privileges and
 authorized keys read as before.
 
@@ -65,8 +84,8 @@ The ways back in:
 - The API pair is not touched and does not depend on root's password: the right value goes into
   the slot and the next run writes it. A run that reaches the box over SSH does so by key.
 - The store holds exactly what was written; the operator reads it at their own terminal
-  (`fundament secret SITE get host/<fw>/root-password --print`).
-- The keys of root's account are not changed. The sync the write sets off rewrites root's
+  (`fundament secret --site <site dir> get host/<fw>/root-password --print`).
+- The keys of root's account are not changed. The sync a write sets off rewrites root's
   `authorized_keys` file from the account, as a boot does: a key put into the file by hand is
   removed, so every key root is to log in with stands in the account before the first run (read
   in the source, not run).
@@ -78,11 +97,19 @@ old password.
 
 ## Consequences
 
-- Every converge of a delivered box writes its configuration once and reports one change, also
-  where the password already was the slot's: nothing the API returns allows a comparison.
+- A converge of a delivered box whose root hash is the slot's writes nothing for it: no change
+  reported and, where nothing else is written and the store holds the box's configuration, no
+  snapshot commit.
+- A hash that verifies is left as it is. A password policy of the box that a write would satisfy
+  anew (a maximum age, SHA-512 compliance switched on after the last write) is not satisfied by
+  the run: the web interface may ask root to change the password.
+- The comparison reads root's account in the configuration. A password put into the system's own
+  password database alone (`passwd`, `pw`) is not seen; the box's next sync of root, at a write
+  or a boot, replaces it (read in the source, not run).
 - A run narrowed with `opnsense_converge_owner` leaves the password alone.
 - The API user needs the privilege "System: Access: Users". It lets the API pair create and change
-  every account: the pair is then as good as the box's administrator.
+  every account: the pair is then as good as the box's administrator. The comparison takes no
+  privilege beyond the snapshot's.
 - Whoever reads the site's store reads the password of the box's root.
 - The user API applies no password policy of the box. With one switched on, the web interface may
   ask to change a value that breaks it; the next run writes the slot's again.
@@ -94,6 +121,5 @@ old password.
   password.
 - Rejected, a hash in the store: it takes an editor of the box's `config.xml` of our own on a
   firewall in service.
-- Rejected, a login test after the write: through a download of the box's configuration it takes
-  the privilege that reads every secret on the box and a password verifier on the controller;
-  through the box's own PAM helper it works only where the calls run on the box.
+- Rejected, a login test after the write: through the box's own PAM helper it works only where
+  the calls run on the box. Whether the hash a write left verifies is the next run's comparison.

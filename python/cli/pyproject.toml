@@ -26,7 +26,8 @@ dependencies = [
     # fundament.core.sha512_crypt: one SHA-512 crypt string for a value on every controller
     # (a local person's password, the appliance's API secret); ansible-core's password_hash
     # would pick libxcrypt or passlib by what the controller has. 1.9: the maintained line.
-    "passlib>=1.9",
+    # bcrypt: the converge verifies a delivered box's root hash, which is bcrypt as a rule.
+    "passlib[bcrypt]>=1.9",
     # The pct connection of a guest the controller reaches through its node
     # (community.proxmox.proxmox_pct_remote): the plugin imports it.
     "paramiko>=3.0",

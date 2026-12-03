@@ -7,7 +7,7 @@ argument_specs:
         reservations and the services' roots, the site CA and the IKEv2 server certificate, the IKEv2 connection and its pools,
         upserted by derived uuid, compared first, written only where they differ. Never
         deletes but in a confirmed takeover. Refuses a target that is neither disposable nor named.
-        Sets a delivered box's root password on every run.
+        Sets a delivered box's root password where its hash is not the slot's.
         Keeps the box's configuration in the store before and after its writes, and writes
         nothing without the one before.
     options:
@@ -28,7 +28,7 @@ argument_specs:
       opnsense_converge_timezone: {type: str, required: true, description: "The site's time zone, the appliance's: it dates the firmware check the run reports. Bound."}
       opnsense_converge_firmware_max_age: {type: int, default: 172800, description: "Seconds after which the appliance's last firmware check reads as unknown: its daily cron job missed once."}
       opnsense_converge_subscription_slot: {type: str, default: "", description: "The ref of a delivered box's firmware-subscription slot; empty on a router VM, whose key its bootstrap applies. Bound."}
-      opnsense_converge_root_password_slot: {type: str, default: "", description: "The ref of a delivered box's root password slot, which holds the password itself and is written on every run; empty on a router VM, whose hash its bootstrap seeds. Bound."}
+      opnsense_converge_root_password_slot: {type: str, default: "", description: "The ref of a delivered box's root password slot, which holds the password itself, written where root's hash on the box is another's; empty on a router VM, whose hash its bootstrap seeds. Bound."}
       opnsense_converge_snapshot_slot: {type: str, required: true, description: "The ref of the box's config-snapshot slot, where its configuration is kept before and after each run's writes. Bound."}
       opnsense_converge_firmware_mirror: {type: str, default: "", description: "The vendor's business mirror, written with the key; empty keeps the box's own. Set per host."}
       opnsense_converge_target_confirmed: {type: str, default: "", description: Must equal the host's name to write a non-disposable firewall; given with -e only.}

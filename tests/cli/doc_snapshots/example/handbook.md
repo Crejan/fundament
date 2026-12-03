@@ -516,7 +516,7 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `host/desk1/dkms-mok-cert` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/desk1/dkms-mok-key` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/fw/firmware-subscription` | text | no | [fw](hosts/fw.md) | no source stated |
-| `host/fw/root-password` | text | yes | [fw](hosts/fw.md) | [Chosen by the operator; written to the appliance on every converge](site/doc/secrets-sources.md) |
+| `host/fw/root-password` | text | yes | [fw](hosts/fw.md) | [Chosen by the operator; a converge holds the appliance to it](site/doc/secrets-sources.md) |
 | `host/hv1/bmc-login` | record | yes | [hv1](hosts/hv1.md) | no source stated |
 | `host/robot1/ssh-host-key` | text | yes | [robot1](hosts/robot1.md) | no source stated |
 | `service/issuer/dns-env` | record | yes | [acme1](hosts/acme1.md) | [The DNS host's account page, API token section](site/doc/secrets-sources.md) |

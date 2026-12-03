@@ -199,8 +199,10 @@ Nothing here has been run against an appliance.
 From the release where the appliance's converge sets a delivered box's root password
 ([../network.md#the-root-password](../network.md#the-root-password)), **the next converge of a
 delivered firewall appliance changes its root password** to what the new slot
-`host/<fw>/root-password` holds, and every later one writes it again. A router VM (an appliance
-with a `placement`) keeps `root-password-hash` and sees no change.
+`host/<fw>/root-password` holds, where root's hash on the box is not that password's. Every later
+one compares the two and writes only where they differ, so a password set by hand is undone and a
+converge that changes nothing adds no snapshot commit. A router VM (an appliance with a
+`placement`) keeps `root-password-hash` and sees no change.
 
 In the site, in the repin's commit:
 
@@ -210,22 +212,29 @@ In the site, in the repin's commit:
 | a row of the site's `secrets-sources.md` for `host/<fw>/root-password-hash` names no slot | rename it to `host/<fw>/root-password` and say where the password comes from |
 | a `model:` line over a `secrets:` pointer or `shared_slots` entry that names `root-password-hash` for such a box | point `root-password` instead, at a value that is the password, or delete the pointer |
 
-On the controller in the site directory and on the box, the operator, before the first
-converge, `<fw>` the appliance's host name:
+The hand check, by the operator, on the controller (any directory, `<site dir>` the site's
+checkout) and in the box's web interface, `<fw>` the appliance's host name. `PLAY` stands for
+`fundament play --site <site dir> network.opnsense_converge -e fundament_firewall=<fw>`, and
+every real run of it takes `-e opnsense_converge_target_confirmed=<fw>` where the box is not
+disposable:
 
 | Step | Command or place | Expect |
 |---|---|---|
 | a way back | the box's web interface: System, Configuration, Backups, download; and know how to reach its console | a file kept off the box |
-| the privilege | System, Access, Users: the API user gets "System: Access: Users" | saved |
-| root's SSH keys | System, Access, Users, `root`, "Authorized keys": every key root is to log in with, the controller's too where the run reaches the box over SSH | listed there; a key that stands only in root's `authorized_keys` file is removed by the first write |
-| the password | write it to a file as one line of printable ASCII, no space at either end, then `fundament secret put host/<fw>/root-password --from-file <file>`; delete the file | stored |
-| plan | `fundament play network.opnsense_converge -e fundament_firewall=<fw> --check` | `root password: slot host/<fw>/root-password is written to root on every run, this --check writes nothing; ...`; a line `root password: ... Root is left as it is.` names what to fix |
+| the privileges | System, Access, Users: the API user holds "System: Access: Users" and "Diagnostics: Configuration History" | saved |
+| root's SSH keys | System, Access, Users, `root`, "Authorized keys": every key root is to log in with, the controller's too where the run reaches the box over SSH | listed there; a key that stands only in root's `authorized_keys` file is removed by a write |
+| the password | write it to a file as one line of printable ASCII, no space at either end, then `fundament secret --site <site dir> put host/<fw>/root-password --from-file <file>`; delete the file | stored |
+| plan | `PLAY --check` | `root password: root's hash on the box is not that of slot host/<fw>/root-password; the slot's password is written, this --check writes nothing` (a box that already has this password: `... is that of slot ...; nothing is written`); a line `root password: ... Root is left as it is.` names what to fix |
 | keep a session | log in to the web interface and leave it open | |
-| first run | the same without `--check`, with `-e opnsense_converge_target_confirmed=<fw>` where the box is not disposable | `root password: slot host/<fw>/root-password is written to root on every run; ...`, no failure, one changed task for it |
-| the check | in a private browser window log in as `root` with the new password; where root logs in at the console or over SSH by password, try that too | logged in; System, Access, Users shows root's groups as before |
-| the old value | `fundament secret rm host/<fw>/root-password-hash`, once the password it was made from lies elsewhere or is known to be unneeded | removed |
+| first run | `PLAY` | the same line without `this --check writes nothing`; no failure; the task `Set root's password` changed |
+| the login | in a private browser window log in as `root` with the new password; where root logs in at the console or over SSH by password, try that too | logged in; System, Access, Users shows root's groups as before |
+| an unchanged password | `PLAY` again, nothing touched in between | `root password: root's hash on the box is that of slot host/<fw>/root-password; nothing is written`; `Set root's password` skipped; `configuration snapshot after: host/<fw>/config-snapshot unchanged`; no changed task, where nothing else of the model differs |
+| a hand change | System, Access, Users, `root`: set another password, save; then `PLAY` | `... is not that of slot ...; the slot's password is written`; in a private window the slot's password logs in and the hand-set one does not |
+| record | the property (an unchanged password is not written again, a changed one is reset), date, fundament commit, the box's release, the result; and any `which this run cannot verify` line verbatim | |
+| the old value | `fundament secret --site <site dir> rm host/<fw>/root-password-hash`, once the password it was made from lies elsewhere or is known to be unneeded | removed |
 
-A wrong value: put the right one (`put ... --replace`) and run the play again; the API pair does
+A wrong value: put the right one (`fundament secret --site <site dir> put
+host/<fw>/root-password --from-file <file> --replace`) and run the play again; the API pair does
 not depend on root's password.
 
 Nothing here has been run against an appliance.

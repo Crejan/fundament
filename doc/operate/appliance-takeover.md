@@ -33,7 +33,7 @@ to know before running them. A router VM the product builds is [first-install.md
   rule below the base is evaluated before them, one above after them.
 - With `outbound` it sets source NAT to `hybrid`: the box's automatic rules stay, after the
   model's.
-- Last, it sets root's password from the slot, on every run, so every run reports that change.
+- Last, it sets root's password from the slot where root's hash on the box is not that password's.
 
 ## Before the first write
 
@@ -45,8 +45,8 @@ to know before running them. A router VM the product builds is [first-install.md
   user needs, unless it holds every privilege, "System: Access: Users" for root's password and
   "Diagnostics: Configuration History" for the snapshot: without the second the run, `--check`
   included, stops there. `host/<fw>/root-password-hash` is the bootstrap's, not the converge's.
-- **Root's password:** every converge sets it from `host/<fw>/root-password`, which the operator
-  fills with the password itself; one set by hand does not outlive the run
+- **Root's password:** a converge holds it at `host/<fw>/root-password`, which the operator
+  fills with the password itself; one set by hand does not outlive the next run
   ([../network.md#the-root-password](../network.md#the-root-password)). Before the first write:
   the configuration backup below, a session logged in at the web interface that stays open, and a
   way to the console.

@@ -480,7 +480,7 @@ dependencies = [
     { name = "jinja2" },
     { name = "packaging" },
     { name = "paramiko" },
-    { name = "passlib" },
+    { name = "passlib", extra = ["bcrypt"] },
     { name = "pyyaml" },
     { name = "ruamel-yaml" },
 ]
@@ -500,7 +500,7 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1" },
     { name = "packaging", specifier = ">=24" },
     { name = "paramiko", specifier = ">=3.0" },
-    { name = "passlib", specifier = ">=1.9" },
+    { name = "passlib", extras = ["bcrypt"], specifier = ">=1.9" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "ruamel-yaml", specifier = ">=0.18" },
     { name = "zensical", marker = "extra == 'docs'", specifier = ">=0.1.2" },
@@ -983,6 +983,11 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/4a/05/0c74404b2e028a949ab89eac270203dc151d3033656b60b2f71db9fea6dd/passlib-1.9.5.tar.gz", hash = "sha256:15d39a9b2044a86f341a2e443170e4e9a6d71fe0266fe28b91032a8ca723f8aa", size = 652472, upload-time = "2026-11-23T02:02:49.037Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bb/2a/6e5e198b3e33c25746e60bd83cc2703bd24ff77a9afb7224dfb09cce54e2/passlib-1.9.5-py3-none-any.whl", hash = "sha256:c9dac9b4c56322a2b386f8d7d5d2f5056a20ed21c491a7ff24f0b2747f57c28e", size = 307281, upload-time = "2026-11-23T02:02:47.45Z" },
+]
+
+[package.optional-dependencies]
+bcrypt = [
+    { name = "bcrypt" },
 ]
 
 [[package]]

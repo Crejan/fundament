@@ -385,21 +385,29 @@ leaves the settings alone; a run narrowed with `opnsense_converge_owner` does ne
 A router VM's key is its build's (`opnsense_bootstrap`). Not verified on an appliance.
 
 <a id="the-root-password"></a>
-Root's password. A delivered appliance (no `placement`) gets the password its
-`host/<fw>/root-password` slot holds on every converge, so one set by hand does not outlive the
-next run. The step is the run's last write (`tasks/root_password.yml`) and writes to the user API
-(`/api/auth/user/`) root's name and the password alone. It refuses, root untouched: an empty
-slot; a value that is not one line of printable ASCII, begins or ends with a space or starts like
-a crypt hash; an appliance before OPNsense 26.1; an API user who cannot read the users (it needs
-"System: Access: Users") or finds no account `root` with user id 0. `--check` refuses the same and
-writes nothing. After the write it reads the account again and fails unless the change is newly
-dated and groups, privileges, shell, keys, expiry and the disabled flag read as before. It tries
-no login, and every run reports the one change: the API returns nothing to compare. The API pair
-does not depend on the password, so a wrong value is repaired by putting the right one into the
-slot and running again. The write has the box sync root's system account, which rewrites root's
-`authorized_keys` file from the account, as a boot does: a key that stands in the file alone is
-removed. A run narrowed with `opnsense_converge_owner` leaves the password alone;
-a router VM's converge sets none (its seed holds `root-password-hash`). The reasons:
+Root's password. A delivered appliance (no `placement`) holds the password of its
+`host/<fw>/root-password` slot after every converge, so one set by hand does not outlive the next
+run. The step comes after the run's other writes (`tasks/root_password.yml`). It reads root's hash
+from the configuration it downloads anew, as the user API returns none, verifies the slot's value
+against it on the controller and writes only where they differ: to the user API
+(`/api/auth/user/`), root's name and the password alone. A box whose hash is the slot's is not
+written, so a converge that changes nothing else leaves the configuration, and the snapshot, as
+they were. The forms verified are the two OPNsense stores: bcrypt (`$2y$`, also `$2a$`, `$2b$`)
+and, under password-policy compliance, SHA-512 crypt (`$6$`). Anything else (another scheme, a
+cut hash, no value) cannot be verified: the run says so with the scheme's prefix, writes the
+slot's password, and does so again on every run while the box holds such a value. It refuses,
+root untouched: an empty slot; a value that is not one line of printable ASCII, begins or ends
+with a space or starts like a crypt hash; an appliance before OPNsense 26.1; an API user who
+cannot read the users (it needs "System: Access: Users") or finds no account `root` with user id
+0; a download that is no whole configuration with that one account. `--check` refuses and compares
+the same and writes nothing. After a write it reads the account again and fails unless the change
+is newly dated and groups, privileges, shell, keys, expiry and the disabled flag read as before.
+It tries no login. The API pair does not depend on the password, so a wrong value is repaired by
+putting the right one into the slot and running again. A write has the box sync root's system
+account, which rewrites root's `authorized_keys` file from the account, as a boot does: a key that
+stands in the file alone is removed. A run narrowed with `opnsense_converge_owner` leaves the
+password alone; a router VM's converge sets none (its seed holds `root-password-hash`). The
+reasons:
 [adr/delivered-appliance-root-password-comes-from-the-store.md](adr/delivered-appliance-root-password-comes-from-the-store.md).
 Not verified on an appliance.
 
@@ -419,9 +427,8 @@ not pushed counts as stored, and the run's end says so
 ([converge/index.md#the-end-of-run-check](converge/index.md#the-end-of-run-check)). A failed
 second snapshot fails the run with the box written; the next run's first one records that state.
 `--check` reads and compares, says `unchanged` or `differs; a run would store it`, and stores
-nothing. On a delivered box every converge writes root's password, so the second snapshot differs
-in every run: each adds a commit and needs the store's remote. A run narrowed with
-`opnsense_converge_owner` takes both. `opnsense_bootstrap`, which
+nothing. So a run that changes nothing, on a box whose configuration the store already holds, adds
+no commit. A run narrowed with `opnsense_converge_owner` takes both. `opnsense_bootstrap`, which
 writes over SSH, and `opnsense_portal` take none; what they change is in the next converge's
 first snapshot. Not verified on an appliance.
 
@@ -629,7 +636,7 @@ refreshes it, and nothing alerts on the box's copy.
 | a `firewall-gui` service | `services.yml` | model | the GUI port; default 443 |
 | `host/<fw>/api-key`, `api-secret` | store, generated | text | the API pair |
 | `host/<fw>/root-password-hash` | store, gate stop; a router VM | hash | `openssl passwd -6` |
-| `host/<fw>/root-password` | store, gate stop; a delivered box | text | the password itself, one line, the operator's; every converge writes it ([The root password](#the-root-password)) |
+| `host/<fw>/root-password` | store, gate stop; a delivered box | text | the password itself, one line, the operator's; a converge writes it where root's hash on the box is not its own ([The root password](#the-root-password)) |
 | `host/<fw>/config-snapshot` | store, written by the converge | blob | nothing to provide: [the configuration snapshot](#the-configuration-snapshot) |
 | `host/<fw>/firmware-subscription` | store, gate stop, optional | text | one key, one installation; a delivered box's converge applies it ([The subscription key](#the-subscription-key)), a router VM's build reads it when the type is `business` |
 | `opnsense_converge_areas` | host | list | an appliance with hand-made policy: `[host, reservation]` |

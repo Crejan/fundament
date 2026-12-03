@@ -16,9 +16,11 @@ unless it holds every privilege.
 
 After the policy a delivered box takes the subscription key its slot holds, with mirror and type
 (`tasks/subscription.yml`); no update is started, and over an empty slot the run warns. As its last
-write it takes root's password from its slot, on every run (`tasks/root_password.yml`): refused before the
-write where the value could shut root out, the box is older than 26.1 or the API user lacks
-"System: Access: Users"; root's account is read back, no login is tried.
+write it compares root's password slot with root's hash in the box's configuration and writes the
+password where they differ (`tasks/root_password.yml`): bcrypt and SHA-512 crypt are verified, any
+other value is written and said; refused before the write where the value could shut root out, the
+box is older than 26.1 or the API user lacks "System: Access: Users"; root's account is read back
+after a write, no login is tried.
 
 Inputs: bound items, settings, patches and subnets (`fundament_model.opnsense`), the URL, the API
 pair, `disposable`, the site's time zone, a delivered box's subscription and root password slots, the

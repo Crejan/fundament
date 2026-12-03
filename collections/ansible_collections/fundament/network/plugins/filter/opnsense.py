@@ -14,6 +14,7 @@ import io
 import ipaddress
 import re
 import zipfile
+from xml.etree import ElementTree
 
 from ansible.errors import AnsibleFilterError
 
@@ -624,8 +625,8 @@ def opnsense_password_refusal(value):
 
 def opnsense_root_problems(before, after):
     """What a read of root's account after a password write does not show as it should,
-    against the read before it. `pwd_changed_at` is the one sign of a new password: the API
-    never returns the password or its hash."""
+    against the read before it. `pwd_changed_at` is the one sign of a new password: the user
+    API never returns the password or its hash."""
     if not after:
         return ["the account could not be read back"]
     problems = []
@@ -633,6 +634,52 @@ def opnsense_root_problems(before, after):
         problems.append("it shows no new password change time")
     kept = {field: flatten(before.get(field)) for field in ROOT_KEPT}
     return problems + [f"its {field} changed" for field in opnsense_diff(kept, after)]
+
+
+def _root_hash(config):
+    """The password field of the one account root in a downloaded configuration, None where
+    `config` is no whole configuration or holds no such account."""
+    try:
+        tree = ElementTree.fromstring(str(config).strip().encode())
+    except ElementTree.ParseError:
+        return None
+    if tree.tag != "opnsense":
+        return None
+    roots = [user for user in tree.findall("system/user")
+             if (user.findtext("name"), user.findtext("uid")) == ("root", "0")]
+    return roots[0].findtext("password", "") if len(roots) == 1 else None
+
+
+def opnsense_root_password_state(config, password):
+    """How root's hash in the box's configuration `config` stands to `password`. `state` is
+    same, differs, unverifiable (`form` then names the hash's scheme, never the hash) or
+    unread. The box stores bcrypt, or SHA-512 crypt under password-policy compliance
+    (Auth/User.php, generatePasswordHash, stable/26.1)."""
+    try:
+        from passlib.hash import bcrypt, sha512_crypt
+    except ImportError as exc:
+        raise AnsibleFilterError(
+            "fundament.network.opnsense_root_password_state needs passlib and bcrypt, "
+            "dependencies of fundament-cli; an installed release carries them, a source "
+            "checkout gets them with `make sync`") from exc
+    held = _root_hash(config)
+    if held is None:
+        return {"state": "unread"}
+    scheme, secret = None, str(password).encode()
+    if re.match(r"\$2[aby]\$", held):
+        # bcrypt reads 72 bytes: the box hashes and checks no more, the library refuses more.
+        scheme, secret = bcrypt, secret[:72]
+    elif held.startswith("$6$"):
+        scheme = sha512_crypt
+    if scheme:
+        try:
+            return {"state": "same" if scheme.verify(secret, held) else "differs"}
+        except ValueError:
+            pass
+    prefix = re.match(r"\$[0-9a-z-]+\$", held)
+    form = (f"a hash starting {prefix[0]}" if prefix else
+            "a value that is no crypt hash" if held else "empty")
+    return {"state": "unverifiable", "form": form}
 
 
 def zip_b64(text, name):
@@ -672,6 +719,7 @@ class FilterModule:
             "opnsense_cert_held": opnsense_cert_held,
             "opnsense_cert_install": opnsense_cert_install,
             "opnsense_password_refusal": opnsense_password_refusal,
+            "opnsense_root_password_state": opnsense_root_password_state,
             "opnsense_root_problems": opnsense_root_problems,
             "zip_b64": zip_b64,
         }
