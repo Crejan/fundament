@@ -174,6 +174,9 @@ def status_answer(svc: Any, inputs: dict[str, Any]) -> dict[str, list[str]]:
     held = [] if record.get("suspended") else [f"an active user {email}"]
     if groups:
         held.append("member of " + ", ".join(groups))
+    through = [inputs["holds"][g] for g in groups if g in inputs.get("holds", {})]
+    if through:
+        held.append("; ".join(through))
     if keys:
         held.append(f"{len(keys)} SSH key(s) at the provider")
     notes = ["suspended"] if record.get("suspended") else []

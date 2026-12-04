@@ -31,11 +31,12 @@
            + (['its key file /etc/ssh/admin_keys/' ~ ask.by]
               if leaver_account_key_file.stat.exists else []) }}
       notes: >-
-        {{ ['no account'] if leaver_account_entry is none
+        {{ (['no account'] if leaver_account_entry is none
            else (['a locked account (uid ' ~ leaver_account_entry[1] ~ ')']
                  if leaver_account_locked else [])
               + (['the model says uid ' ~ ask.uid]
-                 if leaver_account_entry[1] | string != ask.uid | string else []) }}
+                 if leaver_account_entry[1] | string != ask.uid | string else []))
+           + (ask.holds | default([])) }}
   vars:
     leaver_account_entry: "{{ ansible_facts.getent_passwd[ask.by] }}"
     leaver_account_locked: >-

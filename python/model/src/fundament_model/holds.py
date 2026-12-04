@@ -33,6 +33,12 @@ def role_holds(site: Site) -> dict[str, tuple[str, ...]]:
     return {g.name: g.holds for g in site.identity.groups.values() if g.holds}
 
 
+def holds_said(site: Site) -> dict[str, str]:
+    """Role -> one sentence on what every holder of it has, for a report about a person."""
+    return {role: f"role {role} holds {', '.join(held)}"
+            for role, held in sorted(role_holds(site).items())}
+
+
 def check_holds(site: Site) -> list[str]:
     """`holds` is a role group's, and lists identity groups of tier entitlement, never the
     IdP's recovery group; a profile never lists what its role holds; on a local site a held

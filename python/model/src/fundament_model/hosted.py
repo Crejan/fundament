@@ -216,7 +216,11 @@ def offboard_inputs(site: Site, login: str) -> dict[str, Any]:
             revokes.append({"service": svc.name, "type": svc.type, "host": host,
                             "port": port, "by": revoke["by"], "login": login,
                             "mail": primary_mail(site, login)})
+    # The provider shows a role's membership alone, never what the role holds.
+    held = {group_mail(site, g.name): f"role {g.name} holds {', '.join(g.holds)}"
+            for g in site.identity.groups.values() if g.holds}
     return {"provider": hosted.name, "admin_email": hosted.admin_email,
             "key_ref": admin_key_ref(hosted.name),
-            "login": login, "primary_email": primary_mail(site, login), "revokes": revokes}
+            "login": login, "primary_email": primary_mail(site, login), "revokes": revokes
+            } | ({"holds": held} if held else {})
 

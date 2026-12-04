@@ -26,6 +26,7 @@ from .approvals import SETUP_CODE
 from .datasets import scratch_shares_on
 from .entities import LEAVER_ASKS, Person, Site
 from .errors import ModelError
+from .holds import holds_said
 from .hosted import HOSTED_LDAP, external_issuer, primary_mail
 from .idp import gate_services, has_issuer, idp_clients
 from .people import (
@@ -137,7 +138,10 @@ def _hosts(site: Site, login: str, person: Person | None) -> list[Holder]:
         if local:
             uid = person.uid if person else next(
                 r.uid for r in site.people.retired_uids if r.login == login)
-            out.append(_asked("account", name, "account", login, login, {"uid": uid}))
+            said = [line for role, line in holds_said(site).items()
+                    if person is not None and role in (person.groups or ())]
+            out.append(_asked("account", name, "account", login, login,
+                              {"uid": uid} | ({"holds": said} if said else {})))
         if keys:
             out.append(_asked("key files", name, "key_files", login, login, {"keys": keys}))
         else:
@@ -217,6 +221,9 @@ def _types(site: Site, login: str, person: Person | None) -> list[Holder]:
                 inputs |= {"recovery_group": recovery_group(site) or "",
                            "default_groups": list(DIRECTORY_DEFAULT_GROUPS),
                            **_entries(site, stype.directory)}
+                # The directory shows the role alone, never what it holds.
+                if said := holds_said(site):
+                    inputs["holds"] = said
             by = login if stype.leaver["by"] == "login" else mail
             out.append(_asked(name, host, stype.leaver["ask"], by, login, inputs))
     return out

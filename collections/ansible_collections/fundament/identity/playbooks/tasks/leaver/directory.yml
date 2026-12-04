@@ -6,7 +6,8 @@
 # stays. The read that follows is the re-read.
 # Then read over ldapi as root, the way ipa_group_pubkeys reads it: no admin password, no ticket.
 # `ask.realm` names the socket,
-# `ask.users` is the users' base, `ask.default_groups` the directory's own group of every user.
+# `ask.users` is the users' base, `ask.default_groups` the directory's own group of every user,
+# `ask.holds`, where a role holds groups, role -> what to say of it beside its membership.
 # An entry that is disabled and in no group beside it, with no key, holds nothing.
 - name: End the entry
   when: leaver_end | default(false)
@@ -124,6 +125,7 @@
             if leaver_directory_found and not leaver_directory_locked else [])
            + (['member of ' ~ leaver_directory_groups | join(', ')]
               if leaver_directory_groups else [])
+           + ([leaver_directory_through | join('; ')] if leaver_directory_through else [])
            + (['an SSH key in the entry'] if leaver_directory_keys else []) }}
       notes: >-
         {{ ['no entry'] if not leaver_directory_found
@@ -145,3 +147,6 @@
          | reject('in', ask.default_groups) | sort | list }}
     leaver_directory_keys: >-
       {{ leaver_directory_lines | select('match', '(?i)^ipaSshPubKey:') | list }}
+    leaver_directory_through: >-
+      {{ leaver_directory_groups | select('in', ask.holds | default({}))
+         | map('extract', ask.holds | default({})) | list }}
