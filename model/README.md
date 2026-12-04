@@ -913,7 +913,7 @@ matches `source-interface` on the host. `targets` maps `input` and
   account is a local user: `uid` required (unique with the persons'), its
   groups with a gid. `known_by` (a `shared` account with `auth: password`)
   names the group that knows the password: `known_by(site, group)` gives the
-  accounts an offboard of a member marks for rotation. A
+  accounts a group knows; no run rotates them. A
   type or class may contribute an `accounts` block, merged like grants and
   active with its entry; a site account named like a contributed one, or one
   name from two entries, is refused. Every `password` or `keytab` auth has
