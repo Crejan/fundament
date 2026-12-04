@@ -1,7 +1,9 @@
 # network_interfaces
 
 Pins the physical ports (`interface_pinning`), writes `/etc/netplan/01-network.yaml`, keeps a
-root-owned profile for a plain uplink and applies on change.
+root-owned profile for a plain uplink and applies on change. Every other file in `/etc/netplan`
+goes, an installer's or cloud-init's among them, except a connection NetworkManager saved
+(`90-NM-*.yaml`, on Ubuntu its only copy) that names no port with a stanza.
 
 Inputs, all bound from `fundament_model.netconfig`: `network_interfaces_pins`,
 `network_interfaces_netplan`, `network_interfaces_uplink`. Set by level:

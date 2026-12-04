@@ -71,12 +71,25 @@
     patterns: "*.yaml,*.yml"
   register: network_interfaces_netplan_files
 
-- name: Remove existing netplan configurations (except ours)
+# Ubuntu's NetworkManager keeps a connection a user saves as such a file, and nowhere else.
+- name: Read the connections NetworkManager saved
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: >-
+    {{ network_interfaces_netplan_files.files | map(attribute='path')
+       | select('match', '/etc/netplan/90-NM-') }}
+  register: network_interfaces_saved
+  no_log: true  # Wi-Fi keys and VPN secrets
+
+- name: Remove the netplan files that are neither ours nor a user's saved connection
   ansible.builtin.file:
-    path: "{{ item.path }}"
+    path: "{{ item }}"
     state: absent
-  loop: "{{ network_interfaces_netplan_files.files }}"
-  when: item.path != '/etc/netplan/01-network.yaml'
+  loop: >-
+    {{ network_interfaces_netplan_files.files | map(attribute='path')
+       | reject('in', ['/etc/netplan/01-network.yaml']
+                + network_interfaces_saved.results
+                | fundament.network.netplan_users(network_interfaces_netplan)) }}
   register: network_interfaces_cleanup
 
 # A non-critical uplink lets NetworkManager drop the lease during the apply, and the host is

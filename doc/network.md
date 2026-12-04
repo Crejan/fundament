@@ -42,7 +42,18 @@ else the one lease) with DHCP on both families and `critical`; a bond with its p
 `network_interfaces_bond_parameters`; every other port only when the model declares an address, `dhcp` or
 `mtu`, then `optional`. An address comes from a static attachment or the interface's own `static`; both
 on one port fails the binding. A host with no uplink is a refusal. A port with no stanza stays the
-user's. `workstation_network` grants every NetworkManager action to the group of the entitlement
+user's.
+
+The role removes every other file in `/etc/netplan`, so that an installer's or cloud-init's cannot fight
+the product's. It keeps what NetworkManager saved: on Ubuntu 24.04 a connection a user saves lives as
+`/etc/netplan/90-NM-<uuid>.yaml` and nowhere else; the NetworkManager of Debian 12 and 13 and of Ubuntu
+22.04 keeps it under `/etc/NetworkManager`, which the role does not clear. A saved file goes all the same
+when a definition in it bears the name of a port with a stanza (the uplink, a bond and its members, a port
+the model gives an address, `dhcp` or `mtu`) or matches that name: a user's change to such a port, or a
+further connection for it, lasts until the next converge. A saved connection that names no port, or names
+one by its MAC only, stays, and NetworkManager may bring it up on any port it fits, the uplink included.
+
+`workstation_network` grants every NetworkManager action to the group of the entitlement
 `network-admin` ([model/groups.md#entitlements](model/groups.md#entitlements)) and, on a directory site,
 to the roles that [hold](model/groups.md#what-a-role-holds) it. The grant is not limited to
 such ports: NetworkManager renders the netplan, the uplink included, so a holder can change the uplink too,
@@ -64,6 +75,8 @@ Traps:
   A driver not yet loaded is no failure.
 - A non-critical uplink lets NetworkManager drop the lease during the apply. `netplan apply` drops the
   session: async, reset, wait, read the job; check mode skips it.
+- A file removed from `/etc/netplan` takes its connection with it at the next apply or boot, a saved Wi-Fi
+  key included: NetworkManager's profile under `/run` is generated from it.
 - A secondary stanza is `optional`, or an unplugged cable holds the boot. `dhcp` there is IPv4 only: an
   advertisement on an experiment port must not add a default route.
 - Router advertisements: the netplan writes no `accept-ra`; the uplink's `dhcp6` (NetworkManager's
