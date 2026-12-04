@@ -14,7 +14,23 @@ names, service inputs, entitlements, certificate and person profiles, accounts.
 
 ## Entitlements
 
-{{ p.entitlements | table([("name", "Entitlement"), ("origin", "From"), ("group", "Group", "identity"), ("text", "What a holder gets"), ("brings", "Brings"), ("hosts", "Lands on")], link) }}
+{{ p.entitlements | table([("name", "Entitlement"), ("origin", "From"), ("group", "Group", "identity"), ("roles", "Held by role"), ("text", "What a holder gets"), ("brings", "Brings"), ("hosts", "Lands on")], link) }}
+{% endif %}
+{% if p.holds %}
+
+## What a role holds
+
+Every holder of a role has the groups the role holds (`holds` in `identity.yml`); holding gives
+no login.
+{% if p.derived %}
+The persons and accounts in the role are members of them, derived into the model.
+{% else %}
+Nobody is made a member of them: the product names the role beside the group wherever it names
+the group. The directory's console does not show it: there a holder of the role is a member of
+the role alone.
+{% endif %}
+
+{{ p.holds | table([("role", "Role", "identity"), ("held", "Holds"), ("profiles", "Person profiles with the role")], link) }}
 {% endif %}
 
 ## Who logs in where

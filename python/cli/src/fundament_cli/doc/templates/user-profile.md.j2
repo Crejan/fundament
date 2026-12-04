@@ -10,6 +10,16 @@ What follows is what the profile's groups give. Your administrator may have give
 groups, or taken one away; ask if a page says you may do something you cannot.
 
 {{ p.groups | table([("name", "Group"), ("what", "What it is")]) }}
+{% if p.held %}
+
+Your role holds further groups: everyone in the role has them, at any time.
+{% if not p.derived %}
+The site's directory does not list you as their member: where it shows your groups, you see the
+role.
+{% endif %}
+
+{{ p.held | table([("name", "Group"), ("role", "Held by"), ("what", "What it is")]) }}
+{% endif %}
 
 ## How you log in
 

@@ -828,10 +828,11 @@ def web(site: Site, groups: set[str]) -> list[dict[str, Any]]:
 def profile(site: Site, name: str, parts: Iterable[Site] = ()) -> dict[str, Any]:
     """One profile's page; `parts`, the loads of the site's parts, add to its ssh config."""
     spec = site.people.profiles[name]
-    groups = set(spec.groups)
+    known = site.identity.groups
+    held = {h: g for g in spec.groups if g in known for h in known[g].holds}
+    groups = {*spec.groups, *held}
     where = login_hosts(site, groups)
     hosts = sorted({h for row in where for h in row["hosts"]})
-    known = site.identity.groups
     way = login(site, name, groups, hosts)
     # The entry's own line only for whom it admits: a jump logs in where it passes.
     way["entered"] = any(h in hosts for e in way["entry"] for h in e["hosts"])
@@ -840,6 +841,9 @@ def profile(site: Site, name: str, parts: Iterable[Site] = ()) -> dict[str, Any]
         "default": name == site.people.default_profile,
         "groups": [{"name": g, "what": known[g].description if g in known else ""}
                    for g in spec.groups],
+        "held": [{"name": h, "role": role, "what": known[h].description}
+                 for h, role in held.items()],
+        "derived": backend(site) == "local",
         "login": way, "where": where,
         "ssh": ssh_client(site, name, groups, way["entry"], hosts, parts),
         "admin": administers(site, groups),

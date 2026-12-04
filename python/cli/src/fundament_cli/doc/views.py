@@ -16,6 +16,7 @@ from fundament_model import (
     address_source,
     addresses,
     all_flows,
+    backend,
     backups_on,
     classes_of,
     containers,
@@ -41,9 +42,10 @@ from fundament_model.entitlements import entitlement_hosts, entitlements, gate_g
 from fundament_model.errors import ModelError
 from fundament_model.firewalls import firewall_off, firewall_role
 from fundament_model.holders import NARROWS, WIDENS, held_rows
+from fundament_model.holds import role_holds
 from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
-from fundament_model.people import active_grants, admitted, converged
+from fundament_model.people import active_grants, admitted, converged, holding_roles
 from fundament_model.policy import routed_segments
 from fundament_model.policy_lock import enforced_at
 from fundament_model.query import share_clients
@@ -739,6 +741,9 @@ def group_uses(site: Site, link: Linker) -> dict[str, list[str]]:
                     out[g].append(f"service {link('service', svc.name)}, input `{param}`")
     for ent in entitlements(site).values():
         out[ent.group].append(f"entitlement `{ent.name}`")
+    for role, held in role_holds(site).items():
+        for g in held:
+            out[g].append(f"held by role {link('identity', role)}")
     realm = site.identity.realm
     for name, profile in (realm.cert_profiles if realm else {}).items():
         if profile.get("requires_group"):
@@ -766,6 +771,7 @@ def entitlement_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
     return [{"name": e.name, "origin": "site" if e.origin is None else "product",
              "group": e.group, "brings": "; ".join(map(effect_text, e.brings)),
              "text": e.user_text or e.description,
+             "roles": ", ".join(link("identity", r) for r in holding_roles(site, e.group or "")),
              "hosts": ", ".join(link("host", h) for h in entitlement_hosts(site, e))}
             for e in entitlements(site).values()]
 
@@ -788,6 +794,12 @@ def people(site: Site, link: Linker) -> dict[str, Any]:
                     "uses": "; ".join(uses.get(g.name, ()))}
                    for g in sorted(ident.groups.values(), key=lambda g: g.name)],
         "entitlements": entitlement_rows(site, link),
+        "holds": [{"role": role,
+                   "held": ", ".join(link("identity", g) for g in held),
+                   "profiles": ", ".join(f"`{p.name}`" for p in site.people.profiles.values()
+                                         if role in p.groups)}
+                  for role, held in sorted(role_holds(site).items())],
+        "derived": backend(site) == "local",
         "access": [{"where": k, "groups": v} for k, v in sorted(ident.access.items())],
         "grants": [{"name": g.name, "runas": g.runas,
                     "who": link("identity", g.group) if g.group else g.account or "",

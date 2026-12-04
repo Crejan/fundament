@@ -12,7 +12,7 @@ from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import Endpoint, Publication, Ref, Service, Site
 from fundament_model.entitlements import gate_groups
 from fundament_model.hosted import hosted_ldap
-from fundament_model.people import directory_services
+from fundament_model.people import directory_services, standing_groups
 from fundament_model.query import endpoint_segments
 from fundament_model.resolve import host_addresses, site_addresses
 
@@ -50,7 +50,7 @@ def _gate(site: Site, svc: Service, auth: tuple[str, Any], listen: str | None,
           link: Linker) -> str:
     kind, value = auth
     if kind == "oidc":
-        value = gate_groups(site, svc.name, value)
+        value = standing_groups(site, *gate_groups(site, svc.name, value))
         text = f"signed-in members of {', '.join(value)}" if value else "any signed-in person"
     elif kind == "basic":
         text = f"basic auth, password in slot `{value}`"
