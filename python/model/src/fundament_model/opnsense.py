@@ -643,6 +643,7 @@ def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[s
         return _item(f"{prefix}ipsec-{what}", tag, f"IKEv2 {what}",
                      {"enabled": "1", "connection": conn, **fields})
 
+    # send_cert: macOS sends no certificate request, and by default the box then sends none.
     return {
         "ipsec_pool": pools,
         "ipsec_connection": [_item(f"{prefix}ipsec-connection", tag, "IKEv2", {

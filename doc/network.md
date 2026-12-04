@@ -556,6 +556,11 @@ Traps:
   sends one: the product derives it (13 hex digits, the mask) so nothing is read back to link them.
 - The IPsec settings model's `enabled` links to the legacy flag and ignores a write: the service is
   switched on through `connections/toggle` and reconfigured once, after the last area.
+- The IKEv2 client of macOS sends no certificate request. With the OPNsense default for sending
+  the certificate (only if asked) the box then sends none, and the Mac fails with "No certificate
+  payload received". That is why the product sets `send_cert` to `always`
+  (`python/model/src/fundament_model/opnsense.py`); it must not be reset to the default. Seen by
+  the operator on a site's appliance, 2026-12-04.
 - Policy-based IPsec arrives on the IPsec group, `enc0`, which needs no assignment: the `ipsec`
   interface takes `key: enc0` and the vpn segment's rules land there. An assigned `opt<N>` works
   too where a site assigned it by hand.
