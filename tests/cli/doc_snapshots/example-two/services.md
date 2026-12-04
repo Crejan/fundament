@@ -13,7 +13,8 @@ names, service inputs, entitlements, certificate and person profiles, accounts.
 | Group | Tier | Entitlement | GID | Watched | What | Used by |
 |---|---|---|---|---|---|---|
 | <a id="identity-ent-media"></a>ent-media | entitlement | named by the site | 2002 |  |  | person profile `child` |
-| <a id="identity-ent-realtime"></a>ent-realtime | entitlement | product entitlement realtime |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. | entitlement `realtime` |
+| <a id="identity-ent-network-admin"></a>ent-network-admin | entitlement | product entitlement network-admin |  |  | Take every NetworkManager action without authentication, on the uplink too. | entitlement `network-admin` |
+| <a id="identity-ent-realtime-use"></a>ent-realtime-use | entitlement | product entitlement realtime-use |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. | entitlement `realtime-use` |
 | <a id="identity-family"></a>family | role |  | 2000 | yes |  | may log in on class `workstation`; VPN segment [remote](network/remote.md); VPN segment [roam](network/roam.md); person profile `child`; account `media` |
 | <a id="identity-team"></a>team | role |  | 2001 |  |  | may log in on every host; person profile `adult`; account `runner` |
 
@@ -21,7 +22,8 @@ names, service inputs, entitlements, certificate and person profiles, accounts.
 
 | Entitlement | From | Group | What a holder gets | Brings | Lands on |
 |---|---|---|---|---|---|
-| realtime | product | [ent-realtime](#identity-ent-realtime) | You may run realtime-scheduled code - realtime priorities, locked memory, a negative nice value. | limits rtprio 90, nice -20, memlock unlimited | [desk1](hosts/desk1.md) |
+| network-admin | product | [ent-network-admin](#identity-ent-network-admin) | You may take every NetworkManager action without a password, on the machine's own network connection too. | right network-connections | [desk1](hosts/desk1.md) |
+| realtime-use | product | [ent-realtime-use](#identity-ent-realtime-use) | You may run realtime-scheduled code - realtime priorities, locked memory, a negative nice value. | limits rtprio 90, nice -20, memlock unlimited | [desk1](hosts/desk1.md) |
 
 ## Who logs in where
 

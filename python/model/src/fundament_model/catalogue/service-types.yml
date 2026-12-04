@@ -879,11 +879,11 @@ player:
   units: [p-layer.service, p-layer-agents.service, p-layer-agents-setup.timer]
   agents: true
   entitlements:
-    rt-tuning:
+    thread-scheduling-use:
       description: Have the root daemon change the scheduling of one's own threads.
       user_text: The player daemon may change the scheduling of your own threads, on your approval.
       # No limits: they would let a holder set a realtime policy by hand, past the approval
-      # the daemon asks for. The tools apply the target process's limits; `realtime` brings them.
+      # the daemon asks for. The tools apply the target process's limits; `realtime-use` brings them.
       brings:
         - right: thread-scheduling
   params:

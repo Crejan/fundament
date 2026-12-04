@@ -244,7 +244,7 @@ p-layer on the provider of a `player` service: the root daemon `player serve` an
 process `player service serve` beside it; a row of the base profile, phase `service`, Debian
 only, bound by `bind_player` (the release, the host's model name, the URL agents reach it by, the listener, the broker's DNS
 name and port, the approvals CA's and the host key's public halves, the TLS paths, and
-`user_group`, the group of the entitlement `rt-tuning` the type contributes,
+`user_group`, the group of the entitlement `thread-scheduling-use` the type contributes,
 [model/groups.md](model/groups.md#entitlements)). The release
 comes through [linux.md#release_archive](linux.md#release_archive) and is refused without the
 service's units or when `BUILD-INFO` does not list `player` with the feature `service`;
@@ -292,12 +292,12 @@ a failed run would lose. `custom.conf` is written whole with Wayland and autolog
 ## realtime_limits, rt_tools, realtime_tuning, ethercat_cap
 
 `realtime_limits` turns RT throttling off and lets `perf` run without root, and removes the limits file for every login
-an earlier release wrote; the RT limits are the entitlement `realtime`'s, contributed by the class `workstation` and
+an earlier release wrote; the RT limits are the entitlement `realtime-use`'s, contributed by the class `workstation` and
 written for its group by `fundament.linux.group_limits` ([model/groups.md#limits](model/groups.md#limits)). `rt_tools` the
 diagnostics. `realtime_tuning` is what the source's
 realtime kernel role did beside the kernel: IRQs and workqueues pinned to the housekeeping CPUs at boot, watchdogs on
 them, governor and cap, PL1 through RAPL, irqbalance off, low-latency ports. Housekeeping is the host's CPUs minus the
-isolated set, never declared. `ethercat_cap` gives the group of the class's entitlement `fieldbus` CAP_NET_RAW
+isolated set, never declared. `ethercat_cap` gives the group of the class's entitlement `fieldbus-use` CAP_NET_RAW
 through wrappers that work on a network mount, where `setcap` cannot, and the port tuning by sudo with the setters
 spelled out.
 
@@ -340,7 +340,7 @@ spelled out.
 | `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports |
 | `realtime_tuning_max_freq` (str, default empty) | CPU row | cpufrequtils `MAX_SPEED`; a cap with thermal headroom |
 | `realtime_tuning_power_limit_w` (int, default 0) | hardware row | PL1 where the firmware exposes none |
-| Members of the entitlement `fieldbus`'s group, `ent-fieldbus` | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)). The right lands on every host that runs the role, a site class that takes the profile `realtime` without the class included, once a host of the class `realtime` puts `fieldbus` in force; a site with no such host declares a site entitlement bringing `fieldbus-ports` to its class, or the binding refuses its hosts |
+| Members of the entitlement `fieldbus-use`'s group, `ent-fieldbus-use` | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus-use: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)). The right lands on every host that runs the role, a site class that takes the profile `realtime` without the class included, once a host of the class `realtime` puts `fieldbus-use` in force; a site with no such host declares a site entitlement bringing `fieldbus-ports` to its class, or the binding refuses its hosts |
 | `ethercat_cap_port_glob` (str, required) | class | A sudoers glob of the ports, such as `fb[0-9]` |
 
 ## Cloud nodes

@@ -56,6 +56,7 @@ What a `right` effect names, and the role that delivers it.
 | Right | Delivered by |
 |---|---|
 | fieldbus-ports | fundament.workstation.ethercat_cap |
+| network-connections | fundament.network.workstation_network |
 | thread-scheduling | fundament.workstation.player |
 <!-- grants -->
 # Grants and accounts

@@ -35,7 +35,8 @@ Explained in `model/findings.md#finding-host-key-half-missing`.
 
 Explained in `model/findings.md#finding-entitlement-admits-nobody`.
 
-- host desk1: entitlement realtime brings limits rtprio 90, nice -20, memlock unlimited, and no local user there is in its group ent-realtime, so it admits nobody; give a person with an account on desk1 the group in persons.yml
+- host desk1: entitlement network-admin brings right network-connections, and no local user there is in its group ent-network-admin, so it admits nobody; give a person with an account on desk1 the group in persons.yml
+- host desk1: entitlement realtime-use brings limits rtprio 90, nice -20, memlock unlimited, and no local user there is in its group ent-realtime-use, so it admits nobody; give a person with an account on desk1 the group in persons.yml
 
 ## Firewall set off
 
@@ -116,7 +117,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Providers](providers.md) | 3 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 2 pools, 3 datasets, 3 shares, 1 backup |
 | [People](people.md) | 2 persons |
-| [Findings](findings.md) | 28 findings |
+| [Findings](findings.md) | 29 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -211,15 +212,16 @@ Hosts no run reaches: devices, or hosts without the class `managed`.
 
 ## People
 
-- Accounts: persons 2, identity groups 4, backend local: [people](people.md).
+- Accounts: persons 2, identity groups 5, backend local: [people](people.md).
 - Who logs in where and with which grants: [people](people.md#who-logs-in-where).
 - Entitlements in force, with their group and what they bring:
-    - realtime (ent-realtime): limits rtprio 90, nice -20, memlock unlimited
+    - network-admin (ent-network-admin): right network-connections
+    - realtime-use (ent-realtime-use): limits rtprio 90, nice -20, memlock unlimited
 - Root: break-glass login for [carol](people.md#person-carol); who runs commands as root, per host: [people](people.md#root).
 
 ## Findings
 
-28 findings, as `fundament check` lists them: [findings](findings.md).
+29 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

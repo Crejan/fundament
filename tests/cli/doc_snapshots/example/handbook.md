@@ -234,10 +234,11 @@ Hosts kept in the model that no converge reaches.
 
 ## People
 
-- Accounts: persons 1, identity groups 8, backend directory: [people](people.md).
+- Accounts: persons 1, identity groups 9, backend directory: [people](people.md).
 - Who logs in where and with which grants: [people](people.md#who-logs-in-where).
 - Entitlements in force, with their group and what they bring:
-    - realtime (ent-realtime): limits rtprio 90, nice -20, memlock unlimited
+    - network-admin (ent-network-admin): right network-connections
+    - realtime-use (ent-realtime-use): limits rtprio 90, nice -20, memlock unlimited
 - Root: break-glass login for [alice](people.md#person-alice); who runs commands as root, per host: [people](people.md#root).
 
 ## Findings

@@ -2794,11 +2794,11 @@ def bind_ethercat_cap(site: Site, host: str) -> dict[str, Any]:
     require_host(site, host)
     group = right_group(site, host, "fieldbus-ports")
     if group is None:
-        # The right lands wherever the role runs once fieldbus is in force: only a site with
+        # The right lands wherever the role runs once fieldbus-use is in force: only a site with
         # no host of the class realtime, the role coming from a site class's profile, gets here.
         return {"ethercat_cap_group": Refusal(
             f"host {host}: runs fundament.workstation.ethercat_cap, and the entitlement "
-            "fieldbus that brings right fieldbus-ports is not in force, as no host has the "
+            "fieldbus-use that brings right fieldbus-ports is not in force, as no host has the "
             "class realtime; declare a site entitlement in identity.yml bringing the right to "
             "the host's class")}
     return {"ethercat_cap_group": group}
@@ -2818,6 +2818,21 @@ def bind_dcv_license_server(site: Site, host: str) -> dict[str, Any]:
             "dcv_license_server_isv_settings": Lookup(f"service/{svc.name}/{DCV_ISV_SETTINGS}"),
             "dcv_license_server_port": _rlm_port(svc)}
 # --- network collection -------------------------------------------------------------
+
+
+def bind_workstation_network(site: Site, host: str) -> dict[str, Any]:
+    """The group whose entitlement brings NetworkManager's actions on the host."""
+    require_host(site, host)
+    group = right_group(site, host, "network-connections")
+    if group is None:
+        # As for the fieldbus ports: the role came from a site class's profile alone.
+        return {"workstation_network_group": Refusal(
+            f"host {host}: runs fundament.network.workstation_network, and the entitlement "
+            "network-admin that brings right network-connections is not in force, as no host "
+            "has the class workstation; declare a site entitlement in identity.yml bringing "
+            "the right to the host's class")}
+    return {"workstation_network_group": group}
+
 
 _INTERFACES = "fundament.network.network_interfaces"
 _CONVERGE = "fundament.network.opnsense_converge"

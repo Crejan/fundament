@@ -96,9 +96,9 @@
     mode: '0600'
   register: network_interfaces_config
 
-# Root-owned, so polkit self-service cannot replace the uplink's profile. Skipped on a bond:
-# the profile assumes a physical DHCP NIC.
-- name: Create the protected uplink connection
+# Root's file is no guard against workstation_network's group, which changes it through
+# NetworkManager. Skipped on a bond: the profile assumes a physical DHCP NIC.
+- name: Create the uplink connection
   ansible.builtin.template:
     src: uplink.nmconnection.j2
     dest: "/etc/NetworkManager/system-connections/{{ network_interfaces_uplink }}.nmconnection"

@@ -1,2 +1,2 @@
 ---
-workstation_network_group: netdev
+# Mechanism defaults only; meta/argument_specs.yml describes each input.

@@ -42,13 +42,16 @@ else the one lease) with DHCP on both families and `critical`; a bond with its p
 `network_interfaces_bond_parameters`; every other port only when the model declares an address, `dhcp` or
 `mtu`, then `optional`. An address comes from a static attachment or the interface's own `static`; both
 on one port fails the binding. A host with no uplink is a refusal. A port with no stanza stays the
-user's: `workstation_network` grants NetworkManager's actions to one group, and the uplink's profile is
-root-owned.
+user's. `workstation_network` grants every NetworkManager action to the group of the entitlement
+`network-admin` ([model/groups.md#entitlements](model/groups.md#entitlements)). The grant is not limited to
+such ports: NetworkManager renders the netplan, the uplink included, so a holder can change the uplink too,
+and its root-owned profile file does not stop them.
 
 Inputs. `network_interfaces`, bound by `bind_network_interfaces`: `_pins`, `_netplan`, `_uplink`; by level:
 `_bond_parameters`, `_unmanage_bmc_nic`. `interface_pinning`: `_pins` (bound by `bind_interface_pinning` on
 a hypervisor, passed by `network_interfaces` otherwise), `_match_type`, `_remove_installer_links`,
-`_rebuild_initramfs`. `workstation_network`: `_group`.
+`_rebuild_initramfs`. `workstation_network`: `_group`, bound by
+`bind_workstation_network`.
 
 Traps:
 
@@ -605,7 +608,7 @@ refreshes it, and nothing alerts on the box's copy.
 | `roaming_uplink_firmware_packages` | host | list | the radio's firmware, where pve-firmware lacks it |
 | `network_interfaces_bond_parameters` | class | map | when the switch wants another set |
 | `network_interfaces_unmanage_bmc_nic` | hardware row or class | bool | a board's USB gadget NIC |
-| `workstation_network_group` | class | str | default `netdev`; membership is the directory's |
+| Members of the entitlement `network-admin`'s group, `ent-network-admin` | directory or `persons.yml` | membership | who manages NetworkManager without a password; a group of the site's by mapping ([model/groups.md#entitlements](model/groups.md#entitlements)) |
 | `mesh-peer` service: `provided_by`, `params.provider`, `routes` (segments), `exit_node` | `services.yml` | model | which hosts peer, what they forward for |
 | `mesh` provider: `driver: netbird`, `management` | `site.yml` `providers` | str, url | the client the product installs and where it enrols; no driver, no role |
 | `mesh` provider `dns: {domain}`; host or class `resolver` | `site.yml`; `hosts/`, `classes.yml` | map; name | the client brings a resolver; which DNS service a host uses |

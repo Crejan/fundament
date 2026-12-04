@@ -5,5 +5,5 @@ argument_specs:
     short_description: RT kernel parameters
     description:
       - The RT-throttling and perf sysctl; removes the limits file for every login an earlier
-        release wrote, the limits being the realtime entitlement's.
+        release wrote, the limits being the realtime-use entitlement's.
     options: {}

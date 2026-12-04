@@ -115,13 +115,18 @@ workstation:
   presence: on-demand
   profiles: [workstation, network-endpoint]
   entitlements:
-    realtime:
+    realtime-use:
       description: Run realtime-scheduled code - RT priorities, locked memory, negative nice.
       user_text: You may run realtime-scheduled code - realtime priorities, locked memory, a negative nice value.
       # Every host the RT sysctl runs on, whatever class took the workstation profile.
       at: fundament.workstation.realtime_limits
       brings:
         - limits: {rtprio: 90, nice: -20, memlock: unlimited}
+    network-admin:
+      description: Take every NetworkManager action without authentication, on the uplink too.
+      user_text: You may take every NetworkManager action without a password, on the machine's own network connection too.
+      brings:
+        - right: network-connections
   # fundament.linux: the MOK pair per host, which a site points at one key with shared_slots,
   # and the password MokManager asks for at the import. No generator: the
   # certificate must be the key's.
@@ -144,7 +149,7 @@ realtime:
   implies: [workstation]
   profiles: [realtime]
   entitlements:
-    fieldbus:
+    fieldbus-use:
       description: Use the fieldbus ports with raw sockets and set their link.
       user_text: You may use the fieldbus ports with raw sockets and set their link.
       brings:

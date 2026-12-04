@@ -3,7 +3,7 @@
 dependencies: []
 galaxy_info:
   author: fundament
-  description: "NetworkManager self-service on secondary ports for one group"
+  description: "NetworkManager self-service for one group"
   license: MIT
   min_ansible_version: "2.18"
   platforms:

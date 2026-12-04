@@ -28,7 +28,13 @@ RIGHTS = {
     "thread-scheduling": "fundament.workstation.player",
     # CAP_NET_RAW through the wrappers, and the link and ethtool setters on the fieldbus ports.
     "fieldbus-ports": "fundament.workstation.ethercat_cap",
+    # Every NetworkManager polkit action without authentication.
+    "network-connections": "fundament.network.workstation_network",
 }
+
+# Keys the product gave up, each with its name now; a site's row under an old one is refused.
+RENAMED = {"fieldbus": "fieldbus-use", "realtime": "realtime-use",
+           "rt-tuning": "thread-scheduling-use", "netdev": "network-admin"}
 
 
 def _right(c: Check, value: Any, where: str) -> str | None:
@@ -140,6 +146,10 @@ def site_entitlements_of(c: Check, data: dict) -> tuple[
     for name, spec in table(c, data, "entitlements", "identity.yml"):
         here = f"identity entitlement {name}"
         if not named(c, name, here):
+            continue
+        if name in RENAMED:
+            c.add(f"{here}: the product's entitlement is {RENAMED[name]} now; name the row "
+                  f"{RENAMED[name]}, with {{group: <the site's group>}} to keep that group")
             continue
         if isinstance(spec, dict) and spec and set(spec) <= {"group", "limits"}:
             group = c.text(spec, "group", here, default=None, pattern=NAME)

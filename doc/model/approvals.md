@@ -49,8 +49,8 @@ endpoint `https` on 8444. Parameters:
 The service's key, its used-identifier directory, the daemon's socket and
 the host key it is certified with are the tool's defaults, not parameters.
 Who may have the root daemon change the scheduling of their own threads is
-no parameter either: the type contributes the entitlement `rt-tuning`
-(group `ent-rt-tuning`, the right `thread-scheduling`), and the site states
+no parameter either: the type contributes the entitlement `thread-scheduling-use`
+(group `ent-thread-scheduling-use`, the right `thread-scheduling`), and the site states
 its members, and on a local site the group's gid
 ([groups.md#entitlements](groups.md#entitlements)).
 
@@ -505,7 +505,7 @@ On a site that binds a broker or a service for agents, refused at load:
   hosts (`local_users`); an `administrators_group` no account on the
   broker's host carries, since the host then has no such group; a `porter`
   whose `mail.account` is no local user of its host.
-- an effect of `rt-tuning` on a provider where the role does not run (a
+- an effect of `thread-scheduling-use` on a provider where the role does not run (a
   provider not on Debian), or a second entitlement bringing
   `thread-scheduling` to it ([groups.md#entitlements](groups.md#entitlements)).
 
@@ -536,7 +536,7 @@ the service's input with the same line, so the host is refused its converge
 and the load shows it once. The binding also refuses the host while
 `public/site/ca/approvals.pub` is missing, and while the broker's host has no
 DNS name. On a local site, a provider where no local user is in the group of
-`rt-tuning` is a finding: the right admits nobody there.
+`thread-scheduling-use` is a finding: the right admits nobody there.
 On a directory site, a broker's host that is no realm member (or has no realm name) is refused
 the broker's input `approval_broker_directory_sync`; on a site with a directory, so is one the
 product does not converge ([above](#on-a-site-with-a-directory)).
@@ -650,7 +650,7 @@ Its order of work is the tools' install document's (section 10):
    the file stands alone and root runs the check, so a refused file never
    replaces the old one. `user_group` is the group of the entitlement that
    brings `thread-scheduling` on the host (`entitlements.right_group`), by
-   default `ent-rt-tuning`: its members, primary or supplementary, read from
+   default `ent-thread-scheduling-use`: its members, primary or supplementary, read from
    the account database at every act, may have the daemon change the
    scheduling of their own threads. Empty, or a group the host does not
    have, admits nobody; the group alone decides, root and the service

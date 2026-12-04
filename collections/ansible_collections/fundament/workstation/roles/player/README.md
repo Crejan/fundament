@@ -24,7 +24,8 @@ unit given the same credential (`/etc/player/check.json`, the settings but that 
 Inputs: all bound by `bind_player` (release, host name, `url`, empty without a DNS name,
 listener, broker address and name, the
 CA's and the host key's public lines, `max_waiting`, `user_group`: the group of the
-entitlement that brings `thread-scheduling` here, `ent-rt-tuning` unless the site maps it);
+entitlement that brings `thread-scheduling` here, `ent-thread-scheduling-use` unless the site
+maps it);
 mechanism defaults for `sample_interval` and the readiness wait.
 
 Traps: `user_group` empty, or a group the host lacks (on a local site, no local user holds it),

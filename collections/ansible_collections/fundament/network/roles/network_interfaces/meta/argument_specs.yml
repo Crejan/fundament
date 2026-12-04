@@ -3,8 +3,8 @@ argument_specs:
   main:
     short_description: Stable interface names and the netplan of a host
     description:
-      - Pins the host's physical ports, writes the netplan rendered from the model, protects the
-        uplink's NetworkManager profile and applies on change with the session surviving the
+      - Pins the host's physical ports, writes the netplan rendered from the model and the
+        uplink's NetworkManager profile, and applies on change with the session surviving the
         apply. Ports the model declares nothing for stay out of netplan, left to self-service.
     options:
       network_interfaces_pins:

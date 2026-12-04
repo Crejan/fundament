@@ -13,7 +13,8 @@ from fundament_model.entities import Effect
 from fundament_model.profile_table import role_list
 
 SHA = "0" * 64
-NOBODY = "host quorum: entitlement rt-tuning brings right thread-scheduling, and no local user"
+NOBODY = ("host quorum: entitlement thread-scheduling-use brings right thread-scheduling, and no "
+          "local user")
 
 
 def _player(copy) -> None:
@@ -50,41 +51,44 @@ def fails(copy, problem: str) -> None:
 def test_a_product_entitlement_brings_its_group_and_its_right_to_the_types_providers(copy_two):
     _player(copy_two)
     site = copy_two.load()
-    group = site.identity.groups["ent-rt-tuning"]
+    group = site.identity.groups["ent-thread-scheduling-use"]
     assert (group.tier, group.gid) == ("entitlement", None)
     assert [(e.entitlement, e.group, e.effect) for e in entitlement_effects(site, "quorum")] == [
-        ("rt-tuning", "ent-rt-tuning", Effect("right", "thread-scheduling"))]
+        ("thread-scheduling-use", "ent-thread-scheduling-use",
+         Effect("right", "thread-scheduling"))]
     assert entitlement_effects(site, "jump") == []
-    assert bind_player(site, "quorum")["player_user_group"] == "ent-rt-tuning"
+    assert bind_player(site, "quorum")["player_user_group"] == "ent-thread-scheduling-use"
     # Nobody holds it: it loads, and check says the right admits nobody.
     assert any(f.startswith(NOBODY) for f in site.findings)
 
 
 def test_a_holder_with_an_account_on_the_host_clears_the_finding(copy_two):
     _player(copy_two)
-    _holds(copy_two, "carol", "ent-rt-tuning")
+    _holds(copy_two, "carol", "ent-thread-scheduling-use")
     # The group a local person names needs a gid: the site states it by writing the row.
-    fails(copy_two, "person carol: group ent-rt-tuning needs a gid for local users")
-    _identity(copy_two, {"ent-rt-tuning": {"tier": "entitlement", "gid": 2003}})
+    fails(copy_two, "person carol: group ent-thread-scheduling-use needs a gid for local users")
+    _identity(copy_two, {"ent-thread-scheduling-use": {"tier": "entitlement", "gid": 2003}})
     site = copy_two.load()
     assert not any(f.startswith(NOBODY) for f in site.findings)
-    assert entitlement_holders(site, "rt-tuning") == ("carol",)
-    _identity(copy_two, {"ent-rt-tuning": {"tier": "role", "gid": 2003}})
-    fails(copy_two, "entitlement rt-tuning: group ent-rt-tuning is a role group")
+    assert entitlement_holders(site, "thread-scheduling-use") == ("carol",)
+    _identity(copy_two, {"ent-thread-scheduling-use": {"tier": "role", "gid": 2003}})
+    fails(copy_two, "entitlement thread-scheduling-use: group ent-thread-scheduling-use is a "
+                    "role group")
 
 
 def test_a_site_maps_a_product_entitlement_to_its_own_group_and_never_redefines_it(copy_two):
     _player(copy_two)
-    _identity(copy_two, entitlements={"rt-tuning": {"group": "ent-media"}})
+    _identity(copy_two, entitlements={"thread-scheduling-use": {"group": "ent-media"}})
     site = copy_two.load()
-    assert "ent-rt-tuning" not in site.identity.groups
+    assert "ent-thread-scheduling-use" not in site.identity.groups
     assert bind_player(site, "quorum")["player_user_group"] == "ent-media"
-    _identity(copy_two, entitlements={"rt-tuning": {"group": "team"}})
-    fails(copy_two, "entitlement rt-tuning: group team is a role group")
-    _identity(copy_two, entitlements={"rt-tuning": {
+    _identity(copy_two, entitlements={"thread-scheduling-use": {"group": "team"}})
+    fails(copy_two, "entitlement thread-scheduling-use: group team is a role group")
+    _identity(copy_two, entitlements={"thread-scheduling-use": {
         "group": "ent-media", "description": "x", "hosts": ["managed"],
         "brings": [{"right": "thread-scheduling"}]}})
-    fails(copy_two, "identity entitlement rt-tuning: an entitlement of service type player")
+    fails(copy_two, "identity entitlement thread-scheduling-use: an entitlement of service type "
+                    "player")
 
 
 def test_an_effect_is_of_the_vocabulary_and_delivered_where_its_role_runs(copy_two):
@@ -101,38 +105,38 @@ def test_an_effect_is_of_the_vocabulary_and_delivered_where_its_role_runs(copy_t
     problems = "\n".join(refused.value.problems)
     assert ("host jump: entitlement tuners brings right thread-scheduling, which "
             "fundament.workstation.player delivers, and the host does not run it") in problems
-    assert ("host quorum: entitlements rt-tuning and tuners both bring right "
+    assert ("host quorum: entitlements thread-scheduling-use and tuners both bring right "
             "thread-scheduling") in problems
 
 
 def test_limits_reach_the_entitlements_groups_with_the_sites_values_over_the_products(copy_two):
-    """The workstation class brings `realtime` to desk1; rt-tuning brings no limits, so the
-    player's host runs no group_limits. One file per host, one line set per group; on a local
-    site a group nobody holds is a finding, and an unprivileged container cannot raise a hard
-    limit."""
+    """The workstation class brings `realtime-use` to desk1; thread-scheduling-use brings no
+    limits, so the player's host runs no group_limits. One file per host, one line set per group;
+    on a local site a group nobody holds is a finding, and an unprivileged container cannot raise
+    a hard limit."""
     _player(copy_two)
     site = copy_two.load()
     assert bind_group_limits(site, "desk1") == {"group_limits_groups": [
-        {"group": "ent-realtime", "rtprio": 90, "nice": -20, "memlock": "unlimited"}]}
+        {"group": "ent-realtime-use", "rtprio": 90, "nice": -20, "memlock": "unlimited"}]}
     assert "fundament.linux.group_limits" in {r.role for r in role_list(site, "desk1")}
     assert "fundament.linux.group_limits" not in {r.role for r in role_list(site, "jump")}
     assert "fundament.linux.group_limits" not in {r.role for r in role_list(site, "quorum")}
-    assert any(f.startswith("host desk1: entitlement realtime brings limits rtprio 90")
+    assert any(f.startswith("host desk1: entitlement realtime-use brings limits rtprio 90")
                for f in site.findings)
     _identity(copy_two, entitlements={"tuners": {
         "description": "x", "hosts": ["managed"], "brings": [{"limits": {"rtprio": 50}}]}})
     assert any(f.startswith("host quorum: entitlement tuners brings limits to an "
                             "unprivileged container") for f in copy_two.load().findings)
     # A site states values key by key on the mapping row, with or without a group.
-    _identity(copy_two, entitlements={"realtime": {"group": "ent-media",
+    _identity(copy_two, entitlements={"realtime-use": {"group": "ent-media",
                                                    "limits": {"rtprio": 70}}})
     site = copy_two.load()
     assert bind_group_limits(site, "desk1")["group_limits_groups"] == [
         {"group": "ent-media", "rtprio": 70, "nice": -20, "memlock": "unlimited"}]
-    _identity(copy_two, entitlements={"realtime": {"limits": {"rtprio": 100}}})
-    fails(copy_two, "identity entitlement realtime limits: rtprio")
-    _identity(copy_two, entitlements={"realtime": {"limits": {"stack": 8192}}})
-    fails(copy_two, "identity entitlement realtime limits: unknown key(s) stack")
+    _identity(copy_two, entitlements={"realtime-use": {"limits": {"rtprio": 100}}})
+    fails(copy_two, "identity entitlement realtime-use limits: rtprio")
+    _identity(copy_two, entitlements={"realtime-use": {"limits": {"stack": 8192}}})
+    fails(copy_two, "identity entitlement realtime-use limits: unknown key(s) stack")
 
 
 def test_where_an_entitlement_lands_is_one_answer(copy_two):
@@ -147,7 +151,7 @@ def test_where_an_entitlement_lands_is_one_answer(copy_two):
     copy_two.replace("hosts/probe.yml", "hardware: generic-server\n",
                      "hardware: generic-server\nclasses: [bench-node]\n")
     site = copy_two.load()
-    ent = entitlements(site)["realtime"]
+    ent = entitlements(site)["realtime-use"]
     landing = [h for h in sorted(site.hosts) if any(g == ent.group for g, _ in
                                                     group_limits(site, h))]
     assert "probe" in landing

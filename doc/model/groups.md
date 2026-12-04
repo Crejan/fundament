@@ -139,14 +139,42 @@ The product's entitlements:
 
 | Entitlement | Contributed by | Group | Brings | Delivered by |
 |---|---|---|---|---|
-| `rt-tuning` | type `player` | `ent-rt-tuning` | right `thread-scheduling`: have the root daemon change the scheduling of one's own threads | `fundament.workstation.player`, `user_group` in `/etc/p-layer.toml` ([approvals.md#the-player-role](approvals.md#the-player-role)) |
-| `fieldbus` | class `realtime` | `ent-fieldbus` | right `fieldbus-ports`: use the fieldbus ports with raw sockets and set their link | `fundament.workstation.ethercat_cap`, the group of `/etc/sudoers.d/ethercat-cap` ([../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap](../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap)) |
-| `realtime` | class `workstation`; delivered `at` `fundament.workstation.realtime_limits`, on every host with the profile `workstation` | `ent-realtime` | limits `rtprio: 90, nice: -20, memlock: unlimited`: run realtime-scheduled code | `fundament.linux.group_limits` |
+| `thread-scheduling-use` | type `player` | `ent-thread-scheduling-use` | right `thread-scheduling`: have the root daemon change the scheduling of one's own threads | `fundament.workstation.player`, `user_group` in `/etc/p-layer.toml` ([approvals.md#the-player-role](approvals.md#the-player-role)) |
+| `fieldbus-use` | class `realtime` | `ent-fieldbus-use` | right `fieldbus-ports`: use the fieldbus ports with raw sockets and set their link | `fundament.workstation.ethercat_cap`, the group of `/etc/sudoers.d/ethercat-cap` ([../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap](../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap)) |
+| `realtime-use` | class `workstation`; delivered `at` `fundament.workstation.realtime_limits`, on every host with the profile `workstation` | `ent-realtime-use` | limits `rtprio: 90, nice: -20, memlock: unlimited`: run realtime-scheduled code | `fundament.linux.group_limits` |
+| `network-admin` | class `workstation` | `ent-network-admin` | right `network-connections`: every NetworkManager action without authentication, on every device NetworkManager manages, the uplink included | `fundament.network.workstation_network`, a polkit rule ([../network.md#interfaces](../network.md#interfaces)) |
 
-`rt-tuning` brings no limits, so a holder cannot set a realtime policy by hand past the
+**Renamed.** Four names are gone, and a row of `identity.yml` `entitlements` under an old one
+is refused at load with the new one:
+
+| Old | Entitlement now | Old group |
+|---|---|---|
+| `fieldbus` | `fieldbus-use` | `ent-fieldbus` |
+| `realtime` | `realtime-use` | `ent-realtime` |
+| `rt-tuning` | `thread-scheduling-use` | `ent-rt-tuning` |
+| `netdev` (a group, the default of `workstation_network_group`) | `network-admin` | `netdev` |
+
+A site keeps the group it has by mapping the new entitlement to it. The product derives the
+old group no more, so the site declares its row, of tier `entitlement`, with the gid it has:
+
+```yaml
+groups:
+  ent-fieldbus: {tier: entitlement}      # and gid: where local persons name it
+entitlements:
+  fieldbus-use: {group: ent-fieldbus}    # was no row, or fieldbus: {group: ...}
+```
+
+The same holds for `realtime-use`, `thread-scheduling-use` and `network-admin` (`network-admin:
+{group: netdev}`); persons, profiles, accounts and grants go on naming the group. A site that
+declares an old group and maps nothing to it loads: the new group is derived beside it with no
+member, and whoever held the right through the old one loses it. A person row, profile or
+account that names an old derived group the site declares no row for is refused for the missing
+group.
+
+`thread-scheduling-use` brings no limits, so a holder cannot set a realtime policy by hand past the
 approval the daemon asks for; the tools apply the target process's limits, so with stock
 limits a holder can have the daemon set affinity, raise nice and leave a realtime policy, and
-lowering nice or setting a realtime priority needs the limits of `realtime` (or a site
+lowering nice or setting a realtime priority needs the limits of `realtime-use` (or a site
 entitlement that brings limits to the host).
 
 The effects (`entitlements.EFFECTS`), each `{<kind>: <value>}` in `brings`; any other key is
@@ -167,7 +195,7 @@ host of a class that takes the anchor role's profile without the contributing cl
 
 **The group.** An entitlement in force puts its group into the site's groups with tier
 `entitlement` and no gid, without the site declaring it. A site states the gid by writing the
-row itself, `ent-rt-tuning: {tier: entitlement, gid: 3002}`; the rule that every group a
+row itself, `ent-thread-scheduling-use: {tier: entitlement, gid: 3002}`; the rule that every group a
 local person or account names needs a gid then applies unchanged. A declared row with another
 tier, a mapping to a group that is not an entitlement, and two entitlements on one group are
 refused. On a directory site the derived group is created in the directory like any other
@@ -197,14 +225,14 @@ the mapping row, key by key over the product's, with or without `group`:
 
 ```yaml
 entitlements:
-  realtime: {group: rt-users, limits: {memlock: 1048576}}  # rt-users: rtprio 90, nice -20, memlock 1048576
+  realtime-use: {group: rt-users, limits: {memlock: 1048576}}  # rt-users: rtprio 90, nice -20, memlock 1048576
 ```
 
 This is a value, not a redefinition of what the entitlement brings. A site's own entitlement
 states its limits in `brings`. `fundament.linux.group_limits` writes one file per host,
 `/etc/security/limits.d/90-fundament-groups.conf`, an `@<group> - <limit> <value>` line per
 stated limit, soft and hard alike ([../linux.md#group_limits](../linux.md#group_limits)). On a
-host where `realtime` and a site entitlement with limits are both in force, both groups get
+host where `realtime-use` and a site entitlement with limits are both in force, both groups get
 their lines. Which line wins for a person in both groups with different values is pam_limits'
 rule, not verified here.
 
@@ -269,7 +297,6 @@ sentence what a member may do, for the user guide
 |---|---|---|---|
 | `dcv_server_seat_group` ([fundament.workstation.dcv_server](../workstation.md#dcv_server)) | class value | may claim and release a seat (the helpers check membership); with `dcv_server_seat_sudoers` a local sudo rule for the helpers | none; the role checks the grammar |
 | `ssh_server_allow_groups` ([fundament.linux.ssh_server](../linux.md#the-ported-host-roles)) | class or host value | a login by ssh: where the list is set, sshd admits only members of its groups, a backstop to the access rules | none; the role refuses a list without `root` |
-| `workstation_network_group` ([fundament.network.workstation_network](../network.md#what-a-site-provides)) | class value; the role's default is `netdev` | every NetworkManager action without authentication | none |
 | `seat-manager` param `entitled_group` ([fundament.workstation.seat_manager](../workstation.md#seat_manager)) | `services.yml` | may reserve a seat, read from the token's groups claim | the binding refuses a name that is no identity group ([inventory.md#refused-inputs](inventory.md#refused-inputs)) |
 | `realm.cert_profiles.<name>.requires_group` ([fundament.identity.ipa_cert](../identity.md#ipa_cert)) | `identity.yml` | a user certificate of the first profile; a user outside the group gets none | must be an identity group |
 | `approval-broker` param `administrators_group` ([fundament.identity.approval_broker](approvals.md#the-broker)) | `services.yml` | administers the broker; the unit takes the group as supplementary group | must be an identity group; on a local site an account on the broker's host carries it |
@@ -299,44 +326,45 @@ A local site (no directory service) with one person and the tuning entitlement.
 ```yaml
 groups:
   crew: {tier: role, gid: 3001}
-  ent-rt-tuning: {tier: entitlement, gid: 3002}
+  ent-thread-scheduling-use: {tier: entitlement, gid: 3002}
 access:
   workstation: [crew]
 ```
 
 `services.yml` binds a `player` service on `rig1` (beside the approval broker the type
 needs, [approvals.md](approvals.md)). `people.yml` has a profile `operator` with
-`groups: [crew, ent-rt-tuning]`; `persons.yml` a person `ada` with `uid: 2001`,
-`profile: operator` and `groups: [crew, ent-rt-tuning]`. The hosts: `rig1` and `ws1` of
+`groups: [crew, ent-thread-scheduling-use]`; `persons.yml` a person `ada` with `uid: 2001`,
+`profile: operator` and `groups: [crew, ent-thread-scheduling-use]`. The hosts: `rig1` and `ws1` of
 class `workstation`, `files1` of a class the access rules do not name, serving no persons.
 
-The service makes the type `player` active, and with it `rt-tuning`: its group is
-`ent-rt-tuning`, its effect the right `thread-scheduling`, delivered on `rig1`, the type's
+The service makes the type `player` active, and with it `thread-scheduling-use`: its group is
+`ent-thread-scheduling-use`, its effect the right `thread-scheduling`, delivered on `rig1`, the type's
 provider. The site writes the group's row only to state its gid; without the row the group
 is still there, without a gid, and `ada`'s row naming it is refused for want of one.
 
-| Host | Local user | Groups created | What `ent-rt-tuning` brings |
+| Host | Local user | Groups created | What `ent-thread-scheduling-use` brings |
 |---|---|---|---|
-| `rig1` | `ada`, in `crew` and `ent-rt-tuning` | `crew` 3001, `ent-rt-tuning` 3002, `ada`'s private group | `user_group = "ent-rt-tuning"` in `/etc/p-layer.toml`: the daemon changes the scheduling of `ada`'s own threads; no limits file lines: `rt-tuning` brings none |
-| `ws1` | `ada`, in `crew` and `ent-rt-tuning` | the same | nothing: no `player` there |
+| `rig1` | `ada`, in `crew` and `ent-thread-scheduling-use` | `crew` 3001, `ent-thread-scheduling-use` 3002, `ada`'s private group | `user_group = "ent-thread-scheduling-use"` in `/etc/p-layer.toml`: the daemon changes the scheduling of `ada`'s own threads; no limits file lines: `thread-scheduling-use` brings none |
+| `ws1` | `ada`, in `crew` and `ent-thread-scheduling-use` | the same | nothing: no `player` there |
 | `files1` | none | none | nothing |
 
-Both hosts are workstations, so `realtime` is in force on both too: `ent-realtime` is
-derived, and the limits file on each has `@ent-realtime` lines. Nobody holds it, so
-`fundament check` reports on `rig1` and `ws1` that its limits admit nobody; to give `ada` RT
-limits on `ws1` the site writes `ent-realtime: {tier: entitlement, gid: 3003}` and adds the
-group to her profile and her row.
+Both hosts are workstations, so `realtime-use` and `network-admin` are in force on both too:
+`ent-realtime-use` and `ent-network-admin` are derived, and the limits file on each has
+`@ent-realtime-use` lines. Nobody holds either, so `fundament check` reports on `rig1` and
+`ws1` that they admit nobody; to give `ada` RT limits on `ws1` the site writes
+`ent-realtime-use: {tier: entitlement, gid: 3003}` and adds the group to her profile and her
+row.
 
-Without `ent-rt-tuning` in her row, `ada` still logs in on `rig1` and the daemon changes
+Without `ent-thread-scheduling-use` in her row, `ada` still logs in on `rig1` and the daemon changes
 nothing for her; `fundament check` then reports that the right admits nobody on `rig1`.
 Without `crew` she has no account on any host, the entitlement notwithstanding. A site whose
 directory already has a group for this maps the entitlement instead of renaming:
 
 ```yaml
 entitlements:
-  rt-tuning: {group: rt-users}
+  thread-scheduling-use: {group: rt-users}
 ```
 
-`rt-users` must be a declared group of tier `entitlement`; no `ent-rt-tuning` is derived then,
+`rt-users` must be a declared group of tier `entitlement`; no `ent-thread-scheduling-use` is derived then,
 and the role writes `user_group = "rt-users"`.
 

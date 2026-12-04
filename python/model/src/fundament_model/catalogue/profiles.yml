@@ -366,7 +366,8 @@ profiles:
       - {role: fundament.network.network_interfaces, phase: os, when: network_managed,
          os: [debian, ubuntu], bind: network_interfaces, after: [fundament.linux.base],
          why: "base has installed the tools the apply runs on"}
-      - {role: fundament.network.workstation_network, phase: service, os: [debian, ubuntu]}
+      - {role: fundament.network.workstation_network, phase: service, os: [debian, ubuntu],
+         bind: workstation_network}
       - {role: fundament.network.ptp, phase: service, os: [debian, ubuntu], tags: [ptp]}
   # An outbound tunnel: before the access phase, it may be the only way in.
   network-spoke:

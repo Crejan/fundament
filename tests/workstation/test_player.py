@@ -134,7 +134,7 @@ def test_the_settings_the_role_renders_carry_exactly_the_keys_of_the_tools_examp
     settings = tomllib.loads(_render("p-layer.toml.j2", bound))
     assert set(settings) == EXAMPLE_KEYS
     assert settings == {"socket": "/run/p-layer/p-layer.sock", "sample_interval": "1s",
-                        "user_group": "ent-rt-tuning"}
+                        "user_group": "ent-thread-scheduling-use"}
     # Until the service half has made the account and the group the keys are absent, so a fresh
     # host's daemon starts on the first run.
     bound_socket = tomllib.loads(_render("p-layer.toml.j2", bound, change_socket=True))
