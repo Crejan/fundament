@@ -16,5 +16,5 @@ against the name it mounts, so the server's names include it (the binding adds t
 covers what the signer issued (daemon renewal); a certificate the controller signed has none.
 No supported distribution's tlshd reads `x509.crl`, and Ubuntu 24.04's reads no
 `x509.truststore` either (`doc/storage.md#nfs_tls`). tlshd takes the system trust store when
-`ca.pem` is missing: its unit refuses a start or restart without it, a running tlshd does not
-notice.
+`ca.pem` is missing: its unit sees no `/etc/ssl/certs` and refuses a start or restart without
+the file.

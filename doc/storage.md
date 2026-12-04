@@ -132,7 +132,7 @@ a word, and the fetch, the timer and the CRL's expiry alert work all the same.
 | OS | ktls-utils | `x509.crl` | `x509.truststore` |
 |---|---|---|---|
 | `debian-13`, `debian-13-proxmox` | 1.0.0 | not read | read |
-| `ubuntu-24.04-server` | 0.9 | not read | not read: the system trust store, at both ends |
+| `ubuntu-24.04-server` | 0.9 | not read | not read: the system trust store, at both ends, which its unit hides |
 | `debian-12`, `ubuntu-22.04-server` | no package | | |
 
 Read in the source of the distributions' packages (1.0.0-1, 0.9-2build2); tlshd itself was not
@@ -155,15 +155,14 @@ Traps:
   whatever tlshd reads.
 - tlshd takes the system trust store, which a certificate of any public CA passes, when the file
   of `x509.truststore` is missing (ktls-utils 1.0.0 of Debian 13, and 1.4.0). A drop-in of
-  `tlshd.service` (`AssertPathExists=`) refuses a start or restart without
-  `/etc/fundament/tls/ca.pem`; the unit is then inactive, not failed. tlshd looks for the file at
-  every handshake, so one already running when the file goes uses the system store until it is
-  restarted.
-- On Ubuntu 24.04 the `x509.truststore` of `/etc/tlshd.conf` has no effect: tlshd verifies a
-  peer by the system trust store, which holds public CAs and, since no role adds it
-  ([model/certificates.md](model/certificates.md)), not the site's root. A server there takes a
-  client certificate of any public CA; both ends refuse the site's certificates unless somebody
-  added the root by hand.
+  `tlshd.service` closes that: `InaccessiblePaths=/etc/ssl/certs` leaves tlshd no system trust
+  store ([adr/tlshd-sees-no-system-trust-store.md](adr/tlshd-sees-no-system-trust-store.md)), so
+  a handshake without `/etc/fundament/tls/ca.pem` fails, also in a tlshd already running when the
+  file goes; `AssertPathExists=` refuses a start or restart without the file, and the unit is
+  then inactive, not failed.
+- On Ubuntu 24.04, whose tlshd ignores the `x509.truststore` of `/etc/tlshd.conf` and takes the
+  system trust store, the drop-in leaves it no root at all, so every handshake there fails, at
+  both ends, whatever somebody added to that store by hand.
 
 ## backup
 

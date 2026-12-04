@@ -113,7 +113,8 @@
     mode: '0755'
 
 # A unit assertion, not a task's: the file can go between converges, and others restart tlshd.
-- name: Refuse a start of tlshd without the site CA certificate
+# A running tlshd keeps the old view of the filesystem until it restarts.
+- name: Hide the system trust store from tlshd and refuse a start without the site CA certificate
   ansible.builtin.copy:
     src: tlshd-assert.conf
     dest: /etc/systemd/system/tlshd.service.d/fundament.conf
@@ -121,6 +122,7 @@
     group: root
     mode: '0644'
   register: nfs_tls_assert
+  notify: Restart tlshd
 
 - name: Configure tlshd
   ansible.builtin.template:
