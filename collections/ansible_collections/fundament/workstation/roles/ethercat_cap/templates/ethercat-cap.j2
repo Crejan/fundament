@@ -1,19 +1,21 @@
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/local/bin/ethercat-shell
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/local/bin/ethercat-run
+{% for group in ethercat_cap_groups %}
+%{{ group }} ALL=(root) NOPASSWD: /usr/local/bin/ethercat-shell
+%{{ group }} ALL=(root) NOPASSWD: /usr/local/bin/ethercat-run
 # ethtool after `-C <port>` parses only that setter's parameters, so the trailing
 # wildcard cannot smuggle in a second action. Everything else, on any other
 # interface, stays an admin command.
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -C {{ ethercat_cap_port_glob }} *
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -G {{ ethercat_cap_port_glob }} *
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -K {{ ethercat_cap_port_glob }} *
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -L {{ ethercat_cap_port_glob }} *
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -A {{ ethercat_cap_port_glob }} *
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -s {{ ethercat_cap_port_glob }} *
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool --set-eee {{ ethercat_cap_port_glob }} *
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -r {{ ethercat_cap_port_glob }}
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -p {{ ethercat_cap_port_glob }}
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -p {{ ethercat_cap_port_glob }} *
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -C {{ ethercat_cap_port_glob }} *
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -G {{ ethercat_cap_port_glob }} *
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -K {{ ethercat_cap_port_glob }} *
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -L {{ ethercat_cap_port_glob }} *
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -A {{ ethercat_cap_port_glob }} *
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -s {{ ethercat_cap_port_glob }} *
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool --set-eee {{ ethercat_cap_port_glob }} *
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -r {{ ethercat_cap_port_glob }}
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -p {{ ethercat_cap_port_glob }}
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ethtool -p {{ ethercat_cap_port_glob }} *
 # Link reset only. A wildcard after `set <port>` would also allow rename, netns
 # and master, so the two words are spelled out.
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ip link set {{ ethercat_cap_port_glob }} up
-%{{ ethercat_cap_group }} ALL=(root) NOPASSWD: /usr/sbin/ip link set {{ ethercat_cap_port_glob }} down
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ip link set {{ ethercat_cap_port_glob }} up
+%{{ group }} ALL=(root) NOPASSWD: /usr/sbin/ip link set {{ ethercat_cap_port_glob }} down
+{% endfor %}

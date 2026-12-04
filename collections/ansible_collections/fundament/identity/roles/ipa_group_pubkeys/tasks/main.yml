@@ -1,10 +1,10 @@
 ---
-# Each account's SSH keys, as the keys of its group's enabled members: read over ldapi and
+# Each account's SSH keys, as the keys of its groups' enabled members: read over ldapi and
 # written as the whole set, so a member who leaves the group or is disabled loses the key on the
 # next run. Runs at every converge of the directory; the people lifecycle calls it too, which
 # is why it is a role of its own with no dependency.
 
-- name: Read each key-source group's enabled members
+- name: Read the enabled members of each account's groups
   ansible.builtin.command:
     argv:
       - ldapsearch
@@ -18,22 +18,24 @@
       - -b
       - "cn=users,cn=accounts,{{ ipa_group_pubkeys_base }}"
       - >-
-        (&(memberOf=cn={{ item }},cn=groups,cn=accounts,{{ ipa_group_pubkeys_base }})(ipaSshPubKey=*)(!(nsAccountLock=TRUE)))
+        (&(|{% for group in item.value %}(memberOf=cn={{ group }},cn=groups,cn=accounts,{{ ipa_group_pubkeys_base }}){% endfor %})(ipaSshPubKey=*)(!(nsAccountLock=TRUE)))
       - ipaSshPubKey
   vars:
     ipa_group_pubkeys_base: "dc={{ ipa_group_pubkeys_domain.split('.') | join(',dc=') }}"
-  loop: "{{ ipa_group_pubkeys_accounts.values() | unique | list }}"
+  loop: "{{ ipa_group_pubkeys_accounts | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
   register: ipa_group_pubkeys_read
   changed_when: false
 
 - name: Start from no key sets
   ansible.builtin.set_fact:
-    ipa_group_pubkeys_by_group: {}
+    ipa_group_pubkeys_by_account: {}
 
 # LDIF prints a value as `attr:: <base64>` when it is not plain ASCII.
-- name: Collect each group's key set
+- name: Collect each account's key set
   ansible.builtin.set_fact:
-    ipa_group_pubkeys_by_group: "{{ ipa_group_pubkeys_by_group | combine({item.item: ipa_group_pubkeys_keys}) }}"
+    ipa_group_pubkeys_by_account: "{{ ipa_group_pubkeys_by_account | combine({item.item.key: ipa_group_pubkeys_keys}) }}"
   vars:
     ipa_group_pubkeys_plain: >-
       {{ item.stdout_lines | select('match', '(?i)^ipaSshPubKey: ')
@@ -46,14 +48,14 @@
          | reject('equalto', '') | unique | sort }}
   loop: "{{ ipa_group_pubkeys_read.results }}"
   loop_control:
-    label: "{{ item.item }}"
+    label: "{{ item.item.key }}"
 
 # An empty result clears the set: [''] is ipauser's idiom for "remove all".
 - name: Write each account's key set
   freeipa.ansible_freeipa.ipauser:
     ipaadmin_password: "{{ ipa_group_pubkeys_admin_password }}"
     name: "{{ item.key }}"
-    sshpubkey: "{{ ipa_group_pubkeys_by_group[item.value] or [''] }}"
+    sshpubkey: "{{ ipa_group_pubkeys_by_account[item.key] or [''] }}"
     state: present
   loop: "{{ ipa_group_pubkeys_accounts | dict2items }}"
   loop_control:
@@ -62,7 +64,7 @@
 
 - name: Report the key count per account
   ansible.builtin.debug:
-    msg: "{{ item.key }}: {{ ipa_group_pubkeys_by_group[item.value] | length }} key(s) from {{ item.value }}"
+    msg: "{{ item.key }}: {{ ipa_group_pubkeys_by_account[item.key] | length }} key(s) from {{ item.value | join(', ') }}"
   loop: "{{ ipa_group_pubkeys_accounts | dict2items }}"
   loop_control:
     label: "{{ item.key }}"

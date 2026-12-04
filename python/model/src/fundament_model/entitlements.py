@@ -12,7 +12,15 @@ from ._check import NAME, ROLE, Check
 from ._parse import named, table
 from .entities import LIMIT_KEYS, Effect, Entitlement, Group, Limits, Site
 from .errors import ModelError
-from .people import active_accounts, backend, converged, entry_hosts, local_users, persons
+from .people import (
+    active_accounts,
+    backend,
+    converged,
+    entry_hosts,
+    local_users,
+    persons,
+    standing_groups,
+)
 from .query import active_classes, active_types, hosts_with_class
 
 # The role that writes the resource limits of the groups (`limits` effects).
@@ -328,13 +336,15 @@ def group_limits(site: Site, host: str) -> list[tuple[str, Limits]]:
 
 def entitlement_holders(site: Site, name: str) -> tuple[str, ...]:
     """The logins the model knows to hold the entitlement: the active accounts whose `groups`
-    list its group, and on a local site the enabled persons whose row lists it. On a directory
-    or hosted directory site a person's memberships are made at the directory or the provider
-    and are no model data: the answer there holds the accounts alone."""
+    list its group or a role that holds it, and on a local site the enabled persons whose row
+    does. On a directory or hosted directory site a person's memberships are made at the
+    directory or the provider and are no model data: the answer there holds the accounts
+    alone."""
     found = entitlements(site).get(name)
     if found is None:
         raise ModelError([f"no entitlement {name} in force in site {site.info.name}"])
-    out = [a.name for a in active_accounts(site).values() if found.group in a.groups]
+    standing = set(standing_groups(site, found.group or ""))
+    out = [a.name for a in active_accounts(site).values() if standing & set(a.groups)]
     if backend(site) == "local":
         out += [p.login for p in persons(site) if found.group in (p.groups or ())]
     return tuple(sorted(out))

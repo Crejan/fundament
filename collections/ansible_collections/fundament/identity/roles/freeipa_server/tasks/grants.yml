@@ -1,5 +1,6 @@
 ---
-# Sudo rules from the model's grants. `action: member` on the binds keeps manual additions.
+# Sudo rules from the model's grants. `action: member` on the binds keeps manual additions;
+# a role of the model that a rule no longer names is taken out of it.
 # Every rule without classes covers every host: it grants nothing where the command is absent.
 
 - name: Ensure the commands
@@ -39,14 +40,29 @@
   freeipa.ansible_freeipa.ipasudorule:
     ipaadmin_password: "{{ freeipa_server_admin_password }}"
     name: "{{ item.key }}"
-    group:
-      - "{{ item.value.group }}"
+    group: "{{ item.value.groups }}"
     action: member
     state: present
   loop: "{{ freeipa_server_grants | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
-  when: item.value.group | length > 0
+  when: item.value.groups | length > 0
+
+# A role stands in a rule while it holds the rule's group (or is that group): a line dropped
+# from `holds` ends here.
+- name: Unbind the roles a rule no longer names
+  freeipa.ansible_freeipa.ipasudorule:
+    ipaadmin_password: "{{ freeipa_server_admin_password }}"
+    name: "{{ item.key }}"
+    group: "{{ freeipa_server_role_groups | difference(item.value.groups) }}"
+    action: member
+    state: absent
+  loop: "{{ freeipa_server_grants | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - item.value.groups | length > 0
+    - freeipa_server_role_groups | difference(item.value.groups) | length > 0
 
 - name: Bind the accounts
   freeipa.ansible_freeipa.ipasudorule:

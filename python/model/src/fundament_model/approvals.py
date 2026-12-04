@@ -28,7 +28,14 @@ from .entities import (
 from .errors import ModelError
 from .hosted import HOSTED_LDAP
 from .params import path_problem
-from .people import active_accounts, backend, converged, local_users, persons
+from .people import (
+    active_accounts,
+    backend,
+    converged,
+    holding_roles,
+    local_users,
+    persons,
+)
 from .query import fqdn, providers
 
 # The purposes the issuer certifies, each under the principal `<login>:<purpose>`.
@@ -231,9 +238,13 @@ def approval_directory(site: Site, as_of: str) -> dict[str, Any]:
 
 def approval_reader(site: Site) -> dict[str, Any]:
     """On a site with a directory, what the sync asks it for: the persons of the site file,
-    the groups its services name; `approval_directory` is a local site's answer."""
+    the groups its services name and, per group a role holds, the roles whose members it
+    counts as the group's; `approval_directory` is a local site's answer."""
+    groups = approval_groups(site)
+    held = {g: roles for g in groups if (roles := holding_roles(site, g))}
     return {"source": DIRECTORY_SOURCES[backend(site)],
-            "persons": [p.login for p in _approvers(site)], "groups": approval_groups(site)}
+            "persons": [p.login for p in _approvers(site)], "groups": groups} | (
+                {"holders": held} if held else {})
 
 
 def approval_jobs(site: Site) -> dict[str, Job]:

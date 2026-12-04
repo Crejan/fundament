@@ -1,7 +1,7 @@
 ---
 argument_specs:
   main:
-    short_description: Set accounts' SSH keys from the keys of their group's enabled members
+    short_description: Set accounts' SSH keys from the keys of their groups' enabled members
     options:
       ipa_group_pubkeys_realm:
         type: str
@@ -18,4 +18,5 @@ argument_specs:
       ipa_group_pubkeys_accounts:
         type: dict
         required: true
-        description: Account to the group its key set comes from.
+        description: Account to the list of groups whose members' keys are its key set, its
+          group and the roles that hold it.

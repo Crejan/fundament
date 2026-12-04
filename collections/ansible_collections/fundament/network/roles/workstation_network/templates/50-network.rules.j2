@@ -1,8 +1,9 @@
-// Members of {{ workstation_network_group }} take every NetworkManager action without
-// authentication, on every device NetworkManager manages, the uplink included.
+// Members of {{ workstation_network_groups | join(', ') }} take every NetworkManager action
+// without authentication, on every device NetworkManager manages, the uplink included.
 polkit.addRule(function(action, subject) {
+    var groups = {{ workstation_network_groups | to_json }};
     if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
-        subject.isInGroup({{ workstation_network_group | to_json }})) {
+        groups.some(function(group) { return subject.isInGroup(group); })) {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;

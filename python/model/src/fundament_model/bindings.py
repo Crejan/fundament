@@ -130,6 +130,7 @@ from .people import (
     realm_member,
     recovery_group,
     root_keys,
+    standing_groups,
     unrendered_grants,
     watched_groups,
 )
@@ -369,11 +370,17 @@ def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
         "admin_keys_cluster_keys": cluster_keys(site, host),
         # A login whose home is a share cannot read its keys when the share is down.
         "admin_keys_home_fallback": not shared_home,
-        "admin_keys_grants": [
-            {"name": g.name, "group": g.group or "", "account": g.account or "",
-             "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}
-            for g in unrendered_grants(site, host)],
+        "admin_keys_grants": [_directory_grant(site, g) for g in unrendered_grants(site, host)],
     }
+
+
+def _directory_grant(site: Site, grant: Any) -> dict[str, Any]:
+    """A grant as a sudoers drop-in of a directory or hosted directory site renders it: the
+    groups it names, the roles that hold its group beside it (`standing_groups`)."""
+    return {"name": grant.name,
+            "groups": standing_groups(site, grant.group) if grant.group else [],
+            "account": grant.account or "", "commands": list(grant.commands),
+            "runas": grant.runas, "options": list(grant.options)}
 
 
 def cluster_keys(site: Site, host: str) -> list[str]:
@@ -1406,11 +1413,12 @@ def bind_freeipa_server(site: Site, host: str) -> dict[str, Any]:
                 "hostgroup": "" if r.hosts is None else _HOSTGROUP.format(r.name)}
             for r in hbac(site)},
         "freeipa_server_grants": {
-            g.name: {"description": g.description, "commands": list(g.commands),
-                     "group": g.group or "", "account": g.account or "", "runas": g.runas,
-                     "options": list(g.options),
-                     "hostgroups": [_HOSTGROUP.format(c) for c in g.hosts or ()]}
+            g.name: _directory_grant(site, g) | {
+                "description": g.description,
+                "hostgroups": [_HOSTGROUP.format(c) for c in g.hosts or ()]}
             for g in grants.values()},
+        "freeipa_server_role_groups": sorted(
+            g.name for g in site.identity.groups.values() if g.tier == "role"),
         "freeipa_server_rbac_roles": sorted(
             (cat.service_types[svc.type].directory or {}).get("roles", ())),
         "freeipa_server_accounts": {
@@ -1428,8 +1436,8 @@ def bind_ipa_group_pubkeys(site: Site, host: str) -> dict[str, Any]:
         "ipa_group_pubkeys_domain": info.domain,
         "ipa_group_pubkeys_admin_password": Lookup(f"service/{name}/admin-password"),
         "ipa_group_pubkeys_accounts": {
-            a.name: a.pubkeys_from_group for a in active_accounts(site).values()
-            if a.pubkeys_from_group},
+            a.name: standing_groups(site, a.pubkeys_from_group)
+            for a in active_accounts(site).values() if a.pubkeys_from_group},
     }
 
 
@@ -1464,8 +1472,8 @@ def bind_ipa_cert(site: Site, host: str) -> dict[str, Any]:
         "ipa_cert_admin_password": Lookup(f"service/{name}/admin-password"),
         "ipa_cert_user_profile": profiles[0]["id"] if profiles else "",
         "ipa_cert_user_eku": str(profiles[0]["eku"]) if profiles else "",
-        "ipa_cert_required_group": (profiles[0].get("requires_group") or "") if profiles
-        else "",
+        "ipa_cert_required_groups": standing_groups(site, need)
+        if profiles and (need := profiles[0].get("requires_group")) else [],
         "ipa_cert_certificates": {} if restored else {
             c.name: {"cn": c.cn, "ref": f"site/certificate/{c.name}"}
             for c in site.identity.certificates.values()},
@@ -2028,7 +2036,7 @@ def bind_docs_portal(site: Site, host: str) -> dict[str, Any]:
     port = next(e.ports.first for e in svc.endpoints if e.name == "http")
     pub = svc.publish[0] if svc.publish else None
     gated = pub is not None and pub.auth[0] == "oidc"
-    groups = list(pub.auth[1]) if gated else []
+    groups = standing_groups(site, *pub.auth[1]) if gated else []
     # hosted-dir: an external issuer whose ID token carries no groups; the gate asks the
     # vendor's group API, where a group is its mail address.
     external = external_issuer(site)
@@ -2403,7 +2411,8 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
         "meshcentral_oidc_secret": (
             Lookup(f"service/{svc.name}/oidc-client-secret") if idp else ""),
         "meshcentral_oidc_admin_groups": (
-            [group_mail(site, admin) if google else admin] if idp else []),
+            [group_mail(site, g) if google else g for g in standing_groups(site, admin)]
+            if idp else []),
         # MeshCentral asks for a scope `groups` unless told otherwise, and the product's IdP
         # rejects a scope the client does not carry; the claim comes from the client's mapper.
         "meshcentral_oidc_groups_scope": "openid" if idp and external is None else "",
@@ -2610,7 +2619,7 @@ def _place_logins(site: Site) -> list[dict[str, str]]:
     return [{"address": a, "login": decided[a]} for a in sorted(decided)]
 
 
-def _place_import(site: Site, host: str, svc: Any, named: Any, admin: str,
+def _place_import(site: Site, host: str, svc: Any, named: Any, admins: list[str],
                   admitted: list[str]) -> Any:
     """The resources place imports, one per seat, `named` giving a group as the gate asserts
     it; a refusal where a seat's group could not pass the gate."""
@@ -2632,7 +2641,7 @@ def _place_import(site: Site, host: str, svc: Any, named: Any, admin: str,
             continue
         resources.append({
             "id": seat, "kind": "workstation", "name": seat,
-            "reserve_groups": [named(group)], "admin_groups": [named(admin)],
+            "reserve_groups": [named(group)], "admin_groups": [named(g) for g in admins],
             "capabilities": {"dcv": {
                 "host": name, "sessions": [str(x) for x in svc.params["sessions"]],
                 "accounts": [str(x) for x in svc.params["accounts"]]}}})
@@ -2658,8 +2667,9 @@ def bind_place(site: Site, host: str) -> dict[str, Any]:
     gated = pub is not None and pub.auth[0] == "oidc"
     no_gate = Refusal(f"{where}: place has no login of its own; publish it through the proxy "
                       "with auth: {oidc: {groups: [...]}}")
-    admin = right_group(site, host, "place-administration") or ""
-    admitted = gate_groups(site, svc.name, pub.auth[1]) if gated else []
+    admins = standing_groups(site, right_group(site, host, "place-administration") or "")
+    admitted = (standing_groups(site, *gate_groups(site, svc.name, pub.auth[1]))
+                if gated else [])
     external = external_issuer(site)
     google = external is not None and external.groups_api == "google"
 
@@ -2698,9 +2708,9 @@ def bind_place(site: Site, host: str) -> dict[str, Any]:
             Lookup(f"site/provider/{external.name}/service-account") if google else ""),
         "place_login_domain": site.info.base_domain if google else "",
         "place_login_addresses": _place_logins(site) if google else [],
-        "place_admin_groups": [named(admin)],
+        "place_admin_groups": [named(g) for g in admins],
         "place_import": (
-            _place_import(site, host, svc, named, admin, admitted) if gated else no_gate),
+            _place_import(site, host, svc, named, admins, admitted) if gated else no_gate),
         "place_ssh_user": PLACE_ACCOUNT,
         "place_ssh_key_ref": f"account/{PLACE_ACCOUNT}/ssh-key",
         "place_known_hosts": Refusal("; ".join(missing)) if missing else known,
@@ -2799,12 +2809,12 @@ def bind_ethercat_cap(site: Site, host: str) -> dict[str, Any]:
     if group is None:
         # The right lands wherever the role runs once fieldbus-use is in force: only a site with
         # no host of the class realtime, the role coming from a site class's profile, gets here.
-        return {"ethercat_cap_group": Refusal(
+        return {"ethercat_cap_groups": Refusal(
             f"host {host}: runs fundament.workstation.ethercat_cap, and the entitlement "
             "fieldbus-use that brings right fieldbus-ports is not in force, as no host has the "
             "class realtime; declare a site entitlement in identity.yml bringing the right to "
             "the host's class")}
-    return {"ethercat_cap_group": group}
+    return {"ethercat_cap_groups": standing_groups(site, group)}
 
 
 def bind_dcv_license_server(site: Site, host: str) -> dict[str, Any]:
@@ -2829,12 +2839,12 @@ def bind_workstation_network(site: Site, host: str) -> dict[str, Any]:
     group = right_group(site, host, "network-connections")
     if group is None:
         # As for the fieldbus ports: the role came from a site class's profile alone.
-        return {"workstation_network_group": Refusal(
+        return {"workstation_network_groups": Refusal(
             f"host {host}: runs fundament.network.workstation_network, and the entitlement "
             "network-admin that brings right network-connections is not in force, as no host "
             "has the class workstation; declare a site entitlement in identity.yml bringing "
             "the right to the host's class")}
-    return {"workstation_network_group": group}
+    return {"workstation_network_groups": standing_groups(site, group)}
 
 
 _INTERFACES = "fundament.network.network_interfaces"
@@ -3311,8 +3321,9 @@ def bind_grafana(site: Site, host: str) -> dict[str, Any]:
     google = external is not None and external.groups_api == "google"
     roles = site.observability.dashboard_roles
     name = (lambda g: group_mail(site, g)) if google else (lambda g: g)
-    path = "".join(f"contains(groups[*], '{name(roles[k])}') && '{v}' || "
-                   for k, v in (("admin", "Admin"), ("editor", "Editor")) if k in roles)
+    path = "".join(f"contains(groups[*], '{name(g)}') && '{v}' || "
+                   for k, v in (("admin", "Admin"), ("editor", "Editor")) if k in roles
+                   for g in standing_groups(site, roles[k]))
     path += "'Viewer'"
     provider: str | Refusal = "keycloak" if idp_service(site) else "google" if google else (
         Refusal(f"service {svc.name}: under an external issuer Grafana signs in through its "
@@ -3637,10 +3648,11 @@ def _common_base(*dns: str) -> str | Refusal:
 
 def bind_group_limits(site: Site, host: str) -> dict[str, Any]:
     """The resource limits the entitlements in force on the host bring, per group, each with
-    the limits it states."""
+    the limits it states; a role that holds the group gets the same row."""
     require_host(site, host)
-    return {"group_limits_groups": [{"group": group, **limits.stated()}
-                                    for group, limits in group_limits(site, host)]}
+    return {"group_limits_groups": [{"group": name, **limits.stated()}
+                                    for group, limits in group_limits(site, host)
+                                    for name in standing_groups(site, group)]}
 
 
 def bind_ldap_client(site: Site, host: str) -> dict[str, Any]:
@@ -3659,10 +3671,7 @@ def bind_ldap_client(site: Site, host: str) -> dict[str, Any]:
         "ldap_client_max_id": hosted.id_range[1],
         "ldap_client_tls": Lookup(f"host/{host}/ldap-client"),
         "ldap_client_access_groups": sorted(admitted(site, host)),
-        "ldap_client_grants": [
-            {"name": g.name, "group": g.group or "", "account": g.account or "",
-             "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}
-            for g in grants_on(site, host)],
+        "ldap_client_grants": [_directory_grant(site, g) for g in grants_on(site, host)],
         "ldap_client_infopipe_readers": list(infopipe_readers(site, host)),
         "ldap_client_mkhomedir": not home_mounts(site, host),
     }
@@ -3683,7 +3692,7 @@ def bind_site_publications(site: Site, host: str) -> dict[str, Any]:
                 "aliases": list(pub.aliases), "path": pub.routes[0].path if pub.routes else "/",
                 "upstreams": [r.upstream for r in pub.routes],
                 "tls": proxy.tls, "auth": kind,
-                "auth_groups": list(detail) if kind == "oidc" else [],
+                "auth_groups": standing_groups(site, *detail) if kind == "oidc" else [],
                 # The prefixes the product's proxy allows, one derivation
                 "auth_allow": network_allow(site, detail) if kind == "network" else [],
                 "listen": pub.listen or "", "hidden": pub.hidden, "default": pub.default,

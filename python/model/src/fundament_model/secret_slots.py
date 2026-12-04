@@ -230,13 +230,15 @@ def person_type_refs(site: Site, host: str) -> set[str]:
 
 def _groups(site: Site, person: Any) -> set[str]:
     """A person's groups: their own on a site without a directory, else the ones their
-    profile seeds; an estate's members are its group's."""
+    profile seeds and what its role holds; an estate's members are its group's."""
     if person.groups is not None:
         return set(person.groups)
     try:
-        return set(person_profile(site, person.login).groups)
+        seeded = person_profile(site, person.login).groups
     except (KeyError, ModelError):
         return set()
+    rows = site.identity.groups
+    return {*seeded, *(held for g in seeded if g in rows for held in rows[g].holds)}
 
 
 def _param_on(site: Site, person: Any, key: str) -> bool:

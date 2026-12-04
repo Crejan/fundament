@@ -36,6 +36,7 @@ argument_specs:
         type: list
         elements: dict
         default: []
-        description: The host's sudo grants no identity role renders, {name, group, account,
-          commands, runas, options}, one sudoers drop-in each; empty where local_accounts,
+        description: The host's sudo grants no identity role renders, {name, groups, account,
+          commands, runas, options}, one sudoers drop-in each, `groups` the grant's group and
+          the roles that hold it; empty where local_accounts,
           ldap_client or the directory's sudo rules carry them. Bound.

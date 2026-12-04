@@ -3,5 +3,5 @@ bound:
 - ipa_cert_admin_password
 - ipa_cert_user_profile
 - ipa_cert_user_eku
-- ipa_cert_required_group
+- ipa_cert_required_groups
 - ipa_cert_certificates

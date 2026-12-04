@@ -50,9 +50,9 @@ argument_specs:
         type: list
         elements: dict
         default: []
-        description: The host's sudo grants, {name, group, account, commands, runas,
-          options}; one of group and account is set; commands are absolute paths or
-          [ALL]. Bound.
+        description: The host's sudo grants, {name, groups, account, commands, runas,
+          options}; one of groups (the grant's group and the roles that hold it) and account
+          is set; commands are absolute paths or [ALL]. Bound.
       ldap_client_infopipe_readers:
         type: list
         elements: str

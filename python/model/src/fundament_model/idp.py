@@ -16,7 +16,13 @@ from ._check import ref_entity
 from .entities import ACCESS_ALL, MANAGED_MARKER, Service, Site
 from .errors import ModelError
 from .hosted import external_issuer
-from .people import active_accounts, active_grants, directory_services, recovery_group
+from .people import (
+    active_accounts,
+    active_grants,
+    directory_services,
+    recovery_group,
+    standing_groups,
+)
 from .query import endpoint_segments, name_on, providers, realm_name
 from .resolve import host_addresses, site_addresses
 
@@ -236,7 +242,8 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
             service_account_roles=(),
             saml={"acs": rp.acs, "entity_id": rp.entity_id, "name_id": rp.name_id,
                   "signed_requests": rp.signed_requests, "attributes": list(rp.attributes),
-                  "groups": list(rp.groups) if rp.groups is not None else ACCESS_ALL}
+                  "groups": standing_groups(site, *rp.groups)
+                  if rp.groups is not None else ACCESS_ALL}
             if rp.protocol == "saml" else None))
     ids = [c.id for c in out]
     for dup in sorted({i for i in ids if ids.count(i) > 1}):

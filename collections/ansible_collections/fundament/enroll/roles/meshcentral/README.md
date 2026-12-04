@@ -6,7 +6,7 @@ the IdP is down.
 
 Inputs: bound `meshcentral_hostname`, `meshcentral_acme` (the service's `tls: acme`),
 `meshcentral_oidc_*` (from the site's IdP; the site admins are the holders of the entitlement
-`remote-console-admin`, group `ent-remote-console-admin`); `meshcentral_version` with
+`remote-console-admin`, group `ent-remote-console-admin`, or a role that holds it); `meshcentral_version` with
 `meshcentral_lock_dir`, `meshcentral_node_series`, `meshcentral_title`, `meshcentral_acme_cert_dir`.
 
 Traps: runs as root, for 443 and the ACME key, largely symbolic to separate for a tool with

@@ -8,6 +8,10 @@ import re
 import pytest
 
 from fundament_model import ModelError, entitlement_holders, local_users
+from fundament_model.bindings import bind_ipa_cert, bind_ipa_group_pubkeys, bind_ldap_client
+from fundament_model.people import directory_services
+from fundament_model.profile_table import role_list
+from fundament_model.query import providers
 
 HELD = "ent-thread-scheduling-use"
 
@@ -75,3 +79,50 @@ def test_a_profile_never_lists_what_its_role_holds(copy_two):
         row["groups"].append(HELD)
     _change(copy_two, "people.yml", profile)
     _fails(copy_two, f"{HELD} is held by its role team")
+
+
+def _directory(copy, holds: dict[str, list[str]]) -> None:
+    """The directory fixture site, its roles holding what is named; the profiles drop it."""
+    def identity(data):
+        for role, held in holds.items():
+            data["groups"][role]["holds"] = held
+    _change(copy, "identity.yml", identity)
+
+    def profiles(people):
+        for row in people["profiles"].values():
+            held = {g for role in row["groups"] for g in holds.get(role, ())}
+            row["groups"] = [g for g in row["groups"] if g not in held]
+    _change(copy, "people.yml", profiles)
+
+
+def test_a_held_group_reaches_a_directory_reader_beside_it_until_the_line_goes(copy):
+    _directory(copy, {"team": ["files-users", "ent-remote"]})
+    site = copy.load()
+    server = providers(site, directory_services(site)[0])[0]
+    keys = bind_ipa_group_pubkeys(site, server)["ipa_group_pubkeys_accounts"]
+    assert keys["demo"] == ["team"]
+    assert bind_ipa_cert(site, server)["ipa_cert_required_groups"] == ["ent-remote", "team"]
+    # The directory makes nobody a member: no person's or account's groups change.
+    assert "ent-remote" not in site.identity.accounts["svc-desktops"].groups
+    _directory(copy, {"team": []})
+    assert bind_ipa_cert(copy.load(), server)["ipa_cert_required_groups"] == ["ent-remote"]
+
+
+def test_a_hosted_directorys_sudo_drop_in_names_the_holding_role(copy_hosted):
+    def identity(data):
+        data["groups"]["ent-ops"] = {"tier": "entitlement", "gid": 20100}
+        data["groups"]["engineers"]["holds"] = ["ent-ops"]
+        data["grants"]["ops"] = {"description": "x", "group": "ent-ops",
+                                 "commands": ["/usr/bin/true"]}
+    _change(copy_hosted, "identity.yml", identity)
+    site = copy_hosted.load()
+    host = next(h for h in sorted(site.hosts) if any(
+        r.role == "fundament.linux.ldap_client" for r in role_list(site, h)))
+    grants = {g["name"]: g for g in bind_ldap_client(site, host)["ldap_client_grants"]}
+    assert grants["ops"]["groups"] == ["ent-ops", "engineers"]
+
+
+def test_a_reader_that_takes_one_name_refuses_a_held_group(copy):
+    _directory(copy, {"team": ["ent-cloud"]})
+    _fails(copy, "identity group team: holds ent-cloud, which the booking service and its "
+                 "nodes (estate lab, group) reads as one group name")

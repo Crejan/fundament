@@ -1,10 +1,11 @@
 # ipa_group_pubkeys
 
-An account's SSH key set is the keys of its group's enabled members, read over ldapi, written whole.
+An account's SSH key set is the keys of the enabled members of its group and, where roles hold
+that group, of those roles: read over ldapi, written whole.
 
 ## Inputs
 
-Realm, domain, admin password, account to group; all bound. Options: `meta/argument_specs.yml`.
+Realm, domain, admin password, account to groups; all bound. Options: `meta/argument_specs.yml`.
 
 ## Traps
 

@@ -13,4 +13,5 @@ argument_specs:
         default: []
         description: One row per group, {group, rtprio?, nice?, memlock?}; rtprio 0 to 99,
           nice -20 to 19, memlock KiB or C(unlimited). Bound from the limits effects of the
-          entitlements in force on the host.
+          entitlements in force on the host, on a directory site also one row per role that
+          holds an entitlement's group.

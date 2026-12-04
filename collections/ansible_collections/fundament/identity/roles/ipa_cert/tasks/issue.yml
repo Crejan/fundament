@@ -42,15 +42,16 @@
     - name: Refuse a user outside the required group
       ansible.builtin.fail:
         msg: >-
-          {{ ipa_cert_cn }} is not a direct member of {{ ipa_cert_required_group }}, so they get
-          no certificate. Add them with
-          `ipa group-add-member {{ ipa_cert_required_group }} --users={{ ipa_cert_cn }}`.
+          {{ ipa_cert_cn }} is a direct member of none of
+          {{ ipa_cert_required_groups | join(', ') }}, so they get no certificate. Add them with
+          `ipa group-add-member {{ ipa_cert_required_groups | first }} --users={{ ipa_cert_cn }}`.
       when:
         - ipa_cert_type == 'user'
-        - ipa_cert_required_group | length > 0
+        - ipa_cert_required_groups | length > 0
         - >-
           ipa_cert_user.stdout is not
-          search('(?mi)^\s*memberof:\s*cn=' ~ (ipa_cert_required_group | regex_escape) ~ ',cn=groups,cn=accounts,')
+          search('(?mi)^\s*memberof:\s*cn=(' ~ (ipa_cert_required_groups | map('regex_escape') | join('|'))
+                 ~ '),cn=groups,cn=accounts,')
 
     - name: Say that the real run ensures the host entry
       ansible.builtin.debug:

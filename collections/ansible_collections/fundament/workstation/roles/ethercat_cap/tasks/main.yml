@@ -3,9 +3,10 @@
 - name: Refuse inputs out of grammar
   ansible.builtin.assert:
     that:
-      - ethercat_cap_group is match('^[a-z_][a-z0-9_-]*\\Z')
+      - ethercat_cap_groups | length > 0
+      - ethercat_cap_groups | reject('match', '^[a-z_][a-z0-9_-]*\\Z') | list | length == 0
       - ethercat_cap_port_glob is match('^[A-Za-z0-9_.\\[\\]-]+\\Z')
-    fail_msg: "ethercat_cap inputs out of grammar: {{ ethercat_cap_group }}, {{ ethercat_cap_port_glob }}"
+    fail_msg: "ethercat_cap inputs out of grammar: {{ ethercat_cap_groups | join(', ') }}, {{ ethercat_cap_port_glob }}"
 
 - name: Install capsh and ethtool
   ansible.builtin.apt:

@@ -56,7 +56,7 @@ from .entities import (
 from .entitlements import check_entitlements, entitlement_groups
 from .errors import ModelError
 from .guests import check_reach
-from .holds import check_holds, with_held_memberships
+from .holds import check_held_readers, check_holds, with_held_memberships
 from .hostnet import check_network
 from .idp import check_idp
 from .inventory import check_findings, check_inventory
@@ -698,7 +698,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         c.problems += check_inventory(site)
         c.problems += check_reach(site)
     if not c.problems:  # who reads at converge is read off the table checked above
-        c.problems += converge_waves(site)[1]
+        c.problems += converge_waves(site)[1] + check_held_readers(site)
     check_storage(c, site)
     if not c.problems and home is not None:
         site = settle(site, home)

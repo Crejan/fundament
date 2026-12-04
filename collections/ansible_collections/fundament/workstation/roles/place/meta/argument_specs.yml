@@ -73,7 +73,8 @@ argument_specs:
         required: true
         description: >-
           The groups the gate admits, as it reports them: C(auth oidc groups) of the publication
-          and the administrators' group. Bound.
+          and the administrators' groups, and on a directory site the roles that hold one of
+          them. Bound.
       place_google_admin_email:
         type: str
         default: ""
@@ -101,8 +102,8 @@ argument_specs:
         elements: str
         required: true
         description: >-
-          The group of the entitlement bringing the right place-administration, as the gate
-          reports it. Bound.
+          The group of the entitlement bringing the right place-administration and, on a
+          directory site, the roles that hold it, each as the gate reports it. Bound.
       place_import:
         type: dict
         required: true

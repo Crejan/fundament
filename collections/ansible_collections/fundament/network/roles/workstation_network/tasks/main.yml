@@ -1,5 +1,5 @@
 ---
-- name: Allow the group to manage network without password (polkit)
+- name: Allow the groups to manage network without password (polkit)
   ansible.builtin.template:
     src: 50-network.rules.j2
     dest: /etc/polkit-1/rules.d/50-network.rules

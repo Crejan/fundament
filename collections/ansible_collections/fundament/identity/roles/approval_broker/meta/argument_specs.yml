@@ -76,7 +76,9 @@ argument_specs:
           Empty on a local site. On a site with a directory the role writes no directory.json,
           the host's sync does: `reader`, the settings of `fundament-approval-directory` but its
           output and credential paths (`source` freeipa or hosted-ldap, `uri`, `user_base`,
-          `group_base`, `persons`, `groups`; freeipa: `principal`, the host's own);
+          `group_base`, `persons`, `groups`, and `holders` where a role holds one of the groups
+          (group -> roles whose members count as its members); freeipa: `principal`, the
+          host's own);
           `max_age_seconds`, the broker's `directory_max_age_seconds`; `kit_prefix`, the host
           kit's. Bound.
       approval_broker_as_of:

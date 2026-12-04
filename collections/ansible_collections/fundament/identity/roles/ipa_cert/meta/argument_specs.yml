@@ -15,10 +15,13 @@ argument_specs:
         type: str
         required: true
         description: 'The OIDs a user certificate must carry alone; empty: not checked.'
-      ipa_cert_required_group:
-        type: str
+      ipa_cert_required_groups:
+        type: list
+        elements: str
         required: true
-        description: 'A user outside this group gets no certificate; empty: anyone.'
+        description: 'A user who is a direct member of none of these groups, the certificate
+          profile''s requires_group and the roles that hold it, gets no certificate; empty:
+          anyone.'
       ipa_cert_certificates:
         type: dict
         required: true

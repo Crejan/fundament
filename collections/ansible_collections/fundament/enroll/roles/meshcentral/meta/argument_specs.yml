@@ -67,7 +67,8 @@ argument_specs:
         required: true
         description: >-
           Groups promoted to site admin at an OIDC login, the group of the entitlement bringing
-          the right remote-console-administration; empty without an IdP. Bound.
+          the right remote-console-administration and, on a directory site, the roles that
+          hold it; empty without an IdP. Bound.
       meshcentral_oidc_groups_scope:
         type: str
         required: true

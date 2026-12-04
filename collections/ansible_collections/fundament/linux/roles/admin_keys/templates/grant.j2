@@ -4,4 +4,6 @@ Cmnd_Alias {{ alias }} = {{ item.commands | join(', ') }}
 {% if item.options %}
 Defaults!{{ alias }} {{ item.options | join(', ') }}
 {% endif %}
-{{ ('%' ~ item.group) if item.group else item.account }} ALL=({{ 'ALL' if item.runas == 'any' else item.runas }}) {{ alias }}
+{% for who in item.groups | map('regex_replace', '^', '%') | list or [item.account] %}
+{{ who }} ALL=({{ 'ALL' if item.runas == 'any' else item.runas }}) {{ alias }}
+{% endfor %}

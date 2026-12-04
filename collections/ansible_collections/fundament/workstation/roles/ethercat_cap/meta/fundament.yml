@@ -1,4 +1,4 @@
 ---
 # Options the profile row's binding (bind_ethercat_cap) alone sets; no level may.
 bound:
-  - ethercat_cap_group
+  - ethercat_cap_groups

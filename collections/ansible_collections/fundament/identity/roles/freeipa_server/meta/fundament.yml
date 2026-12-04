@@ -20,6 +20,7 @@ bound:
 - freeipa_server_hostgroups
 - freeipa_server_hbac_rules
 - freeipa_server_grants
+- freeipa_server_role_groups
 - freeipa_server_rbac_roles
 - freeipa_server_accounts
 - freeipa_server_names_by_node

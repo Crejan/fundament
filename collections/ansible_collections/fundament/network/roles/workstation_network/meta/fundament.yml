@@ -1,4 +1,4 @@
 ---
 # Options the profile row's binding (bind_workstation_network) alone sets; no level may.
 bound:
-  - workstation_network_group
+  - workstation_network_groups

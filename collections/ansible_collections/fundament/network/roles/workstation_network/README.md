@@ -1,10 +1,10 @@
 # workstation_network
 
-A polkit rule granting `org.freedesktop.NetworkManager.*` to one group.
+A polkit rule granting `org.freedesktop.NetworkManager.*` to a group.
 
-Input: `workstation_network_group`, bound from the entitlement `network-admin` of the class
-`workstation` (group `ent-network-admin`, or the site's mapped group) on every host that runs
-the role.
+Input: `workstation_network_groups`, bound from the entitlement `network-admin` of the class
+`workstation` on every host that runs the role: its group (`ent-network-admin`, or the site's
+mapped group) and, on a directory or hosted directory site, the roles that hold it.
 
 Traps: the grant covers every device NetworkManager manages, the uplink included: the netplan's
 renderer is NetworkManager, and the uplink's root-owned profile file does not stop a holder. The

@@ -4,7 +4,8 @@ Exports group membership, account enablement, certificate expiry, CA and CRL sta
 
 ## Inputs
 
-Bind, watched groups, scrape sources, kit prefix; bound. Options: `meta/argument_specs.yml`.
+Bind, watched groups (each marked `watch` and the roles that hold it), scrape sources, kit
+prefix; bound. Options: `meta/argument_specs.yml`.
 
 ## Traps
 

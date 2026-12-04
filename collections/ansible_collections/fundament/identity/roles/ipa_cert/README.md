@@ -4,7 +4,8 @@ Issues declared server certificates at converge, and a person's through the play
 
 ## Inputs
 
-Declared certificates, user profile and its EKU, required group; bound. `ipa_cert_force_issue` is a rotation's. Options: `meta/argument_specs.yml`.
+Declared certificates, user profile and its EKU, required groups (the profile's
+`requires_group` and the roles that hold it); bound. `ipa_cert_force_issue` is a rotation's. Options: `meta/argument_specs.yml`.
 
 ## Traps
 

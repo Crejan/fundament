@@ -4,12 +4,13 @@ argument_specs:
   main:
     short_description: EtherCAT capabilities for a group
     description:
-      - CAP_NET_RAW through restricted wrappers, and ethtool setters and link up or down on the fieldbus ports, for one group.
+      - CAP_NET_RAW through restricted wrappers, and ethtool setters and link up or down on the fieldbus ports, for a group.
     options:
-      ethercat_cap_group:
-        type: str
+      ethercat_cap_groups:
+        type: list
+        elements: str
         required: true
-        description: The group whose members get the wrappers, that of the entitlement bringing the right fieldbus-ports; its members are the directory's or the host's. Bound.
+        description: The groups whose members get the wrappers, the group of the entitlement bringing the right fieldbus-ports and on a directory site the roles that hold it; their members are the directory's or the host's. Bound.
       ethercat_cap_port_glob:
         type: str
         required: true

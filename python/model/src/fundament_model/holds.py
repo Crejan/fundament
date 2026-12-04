@@ -1,16 +1,22 @@
 """A role says what every holder of it has: the groups of tier `entitlement` its row lists
-under `holds` (doc/model/groups.md#what-a-role-holds). The checks on a hold, and the
-memberships a local site derives from it. On a directory or hosted directory site nobody is
-made a member: a reader names the role beside the group (`people.standing_groups`)."""
+under `holds` (doc/model/groups.md#what-a-role-holds). The checks on a hold, the memberships
+a local site derives from it and, on a directory or hosted directory site, where nobody is
+made a member and a reader names the role beside the group (`people.standing_groups`), the
+readers that take one name."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import replace
 
+from .bindings import DCV_SEAT_GROUP, SEAT_MANAGER_TYPE, Refusal
 from .entities import Site
-from .entitlements import GROUP_PREFIX, TIER, catalogue_blocks
-from .people import active_accounts, backend, recovery_group
+from .entitlements import GROUP_PREFIX, TIER, catalogue_blocks, entitlement_effects
+from .people import active_accounts, backend, converged, recovery_group
+from .profile_table import level_values, role_list
+from .query import providers
+
+DCV_SERVER = "fundament.workstation.dcv_server"
 
 
 def role_holds(site: Site) -> dict[str, tuple[str, ...]]:
@@ -54,9 +60,6 @@ def check_holds(site: Site) -> list[str]:
                                 "drop it from the profile")
     if not problems and backend(site) == "local":
         problems += _gids(site)
-    elif not problems and (held := role_holds(site)):
-        problems += [f"identity group {role}: holds: no reader grants a held group on a "
-                     "directory site yet" for role in sorted(held)]
     return problems
 
 
@@ -104,3 +107,49 @@ def with_held_memberships(site: Site) -> Site:
                for k, p in site.persons.items()}
     accounts = {k: replace(a, groups=held(a.groups)) for k, a in site.identity.accounts.items()}
     return replace(site, persons=persons, identity=replace(site.identity, accounts=accounts))
+
+
+# The rights whose role takes the one name of the group: right -> who cannot be told of a role.
+_ONE_NAME_RIGHTS = {
+    "thread-scheduling": "the thread-scheduling daemon (fundament.workstation.player, "
+                         "user_group)",
+    "approval-broker-administration": "the approval broker (fundament.identity.approval_broker, "
+                                      "its administrators' group)",
+}
+
+
+def _one_name_readers(site: Site) -> Iterable[tuple[str, str]]:
+    """Every reader that takes one group name, with the group it reads."""
+    for host in sorted(site.hosts):
+        for e in entitlement_effects(site, host):
+            if e.effect.kind == "right" and e.effect.value in _ONE_NAME_RIGHTS:
+                yield e.group, f"{_ONE_NAME_RIGHTS[e.effect.value]} on {host}"
+    for svc in sorted(site.services.values(), key=lambda s: s.name):
+        if svc.type == SEAT_MANAGER_TYPE and providers(site, svc.name):
+            yield (str(svc.params.get("entitled_group")),
+                   f"the seat manager (service {svc.name}, param entitled_group)")
+    for name, estate in sorted(site.cloud.estates.items()):
+        yield estate.group, f"the booking service and its nodes (estate {name}, group)"
+    for host in sorted(site.hosts):
+        if converged(site, host) and any(r.role == DCV_SERVER for r in role_list(site, host)):
+            seat = level_values(site, host)[0].get(DCV_SEAT_GROUP)
+            if seat is not None and not isinstance(seat.value, Refusal):
+                yield str(seat.value), f"the desktop seat helpers on {host} ({DCV_SEAT_GROUP})"
+    for share in sorted(site.storage.shares.values(), key=lambda s: s.name):
+        if share.group is not None:
+            yield share.group, f"the export directory of share {share.name} (its group)"
+
+
+def check_held_readers(site: Site) -> list[str]:
+    """On a directory or hosted directory site a reader that takes one group name cannot be
+    told of a role: a hold of the group it reads is refused, never dropped in silence. A local
+    site derived the memberships, which every reader sees."""
+    holds = role_holds(site)
+    if not holds or backend(site) == "local":
+        return []
+    where = "directory" if backend(site) == "directory" else "provider"
+    return [f"identity group {role}: holds {group}, which {reader} reads as one group name and "
+            f"cannot be told of a role; drop it from holds and give those persons the "
+            f"membership at the {where}"
+            for group, reader in _one_name_readers(site)
+            for role in sorted(holds) if group in holds[role]]

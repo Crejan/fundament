@@ -94,7 +94,15 @@ argument_specs:
       freeipa_server_grants:
         type: dict
         required: true
-        description: Sudo rule to {description, commands, group, account, runas, options, hostgroups}.
+        description: Sudo rule to {description, commands, groups, account, runas, options,
+          hostgroups}; `groups` the grant's group and the roles that hold it, empty for an
+          account's.
+      freeipa_server_role_groups:
+        type: list
+        required: true
+        elements: str
+        description: The model's role groups; one a rule's grant does not name is taken out
+          of that rule.
       freeipa_server_rbac_roles:
         type: list
         required: true

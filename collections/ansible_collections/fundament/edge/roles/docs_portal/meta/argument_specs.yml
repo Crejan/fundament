@@ -54,7 +54,8 @@ argument_specs:
         type: list
         elements: str
         default: []
-        description: The groups the gate admits; empty, no gate. Bound, C(auth oidc groups).
+        description: The groups the gate admits; empty, no gate. Bound, C(auth oidc groups)
+          and on a directory site the roles that hold one of them.
       docs_portal_oauth2_provider:
         type: str
         default: oidc

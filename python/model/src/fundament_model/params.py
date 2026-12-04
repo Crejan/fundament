@@ -369,7 +369,8 @@ def bind(c: Check, specs: dict[str, ParamSpec], given: Any, where: str,
 
 # Inputs a site stated before an entitlement brought their group: the refusal names it.
 _ENTITLEMENT_INPUTS = {
-    "fundament.network.workstation_network.workstation_network_group": "network-admin"}
+    "fundament.network.workstation_network.workstation_network_group": "network-admin",
+    "fundament.network.workstation_network.workstation_network_groups": "network-admin"}
 
 
 def split_key(key: str) -> tuple[str, str]:
@@ -391,15 +392,16 @@ def role_values(c: Check, roles: dict[str, RoleSpec], raw: Any, where: str) -> d
         here = f"{where} param {key}"
         role, option = split_key(str(key))
         spec = roles.get(role)
+        ent = _ENTITLEMENT_INPUTS.get(str(key))
+        whose = (f"; the group is that of entitlement {ent}, which identity.yml maps to a group "
+                 "of the site's" if ent else "")
         if spec is None or option not in spec.params:
-            c.add(f"{here}: no role in the catalogue declares {key}" if spec is None
-                  else f"{here}: role {role} declares no option {option}")
+            c.add((f"{here}: no role in the catalogue declares {key}" if spec is None
+                   else f"{here}: role {role} declares no option {option}") + whose)
             continue
         if option in spec.written:
-            ent = _ENTITLEMENT_INPUTS.get(str(key))
             c.add(f"{here}: {option} is bound: role {role}'s binding or secret slot is its one "
-                  "writer, no level sets it" + (f"; the group is that of entitlement {ent}, "
-                  "which identity.yml maps to a group of the site's" if ent else ""))
+                  "writer, no level sets it" + whose)
             continue
         filled = check_value(c, spec.params[option], value, here)
         if lookup_problem(c, filled, here):  # after filling: a record's field defaults too

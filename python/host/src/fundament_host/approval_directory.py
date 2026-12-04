@@ -1,11 +1,12 @@
 """fundament-approval-directory: the approval broker's directory.json on a site with a directory,
 one run per timer fire on the broker's host, as root.
 
-It asks for the groups the model's services name and the persons of the broker's site file,
-nobody else, and replaces the file by rename only when every question was answered in full. A
-directory that does not answer, cuts an answer short, names another server for part of it or no
-longer holds a group changes nothing and fails the run: the broker keeps the standing file and
-refuses it past its age.
+It asks for the groups the model's services name, the roles that hold one of them (their
+members count as its members) and the persons of the broker's site file, nobody else, and
+replaces the file by rename only when every question was answered in full. A directory that
+does not answer, cuts an answer short, names another server for part of it or no longer holds
+a group changes nothing and fails the run: the broker keeps the standing file and refuses it
+past its age.
 
 freeipa: bound as the host's own principal (GSSAPI over LDAPS, the keytab the join wrote). A
 person whose entry is found and not locked (nsAccountLock) is active. An identity that may not
@@ -41,7 +42,7 @@ SETTINGS = "/etc/fundament/approval-directory.json"
 FREEIPA, HOSTED = "freeipa", "hosted-ldap"
 SCHEMA = {
     "source": str, "uri": str, "user_base": str, "group_base": str, "persons": list,
-    "groups": list, "output": str, "ca_cert": str,
+    "groups": list, "output": str, "ca_cert": str, "holders": (dict, {}),
     # freeipa
     "keytab": (str, ""), "principal": (str, ""),
     # hosted-ldap
@@ -139,18 +140,21 @@ def _by_name(entries: list[tuple[str, dict[str, list[str]]]], attribute: str,
 def read(cfg: dict[str, Any]) -> tuple[list[str], dict[str, list[str]]]:
     """`active` and `members` as the directory says them now; Refused where it did not say."""
     persons, groups = cfg["persons"], cfg["groups"]
+    # A role that holds a group: the directory makes its members no member of the group.
+    stand = {g: [g, *cfg["holders"].get(g, [])] for g in groups}
+    asked = list(dict.fromkeys(name for names in stand.values() for name in names))
     freeipa = cfg["source"] == FREEIPA
     with tempfile.TemporaryDirectory() as scratch:
         bind = _bind(cfg, scratch)
         group_dns: dict[str, str] = {}
-        if groups:
-            found = _by_name(_search(cfg, bind, cfg["group_base"], "cn", groups, ["cn"]),
-                             "cn", groups)
+        if asked:
+            found = _by_name(_search(cfg, bind, cfg["group_base"], "cn", asked, ["cn"]),
+                             "cn", asked)
             # A group that is not there is no answer: it may be unreadable or renamed, and an
             # empty list would say its members left.
-            if missing := [g for g in groups if g not in found]:
+            if missing := [g for g in asked if g not in found]:
                 raise Refused(f"{cfg['group_base']}: no group {', '.join(missing)}")
-            group_dns = {g: found[g][0].casefold() for g in groups}
+            group_dns = {g: found[g][0].casefold() for g in asked}
         people: dict[str, tuple[str, dict[str, list[str]]]] = {}
         if persons:
             attributes = ["uid", "memberOf", *(["nsAccountLock"] if freeipa else [])]
@@ -163,7 +167,8 @@ def read(cfg: dict[str, Any]) -> tuple[list[str], dict[str, list[str]]]:
             v.upper() == "FALSE" for v in people[p][1].get("nsaccountlock", []))]
     else:
         active = [p for p in persons if p in people and held[p] & set(group_dns.values())]
-    return active, {g: [p for p in active if group_dns[g] in held[p]] for g in groups}
+    return active, {g: [p for p in active if held[p] & {group_dns[n] for n in stand[g]}]
+                    for g in groups}
 
 
 def _standing(path: str) -> tuple[Any, Any]:

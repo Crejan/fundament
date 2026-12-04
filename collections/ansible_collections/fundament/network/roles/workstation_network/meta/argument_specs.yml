@@ -1,11 +1,13 @@
 ---
 argument_specs:
   main:
-    short_description: NetworkManager self-service for one group
+    short_description: NetworkManager self-service for a group
     options:
-      workstation_network_group:
-        type: str
+      workstation_network_groups:
+        type: list
+        elements: str
         required: true
-        description: The group whose members take every NetworkManager action without
-          authentication, that of the entitlement bringing the right network-connections; its
-          members are the directory's or the host's. Bound.
+        description: The groups whose members take every NetworkManager action without
+          authentication, the group of the entitlement bringing the right network-connections
+          and on a directory site the roles that hold it; their members are the directory's
+          or the host's. Bound.
