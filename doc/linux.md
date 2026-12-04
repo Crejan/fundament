@@ -716,7 +716,8 @@ bases' common suffix), `ldap_client_user_base`, `ldap_client_group_base`,
 slot `host/<host>/ldap-client`), `ldap_client_access_groups` (`people.admitted`: the
 groups of the host's classes and `all`), `ldap_client_grants` (`grants_on`),
 `ldap_client_infopipe_readers` (the `infopipe_readers` of the host's service types: the
-booking service). Class or host: `ldap_client_offline_days` (default 30, 0 forever),
+booking service), `ldap_client_mkhomedir` (false where a class of the host mounts a share
+at `/home` or under it). Class or host: `ldap_client_offline_days` (default 30, 0 forever),
 `ldap_client_cache_timeout` (default 600 seconds, how long SSSD answers from its cache).
 
 What it renders, in order:
@@ -737,7 +738,9 @@ What it renders, in order:
   the unit drop-in that waits for the network and restarts SSSD.
 - `sss` after `files` for passwd, group and shadow in `nsswitch.conf`.
 - `pam-auth-update` with `sss`, `mkhomedir` and the product's local-accounts profile, then
-  a check of `common-session`: GDM and sshd share the stack.
+  a check of `common-session`: GDM and sshd share the stack. Where `/home` is a share,
+  `mkhomedir` is disabled instead: root is squashed there, and a home made at login belongs
+  to nobody.
 - sshd: `AuthorizedKeysCommand sss_ssh_authorizedkeys` as `nobody`, and none for root; sshd
   takes the drop-ins through `fundament.linux.sshd_service` ([sshd](#sshd)).
 - The grants as `/etc/sudoers.d/fundament-grants`, validated by `visudo -cf`.

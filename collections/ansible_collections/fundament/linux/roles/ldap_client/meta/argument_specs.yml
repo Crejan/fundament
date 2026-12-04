@@ -8,8 +8,8 @@ argument_specs:
         certificate, cached credentials for offline login, the user's private group at
         gid = uid, access by the groups the host's classes admit (none admitted, none in),
         keys through sss_ssh_authorizedkeys (root keeps its key file), PAM through
-        pam-auth-update with home creation, and the host's sudo grants as one drop-in
-        validated by visudo.
+        pam-auth-update with home creation unless /home is a share, and the host's sudo
+        grants as one drop-in validated by visudo.
     options:
       ldap_client_uri:
         type: str
@@ -59,6 +59,11 @@ argument_specs:
         default: []
         description: The local logins that read user attributes (mail) over SSSD's
           InfoPipe, beside root; empty, no InfoPipe. Bound.
+      ldap_client_mkhomedir:
+        type: bool
+        required: true
+        description: Keep pam_mkhomedir; false where /home is a share, whose homes the
+          storage and people units provision. Bound.
       ldap_client_cache_timeout:
         type: int
         default: 600

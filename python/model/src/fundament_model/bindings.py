@@ -3664,6 +3664,7 @@ def bind_ldap_client(site: Site, host: str) -> dict[str, Any]:
              "commands": list(g.commands), "runas": g.runas, "options": list(g.options)}
             for g in grants_on(site, host)],
         "ldap_client_infopipe_readers": list(infopipe_readers(site, host)),
+        "ldap_client_mkhomedir": not home_mounts(site, host),
     }
 
 

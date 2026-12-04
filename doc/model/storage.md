@@ -149,9 +149,9 @@ clients' prefixes, owner, options and SMB block included: `nfs_server`'s
 exports and the `site_shares` binding read it. `query.home_mounts(site,
 host)` gives the shares a class of the host mounts at `/home` or under
 it, each once: homes that are not local, read by `admin_keys` (no home key
-fallback) and the identity client (no `mkhomedir`; a shared ticket where
-`sec` is `krb5*`). SMB credentials are the persons'
-([people.md](people.md)).
+fallback), the identity client (no `mkhomedir`; a shared ticket where
+`sec` is `krb5*`) and the LDAP client (no `mkhomedir`). SMB credentials
+are the persons' ([people.md](people.md)).
 
 ## Transport security
 

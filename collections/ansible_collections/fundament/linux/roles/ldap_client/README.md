@@ -4,12 +4,13 @@ On a site whose people live in a hosted directory: SSSD reads users, groups and 
 live over the provider's LDAPS with the host's client certificate, caches them for offline
 login, synthesises each user's private group (gid = uid), admits the groups the host's
 classes name, serves keys to sshd through `sss_ssh_authorizedkeys`, creates homes through
-`pam-auth-update` (GDM and sshd share the stack), and writes the host's sudo grants as one
-drop-in validated by `visudo -cf`. Where a service of the host reads user attributes (the
-booking service), InfoPipe serves it the mail.
+`pam-auth-update` (GDM and sshd share the stack) unless /home is a share, and writes the
+host's sudo grants as one drop-in validated by `visudo -cf`. Where a service of the host
+reads user attributes (the booking service), InfoPipe serves it the mail.
 
 Inputs, bound by `bind_ldap_client`: URI, search bases, id range, the slot
-`host/<host>/ldap-client` ({certificate, key}), access groups, grants, InfoPipe readers;
+`host/<host>/ldap-client` ({certificate, key}), access groups, grants, InfoPipe readers,
+`ldap_client_mkhomedir` (false where a class of the host mounts a share at /home);
 `ldap_client_offline_days` (default 30), `ldap_client_cache_timeout` (default 600).
 
 Traps: the vendor's example sets `ldap_tls_reqcert = never`; here the server is verified.

@@ -27,12 +27,17 @@ def test_the_site_loads_without_persons(copy_hosted):
     assert local_users(site, "desk1") == []
 
 
-def test_the_client_binding(hosted):
+def test_the_client_binding(hosted, copy_hosted):
     bound = bind_ldap_client(hosted, "desk1")
     assert bound["ldap_client_search_base"] == "dc=example,dc=org"
     assert bound["ldap_client_tls"] == Lookup("host/desk1/ldap-client")
     assert bound["ldap_client_access_groups"] == ["admins-it", "engineers"]
     assert bind_ldap_client(hosted, "docs")["ldap_client_access_groups"] == ["admins-it"]
+    assert bound["ldap_client_mkhomedir"] is True
+    storage = copy_hosted.data("storage.yml")
+    storage["shares"]["shared-nfs"]["mount"]["path"] = "/home"
+    copy_hosted.write("storage.yml", storage)
+    assert bind_ldap_client(copy_hosted.load(), "desk1")["ldap_client_mkhomedir"] is False
 
 
 def test_a_service_that_reads_the_directory_is_admitted_to_infopipe(hosted, copy_hosted):
