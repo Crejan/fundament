@@ -171,10 +171,11 @@ Traps:
   module in the lock.
 - **The agent binaries are not in the npm package:** at its first start MeshCentral downloads them from
   GitHub releases into `meshcentral-data` (106 MiB at 1.3.2), checked against the sizes and SHA384 in
-  the release. The role sets `agentDownloads.fetchReleases` to false, so no newer agent release is
-  copied; newer agents come with a new locked release. The service still asks GitHub's API daily which
-  releases exist. Copies a host fetched without the setting stay under `meshcentral-data/agentbuilds`,
-  not served.
+  the release; a file still missing is tried again until it is there. After that first start the
+  service asks GitHub for nothing: the role sets `agentDownloads.checkIntervalHours` to 0, so GitHub's
+  release list is never queried, and `agentDownloads.fetchReleases` to false, so no newer agent
+  release is copied. Newer agents come with a new locked release. Copies a host fetched without these
+  settings stay under `meshcentral-data/agentbuilds`, not served.
 - **Local accounts stay on beside OIDC:** the break-glass while the IdP is down.
 - **Under the site's own IdP the groups scope is `openid`:** MeshCentral otherwise asks for a scope
   `groups`, which the IdP refuses; the claim comes from the client's mapper.

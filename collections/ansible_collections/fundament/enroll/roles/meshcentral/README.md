@@ -12,8 +12,8 @@ Inputs: bound `meshcentral_hostname`, `meshcentral_acme` (the service's `tls: ac
 Traps: runs as root, for 443 and the ACME key, largely symbolic to separate for a tool with
 root-equivalent control over the hardware. The tree is what the lock names (`npm ci`); the service
 cannot run npm, so no module is fetched at start and the web interface cannot update. At its first
-start the service downloads the agent binaries the locked release pins from GitHub releases, and it
-fetches nothing newer afterwards: newer agents come with a new locked release. Under
+start the service downloads the agent binaries the locked release pins from GitHub releases; after
+that it asks GitHub for nothing: newer agents come with a new locked release. Under
 `groups_api: google` the admin group matches nobody, and any OIDC sign-in outside the group takes
 site administration from that account. The certificate files arrive from the edge collection's
 delivery; the role only links them under the names MeshCentral hardcodes. The inbound firewall is
