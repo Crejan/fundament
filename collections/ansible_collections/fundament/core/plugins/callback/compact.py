@@ -23,6 +23,7 @@ requirements:
 import contextlib  # noqa: E402
 import re  # noqa: E402
 import sys  # noqa: E402
+import threading  # noqa: E402
 
 from ansible import constants as C  # noqa: E402
 from ansible.plugins.callback.default import CallbackModule as Default  # noqa: E402
@@ -114,6 +115,10 @@ class _Display:
         self.logged = True
         self.sink: list | None = None
         self.column = 0  # marks on the open line
+        self._write = real.display
+        self._row = threading.RLock()  # ansible-core's results thread writes as well
+        # A worker's lines, replayed, and the controller's outside a result pass by this wrapper.
+        real.display = self.write
 
     def __getattr__(self, name):
         return getattr(self.real, name)
@@ -121,7 +126,7 @@ class _Display:
     def display(self, msg, color=None, stderr=False, screen_only=False, log_only=False,
                 newline=True, caplevel=None):
         if self.logged and not screen_only:
-            self.real.display(msg, color=color, stderr=stderr, log_only=True, caplevel=caplevel)
+            self._write(msg, color=color, stderr=stderr, log_only=True, caplevel=caplevel)
         if log_only:
             return
         line = {"msg": msg, "color": color, "stderr": stderr, "newline": newline}
@@ -144,20 +149,35 @@ class _Display:
         Display._deprecated(self, warning)
 
     def screen(self, msg, color=None, stderr=False, newline=True):
-        self.end_marks()
-        self.real.display(msg, color=color, stderr=stderr, screen_only=True, newline=newline)
+        self.write(msg, color=color, stderr=stderr, screen_only=True, newline=newline)
+
+    def write(self, msg, color=None, stderr=False, screen_only=False, log_only=False,
+              newline=True, caplevel=None):
+        """Stands in for the real display's `display`: a line on the screen ends a row of
+        marks first."""
+        line = {"color": color, "stderr": stderr, "screen_only": screen_only,
+                "log_only": log_only, "newline": newline, "caplevel": caplevel}
+        # A forked worker only queues its line, and may have inherited the lock held.
+        if log_only or self.real._final_q:
+            self._write(msg, **line)
+            return
+        with self._row:
+            self.end_marks()
+            self._write(msg, **line)
 
     def mark(self, msg, color=None):
-        if self.column >= self.real.columns:
-            self.end_marks()
-        self.real.display(msg, color=color, screen_only=True, newline=False)
-        sys.stdout.flush()
-        self.column += 1
+        with self._row:
+            if self.column >= self.real.columns:
+                self.end_marks()
+            self._write(msg, color=color, screen_only=True, newline=False)
+            sys.stdout.flush()
+            self.column += 1
 
     def end_marks(self):
-        if self.column:
-            self.column = 0
-            self.real.display("", screen_only=True)
+        with self._row:
+            if self.column:
+                self.column = 0
+                self._write("", screen_only=True)
 
     @contextlib.contextmanager
     def held(self):
