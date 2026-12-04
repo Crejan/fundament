@@ -114,17 +114,24 @@
   loop_control:
     label: "{{ item.name }}"
 
+# A host without sudo has no such directory, and find warns about a path that is none.
+- name: Look for the sudo drop-in directory
+  ansible.builtin.stat:
+    path: /etc/sudoers.d
+  register: admin_keys_sudoers_d
+
 - name: Find the grant drop-ins
   ansible.builtin.find:
     paths: [/etc/sudoers.d]
     patterns: ["fundament-grant-*"]
   register: admin_keys_grant_files
+  when: admin_keys_sudoers_d.stat.isdir | default(false)
 
 - name: Remove the drop-ins of grants the host no longer has
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
   loop: >-
-    {{ admin_keys_grant_files.files | map(attribute='path')
+    {{ admin_keys_grant_files.files | default([]) | map(attribute='path')
        | difference(admin_keys_grants | map(attribute='name')
                     | map('regex_replace', '^', '/etc/sudoers.d/fundament-grant-') | list) }}
