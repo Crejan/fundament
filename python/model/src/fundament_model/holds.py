@@ -11,8 +11,17 @@ from dataclasses import replace
 
 from .bindings import DCV_SEAT_GROUP, SEAT_MANAGER_TYPE, Refusal
 from .entities import Site
-from .entitlements import GROUP_PREFIX, TIER, catalogue_blocks, entitlement_effects
-from .people import active_accounts, backend, converged, recovery_group
+from .entitlements import (
+    GROUP_PREFIX,
+    SIGN_IN_RIGHTS,
+    TIER,
+    catalogue_blocks,
+    entitlement_effects,
+    entitlement_holders,
+    entitlement_hosts,
+    entitlements,
+)
+from .people import active_accounts, backend, converged, holding_roles, recovery_group
 from .profile_table import level_values, role_list
 from .query import providers
 
@@ -153,3 +162,35 @@ def check_held_readers(site: Site) -> list[str]:
             f"membership at the {where}"
             for group, reader in _one_name_readers(site)
             for role in sorted(holds) if group in holds[role]]
+
+
+def unheld_entitlements(site: Site) -> list[str]:
+    """Loads; reported by `fundament check`, so that a new entitlement does not arrive
+    unnoticed: each entitlement in force whose effect lands on a converged host, whose group no
+    role holds and of which the model knows no holder (an account that lists the group, on a
+    local site a person too). A profile that lists the group counts for nothing: it acts once.
+    On a local site the finding that a right admits nobody says the same of every effect that
+    needs a user on the host, so only a right read from a sign-in's groups shows here."""
+    local = backend(site) == "local"
+    one_name = {group for group, _ in _one_name_readers(site)}
+    out = []
+    for name, ent in sorted(entitlements(site).items()):
+        group, hosts = ent.group or "", entitlement_hosts(site, ent)
+        if not hosts or holding_roles(site, group) or entitlement_holders(site, name):
+            continue
+        if local and not all(e.effect.value in SIGN_IN_RIGHTS for h in hosts
+                             for e in entitlement_effects(site, h) if e.entitlement == name):
+            continue
+        what = f"entitlement {name}: no role holds its group {group}, and the model knows nobody "
+        if local:
+            out.append(what + "who does; name the group under holds on a role's row in "
+                       "identity.yml, give it to a person in persons.yml, or acknowledge this "
+                       "line with who is given it at the external issuer")
+            continue
+        made = "directory" if backend(site) == "directory" else "provider"
+        out.append(what + f"who does (memberships are made at the {made}); " + (
+            "a program takes its group as one name, so no role can hold it: acknowledge this "
+            "line with who is given it person by person" if group in one_name else
+            "name the group under holds on a role's row in identity.yml, or acknowledge this "
+            "line with who is given it person by person"))
+    return out

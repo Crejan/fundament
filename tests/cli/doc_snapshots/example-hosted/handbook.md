@@ -26,6 +26,13 @@ Explained in `model/findings.md#finding-host-key-half-missing`.
 - host desk1: public/host/desk1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/desk1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/desk1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 - host docs: public/host/docs/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/docs/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/docs/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 
+## Entitlements no role holds and nobody is known to
+
+Explained in `model/findings.md#finding-entitlement-nobody-holds`.
+
+- entitlement network-admin: no role holds its group ent-network-admin, and the model knows nobody who does (memberships are made at the provider); name the group under holds on a role's row in identity.yml, or acknowledge this line with who is given it person by person
+- entitlement realtime-use: no role holds its group ent-realtime-use, and the model knows nobody who does (memberships are made at the provider); name the group under holds on a role's row in identity.yml, or acknowledge this line with who is given it person by person
+
 ## Secret slots nothing reads
 
 Explained in `model/findings.md#finding-slot-unread`.
@@ -95,7 +102,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Providers](providers.md) | 2 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 1 pool, 2 datasets, 2 shares |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 10 new, 2 acknowledged |
+| [Findings](findings.md) | 12 new, 2 acknowledged |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -140,7 +147,7 @@ Hosts that provide only their own agents (ssh, metrics, log source).
 
 ## Findings
 
-10 new, 2 acknowledged, as `fundament check` lists them: [findings](findings.md).
+12 new, 2 acknowledged, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

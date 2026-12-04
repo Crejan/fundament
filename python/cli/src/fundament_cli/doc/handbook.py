@@ -484,6 +484,8 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
         ("Limits on an unprivileged container", "limits-unprivileged-container",
          "brings limits to an"),
         ("Rights or limits that admit nobody", "entitlement-admits-nobody", None)),
+    "unheld_entitlements": (("Entitlements no role holds and nobody is known to",
+                             "entitlement-nobody-holds", None),),
     "firewall_findings": (
         ("No role writes the firewall", "no-firewall-role", "no role writes its firewall"),
         ("A switched node without its hand check date", "node-hand-check-missing",

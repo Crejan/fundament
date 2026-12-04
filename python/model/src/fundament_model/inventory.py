@@ -24,6 +24,7 @@ from .entitlements import entitlement_findings
 from .errors import ModelError
 from .firewalls import class_port_surplus, firewall_findings
 from .guests import connection, operator_run
+from .holds import unheld_entitlements
 from .load_storage import open_nfs_shares
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
 from .operations import tier_of
@@ -486,7 +487,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`derived.implicit_findings`), the managed hosts without their host key's public half
     (`host_key_findings`), the appliances whose tunnel source NAT nothing configures
     (`masquerade.tunnel_nat_unconfigured`), the rights in force that admit nobody
-    (`entitlements.entitlement_findings`), the hosts whose rendered rules no firewall enforces
+    (`entitlements.entitlement_findings`), the entitlements no role holds and nobody is known to
+    (`holds.unheld_entitlements`), the hosts whose rendered rules no firewall enforces
     (`firewalls.firewall_findings`), the service ports a flow to a class opens wider than the
     service's flows (`firewalls.class_port_surplus`), the grants that ask a key-only person
     for a password (`people.passwordless_grants`), a broker that would admit nobody
@@ -543,7 +545,8 @@ def host_key_findings(site: Site) -> dict[str, str]:
 FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shares,
                    unadmitted_forwards, idle_peer_routes, tunnel_nat_surplus,
                    carrier_key_findings, implicit_findings, host_key_findings,
-                   tunnel_nat_unconfigured, entitlement_findings, firewall_findings,
+                   tunnel_nat_unconfigured, entitlement_findings, unheld_entitlements,
+                   firewall_findings,
                    class_port_surplus, passwordless_grants, approvals_serve_nobody,
                    part_findings, created_targets, unpulled_findings, unread_slots,
                    unkeyed_appliances)

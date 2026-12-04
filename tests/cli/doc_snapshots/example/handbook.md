@@ -37,6 +37,13 @@ Explained in [`model/findings.md#finding-host-key-half-missing`](product/model/f
 - host spoke1: public/host/spoke1/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/spoke1/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/spoke1/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 - host store: public/host/store/ssh-host-key.pub is missing, so no run, cluster or broker pins the key the host presents and its host key delivery is pending: `fundament secret init host/store/ssh-host-key` writes the file (where init says the ref exists, the store holds it without its half: `fundament secret rm host/store/ssh-host-key`, then init); commit the file, and the host's next converge installs the key
 
+## Entitlements no role holds and nobody is known to
+
+Explained in [`model/findings.md#finding-entitlement-nobody-holds`](product/model/findings.md#finding-entitlement-nobody-holds).
+
+- entitlement network-admin: no role holds its group ent-network-admin, and the model knows nobody who does (memberships are made at the directory); name the group under holds on a role's row in identity.yml, or acknowledge this line with who is given it person by person
+- entitlement realtime-use: no role holds its group ent-realtime-use, and the model knows nobody who does (memberships are made at the directory); name the group under holds on a role's row in identity.yml, or acknowledge this line with who is given it person by person
+
 ## Firewall set off
 
 Explained in [`model/findings.md#finding-firewall-off`](product/model/findings.md#finding-firewall-off).
@@ -128,7 +135,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 44 findings |
+| [Findings](findings.md) | 46 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -243,7 +250,7 @@ Hosts kept in the model that no converge reaches.
 
 ## Findings
 
-44 findings, as `fundament check` lists them: [findings](findings.md).
+46 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

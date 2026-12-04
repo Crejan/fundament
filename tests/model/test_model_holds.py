@@ -126,3 +126,11 @@ def test_a_reader_that_takes_one_name_refuses_a_held_group(copy):
     _directory(copy, {"team": ["ent-cloud"]})
     _fails(copy, "identity group team: holds ent-cloud, which the booking service and its "
                  "nodes (estate lab, group) reads as one group name")
+
+
+def test_an_entitlement_nobody_holds_is_a_finding_until_a_role_holds_it(copy):
+    def unheld(site):
+        return [f for f in site.findings if f.startswith("entitlement network-admin:")]
+    assert len(unheld(copy.load())) == 1
+    _directory(copy, {"team": ["ent-network-admin"]})
+    assert unheld(copy.load()) == []

@@ -186,6 +186,19 @@ only. [policy.md#nat](policy.md#nat).
 to a host where no local user is in the entitlement's group. Listed only.
 [groups.md](groups.md).
 
+<a id="finding-entitlement-nobody-holds"></a>
+### An entitlement nobody holds
+
+`holds.unheld_entitlements`: an entitlement in force, the product's or the site's, whose effect
+lands on a converged host, whose group no role holds and of which the model knows no holder: no
+account of `identity.yml` or the catalogue lists the group, and on a directory or hosted
+directory site the model holds no person's memberships. A profile that lists the group does not
+count: it acts once and says nothing of the persons who exist. On a local site the line shows
+only for a right read from a sign-in's groups; elsewhere the line above says it per host. Name
+the group under [`holds`](groups.md#what-a-role-holds) on a role's row, or, where it is given
+person by person on purpose, acknowledge the line with that as the reason
+([acknowledged findings](#acknowledged-findings)). Listed only.
+
 <a id="finding-limits-unprivileged-container"></a>
 ### Limits on an unprivileged container
 
