@@ -1,6 +1,6 @@
 """`fundament overview [--site DIR] [--runs DIR] [--out FILE]`: one static HTML page that
 says where a site stands, read only: its hosts with classes and services, which of them are
-in step by the converge reports this controller keeps (`fundament_cli.overview.runs`), what
+in sync by the converge reports this controller keeps (`fundament_cli.overview.runs`), what
 `fundament check` lists, by host where a line names one, and its persons and groups.
 
 Beside `fundament doc`, which describes the model alone and is the same for the same model:

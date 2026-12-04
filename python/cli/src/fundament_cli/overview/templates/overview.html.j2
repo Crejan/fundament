@@ -20,7 +20,7 @@ li { margin-bottom: .2rem; overflow-wrap: anywhere; }
 <body>
 {% set tone = {"check failed": "bad", "unreachable": "bad", "differs": "bad",
                "not known": "open", "never checked": "open",
-               "unchanged at another commit": "open", "in step": "good"} %}
+               "unchanged at another commit": "open", "in sync": "good"} %}
 <h1>{{ site }}</h1>
 <p>Written {{ written }} by {{ release }}. Read only: no secret store opened, no host contacted.<br>
 Model shown: {% if not why_not %}commit {{ head }}.{% else %}the working tree{% if head %} at {{ head }}{% endif %}: {{ why_not }}.{% endif %}</p>
@@ -35,7 +35,7 @@ Model shown: {% if not why_not %}commit {{ head }}.{% else %}the working tree{% 
 
 <h2>Hosts</h2>
 <p>{% for word, count in summary %}{{ count }} {{ word }}; {% endfor %}{{ unconverged }} no converge reaches.<br>
-<small>In step: the last check changed nothing, of the commit shown, with no run after it. It says nothing of what changed on the host since, nor of a task that skips in check mode.</small></p>
+<small>In sync: the last check changed nothing, of the commit shown, with no run after it. It says nothing of what changed on the host since, nor of a task that skips in check mode.</small></p>
 <table>
 <tr><th>Host</th><th>Tier</th><th>Classes</th><th>Services</th><th>State</th><th>Last check</th><th>Last run</th><th>Findings</th></tr>
 {% macro report(r) %}

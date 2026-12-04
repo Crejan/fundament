@@ -168,7 +168,7 @@ task:
 - Rotate a secret (`operate/rotate-secret.md`)
 - Move the release pin (`operate/repin.md`)
 - Read a finding (`operate/read-findings.md`)
-- See which hosts are in step (`operate/site-overview.md`)
+- See which hosts are in sync (`operate/site-overview.md`)
 - Accept a known vulnerability (`operate/accept-vulnerability.md`)
 - A converge failed (`operate/failed-converge.md`)
 - Replace or reinstall a host (`operate/replace-host.md`)

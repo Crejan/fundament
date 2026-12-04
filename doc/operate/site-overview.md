@@ -1,9 +1,9 @@
-# See which hosts are in step
+# See which hosts are in sync
 
 *Task.*
 
 `fundament overview` writes one static HTML page of where a site stands on this controller, read
-only: its hosts with classes and services, which of them are in step by the converge reports kept
+only: its hosts with classes and services, which of them are in sync by the converge reports kept
 here, what `fundament check` lists, and its persons and groups. The page carries no script, loads
 nothing and holds no secret value; it names persons, so it is the administrators' page. It is a
 first, small view: what the model alone says in full is `fundament doc`'s.
@@ -39,12 +39,12 @@ that skips in it, and anything changed on the host since, do not show.
 
 | State | The last check |
 |---|---|
-| `in step` | changed nothing, ran a role on the host, was not narrowed by `--tags`, ran all of the host's roles to the end, was of exactly the commit the page shows, and no run followed it. All ran to the end where the check ended with exit 0, or ended with exit 1 and its report says so of the host: another host's failure or absence does not take the state from this one |
-| `unchanged at another commit` | as `in step`, but of another commit, or the page's model is no commit: a checkout with uncommitted changes, or no checkout |
+| `in sync` | changed nothing, ran a role on the host, was not narrowed by `--tags`, ran all of the host's roles to the end, as its report says per host, ended with exit 0 or 1 (another host's failure or absence does not take the state from this one), was of exactly the commit the page shows, and no run followed it |
+| `unchanged at another commit` | as `in sync`, but of another commit, or the page's model is no commit: a checkout with uncommitted changes, or no checkout |
 | `differs` | would change tasks on the host; their names are listed |
 | `check failed` | failed tasks on the host; their names are listed |
 | `unreachable` | did not reach the host |
-| `not known` | says nothing either way, and the page says why: a run followed it; it stopped in the pre-flight or the secret gate; it ended without a result for the host; it ended with exit 1 and its report does not say that all of the host's roles ran to the end, or with an exit other than 0 and 1; no role came to the host; `--tags` narrowed it; its report is of a release that records neither |
+| `not known` | says nothing either way, and the page says why: a run followed it; it stopped in the pre-flight or the secret gate; it ended without a result for the host; its report does not say that all of the host's roles ran to the end (a task ended the host's play, or the report is of a release that does not record it); it ended with an exit other than 0 and 1; no role came to the host; `--tags` narrowed it; its report is of a release that records neither |
 | `never checked` | there is none |
 
 A host no converge reaches (a device, a play target, a parked host) has no state. The last run

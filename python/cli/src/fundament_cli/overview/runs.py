@@ -1,10 +1,10 @@
 """The converge reports a controller keeps (`<output>/<run-id>/report.json`), read for what
-they say of each host: its last check, its last run, and whether it is in step.
+they say of each host: its last check, its last run, and whether it is in sync.
 
-In step is claimed only from a check that changed nothing, came through to the host's last
-role (it ended with exit 0, or with exit 1 for something else and says the host's roles ran to
-the end), was not narrowed by --tags, ran a role on the host, is of the commit shown and has
-no run after it. Everything short of that is named, never rounded up.
+In sync is claimed only from a check that changed nothing, says the host's roles ran to the
+end (and ended with exit 0, or with exit 1 for something else), was not narrowed by --tags,
+ran a role on the host, is of the commit shown and has no run after it. Everything short of
+that is named, never rounded up.
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ DIFFERS = "differs"
 UNKNOWN = "not known"
 UNCHECKED = "never checked"
 ELSEWHERE = "unchanged at another commit"
-IN_STEP = "in step"
-STATES = (FAILED, UNREACHABLE, DIFFERS, UNKNOWN, UNCHECKED, ELSEWHERE, IN_STEP)
+IN_SYNC = "in sync"
+STATES = (FAILED, UNREACHABLE, DIFFERS, UNKNOWN, UNCHECKED, ELSEWHERE, IN_SYNC)
 
 
 @dataclass(frozen=True)
@@ -153,13 +153,12 @@ def state(host: str, checked: Run | None, ran: Run | None, shown: str | None) ->
                               "selects none of its roles)")
     if checked.tags:
         return State(UNKNOWN, f"nothing changed, but only --tags {checked.tags} was checked")
-    finished = checked.exit == errors.OK or (checked.exit == errors.FAILED
-                                             and host in checked.completed)
-    if not finished:
-        return State(UNKNOWN, f"nothing changed, but the check ended with exit {checked.exit} "
-                              "and may have stopped before the host's last role")
+    # Exit 0 alone does not say it: a host whose play a task ended counts no failure.
+    if checked.exit not in (errors.OK, errors.FAILED) or host not in checked.completed:
+        return State(UNKNOWN, f"nothing changed, but the check (exit {checked.exit}) does not "
+                              "show that the host's roles ran to the end")
     if shown is None:
         return State(ELSEWHERE, "the model shown is no commit to compare the check's with")
     if checked.commit != shown:
         return State(ELSEWHERE, "the check was of another commit than the model shown")
-    return State(IN_STEP, "the last check changed nothing")
+    return State(IN_SYNC, "the last check changed nothing")
