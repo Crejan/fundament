@@ -56,6 +56,7 @@ from .entities import (
 from .entitlements import check_entitlements, entitlement_groups
 from .errors import ModelError
 from .guests import check_reach
+from .holds import check_holds, with_held_memberships
 from .hostnet import check_network
 from .idp import check_idp
 from .inventory import check_findings, check_inventory
@@ -669,7 +670,9 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
             site = without_deliveries(site)
         c.problems += check_identity(site, backend_of(site))
         c.problems += check_people(site, backend_of(site))
+        c.problems += check_holds(site)
     if not c.problems:
+        site = with_held_memberships(site)  # before anything reads who is in a group
         c.problems += check_edge(site, addresses)
         c.problems += check_idp(site)
     if not c.problems:

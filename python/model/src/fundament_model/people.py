@@ -192,8 +192,25 @@ def root_keys(site: Site) -> tuple[str, ...]:
     return tuple(k for p in persons(site) if p.root for k in p.keys)
 
 
+def holding_roles(site: Site, group: str) -> list[str]:
+    """The role groups whose `holds` list the group."""
+    return sorted(g.name for g in site.identity.groups.values() if group in g.holds)
+
+
+def standing_groups(site: Site, *groups: str) -> list[str]:
+    """The groups that stand for `groups` where a reader names them, each once: each itself
+    and, on a directory or hosted directory site, every role that holds it, whose members
+    the directory does not make members of it. A local site's memberships are derived at
+    load, so there the groups alone. The one answer for every reader of a group."""
+    local = backend(site) == "local"
+    return list(dict.fromkeys(name for group in groups
+                              for name in (group, *(() if local else holding_roles(site, group)))))
+
+
 def watched_groups(site: Site) -> list[str]:
-    return sorted(g.name for g in site.identity.groups.values() if g.watch)
+    """The groups reported and alerted on: those marked `watch` and what stands for them."""
+    return sorted(standing_groups(site, *(g.name for g in site.identity.groups.values()
+                                          if g.watch)))
 
 
 def converged(site: Site, host: str) -> bool:
@@ -352,11 +369,14 @@ def local_passwords(site: Site, host: str) -> dict[str, str]:
 
 
 def known_by(site: Site, group: str) -> list[str]:
-    """The shared accounts whose password the group's members know: an offboard of a
-    member marks their slots for rotation (decision 38 C1)."""
-    if group not in site.identity.groups:
+    """The shared accounts whose password the group's members know, through the group itself
+    or through a group it holds: an offboard of a member marks their slots for rotation
+    (decision 38 C1)."""
+    row = site.identity.groups.get(group)
+    if row is None:
         raise ModelError([f"no identity group {group} in site {site.info.name}"])
-    return sorted(a.name for a in active_accounts(site).values() if a.known_by == group)
+    return sorted(a.name for a in active_accounts(site).values()
+                  if a.known_by in (group, *row.holds))
 
 
 def account_blocks(site: Site) -> list[tuple[str, dict[str, Account]]]:

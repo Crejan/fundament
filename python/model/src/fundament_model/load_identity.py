@@ -303,12 +303,13 @@ def identity_of(c: Check, data: Any) -> Identity:
     for name, raw in table(c, data, "groups", "identity.yml"):
         where = f"identity group {name}"
         if named(c, name, where) and c.mapping(raw, where, ("tier",),
-                                                ("description", "watch", "gid")):
+                                                ("description", "watch", "gid", "holds")):
             tier = c.text(raw, "tier", where, choices=GROUP_TIERS)
             if tier:
                 groups[name] = Group(name, tier, c.text(raw, "description", where, default=""),
                                      c.flag(raw, "watch", where),
-                                     c.integer(raw, "gid", where, default=None, low=1))
+                                     c.integer(raw, "gid", where, default=None, low=1),
+                                     c.names(raw, "holds", where, pattern=NAME))
     for cls, names in table(c, data, "access", "identity.yml"):
         access[cls] = c.names({"groups": names}, "groups", f"identity access {cls}")
     own, maps, limits = site_entitlements_of(c, data)

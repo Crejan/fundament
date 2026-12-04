@@ -899,6 +899,7 @@ class Group:
     description: str
     watch: bool = False  # membership is a security decision: reported and alerted on
     gid: int | None = None  # required for a group local users need; a pin on a directory
+    holds: tuple[str, ...] = ()  # a role's: the entitlement-tier groups every holder has
 
 
 @dataclass(frozen=True)
