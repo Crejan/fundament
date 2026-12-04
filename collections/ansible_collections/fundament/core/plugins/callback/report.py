@@ -15,6 +15,8 @@ description:
     answer travels in the run's report and no play writes a file for it.
   - Holds the hosts a role's task came to (C(reached)) and by host the names of the tasks
     that changed or failed (C(tasks)), names only, never a result.
+  - Holds the hosts that came to the mark after their tier's roles and handlers
+    (C(completed)), names only.
 requirements:
   - enabled in the configuration the converge runner writes
 options:
@@ -33,6 +35,8 @@ import os  # noqa: E402
 from ansible.plugins.callback import CallbackBase  # noqa: E402
 
 PHASE_0 = {"fundament.core.preflight": "preflight", "fundament.core.secret_gate": "gate"}
+# The fact converge.yml sets on a host after its tier's roles.
+ENDED = "fundament_roles_ended"
 # What of each phase 0 result the report keeps: refs, public fields and lines, no value.
 KEPT = {"preflight": ("refusals", "warnings"),
         "gate": ("generated", "to_mint", "disabled", "missing", "absent")}
@@ -47,8 +51,9 @@ class CallbackModule(CallbackBase):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.report: dict = {"preflight": None, "gate": None, "exit": None, "recap": {},
-                             "stated": {}, "reached": [], "tasks": {}}
+                             "stated": {}, "reached": [], "tasks": {}, "completed": []}
         self._reached: set[str] = set()
+        self._completed: set[str] = set()
 
     def _phase_0(self, result, failed: bool) -> None:
         phase = PHASE_0.get(result._task.resolved_action or result._task.action)
@@ -80,6 +85,8 @@ class CallbackModule(CallbackBase):
                 names.append(name)
 
     def v2_runner_on_ok(self, result):
+        if ENDED in (result._result.get("ansible_facts") or {}):
+            self._completed.add(result._host.get_name())
         self._phase_0(result, False)
         self._seen(result, "changed" if result._result.get("changed") else None)
 
@@ -96,6 +103,7 @@ class CallbackModule(CallbackBase):
             self.report["recap"][host] = stats.summarize(host)
         self.report["stated"] = stats.custom
         self.report["reached"] = sorted(self._reached)
+        self.report["completed"] = sorted(self._completed)
         path = self.get_option("path")
         tmp = f"{path}.tmp"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

@@ -15,7 +15,10 @@
 # A tier gathers its facts as a task: first a container guest whose run state is the
 # operator's is checked on its node (`tasks/operator_run.yml`) and left out while it is down.
 # Within a tier the host that writes a slot applies its roles before the hosts that read it
-# (`fundament_run.waves`, `tasks/roles.yml`).
+# (`fundament_run.waves`, `tasks/roles.yml`). Each tier play ends with a mark the report
+# callback reads, per host (`completed`): a post_task, so it follows the roles' handlers. A host
+# the play gave up on never comes to it, also one no failure is counted for (another host's
+# run_once or any_errors_fatal task failed).
 
 - name: Phase 0, pre-flight and secret gates
   hosts: all
@@ -74,6 +77,11 @@
       loop: "{{ fundament_run.waves }}"
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
+  post_tasks:
+    - name: Mark that the host's roles ran to the end
+      ansible.builtin.set_fact:
+        fundament_roles_ended: true
+      tags: always
 
 - name: Tier hypervisor
   hosts: "{{ fundament_run.tiers.hypervisor }}"
@@ -113,6 +121,11 @@
         fundament_tier_roles: "{{ fundament_run.tier_roles.hypervisor | default([]) }}"
       loop: "{{ fundament_run.waves }}"
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
+      tags: always
+  post_tasks:
+    - name: Mark that the host's roles ran to the end
+      ansible.builtin.set_fact:
+        fundament_roles_ended: true
       tags: always
 
 - name: Tier identity
@@ -154,6 +167,11 @@
       loop: "{{ fundament_run.waves }}"
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
+  post_tasks:
+    - name: Mark that the host's roles ran to the end
+      ansible.builtin.set_fact:
+        fundament_roles_ended: true
+      tags: always
 
 - name: Tier storage
   hosts: "{{ fundament_run.tiers.storage }}"
@@ -193,6 +211,11 @@
         fundament_tier_roles: "{{ fundament_run.tier_roles.storage | default([]) }}"
       loop: "{{ fundament_run.waves }}"
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
+      tags: always
+  post_tasks:
+    - name: Mark that the host's roles ran to the end
+      ansible.builtin.set_fact:
+        fundament_roles_ended: true
       tags: always
 
 - name: Tier shared
@@ -234,6 +257,11 @@
       loop: "{{ fundament_run.waves }}"
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
+  post_tasks:
+    - name: Mark that the host's roles ran to the end
+      ansible.builtin.set_fact:
+        fundament_roles_ended: true
+      tags: always
 
 - name: Tier client
   hosts: "{{ fundament_run.tiers.client }}"
@@ -274,6 +302,11 @@
       loop: "{{ fundament_run.waves }}"
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
+  post_tasks:
+    - name: Mark that the host's roles ran to the end
+      ansible.builtin.set_fact:
+        fundament_roles_ended: true
+      tags: always
 
 - name: Tier hub
   hosts: "{{ fundament_run.tiers.hub }}"
@@ -313,4 +346,9 @@
         fundament_tier_roles: "{{ fundament_run.tier_roles.hub | default([]) }}"
       loop: "{{ fundament_run.waves }}"
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
+      tags: always
+  post_tasks:
+    - name: Mark that the host's roles ran to the end
+      ansible.builtin.set_fact:
+        fundament_roles_ended: true
       tags: always

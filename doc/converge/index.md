@@ -1295,8 +1295,10 @@ by phase, then name; contradicting orders are refused.
 
 The callback `fundament.core.report` keeps the pre-flight's refusals and warnings, the gate's
 public fields, the first `fundament_exit` and the recap per host, in `play.json`, with `reached`,
-the hosts a role's task came to, and `tasks`, by host the names of the tasks that changed or
-failed ([fundament overview](../operate/site-overview.md) reads them). The runner
+the hosts a role's task came to, `tasks`, by host the names of the tasks that changed or
+failed, and `completed`, the hosts that came to the mark after their tier's roles and handlers:
+every role the run had for them ran to its end
+([fundament overview](../operate/site-overview.md) reads them). The runner
 adds site, commit, product versions, targets, `tags` (a converge's `--tags`, else null), `mode: check (diff)` under `--check` (`mode: diff` under `--diff` alone), hubs, refusals,
 per contacted host the key its connections accept, the probes, the hosts whose host key
 delivery is pending (`carried-pre-delivery` or `rekey`, a run line, not a load finding), first contacts, scans with the import to make, the public files

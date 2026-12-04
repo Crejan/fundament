@@ -1,8 +1,9 @@
 """The converge reports a controller keeps (`<output>/<run-id>/report.json`), read for what
 they say of each host: its last check, its last run, and whether it is in step.
 
-In step is claimed only from a check that changed nothing, came through to the end with
-exit 0, was not narrowed by --tags, ran a role on the host, is of the commit shown and has
+In step is claimed only from a check that changed nothing, came through to the host's last
+role (it ended with exit 0, or with exit 1 for something else and says the host's roles ran to
+the end), was not narrowed by --tags, ran a role on the host, is of the commit shown and has
 no run after it. Everything short of that is named, never rounded up.
 """
 
@@ -15,6 +16,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from ..converge import errors
 
 REPORT = "report.json"
 COUNTS = ("ok", "changed", "failures", "unreachable")
@@ -44,6 +47,7 @@ class Run:
     recap: dict[str, dict[str, int]]
     reached: frozenset[str] | None  # None: the report does not say, nor which --tags
     tasks: dict[str, dict[str, list[str]]]
+    completed: frozenset[str]  # every role the run had for them ran to its end
 
 
 @dataclass
@@ -73,6 +77,7 @@ def parse(data: dict[str, Any]) -> Run:
         targets=frozenset(data.get("targets") or ()), tags=data.get("tags"), recap=recap,
         stopped=any((play.get(phase) or {}).get("failed") for phase in ("preflight", "gate")),
         reached=frozenset(play["reached"]) if told else None,
+        completed=frozenset(play.get("completed") or ()),
         tasks={host: {k: [str(n) for n in v] for k, v in kinds.items()}
                for host, kinds in (play.get("tasks") or {}).items()})
 
@@ -148,7 +153,9 @@ def state(host: str, checked: Run | None, ran: Run | None, shown: str | None) ->
                               "selects none of its roles)")
     if checked.tags:
         return State(UNKNOWN, f"nothing changed, but only --tags {checked.tags} was checked")
-    if checked.exit != 0:
+    finished = checked.exit == errors.OK or (checked.exit == errors.FAILED
+                                             and host in checked.completed)
+    if not finished:
         return State(UNKNOWN, f"nothing changed, but the check ended with exit {checked.exit} "
                               "and may have stopped before the host's last role")
     if shown is None:
