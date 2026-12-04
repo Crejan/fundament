@@ -268,6 +268,8 @@ sentence what a member may do, for the user guide
 | Input (role) | Where the name is stated | What a member gets | Model check of the name |
 |---|---|---|---|
 | `dcv_server_seat_group` ([fundament.workstation.dcv_server](../workstation.md#dcv_server)) | class value | may claim and release a seat (the helpers check membership); with `dcv_server_seat_sudoers` a local sudo rule for the helpers | none; the role checks the grammar |
+| `ssh_server_allow_groups` ([fundament.linux.ssh_server](../linux.md#the-ported-host-roles)) | class or host value | a login by ssh: where the list is set, sshd admits only members of its groups, a backstop to the access rules | none; the role refuses a list without `root` |
+| `workstation_network_group` ([fundament.network.workstation_network](../network.md#what-a-site-provides)) | class value; the role's default is `netdev` | every NetworkManager action without authentication | none |
 | `seat-manager` param `entitled_group` ([fundament.workstation.seat_manager](../workstation.md#seat_manager)) | `services.yml` | may reserve a seat, read from the token's groups claim | the binding refuses a name that is no identity group ([inventory.md#refused-inputs](inventory.md#refused-inputs)) |
 | `realm.cert_profiles.<name>.requires_group` ([fundament.identity.ipa_cert](../identity.md#ipa_cert)) | `identity.yml` | a user certificate of the first profile; a user outside the group gets none | must be an identity group |
 | `approval-broker` param `administrators_group` ([fundament.identity.approval_broker](approvals.md#the-broker)) | `services.yml` | administers the broker; the unit takes the group as supplementary group | must be an identity group; on a local site an account on the broker's host carries it |

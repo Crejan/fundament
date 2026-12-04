@@ -7,8 +7,8 @@
 # Releases the seat reservation if the SUDO-invoking user owns it. Removes
 # /run/fundament/reservation.json, closes the DCV console session, disables gdm
 # autologin, and restarts gdm so any live X session ends. Identity comes ONLY
-# from $SUDO_UID. Argv is rejected. Seat group is read from /etc/fundament/seat.conf
-# (default ent-dcv = lab).
+# from $SUDO_UID. Argv is rejected. Seat group is read from /etc/fundament/seat.conf;
+# there is no default, a file that names none is refused.
 
 set -eEuo pipefail
 

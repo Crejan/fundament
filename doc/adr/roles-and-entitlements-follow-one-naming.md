@@ -39,9 +39,7 @@ group names of its own:
 The directory server creates every identity group that is not `builtin`, and the IdP a realm
 group per identity group. The Unix groups the roles make for their own services
 (`fundament-tls`, `player-change`, the service accounts' private groups) and the appliance's
-local `admins` are no identity groups and not part of this record. A comment in a seat helper of
-`fundament.workstation.dcv_server` still names a default seat group `ent-dcv`; the code has
-none.
+local `admins` are no identity groups and not part of this record.
 
 Fixed by the product are the prefix `ent-` of a derived group (`entitlements.GROUP_PREFIX`), the
 three names above (a site may map each to another group), the overridable default `netdev`, and
@@ -54,8 +52,7 @@ sites under `tests/model/fixtures/sites/` use bare words for roles (`team`, `fam
 (`files-users`, `ent-media`), and one declares `admins` as a role.
 
 Where a site names a group in a role input or a model file, the inputs are listed in
-[../model/groups.md](../model/groups.md#a-right-from-a-role-input). `ssh_server_allow_groups`
-and `workstation_network_group` take group names too and are in no row of that list.
+[../model/groups.md](../model/groups.md#a-right-from-a-role-input).
 [entitlement-says-what-it-brings](entitlement-says-what-it-brings.md) decides, not yet built, that
 roles which take a group name as an input move to an entitlement and lose the input.
 
