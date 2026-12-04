@@ -14,6 +14,26 @@
       admin_keys_automation_key and every admin_keys_root_persons and admin_keys_cluster_keys
       entry must be one whole SSH public key line each
 
+# A client set up before the host's classes dropped it keeps logging people in and keeps its
+# certificate, and no row of this host runs any more that would end it.
+- name: Look for a directory client on a host that runs without one
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ admin_keys_directory_client_files }}"
+  register: admin_keys_client_files
+  when: admin_keys_no_directory_client
+
+- name: Refuse a host still set up with a directory client
+  ansible.builtin.assert:
+    that: admin_keys_client_files.results | selectattr('stat.exists') | list | length == 0
+    fail_msg: >-
+      the host runs without the directory client (a class with directory_client: none) and is
+      still set up with one: {{ admin_keys_client_files.results | selectattr('stat.exists')
+      | map(attribute='item') | join(', ') }}. Install the host anew, or remove the client and
+      these files by hand and revoke its certificate or its enrolment
+      (doc/operate/host-without-directory-client.md)
+  when: admin_keys_no_directory_client
+
 - name: Create the key source directory
   ansible.builtin.file:
     path: "{{ admin_keys_dir }}"

@@ -38,6 +38,7 @@ from .people import (
     command_blocks,
     converged,
     directory_services,
+    hosted_client,
     local_passwords,
     person_profile,
     realm_member,
@@ -59,6 +60,7 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
              "param", "protocol", "target", "realm_member", "cluster_member", "carrier",
+             "ldap_client",
              # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
              # groups_api and kind, a provider entry's fields
              "issuer", "groups_api", "kind",
@@ -130,6 +132,8 @@ def _applies(site: Site, row: EntitySlot, entity: Any) -> bool:
             ok = converged(site, entity.name) == value
         elif key == "realm_member":
             ok = realm_member(site, entity.name) == value
+        elif key == "ldap_client":
+            ok = hosted_client(site, entity.name) == value
         elif key == "cluster_member":  # A member of a virt.yml cluster
             ok = any(entity.name in cl.members for cl in site.virt.clusters.values()) == value
         elif key == "become":
@@ -474,6 +478,27 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
         for ref in hits:
             shared[ref] = owner
             pointers.append((where, ref, owner))
+    claimed: dict[str, str] = {}  # ref -> the class that points it
+    for name in sorted(active_classes(site)):
+        cls = cat.classes.get(name)
+        for key, owner in (cls.shared_slots if cls else {}).items():
+            where = f"class {name} shared_slots {key}"
+            hits = sorted(ref for h in hosts_with_class(site, name)
+                          if (ref := f"host/{h}/{key}") in declared)
+            if not hits:
+                problems.append(f"{where}: no host of the class has a catalogue slot of that key")
+                continue
+            if owner not in found:
+                found[owner] = (DerivedSlot(owner, replace(
+                    found[hits[0]][0].slot, key=owner.key)), where)
+            for ref in hits:
+                other = claimed.setdefault(ref, name)
+                if other != name and shared[ref] != owner:
+                    problems.append(f"{where}: {ref} is pointed at {shared[ref]} by class {other}")
+                    continue
+                shared[ref] = owner  # the class's pointer wins over shared_slots
+                pointers = [p for p in pointers if p[1] != ref]
+                pointers.append((where, ref, owner))
     for entity, entries in _entity_pointers(site).items():
         for key, owner in entries.items():
             ref = next((r for r, e in owner_of.items() if e == entity

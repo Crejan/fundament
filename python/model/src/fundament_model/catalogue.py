@@ -23,6 +23,8 @@ from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
+from fundament_secrets.errors import RefError
+from fundament_secrets.refs import SITE, parse_ref
 from fundament_secrets.slots import parse_slot
 
 from . import bindings, rolespecs
@@ -35,6 +37,7 @@ from .entities import (
     HOST_KINDS,
     LEAVER_ASKS,
     MANAGED,
+    NO_CLIENT,
     PHASES,
     PRESENCE,
     RATE_CLASSES,
@@ -76,8 +79,8 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "tls_front", "private_endpoints", "certificate", "agents", "entitlements",
              "client_endpoints", "user_text", "user_rights", "leaver")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
-              "observability", "encrypted", "presence", "realm", "accounts", "kernel",
-              "resolver", "entitlements")
+              "observability", "encrypted", "presence", "realm", "directory_client", "accounts",
+              "kernel", "resolver", "entitlements", "shared_slots")
 
 
 # The service name in a call and in the principal `<name>@<host>`: a model slug may start
@@ -429,8 +432,30 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
             encrypted=c.flag(spec, "encrypted", here),
             presence=c.text(spec, "presence", here, default=None, choices=PRESENCE),
             realm=c.flag(spec, "realm", here),
+            directory_client=c.text(spec, "directory_client", here, default=None,
+                                    choices=(NO_CLIENT,)),
+            shared_slots=_class_pointers(c, spec, here),
             kernel=kernel_block(c, spec.get("kernel"), here, ("flavour", "cmdline")),
             resolver=c.text(spec, "resolver", here, default=None, pattern=NAME))
+    return out
+
+
+def _class_pointers(c: Check, spec: dict, where: str) -> dict[str, str]:
+    """A class's `shared_slots`: slot key -> a `site/` ref, as site.yml states them for
+    every host."""
+    out: dict[str, str] = {}
+    for key, ref in table(c, spec, "shared_slots", where):
+        here = f"{where} shared_slots {key}"
+        try:
+            parse_ref(f"site/{key}")
+            owner = parse_ref(ref)
+        except RefError as exc:
+            c.add(f"{here}: {exc}")
+            continue
+        if owner.namespace != SITE:
+            c.add(f"{here}: {owner} is no site/ ref; a class shares a value of the site")
+            continue
+        out[str(key)] = owner
     return out
 
 

@@ -12,6 +12,7 @@ from .entities import (
     GRANT_ALL,
     INFRASTRUCTURE,
     MANAGED,
+    NO_CLIENT,
     Account,
     CommandAccount,
     Delivery,
@@ -109,14 +110,33 @@ def backend(site: Site) -> str:
     return HOSTED_LDAP if hosted_ldap(site) else "local"
 
 
+def without_directory_client(site: Site, host: str) -> bool:
+    """A class of the host, implications included, states `directory_client: none`: the host
+    runs without the directory client whatever another of its classes implies. Nobody the
+    directory knows logs in there, and the product keeps no list of who is root there: the
+    site's administrator places root's keys by hand."""
+    cat = site.catalogue
+    return any(cat.classes[c].directory_client == NO_CLIENT for c in classes_of(site, host)
+               if c in cat.classes)
+
+
 def realm_member(site: Site, host: str) -> bool:
     """A directory site's host with a class that carries the directory client; derived
     from the classes, never probed from a client's configuration. A parked host is none:
-    no converge reaches it, so nothing joins it and no join slot derives for it."""
+    no converge reaches it, so nothing joins it and no join slot derives for it. So is a
+    host without the directory client."""
     h = require_host(site, host)
     cat = site.catalogue
-    return backend(site) == "directory" and not h.parked and any(
-        cat.classes[c].realm for c in classes_of(site, host) if c in cat.classes)
+    return backend(site) == "directory" and not h.parked \
+        and not without_directory_client(site, host) and any(
+            cat.classes[c].realm for c in classes_of(site, host) if c in cat.classes)
+
+
+def hosted_client(site: Site, host: str) -> bool:
+    """A converged host of a hosted-directory site that reads the directory: it runs
+    ldap_client and holds the client certificate."""
+    return backend(site) == HOSTED_LDAP and converged(site, host) \
+        and not without_directory_client(site, host)
 
 
 def realm(site: Site) -> RealmInfo:
@@ -168,7 +188,8 @@ def hbac(site: Site) -> list[HbacRule]:
     the groups that may log in there; `all` is every joined host."""
     out = []
     for cls, groups in site.identity.access.items():
-        hosts = None if cls == ACCESS_ALL else tuple(hosts_with_class(site, cls))
+        hosts = None if cls == ACCESS_ALL else tuple(
+            h for h in hosts_with_class(site, cls) if not without_directory_client(site, h))
         out.append(HbacRule(cls, groups, hosts))
     return out
 
@@ -187,8 +208,11 @@ def leavers(site: Site) -> list[tuple[str, int]]:
                   | {(r.login, r.uid) for r in site.people.retired_uids})
 
 
-def root_keys(site: Site) -> tuple[str, ...]:
-    """The break-glass keys in root's key file: every enabled person with `root`."""
+def root_keys(site: Site, host: str) -> tuple[str, ...]:
+    """The break-glass keys in root's key file: every enabled person with `root`; none on a
+    host without the directory client, whose root keys are placed by hand."""
+    if without_directory_client(site, host):
+        return ()
     return tuple(k for p in persons(site) if p.root for k in p.keys)
 
 
@@ -266,13 +290,17 @@ def _grant_applies(site: Site, grant: Grant, host: str, have: frozenset[str]) ->
 def grants_on(site: Site, host: str) -> list[Grant]:
     """The grants that apply on a converged host: the site's (every host, or the
     classes they name) and the active catalogue entries' (their type's providers or
-    their class's hosts unless they name classes)."""
+    their class's hosts unless they name classes). A host without the directory client
+    takes only a command account's (`local_grant`): no group or account of a directory
+    resolves there."""
     _host(site, host)
     if not converged(site, host):
         return []
     have = expand_classes(site.catalogue, site.hosts[host].classes)
+    client_less = without_directory_client(site, host)
     return sorted((g for g in active_grants(site).values()
-                   if _grant_applies(site, g, host, have)), key=lambda g: g.name)
+                   if _grant_applies(site, g, host, have)
+                   and (not client_less or local_grant(site, g))), key=lambda g: g.name)
 
 
 def local_grant(site: Site, grant: Grant) -> bool:
@@ -285,8 +313,11 @@ def unrendered_grants(site: Site, host: str) -> list[Grant]:
     """The host's grants no identity role renders: local_accounts and ldap_client write them
     on every converged host of their backend, the directory's sudo rules reach a realm member
     and the directory's own servers, except a `local_grant`. The rest (every grant on a
-    directory site's host outside the realm, a local grant anywhere on one) admin_keys writes,
-    so a grant the model places is never a grant nobody wrote."""
+    directory site's host outside the realm, a local grant anywhere on one, and every grant of
+    a host without the directory client) admin_keys writes, so a grant the model places is
+    never a grant nobody wrote."""
+    if without_directory_client(site, host):
+        return grants_on(site, host)
     if backend(site) != "directory":
         return []
     inside = realm_member(site, host) or any(
@@ -295,7 +326,10 @@ def unrendered_grants(site: Site, host: str) -> list[Grant]:
 
 
 def admitted(site: Site, host: str) -> set[str]:
-    """The groups whose members may log in on the host."""
+    """The groups whose members may log in on the host; none on a host without the
+    directory client, which resolves no member of any."""
+    if without_directory_client(site, host):
+        return set()
     have = expand_classes(site.catalogue, site.hosts[host].classes)
     return {g for cls, groups in site.identity.access.items()
             if cls == ACCESS_ALL or cls in have for g in groups}

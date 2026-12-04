@@ -128,7 +128,8 @@ derives; the finding lists it and the site acknowledges the line with that use. 
   bindings read ([virt.md#virtyml](virt.md#virtyml));
 - per converged host of a hosted-ldap site its LDAP client certificate and key
   `host/<h>/ldap-client`, a record `{certificate, key}` issued in the provider's
-  console, imported (WHEN `backend: hosted-ldap`, `managed`;
+  console, imported (WHEN `ldap_client`: a converged host of such a site that does not run
+  [without the directory client](people.md#a-host-without-the-directory-client);
   [people.md#a-hosted-directory](people.md#a-hosted-directory)); with an external
   issuer every OIDC client secret is imported instead of generated (WHEN `issuer`), and
   an `oidc-issuer` provider with `groups_api: google` has its service account key
@@ -312,13 +313,25 @@ own:
   (a site class's host slot `keytab`). Only a key no catalogue entry
   declares and that matches a `slots.yml` row's key (`{name}` standing
   for any slug) is refused naming the row.
+- A site class's `shared_slots` maps a slot key to one ref for the hosts that have the class,
+  in place of the site's `shared_slots`: the owner is a `site/` ref, created where no slot
+  derives it, and joins the list once. Only a key a catalogue type or class declares for a
+  host, one some host of the class has; two classes of one host pointing a key at two refs
+  are refused.
 - An entity's own `secrets: {<key>: <ref>}` (on a host, service, person or
-  account) points that entity's slot; it wins over `shared_slots`.
+  account) points that entity's slot; it wins over both. It creates no owner.
+
+A host that [runs without the directory client](people.md#a-host-without-the-directory-client)
+takes a module signing key other than the fleet's: whoever is root on it reads the private
+key. One pair may serve all such hosts of a site, which the class states:
+`shared_slots: {dkms-mok-key: site/dev/dkms-mok-key, dkms-mok-cert: site/dev/dkms-mok-cert,
+mok-enroll-password: site/dev/mok-enroll-password}`. Nothing refuses a fleet pair that
+reaches such a host.
 
 The pointing ref leaves the slot list: the owner is the slot, and a shared
-owner joins the list once. One check covers both paths: the owner is not
+owner joins the list once. One check covers every path: the owner is not
 the pointer itself, is no pointer itself, sits on an entity the view knows
-(or `site`), is a derived slot or the one `shared_slots` creates, and is
+(or `site`), is a derived slot or the one a `shared_slots` creates, and is
 equal to the pointer's slot but for the key (kind, gate, required,
 generator, params, replace, pinned). The last is the rule that a ref two entries
 derive differently is refused, applied to owners; the refusal names each

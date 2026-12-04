@@ -276,6 +276,7 @@ task:
 - [Take a node to a venue](product/operate/take-node-to-venue.md)
 - [Add a person](product/operate/add-person.md)
 - [Offboard a person](product/operate/offboard-person.md)
+- [Run a host without the directory client; give or take root there](product/operate/host-without-directory-client.md)
 - [Rotate a secret](product/operate/rotate-secret.md)
 - [Move the release pin](product/operate/repin.md)
 - [Read a finding](product/operate/read-findings.md)

@@ -35,7 +35,14 @@ from .netboot import bmc_redfish, provided
 from .operations import INSTALLED_KINDS, diag_nouns, install_layout
 from .opnsense import served_segments, written_areas
 from .params import check_value, lookup_problem
-from .people import backend, converged, directory_services, local_users, realm_member
+from .people import (
+    backend,
+    converged,
+    directory_services,
+    hosted_client,
+    local_users,
+    realm_member,
+)
 from .policy import flows_to
 from .query import (
     classes_of,
@@ -247,7 +254,7 @@ PREDICATES: dict[str, Predicate] = {
         lambda site, host: bool(diag_nouns(site, host))),
     "realm_member": Predicate(
         "A host of a directory site with a class that carries the directory client; never a "
-        "parked host.", realm_member),
+        "parked host, nor one of a class with `directory_client: none`.", realm_member),
     "realm_ca_consumer": Predicate(
         "A directory site's host outside the realm that provides a service whose type reads "
         "the realm CA.", realm_ca_consumer),
@@ -273,8 +280,8 @@ PREDICATES: dict[str, Predicate] = {
         "A managed host of a site without a directory: it renders its accounts itself.",
         lambda site, host: backend(site) == "local" and converged(site, host)),
     "ldap_client": Predicate(
-        "A managed host of a site whose people live in a hosted LDAP directory.",
-        lambda site, host: backend(site) == "hosted-ldap" and converged(site, host)),
+        "A managed host of a site whose people live in a hosted LDAP directory; none of a "
+        "class with `directory_client: none`.", hosted_client),
     "host_firewall": Predicate(
         "An installed Debian or Ubuntu host that carries no guests and is no cloud-hub: it "
         "sets its own ufw firewall. A Proxmox node's is fundament.virt.proxmox_firewall's.",

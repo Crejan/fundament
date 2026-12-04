@@ -3,4 +3,5 @@
 admin_keys_root_persons: []
 admin_keys_cluster_keys: []
 admin_keys_home_fallback: true
+admin_keys_no_directory_client: false
 admin_keys_grants: []

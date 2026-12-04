@@ -234,7 +234,10 @@ host runs (ssh, the node exporter) count only when the host provides nothing
 else, so a scraper, log store, alerting or dashboards host lands in `hub`. Class flag `realm` (false): the class carries the
 directory client; `realm_member(site, host)` is a directory site's host
 with such a class (the product's `directory-client`, implied by
-`workstation`, `bastion`, `file-server`), derived, never probed.
+`workstation`, `bastion`, `file-server`), derived, never probed. A site class's
+`directory_client: none` takes the client from its hosts, whatever else implies it: no realm
+member, no hosted directory's client
+([../doc/model/people.md](../doc/model/people.md#a-host-without-the-directory-client)).
 
 Vocabularies the code selects on are fixed in the package
 (`fundament_model.entities`): segment roles, host kinds, interface types,
@@ -1436,7 +1439,11 @@ catalogue slot keyed like a row is shared), and any other key that names a
 `slots.yml` row (a person's `password`, an account's `keytab`, a pool's
 `zfs-key-<pool>`) is refused. An entity's own `secrets: {<key>: <ref>}`
 (on a host, a service, a person or an account) makes that entity's slot a
-pointer and wins over `shared_slots`.
+pointer and wins over `shared_slots`. A site class's own `shared_slots`, the same shape,
+gives the hosts of the class one ref of their own for a key a catalogue type or class
+declares for a host (a module signing key other than the fleet's); it wins over the site's
+and creates its `site/` owner
+([../doc/model/secrets.md](../doc/model/secrets.md#pointers)).
 
 A ref two entries derive differently is refused, and so is a pointer
 whose owner is not a slot of its own shape: the owner is a derived slot

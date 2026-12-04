@@ -173,16 +173,24 @@ def syslogs(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
 def directories(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """The realm's members, by their class (`realm: true`), to each directory service on the
     endpoints its type names for clients (`client_endpoints`; none named: every one)."""
-    from .people import directory_services
+    from .people import directory_services, without_directory_client
     cat = site.catalogue
     members = _widest(site, [c for c, spec in cat.classes.items() if spec.realm])
+    sources: dict[str, Ref] = {}
+    for cls in members:
+        hosts = hosts_with_class(site, cls)
+        joined = [h for h in hosts if not without_directory_client(site, h)]
+        if len(joined) == len(hosts):
+            sources[cls] = Ref("class", cls)
+        else:  # a class source would open the directory to a host without the client
+            sources |= {h: Ref("host", h) for h in joined}
     for svc in directory_services(site):
         endpoints = cat.service_types[site.services[svc].type].client_endpoints
-        for cls in members:
-            yield f"directory-{svc}-{cls}", dict(
-                source=Ref("class", cls), target=Ref("service", svc), origin="directory",
+        for name, source in sources.items():
+            yield f"directory-{svc}-{name}", dict(
+                source=source, target=Ref("service", svc), origin="directory",
                 hosts=tuple(providers(site, svc)), endpoints=endpoints,
-                description=f"The realm members of {cls} reach the directory {svc}.")
+                description=f"The realm members of {name} reach the directory {svc}.")
 
 
 def licenses(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:

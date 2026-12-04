@@ -129,6 +129,8 @@ COMMAND_AT = frozenset({"providers", "push-consumers", "seats"})
 FIRST_ID = 1000
 # The product class every converged class implies: a host the product configures.
 MANAGED = "managed"
+# The one value of a class's `directory_client`.
+NO_CLIENT = "none"
 ACCESS_ALL = "all"  # the access key for every joined host
 # A grant's `commands: [ALL]`: sudo's own, every command; alone in its list.
 GRANT_ALL = "ALL"
@@ -377,6 +379,12 @@ class HostClass:
     encrypted: bool = False  # its hosts install onto an encrypted layout
     presence: str | None = None  # always, on-demand, ephemeral: whether a host is expected up
     realm: bool = False  # carries the directory client: its hosts join a directory site's realm
+    # `none`: its hosts run without the directory client, whatever another class implies
+    # (people.without_directory_client)
+    directory_client: str | None = None
+    # slot key -> the `site/` ref its hosts' slots of that key point at, over site.yml
+    # shared_slots
+    shared_slots: dict[str, str] = field(default_factory=dict)
     kernel: KernelBlock | None = None  # fundament.linux.boot: flavour, cmdline
     site: bool = False  # `catalogue._merge` sets it: a site's class outranks a product's
     # The DNS service its hosts use, a `dns` service or a mesh provider with `dns`.

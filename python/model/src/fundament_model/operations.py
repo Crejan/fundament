@@ -11,8 +11,8 @@ from ._check import Check
 from .entities import TIERS, Contribution, ServiceType, Site
 from .errors import ModelError
 from .params import bind
-from .people import converged
-from .query import active_classes, active_types, expand_classes, hypervisor, services_on
+from .people import converged, without_directory_client
+from .query import active_classes, active_types, classes_of, expand_classes, hypervisor, services_on
 
 # Host kinds that are installed onto a disk layout of their own.
 INSTALLED_KINDS = frozenset({"machine", "vm", "cloud_vm"})
@@ -165,6 +165,12 @@ def monitored_units(site: Site, host: str) -> tuple[str, ...]:
     out += backup_plan.units(site, host)
     for block in _host_blocks(site, host):
         out += block.units
+    if without_directory_client(site, host):  # the client classes' units never run there
+        cat = site.catalogue
+        client = {u for c in classes_of(site, host)
+                  if (spec := cat.classes.get(c)) and spec.realm and spec.observability
+                  for u in spec.observability.units}
+        out = [u for u in out if u not in client]
     return tuple(dict.fromkeys(out))
 
 

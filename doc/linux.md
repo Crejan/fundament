@@ -335,8 +335,15 @@ Inputs bound by `bind_admin_keys`: `admin_keys_automation_key`
 (`Site.automation_public`; a `Refusal` without it), `admin_keys_root_persons`,
 `admin_keys_cluster_keys` (`Site.cluster_keys` of the host's cluster; a half the store has
 not written is left out, the cluster role refuses the member), `admin_keys_home_fallback`
-(false when `/home` is a share: a login cannot read its keys while the share is down),
-`admin_keys_grants` (`people.unrendered_grants`).
+(false when `/home` is a share: a login cannot read its keys while the share is down; always
+true on a host without the directory client), `admin_keys_grants` (`people.unrendered_grants`),
+`admin_keys_no_directory_client`.
+
+A host without the directory client
+([model/people.md#a-host-without-the-directory-client](model/people.md#a-host-without-the-directory-client)):
+root's file holds no person's key, sshd reads `/root/.ssh/authorized_keys` beside it, where
+the site's administrator places root's keys by hand, and the role refuses the host while
+`/etc/sssd/ldap/client.crt`, `client.key` or `/etc/ipa/default.conf` is there.
 
 Grants: every grant the model places on a host is rendered there. `local_accounts` and
 `ldap_client` write them on every host of their backend, the directory's sudo rules reach a
@@ -708,7 +715,8 @@ loses queued handlers, and the next, seeing unchanged anchors, would never rebui
 ## ldap_client
 
 On a hosted-ldap site ([model/people.md#a-hosted-directory](model/people.md#a-hosted-directory)),
-every converged host reads users, groups and keys live from the provider's LDAP through
+every converged host but one [without the directory client](model/people.md#a-host-without-the-directory-client)
+reads users, groups and keys live from the provider's LDAP through
 SSSD. After `admin_keys`, whose key source sshd still reads first.
 
 Inputs bound by `bind_ldap_client`: `ldap_client_uri`, `ldap_client_search_base` (the
@@ -1364,7 +1372,7 @@ One row per input a site sets; the role default applies where a row is left unse
 | `app_updates_enabled` (bool, default true) | class or host | Install the update timer |
 | `udev_rules_files` (map, default empty) | class or hardware row | Rule file name to its content; no file ships with the product |
 | `base_packages_extra` (list, default empty) | class | Packages beside `base`'s CLI set. `iftop`, `nethogs` and `dhcpdump` are Debian-family only, so a class with RHEL hosts leaves them out |
-| Slots `host/<host>/dkms-mok-key`, `dkms-mok-cert` (class `workstation`) | store, `shared_slots` to one site value | The MOK private key and certificate, both PEM; gate stop, so a workstation's converge stops until they exist. Convert a DER certificate first: `openssl x509 -inform DER -in <file> -outform PEM` |
+| Slots `host/<host>/dkms-mok-key`, `dkms-mok-cert` (class `workstation`) | store, `shared_slots` to one site value; a class's `shared_slots` gives its hosts another, as [hosts without the directory client](model/secrets.md#pointers) take | The MOK private key and certificate, both PEM; gate stop, so a workstation's converge stops until they exist. Convert a DER certificate first: `openssl x509 -inform DER -in <file> -outform PEM` |
 | Slot `host/<host>/mok-enroll-password` (class `workstation`) | store | MokManager's one-time password, read by `mok_enroll`; generated per host unless `shared_slots` points it at one value |
 | `dkms_signing_enroll` (bool, default true) | hardware row | Import the key at enrolment |
 | `modules` and `dkms_module_packages` (map, default empty) | hardware row, `modules` and `params` | Per out-of-tree module the board needs, its DKMS package `{dkms, version, url, sha256, blacklist}`; `dkms_module` runs where `modules` is set (predicate `hardware_module`, class `workstation`) and installs each listed module's package after its digest check, then blacklists the in-tree driver; a listed module without a package row is a finding at load on the host |

@@ -11,6 +11,7 @@ from fundament_secrets.generators import ssh_line, ssh_public_key
 
 from ._check import LOGIN, LOGIN_RULE, NAME, Check, ref_entity
 from ._parse import named, pointers_of, table
+from .approvals import APPROVAL_BROKER
 from .entities import (
     ACCESS_ALL,
     ACCOUNT_AUTH,
@@ -27,6 +28,7 @@ from .entities import (
     GROUP_TIERS,
     HBAC,
     INFRASTRUCTURE,
+    KERBEROS_SEC,
     KEYTAB_AUTH,
     LOGIN_METHODS,
     RP_PROTOCOLS,
@@ -63,8 +65,16 @@ from .people import (
     directory_services,
     grant_blocks,
     realm_member,
+    without_directory_client,
 )
-from .query import providers, realm_name, ssh_service
+from .query import (
+    active_classes,
+    expand_classes,
+    providers,
+    realm_name,
+    share_clients,
+    ssh_service,
+)
 from .system_accounts import system_accounts
 
 _DURATION = re.compile(r"\d+[smhdw]")
@@ -805,6 +815,54 @@ def check_identity(site: Site, backend: str) -> list[str]:
                 problems.append(f"{where}: from type {acct.source.name} is not in the "
                                 "catalogue")
     problems += _realm_names(site, directory)
+    problems += _without_client(site, remote)
+    return problems
+
+
+def _without_client(site: Site, remote: bool) -> list[str]:
+    """`directory_client: none`: refused on a site without a directory; on a host that has
+    it, whatever needs the client; and a row that states logins or rights of a directory
+    group for the class that states it, which nobody could use."""
+    cat = site.catalogue
+
+    def stating(cls: str) -> bool:
+        return any(cat.classes[c].directory_client for c in expand_classes(cat, (cls,))
+                   if c in cat.classes)
+
+    if not remote:
+        return [f"class {c}: directory_client: none leaves a directory's client out; a site "
+                "without a directory has none" for c in sorted(active_classes(site))
+                if c in cat.classes and cat.classes[c].directory_client]
+    problems: list[str] = []
+    without = [h for h in sorted(site.hosts) if without_directory_client(site, h)]
+    for host in without:
+        where = f"host {host}: runs without the directory client (directory_client: none)"
+        for svc in sorted(site.services.values(), key=lambda s: s.name):
+            stype = cat.service_types.get(svc.type)
+            if stype is None or host not in providers(site, svc.name):
+                continue
+            why = ("is the site's directory" if stype.directory
+                   else "reads people over the client's InfoPipe" if stype.infopipe_readers
+                   else "reads the directory as its host's client" if svc.type == APPROVAL_BROKER
+                   else "")
+            if why:
+                problems.append(f"{where} and provides {svc.name} ({svc.type}), which {why}")
+        for share in sorted(site.storage.shares.values(), key=lambda s: s.name):
+            svc = site.services.get(share.service)
+            serves = svc is not None and svc.provider_host == host
+            if share.sec in KERBEROS_SEC and (serves or host in share_clients(site, share)):
+                problems.append(f"{where} and {'serves' if serves else 'mounts'} share "
+                                f"{share.name} (sec {share.sec}): Kerberos needs the client")
+    for cls in site.identity.access:
+        if cls != ACCESS_ALL and cls in cat.classes and stating(cls):
+            problems.append(f"identity access {cls}: its hosts run without the directory "
+                            "client, so no member of a group logs in there; drop the entry")
+    for grant in sorted(active_grants(site).values(), key=lambda g: g.name):
+        for cls in grant.hosts or ():
+            if grant.group and cls in cat.classes and stating(cls):
+                problems.append(f"identity grant {grant.name}: class {cls} runs without the "
+                                "directory client, where no group has a member; drop the class "
+                                "from hosts")
     return problems
 
 

@@ -32,7 +32,7 @@ host:
   # The hosted directory's LDAP client certificate and key, issued per client
   # in the provider's console: a record {certificate, key}, imported.
   - {ns: host, key: ldap-client, kind: record, gate: stop,
-     when: {backend: hosted-ldap, managed: true}}
+     when: {ldap_client: true}}
   # A cluster member's root identity toward the other members and the quorum
   # device (fundament.virt.proxmox_cluster installs it as root's id_rsa, the file the
   # tool's join and quorum setup read; admin_keys authorizes every member's on each of

@@ -9,7 +9,8 @@ argument_specs:
         other writer and names /etc/ssh/admin_keys/%u as the key source, validated, then
         removes superseded drop-ins. sshd reloads through fundament.linux.sshd_service, after
         an explicit sshd -t. Writes the
-        host's sudo grants no identity role renders, one drop-in each, visudo-checked.
+        host's sudo grants no identity role renders, one drop-in each, visudo-checked. On a host
+        without the directory client it refuses one still set up with a client first.
     options:
       admin_keys_automation_key:
         type: str
@@ -32,6 +33,11 @@ argument_specs:
         default: true
         description: Keep .ssh/authorized_keys as a second source; false where /home is a
           share a publickey attempt must not stat. Bound.
+      admin_keys_no_directory_client:
+        type: bool
+        default: false
+        description: The host runs without the directory client (a class with
+          directory_client none); the role refuses one still set up with a client. Bound.
       admin_keys_grants:
         type: list
         elements: dict

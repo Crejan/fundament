@@ -173,6 +173,7 @@ task:
 - Take a node to a venue (`operate/take-node-to-venue.md`)
 - Add a person (`operate/add-person.md`)
 - Offboard a person (`operate/offboard-person.md`)
+- Run a host without the directory client; give or take root there (`operate/host-without-directory-client.md`)
 - Rotate a secret (`operate/rotate-secret.md`)
 - Move the release pin (`operate/repin.md`)
 - Read a finding (`operate/read-findings.md`)

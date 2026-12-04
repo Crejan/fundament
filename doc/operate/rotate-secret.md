@@ -267,7 +267,9 @@ inside the same window.
   the product: gap); import both, then per host converge, `fundament play linux.mok_enroll
   -e host=HOST` and a reboot through MokManager at the console. Modules signed with the old key
   load until they are rebuilt and the old certificate is removed at the host by hand (gap).
-  **`mok-enroll-password`**: new value; the next `linux.mok_enroll` uses it.
+  **`mok-enroll-password`**: new value; the next `linux.mok_enroll` uses it. Hosts without the
+  directory client take a pair of their own, rotated the same way for them alone
+  ([host-without-directory-client.md#the-module-signing-key](host-without-directory-client.md#the-module-signing-key)).
 
 ## The site CAs
 

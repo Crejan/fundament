@@ -133,6 +133,7 @@ from .people import (
     standing_groups,
     unrendered_grants,
     watched_groups,
+    without_directory_client,
 )
 from .policy import (
     admin_sources,
@@ -353,8 +354,11 @@ def bind_base(site: Site, host: str) -> dict[str, Any]:
 
 def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
     """Root's key file: the automation key's public half, then the break-glass persons; and
-    the host's sudo grants where no identity role renders them (`unrendered_grants`)."""
+    the host's sudo grants where no identity role renders them (`unrendered_grants`). A host
+    without the directory client takes no person's key, and its home fallback stays: root's
+    keys, placed there by hand, lie in /root/.ssh/authorized_keys."""
     require_host(site, host)
+    client_less = without_directory_client(site, host)
     shared_home = bool(home_mounts(site, host))
     where = site_option(site)
     # Never an authorized_keys file without the key the runner logs in with (decision 51).
@@ -366,10 +370,11 @@ def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
         "to the site")
     return {
         "admin_keys_automation_key": key,
-        "admin_keys_root_persons": list(root_keys(site)),
+        "admin_keys_root_persons": list(root_keys(site, host)),
         "admin_keys_cluster_keys": cluster_keys(site, host),
         # A login whose home is a share cannot read its keys when the share is down.
-        "admin_keys_home_fallback": not shared_home,
+        "admin_keys_home_fallback": client_less or not shared_home,
+        "admin_keys_no_directory_client": client_less,
         "admin_keys_grants": [_directory_grant(site, g) for g in unrendered_grants(site, host)],
     }
 
@@ -3063,7 +3068,7 @@ def bind_opnsense_bootstrap(site: Site, host: str) -> dict[str, Any]:
         "opnsense_bootstrap_api_secret": Lookup(f"host/{host}/api-secret"),
         "opnsense_bootstrap_root_password_hash": Lookup(f"host/{host}/root-password-hash"),
         "opnsense_bootstrap_root_authorized_keys": ([automation] if automation else [])
-        + list(root_keys(site)) or Refusal(
+        + list(root_keys(site, host)) or Refusal(
             f"host {host}: no key for root; the box could not be reached after the reboot"),
         "opnsense_bootstrap_probe_host": h.reach or "",
         "opnsense_bootstrap_firmware_subscription": Lookup(

@@ -58,6 +58,8 @@ TASKS = (("index.md", "The change loop and the task map"),
          ("take-node-to-venue.md", "Take a node to a venue"),
          ("add-person.md", "Add a person"),
          ("offboard-person.md", "Offboard a person"),
+         ("host-without-directory-client.md",
+          "Run a host without the directory client; give or take root there"),
          ("rotate-secret.md", "Rotate a secret"),
          ("repin.md", "Move the release pin"),
          ("read-findings.md", "Read a finding"),
@@ -233,7 +235,7 @@ def start(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
                      for s in sorted(site.services.values(), key=lambda s: s.name)],
         "persons": len(found), "groups": len(site.identity.groups),
         "entitlements": [_entitlement(e) for e in entitlements(site).values()],
-        "root": root_holders, "layout": layout(site_dir)}
+        "root": root_holders, "hand_keyed": views.hand_keyed(site), "layout": layout(site_dir)}
 
 
 # --- secrets -------------------------------------------------------------------------------

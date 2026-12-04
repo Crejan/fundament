@@ -45,7 +45,13 @@ from fundament_model.holders import NARROWS, WIDENS, held_rows
 from fundament_model.holds import role_holds
 from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
-from fundament_model.people import active_grants, admitted, converged, holding_roles
+from fundament_model.people import (
+    active_grants,
+    admitted,
+    converged,
+    holding_roles,
+    without_directory_client,
+)
 from fundament_model.policy import routed_segments
 from fundament_model.policy_lock import enforced_at
 from fundament_model.query import share_clients
@@ -462,6 +468,12 @@ def host_commands(site: Site, name: str, link: Linker) -> list[str]:
     return ["not converged here: a device, or a host without the `managed` class"]
 
 
+def hand_keyed(site: Site) -> list[str]:
+    """The converged hosts without the directory client: who is root there no page knows."""
+    return [h for h in sorted(site.hosts)
+            if converged(site, h) and without_directory_client(site, h)]
+
+
 def host_logins(site: Site, name: str) -> list[str]:
     """The identity groups whose members log in on the host: those the access entries admit
     on its classes; none on a host no converge sets up."""
@@ -538,6 +550,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "unenforced": firewall_state(site, name),
         "vulnerabilities": [{"scanner": s, "file": f} for s, f in findings_files(site, name)],
         "logins": host_logins(site, name), "commands": host_commands(site, name, link),
+        "hand_keyed": name in hand_keyed(site),
         "serves": host_serves(site, name, link),
     }
 
@@ -801,6 +814,7 @@ def people(site: Site, link: Linker) -> dict[str, Any]:
                   for role, held in sorted(role_holds(site).items())],
         "derived": backend(site) == "local",
         "access": [{"where": k, "groups": v} for k, v in sorted(ident.access.items())],
+        "hand_keyed": hand_keyed(site),
         "grants": [{"name": g.name, "runas": g.runas,
                     "who": link("identity", g.group) if g.group else g.account or "",
                     "commands": ", ".join(g.commands),

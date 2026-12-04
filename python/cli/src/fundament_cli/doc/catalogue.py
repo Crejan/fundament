@@ -138,7 +138,9 @@ def classes(cat: Catalogue) -> list[dict[str, Any]]:
             p for c in closure if c in cat.classes for p in _class_profiles(cat.classes[c])))
         flags = [f for f, on in (("carries guests", cls.guests),
                                  ("encrypted layout", cls.encrypted),
-                                 ("joins the realm", cls.realm)) if on]
+                                 ("joins the realm", cls.realm),
+                                 ("runs without the directory client", cls.directory_client))
+                 if on]
         facts = [(label, text) for label, text in (
             ("Kinds", _names(cls.kinds) if cls.kinds else "any"),
             ("Implies", _names(cls.implies)),
@@ -148,6 +150,7 @@ def classes(cat: Catalogue) -> list[dict[str, Any]]:
             ("Presence", cls.presence or ""),
             ("Kernel", _kernel(cls)),
             ("Resolver", cls.resolver or ""),
+            ("Shared slots", _names(f"{k} at {v}" for k, v in sorted(cls.shared_slots.items()))),
             ("Flags", _names(flags)),
             ("Class values", _names(k.rpartition(".")[2]
                                     for k in cat.class_params.get(name, {}))),

@@ -13,5 +13,11 @@ admin_keys_superseded:
 admin_keys_line: '^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+) [A-Za-z0-9+/]+={0,2}( [ -~]+)?\Z'
 # The value sshd -T must report: the drop-in's, the one place it is spelled.
 admin_keys_source: "/etc/ssh/admin_keys/%u{{ ' .ssh/authorized_keys' if admin_keys_home_fallback else '' }}"
+# What a directory client leaves on a host that was set up with one: a hosted directory's
+# client certificate and key (ldap_client), the realm's enrolment (identity_client).
+admin_keys_directory_client_files:
+  - /etc/sssd/ldap/client.crt
+  - /etc/sssd/ldap/client.key
+  - /etc/ipa/default.conf
 # A login name to evaluate Match blocks for when homes are a fallback; it need not exist.
 admin_keys_probe_login: fundament-probe

@@ -75,10 +75,10 @@ def test_accounts(site):
 def test_persons_and_root_keys(site, second):
     assert [p.login for p in persons(site)] == ["alice"]
     assert [p.login for p in persons(site, enabled=False)] == ["alice", "bob"]
-    assert root_keys(site) == (
+    assert root_keys(site, "desk1") == (
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyAlice alice@example.org",)
     assert site.persons["alice"].mail == "alice@example.org"
-    assert len(root_keys(second)) == 1
+    assert len(root_keys(second, "desk1")) == 1
 
 
 def test_local_users_follow_access_on_a_site_without_a_directory(site, second):

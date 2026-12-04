@@ -92,6 +92,9 @@ flowchart LR
   host's classes, and denies all when there are none
   ([../linux.md#ldap_client](../linux.md#ldap_client)). A group without a POSIX gid at the
   provider is invisible to SSSD. A `gid` is a pin inside the provider's `id_range`.
+- **A host without the directory client**, on either kind: no group admits anybody there,
+  and no person account or key file is the product's
+  ([people.md#a-host-without-the-directory-client](people.md#a-host-without-the-directory-client)).
 - **Local.** `local_accounts` renders `people.local_users(site, host)` on a converged host
   ([people.md#local-users](people.md#local-users),
   [../linux.md#local_accounts](../linux.md#local_accounts)): an enabled person whose
@@ -380,6 +383,9 @@ backend:
 - **Local:** `local_accounts` writes `grants_on(site, host)` to
   `/etc/sudoers.d/fundament-grants`, a group as `%<group>`.
 - **Hosted directory:** `ldap_client` writes `grants_on(site, host)` as one sudoers drop-in.
+- **A host without the directory client:** a command account's grant alone, a drop-in
+  `admin_keys` writes; no group's grant applies
+  ([people.md#a-host-without-the-directory-client](people.md#a-host-without-the-directory-client)).
 
 ### A right from a role input
 

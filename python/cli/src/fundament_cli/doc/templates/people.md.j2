@@ -36,6 +36,11 @@ the role alone.
 ## Who logs in where
 
 {{ p.access | table([("where", "Class"), ("groups", "Groups", "identity")], link) }}
+{% if p.hand_keyed %}
+
+Not on {{ link.many("host", p.hand_keyed) }}, without the directory client: no member of a group
+logs in there, whatever a class or an entitlement says of the host.
+{% endif %}
 {% if members %}
 
 ## Memberships
@@ -71,6 +76,12 @@ the members of the {{ members.watched }} watched groups (Watched above) as metri
 Break-glass root login: {{ link.many("person", p.root) }}.
 {% else %}
 No person logs in as root.
+{% endif %}
+{% if p.hand_keyed %}
+
+{{ link.many("host", p.hand_keyed) }}: without the directory client, where no person's break-glass
+key lands. The site's administrator places and removes root's ssh keys there by hand,
+offboarding included. Neither this page nor `fundament person status` knows who holds them.
 {% endif %}
 {% if p.root_where %}
 

@@ -302,6 +302,11 @@ the role's order of work, what sudo's log keeps of a call and the hand check:
 
 ## People on a hosted directory
 
+A host [without the directory client](model/people.md#a-host-without-the-directory-client)
+is outside all of this: root reaches it by keys the site's administrator places and removes
+by hand, and nothing here, `offboard` and `person_status` included, reaches them
+([operate/host-without-directory-client.md](operate/host-without-directory-client.md)).
+
 On a hosted-ldap site ([model/people.md#a-hosted-directory](model/people.md#a-hosted-directory))
 the people lifecycle runs against the workspace's Admin SDK, on the controller, through Google's
 own client (`google-api-python-client`, `google-auth`) with the provider's admin key

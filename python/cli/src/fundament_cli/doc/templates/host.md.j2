@@ -33,6 +33,9 @@
 {% if h.services %}
 | Provides | {{ link.many("service", h.services) }} |
 {% endif %}
+{% if h.hand_keyed %}
+| Who is root | whoever the site's administrator keyed by hand; this host runs without the directory client, and no page lists them ([people](../people.md#root)) |
+{% endif %}
 {% if h.logins %}
 | Who logs in | members of {{ link.many("identity", h.logins) }}, by the access entries of its classes ([people](../people.md)) |
 {% endif %}

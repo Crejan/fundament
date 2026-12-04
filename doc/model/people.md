@@ -79,7 +79,36 @@ Kerberos, no HBAC and no sync job.
   `keytab` account. `local_users` is empty, as on a directory site; `estate_persons` and
   `vpn_identities` give no persons (the provider answers).
 - Every converged host has the imported slot `host/<host>/ldap-client`, a record
-  `{certificate, key}` issued in the provider's console (gate `stop`).
+  `{certificate, key}` issued in the provider's console (gate `stop`), unless it runs
+  [without the client](#a-host-without-the-directory-client).
+
+## A host without the directory client
+
+A class may state `directory_client: none`. A host that has such a class, implications
+included, runs without the directory client whatever another of its classes implies
+(`people.without_directory_client`). It is for a site with a directory or a hosted one; a
+local site has no client to leave out, and the load refuses the statement there. Why:
+[../adr/host-without-directory-client-has-root-keys-placed-by-hand.md](../adr/host-without-directory-client-has-root-keys-placed-by-hand.md).
+
+Root reaches such a host by ssh keys the site's administrator places and removes by hand,
+offboarding included; the product keeps no list of who holds root there
+([../operate/host-without-directory-client.md](../operate/host-without-directory-client.md)).
+
+| On such a host | What holds |
+|---|---|
+| roles | no `ldap_client`; on a directory site no realm membership and no `identity_client`, `login_gate` or `ticket_sync` |
+| slots | no `host/<host>/ldap-client` and no `join-password`; a stored one is an orphan |
+| monitoring | the units of the classes with `realm: true` (`sssd.service`) are not watched |
+| flows | the directory flows leave it out ([policy.md](policy.md)) |
+| root's key file | the automation key and a cluster member's cluster keys; no `root: true` person's key |
+| `/root/.ssh/authorized_keys` | read by sshd beside it, whatever `/home` is, and written by no role |
+| logins | no person account and no key file of the product's; `people.admitted` is empty, so an `all` access entry admits nobody there, and what an entitlement writes on the host (limits, a rule) finds no member |
+| grants | a command account's grant is written by `admin_keys`; a group's grant is not, no member of a group logs in |
+| a leftover client | `admin_keys` refuses a host that still holds a client certificate or an enrolment |
+
+Refused at load on such a host: the site's directory service, a type with `infopipe_readers`,
+the approval broker, a Kerberos share it serves or mounts. Refused too: an `access` entry
+naming a class that states the property, and a group's grant whose `hosts` names one.
 
 ## Converged hosts
 

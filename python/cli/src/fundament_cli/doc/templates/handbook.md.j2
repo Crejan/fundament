@@ -91,7 +91,7 @@ A whole converge runs the tiers in this order; each host's command is on
     - {{ e }}
 {% endfor %}
 {% endif %}
-- Root: {% if s.root %}break-glass login for {{ link.many("person", s.root) }}{% else %}no person logs in as root{% endif %}; who runs commands as root, per host: [people](people.md#root).
+- Root: {% if s.root %}break-glass login for {{ link.many("person", s.root) }}{% else %}no person logs in as root{% endif %}{% if s.hand_keyed %}; not on {{ link.many("host", s.hand_keyed) }}, without the directory client, where root's keys are placed by hand and nothing here lists them{% endif %}; who runs commands as root, per host: [people](people.md#root).
 
 ## Findings
 

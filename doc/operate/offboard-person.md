@@ -61,6 +61,12 @@ that name a hand step. On a local site the command locks no account on a host: t
 the act, and the rows stay `held` until it ran. Nor does it converge the broker's host
 ([below](#the-approval-broker)).
 
+**Not reached at all:** root on a host that runs without the directory client. Its keys are
+placed by hand, the product keeps no list of them, and neither `offboard` nor `status` asks
+such a host. The site's administrator removes the person's key there by hand
+([host-without-directory-client.md](host-without-directory-client.md#roots-keys)); status
+names each such host, holder `root keys placed by hand`, `not asked`, for every person.
+
 ### The approval broker
 
 The run blocks the person on the broker's host: `page block LOGIN` against the running broker,
@@ -162,7 +168,8 @@ the directory's CA (the person's certificates it does not say are revoked), the 
 signer (the serials its journal names as still valid and its revocation list does not name), the
 dashboards, the scratch shares, the hosted directory, the store's slots and an open invitation.
 Named with their hand step: the chat, the remote console, the seat manager, `place`, booking, file
-shares, an appliance's root keys and identity list, a mesh, a gate's cookie, shared passwords, the
+shares, an appliance's root keys and identity list, the root keys of a host without the directory
+client, a mesh, a gate's cookie, shared passwords, the
 administrator's own access.
 A site's own type with `own_auth` adds one `leaver` line
 ([../model/catalogue.md#the-leaver-block](../model/catalogue.md#the-leaver-block)).
@@ -220,6 +227,8 @@ the organisation's first owner, so give them another owner before that person is
 
 ## What the product does not do
 
+- No removal of a root key placed by hand on a host without the directory client, and no list of
+  who holds one ([host-without-directory-client.md](host-without-directory-client.md)).
 - No `retire` event and no delivery runs: a chat or wiki account, a cloud key the person's profile
   delivered stays where it is.
 - No end of an application's own session but the dashboards', and nothing at an external issuer.
@@ -355,6 +364,7 @@ decisions file. Valid for that commit only.
 
 - **Agent:** the operator's list for the backend; the row, `retired_uids`, the checks, the commit.
 - **Operator:** the command, the converges, the hand steps, `secret rm`.
+- **The site's administrator:** root's keys on the hosts without the directory client.
 
 ## Concept page
 

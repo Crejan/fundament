@@ -36,6 +36,7 @@ from .people import (
     directory_services,
     realm,
     recovery_group,
+    without_directory_client,
 )
 from .profile_table import role_list
 from .query import providers
@@ -51,6 +52,8 @@ DIRECTORY_DEFAULT_GROUPS = ("ipausers",)
 VPN_TYPES = ("ikev2", "wireguard")
 HYPERVISOR_ROLE = "fundament.virt.proxmox"
 OFFBOARD_PAGE = "doc/operate/offboard-person.md"
+# A host without the directory client: no row of the report asks about these, and none ends them.
+HAND_KEYS = "root keys placed by hand"
 
 # What ends what a task file finds, by task file.
 ENDS = {
@@ -131,6 +134,13 @@ def _hosts(site: Site, login: str, person: Person | None) -> list[Holder]:
                               do="remove the person's key from the appliance's root by hand"))
         if not converged(site, name):
             continue
+        if without_directory_client(site, name):
+            out.append(Holder(
+                HAND_KEYS, name, detail="the host runs without the directory client: status "
+                "and offboard do not reach the root keys its administrator places there, and "
+                "the product keeps no list of them",
+                do=f"on {name}: remove the person's key from /root/.ssh/authorized_keys, and "
+                   "from wherever else it was placed by hand"))
         if host.parked:
             out.append(Holder("account and key files", name, detail="the host is parked",
                               do=f"fundament converge --limit {name} once it is back"))
