@@ -1,12 +1,13 @@
 ---
 # The per-family commands of the bootstrap.
 incus_container_family:
-  debian:
+  debian: &debian
     install_python: apt-get update && apt-get install -y python3
     query_sshd: [dpkg, -s, openssh-server]
     install_sshd: apt-get install -y openssh-server
     sshd: ssh
     install_ufw: [apt-get, install, -y, ufw]
+  ubuntu: *debian
   rhel:
     install_python: dnf install -y python3
     query_sshd: [rpm, -q, openssh-server]
