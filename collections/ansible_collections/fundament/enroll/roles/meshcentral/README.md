@@ -10,6 +10,8 @@ Inputs: bound `meshcentral_hostname`, `meshcentral_acme` (the service's `tls: ac
 `meshcentral_node_series`, `meshcentral_acme_cert_dir`.
 
 Traps: runs as root, for 443 and the ACME key, largely symbolic to separate for a tool with
-root-equivalent control over the hardware. npm installs once, an upgrade is by hand. The certificate
-files arrive from the edge collection's delivery; the role only links them under the names
-MeshCentral hardcodes. The inbound firewall is the host's flows, not this role's.
+root-equivalent control over the hardware. npm installs once and unpinned, an upgrade is by hand.
+Under `groups_api: google` the admin group matches nobody, and any OIDC sign-in outside the group
+takes site administration from that account. The certificate files arrive from the edge
+collection's delivery; the role only links them under the names MeshCentral hardcodes. The inbound
+firewall is the host's flows, not this role's.

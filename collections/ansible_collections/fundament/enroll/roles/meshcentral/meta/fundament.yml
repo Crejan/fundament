@@ -8,4 +8,5 @@ bound:
   - meshcentral_oidc_client_id
   - meshcentral_oidc_secret
   - meshcentral_oidc_admin_groups
+  - meshcentral_oidc_groups_scope
   - meshcentral_oidc_google_customer_id

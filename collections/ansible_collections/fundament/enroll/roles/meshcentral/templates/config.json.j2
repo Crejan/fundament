@@ -28,7 +28,10 @@
 
           "newAccounts": true{% if meshcentral_oidc_admin_groups | length > 0 %},
           "groups": {
-            "claim": "groups",
+            "claim": "groups",{% if meshcentral_oidc_groups_scope %}
+
+            "scope": "{{ meshcentral_oidc_groups_scope }}",{% endif %}
+
             "siteadmin": {{ meshcentral_oidc_admin_groups | to_json }}
           }{% endif %}
         }

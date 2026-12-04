@@ -148,7 +148,8 @@ The product's entitlements:
 | `approval-broker-admin` | type `approval-broker` | `ent-approval-broker-admin` | right `approval-broker-administration`: administer the broker | `fundament.identity.approval_broker`: the broker's `administrators_group` and the unit's supplementary group ([approvals.md#the-broker](approvals.md#the-broker)) |
 
 **Read from a sign-in.** `place` and the remote console read their administrators from the groups
-the sign-in asserts, under an issuer with `groups_api: google` the group's address. No host needs
+the sign-in asserts, under an issuer with `groups_api: google` the group's address (which the remote
+console does not match, [../enroll.md#meshcentral](../enroll.md#meshcentral)). No host needs
 the group. The gate of a service with `auth: {oidc: {groups}}` admits the groups of its type's
 entitlements besides those the publication names, so `ent-place-admin` is named nowhere. The
 broker reads its group on its host.

@@ -55,8 +55,14 @@ argument_specs:
         description: >-
           Groups promoted to site admin at an OIDC login, the group of the entitlement bringing
           the right remote-console-administration; empty without an IdP. Bound.
+      meshcentral_oidc_groups_scope:
+        type: str
+        required: true
+        description: >-
+          The scope MeshCentral asks for to get groups, openid under the site's own IdP;
+          empty leaves MeshCentral its choice. Bound.
       meshcentral_oidc_google_customer_id:
         type: str
         default: ""
-        description: The workspace's customer id; set, the google preset reads the user's
-          groups itself (admin groups then by mail). Bound.
+        description: The workspace's customer id; set, the OIDC strategy takes the google preset
+          (admin groups then by mail, which matches no group, see the README). Bound.

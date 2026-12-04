@@ -134,8 +134,8 @@ takes the `google` preset with the workspace's `customer_id` and that group by m
 ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
 
 The console of machines with AMT, on the provider of a `remote-console` service. Node from NodeSource
-(the key armored, under `signed-by`), MeshCentral from npm under `/opt/meshcentral`, once; an upgrade is by
-hand. It runs as root, for 443 and the ACME key; separating it is largely symbolic for a tool with
+(the key armored, under `signed-by`), MeshCentral from npm under `/opt/meshcentral`, once and unpinned (the
+newest release npm accepts for the host's Node on that day); an upgrade is by hand. It runs as root, for 443 and the ACME key; separating it is largely symbolic for a tool with
 root-equivalent control over the hardware.
 
 Inputs bound by `bind_meshcentral`: `meshcentral_hostname` (the publication's canonical name, else the
@@ -144,6 +144,14 @@ host's), `meshcentral_acme` (true for a `share` delivery only), `meshcentral_oid
 Traps:
 
 - **Local accounts stay on beside OIDC:** the break-glass while the IdP is down.
+- **Under the site's own IdP the groups scope is `openid`:** MeshCentral otherwise asks for a scope
+  `groups`, which the IdP refuses; the claim comes from the client's mapper.
+- **Under `groups_api: google` nobody becomes site administrator through the group:** the preset lists
+  the groups of the whole customer (Cloud Identity `groups.list`) and takes their display names as the
+  signing user's, so the address matches none. A display name in its place would admit whoever may
+  list the groups, member or not.
+- **An OIDC sign-in without the admin group takes site administration from that account,** also one
+  given by hand; local accounts are not touched.
 - **The certificate files arrive from the edge collection's delivery;** a `share` is linked under the
   names MeshCentral hardcodes; a `push` or `tls: internal-ca` is written there by `cert_receive`, from
   the `remote-console` type's `certificate` block, and restarts `meshcentral.service`.

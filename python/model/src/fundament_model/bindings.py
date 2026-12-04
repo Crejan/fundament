@@ -2404,6 +2404,9 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
             Lookup(f"service/{svc.name}/oidc-client-secret") if idp else ""),
         "meshcentral_oidc_admin_groups": (
             [group_mail(site, admin) if google else admin] if idp else []),
+        # MeshCentral asks for a scope `groups` unless told otherwise, and the product's IdP
+        # rejects a scope the client does not carry; the claim comes from the client's mapper.
+        "meshcentral_oidc_groups_scope": "openid" if idp and external is None else "",
         "meshcentral_oidc_google_customer_id": (
             (external.customer_id or Refusal(
                 f"service {svc.name}: the google preset reads groups with the workspace's "

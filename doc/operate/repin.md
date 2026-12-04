@@ -75,8 +75,9 @@ of the one.
 
 Without members nobody administers the service through a group. On a local site `fundament check`
 says so for the broker's host, which reads the group there; `place` and the remote console read it
-from the sign-in. A remote console that named no admin group now names one at its OIDC strategy;
-what MeshCentral does at such a sign-in with a site administrator made by hand was not tried.
+from the sign-in. A remote console that named no admin group now names one at its OIDC strategy: an
+OIDC sign-in of an account outside the group takes site administration from it, also one given by hand
+(read in MeshCentral's source, not tried; [../enroll.md#meshcentral](../enroll.md#meshcentral)).
 
 ### The chat server's backup holds files
 
