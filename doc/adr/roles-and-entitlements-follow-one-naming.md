@@ -2,7 +2,7 @@
 id: roles-and-entitlements-follow-one-naming
 title: Roles and entitlements follow one naming, and a role says what every holder has
 date: 2026-12-04
-status: proposed
+status: accepted
 ---
 
 # Roles and entitlements follow one naming, and a role says what every holder has
@@ -88,10 +88,10 @@ site's groups with no member
 
 ## Decision
 
-Proposed. The operator answered Q1, Q2 and Q3 on 2026-12-04
+Accepted, 2026-12-04. The operator answered Q1, Q2 and Q3
 ([Questions for the operator](#questions-for-the-operator)) and asked with Q3 for an
-amendment: a role says what every holder of it has. Section 3 designs it; it and its
-questions Q4 and Q5 are open. This record builds nothing.
+amendment: a role says what every holder of it has. Section 3 designs it, and the operator
+answered Q4 and Q5 on it the same day.
 
 ### 1. Naming
 
@@ -188,8 +188,8 @@ groups:
 It sits on the row because the role is that group: one home, true for every holder, whatever
 profile created the person. It lists group names, as profiles, person rows, grants and access
 rules do, so a mapped entitlement is held by the group the site mapped it to. The key is not
-named `entitlements`, which in `identity.yml` is the block keyed by entitlement name. Which
-groups of the tier may be listed is Q5; the design below assumes every one.
+named `entitlements`, which in `identity.yml` is the block keyed by entitlement name. Every
+group of the tier may be listed, the site's own included (Q5).
 
 The load refuses:
 
@@ -211,7 +211,7 @@ right on a host reaches the holder only where the holder has an account
 Two ways: the product names the role group wherever it names a held group (**grant**), or the
 role group becomes a member of the held group (**nest**).
 
-Proposed: grant on a directory and on a hosted directory site. On a local site the product
+Decided (Q4): grant on a directory and on a hosted directory site. On a local site the product
 derives the membership: the person rows are the memberships there, so a user in a role group is
 rendered into the groups the role holds, in the model, and every reader sees it, programs of
 others included. No row has to list a held group; a held group needs a gid like any group a
@@ -250,30 +250,14 @@ paths lie under `collections/ansible_collections/fundament/`.
 Where a reader takes one name only, the load refuses a role that holds the group it reads and
 says which program cannot be told; it never drops the holders silently.
 
-What nesting would find:
-
-| Kind | Does nesting exist | Hosts (SSSD) | Sign-ins and services | What the product would do there |
-|---|---|---|---|---|
-| directory | yes; `memberOf` includes indirect memberships, and the access exporter, the shared accounts' key read and the broker's sync read it | the directory's client is expected to resolve it; not run | Keycloak reads `memberOf`, so the claim would carry the held group; but the group mapper preserves inheritance (`preserve.group.inheritance`), and Keycloak refuses to sync groups where one has two parents [1], which a role under two held groups has. `ipa_cert` accepts direct members only | nest at the converge and remove a nesting the model dropped; stop preserving inheritance; let `ipa_cert` accept nested members |
-| hosted directory (Google) | yes, a group can be a member of a group | not established: the LDAP schema page does not say whether `memberOf` includes indirect memberships [2]; `ldap_client` asks the server to resolve them (`ldap_initgroups_use_matching_rule_in_chain`); never tried | the gates' Google provider asks `members.hasMember`, which counts nested members within one domain [3] [4]; the dashboards' asks for direct groups [5]; the transitive query is limited to Enterprise Standard and Plus, Enterprise for Education and Cloud Identity Premium [6]; the broker's sync reads a person's `memberOf` | no product step writes a group into a group: a new play with the admin key, or by hand at the provider |
-| local | no: a group file lists users | nothing to resolve | none | nothing: the product writes the memberships, which is the proposal for this kind |
-
-The two ways:
-
-| | Grant | Nest |
-|---|---|---|
-| changes in the product | one query, "the groups that stand for this one", read by every reader above; the directory's sudo rules lose a role that no longer holds | few readers change; the nesting is converged and removed at the directory, and written at a hosted provider |
-| a host or service sees | no new membership: files, rules and gates name the role group beside the held one | the person is a member of the held group; files stay |
-| a reader the product does not render, or one that takes one name | does not see the right; the load refuses what it can see | sees it, where the identity system resolves the nesting |
-| a person changes role | the role membership is moved; what the old role held ends and what the new one holds starts, as soon as SSSD asks again and at the next sign-in | the same |
-| leaver check | lists the role group, and must say what it holds; offboarding ends it with the role | the directory lists the held group too; offboarding ends it with the role |
-| generated pages | list the holding roles per group and entitlement; the only place that shows who holds what | list the holding roles; the directory shows it as well |
-| a line dropped from `holds` | ends at the next converge | ends once the nesting is removed |
-
-Recommendation: grant (Q4). It needs direct memberships only, so on a hosted directory it does
-not hang on what the provider and each service resolve; it writes nothing at a provider; and it
-leaves the directory's federation as it is. Its price is the work in every reader, the programs
-that take one name, and a directory console that does not show the right.
+Why not nest: grant needs direct memberships only. On a hosted directory it is not
+established that its LDAP answers indirect memberships [1], the gates' Google provider counts
+nested members within one domain only [2] [3] and the dashboards' asks for direct groups [4];
+on a directory the IdP refuses to sync a group with two parents while it preserves
+inheritance [5], and `ipa_cert` accepts direct members only. Grant writes nothing at a
+provider and leaves the directory's federation as it is. Its price is the work in every
+reader, the programs that take one name, and a directory console that does not show the
+right.
 
 #### What is left for the profile
 
@@ -325,7 +309,7 @@ checks, and an upgrade would widen rights.
 
 Today the product gives no role any of them by default.
 
-| Today | Proposed | Grants | Read by | Recommended to be held by |
+| Before | Now | Grants | Read by | Recommended to be held by |
 |---|---|---|---|---|
 | `ent-rt-tuning` | `ent-thread-scheduling-use` | have the root daemon change the scheduling of one's own threads | `fundament.workstation.player` | no role: person by person |
 | `ent-fieldbus` | `ent-fieldbus-use` | raw sockets and link settings on the fieldbus ports | `fundament.workstation.ethercat_cap` | `role-developer` |
@@ -370,37 +354,27 @@ entitlements in the product catalogue. Recommended: (a), then as a list in the s
 **Answer: a, with an amendment:** in the site, but on the role, for every holder at any time and
 not only at onboarding; "the site decides, never the product".
 
-#### Open, on the amendment
-
 **Q4. How does what a role holds reach hosts and services on a directory or hosted directory
 site?**
-Options:
-(a) the product names the role group wherever it names a held group. Nothing is written at a
-provider and nothing depends on nesting. Programs that take one group name (thread scheduling,
-the broker's administrators, seat reservation, booking estates, the desktop seat helpers)
-refuse a held group until they take a list, and the directory's own console does not show the
-right.
-(b) the role group is nested in the held group. Every reader sees it where nesting is resolved.
-On a directory the converge also removes nestings, the IdP stops preserving group inheritance
-and `ipa_cert` changes. On a hosted directory nesting is not established for the hosts and not
-given for the dashboards: before anything is built, a hand check on the live directory (a group
-nested there, `id` of a member on a host), and the nesting is written by a new play or by hand.
-Recommendation: (a), with derived memberships on a local site.
-Blocked: building `holds`.
+Options: (a) the product names the role group wherever it names a held group; nothing is
+written at a provider and nothing depends on nesting; programs that take one group name refuse
+a held group until they take a list, and the directory's own console does not show the right;
+(b) the role group is nested in the held group, seen wherever nesting is resolved, with the
+nestings converged on a directory and written by a new play or by hand on a hosted one.
+Recommended: (a), with derived memberships on a local site.
+**Answer: a.**
 
 **Q5. Which groups may a role hold?**
-Options:
-(a) every group of tier `entitlement`: the product's entitlements, the site's, and the site's
-plain groups, those of its own sudo rules and audiences among them. Whatever a profile lists
-beside the role today can move to the role. Under Q4 (a) the readers of the table in section 3
-change.
-(b) only a group that stands for an entitlement, a product's or a row of `identity.yml`
-`entitlements`. It covers the administration of a new service, devices and limits with a
-fraction of the readers; a site's plain groups stay with the profile or the hand, so for them
-the case above remains.
-Recommendation: (a): "every holder of the role has it" should hold for any right a site gives a
-role.
-Blocked: building `holds`.
+Options: (a) every group of tier `entitlement`: the product's entitlements, the site's, and the
+site's plain groups; (b) only a group that stands for an entitlement.
+Recommended: (a).
+**Answer: a.**
+
+The operator's words on both, 2026-12-04: "Operator: Q4 a, Q5 a. Q4: the product names the
+role group wherever it names a group the role holds (sudo, polkit, limits, admin lists);
+nothing is written at Google, no nested groups; a program that takes a single group name
+refuses a held group until it is rebuilt. Q5: a role may hold any group of the entitlement
+tier, the site's own included."
 
 ## Consequences
 
@@ -425,7 +399,7 @@ What a site does for a new group where it does not map it:
   group on the host holds, so the row takes a new one, or the group is renamed on the host first.
   The old group stays on the host without the role's users.
 
-### The amendment, as recommended
+### The amendment, decided
 
 In the product: `holds` and its checks on the group row; derived memberships on a local site;
 elsewhere one query for the groups that stand for a held one, read by every reader of section 3,
@@ -440,31 +414,28 @@ them once, at the directory, the provider or the person row.
 
 ### Not verified
 
-Read from the product's code, catalogue and pages; no rename and nothing of the amendment was
-run on a host, a directory or a provider. Not tried either: that SSSD and the directory's sudo
-rules resolve nested groups on the directory the product installs; whether Google's LDAP
-resolves them; whether the approval tools, the seat manager or the booking service accept a
-list where the product passes one name.
+Read from the product's code, catalogue and pages when the record was written; no rename and
+nothing of the amendment had run on a host, a directory or a provider. Not tried either:
+whether Google's LDAP answers indirect memberships; whether the approval tools, the seat
+manager or the booking service accept a list where the product passes one name.
 
 The programs of others were read on 2026-12-04 from their default branches and pages, not from
 the versions a site installs. This includes the remote console on a hosted directory: its
 Google preset there asks for the customer's groups, not the person's memberships, and takes
-their display names [7], while the product passes group mails. Whether any admin group reaches
+their display names [6], while the product passes group mails. Whether any admin group reaches
 the console there needs a hand check, with or without this record.
 
 A local group `netdev` exists on the one Debian 13 system looked at; Ubuntu was not looked at.
 
-1. Keycloak, `GroupTreeResolver`:
-   <https://github.com/keycloak/keycloak/blob/main/federation/ldap/src/main/java/org/keycloak/storage/ldap/mappers/membership/group/GroupTreeResolver.java>
-2. Google, Secure LDAP schema: <https://knowledge.workspace.google.com/admin/apps/secure-ldap-schema>
-3. oauth2-proxy, Google provider: <https://github.com/oauth2-proxy/oauth2-proxy/blob/master/providers/google.go>
-4. Google, `members.hasMember`:
+1. Google, Secure LDAP schema: <https://knowledge.workspace.google.com/admin/apps/secure-ldap-schema>
+2. oauth2-proxy, Google provider: <https://github.com/oauth2-proxy/oauth2-proxy/blob/master/providers/google.go>
+3. Google, `members.hasMember`:
    <https://developers.google.com/workspace/admin/directory/reference/rest/v1/members/hasMember>
-5. Grafana, Google connector:
+4. Grafana, Google connector:
    <https://github.com/grafana/grafana/blob/main/pkg/login/social/connectors/google_oauth.go>
-6. Google, `searchTransitiveGroups`:
-   <https://docs.cloud.google.com/identity/docs/reference/rest/v1/groups.memberships/searchTransitiveGroups>
-7. MeshCentral, `getGroups` in `webserver.js`: <https://github.com/Ylianst/MeshCentral/blob/master/webserver.js>;
+5. Keycloak, `GroupTreeResolver`:
+   <https://github.com/keycloak/keycloak/blob/main/federation/ldap/src/main/java/org/keycloak/storage/ldap/mappers/membership/group/GroupTreeResolver.java>
+6. MeshCentral, `getGroups` in `webserver.js`: <https://github.com/Ylianst/MeshCentral/blob/master/webserver.js>;
    Google, `groups.list`: <https://docs.cloud.google.com/identity/docs/reference/rest/v1/groups/list>
 
 [entitlement-says-what-it-brings](entitlement-says-what-it-brings.md) stands. Of what it names as
