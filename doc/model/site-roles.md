@@ -369,6 +369,13 @@ differences and `debug` messages, but for a role that takes a secret
 ([../linux.md#site_role](../linux.md#site_role)). A `blob` arrives as text and fails
 if it is not UTF-8.
 
+A rule for site roles: `no_log` does not keep the error text of a failed task out of the
+host's log, the controller's terminal and `ansible.log`, so a task of a site role that handles
+a secret must not be able to quote it in an error. Measured with an inner run under
+ansible-core 2.19.11 below a 2.21.5 command task, not with the role on a host; upstream
+2.12.0, 2.14.18 and 2.16.3 kept no such text. What that means for the controller's file:
+[../converge/index.md#the-output](../converge/index.md#the-output).
+
 ## What a site provides
 
 - Its roles under `collections/` per [Layout](#layout), or `site_roles:` in

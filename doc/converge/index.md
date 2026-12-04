@@ -432,6 +432,18 @@ run. Its heading, and for each host or item it ran on `ok: [<host>] => {`, the v
 Ansible writes them. One skipped on every host is one mark. Under `no_log` it shows no message:
 `ok: [<host>]` alone.
 
+**Secrets are never logged.** That is a rule for the roles; the output does not catch a breach
+of it. `no_log` does not keep the error text of a failed task out of `ansible.log`:
+ansible-core 2.19 and later keep `[ERROR]: Task failed: ...` with the module's message, which
+can quote what the task was given (measured: 2.19.11 and 2.21.5 quoted it, upstream 2.12.0,
+2.14.18 and 2.16.3 did not); [`fundament play`](#fundament-play) shows that text on the
+terminal too. So a task that handles a secret must not be able to quote it in an error, and
+after a failed `no_log` task the run's `ansible.log` is treated like a secret. It is
+`<output>/<run-id>/ansible.log` ([The run directory](#the-run-directory)). The runner makes
+that directory 0700 and Ansible creates the file under the umask (0644 under 022), so it is
+read by the controller user, every process of that user (an agent session included) and root.
+Nothing removes it.
+
 **On a terminal** every other task is one coloured box, a task over several hosts one box for
 all, and a task shown in full has its box before its heading:
 
