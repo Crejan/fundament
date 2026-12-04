@@ -244,9 +244,10 @@ table's storage rows) are in place.
 On the share's server: `<export>/<login>` for every enabled person the site knows (directory,
 hosted directory or local alike: the model's persons), owner the person, group their primary
 group, mode 0700. Only the server makes them, never a client, and the export root is root's
-0755. A person whose account the host cannot resolve yet (a hosted directory's onboard after the
-row) is named and made at the next converge. An offboarded person (`enabled: false`) has the
-directory removed by the next converge: retirement follows the people lifecycle, never a timer.
+0755. Each login is looked up by name, since SSSD enumerates no directory account. A person
+whose account the host cannot resolve yet (a hosted directory's onboard after the row) is named
+and made at the next converge. An offboarded person (`enabled: false`) has the directory removed
+by the next converge: retirement follows the people lifecycle, never a timer.
 
 On the pool's host: `/etc/fundament/scratch.json` and the kit's `fundament-scratch-quota`
 (`--check` in check mode), which sets `dedup` on the dataset, the pool's `dedup_table_quota` with

@@ -9,7 +9,8 @@ collector `slow/scratch` publishes `fundament_scratch_used_bytes` and `_quota_by
 
 Inputs, all bound: `nfs_scratch_datasets`, `_exports`, `_kit_prefix`, `_textfile_dir`.
 
-Traps: the quota follows the on-disk owner, never a login, so a pool host outside the
-directory and an id-shifted server both work. An unmounted dataset would read as no
-directories and clear every quota: refused. Dedup before OpenZFS 2.3 is the unbounded legacy
+Traps: the quota follows the on-disk owner, never a login, so a pool host outside the directory
+and an id-shifted server both work. The server looks each login up by name: SSSD does not
+enumerate, so the whole database lists no directory account. An unmounted dataset would read as
+no directories and clear every quota: refused. Dedup before OpenZFS 2.3 is the unbounded legacy
 table: refused, naming the version. No sweep by age: a half-deleted cache breaks the tool.

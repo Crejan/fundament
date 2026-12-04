@@ -1,21 +1,32 @@
 ---
 # Only the server makes a person's directory: the export root is root's 0755, so nobody else
 # can plant an entry there, and a client never runs this.
-- name: Read the accounts this host knows
+# By name: SSSD does not enumerate, so the database read whole lists no directory account.
+- name: Look each person's account up
   ansible.builtin.getent:
     database: passwd
+    key: "{{ item }}"
+    fail_key: false
+  loop: "{{ nfs_scratch_exports.values() | map(attribute='persons') | flatten | unique }}"
+  register: nfs_scratch_lookups
+
+- name: Keep the accounts this host resolves
+  ansible.builtin.set_fact:
+    nfs_scratch_accounts: >-
+      {{ nfs_scratch_lookups.results | map(attribute='ansible_facts.getent_passwd') | list
+         | combine | dict2items | selectattr('value') | items2dict }}
 
 - name: Make each person's directory
   ansible.builtin.file:
     path: "{{ item.0.key }}/{{ item.1 }}"
     state: directory
     owner: "{{ item.1 }}"
-    group: "{{ ansible_facts.getent_passwd[item.1][2] }}"
+    group: "{{ nfs_scratch_accounts[item.1][2] }}"
     mode: "0700"
   loop: "{{ nfs_scratch_exports | dict2items | subelements('value.persons') }}"
   loop_control:
     label: "{{ item.0.key }}/{{ item.1 }}"
-  when: item.1 in ansible_facts.getent_passwd
+  when: item.1 in nfs_scratch_accounts
 
 # A row ahead of its account (a hosted directory's onboard comes later) is said, not failed:
 # the next converge makes it.
@@ -27,7 +38,7 @@
   vars:
     _unknown: >-
       {{ nfs_scratch_exports.values() | map(attribute='persons') | flatten | unique
-         | reject('in', ansible_facts.getent_passwd) | list }}
+         | reject('in', nfs_scratch_accounts) | list }}
   when: _unknown | length > 0
 
 # Offboarding retires the directory: rebuildable state, kept for nobody. Its quota goes with
