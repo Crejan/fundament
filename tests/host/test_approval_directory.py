@@ -53,12 +53,13 @@ def directory(tmp_path, monkeypatch):
 
     monkeypatch.setattr(approval_directory, "run", run)
 
-    def settings(source: str) -> str:
+    def settings(source: str, **extra: object) -> str:
         cfg = {"source": source, "uri": "ldaps://dir.example.org:636", "user_base": USERS,
                "group_base": GROUPS, "persons": ["ann", "bea", "cid", "dan"],
                "groups": ["team", "operators"], "output": str(out), "ca_cert": "/ca.pem"}
         cfg |= ({"keytab": "/etc/krb5.keytab", "principal": "host/b.example.org@EXAMPLE.ORG"}
                 if source == "freeipa" else {"certificate": "/c.crt", "key": "/c.key"})
+        cfg |= extra
         path = tmp_path / "settings.json"
         path.write_text(json.dumps(cfg))
         return str(path)
@@ -95,6 +96,17 @@ def test_hosted_a_person_is_active_who_is_found_in_a_group(directory):
     argv, env = calls[1]
     assert "-x" in argv and "nsAccountLock" not in argv
     assert (env["LDAPTLS_CERT"], env["LDAPTLS_KEY"]) == ("/c.crt", "/c.key")
+
+
+def test_a_holding_roles_members_count_as_the_groups_and_a_role_gone_changes_nothing(directory):
+    settings, out, answers, _fail, _calls = directory
+    cfg = settings("freeipa", groups=["operators"], holders={"operators": ["team"]})
+    assert approval_directory.main(["--settings", cfg]) == 0
+    assert json.loads(out.read_text())["members"] == {"operators": ["ann"]}
+    out.write_text(BEFORE)
+    answers[GROUPS] = _group("operators")
+    assert approval_directory.main(["--settings", cfg]) == 1
+    assert out.read_text() == BEFORE
 
 
 @pytest.mark.parametrize("broken", [
