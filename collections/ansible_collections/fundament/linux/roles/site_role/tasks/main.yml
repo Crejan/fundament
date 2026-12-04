@@ -79,6 +79,7 @@
       fundament.core.site_params:
         src: "{{ site_role_params }}"
         dest: "{{ site_role_stage }}/params.yml"
+      register: site_role_copy
       check_mode: false
       changed_when: false
 
@@ -156,7 +157,8 @@
 
     # Two tasks, not a computed argv: an argv stays a literal list for the surface check.
     # `changed` from the line after the last recap, never a search of the output: a role can
-    # print changed=1.
+    # print changed=1. `fundament_inner_run`: the converge's output shows the inner run's
+    # changed and failed tasks.
     - name: Run the role in check mode
       ansible.builtin.command:
         argv: [ansible-playbook, -i, "{{ inventory_hostname }},", -c, local, -e, "@params.yml", --check, play.yml]
@@ -166,6 +168,7 @@
       check_mode: false
       when: [not site_role_remote, ansible_check_mode]
       register: site_role_run
+      vars: &site_role_inner {fundament_inner_run: true}
       changed_when: &site_role_changed >-
         (site_role_run.stdout.rpartition('PLAY RECAP')[2].splitlines() + ['', ''])[1]
         is search(' changed=[1-9]')
@@ -178,6 +181,7 @@
         ANSIBLE_CONFIG: "{{ site_role_stage }}/ansible.cfg"
       when: [not site_role_remote, not ansible_check_mode]
       register: site_role_run
+      vars: *site_role_inner
       changed_when: *site_role_changed
 
     - name: Run the role against the play target in check mode
@@ -189,6 +193,7 @@
       check_mode: false
       when: [site_role_remote, ansible_check_mode]
       register: site_role_run
+      vars: *site_role_inner
       changed_when: *site_role_changed
 
     - name: Run the role against the play target
@@ -199,6 +204,7 @@
         ANSIBLE_CONFIG: "{{ site_role_stage }}/ansible.cfg"
       when: [site_role_remote, not ansible_check_mode]
       register: site_role_run
+      vars: *site_role_inner
       changed_when: *site_role_changed
   always:
     - name: Remove the stage

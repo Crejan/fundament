@@ -21,6 +21,7 @@ collection. Options of each plugin: `ansible-doc`.
 | `sha512_crypt` | filter | [below](#sha512_crypt) |
 | `site_params` | action | [model/site-roles.md#values-from-the-model](model/site-roles.md#values-from-the-model) |
 | `report` | callback | [converge/index.md#the-report](converge/index.md#the-report) |
+| `compact` | callback, the converge's console output | [converge/index.md#the-output](converge/index.md#the-output) |
 | `converge` | playbook | [converge/index.md#convergeyml](converge/index.md#convergeyml) |
 
 Every plugin that resolves a ref and hands its value to a host is bound by that host's scope,

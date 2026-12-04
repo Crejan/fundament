@@ -199,7 +199,7 @@ CHILD = textwrap.dedent('''
 def fake_child(world, monkeypatch):
     script = world["top"] / "child.py"
     script.write_text(CHILD)
-    monkeypatch.setattr(cli, "child_argv", lambda run, check=False, diff=False, tags=None: [
+    monkeypatch.setattr(cli, "child_argv", lambda run, check=False, tags=None: [
         sys.executable, str(script), str(run), str(check), str(tags)])
     return script
 

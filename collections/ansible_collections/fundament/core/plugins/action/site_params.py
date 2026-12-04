@@ -43,4 +43,5 @@ class ActionModule(SecretAction):
         result = self._execute_module(WRITER, module_args={
             "dest": args["dest"], "mode": "0600", "step": "write", "on_differ": "replace",
             "content": base64.b64encode(text.encode()).decode()}, task_vars=task_vars)
-        return {k: result[k] for k in ("changed", "failed", "msg", "dest") if k in result}
+        return {k: result[k] for k in ("changed", "failed", "msg", "dest") if k in result} \
+            | {"takes_secrets": bool(values)}

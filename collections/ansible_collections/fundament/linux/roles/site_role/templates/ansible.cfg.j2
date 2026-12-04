@@ -13,6 +13,13 @@ log_path = {{ site_role_log }}
 interpreter_python = auto_silent
 # The recap line the outer task reads comes from this callback.
 stdout_callback = default
+{% if ansible_diff_mode and not site_role_copy.takes_secrets %}
+
+# The converge shows what the inner run's changed tasks change. Never for a role that takes
+# secrets: its tasks were not held to no_log for a diff that reaches the controller.
+[diff]
+always = True
+{% endif %}
 {% if site_role_remote %}
 
 # A play target, from this host over ssh: the stage's configuration alone, no control master.

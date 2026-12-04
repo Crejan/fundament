@@ -353,15 +353,18 @@ The parser is closed: any other argument (`-e`, `-i`, a vault or connection flag
 is a usage error. `-e` outranks every projected variable, so a passthrough would
 let the caller rewrite the model.
 
-`--check` is a dry run and always passes `--diff` too: templates, copies and line
-edits print what they would change. `--diff` alone is a real run that prints the same. A
+`--check` is a dry run. A converge always computes the differences, with or without
+`--check`: templates, copies and line edits print what they change
+([The output](#the-output)). `--diff` changes nothing but the report's `mode:` line. A
 task that writes a secret (a `no_log` input, a secret lookup) carries `no_log` or
 `diff: false`, and `fundament.core.secret_file` never returns a diff, so no secret reaches
-the terminal or `ansible.log`; `tests/core/test_check_mode.py` holds every role to it.
+the terminal or `ansible.log` as a difference; `tests/core/test_check_mode.py` holds every
+product role to it. A site role's inner run: [../linux.md#site_role](../linux.md#site_role).
 
 A dry run on a fresh host only announces an install. A task that enables, starts or
 restarts the unit that install brings, or runs its program, is skipped in check mode
-when the install reported a change, and a `debug` line says what the real run does; on a
+when the install reported a change, and a `debug` line says what the real run does
+(in `ansible.log`, [The output](#the-output)); on a
 converged host the install reports nothing and the task (a restart handler too) shows as
 it would run. The same test holds every role to the guard
 `not (ansible_check_mode and <install> is changed)`.
@@ -409,6 +412,62 @@ until it ends; the next run is refused until then, then treats the directory as 
 and the key lifetime bounds the agent.
 
 [`fundament play`](#fundament-play) shares all of this but the plan.
+
+### The output
+
+The converge's console output is the callback `fundament.core.compact`: which tasks change
+something, and what. [`ansible.log`](#the-run-directory) holds every line Ansible's own
+output has, so the compact output has no switch back.
+
+A task that changes something, fails or leaves a host unreachable shows in full: its heading,
+its differences and one line per host or loop item that changed or failed, as Ansible writes
+them. The lines of its other hosts and items are left out. A `no_log` task shows no
+difference, no value and no item; of a failed one the terminal leaves out Ansible's
+`[ERROR]` text too, which quotes the module's message (`ansible.log` has it). Other warnings
+and errors show as Ansible writes them.
+
+**On a terminal** every other task is one coloured box, a task over several hosts one box for
+all, and a task shown in full has its box before its heading:
+
+| Box | Without colour (`NO_COLOR`, a terminal without colours) | The task |
+|---|---|---|
+| green | `.` | ok on a host, changed on none |
+| cyan | `-` | skipped on every host |
+| yellow | `C` | changed |
+| red | `F` | failed, an ignored or rescued failure too |
+| bright red | `U` | a host unreachable |
+
+The marks of a task appear when it ends; the running task is the last `TASK [` line of
+`ansible.log`. A box takes the colour of the first change or failure of its task. Nothing
+moves the cursor.
+
+**Where stdout is no terminal** there is no box and no colour. A script can rely on these
+lines of stdout, each from the start of the line:
+
+| Line | Says |
+|---|---|
+| `TASK [<role> : <name>] ok`, `... skipped` | a task that changed and failed nowhere: this one line (a handler: `RUNNING HANDLER [`) |
+| `TASK [<role> : <name>] ****` | a task shown in full: its heading, differences before the line of their change |
+| `changed: [<host>]`, `changed: [<host>] => (item=...)` | a change |
+| `fatal: [<host>]: FAILED! => ...`, `fatal: [<host>]: UNREACHABLE! => ...`, `failed: [<host>] (item=...) => ...`, `...ignoring` | a failure |
+| `PLAY [<name>] ****`, `PLAY RECAP ****` and the recap lines | as Ansible's; a play that runs no task has no line |
+
+Warnings and `[ERROR]` texts go to stderr, as does the [report](#the-report), whose lines
+(the commit, targets, mode, recap, generated and commit lines) are the stable ones.
+
+**A site role** runs in an inner Ansible on its host. Where it changed or failed, the outer
+task `Run the role` shows the inner run's changed and failed tasks with their differences,
+under the inner play's line, every line indented by four spaces, so no pattern anchored at
+the start of a line takes them for the converge's own. Inner headings name the role by its
+short name. These lines go to `ansible.log` too. A role that takes a secret shows no inner
+difference, and its play line says so ([../linux.md#site_role](../linux.md#site_role)).
+
+**Only in `ansible.log`:** the lines of ok and skipped hosts, among them the message of a
+`debug` task that changes nothing (a note of what a real run would do, a pending reboot),
+`included:` lines, retries of a waiting task and plays without a host.
+
+[`fundament play`](#fundament-play) keeps Ansible's own output: a playbook's answer is often
+the message of a task that changes nothing.
 
 ### Exit codes
 

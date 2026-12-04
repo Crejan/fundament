@@ -35,4 +35,7 @@ RETURN = r"""
 dest:
   description: The params file on the host.
   type: str
+takes_secrets:
+  description: Whether a ref beside O(src) was resolved into the file.
+  type: bool
 """

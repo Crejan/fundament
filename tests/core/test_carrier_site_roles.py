@@ -214,6 +214,7 @@ def test_the_inner_run_reaches_the_target_by_ssh_with_the_staged_key_and_no_agen
     seed.write_text("robot1 ssh-ed25519 AAAAone\nother ssh-ed25519 AAAAtwo\n")
     stage = "/var/lib/fundament/site-role"
     variables = {"site_role_stage": stage, "site_role_log": "/var/log/l",
+                 "ansible_diff_mode": False, "site_role_copy": {"takes_secrets": False},
                  "site_role_remote": True, "site_role_target": {
                      "host": "robot1", "address": "198.51.100.10", "user": "robot",
                      "become": "sudo", "known_hosts": str(seed)}}

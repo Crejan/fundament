@@ -363,8 +363,11 @@ writes the whole file over pipelining, every string `!unsafe`. On the host it li
 in the stage, 0600 under a root 0700 directory, for the time of the run; a killed
 run leaves it until the next run's first step. A site role is root on its host
 and the secret is the host's, so nothing here is a boundary but C2: no site-written
-line runs on the controller. Mark a task `no_log` that would print one: the inner
-log is on the host. A `blob` arrives as text and fails if it is not UTF-8.
+line runs on the controller. Mark a task `no_log` that would print one, a difference
+included: the inner log is on the host, and a converge shows the inner run's
+differences, but for a role that takes a secret
+([../linux.md#site_role](../linux.md#site_role)). A `blob` arrives as text and fails
+if it is not UTF-8.
 
 ## What a site provides
 

@@ -1,6 +1,6 @@
 ---
 # Written by fundament.linux.site_role for one run.
-- name: Site role {{ site_role_name }}
+- name: Site role {{ site_role_name }}{{ ', no diff since it takes secrets' if ansible_diff_mode and site_role_copy.takes_secrets else '' }}
   hosts: all
   gather_facts: true
   roles:

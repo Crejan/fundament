@@ -181,10 +181,9 @@ def test_the_child_runs_this_interpreter_isolated(tmp_path):
                         "--limit", f"@{tmp_path}/limit", "--check", "--diff", "--tags=a,b"]
 
 
-def test_a_dry_run_shows_the_diff_and_a_real_run_only_when_asked(tmp_path):
-    """--check passes --diff; --diff alone is a real run that shows it."""
-    assert "--diff" not in cfg.child_argv(tmp_path)
-    real = cfg.child_argv(tmp_path, diff=True)
+def test_a_converge_always_shows_the_diff_and_a_play_only_when_asked(tmp_path):
+    """A play's --check passes --diff; its --diff alone is a real run that shows it."""
+    real = cfg.child_argv(tmp_path)
     assert "--diff" in real and "--check" not in real
     assert cfg.playbook_argv(tmp_path, "fundament.x.y", check=True)[-2:] == ["--check", "--diff"]
     assert cfg.playbook_argv(tmp_path, "fundament.x.y", diff=True)[-1] == "--diff"

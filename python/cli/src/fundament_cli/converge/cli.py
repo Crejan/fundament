@@ -1,7 +1,8 @@
 """`fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
 [--rekey HOST]`
 
-Runs the product's `converge.yml` against the site, with a configuration and environment
+Runs the product's `converge.yml` against the site, always with --diff and the compact output
+(`fundament.core.compact`), with a configuration and environment
 the runner fixes (nothing from `ANSIBLE_*`, `ansible.cfg`, `~/.ansible` or `PYTHON*`), the
 automation key in a run-scoped agent and a run-scoped `ssh_config`. Refuses a site or
 product checkout that is not the operator's clean `main` (a guard, decision 40). No other
@@ -32,7 +33,15 @@ from fundament_secrets.errors import OperatorStep, SettingsError
 from fundament_secrets.site import add_site_option, public_rel, site_directory, split_part
 
 from . import boundary, release, report
-from .ansible_cfg import LOG, PLAY_REPORT, child_argv, child_env, write_config
+from .ansible_cfg import (
+    COMPACT_OUTPUT,
+    DEFAULT_OUTPUT,
+    LOG,
+    PLAY_REPORT,
+    child_argv,
+    child_env,
+    write_config,
+)
 from .errors import (
     FAILED,
     MISSING,
@@ -92,7 +101,7 @@ def parser() -> argparse.ArgumentParser:
                    help="phases, profile row tags or role names to run")
     p.add_argument("--check", action="store_true", help="ansible check mode, with --diff")
     p.add_argument("--diff", action="store_true",
-                   help="show what templates, copies and line edits change")
+                   help="name the mode in the report; a converge always shows what changes")
     p.add_argument("--no-hubs", action="store_true", help="do not refresh the limit's hubs")
     p.add_argument("--rekey", metavar="HOST",
                    help="accept the key this one host presents, for this run only (a "
@@ -354,14 +363,16 @@ class Context:
 class Plan:
     """What differs between the verbs: the hosts whose empty host-key slot stops the run, those
     whose key is decided and probed before the play, the run files, the child's command, the
-    host whose presented key this run accepts (`--rekey`), and for the pack of a part its two
-    ends (`ssh.End`): the one run whose agent holds the automation key of a second load."""
+    host whose presented key this run accepts (`--rekey`), for the pack of a part its two
+    ends (`ssh.End`): the one run whose agent holds the automation key of a second load, and
+    the child's console output."""
     hosts: Sequence[str]
     probed: Sequence[str]
     write: Callable[[Path], None]
     argv: Callable[[Path], list[str]]
     rekey: str | None = None
     ends: Sequence[Any] = ()
+    output: str = DEFAULT_OUTPUT
 
 
 def run_playbook(site_text: str, facts: dict[str, Any],
@@ -446,7 +457,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             keys = host_keys(site)
             out.mkdir(mode=0o700)
             facts.update(run_id=rid, output=str(out), log=str(out / LOG))
-            write_config(run, out, root, tools["ssh"])
+            write_config(run, out, root, tools["ssh"], plan.output)
             plan.write(run)
             # The view from the snapshot; public halves the gate writes go to the checkout.
             store = open_store(snap, public_root=site_dir / "public", checkout=site_dir)
@@ -574,8 +585,8 @@ def converge(args, facts: dict[str, Any]) -> int:
             targets.write_site_params(run, ctx.site, chosen.hosts)
 
         return Plan(chosen.hosts, run_hosts, write,
-                    lambda run: child_argv(run, check=args.check, diff=args.diff,
-                                           tags=args.tags), args.rekey)
+                    lambda run: child_argv(run, check=args.check, tags=args.tags),
+                    args.rekey, output=COMPACT_OUTPUT)
 
     return run_playbook(args.site, facts, plan_of)
 

@@ -23,6 +23,10 @@ from .settings import AGENT, socket_dir
 CONFIG = "ansible.cfg"
 NONE = "none"  # <run>/none: the path every search path setting names, never created
 PLAYBOOK = "fundament.core.converge"
+# The console output: ansible-core's for a lifecycle playbook, whose answers are its tasks'
+# lines; the product's compact one for the converge.
+DEFAULT_OUTPUT = "ansible.builtin.default"
+COMPACT_OUTPUT = "fundament.core.compact"
 INVENTORY = "site.fundament.yml"
 PLUGIN_FILTERS = "plugin_filters.yml"
 RUN_VARS = "run.yml"
@@ -53,8 +57,8 @@ PLUGIN_TYPES = ("action", "become", "cache", "callback", "cliconf", "connection"
                 "vars", "doc_fragment")
 
 
-def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
-        tuple[str, str, str, str]]:
+def settings(run: Path, out: Path, collections: Path, ssh: str,
+             output: str = DEFAULT_OUTPUT) -> list[tuple[str, str, str, str]]:
     """(section, key, value, reason) for every fixed setting, 55 of them: 46 of
     ansible-core's base settings, 4 options of the ssh connection plugin, 4 of the paramiko
     connection a `pct` guest takes and the report callback's path. `out` is the run's output
@@ -85,8 +89,8 @@ def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
         ("defaults", "vars_plugins_enabled", "",
          "no vars plugin: a host_vars/ or group_vars/ beside a source or playbook stays "
          "unread (the one setting written empty: ['']) enables nothing"),
-        ("defaults", "stdout_callback", "ansible.builtin.default",
-         "the console output is ansible-core's, not a plugin found elsewhere"),
+        ("defaults", "stdout_callback", output,
+         "the console output is ansible-core's or the release's, not a plugin found elsewhere"),
         ("defaults", "callbacks_enabled", "fundament.core.report",
          "the one extra callback writes the play's report"),
         ("defaults", "log_path", str(out / LOG), "the log goes with the run's outputs (B3)"),
@@ -144,10 +148,11 @@ def settings(run: Path, out: Path, collections: Path, ssh: str) -> list[
     return rows
 
 
-def ansible_cfg(run: Path, out: Path, collections: Path, ssh: str) -> str:
+def ansible_cfg(run: Path, out: Path, collections: Path, ssh: str,
+                output: str = DEFAULT_OUTPUT) -> str:
     """The configuration text: every setting under its section with its reason."""
     sections: dict[str, list[str]] = {}
-    for section, key, value, reason in settings(run, out, collections, ssh):
+    for section, key, value, reason in settings(run, out, collections, ssh, output):
         if not value and key != "vars_plugins_enabled":
             raise ValueError(f"[{section}] {key} would be written empty")
         sections.setdefault(section, []).append(f"# {reason}\n{key} = {value}".rstrip())
@@ -156,12 +161,13 @@ def ansible_cfg(run: Path, out: Path, collections: Path, ssh: str) -> str:
                           for s, lines in sections.items())
 
 
-def write_config(run: Path, out: Path, collections: Path, ssh: str) -> Path:
+def write_config(run: Path, out: Path, collections: Path, ssh: str,
+                 output: str = DEFAULT_OUTPUT) -> Path:
     """The configuration and the plugin filter file it names, into the run directory."""
     (run / PLUGIN_FILTERS).write_bytes(
         files("fundament_cli.converge").joinpath("data", PLUGIN_FILTERS).read_bytes())
     path = run / CONFIG
-    path.write_text(ansible_cfg(run, out, collections, ssh), encoding="utf-8")
+    path.write_text(ansible_cfg(run, out, collections, ssh, output), encoding="utf-8")
     return path
 
 
@@ -187,7 +193,7 @@ def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
 
 def mode_flags(*, check: bool = False, diff: bool = False) -> list[str]:
     """`--check` and `--diff`: a dry run always shows the differences, a real run
-    only when asked. A task writing a secret carries no_log or diff: false."""
+    when asked. A task writing a secret carries no_log or diff: false."""
     return [*(["--check"] if check else []), *(["--diff"] if check or diff else [])]
 
 
@@ -199,13 +205,13 @@ def playbook_argv(run: Path, playbook: str, *, check: bool = False,
             "-e", f"@{run / PLAY_VARS}", *mode_flags(check=check, diff=diff)]
 
 
-def child_argv(run: Path, *, check: bool = False, diff: bool = False,
-               tags: str | None = None) -> list[str]:
+def child_argv(run: Path, *, check: bool = False, tags: str | None = None) -> list[str]:
     """ansible-playbook in this interpreter, isolated (-I: no user site, no PYTHON*, no
-    script directory on sys.path), with the runner's own files only."""
+    script directory on sys.path), with the runner's own files only. Always with --diff: the
+    compact output shows what each changed task changes."""
     argv = [sys.executable, "-I", "-m", "ansible", "playbook", PLAYBOOK,
             "-e", f"@{run / RUN_VARS}", "--limit", f"@{run / LIMIT}",
-            *mode_flags(check=check, diff=diff)]
+            *mode_flags(check=check, diff=True)]
     if tags:
         argv.append(f"--tags={tags}")  # one word: a value is never read as an option
     return argv

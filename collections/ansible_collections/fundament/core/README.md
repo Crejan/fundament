@@ -16,6 +16,7 @@ only documents the action of its name.
 | `controller_wheels` | action | `doc/core.md#controller_wheels` |
 | `site_ca_sign` | action | `doc/core.md#site_ca_sign` |
 | `report` | callback | `doc/converge/index.md#the-report` |
+| `compact` | callback | `doc/converge/index.md#the-output` |
 | `converge` | playbook | `doc/converge/index.md#convergeyml` |
 
 Options of each plugin: `ansible-doc`. Paths are the product's `doc/`.
