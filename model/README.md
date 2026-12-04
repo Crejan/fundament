@@ -895,7 +895,8 @@ matches `source-interface` on the host. `targets` maps `input` and
 - `grants`: name -> `{description, group | account, commands, runas?,
   options?, hosts?}`: commands as absolute paths, or `[ALL]` alone (sudo's every
   command, listed by `fundament check` as a finding), `runas` (default `root`)
-  a user or `any`, `options` sudo options verbatim, `hosts` classes or
+  a user or `any`, `options` sudo Defaults settings as they are rendered
+  (`["!authenticate"]`; a tag such as `NOPASSWD` is refused), `hosts` classes or
   `infrastructure`, the derived hosts the site runs on (default every host). The
   active catalogue entries' `grants` blocks join them; a site grant named like one
   is refused.

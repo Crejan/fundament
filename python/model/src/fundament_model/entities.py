@@ -928,7 +928,7 @@ class Grant:
     account: str | None
     commands: tuple[str, ...]
     runas: str  # a user, or any
-    options: tuple[str, ...]  # sudo options verbatim
+    options: tuple[str, ...]  # sudo Defaults settings, verbatim
     hosts: tuple[str, ...] | None  # classes; None: every host
     origin: str | None = None  # the catalogue entry that contributes it; None: the site's
 

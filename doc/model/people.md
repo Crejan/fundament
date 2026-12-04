@@ -364,6 +364,15 @@ grant on every converged host, a type's on the type's providers, a class's
 on the class's hosts; `hosts` narrows to classes. `grants_on(site, host)`
 gives a converged host's grants.
 
+A grant's `options` are sudo Defaults settings (`name`, `!name` or `name=value`, the
+name in lowercase), bound to the grant's commands: a rendered drop-in holds them as
+`Defaults!<alias> <options>`, a directory's sudo rule as its sudo options. A grant that
+asks for no password states `options: ["!authenticate"]` (quoted: YAML reads a bare `!`
+as a tag). A sudoers tag (`NOPASSWD`, `NOEXEC`, `SETENV` and their like) belongs to a
+rule, not to a Defaults line, and the load refuses it, naming the setting to write
+instead. A lowercase name sudo does not know passes the load; where a drop-in is
+rendered, `visudo` refuses it at converge.
+
 A grant's `commands` are absolute paths, or `[ALL]`: sudo's own every command, alone in
 its list and rendered as such. It is allowed and never silent: `fundament check` lists each
 as a finding (`people.full_root`: the grant, its group, as whom and on which hosts). It is

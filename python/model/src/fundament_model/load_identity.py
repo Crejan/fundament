@@ -73,6 +73,18 @@ _DURATION = re.compile(r"\d+[smhdw]")
 SSH_KEY = re.compile(r"(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-[a-z0-9@.-]+)"
                   r" [A-Za-z0-9+/]+={0,2}( [ -~]+)?")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# How a Defaults setting begins: its name is lowercase. A sudoers tag is not one, and
+# visudo refuses the Defaults line that holds it.
+_SUDO_SETTING = re.compile(r"[!\s]*[a-z]")
+_SUDO_TAG_SETTINGS = {
+    "NOPASSWD": "!authenticate", "PASSWD": "authenticate",
+    "NOEXEC": "noexec", "EXEC": "!noexec",
+    "SETENV": "setenv", "NOSETENV": "!setenv",
+    "LOG_INPUT": "log_input", "NOLOG_INPUT": "!log_input",
+    "LOG_OUTPUT": "log_output", "NOLOG_OUTPUT": "!log_output",
+    "INTERCEPT": "intercept", "NOINTERCEPT": "!intercept",
+    "FOLLOW": "sudoedit_follow", "NOFOLLOW": "!sudoedit_follow",
+}
 # Mechanism defaults of the directory's global configuration.
 AUTH_TYPES = ("password", "passkey")
 ACCOUNT_SHELL = NOLOGIN
@@ -116,13 +128,21 @@ def grants_of(c: Check, raw: Any, where: str, origin: str | None = None) -> dict
         for cmd in commands:
             if cmd != GRANT_ALL and not cmd.startswith("/"):
                 c.add(f"{here}: command {cmd} is not an absolute path")
+        options = c.names(spec, "options", here)
+        for option in options:
+            if not _SUDO_SETTING.match(option):
+                setting = _SUDO_TAG_SETTINGS.get(option.strip().rstrip(":"))
+                instead = (f'"{setting}"' if setting else
+                           "a setting (name, !name or name=value)")
+                c.add(f"{here}: option {option} is no sudo Defaults setting, and visudo "
+                      f"refuses the Defaults line it would render into; write {instead}")
         hosts = spec.get("hosts", ACCESS_ALL)
         out[name] = Grant(
             name=name, description=str(spec["description"]),
             group=c.text(spec, "group", here, default=None, pattern=NAME),
             account=c.text(spec, "account", here, default=None, pattern=NAME),
             commands=commands, runas=c.login(spec, "runas", here, default="root"),
-            options=c.names(spec, "options", here),
+            options=options,
             hosts=None if hosts == ACCESS_ALL else c.names(spec, "hosts", here),
             origin=origin)
     return out
