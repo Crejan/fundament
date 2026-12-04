@@ -56,7 +56,7 @@ def test_a_product_entitlement_brings_its_group_and_its_right_to_the_types_provi
     assert [(e.entitlement, e.group, e.effect) for e in entitlement_effects(site, "quorum")] == [
         ("thread-scheduling-use", "ent-thread-scheduling-use",
          Effect("right", "thread-scheduling"))]
-    assert entitlement_effects(site, "jump") == []
+    assert [e.entitlement for e in entitlement_effects(site, "jump")] == ["approval-broker-admin"]
     assert bind_player(site, "quorum")["player_user_group"] == "ent-thread-scheduling-use"
     # Nobody holds it: it loads, and check says the right admits nobody.
     assert any(f.startswith(NOBODY) for f in site.findings)

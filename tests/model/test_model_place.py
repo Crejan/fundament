@@ -30,8 +30,7 @@ def desks(copy_hosted):
         "seat": {"type": "dcv", "provided_by": {"host": "desk1"}, "params": {"license": ""},
                  **office},
         "desks": {"type": "place", "provided_by": {"host": "docs"}, **office,
-                  "params": {"release": RELEASE, "binding": BINDING,
-                             "admin_groups": ["admins-it"]},
+                  "params": {"release": RELEASE, "binding": BINDING},
                   "publish": [{"names": ["desks"], "via": "web", "endpoint": "http",
                                "auth": {"oidc": {"groups": ["admins-it", "engineers"]}}}]}}
     copy_hosted.write("services.yml", services)
@@ -49,6 +48,9 @@ def test_a_site_without_a_realm_models_place_without_a_refusal(desks):
     [seat] = bound["place_import"]["resources"]
     # Groups as the gate asserts them under an issuer without a groups claim.
     assert seat["reserve_groups"] == ["engineers@example.org"]
+    # The administrators are the entitlement's, and the gate admits them unnamed.
+    assert seat["admin_groups"] == bound["place_admin_groups"] == ["ent-place-admin@example.org"]
+    assert "ent-place-admin@example.org" in bound["place_allowed_groups"]
     assert seat["capabilities"]["dcv"]["host"] == "desk1.office.example.org"
     seen = bind_dcv_server(site, "desk1")
     assert seen["dcv_server_login_mode"] == "gdm_autologin"

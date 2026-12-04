@@ -71,7 +71,9 @@ argument_specs:
         type: list
         elements: str
         required: true
-        description: The groups the gate admits, as it reports them. Bound, C(auth oidc groups).
+        description: >-
+          The groups the gate admits, as it reports them: C(auth oidc groups) of the publication
+          and the administrators' group. Bound.
       place_google_admin_email:
         type: str
         default: ""
@@ -98,7 +100,9 @@ argument_specs:
         type: list
         elements: str
         required: true
-        description: place's administrators' groups, as the gate reports them. Bound.
+        description: >-
+          The group of the entitlement bringing the right place-administration, as the gate
+          reports it. Bound.
       place_import:
         type: dict
         required: true

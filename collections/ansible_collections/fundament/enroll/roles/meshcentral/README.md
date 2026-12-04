@@ -5,7 +5,8 @@ with AMT, which have no Redfish BMC. Local accounts keep working beside OIDC, th
 the IdP is down.
 
 Inputs: bound `meshcentral_hostname`, `meshcentral_acme` (the service's `tls: acme`),
-`meshcentral_oidc_*` (from the site's IdP, the service's `admin_groups`); `meshcentral_title`,
+`meshcentral_oidc_*` (from the site's IdP; the site admins are the holders of the entitlement
+`remote-console-admin`, group `ent-remote-console-admin`); `meshcentral_title`,
 `meshcentral_node_series`, `meshcentral_acme_cert_dir`.
 
 Traps: runs as root, for 443 and the ACME key, largely symbolic to separate for a tool with

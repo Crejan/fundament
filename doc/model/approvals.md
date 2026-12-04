@@ -20,10 +20,13 @@ callers itself (`own_auth`). Parameters:
 | Param | Type | Meaning |
 |---|---|---|
 | `waiting_per_agent`, `max_connections`, `max_connections_per_address` | int, 5, 512, 64 | the tool's limits, its own defaults |
-| `administrators_group` | str, empty | an identity group whose members administer the broker |
 | `directory_max_age_seconds` | int, 259200 (three days) | on a site with a directory, the age past which the broker refuses [directory.json](#on-a-site-with-a-directory), from 60 to 31536000; not read on a local site |
 | `release` | record, required, `role_only` | the archive: exactly one of `path` (on the controller) and `url` (https), and its `sha256` |
 | `client_release` | record, empty | the release of `pledge` the site has pinned for its persons' machines: `tag`, the tag the source was built from, the one `pledge --version` names (`0.0.0 (release <tag>, built from <commit12>)`), such as `release-2026-11-30`: a letter or digit, then letters, digits, `.`, `_` or `-`, at most 64; never the name of the page the package is published under. `sha256`, the digest of what a person installs (today the darwin archive of that release), which the person compares by hand; `pledge` compares the tag only. `url`, where a person gets that file (https, optional, for the user guide alone). Left out, nobody is invited |
+
+Who administers it holds the entitlement `approval-broker-admin` the type contributes
+([groups.md#entitlements](groups.md#entitlements)): the group `ent-approval-broker-admin`, or the
+one the site maps it to. The broker reads it on its host.
 
 Its TLS is the host's from the site CA ([below](#tls-from-the-site-ca)). The offboarding blocks
 a leaver at it
@@ -489,7 +492,8 @@ On a site that binds a broker or a service for agents, refused at load:
 
 - two brokers, or a broker without exactly one provider host;
 - a service for agents with no broker on the site, an empty `groups`, or a
-  group that is no identity group; an `administrators_group` likewise;
+  group that is no identity group; a broker that states `administrators_group`, which
+  `approval-broker-admin` replaced;
 - two services of one `agents` type on one host, or such a service on a host
   the product does not converge;
 - a `porter` whose `person` is no row of `persons.yml`, or that leaves out
@@ -502,9 +506,8 @@ On a site that binds a broker or a service for agents, refused at load:
   named `approval-directory` on a site with a directory and a broker;
 - on a local site: a person a service for agents admits (enabled, with
   approval keys, in one of its groups) without an account on each of its
-  hosts (`local_users`); an `administrators_group` no account on the
-  broker's host carries, since the host then has no such group; a `porter`
-  whose `mail.account` is no local user of its host.
+  hosts (`local_users`); a `porter` whose `mail.account` is no local user of
+  its host.
 - an effect of `thread-scheduling-use` on a provider where the role does not run (a
   provider not on Debian), or a second entitlement bringing
   `thread-scheduling` to it ([groups.md#entitlements](groups.md#entitlements)).
@@ -536,7 +539,9 @@ the service's input with the same line, so the host is refused its converge
 and the load shows it once. The binding also refuses the host while
 `public/site/ca/approvals.pub` is missing, and while the broker's host has no
 DNS name. On a local site, a provider where no local user is in the group of
-`thread-scheduling-use` is a finding: the right admits nobody there.
+`thread-scheduling-use` is a finding: the right admits nobody there. So is a broker's host
+where none is in the group of `approval-broker-admin`; the broker is then given no
+administrators' group, since the host has none.
 On a directory site, a broker's host that is no realm member (or has no realm name) is refused
 the broker's input `approval_broker_directory_sync`; on a site with a directory, so is one the
 product does not converge ([above](#on-a-site-with-a-directory)).
@@ -604,7 +609,7 @@ the tools' install document's (section 9):
    again within a minute, so they notify nothing.
 8. `page.service.d/tls.conf` with `LoadCredential=`, and
    `page.service.d/administrators.conf` with `SupplementaryGroups=` where the
-   binding sets `administrators_group`, removed where it does not.
+   binding gives an administrators' group, removed where it does not.
 9. `page init` as `page-svc` where `register.json` is absent (it reads the
    settings, so it comes after them); the unit enabled; on a site with a directory the
    sync set up and, where due, run ([above](#on-a-site-with-a-directory)). A broker that
@@ -860,7 +865,10 @@ CA in each guest's own converge. So the runs go in this order:
    `identity`), installs and starts the root daemon, writes the service's
    files, runs setup, installs the units and starts the service.
 6. Converge the broker guest: its TLS pair, then the broker with `site.json`
-   listing the service guest, started.
+   listing the service guest, started. On a site with a directory the guest
+   resolves the group of `approval-broker-admin` before this run: the directory
+   server's converge creates it, on a hosted directory the site makes it at the
+   provider.
 7. Once every person's `pledge` is at `06cd3b1` or later: state
    `client_release` and converge the broker guest, then converge the service
    guest again. Its host certificate, which phase `harden` of step 5 wrote, is

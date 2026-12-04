@@ -42,6 +42,42 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### An administrator of a service holds an entitlement
+
+From the release where who administers `place`, the remote console and the approval broker holds an
+entitlement of the type ([../model/groups.md#entitlements](../model/groups.md#entitlements)). The
+params that named groups are gone, and a service that states one is refused at load with the
+entitlement:
+
+| Was, in `services.yml` | Entitlement | Group, unless mapped |
+|---|---|---|
+| `place`, `params.admin_groups` | `place-admin` | `ent-place-admin` |
+| `remote-console`, `params.admin_groups` | `remote-console-admin` | `ent-remote-console-admin` |
+| `approval-broker`, `params.administrators_group` | `approval-broker-admin` | `ent-approval-broker-admin` |
+
+Each is in force wherever its type is, whether the site stated the param or not. The group has tier
+`entitlement`: a mapping to a role group is refused. Several groups named before become the members
+of the one.
+
+| File or step | Change |
+|---|---|
+| `services.yml` | delete the param |
+| `identity.yml`, to keep a group of tier `entitlement` the site has | `entitlements: {place-admin: {group: <the group>}}`, likewise the others. One group stands for one entitlement |
+| `identity.yml`, where the administrators were a role group, or several groups | nothing on a directory or hosted directory site that takes the derived group. A group of the site's own name: `groups: {<name>: {tier: entitlement}}` and the mapping row |
+| `identity.yml`, a local site | `groups: {ent-approval-broker-admin: {tier: entitlement, gid: <a free gid>}}`, likewise the others |
+| `people.yml` | add the group to the profile of those who are to have it, so a new person gets it |
+| `persons.yml`, a local site | add the group to the `groups` of every person of such a profile, and of every other person who is to have it |
+| `services.yml`, the publication of `place` | may stop naming the administrators' group: the gate admits the entitlement's. Keep a group that is also a seat group or is to pass for another reason |
+| the issuer, with `groups_api: google` and a remote console | `customer_id` on the `oidc-issuer` provider, now needed whatever the console's params were |
+| the directory | the converge of the directory server creates a derived group, empty: add the members there (`ipa group-add-member <group> --users=<login>`). It renames and removes none |
+| a hosted directory | make the group at the provider, with a POSIX gid, and its members, before the converge: the broker's host cannot start its unit with a group it cannot resolve |
+| the converge | the directory server and the IdP first, then the hosts of `place`, the remote console and the broker |
+
+Without members nobody administers the service through a group. On a local site `fundament check`
+says so for the broker's host, which reads the group there; `place` and the remote console read it
+from the sign-in. A remote console that named no admin group now names one at its OIDC strategy;
+what MeshCentral does at such a sign-in with a site administrator made by hand was not tried.
+
 ### The chat server's backup holds files
 
 From the release where the backup of a `zulip` host holds the dump unpacked
@@ -486,8 +522,8 @@ one seat, since the helpers admit one account:
 
 | Was | Becomes |
 |---|---|
-| a `seat-manager` service, `params: {account, entitled_group, trusted_segments, shared_account}` | a `place` service, `params: {release, binding, admin_groups, accounts, sessions, token_ttl}` ([../workstation.md#how-a-site-models-it](../workstation.md#how-a-site-models-it)). Who may reserve a seat is its `dcv_server_seat_group`, no longer one group for all; a shared account is a name in `accounts` |
-| published with `auth: none`, the program's own sign-in | published with `auth: {oidc: {groups}}`: the administrators' groups and every seat group |
+| a `seat-manager` service, `params: {account, entitled_group, trusted_segments, shared_account}` | a `place` service, `params: {release, binding, accounts, sessions, token_ttl}` ([../workstation.md#how-a-site-models-it](../workstation.md#how-a-site-models-it)). Who may reserve a seat is its `dcv_server_seat_group`, no longer one group for all; a shared account is a name in `accounts` |
+| published with `auth: none`, the program's own sign-in | published with `auth: {oidc: {groups}}`: every seat group; the administrators are those of `place-admin` ([above](#an-administrator-of-a-service-holds-an-entitlement)) |
 | the seat manager's OIDC client at the site's IdP (callback `/auth/callback`) | the gate's client (callback `/oauth2/callback`), at the site's IdP or an external issuer |
 | the identity account with `auth: [keytab]`, its slot `account/<account>/keytab` | drop both; `place-dcv` is a command account the type declares: `fundament secret init account/place-dcv/ssh-key`, commit the public half |
 | the directory's sudo rule for that account (`identity.yml` grants) | drop it: the type's grant is the rule, on the seats |

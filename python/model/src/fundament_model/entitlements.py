@@ -4,7 +4,7 @@ derives its rules from a flow declared once (doc/model/groups.md)."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -30,11 +30,41 @@ RIGHTS = {
     "fieldbus-ports": "fundament.workstation.ethercat_cap",
     # Every NetworkManager polkit action without authentication.
     "network-connections": "fundament.network.workstation_network",
+    # A product service's administration: its role is given the group.
+    "place-administration": "fundament.workstation.place",
+    "remote-console-administration": "fundament.enroll.meshcentral",
+    "approval-broker-administration": "fundament.identity.approval_broker",
 }
+
+# The rights a service reads from the groups of a sign-in: no group on its host holds them.
+SIGN_IN_RIGHTS = frozenset({"place-administration", "remote-console-administration"})
 
 # Keys the product gave up, each with its name now; a site's row under an old one is refused.
 RENAMED = {"fieldbus": "fieldbus-use", "realtime": "realtime-use",
            "rt-tuning": "thread-scheduling-use", "netdev": "network-admin"}
+
+# Service params an entitlement of the type replaced: (type, param) -> entitlement.
+REPLACED_PARAMS = {("place", "admin_groups"): "place-admin",
+                   ("remote-console", "admin_groups"): "remote-console-admin",
+                   ("approval-broker", "administrators_group"): "approval-broker-admin"}
+
+
+def replaced_params(c: Check, type_name: str, given: Any, where: str) -> Any:
+    """A service's `params` without those an entitlement replaced, each stated one a problem
+    that says what to do instead."""
+    if not isinstance(given, dict):
+        return given
+    kept = {}
+    for key, value in given.items():
+        ent = REPLACED_PARAMS.get((type_name, str(key)))
+        if ent is None:
+            kept[key] = value
+            continue
+        c.add(f"{where}: param {key} is gone: who administers it holds the entitlement {ent}. "
+              f"Remove the param and give those persons the group {GROUP_PREFIX}{ent}, or map "
+              f"the entitlement in identity.yml to a group of tier {TIER}, never a role group: "
+              f"entitlements: {{{ent}: {{group: <that group>}}}}")
+    return kept
 
 
 def _right(c: Check, value: Any, where: str) -> str | None:
@@ -391,22 +421,35 @@ def _unprivileged_container(site: Site, host: str) -> bool:
         and bool(guest(site, host).options.get("unprivileged"))
 
 
+def gate_groups(site: Site, service: str, named: Iterable[str]) -> list[str]:
+    """The groups the gate of a service's `auth: oidc` publication admits: those the
+    publication names, and those of the entitlements of the service's type, whose holders no
+    site has to name there."""
+    own = site.catalogue.service_types[site.services[service].type].entitlements
+    found = entitlements(site)
+    return list(dict.fromkeys([*named, *(found[n].group or "" for n in sorted(own)
+                                         if n in found)]))
+
+
+def held_on(site: Site, host: str, group: str) -> bool:
+    """On a local site, whether a user of the host is in the group; else the host has none."""
+    return any(g == group for u in local_users(site, host) for g, _ in u.groups)
+
+
 def entitlement_findings(site: Site) -> list[str]:
     """Loads; reported by `fundament check`. On a local site, a right or limits in force on a
     host where no local user is in its group: the host has no such group and the effect
-    admits nobody. On any site, limits on an unprivileged container: setrlimit raises a hard
-    limit only with CAP_SYS_RESOURCE in the initial user namespace, which nothing in the
-    container holds, so pam_limits cannot raise one over the container's own."""
+    admits nobody; a right read from a sign-in's groups needs no user there. On any site,
+    limits on an unprivileged container: setrlimit raises a hard limit only with
+    CAP_SYS_RESOURCE in the initial user namespace, which nothing in the container holds, so
+    pam_limits cannot raise one over the container's own."""
     out = []
     local = backend(site) == "local"
     for host in sorted(site.hosts):
-        effects = entitlement_effects(site, host)
-        if not effects:
-            continue
-        users = local_users(site, host) if local else []
-        for e in effects:
+        for e in entitlement_effects(site, host):
             what = f"{e.effect.kind} {e.effect.value}"
-            if local and not any(g == e.group for u in users for g, _ in u.groups):
+            signed_in = e.effect.kind == "right" and e.effect.value in SIGN_IN_RIGHTS
+            if local and not signed_in and not held_on(site, host, e.group):
                 out.append(f"host {host}: entitlement {e.entitlement} brings {what}, and no "
                            f"local user there is in its group {e.group}, so it admits nobody; "
                            f"give a person with an account on {host} the group in "

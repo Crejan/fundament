@@ -81,7 +81,7 @@ from .entities import (
     public_file,
     site_option,
 )
-from .entitlements import group_limits, right_group
+from .entitlements import gate_groups, group_limits, held_on, right_group
 from .errors import ModelError
 from .guests import (
     GuestSpec,
@@ -2387,7 +2387,7 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
     # preset reads the user's groups itself, given the workspace's customer id.
     external = external_issuer(site)
     google = external is not None and external.groups_api == "google"
-    admins = list(svc.params.get("admin_groups", []))
+    admin = right_group(site, host, "remote-console-administration") or ""
     public = _fqdn(site, svc.publish[0].names[0]) if svc.publish else None
     return {
         "meshcentral_hostname": public or fqdn(site, host) or Refusal(
@@ -2403,12 +2403,12 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
         "meshcentral_oidc_secret": (
             Lookup(f"service/{svc.name}/oidc-client-secret") if idp else ""),
         "meshcentral_oidc_admin_groups": (
-            [group_mail(site, g) for g in admins] if google else admins),
+            [group_mail(site, admin) if google else admin] if idp else []),
         "meshcentral_oidc_google_customer_id": (
             (external.customer_id or Refusal(
                 f"service {svc.name}: the google preset reads groups with the workspace's "
                 "customer id; state customer_id on the issuer"))
-            if google and admins else ""),
+            if google else ""),
     }
 # fundament.linux.boot
 BOOT = "fundament.linux.boot"
@@ -2607,15 +2607,13 @@ def _place_logins(site: Site) -> list[dict[str, str]]:
     return [{"address": a, "login": decided[a]} for a in sorted(decided)]
 
 
-def _place_import(site: Site, host: str, svc: Any, named: Any, admitted: list[str]) -> Any:
+def _place_import(site: Site, host: str, svc: Any, named: Any, admin: str,
+                  admitted: list[str]) -> Any:
     """The resources place imports, one per seat, `named` giving a group as the gate asserts
-    it; a refusal where a group a seat or place names could not pass the gate."""
+    it; a refusal where a seat's group could not pass the gate."""
     problems: list[str] = []
-    admins = [str(g) for g in svc.params["admin_groups"]]
-    if not admins:
-        problems.append("admin_groups names no group")
     resources = []
-    wanted = {g: "admin_groups" for g in admins}
+    wanted: dict[str, str] = {}
     for seat in sorted(place_seats(site)):
         from .profile_table import level_values  # imports the catalogue, which imports us
 
@@ -2631,7 +2629,7 @@ def _place_import(site: Site, host: str, svc: Any, named: Any, admitted: list[st
             continue
         resources.append({
             "id": seat, "kind": "workstation", "name": seat,
-            "reserve_groups": [named(group)], "admin_groups": [named(g) for g in admins],
+            "reserve_groups": [named(group)], "admin_groups": [named(admin)],
             "capabilities": {"dcv": {
                 "host": name, "sessions": [str(x) for x in svc.params["sessions"]],
                 "accounts": [str(x) for x in svc.params["accounts"]]}}})
@@ -2657,7 +2655,8 @@ def bind_place(site: Site, host: str) -> dict[str, Any]:
     gated = pub is not None and pub.auth[0] == "oidc"
     no_gate = Refusal(f"{where}: place has no login of its own; publish it through the proxy "
                       "with auth: {oidc: {groups: [...]}}")
-    admitted = list(pub.auth[1]) if gated else []
+    admin = right_group(site, host, "place-administration") or ""
+    admitted = gate_groups(site, svc.name, pub.auth[1]) if gated else []
     external = external_issuer(site)
     google = external is not None and external.groups_api == "google"
 
@@ -2696,8 +2695,9 @@ def bind_place(site: Site, host: str) -> dict[str, Any]:
             Lookup(f"site/provider/{external.name}/service-account") if google else ""),
         "place_login_domain": site.info.base_domain if google else "",
         "place_login_addresses": _place_logins(site) if google else [],
-        "place_admin_groups": [named(str(g)) for g in svc.params["admin_groups"]],
-        "place_import": _place_import(site, host, svc, named, admitted) if gated else no_gate,
+        "place_admin_groups": [named(admin)],
+        "place_import": (
+            _place_import(site, host, svc, named, admin, admitted) if gated else no_gate),
         "place_ssh_user": PLACE_ACCOUNT,
         "place_ssh_key_ref": f"account/{PLACE_ACCOUNT}/ssh-key",
         "place_known_hosts": Refusal("; ".join(missing)) if missing else known,
@@ -3923,6 +3923,14 @@ def _directory_sync(site: Site, host: str, max_age: int) -> dict[str, Any] | Ref
             "kit_prefix": _level_value(site, host, KIT_PREFIX)}
 
 
+def _broker_administrators(site: Site, host: str) -> str:
+    """The group of the broker's administration, which it reads on its host; none on a local
+    site where no user there holds it, as the broker refuses a group the host lacks (the
+    load's finding says so)."""
+    group = right_group(site, host, "approval-broker-administration") or ""
+    return group if backend(site) != "local" or held_on(site, host, group) else ""
+
+
 def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
     """The broker's release, listeners and limits, the site file and directory.json (a local
     site) or how its host reads the directory for it, the converge's time, the approvals CA's
@@ -3943,7 +3951,7 @@ def bind_approval_broker(site: Site, host: str) -> dict[str, Any]:
     return {
         "approval_broker_release": release,
         "approval_broker_listen": [f"0.0.0.0:{_port(svc, 'https')}"],
-        "approval_broker_administrators_group": params["administrators_group"],
+        "approval_broker_administrators_group": _broker_administrators(site, host),
         "approval_broker_waiting_per_agent": params["waiting_per_agent"],
         "approval_broker_max_connections": params["max_connections"],
         "approval_broker_max_connections_per_address": params["max_connections_per_address"],

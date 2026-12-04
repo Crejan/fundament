@@ -17,6 +17,7 @@ from .entities import (
     Service,
     Site,
 )
+from .entitlements import replaced_params
 from .load_edge import publish_of, tls_of
 from .params import bind
 from .query import endpoint_segments, hosts_with_class, scrape_via, serving
@@ -170,7 +171,8 @@ def services_of(c: Check, data: Any, catalogue: Catalogue) -> dict[str, Service]
                                    type_name),
             units=(c.names(raw, "units", where) if "units" in raw
                    else stype.units if stype else ()),
-            params=bind(c, stype.params, raw.get("params"), where, unstated) if stype else {},
+            params=bind(c, stype.params, replaced_params(c, stype.name, raw.get("params"), where),
+                        where, unstated) if stype else {},
             forwards=_forwards(c, raw.get("forwards"), endpoints, where),
             backup=c.text(raw, "backup", where, default=None, pattern=NAME),
             publish=publish_of(c, raw.get("publish"), where), delivery=tls[1],

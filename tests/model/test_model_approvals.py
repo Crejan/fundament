@@ -78,7 +78,7 @@ def _shape(value, expected: dict, optional: tuple[str, ...] = ()) -> None:
 
 
 def test_the_two_views_have_the_shape_of_the_tools_stage_2_files(copy_two):
-    _bind(copy_two, "jump", "quorum", ["team"], administrators_group="team")
+    _bind(copy_two, "jump", "quorum", ["team"])
     _approver(copy_two, "carol")
     _approver(copy_two, "dave", verified=False)
     people = copy_two.data("persons.yml")
@@ -202,8 +202,9 @@ def test_an_agents_type_runs_once_per_host(copy_two):
     ({"agents": {"groups": []}}, "service agents: groups is empty"),
     ({"agents": {"groups": ["nobody-here"]}},
      "service agents: group nobody-here is no identity group of the site"),
-    ({"approvals": {"administrators_group": "nobody-here"}},
-     "service approvals: administrators_group nobody-here is no identity group"),
+    ({"approvals": {"administrators_group": "team"}},
+     "service approvals: param administrators_group is gone: who administers it holds the "
+     "entitlement approval-broker-admin"),
     ({"approvals": {"release": {"path": "/srv/a.tar.gz", "url": "https://example.net/a",
                                 "sha256": SHA}}},
      "service approvals param release: exactly one of path (on the controller) and url"),

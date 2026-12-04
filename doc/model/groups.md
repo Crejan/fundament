@@ -143,6 +143,19 @@ The product's entitlements:
 | `fieldbus-use` | class `realtime` | `ent-fieldbus-use` | right `fieldbus-ports`: use the fieldbus ports with raw sockets and set their link | `fundament.workstation.ethercat_cap`, the group of `/etc/sudoers.d/ethercat-cap` ([../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap](../workstation.md#realtime_limits-rt_tools-realtime_tuning-ethercat_cap)) |
 | `realtime-use` | class `workstation`; delivered `at` `fundament.workstation.realtime_limits`, on every host with the profile `workstation` | `ent-realtime-use` | limits `rtprio: 90, nice: -20, memlock: unlimited`: run realtime-scheduled code | `fundament.linux.group_limits` |
 | `network-admin` | class `workstation` | `ent-network-admin` | right `network-connections`: every NetworkManager action without authentication, on every device NetworkManager manages, the uplink included | `fundament.network.workstation_network`, a polkit rule ([../network.md#interfaces](../network.md#interfaces)) |
+| `place-admin` | type `place` | `ent-place-admin` | right `place-administration`: administer `place` and every desktop | `fundament.workstation.place`: `admin_groups` of `/etc/p-lace.toml` and of every imported seat, and a group the gate admits ([../workstation.md#place](../workstation.md#place)) |
+| `remote-console-admin` | type `remote-console` | `ent-remote-console-admin` | right `remote-console-administration`: site administrator of the remote console | `fundament.enroll.meshcentral`, `siteadmin` of the OIDC strategy ([../enroll.md#meshcentral](../enroll.md#meshcentral)) |
+| `approval-broker-admin` | type `approval-broker` | `ent-approval-broker-admin` | right `approval-broker-administration`: administer the broker | `fundament.identity.approval_broker`: the broker's `administrators_group` and the unit's supplementary group ([approvals.md#the-broker](approvals.md#the-broker)) |
+
+**Read from a sign-in.** `place` and the remote console read their administrators from the groups
+the sign-in asserts, under an issuer with `groups_api: google` the group's address. No host needs
+the group. The gate of a service with `auth: {oidc: {groups}}` admits the groups of its type's
+entitlements besides those the publication names, so `ent-place-admin` is named nowhere. The
+broker reads its group on its host.
+
+**Params replaced.** `admin_groups` of `place` and of `remote-console` and `administrators_group`
+of `approval-broker` are gone; a service that states one is refused at load. What a site does:
+[../operate/repin.md#an-administrator-of-a-service-holds-an-entitlement](../operate/repin.md#an-administrator-of-a-service-holds-an-entitlement).
 
 **Renamed.** Four names are gone, and a row of `identity.yml` `entitlements` under an old one
 is refused at load with the new one:
@@ -213,7 +226,9 @@ entitlements bringing one right to one host (the role takes one group), `limits`
 `brings`, limits values on a mapping row of an entitlement that brings no limits, a site
 entitlement's class that is no class. Several entitlements may bring limits to one host, one
 line set per group. Findings: on a local site, a right or limits in force on a host where no
-local user is in its group (the host then has no such group, and the effect admits nobody);
+local user is in its group (the host then has no such group, and the effect admits nobody),
+the rights a service reads from a sign-in aside (`place-administration`,
+`remote-console-administration`);
 on any site, limits on an unprivileged container, where no process may raise a hard limit
 over the container's own.
 
@@ -248,7 +263,7 @@ site's identity system offers.
 
 | Effect | Directory site | Hosted directory site | Local site |
 |---|---|---|---|
-| `right` | the product role that delivers it, on the host; the group resolves through SSSD | the same; the group resolves through SSSD over the provider's LDAP | the same; the group is a local group `local_accounts` creates where a user on the host holds it |
+| `right` | the product role that delivers it, on the host; the group resolves through SSSD, or the service reads it from a sign-in | the same; the group resolves through SSSD over the provider's LDAP | the same; the group is a local group `local_accounts` creates where a user on the host holds it |
 | sudo grant (`grants`; not yet attached to an entitlement) | a sudo rule in the directory (`freeipa_server_grants`), read through SSSD; a grant to an account the directory does not hold, and every grant on a host outside the realm, is a drop-in `admin_keys` writes | a sudoers drop-in `ldap_client` writes from `grants_on` | `/etc/sudoers.d/fundament-grants`, written by `local_accounts` from `grants_on` |
 | `limits` | a host file, `group_limits`; the group resolves through NSS (SSSD) | the same | the same; the group resolves through the local group file |
 | capability or device access | no effect kind of its own: the fieldbus ports are the right `fieldbus-ports`, delivered like any right | the same | the same |
@@ -299,7 +314,6 @@ sentence what a member may do, for the user guide
 | `ssh_server_allow_groups` ([fundament.linux.ssh_server](../linux.md#the-ported-host-roles)) | class or host value | a login by ssh: where the list is set, sshd admits only members of its groups, a backstop to the access rules | none; the role refuses a list without `root` |
 | `seat-manager` param `entitled_group` ([fundament.workstation.seat_manager](../workstation.md#seat_manager)) | `services.yml` | may reserve a seat, read from the token's groups claim | the binding refuses a name that is no identity group ([inventory.md#refused-inputs](inventory.md#refused-inputs)) |
 | `realm.cert_profiles.<name>.requires_group` ([fundament.identity.ipa_cert](../identity.md#ipa_cert)) | `identity.yml` | a user certificate of the first profile; a user outside the group gets none | must be an identity group |
-| `approval-broker` param `administrators_group` ([fundament.identity.approval_broker](approvals.md#the-broker)) | `services.yml` | administers the broker; the unit takes the group as supplementary group | must be an identity group; on a local site an account on the broker's host carries it |
 | `player` param `groups`, any type flagged `agents` ([approvals.md#a-service-for-agents](approvals.md#a-service-for-agents)) | `services.yml` | their agents may use the service; the groups reach the broker's site file | non-empty, identity groups; on a local site every admitted person with approval keys has an account on the host |
 | `idp` param `recovery_group` ([fundament.identity.keycloak](../identity.md#keycloak)) | `services.yml` | a recovery window: the login path to register a passkey | an entitlement, in no profile and no grant ([idp.md#the-recovery-group](idp.md#the-recovery-group)) |
 | account `pubkeys_from_group` ([fundament.identity.ipa_group_pubkeys](../identity.md#ipa_group_pubkeys)) | `identity.yml` | the members' keys are the account's key set; on a local site through `local_users` | must be an identity group |
@@ -308,7 +322,6 @@ sentence what a member may do, for the user guide
 | estate `group` ([cloud.md#booking-estates](cloud.md#booking-estates)) | `cloud.yml` | an account on the estate's nodes and full sudo there (`cloud_node_image_sudo_group`) | an identity group with a gid |
 | segment `members` ([people.md#vpn-identities](people.md#vpn-identities)) | `segments.yml` | a VPN identity on the segment | must be an identity group |
 | publication `auth: {oidc: {groups}}`, a portal's `sso.groups`, a relying party's `groups` ([idp.md](idp.md)) | `services.yml`, `segments.yml`, `identity.yml` | passes the gate, the portal, the party | must be identity groups |
-| `remote-console` param `admin_groups` ([fundament.enroll.meshcentral](../enroll.md#meshcentral)) | `services.yml` | site admin on an OIDC login | none |
 | `dashboard_roles`, a receiver's `group` ([operations.md#observability](operations.md#observability)) | `observability.yml` | a Grafana role; the chat receiver's subscription | must be identity groups |
 
 ### Resource limits
@@ -336,6 +349,9 @@ needs, [approvals.md](approvals.md)). `people.yml` has a profile `operator` with
 `groups: [crew, ent-thread-scheduling-use]`; `persons.yml` a person `ada` with `uid: 2001`,
 `profile: operator` and `groups: [crew, ent-thread-scheduling-use]`. The hosts: `rig1` and `ws1` of
 class `workstation`, `files1` of a class the access rules do not name, serving no persons.
+
+The broker brings `approval-broker-admin` to its host: until a local user there is in
+`ent-approval-broker-admin`, nobody administers it and `fundament check` says so.
 
 The service makes the type `player` active, and with it `thread-scheduling-use`: its group is
 `ent-thread-scheduling-use`, its effect the right `thread-scheduling`, delivered on `rig1`, the type's

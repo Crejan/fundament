@@ -43,8 +43,10 @@ argument_specs:
         type: str
         required: true
         description: >-
-          The identity group whose members administer the broker; empty for none. The settings
-          name it and the unit's drop-in gives it to the process. Bound.
+          The group of the entitlement bringing the right approval-broker-administration, whose
+          members administer the broker; empty for none, as on a local site where no user of
+          the host is in it. The settings name it and the unit's drop-in gives it to the
+          process. Bound.
       approval_broker_waiting_per_agent:
         type: int
         required: true

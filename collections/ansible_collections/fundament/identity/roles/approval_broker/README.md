@@ -17,6 +17,10 @@ On a site with a directory the role writes no `directory.json`: it sets up the k
 `fundament-approval-directory`, runs it once where the sync changed or the file is missing, and
 states `directory_max_age_seconds`; the timer is `monitored_job`'s (job `approval-directory`).
 
+Who administers the broker holds the entitlement `approval-broker-admin`; the host must resolve
+its group (`ent-approval-broker-admin` unless mapped) before the broker restarts. On a hosted
+directory the site makes it at the provider, with a POSIX gid.
+
 Inputs: all bound by `bind_approval_broker` (release, listeners, limits, the site file,
 directory.json or how the sync reads it, the converge's time, the public halves, the key's slot,
 the certificates, `client_release`: the pinned `pledge` as tag and `sha256:<hex>`, empty where

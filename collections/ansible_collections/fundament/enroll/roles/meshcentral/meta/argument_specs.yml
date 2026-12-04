@@ -52,7 +52,9 @@ argument_specs:
         type: list
         elements: str
         required: true
-        description: Groups promoted to site admin at an OIDC login; empty promotes nobody. Bound.
+        description: >-
+          Groups promoted to site admin at an OIDC login, the group of the entitlement bringing
+          the right remote-console-administration; empty without an IdP. Bound.
       meshcentral_oidc_google_customer_id:
         type: str
         default: ""

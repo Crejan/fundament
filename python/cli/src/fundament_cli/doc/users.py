@@ -46,7 +46,7 @@ from fundament_model.bindings import host_name_fqdn
 from fundament_model.datasets import export_options
 from fundament_model.derived import COMMAND_ORIGIN
 from fundament_model.entities import ACCESS_ALL, GRANT_ALL, Ref, Service, ServiceType, Share, Site
-from fundament_model.entitlements import entitlement_hosts, entitlements
+from fundament_model.entitlements import entitlement_hosts, entitlements, gate_groups
 from fundament_model.errors import ModelError
 from fundament_model.memo import per_site
 from fundament_model.people import (
@@ -797,7 +797,8 @@ def _passes(site: Site, svc: Service, auth: tuple[str, Any], groups: set[str]) -
     """How a member of the groups passes a publication's gate; None where they do not."""
     kind, value = auth
     if kind == "oidc":
-        if value and not set(value) & groups:
+        admitted = gate_groups(site, svc.name, value)
+        if admitted and not set(admitted) & groups:
             return None
         return "you sign in with your site account"
     if kind == "basic":

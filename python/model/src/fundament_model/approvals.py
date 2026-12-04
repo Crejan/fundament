@@ -388,10 +388,10 @@ def _groups(site: Site, svc: Service, names: list[str], what: str) -> list[str]:
             for g in names if g not in site.identity.groups]
 
 
-def _local_accounts(site: Site, agents: list[AgentService], broker: Service | None) -> list[str]:
+def _local_accounts(site: Site, agents: list[AgentService]) -> list[str]:
     """A local site: every person a service for agents admits (enabled, approval keys, in
     one of its groups) has an account on each of its hosts (`local_users`), since the
-    person's name is the login there; the administrators' group is on the broker's host."""
+    person's name is the login there."""
     out = []
     for a in agents:
         users = {u.name for u in local_users(site, a.host) if u.kind == "person"}
@@ -401,12 +401,6 @@ def _local_accounts(site: Site, agents: list[AgentService], broker: Service | No
                 out.append(f"service {a.service}: person {p.login} (group {', '.join(through)}) "
                            f"has no account on {a.host}; give one of the host's classes one of "
                            "the person's groups in identity.yml access")
-    group = broker.params["administrators_group"] if broker else ""
-    for host in providers(site, broker.name) if group else ():
-        if not any(g == group for u in local_users(site, host) for g, _ in u.groups):
-            out.append(f"service {broker.name}: no account on {host} is in administrators_group "
-                       f"{group}, so the host has no such group and the broker refuses it; "
-                       "give one of the host's classes the group in identity.yml access")
     return out
 
 
@@ -450,8 +444,6 @@ def check_approvals(site: Site) -> list[str]:
         if len(providers(site, svc.name)) != 1:
             problems.append(f"service {svc.name}: one host provides the broker "
                             "(provided_by: {host: ...})")
-        group = svc.params["administrators_group"]
-        problems += _groups(site, svc, [group] if group else [], "administrators_group")
         problems += _release(svc) + _client_release(svc)
         low, high = DIRECTORY_MAX_AGE
         if not low <= svc.params["directory_max_age_seconds"] <= high:
@@ -484,7 +476,7 @@ def check_approvals(site: Site) -> list[str]:
             problems.append(f"person {name}: the approval tools refuse {name} as a person's "
                             "name; a person with approval_keys takes another login")
     if not problems and backend(site) == "local":
-        problems += _local_accounts(site, agents, brokers[0] if brokers else None)
+        problems += _local_accounts(site, agents)
         problems += _porter_accounts(site)
     return problems
 

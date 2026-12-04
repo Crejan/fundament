@@ -27,6 +27,7 @@ SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
 PREFIX = "fundament.identity.approval_broker."
 AS_OF = "2026-11-24T10:15:00Z"
 SHA = "0" * 64
+ADMINS = "ent-approval-broker-admin"
 
 # The members of the tools' examples (crates/p-age/contrib: page.json, site.json,
 # directory.json), written here rather than vendored.
@@ -47,13 +48,13 @@ def _public(kind: str = "ed25519") -> str:
                                              serialization.PublicFormat.OpenSSH).decode()
 
 
-def _site(tmp_path: Path, release: bool = True, group: str = "team") -> Path:
+def _site(tmp_path: Path, release: bool = True, administered: bool = True) -> Path:
     """A copy of the local fixture site binding a broker on jump, a service for agents on
     quorum, carol with approval keys, and the two public halves the store writes."""
     site = tmp_path / "example-two"
     shutil.copytree(SITES / "example-two", site)
     services = yaml.safe_load((site / "services.yml").read_text())
-    broker: dict = {"administrators_group": group}
+    broker: dict = {}
     if release:
         broker["release"] = {"path": "/srv/tools.tar.gz", "sha256": SHA}
     services["approvals"] = {"type": "approval-broker", "provided_by": {"host": "jump"},
@@ -65,6 +66,11 @@ def _site(tmp_path: Path, release: bool = True, group: str = "team") -> Path:
     persons = yaml.safe_load((site / "persons.yml").read_text())
     persons["carol"]["approval_keys"] = {
         p: {"key": _public("p256" if p != "confirmed" else "ed25519")} for p in PURPOSES}
+    if administered:
+        identity = yaml.safe_load((site / "identity.yml").read_text())
+        identity["groups"][ADMINS] = {"tier": "entitlement", "gid": 2003}
+        (site / "identity.yml").write_text(yaml.safe_dump(identity, sort_keys=False))
+        persons["carol"]["groups"].append(ADMINS)
     (site / "persons.yml").write_text(yaml.safe_dump(persons, sort_keys=False))
     for ref in ("site/ca/approvals", "service/approvals/signing-key"):
         half = site / "public" / f"{ref}.pub"
@@ -97,7 +103,7 @@ def test_the_files_the_role_renders_have_the_shape_of_the_tools_examples(tmp_pat
     settings = _render("page.json.j2", bound)
     assert set(settings) == SETTINGS
     assert settings["log"] == "stderr" and settings["listen"] == ["0.0.0.0:8443"]
-    assert settings["administrators_group"] == "team"
+    assert settings["administrators_group"] == ADMINS
     assert all(type(settings[k]) is int for k in ("waiting_per_agent", "max_connections",
                                                   "max_connections_per_address"))
     view = _render("site.json.j2", bound)
@@ -109,8 +115,8 @@ def test_the_files_the_role_renders_have_the_shape_of_the_tools_examples(tmp_pat
     assert set(directory) == DIRECTORY
     assert (directory["as_of"], directory["active"], directory["members"]) == (
         AS_OF, ["carol"], {"team": ["carol"]})
-    # The settings name the administrators' group only where the binding sets one.
-    assert set(_render("page.json.j2", _bound(_site(tmp_path / "none", group="")))) == (
+    # A local site whose broker host has no holder has no such group: the settings name none.
+    assert set(_render("page.json.j2", _bound(_site(tmp_path / "none", administered=False)))) == (
         SETTINGS - {"administrators_group"})
 
 

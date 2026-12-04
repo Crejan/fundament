@@ -37,7 +37,7 @@ from fundament_model.bindings import Refusal, bind_opnsense_converge
 from fundament_model.derived import ADMITS, APPLIED, COVERED, OFF, implicit_flows
 from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import AT_HOST, Flow, Ref, Site
-from fundament_model.entitlements import entitlement_hosts, entitlements
+from fundament_model.entitlements import entitlement_hosts, entitlements, gate_groups
 from fundament_model.errors import ModelError
 from fundament_model.firewalls import firewall_off, firewall_role
 from fundament_model.holders import NARROWS, WIDENS, held_rows
@@ -631,11 +631,12 @@ def firewall_state(site: Site, host: str) -> str:
 
 # --- services and people -------------------------------------------------------------------
 
-def _auth_text(auth: tuple[str, Any], link: Linker) -> str:
+def _auth_text(site: Site, service: str, auth: tuple[str, Any], link: Linker) -> str:
     kind, value = auth
     if kind == "none":
         return "none"
     if kind == "oidc":
+        value = gate_groups(site, service, value)
         return "oidc" + (f" ({', '.join(value)})" if value else "")
     if kind == "network":
         return "network " + ", ".join((*(link("segment", s) for s in value.segments),
@@ -655,14 +656,14 @@ def service_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
             for p in publications(site, proxy):
                 published[p.service].append({"names": ", ".join(p.names),
                                              "via": link("service", proxy),
-                                             "auth": _auth_text(p.auth, link)})
+                                             "auth": _auth_text(site, p.service, p.auth, link)})
     out = []
     for svc in sorted(site.services.values(), key=lambda s: s.name):
         for pub in svc.publish:
             if pub.via == "self":
                 published[svc.name].append({
                     "names": ", ".join(f"{n}.{site.info.base_domain}" for n in pub.names),
-                    "via": "self", "auth": _auth_text(pub.auth, link)})
+                    "via": "self", "auth": _auth_text(site, svc.name, pub.auth, link)})
         out.append({"name": svc.name, "type": svc.type, "note": svc.note,
                     "providers": providers(site, svc.name),
                     "endpoints": ", ".join(_endpoint_text(e, link) for e in svc.endpoints),
@@ -728,7 +729,7 @@ def group_uses(site: Site, link: Linker) -> dict[str, list[str]]:
         for pub in svc.publish:
             kind, value = pub.auth
             if kind == "oidc":
-                for g in value or ():
+                for g in gate_groups(site, svc.name, value):
                     out[g].append(f"sign-in to {link('service', svc.name)}'s published name")
         stype = site.catalogue.service_types.get(svc.type)
         rights = set(stype.user_rights) if stype is not None else set()

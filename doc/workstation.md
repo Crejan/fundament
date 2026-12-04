@@ -160,7 +160,8 @@ asserts no display name.
 
 **Seats.** The providers of `dcv` services, a booking estate's node class aside. The import makes one
 resource per seat: the host's name as its id, its FQDN, `reserve_groups` the seat's
-`dcv_server_seat_group`, `admin_groups` the service's, and the capability `dcv`.
+`dcv_server_seat_group`, `admin_groups` the group of the entitlement `place-admin`, and the capability
+`dcv`.
 
 **The dcv adapter** (`fundament_host.place_dcv`, beside [dcv_server](#dcv_server)) is the manager's part
 of the seat protocol, one process per question:
@@ -195,17 +196,18 @@ desktops:
     release: {url: "https://releases.example.org/place.tar.gz", sha256: "<64 hex digits>"}
     binding: {url: "https://releases.example.org/p_ermit-<version>-cp312-abi3-<platform>.whl",
               sha256: "<64 hex digits>"}
-    admin_groups: [it-admins]
     sessions: [ubuntu-xorg]
   publish:
-    - {names: [desktops], via: web, endpoint: http, auth: {oidc: {groups: [it-admins, engineers]}}}
+    - {names: [desktops], via: web, endpoint: http, auth: {oidc: {groups: [engineers]}}}
 ```
 
 Beside it the site holds: a reverse proxy to publish through (`web` above), a `prometheus` service, a
 `dcv` service on the seats, `dcv_server_seat_group` per seat class, a zoned segment under each seat (its
 name is what `place` and the viewer reach), and the issuer's client for the service
-(`https://<name>/oauth2/callback`; with an external issuer registered by hand). The publication admits
-`admin_groups` and every seat group. Slots, in the site directory:
+(`https://<name>/oauth2/callback`; with an external issuer registered by hand). The publication names
+every seat group. Who administers `place` and every desktop holds the entitlement `place-admin`
+([model/groups.md#entitlements](model/groups.md#entitlements)), group `ent-place-admin` unless mapped;
+the gate admits it without the publication naming it. Slots, in the site directory:
 
 | Slot | How |
 |---|---|
@@ -327,7 +329,8 @@ spelled out.
 | `dcv_server_session_owner` (str, default empty) | host | A named console owner, sudo for `dcv` |
 | Service of type `seat-manager` with `params: {account, entitled_group, trusted_segments, shared_account}` | `services.yml` | The seat manager's host, its account (an identity account with `auth: [keytab]` whose groups the seats' access admits), who may reserve, whose sources its verify endpoints trust; published through the proxy, which derives its OIDC client |
 | Directory sudo rule for the seat manager's account | `identity.yml` grants | Runs `/usr/local/sbin/_fundament-server-claim-helper` and the release helper as root without a password, on the seats' class |
-| Service of type `place` with `params: {release, binding, admin_groups, accounts, sessions, token_ttl}`, published with `auth: {oidc: {groups}}` | `services.yml` | [How a site models it](#how-a-site-models-it); instead of a seat manager, whose account, keytab, sudo rule and checkout it needs none of |
+| Service of type `place` with `params: {release, binding, accounts, sessions, token_ttl}`, published with `auth: {oidc: {groups}}` | `services.yml` | [How a site models it](#how-a-site-models-it); instead of a seat manager, whose account, keytab, sudo rule and checkout it needs none of |
+| Members of the entitlement `place-admin`'s group, `ent-place-admin` | directory or `persons.yml` | Who administers `place` and every desktop; a site with a group of its own maps it in `identity.yml` |
 | `seat_manager_checkout` (path, required) | host or class | The seat manager's checkout on the controller |
 | `seat_manager_dashboard_url_template` (str, default empty) | host or class | A seat's dashboard link, `{instance}` and `{hostname}` substituted in the browser; empty hides it |
 | `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum |

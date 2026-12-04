@@ -64,8 +64,8 @@ prints, and imports the secret into the slot it names.
   callback is the type's `google_callback`, `/login/google`. Under an external issuer without
   `groups_api` the binding refuses: Grafana's generic provider needs the issuer's endpoints.
 - the remote console uses MeshCentral's `google` preset, which reads groups itself given the
-  workspace's `customer_id` (an `oidc-issuer` field, required once `admin_groups` is set); the
-  admin groups are named by mail.
+  workspace's `customer_id` (an `oidc-issuer` field, required where the site has a remote
+  console); the group of `remote-console-admin` is named by mail.
 
 **The captive portal admits the domain** (operator, 2026-11-18). Under an external issuer whose
 token carries no groups, nothing between the provider and the appliance's OIDC plugin can check

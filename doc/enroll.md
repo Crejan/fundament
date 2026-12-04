@@ -127,8 +127,11 @@ Traps:
 
 ## meshcentral
 
-Under an external issuer with `groups_api: google`, the OIDC strategy takes the `google` preset with the
-workspace's `customer_id` and the admin groups by mail ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
+Its site administrators are the holders of the entitlement `remote-console-admin`
+([model/groups.md#entitlements](model/groups.md#entitlements)), group `ent-remote-console-admin` unless
+mapped, promoted at an OIDC login. Under an external issuer with `groups_api: google`, the OIDC strategy
+takes the `google` preset with the workspace's `customer_id` and that group by mail
+([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
 
 The console of machines with AMT, on the provider of a `remote-console` service. Node from NodeSource
 (the key armored, under `signed-by`), MeshCentral from npm under `/opt/meshcentral`, once; an upgrade is by
@@ -303,7 +306,8 @@ Traps:
 | A DHCP provider of a known kind (class `firewall`) on the `internal` and `management` segments, reachable over SSH | `services.yml`, the operator's SSH configuration | `discover`, `adopt` |
 | `host/<host>/bmc-admin-password`, or `shared_slots: {bmc-admin-password: site/...}` | the store, `site.yml` | One administrator password per host or per site |
 | `bmc_setup_attributes*`, `bmc_setup_power_restore_policy`, `bmc_setup_admin_password_name` | hardware row, class params, host params | The BIOS, in the vendor's registry names |
-| A service of type `remote-console`, `tls`, `admin_groups`; a publication where the site has an IdP | `services.yml` | `meshcentral` |
+| A service of type `remote-console`, `tls`; a publication where the site has an IdP | `services.yml` | `meshcentral` |
+| Members of the entitlement `remote-console-admin`'s group, `ent-remote-console-admin` | directory or `persons.yml` | Who is site administrator of the console |
 | `meshcentral_title`, `pxe_server_keyboard`, `pxe_server_rescue_user`, `pxe_server_grub_timeout` | class params | Optional, with defaults |
 
 The model's `bios` keys on a hardware row and a host (`secure_boot`, `power_on_ac`) are not read here:
