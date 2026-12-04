@@ -57,6 +57,47 @@
       changed_when: false
       check_mode: false
 
+# Not seen on a real directory yet: what cert-find and cert-show print for a deleted or preserved
+# entry, and a wrong "nothing" would pass a valid certificate. So no answer counts for a login
+# without an entry in the users' base (`ask.users`, over the socket `ask.realm` names), where
+# neither stands; deleted and never there look the same. The revocation above has run all the same.
+# This block is the whole rule: it goes once the hand check of doc/operate/offboard-person.md has
+# shown that output.
+- name: Take no answer for a person without a live entry
+  block:
+    - name: Read whether the person has a live entry
+      ansible.builtin.command:
+        argv:
+          - ldapsearch
+          - -LLL
+          - -o
+          - ldif-wrap=no
+          - -Y
+          - EXTERNAL
+          - -H
+          - "ldapi://%2Frun%2Fslapd-{{ ask.realm | replace('.', '-') }}.socket"
+          - -b
+          - "{{ ask.users }}"
+          - "(uid={{ ask.by }})"
+          - "1.1"
+      register: leaver_certificate_entry
+      changed_when: false
+      check_mode: false
+
+    - name: Stop for a person without a live entry
+      ansible.builtin.fail:
+        msg: >-
+          The directory holds no live entry of {{ ask.by }} (deleted, preserved or never there),
+          and what its CA's tools show of such a person is not yet checked on a real directory
+          (doc/operate/offboard-person.md).{{
+          ' Serials it names as not revoked: ' ~ leaver_certificate_serials | join(', ') ~ '.'
+          if leaver_certificate_serials else '' }}
+      vars:
+        leaver_certificate_serials: >-
+          {{ revoke_shown.results | fundament.identity.ipa_live_serials }}
+      when: >-
+        leaver_certificate_entry.stdout_lines | select('match', '(?i)^dn:') | list | length == 0
+
 - name: Answer for the directory's CA
   ansible.builtin.set_fact:
     leaver_answer:

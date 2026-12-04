@@ -153,6 +153,14 @@ def _asked(holder: str, host: str, ask: str, by: str, login: str,
                   inputs={"login": login, **(inputs or {})})
 
 
+def _entries(site: Site, directory: Mapping[str, Any]) -> dict[str, str]:
+    """Where a directory's persons have their live entries, as its server reads them over
+    ldapi: the realm names the socket, `users` is the base."""
+    info = realm(site)
+    base = ",".join(f"dc={label}" for label in info.domain.split("."))
+    return {"realm": info.name, "users": f"{directory['users']},{base}"}
+
+
 def _identity(site: Site, login: str, person: Person | None) -> list[Holder]:
     """What stands beside the account system: the directory's and the provider's own."""
     kind = backend(site)
@@ -166,8 +174,10 @@ def _identity(site: Site, login: str, person: Person | None) -> list[Holder]:
         info = realm(site)
         servers = ", ".join(info.servers)
         # One CA for the realm: asked on one server.
+        service = directory_services(site)[0]
+        directory = site.catalogue.service_types[site.services[service].type].directory
         out.append(_asked("directory certificate", info.servers[0], "directory_certificate",
-                          login, login, {"service": directory_services(site)[0]}))
+                          login, login, {"service": service, **_entries(site, directory)}))
         if any(a.pubkeys_from_group for a in active_accounts(site).values()):
             out.append(Holder(
                 "shared logins' keys", servers,
@@ -204,10 +214,9 @@ def _types(site: Site, login: str, person: Person | None) -> list[Holder]:
             if stype.leaver["ask"] == "idp":
                 inputs["idp_realm"] = svc.params["realm"]
             if stype.directory:
-                base = ",".join(f"dc={label}" for label in realm(site).domain.split("."))
                 inputs |= {"recovery_group": recovery_group(site) or "",
-                           "realm": realm(site).name, "users": f"{stype.directory['users']},{base}",
-                           "default_groups": list(DIRECTORY_DEFAULT_GROUPS)}
+                           "default_groups": list(DIRECTORY_DEFAULT_GROUPS),
+                           **_entries(site, stype.directory)}
             by = login if stype.leaver["by"] == "login" else mail
             out.append(_asked(name, host, stype.leaver["ask"], by, login, inputs))
     return out

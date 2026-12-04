@@ -169,15 +169,23 @@ def test_a_broker_row_ends_only_by_a_stored_block_or_a_person_it_does_not_know(t
 
 
 # The directory's tools as the task files read them in raw mode: `nobody` holds no certificate,
-# `quill` holds two until they are revoked, and of `mute`'s one the CA cannot answer.
+# `quill` holds two until they are revoked, and of `mute`'s one the CA cannot answer. `gone` is
+# deleted and named no certificate; `kept` is preserved, so only a search beside the users' base
+# finds its entry, and the CA names two.
 IPA = """#!/bin/sh
 here=${0%/*}
 case "${0##*/} $1" in
     "kinit -c") cat >/dev/null; echo "$2" >> "$here/tickets"; echo ticket > "$2" ;;
     "kdestroy -c") : > "$2" ;;
+    "ldapsearch -LLL")
+        case "$*" in
+            *"(uid=gone)"*) ;;
+            *"-b cn=users,cn=accounts,dc="*"(uid=kept)"*) ;;
+            *) echo "dn: uid=somebody" ;;
+        esac ;;
     "ipa cert-find")
         case "$2" in
-            --user=nobody) echo "0 certificates matched"; exit 1 ;;
+            --user=nobody|--user=gone) echo "0 certificates matched"; exit 1 ;;
             --user=mute) echo "  serial_number: 99" ;;
             *) printf '  serial_number: %s\\n' 11 12 ;;
         esac
@@ -192,11 +200,9 @@ esac
 """
 
 
-def test_a_revoked_certificate_is_not_held_at_the_directory_ca(tmp_path: Path):
-    """Status reads the CA in check mode, where a task not marked a read does not run and its
-    silence would read as nothing held; it revokes nothing and leaves no ticket. After the
-    offboarding's revocation the row is nothing; a serial the CA cannot answer for is not
-    asked."""
+def _directory_ca(tmp_path: Path):
+    """The directory CA's real task file against the stand-ins: a run of asks, each a login and
+    whether the offboarding ends it, and what the run stated."""
     ask = next(a for a in leaver.asks(load_site(SITES / "example"), "alice")
                if a["file"] == "directory_certificate")
     tasks = tmp_path / "tasks"
@@ -206,11 +212,11 @@ def test_a_revoked_certificate_is_not_held_at_the_directory_ca(tmp_path: Path):
     assert lookup in copy.read_text()
     copy.write_text(copy.read_text().replace(lookup, "'no-password'"))
     bin_ = tmp_path / "bin"
-    for tool in ("ipa", "kinit", "kdestroy"):
+    for tool in ("ipa", "kinit", "kdestroy", "ldapsearch"):
         stand_in(bin_ / tool, IPA)
     path = f"{bin_}{os.pathsep}{os.environ['PATH']}"
 
-    def rows(asks: list[tuple[str, bool]], *extra: str) -> list[tuple[str, str]]:
+    def run(asks: list[tuple[str, bool]], *extra: str) -> dict:
         playbook = tmp_path / "ask.yml"
         playbook.write_text(yaml.safe_dump([{"hosts": "docs", "gather_facts": False, "tasks": [
             {"ansible.builtin.include_tasks": str(tasks / "leaver.yml"),
@@ -222,19 +228,45 @@ def test_a_revoked_certificate_is_not_held_at_the_directory_ca(tmp_path: Path):
         said = done.stdout + done.stderr
         assert done.returncode == 0, said
         line = next(x for x in said.splitlines() if x.strip().startswith("docs: {"))
-        return [(r["state"], r["detail"])
-                for r in json.loads(line.split("docs: ", 1)[1])["person_status"]]
+        return json.loads(line.split("docs: ", 1)[1])
 
-    held, nothing, mute = rows([("quill", False), ("nobody", False), ("mute", False)],
-                               "--check")
+    return run, bin_
+
+
+def _states(stated: dict) -> list[tuple[str, str]]:
+    return [(r["state"], r["detail"]) for r in stated["person_status"]]
+
+
+def test_a_revoked_certificate_is_not_held_at_the_directory_ca(tmp_path: Path):
+    """Status reads the CA in check mode, where a task not marked a read does not run and its
+    silence would read as nothing held; it revokes nothing and leaves no ticket. After the
+    offboarding's revocation the row is nothing; a serial the CA cannot answer for is not
+    asked."""
+    run, bin_ = _directory_ca(tmp_path)
+    asks = [("quill", False), ("nobody", False), ("mute", False)]
+    held, nothing, mute = _states(run(asks, "--check"))
     assert held == ("held", "serial 11; serial 12")
     assert nothing == ("nothing", "")
     assert mute[0] == "not asked" and "could not answer for one" in mute[1]
     assert not (bin_ / "revoked").exists()
-    assert rows([("quill", True)]) == [("nothing", "")]
+    assert _states(run([("quill", True)])) == [("nothing", "")]
     assert (bin_ / "revoked").read_text().split() == ["11", "12"]
     tickets = (bin_ / "tickets").read_text().split()
     assert len(tickets) == 4 and not any(Path(t).exists() for t in tickets)
+
+
+def test_a_deleted_or_preserved_person_is_not_asked_at_the_directory_ca(tmp_path: Path):
+    """Until the hand check has shown what the CA's tools print for such an entry, no answer of
+    theirs counts for a login without a live one: not where no certificate is named, nor where
+    two are. The offboarding revokes what is named and still does not end the holder."""
+    run, bin_ = _directory_ca(tmp_path)
+    gone, kept = _states(run([("gone", False), ("kept", False)], "--check"))
+    assert gone[0] == kept[0] == "not asked"
+    assert "no live entry of gone" in gone[1] and "11, 12" in kept[1]
+    ended = run([("gone", True), ("kept", True)])
+    assert ["no live entry" in row["failed"] for row in ended["person_offboard"]] == [True] * 2
+    assert "person_status" not in ended
+    assert (bin_ / "revoked").read_text().split() == ["11", "12"]
 
 
 def _names(path: Path) -> list[str]:

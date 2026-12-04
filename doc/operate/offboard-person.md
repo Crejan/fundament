@@ -47,7 +47,7 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 | 1 | approval broker | blocks the person, `page block LOGIN` on the broker's host ([below](#the-approval-broker)) | `page status` there: the line `blocked persons:` |
 | 2 | hosted directory | removes every group membership and the SSH keys, then suspends the user, then signs it out; a person the provider does not know is no failure | the provider: active, memberships, keys |
 | 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; a preserved entry is not disabled again but is ended otherwise and says so; clears its SSH keys | the entry over ldapi |
-| 3 | directory certificate | on one directory server, revokes the person's certificates at the directory's CA that it does not say are revoked (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder) | the CA, with the admin's ticket; a CA that cannot answer for a serial is `not asked` |
+| 3 | directory certificate | on one directory server, revokes the person's certificates at the directory's CA that it does not say are revoked (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder) | the CA, with the admin's ticket; a CA that cannot answer for a serial is `not asked`, and so is, [for now](#the-directory-ca-and-a-deleted-or-preserved-entry), a person without a live entry |
 | 4 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
 | 5 | online signer | revokes every certificate still valid issued to the person | the signer's journal and its revocation list; a signer whose journal does not reach back, or whose list cannot be read, is `not asked` |
 | 6 | dashboards | ends the sessions through the admin API, disables the user ([below](#applications-with-a-session-of-their-own)) | the admin API |
@@ -306,6 +306,50 @@ reach back as far as its longest validity reads `not asked` in steps 4 and 5, as
 7. On the signer's host: `sudo systemctl stop step-ca`, then on the controller `fundament person
    status --site <site> <throwaway>`. See: the signer's row `not asked` with `no CRL from`. Then
    `sudo systemctl start step-ca` on the signer's host.
+
+### The directory CA and a deleted or preserved entry
+
+What `ipa cert-find` and `ipa cert-show` print for a deleted or preserved entry has not been seen
+on a real directory, and a wrong `nothing` would let an offboarding pass over a valid certificate.
+So until the steps below are recorded, the row `directory certificate` is `not asked` for such a
+person, whatever the two tools answer. The line tells them by one read on the server the CA is
+asked on: an entry of the login in the directory's users' container, over ldapi. A disabled entry
+stands there, and nothing changes for it. A deleted and a preserved entry do not, and neither does
+a login the directory never had: deleted and never there cannot be told apart, so both are
+`not asked`. What the commands exit with for such a person:
+
+- `fundament person status`: 1.
+- `fundament person offboard`: 1. It still revokes the certificates `cert-find` names, and says
+  `not ended:` for the directory certificate. With `--check` it revokes nothing, names the row
+  among those it would end and exits 1.
+- A run that is refused or cannot start exits 2, 3 or 4 as ever.
+
+Recording the steps does not lift the rule by itself: that is a change of the product, made on
+what steps 3 and 5 showed.
+
+Do it once, on a real directory, with a second throwaway person like the first, whose entry is
+live. `<login>` is theirs.
+
+1. On the controller: `fundament play --site <site> identity.issue_certificate -e host=<directory
+   host> -e person=<login>`. See: no failed task.
+2. On the directory host: `kinit admin`, then `ipa cert-find --user=<login> --sizelimit=0 --raw`.
+   See: one `serial_number`. Note it as `<serial>`.
+3. On the directory host: `ipa user-del <login> --preserve`, then `ipa cert-find --user=<login>
+   --sizelimit=0 --raw; echo "exit $?"` and `ipa cert-show <serial> --raw; echo "exit $?"`. Keep
+   the whole output of both: whether the find still names `<serial>`, and whether the show says
+   `revocation_reason`.
+4. In the site directory: set the row to `enabled: false`, `left: <today>`, `fundament check
+   --site <site>`, commit. On the controller: `fundament person status --site <site> <login>; echo
+   "exit $?"`. See: the row `directory certificate` `not asked` with `no live entry`, and `exit 1`.
+5. On the directory host: `ipa user-del <login>` (the preserved entry goes for good), then the two
+   commands of step 3 again. Keep the whole output of both.
+6. Step 4's command again. See: the same row and exit.
+7. On the directory host: unless step 5 shows the certificate revoked, `ipa cert-revoke <serial>
+   --revocation-reason=0`. Then `ipa cert-show <serial> --raw` and `kdestroy`. See:
+   `revocation_reason`.
+
+Keep the date, the product commit, the outputs of steps 3 and 5 and the results in the site's
+decisions file. Valid for that commit only.
 
 ## Who does what
 
