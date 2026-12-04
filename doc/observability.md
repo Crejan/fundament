@@ -366,7 +366,7 @@ A service left out leaves its role out. "Default" is what applies when the row i
 | `retention.metrics_days`, `metrics_size` | TSDB retention | 90 days, 20GB |
 | `retention.logs_days` | log store | 30 days |
 | `retention.archive_days` | raw archive generations | 90 |
-| `dashboard_roles.admin`, `editor` | identity groups mapped to dashboard roles | everyone a viewer |
+| `dashboard_roles.admin`, `editor` | identity groups mapped to dashboard roles; on a directory site the roles that [hold](model/groups.md#what-a-role-holds) one too | everyone a viewer |
 | `diag.identities.<login>.nouns` | narrows one identity | every noun of the host |
 | `packs.<id>.params` | the pack parameters below | the defaults below |
 

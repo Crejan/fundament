@@ -42,6 +42,29 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### A role holds groups
+
+From the release where a role group's row may list `holds`
+([../model/groups.md#what-a-role-holds](../model/groups.md#what-a-role-holds)). A site that writes
+none gets one change: `fundament check` names each entitlement in force that no role holds and
+nobody is known to ([../model/findings.md#finding-entitlement-nobody-holds](../model/findings.md#finding-entitlement-nobody-holds)).
+
+| File or step | Change |
+|---|---|
+| `identity.yml`, the role's row | `holds: [<groups of tier entitlement>]`: what every holder of the role has |
+| `people.yml` | take those groups out of every profile with that role; the load refuses a profile that lists one |
+| `identity.yml`, a local site | a `gid` for each held group where a person or account is in the role; a derived group takes a row of its own: `ent-<name>: {tier: entitlement, gid: <a free gid>}` |
+| `persons.yml`, a local site | the held groups may leave the rows of the role's persons: the load derives them |
+| `identity.yml`, a directory or hosted directory site | leave off `holds` a group a program reads as one name; the load says which |
+| class and host values, the site's own roles | where one names a held group (`ssh_server_allow_groups`), name the role beside it |
+| an application behind a sign-in that maps groups to rights of its own | map the role group too |
+| `acknowledged.yml` | an entitlement given person by person on purpose: acknowledge its line with who is given it |
+| the converge | the directory server and every host and service that reads the group; the broker's directory sync follows at its next run |
+| the directory or the provider, once | memberships persons already have of their own stay, and a line dropped from `holds` ends nothing for them: remove those the role now says (`ipa group-remove-member <group> --users=<login>`, or the provider's console) |
+
+The role inputs `ethercat_cap_group`, `workstation_network_group` and `ipa_cert_required_group`
+are lists now, under the names with an `s`; they are bound, so no site value changes.
+
 ### The remote console installs a pinned MeshCentral release
 
 From the release where the remote console's role installs MeshCentral from a lock

@@ -160,8 +160,8 @@ asserts no display name.
 
 **Seats.** The providers of `dcv` services, a booking estate's node class aside. The import makes one
 resource per seat: the host's name as its id, its FQDN, `reserve_groups` the seat's
-`dcv_server_seat_group`, `admin_groups` the group of the entitlement `place-admin`, and the capability
-`dcv`.
+`dcv_server_seat_group`, `admin_groups` the group of the entitlement `place-admin` (on a directory
+site with the roles that hold it), and the capability `dcv`.
 
 **The dcv adapter** (`fundament_host.place_dcv`, beside [dcv_server](#dcv_server)) is the manager's part
 of the seat protocol, one process per question:
@@ -206,8 +206,9 @@ Beside it the site holds: a reverse proxy to publish through (`web` above), a `p
 name is what `place` and the viewer reach), and the issuer's client for the service
 (`https://<name>/oauth2/callback`; with an external issuer registered by hand). The publication names
 every seat group. Who administers `place` and every desktop holds the entitlement `place-admin`
-([model/groups.md#entitlements](model/groups.md#entitlements)), group `ent-place-admin` unless mapped;
-the gate admits it without the publication naming it. Slots, in the site directory:
+([model/groups.md#entitlements](model/groups.md#entitlements)), group `ent-place-admin` unless mapped,
+or a role that [holds](model/groups.md#what-a-role-holds) it; the gate admits them without the
+publication naming them. Slots, in the site directory:
 
 | Slot | How |
 |---|---|
@@ -299,7 +300,8 @@ written for its group by `fundament.linux.group_limits` ([model/groups.md#limits
 diagnostics. `realtime_tuning` is what the source's
 realtime kernel role did beside the kernel: IRQs and workqueues pinned to the housekeeping CPUs at boot, watchdogs on
 them, governor and cap, PL1 through RAPL, irqbalance off, low-latency ports. Housekeeping is the host's CPUs minus the
-isolated set, never declared. `ethercat_cap` gives the group of the class's entitlement `fieldbus-use` CAP_NET_RAW
+isolated set, never declared. `ethercat_cap` gives the group of the class's entitlement `fieldbus-use`, and
+on a directory site the roles that [hold](model/groups.md#what-a-role-holds) it, CAP_NET_RAW
 through wrappers that work on a network mount, where `setcap` cannot, and the port tuning by sudo with the setters
 spelled out.
 
@@ -330,7 +332,7 @@ spelled out.
 | Service of type `seat-manager` with `params: {account, entitled_group, trusted_segments, shared_account}` | `services.yml` | The seat manager's host, its account (an identity account with `auth: [keytab]` whose groups the seats' access admits), who may reserve, whose sources its verify endpoints trust; published through the proxy, which derives its OIDC client |
 | Directory sudo rule for the seat manager's account | `identity.yml` grants | Runs `/usr/local/sbin/_fundament-server-claim-helper` and the release helper as root without a password, on the seats' class |
 | Service of type `place` with `params: {release, binding, accounts, sessions, token_ttl}`, published with `auth: {oidc: {groups}}` | `services.yml` | [How a site models it](#how-a-site-models-it); instead of a seat manager, whose account, keytab, sudo rule and checkout it needs none of |
-| Members of the entitlement `place-admin`'s group, `ent-place-admin` | directory or `persons.yml` | Who administers `place` and every desktop; a site with a group of its own maps it in `identity.yml` |
+| Members of the entitlement `place-admin`'s group, `ent-place-admin`, or of a role that holds it | directory or `persons.yml` | Who administers `place` and every desktop; a site with a group of its own maps it in `identity.yml` |
 | `seat_manager_checkout` (path, required) | host or class | The seat manager's checkout on the controller |
 | `seat_manager_dashboard_url_template` (str, default empty) | host or class | A seat's dashboard link, `{instance}` and `{hostname}` substituted in the browser; empty hides it |
 | `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum |
@@ -343,7 +345,7 @@ spelled out.
 | `realtime_tuning_ring_size` (int, default 4096) | class | Ring of those ports |
 | `realtime_tuning_max_freq` (str, default empty) | CPU row | cpufrequtils `MAX_SPEED`; a cap with thermal headroom |
 | `realtime_tuning_power_limit_w` (int, default 0) | hardware row | PL1 where the firmware exposes none |
-| Members of the entitlement `fieldbus-use`'s group, `ent-fieldbus-use` | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus-use: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)). The right lands on every host that runs the role, a site class that takes the profile `realtime` without the class included, once a host of the class `realtime` puts `fieldbus-use` in force; a site with no such host declares a site entitlement bringing `fieldbus-ports` to its class, or the binding refuses its hosts |
+| Members of the entitlement `fieldbus-use`'s group, `ent-fieldbus-use`, or of a role that holds it | directory or `persons.yml` | Who gets the wrappers and the port setters; a site with a group of its own maps it in `identity.yml`, `entitlements: {fieldbus-use: {group: <its group>}}` ([model/groups.md](model/groups.md#entitlements)). The right lands on every host that runs the role, a site class that takes the profile `realtime` without the class included, once a host of the class `realtime` puts `fieldbus-use` in force; a site with no such host declares a site entitlement bringing `fieldbus-ports` to its class, or the binding refuses its hosts |
 | `ethercat_cap_port_glob` (str, required) | class | A sudoers glob of the ports, such as `fb[0-9]` |
 
 ## Cloud nodes

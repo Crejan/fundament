@@ -170,9 +170,9 @@ ada:
 - The admitted persons of such a host are the enabled rows that list one of its groups. An `all`
   entry's role groups have no members there, since no row can list them. Administrators reach the
   host with the automation key and their `root: true` keys, as every host.
-- The word `root` and the shape `ent-<area>-root` are those proposed in
+- The word `root` and the shape `ent-<area>-root` are those of
   [roles-and-entitlements-follow-one-naming](roles-and-entitlements-follow-one-naming.md). This
-  record does not depend on it: any name works. That draft also lets a role hold groups and keeps
+  record does not depend on it: any name works. That record also lets a role hold groups and keeps
   `access` to role groups. A model-held group is given person by person, so no role holds it, and
   the load refuses that too; the exception for `access` would be this record's.
 - The group and the grant stay two rows.

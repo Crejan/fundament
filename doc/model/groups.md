@@ -20,7 +20,8 @@ stay where they are and are linked: [people.md](people.md), [idp.md](idp.md),
 access entry naming another tier is refused ("only role groups decide where someone logs
 in", [people.md#realm-and-access](people.md#realm-and-access)). A person profile holds
 exactly one role group. On a directory site with `realm.hbac: allow-all`, a profile's role
-group that no access rule names is refused.
+group that no access rule names is refused. Its row may say what every holder of the role has
+([below](#what-a-role-holds)).
 
 **Entitlement.** A right held person by person. A profile holds any number of them beside
 its role group ([people.md#person-profiles](people.md#person-profiles)). No access rule
@@ -63,7 +64,8 @@ One home per backend ([people.md#the-backend-is-derived](people.md#the-backend-i
 | `hosted-ldap` | the provider | the `identity.onboard` playbook adds the profile's groups at the provider, `identity.offboard` removes every membership ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)); a person row's `groups` is refused |
 
 Where the model needs a directory person's groups (the person slots,
-`secret_slots._groups`), it reads the profile's groups.
+`secret_slots._groups`), it reads the profile's groups and what its role
+[holds](#what-a-role-holds).
 
 An account's `groups` are structural memberships: the directory server converges them with
 the account, and on a local site they are the local user's groups
@@ -166,7 +168,7 @@ is refused at load with the new one:
 | `fieldbus` | `fieldbus-use` | `ent-fieldbus` |
 | `realtime` | `realtime-use` | `ent-realtime` |
 | `rt-tuning` | `thread-scheduling-use` | `ent-rt-tuning` |
-| `netdev` (a group, the default of `workstation_network_group`) | `network-admin` | `netdev` |
+| `netdev` (a group, once the default of the polkit rule's input) | `network-admin` | `netdev` |
 
 A site keeps the group it has by mapping the new entitlement to it. The product derives the
 old group no more, so the site declares its row, of tier `entitlement`, with the gid it has:
@@ -272,6 +274,84 @@ site's identity system offers.
 The directory holds sudo rules, HBAC rules and SELinux user maps centrally, and nothing for
 resource limits: the FreeIPA API has `sudorule`, `hbacrule` and `selinuxusermap` and no object
 for limits, and SSSD's responders are `nss`, `pam`, `sudo`, `autofs`, `ssh`, `pac` and `ifp`.
+
+## What a role holds
+
+A role group's row may list `holds`: groups of tier `entitlement`, the derived group of a
+product entitlement, the group a site mapped one to, or any other of the site's. Every holder of
+the role has them, at any time. A [person profile](people.md#person-profiles) acts once, when it
+creates a person; a hold also reaches the persons who exist, so a new entitlement is given to a
+role in one line.
+
+```yaml
+groups:
+  role-developer:
+    tier: role
+    holds: [ent-fieldbus-use, ent-realtime-use]
+```
+
+The load refuses (`holds.check_holds`):
+
+- `holds` on a row whose tier is not `role`;
+- a name that is no identity group, the derived group of an entitlement that is not in force on
+  the site among them (that group does not exist);
+- a group of another tier, the role itself, the IdP's `recovery_group`, a name listed twice;
+- a person profile that lists a group its role holds: at onboarding it would add a membership of
+  the person's own, which stays when the person changes role;
+- on a local site, a held group without a `gid` where a person or an account is in the role.
+
+Holding gives no login: `access` names role groups only, and a right on a host reaches a holder
+only where they have an account ([above](#how-a-group-reaches-a-host)).
+
+**Local site.** The person rows are the memberships, so the load derives them: a person, a
+`service` or a `shared` account in a role is also in the groups the role holds. Every reader sees
+it, programs of others included, and no row has to list a held group.
+
+**Directory and hosted directory site.** Nobody is made a member: nothing is written at the
+directory or the provider, and no group is nested in another. The product names the role beside
+the group wherever it names the group (`people.standing_groups`). **The directory's console does
+not show it**: there a holder of the role is a member of the role alone. The people page and the
+user guide `fundament doc` writes, and `fundament person status`, say what a role holds.
+
+| Reader of a group | With the roles that hold it |
+|---|---|
+| sudo grant, the directory's rule (`freeipa_server`) | the rule takes each; a role of the model that no longer stands in it is taken out at the converge |
+| sudo grant, drop-in (`ldap_client`, `admin_keys`) | a line per group; the file is written whole |
+| right `network-connections` (`workstation_network`) | the polkit rule tests each |
+| right `fieldbus-ports` (`ethercat_cap`) | the sudo lines per group |
+| limits (`group_limits`) | the same lines per role |
+| right `place-administration` (`place`) | the admin groups, the gate and every imported seat |
+| right `remote-console-administration` (`meshcentral`) | the list of site administrators |
+| a gate or sign-in that reads a token's groups: publications, the documentation portal, a relying party | each is admitted. An application that maps groups to rights of its own does not learn it: whoever sets it up maps the role group too |
+| the groups of a service for agents (the broker's directory sync) | the members of a holding role count as members of the named group |
+| `dashboard_roles` | the role path tests each |
+| account `pubkeys_from_group` (`ipa_group_pubkeys`) | the members of each give their keys |
+| certificate profile `requires_group` (`ipa_cert`) | a direct member of any |
+| `known_by`, watched groups, a person's slots | a holding role counts; a watched group watches the roles that hold it |
+
+**One name only.** Where a program takes a single group, the load refuses a role that holds the
+group it reads and says which program cannot be told; the persons get the membership at the
+directory or the provider:
+
+- the thread-scheduling daemon's `user_group` (right `thread-scheduling`);
+- the approval broker's administrators (right `approval-broker-administration`);
+- the seat manager's `entitled_group`;
+- a booking estate's `group`;
+- the desktop seat helpers' `dcv_server_seat_group`;
+- a share's `group`, which owns its export directory.
+
+**Not read through a hold.** A value the site states itself (`ssh_server_allow_groups`, a site
+role's input, an alert receiver's `group`) is taken as written: name the role beside the group
+where the input takes a list. A VPN segment's `members`, login (HBAC and the hosted access
+list) and the token's groups claim, which carries the person's own groups, are as without a
+hold.
+
+**A dropped line ends the right** at the next converge of what reads it (on the broker, its next
+directory sync). A membership a person has of their own, from a profile or by hand, stays until
+someone removes it.
+
+An entitlement in force that no role holds and nobody is known to is a
+[finding](findings.md#finding-entitlement-nobody-holds).
 
 ## What a group carries on a host
 

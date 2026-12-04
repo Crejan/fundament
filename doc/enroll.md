@@ -129,7 +129,7 @@ Traps:
 
 Its site administrators are the holders of the entitlement `remote-console-admin`
 ([model/groups.md#entitlements](model/groups.md#entitlements)), group `ent-remote-console-admin` unless
-mapped, promoted at an OIDC login. Under an external issuer with `groups_api: google`, the OIDC strategy
+mapped, or of a role that [holds](model/groups.md#what-a-role-holds) it, promoted at an OIDC login. Under an external issuer with `groups_api: google`, the OIDC strategy
 takes the `google` preset with the workspace's `customer_id` and that group by mail
 ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
 

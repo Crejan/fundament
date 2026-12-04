@@ -56,7 +56,10 @@ here.
 Order: the host's name, the packages, the install on a first run, the backup wrapper, IPA started, the
 firewall pin, the web certificate, then inside one admin ticket: ticket policy, global config,
 certificate issuance, groups, RBAC scaffold, accounts, grants, members, host keys, HBAC. The ticket
-is removed in `always`, because one left behind is valid for the ticket life.
+is removed in `always`, because one left behind is valid for the ticket life. A grant's sudo rule
+names its group and the roles that [hold](model/groups.md#what-a-role-holds) it. The binds only add,
+so a membership set by hand stays; a role of the model that no longer stands in a rule of the model
+is taken out of it.
 
 **The name on an LXC guest**. `ipa-server-install` needs `hostname` to answer the FQDN. A
 Proxmox start writes the guest's config hostname, which `lxc_container` sets to the realm name, whole
@@ -118,8 +121,8 @@ files, reloads httpd and runs `ipa-certupdate`. A path unit runs it on renewal. 
 
 ## ipa_group_pubkeys
 
-An account with `pubkeys_from_group` gets the keys of that group's enabled members, read over ldapi and
-written whole, so someone who leaves or is disabled loses the key on the next run. It has no dependency,
+An account with `pubkeys_from_group` gets the keys of that group's enabled members, and of those of
+the roles that [hold](model/groups.md#what-a-role-holds) it, read over ldapi and written whole, so someone who leaves or is disabled loses the key on the next run. It has no dependency,
 so the people lifecycle can call it alone. LDIF prints a non-ASCII value in base64; `['']` is `ipauser`'s
 idiom for removing all keys.
 
@@ -153,8 +156,8 @@ copy issues none. A person's certificate comes through `issue_certificate`, into
 
 A stored certificate is kept unless it is inside the renewal window or revoked. A CA that cannot say whether
 it is revoked stops the run. With nothing stored and live certificates in the CA, the role refuses rather
-than stack an orphan: rotate. A user outside the profile's `requires_group` gets none, by direct membership
-only. The module `ipa_cert_verify` checks a user certificate's usage, subject base and OCSP responder,
+than stack an orphan: rotate. A user outside the profile's `requires_group` and the roles that hold it gets none, by
+direct membership only. The module `ipa_cert_verify` checks a user certificate's usage, subject base and OCSP responder,
 because IPA barely validates a profile at import.
 
 **Not built:** the PKCS#12 bundle. It derives from the record at delivery, part of the people lifecycle, and
@@ -164,7 +167,7 @@ first profile; a second user profile gets its CA ACL but `ipa_cert` does not iss
 ## ipa_access_exporter
 
 Answers `/metrics` from LDAP at scrape time, on the host kit's interpreter, with the catalogue's
-`access-exporter` bind account. It reports group membership and nesting for groups with `watch: true`, account
+`access-exporter` bind account. It reports group membership and nesting for groups with `watch: true` and the roles that hold one, account
 state, certificate expiry, the CRL's window and a CA probe. An LDAP failure fails the whole scrape with 500,
 because an empty answer would read as everyone removed. The CA is probed over the path IPA itself uses,
 because a unit that reads active says nothing about an undeployed webapp. Certificates are read through

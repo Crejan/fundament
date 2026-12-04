@@ -537,7 +537,8 @@ on another family the load refuses the row like every other `os` row, and a site
 with `also_runs`.
 
 Input bound by `bind_group_limits`: `group_limits_groups`, one row per group, `{group,
-rtprio?, nice?, memlock?}`, the stated limits only. The role writes
+rtprio?, nice?, memlock?}`, the stated limits only; on a directory or hosted directory site also
+a row for each role that [holds](model/groups.md#what-a-role-holds) an entitlement's group. The role writes
 `/etc/security/limits.d/90-fundament-groups.conf`, one `@<group> - <limit> <value>` line per
 limit (`-`: soft and hard alike), and removes the file when the list is empty.
 

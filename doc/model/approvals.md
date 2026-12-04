@@ -26,7 +26,8 @@ callers itself (`own_auth`). Parameters:
 
 Who administers it holds the entitlement `approval-broker-admin` the type contributes
 ([groups.md#entitlements](groups.md#entitlements)): the group `ent-approval-broker-admin`, or the
-one the site maps it to. The broker reads it on its host.
+one the site maps it to. The broker reads it on its host, as one group: on a directory site no role
+can [hold](groups.md#what-a-role-holds) it, nor `thread-scheduling-use`'s group.
 
 Its TLS is the host's from the site CA ([below](#tls-from-the-site-ca)). The offboarding blocks
 a leaver at it
@@ -311,7 +312,8 @@ an empty map and no time, which the role refuses: no stand-in time is ever writt
 On a directory (FreeIPA) or hosted-ldap site the role writes no `directory.json`. The kit
 program `fundament-approval-directory` on the broker's host writes it, with the `source`
 `freeipa` or `hosted-ldap`, `as_of` the time the run began to ask, and the same `v`, `active`
-and `members`. It is a job of the model, `approval-directory`, which the model adds on the
+and `members`; the members of a role that [holds](groups.md#what-a-role-holds) a named group count
+as its members. It is a job of the model, `approval-directory`, which the model adds on the
 broker's host: a run every 300 s, its outcome in `fundament_job_last_run` and
 `fundament_job_last_success`, its unit among the monitored ones; a declared job of that name
 does not load. The running broker takes a changed file within a minute, without a restart, and

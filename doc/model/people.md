@@ -228,8 +228,10 @@ the people numbers (retention, recovery window, retired ids); the word
 are named apart (`person_profile` against the profile table's `profiles`).
 
 A profile holds exactly one role group plus entitlements
-([groups.md](groups.md)), no builtin group and not the IdP's recovery group
-([idp.md#the-recovery-group](idp.md#the-recovery-group)); it names every
+([groups.md](groups.md)), no builtin group, not the IdP's recovery group
+([idp.md#the-recovery-group](idp.md#the-recovery-group)) and no group its role
+[holds](groups.md#what-a-role-holds): what every holder of the role has is stated on the role,
+a profile states what one person is given beyond it. It names every
 active delivery, on or off, with no default, and switches on only active
 ones. On a local site a profile's groups must be among each member's
 `groups`, since there the person row is the membership's home. A required
@@ -433,7 +435,8 @@ contributed one, and one name from two entries, are refused.
   which become local users there; it pins on a directory site.
 - `known_by` names the group that knows a `shared` account's password
   (only with `auth: password`). The query `known_by(site, group)` gives the
-  shared accounts a group knows. Nothing calls it: no offboard marks such a
+  shared accounts a group knows, those of a group it
+  [holds](groups.md#what-a-role-holds) among them. Nothing calls it: no offboard marks such a
   password and no converge rotates it
   ([secrets.md#rotation](secrets.md#rotation)).
 

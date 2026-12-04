@@ -886,10 +886,12 @@ matches `source-interface` on the host. `targets` maps `input` and
   on one without; `first` is 1000 or above (below lie the distribution's
   system ids); a pinned group `gid` or person `uid` outside it is
   refused.
-- `groups`: name -> `{tier, description?, watch?, gid?}` (`role`,
+- `groups`: name -> `{tier, description?, watch?, gid?, holds?}` (`role`,
   `entitlement`, `builtin`). `watch`: membership is a security decision,
   reported and alerted on. `gid`: required for a group local users are in,
-  a pin on a directory.
+  a pin on a directory. `holds` (a `role`'s): the groups of tier
+  `entitlement` every holder of the role has
+  ([doc/model/groups.md#what-a-role-holds](../doc/model/groups.md#what-a-role-holds)).
 - `access`: class -> the role groups that may log in on its hosts; `all`
   is every joined host.
 - `grants`: name -> `{description, group | account, commands, runas?,
