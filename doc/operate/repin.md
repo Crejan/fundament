@@ -46,8 +46,11 @@ What a release asks of a site beyond the table above, by the change that brought
 
 From the release where a role group's row may list `holds`
 ([../model/groups.md#what-a-role-holds](../model/groups.md#what-a-role-holds)). A site that writes
-none gets one change: `fundament check` names each entitlement in force that no role holds and
+none gets two changes. `fundament check` names each entitlement in force that no role holds and
 nobody is known to ([../model/findings.md#finding-entitlement-nobody-holds](../model/findings.md#finding-entitlement-nobody-holds)).
+And on a directory site the converge of the directory server takes out of each sudo rule of the
+model every role group of the model that the rule's grant does not name, one added by hand
+included.
 
 | File or step | Change |
 |---|---|
@@ -59,6 +62,7 @@ nobody is known to ([../model/findings.md#finding-entitlement-nobody-holds](../m
 | class and host values, the site's own roles | where one names a held group (`ssh_server_allow_groups`), name the role beside it |
 | an application behind a sign-in that maps groups to rights of its own | map the role group too |
 | `acknowledged.yml` | an entitlement given person by person on purpose: acknowledge its line with who is given it |
+| the directory, before the converge | a role added by hand to a sudo rule of the model is removed: hold the rule's group instead, or give the role a rule of its own |
 | the converge | the directory server and every host and service that reads the group; the broker's directory sync follows at its next run |
 | the directory or the provider, once | memberships persons already have of their own stay, and a line dropped from `holds` ends nothing for them: remove those the role now says (`ipa group-remove-member <group> --users=<login>`, or the provider's console) |
 
