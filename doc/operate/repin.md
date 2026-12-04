@@ -42,6 +42,21 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### The remote console installs a pinned MeshCentral release
+
+From the release where the remote console's role installs MeshCentral from a lock
+([../enroll.md#the-release](../enroll.md#the-release)). No site file changes. The next converge of
+the console's host moves its Node to the 22 series, installs MeshCentral 1.3.2 over whatever release
+the host picked on the day of its first install, and restarts the service once; `meshcentral-data`
+stays. In a scratch container an account made under 1.3.1 was still there after the converge; a
+database with devices and a history was not tried.
+
+| File or step | Change |
+|---|---|
+| `services.yml` or a class, a stated `meshcentral_node_series: node_20.x` | delete it: the run fails, the release needs Node 22.21.1 or later |
+| the console's host | reaches `deb.nodesource.com` and `registry.npmjs.org` at the converge, GitHub at the first start after it for the agent binaries |
+| a module or an update made by hand under `/opt/meshcentral` | gone: the tree is the lock's, and the web interface no longer updates |
+
 ### An administrator of a service holds an entitlement
 
 From the release where who administers `place`, the remote console and the approval broker holds an

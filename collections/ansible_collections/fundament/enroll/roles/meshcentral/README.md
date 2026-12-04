@@ -6,12 +6,14 @@ the IdP is down.
 
 Inputs: bound `meshcentral_hostname`, `meshcentral_acme` (the service's `tls: acme`),
 `meshcentral_oidc_*` (from the site's IdP; the site admins are the holders of the entitlement
-`remote-console-admin`, group `ent-remote-console-admin`); `meshcentral_title`,
-`meshcentral_node_series`, `meshcentral_acme_cert_dir`.
+`remote-console-admin`, group `ent-remote-console-admin`); `meshcentral_version` with
+`meshcentral_lock_dir`, `meshcentral_node_series`, `meshcentral_title`, `meshcentral_acme_cert_dir`.
 
 Traps: runs as root, for 443 and the ACME key, largely symbolic to separate for a tool with
-root-equivalent control over the hardware. npm installs once and unpinned, an upgrade is by hand.
-Under `groups_api: google` the admin group matches nobody, and any OIDC sign-in outside the group
-takes site administration from that account. The certificate files arrive from the edge
-collection's delivery; the role only links them under the names MeshCentral hardcodes. The inbound
-firewall is the host's flows, not this role's.
+root-equivalent control over the hardware. The tree is what the lock names (`npm ci`); the service
+cannot run npm, so no module is fetched at start and the web interface cannot update. The agent
+binaries come from GitHub at the first start. Under `groups_api: google` the admin group matches
+nobody, and any OIDC sign-in outside the group takes site administration from that account. The
+certificate files arrive from the edge collection's delivery; the role only links them under the
+names MeshCentral hardcodes. The inbound firewall is the host's flows, not this role's. Details:
+`doc/enroll.md`.

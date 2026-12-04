@@ -4,8 +4,9 @@ argument_specs:
   main:
     short_description: MeshCentral, the out-of-band console of AMT machines
     description:
-      - Node from NodeSource, MeshCentral from npm under one directory, its configuration and a
-        systemd unit. Local accounts keep working beside OIDC, the break-glass while the IdP is down.
+      - Node from NodeSource, the locked MeshCentral release from npm under one directory, its
+        configuration and a systemd unit. Local accounts keep working beside OIDC, the break-glass
+        while the IdP is down.
     options:
       meshcentral_port:
         type: int
@@ -15,10 +16,22 @@ argument_specs:
         type: str
         default: Remote Management
         description: The login page's second title.
+      meshcentral_version:
+        type: str
+        default: 1.3.2
+        description: >-
+          The MeshCentral release. The lock must name it, so another release needs
+          meshcentral_lock_dir too.
+      meshcentral_lock_dir:
+        type: str
+        default: ""
+        description: >-
+          A directory on the controller with package.json and package-lock.json of the release and
+          of the modules MeshCentral loads for this configuration; empty takes the role's own.
       meshcentral_node_series:
         type: str
-        default: node_20.x
-        description: The NodeSource repository's series.
+        default: node_22.x
+        description: The NodeSource repository's series, node_<major>.x; the host's Node moves with it.
       meshcentral_acme_cert_dir:
         type: path
         default: /etc/ssl/acme

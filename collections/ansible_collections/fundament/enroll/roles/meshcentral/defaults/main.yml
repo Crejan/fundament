@@ -3,8 +3,12 @@
 # the hardware it manages anyway.
 meshcentral_port: 443
 meshcentral_title: Remote Management
+# The release and its lock change together; an empty directory is the role's own files, whose
+# lock names this release.
+meshcentral_version: 1.3.2
+meshcentral_lock_dir: ""
 # Node's LTS line from NodeSource, which MeshCentral needs newer than a distribution's.
-meshcentral_node_series: node_20.x
+meshcentral_node_series: node_22.x
 # Where the edge collection's certificate delivery drops the files; MeshCentral hardcodes
 # the names it reads, so the role links them.
 meshcentral_acme_cert_dir: /etc/ssl/acme

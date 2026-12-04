@@ -134,22 +134,52 @@ takes the `google` preset with the workspace's `customer_id` and that group by m
 ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
 
 The console of machines with AMT, on the provider of a `remote-console` service. Node from NodeSource
-(the key armored, under `signed-by`), MeshCentral from npm under `/opt/meshcentral`, once and unpinned (the
-newest release npm accepts for the host's Node on that day); an upgrade is by hand. It runs as root, for 443 and the ACME key; separating it is largely symbolic for a tool with
-root-equivalent control over the hardware.
+(`meshcentral_node_series`, `node_22.x`; the key armored, under `signed-by`), MeshCentral from npm under
+`/opt/meshcentral`. It runs as root, for 443 and the ACME key; separating it is largely symbolic for a
+tool with root-equivalent control over the hardware.
 
 Inputs bound by `bind_meshcentral`: `meshcentral_hostname` (the publication's canonical name, else the
 host's), `meshcentral_acme` (true for a `share` delivery only), `meshcentral_oidc_*`.
 
+### The release
+
+`meshcentral_version` names the release, and `package.json` with `package-lock.json` fix every package
+of its tree: MeshCentral, its dependencies, and `openid-client`, `passport` and `connect-flash`, which
+MeshCentral would otherwise fetch itself at the first start with OIDC. The converge runs `npm ci` on
+that lock, with `--engine-strict`, no optional packages and no install scripts, so every host gets the
+same tree on every day.
+
+- **A changed lock is installed by the next converge,** newer or older, and the service restarts, as
+  the IdP does for a changed `keycloak_version`. The data under `meshcentral-data` stays.
+- **Another release needs both inputs:** `meshcentral_version` and `meshcentral_lock_dir`, a directory
+  on the controller holding the two files; a version the lock does not name is refused before anything
+  changes. To make them, copy the role's `files/package.json`, set the versions (the modules and their
+  versions are those the release's `meshcentral.js` lists for a start), and run
+  `npm install --package-lock-only --omit=optional --ignore-scripts` in the directory. Read the
+  group handling again, which the traps below rest on.
+- **A Node the tree does not fit fails the run.** 1.3.2 needs 22.21.1 or later. The role moves a host
+  to the major version of `meshcentral_node_series` and leaves a minor version that is already
+  installed; one that is too old is upgraded by hand. `npm ci` refuses before it touches the tree.
+- **A `npm ci` that fails later, for example without the registry, can leave no complete tree;** the
+  next converge installs it again.
+
 Traps:
 
+- **The service runs with `--npmpath /bin/false`:** MeshCentral neither fetches a module it misses
+  (it logs `Unable to install required modules` and exits) nor updates itself from its web interface
+  (`Update failed`, and it starts again as it was). A setting that needs another module needs that
+  module in the lock.
+- **The agent binaries are not in the npm package:** at its first start MeshCentral downloads them from
+  GitHub releases into `meshcentral-data` (106 MiB at 1.3.2), checked against the sizes and SHA384 in
+  the release. It also looks daily for newer agent releases and keeps copies, which it does not serve
+  by itself. The role configures neither.
 - **Local accounts stay on beside OIDC:** the break-glass while the IdP is down.
 - **Under the site's own IdP the groups scope is `openid`:** MeshCentral otherwise asks for a scope
   `groups`, which the IdP refuses; the claim comes from the client's mapper.
-- **Under `groups_api: google` nobody becomes site administrator through the group:** the preset lists
-  the groups of the whole customer (Cloud Identity `groups.list`) and takes their display names as the
-  signing user's, so the address matches none. A display name in its place would admit whoever may
-  list the groups, member or not.
+- **Under `groups_api: google` nobody becomes site administrator through the group** (read in the
+  source of 1.3.2): the preset lists the groups of the whole customer (Cloud Identity `groups.list`)
+  and takes their display names as the signing user's, so the address matches none. A display name
+  in its place would admit whoever may list the groups, member or not.
 - **An OIDC sign-in without the admin group takes site administration from that account,** also one
   given by hand; local accounts are not touched.
 - **The certificate files arrive from the edge collection's delivery;** a `share` is linked under the

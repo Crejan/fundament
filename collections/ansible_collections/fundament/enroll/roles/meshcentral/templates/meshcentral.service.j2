@@ -7,7 +7,9 @@ Type=simple
 User=root
 Group=root
 WorkingDirectory=/opt/meshcentral
-ExecStart=/usr/bin/node /opt/meshcentral/node_modules/meshcentral
+# MeshCentral runs npm itself, for a module it misses and for an update asked in its web
+# interface; the tree is the converge's alone.
+ExecStart=/usr/bin/node /opt/meshcentral/node_modules/meshcentral --npmpath /bin/false
 Restart=always
 RestartSec=10
 Environment=NODE_ENV=production
