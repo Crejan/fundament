@@ -462,9 +462,10 @@ the start of a line takes them for the converge's own. Inner headings name the r
 short name. These lines go to `ansible.log` too. A role that takes a secret shows no inner
 difference, and its play line says so ([../linux.md#site_role](../linux.md#site_role)).
 
-**Only in `ansible.log`:** the lines of ok and skipped hosts, among them the message of a
-`debug` task that changes nothing (a note of what a real run would do, a pending reboot),
-`included:` lines, retries of a waiting task and plays without a host.
+**Only in `ansible.log`:** the lines of ok and skipped hosts, `included:` lines, retries of
+a waiting task and plays without a host. An ok task's `debug` message is in `ansible.log`
+only, a note of what the real run does and a warning among them: a pending reboot, users a
+binding leaves without a way in, a guest left out of the run.
 
 [`fundament play`](#fundament-play) keeps Ansible's own output: a playbook's answer is often
 the message of a task that changes nothing.
