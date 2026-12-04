@@ -33,7 +33,8 @@ class ActionModule(SecretAction):
                 "secret_file needs pipelining (ansible_pipelining: true, and a become method "
                 "that supports it): without it ansible writes the module and the secret to a "
                 "temporary file, and core's copy and template write one on the controller")}
-        ref = parse_ref(args["ref"])
+        # A plain str: a Ref in a registered result makes ansible-core warn that it converts it.
+        ref = str(parse_ref(args["ref"]))
         # Like the lookup: a value put before its slot existed leaves by no play.
         kind = store.derived(ref).kind
         data = encode(kind, store.get(ref, kind), ref=ref)
