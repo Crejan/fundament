@@ -543,6 +543,7 @@ def converge(args, facts: dict[str, Any]) -> int:
         alias_word(args.rekey, "--rekey")
     facts["check"] = args.check
     facts["diff"] = args.check or args.diff
+    facts["tags"] = args.tags  # a narrowed run says nothing about the rest of a host
 
     def plan_of(ctx: Context) -> Plan:
         chosen = targets.targets(ctx.site, ctx.inv, args.limit, args.no_hubs, ctx.site_dir)

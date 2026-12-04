@@ -65,6 +65,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Rotate a secret | none in the site; `public/` for a pair | [rotate-secret.md](rotate-secret.md) | [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates) | `providers.md` |
 | Move the release pin | `site.yml`, `policy.lock` | [repin.md](repin.md) | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) | |
 | Read a finding | none | [read-findings.md](read-findings.md) | [../model/index.md#loading](../model/index.md#loading), step 8 | |
+| See which hosts are in step | none | [site-overview.md](site-overview.md) | [../converge/index.md#the-report](../converge/index.md#the-report) | |
 | Accept a known vulnerability | `vulnerabilities.yml` | [accept-vulnerability.md](accept-vulnerability.md) | [../observability.md#vuln_scan](../observability.md#vuln_scan) | Alertmanager silences |
 | A converge failed | depends on the cause | [failed-converge.md](failed-converge.md) | [../converge/index.md](../converge/index.md) | |
 | Replace or reinstall a host | `hosts/<host>.yml`, `attachments/`, `names.yml` | [replace-host.md](replace-host.md) | [../enroll.md#the-chain](../enroll.md#the-chain) | |
@@ -127,6 +128,7 @@ nothing names it. `part` takes the path of a part of a site there, `--site SITE/
 | `fundament flows [--site DIR] [--apply\|--baseline\|--accept NAME...] [--prune]` | `policy.lock` and `policy.proposed.yml` against the model | agent |
 | `fundament doc [--site DIR] [--out DIR] [--build\|--serve [--port N]]` | the site's documentation from its model, default `.cache/doc`; `--serve` builds it in the user's cache and serves it on localhost until Ctrl-C | agent |
 | `fundament doc [--site DIR] --audience users [--out DIR] [--build\|--serve [--port N]]` | the site's user guide, one page per person profile, default `.cache/doc-users` ([publish-user-guide.md](publish-user-guide.md)) | agent |
+| `fundament overview [--site DIR] [--runs DIR] [--out FILE]` | one static page: the hosts and which are in step by this controller's converge reports, the findings, persons and groups ([site-overview.md](site-overview.md)) | agent |
 | `fundament clients [--site DIR]` | the OIDC clients the site's issuer carries, to register by hand at an external issuer | agent |
 | `fundament names [--site DIR] show\|next\|check\|park\|retire` | the name pools; `park` and `retire` write with `--apply` | agent |
 | `fundament secret [--site DIR] slots` | the slots the model derives; no store | agent |
@@ -149,4 +151,4 @@ nothing names it. `part` takes the path of a part of a site there, `--site SITE/
 | `fundament person enrol [--site DIR] FILE [--in-person]` | the keys a person's machine sent back, checked against the code, into `persons.yml`; runs `fundament check`, never commits | operator; refused in an agent session |
 | `fundament iso build [--site DIR]`, `fundament iso usb [ISO]` | the site's autoinstall ISO; writing it to a stick | operator |
 
-Nineteen commands in the entry-point group `fundament.commands`, plus `--version`.
+Twenty commands in the entry-point group `fundament.commands`, plus `--version`.

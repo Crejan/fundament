@@ -13,6 +13,8 @@ description:
     refs and public fields only, and the exit code a phase 0 failure sets.
   - Holds what a play states for itself with C(set_stats), by host (C(stated)), so a play's
     answer travels in the run's report and no play writes a file for it.
+  - Holds the hosts a role's task came to (C(reached)) and by host the names of the tasks
+    that changed or failed (C(tasks)), names only, never a result.
 requirements:
   - enabled in the configuration the converge runner writes
 options:
@@ -45,7 +47,8 @@ class CallbackModule(CallbackBase):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.report: dict = {"preflight": None, "gate": None, "exit": None, "recap": {},
-                             "stated": {}}
+                             "stated": {}, "reached": [], "tasks": {}}
+        self._reached: set[str] = set()
 
     def _phase_0(self, result, failed: bool) -> None:
         phase = PHASE_0.get(result._task.resolved_action or result._task.action)
@@ -60,16 +63,39 @@ class CallbackModule(CallbackBase):
                 self.report["exit"] = data["fundament_exit"]
         self.report[phase] = entry
 
+    def _seen(self, result, outcome: str | None) -> None:
+        # A recap alone cannot tell a host with nothing to change from one no role came to
+        # (left out by the play, or nothing selected by --tags).
+        if (result._task.resolved_action or result._task.action) in PHASE_0:
+            return
+        role = getattr(result._task, "_role", None)
+        if role is None and outcome is None:
+            return
+        host = result._host.get_name()
+        if role is not None:
+            self._reached.add(host)
+        if outcome is not None:
+            names = self.report["tasks"].setdefault(host, {}).setdefault(outcome, [])
+            if (name := result._task.get_name()) not in names:
+                names.append(name)
+
     def v2_runner_on_ok(self, result):
         self._phase_0(result, False)
+        self._seen(result, "changed" if result._result.get("changed") else None)
 
     def v2_runner_on_failed(self, result, ignore_errors=False):
         self._phase_0(result, True)
+        ignored = "changed" if result._result.get("changed") else None
+        self._seen(result, ignored if ignore_errors else "failed")
+
+    def v2_runner_on_skipped(self, result):
+        self._seen(result, None)
 
     def v2_playbook_on_stats(self, stats):
         for host in sorted(stats.processed):
             self.report["recap"][host] = stats.summarize(host)
         self.report["stated"] = stats.custom
+        self.report["reached"] = sorted(self._reached)
         path = self.get_option("path")
         tmp = f"{path}.tmp"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

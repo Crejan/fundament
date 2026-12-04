@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ site }}: overview</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #1a1a1a; background: #fff; }
+table { border-collapse: collapse; margin-bottom: 1rem; }
+th, td { border: 1px solid #ccc; padding: .3rem .6rem; text-align: left; vertical-align: top; }
+th { background: #f2f2f2; }
+small { color: #555; }
+li { margin-bottom: .2rem; overflow-wrap: anywhere; }
+.bad { background: #fbe3e3; }
+.open { background: #fdf3d8; }
+.good { background: #e4f4e4; }
+</style>
+</head>
+<body>
+{% set tone = {"check failed": "bad", "unreachable": "bad", "differs": "bad",
+               "not known": "open", "never checked": "open",
+               "unchanged at another commit": "open", "in step": "good"} %}
+<h1>{{ site }}</h1>
+<p>Written {{ written }} by {{ release }}. Read only: no secret store opened, no host contacted.<br>
+Model shown: {% if not why_not %}commit {{ head }}.{% else %}the working tree{% if head %} at {{ head }}{% endif %}: {{ why_not }}.{% endif %}</p>
+<ul>
+{% for line in reports %}
+<li>{{ line }}</li>
+{% endfor %}
+{% if parts %}
+<li>The parts of the site are not on this page: {{ parts | join(", ") }}.</li>
+{% endif %}
+</ul>
+
+<h2>Hosts</h2>
+<p>{% for word, count in summary %}{{ count }} {{ word }}; {% endfor %}{{ unconverged }} no converge reaches.<br>
+<small>In step: the last check changed nothing, of the commit shown, with no run after it. It says nothing of what changed on the host since, nor of a task that skips in check mode.</small></p>
+<table>
+<tr><th>Host</th><th>Tier</th><th>Classes</th><th>Services</th><th>State</th><th>Last check</th><th>Last run</th><th>Findings</th></tr>
+{% macro report(r) %}
+{% if r %}
+{{ r.age }} <small>({{ r.when }})</small><br>
+commit {{ r.commit }}{% if not r.same %} <small>(not the one shown)</small>{% endif %}<br>
+exit {{ r.exit }}{% if r.tags %}, --tags {{ r.tags }}{% endif %}<br>
+{% if r.counts %}
+ok={{ r.counts.ok }} changed={{ r.counts.changed }} failed={{ r.counts.failures }} unreachable={{ r.counts.unreachable }}<br>
+{% else %}
+no result for the host<br>
+{% endif %}
+{% for kind in ["failed", "changed"] %}
+{% if r.tasks.get(kind) and r.counts and r.counts["failures" if kind == "failed" else "changed"] %}
+<details><summary>{{ kind }} tasks ({{ r.tasks[kind] | length }})</summary><ul>
+{% for task in r.tasks[kind] %}
+<li>{{ task }}</li>
+{% endfor %}
+</ul></details>
+{% endif %}
+{% endfor %}
+<small>run {{ r.id }}</small>
+{% else %}
+<small>none reported</small>
+{% endif %}
+{% endmacro %}
+{% for h in hosts %}
+<tr>
+<td>{{ h.name }}</td>
+<td>{{ h.tier }}</td>
+<td>{{ h.classes | join(", ") }}</td>
+<td>{{ h.services | join(", ") }}</td>
+{% if h.state %}
+<td class="{{ tone[h.state.word] }}"><strong>{{ h.state.word }}</strong><br><small>{{ h.state.why }}</small></td>
+{% else %}
+<td><small>no converge reaches it</small></td>
+{% endif %}
+<td>{{ report(h.check) }}</td>
+<td>{{ report(h.run) }}</td>
+<td>{% if counts.get(h.name) %}<a href="#findings-{{ h.name }}">{{ counts[h.name] }}</a>{% endif %}</td>
+</tr>
+{% endfor %}
+</table>
+
+<h2>Findings</h2>
+<p>What <code>fundament check</code> lists: {{ new }} new, {{ acknowledged }} acknowledged.</p>
+{% for group in findings %}
+<h3{% if group.host %} id="findings-{{ group.host }}"{% endif %}>{{ group.host or "Other lines" }}</h3>
+<ul>
+{% for f in group.lines %}
+<li>{% if f.reason %}acknowledged: {% endif %}{{ f.line }}{% if f.reason %} <small>(reason: {{ f.reason }})</small>{% endif %}</li>
+{% endfor %}
+</ul>
+{% endfor %}
+
+<h2>Persons</h2>
+{% if not held %}
+<p>The model holds no memberships here: they live in the directory.</p>
+{% endif %}
+{% if persons %}
+<table>
+<tr><th>Login</th><th>Name</th><th>Profile</th><th>Host login</th><th>Root</th>{% if held %}<th>Groups</th>{% endif %}<th>Status</th></tr>
+{% for p in persons %}
+<tr><td>{{ p.login }}</td><td>{{ p.name }}</td><td>{{ p.profile }}</td><td>{{ p.login_method }}</td><td>{% if p.root %}yes{% endif %}</td>{% if held %}<td>{{ p.groups | join(", ") }}</td>{% endif %}<td>{% if p.enabled %}enabled{% else %}left {{ p.left }}{% endif %}</td></tr>
+{% endfor %}
+</table>
+{% else %}
+<p>The model names no person.</p>
+{% endif %}
+
+<h2>Groups</h2>
+{% if groups %}
+<table>
+<tr><th>Group</th><th>Tier</th><th>What</th>{% if held %}<th>Members</th>{% endif %}</tr>
+{% for g in groups %}
+<tr><td>{{ g.name }}</td><td>{{ g.tier }}</td><td>{{ g.description }}</td>{% if held %}<td>{{ g.members | join(", ") }}</td>{% endif %}</tr>
+{% endfor %}
+</table>
+{% else %}
+<p>The model names no group.</p>
+{% endif %}
+</body>
+</html>

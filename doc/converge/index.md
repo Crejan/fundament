@@ -73,6 +73,7 @@ fundament doc [--site DIR] [--out DIR] [--build | --serve [--port N]]
 fundament doc [--site DIR] --audience users [--out DIR] [--build | --serve [--port N]]
 fundament doc [--site DIR] --ssh-config PROFILE FILE
 fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
+fundament overview [--site DIR] [--runs DIR] [--out FILE]
 fundament controller [--site DIR] check
 fundament controller [--site DIR] import-known-hosts FILE
 fundament ssh [--site DIR] HOST [-t] [-- CMD...]
@@ -1233,8 +1234,10 @@ by phase, then name; contradicting orders are refused.
 ## The report
 
 The callback `fundament.core.report` keeps the pre-flight's refusals and warnings, the gate's
-public fields, the first `fundament_exit` and the recap per host, in `play.json`. The runner
-adds site, commit, product versions, targets, `mode: check (diff)` under `--check` (`mode: diff` under `--diff` alone), hubs, refusals,
+public fields, the first `fundament_exit` and the recap per host, in `play.json`, with `reached`,
+the hosts a role's task came to, and `tasks`, by host the names of the tasks that changed or
+failed ([fundament overview](../operate/site-overview.md) reads them). The runner
+adds site, commit, product versions, targets, `tags` (a converge's `--tags`, else null), `mode: check (diff)` under `--check` (`mode: diff` under `--diff` alone), hubs, refusals,
 per contacted host the key its connections accept, the probes, the hosts whose host key
 delivery is pending (`carried-pre-delivery` or `rekey`, a run line, not a load finding), first contacts, scans with the import to make, the public files
 to commit, the hosts trusted on first use and, last,

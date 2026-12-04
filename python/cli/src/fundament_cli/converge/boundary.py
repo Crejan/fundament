@@ -465,6 +465,25 @@ def commit_time(path: str | os.PathLike, commit: str) -> str:
     return datetime.fromtimestamp(int(seconds), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def worktree_commit(path: str | os.PathLike) -> tuple[str | None, str | None]:
+    """For a reader of the working tree: (HEAD, None) where the checkout holds exactly that
+    commit, `.cache/` aside; else HEAD or None, with why the tree is not it."""
+    text = os.fspath(path)
+    try:
+        head = _out(text, "rev-parse", "--verify", "-q", "HEAD^{commit}")
+        if head is None:
+            return None, "no git checkout with a commit"
+        if problem := _programs(text):
+            return head, f"not compared: {problem}"
+        listed = _git(text, "status", "--porcelain", "--untracked-files=all", "--",
+                      ":/", ":(top,exclude,glob)**/.cache/**")
+    except _Hung as exc:
+        return None, str(exc)
+    if listed.returncode != 0:
+        return head, f"git status failed: {listed.stderr.strip()}"
+    return head, "the checkout holds uncommitted changes" if listed.stdout else None
+
+
 def prefix(path: str | os.PathLike) -> str | None:
     """The directory's path inside its checkout, `/`-terminated, empty at the top."""
     try:
