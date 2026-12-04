@@ -1294,13 +1294,14 @@ Traps:
 - `changed` comes from the `changed=` count after the last `PLAY RECAP`, never a search of the
   output: a role can print `changed=1`.
 - Under the outer run's diff mode (every converge, a play with `--check` or `--diff`) the inner
-  configuration sets `[diff] always`, and the converge's output shows the inner run's changed and
-  failed tasks with their differences
+  configuration sets `[diff] always`, and the converge's output shows the inner run's changed,
+  failed and `debug` tasks with their differences
   ([converge/index.md#the-output](converge/index.md#the-output)). Not for a role with a secret
-  option: no test holds a site role's tasks to `no_log` for a difference, so none is computed, and
-  the inner play's line says `no diff since it takes secrets`. A role that reads a secret on its
-  host and writes it marks that task `no_log`: its difference reaches the controller's terminal
-  and `ansible.log`.
+  option: no test holds a site role's tasks to `no_log`, so no difference is computed, no inner
+  `debug` task is shown, and the inner play's line says
+  `no diff and no debug task shown since it takes secrets`. A role that reads a secret on its
+  host and writes or prints it marks that task `no_log`: its difference or message reaches the
+  controller's terminal and `ansible.log`.
 - A site role can replace the host's Python, so later product tasks on that host return what it
   chooses. The child's setting keeps a forged fact from outranking an inventory variable.
 - `--tags` selects the role whole; no tags go to the inner run. A `hub_only` host runs no site role.

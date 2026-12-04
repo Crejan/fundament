@@ -35,6 +35,8 @@ def test_live_a_change_shows_in_full_and_a_no_log_task_shows_no_value(tmp_path):
         "name": "A play", "hosts": "alpha", "gather_facts": False, "tasks": [
             {"name": "Change nothing", "ansible.builtin.command": "true", "changed_when": False},
             {"name": "Skip", "ansible.builtin.command": "true", "when": False},
+            {"name": "Say a secret", "no_log": True,
+             "ansible.builtin.debug": {"msg": "SAID-SECRET"}},
             {"name": "Write the file", "notify": "Tell", "ansible.builtin.copy": {
                 "dest": "{{ here }}/plain", "content": "new line\n", "mode": "0600"}},
             {"name": "Write a secret", "no_log": True, "ansible.builtin.copy": copy},
@@ -66,7 +68,10 @@ def test_live_a_change_shows_in_full_and_a_no_log_task_shows_no_value(tmp_path):
     assert done.returncode == 0, said
     lines = done.stdout.splitlines()
     assert "TASK [Change nothing] ok" in lines and "TASK [Skip] skipped" in lines
-    assert not [line for line in lines if line.startswith(("ok: [", "skipping: ["))]
+    # The one ok line is the no_log debug task's, which ran and so shows in full.
+    said_secret = done.stdout.partition("TASK [Say a secret] *")[2].partition("TASK [")[0]
+    assert said_secret.split("\n", 1)[1].split() == ["ok:", "[alpha]"]
+    assert [line for line in lines if line.startswith(("ok: [", "skipping: ["))] == ["ok: [alpha]"]
     changed = done.stdout.partition("TASK [Write the file] *")[2].partition("TASK [")[0]
     assert "-old line" in changed and "+new line" in changed and "changed: [alpha]" in changed
     assert "RUNNING HANDLER [Tell] *" in done.stdout and '"msg": "told"' in done.stdout
@@ -109,14 +114,14 @@ h : ok=4 changed=2
 
 def test_the_inner_run_shows_its_changed_tasks_alone_and_no_control_character():
     init_collections()
-    from ansible_collections.fundament.core.plugins.callback.compact import inner_changes
+    from ansible_collections.fundament.core.plugins.callback.compact import inner_shown
 
-    assert inner_changes(INNER) == [
+    assert inner_shown(INNER) == [
         "PLAY [Site role x] *************",
         "TASK [x : Write] ***************", "--- before: /etc/x", "+++ after: /etc/x",
         "@@ -1 +1 @@", "-a", "+b\\x1b]0;title\\x07", "changed: [h]",
         "RUNNING HANDLER [x : restart] **", "changed: [h]"]
-    assert inner_changes("PLAY [x] **\n\nTASK [x : Look] **\nok: [h]\n") == []
+    assert inner_shown("PLAY [x] **\n\nTASK [x : Look] **\nok: [h]\n") == []
 
 
 @pytest.mark.parametrize(("diff_mode", "takes_secrets", "diffs"), [

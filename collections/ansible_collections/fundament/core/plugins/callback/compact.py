@@ -7,10 +7,12 @@ type: stdout
 short_description: The converge's console output
 description:
   - A task that changes nothing is one coloured mark on a terminal, one line elsewhere; a task
-    that changes, fails or is unreachable shows as C(ansible.builtin.default) shows it, with its
-    diff. The log (C(log_path)) gets every line the default callback writes.
-  - The changed and failed tasks of a site role's inner run show indented under the outer task,
-    which carries the variable C(fundament_inner_run).
+    that changes, fails or is unreachable, and a C(debug) task that runs, shows as
+    C(ansible.builtin.default) shows it, with its diff. The log (C(log_path)) gets every line
+    the default callback writes.
+  - The changed, failed and C(debug) tasks of a site role's inner run show indented under the
+    outer task, which carries the variable C(fundament_inner_run). No C(debug) task of a role
+    that takes a secret, which its inner play's line says.
 extends_documentation_fragment:
   - ansible.builtin.default_callback
   - ansible.builtin.result_format_callback
@@ -36,13 +38,37 @@ INDENT = "    "
 _HEAD = re.compile(r"(?:TASK|RUNNING HANDLER) \[")
 _SHOWN = ("changed: [", "fatal: [", "failed: [")
 _QUIET = ("ok: [", "skipping: [")
+_VALUE = " => {"  # a result line the default follows with the result's value, up to a "}" line
+# In the inner play's line (site_role's play.yml.j2): no task of the role was held to no_log.
+_SECRETS = "since it takes secrets"
 # A site role is root on its host: nothing it prints may drive the operator's terminal.
 _CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f]")
 
 
-def inner_changes(stdout: str) -> list[str]:
-    """Of an inner run's default output, its changed and failed tasks with their diffs, under
-    the play's line."""
+def _results(lines: list[str]):
+    """Of a task's lines, each result's together with its value, every other line alone."""
+    rest = iter(lines)
+    for line in rest:
+        chunk = [line]
+        if line.startswith(_SHOWN + _QUIET) and line.endswith(_VALUE):
+            for more in rest:
+                chunk.append(more)
+                if more == "}":
+                    break
+        if line:
+            yield chunk
+
+
+def _is_debug(result: list[str]) -> bool:
+    """An inner run names no task's action. Of ansible.builtin's, the default writes an ok
+    result's value for debug and assert alone, and assert's value holds `changed`."""
+    return (result[0].startswith("ok: [") and result[0].endswith(_VALUE)
+            and not any(line.startswith('    "changed": ') for line in result))
+
+
+def inner_shown(stdout: str) -> list[str]:
+    """Of an inner run's default output, its changed and failed tasks with their diffs and its
+    debug tasks that ran, under the play's line."""
     play: list[str] = []
     blocks: list[list[str]] = []
     block = None
@@ -56,14 +82,21 @@ def inner_changes(stdout: str) -> list[str]:
             block = None
         elif block is not None:
             block.append(line)
-    shown = [line for b in blocks if any(x.startswith(_SHOWN) for x in b)
-             for line in b if line and not line.startswith(_QUIET)]
+    debugs = not any(_SECRETS in line for line in play)
+    shown: list[str] = []
+    for head, *lines in blocks:
+        kept = [r for r in _results(lines)
+                if not r[0].startswith(_QUIET) or debugs and _is_debug(r)]
+        # A diff alone shows no task; a result that is kept does.
+        if any(r[0].startswith(_SHOWN + _QUIET) for r in kept):
+            shown += [head, *(line for r in kept for line in r)]
     return [_CONTROL.sub(lambda m: f"\\x{ord(m.group(0)):02x}", line)
             for line in (play + shown if shown else [])]
 
 
 def _inner_color(line: str) -> str | None:
-    for prefixes, color in ((("changed: [",), C.COLOR_CHANGED),
+    for prefixes, color in ((("ok: [",), C.COLOR_OK),
+                            (("changed: [",), C.COLOR_CHANGED),
                             (("fatal: [", "failed: ["), C.COLOR_ERROR),
                             (("+",), C.COLOR_DIFF_ADD), (("-",), C.COLOR_DIFF_REMOVE),
                             (("@@",), C.COLOR_DIFF_LINES)):
@@ -212,13 +245,16 @@ class CallbackModule(Default):
     def _result(self, result, rank: int, call) -> None:
         self._adopt(result.task)
         self._rank = rank if self._rank is None else max(self._rank, rank)
-        if rank < CHANGED:
+        inner = (inner_shown(result.result.get("stdout") or "")
+                 if result.task.vars.get("fundament_inner_run") else [])
+        # What a debug task that ran says is its point: a note of check mode, a warning.
+        says = rank == OK and result.task.action in C._ACTION_DEBUG
+        if rank < CHANGED and not says and not inner:
             self._quietly(call)
             return
         self._show_full(rank)
-        if result.task.vars.get("fundament_inner_run"):
-            for line in inner_changes(result.result.get("stdout") or ""):
-                self._display.display(INDENT + line, color=_inner_color(line))
+        for line in inner:
+            self._display.display(INDENT + line, color=_inner_color(line))
         call()
 
     def _handle_warnings_and_exception(self, result) -> None:

@@ -365,7 +365,7 @@ run leaves it until the next run's first step. A site role is root on its host
 and the secret is the host's, so nothing here is a boundary but C2: no site-written
 line runs on the controller. Mark a task `no_log` that would print one, a difference
 included: the inner log is on the host, and a converge shows the inner run's
-differences, but for a role that takes a secret
+differences and `debug` messages, but for a role that takes a secret
 ([../linux.md#site_role](../linux.md#site_role)). A `blob` arrives as text and fails
 if it is not UTF-8.
 

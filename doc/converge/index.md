@@ -416,8 +416,8 @@ and the key lifetime bounds the agent.
 ### The output
 
 The converge's console output is the callback `fundament.core.compact`: which tasks change
-something, and what. [`ansible.log`](#the-run-directory) holds every line Ansible's own
-output has, so the compact output has no switch back.
+something, what, and what its `debug` tasks say. [`ansible.log`](#the-run-directory) holds every
+line Ansible's own output has, so the compact output has no switch back.
 
 A task that changes something, fails or leaves a host unreachable shows in full: its heading,
 its differences and one line per host or loop item that changed or failed, as Ansible writes
@@ -425,6 +425,12 @@ them. The lines of its other hosts and items are left out. A `no_log` task shows
 difference, no value and no item; of a failed one the terminal leaves out Ansible's
 `[ERROR]` text too, which quotes the module's message (`ansible.log` has it). Other warnings
 and errors show as Ansible writes them.
+
+A `debug` task that runs shows in full too, changed or not: a note of what the real run does or
+a warning, as a pending reboot, users a binding leaves without a way in, a guest left out of the
+run. Its heading, and for each host or item it ran on `ok: [<host>] => {`, the value and `}`, as
+Ansible writes them. One skipped on every host is one mark. Under `no_log` it shows no message:
+`ok: [<host>]` alone.
 
 **On a terminal** every other task is one coloured box, a task over several hosts one box for
 all, and a task shown in full has its box before its heading:
@@ -438,16 +444,17 @@ all, and a task shown in full has its box before its heading:
 | bright red | `U` | a host unreachable |
 
 The marks of a task appear when it ends; the running task is the last `TASK [` line of
-`ansible.log`. A box takes the colour of the first change or failure of its task. Nothing
-moves the cursor.
+`ansible.log`. The box before a heading has the colour of the result that first showed the task:
+a change, a failure, or of a `debug` task its ok. Nothing moves the cursor.
 
 **Where stdout is no terminal** there is no box and no colour. A script can rely on these
 lines of stdout, each from the start of the line:
 
 | Line | Says |
 |---|---|
-| `TASK [<role> : <name>] ok`, `... skipped` | a task that changed and failed nowhere: this one line (a handler: `RUNNING HANDLER [`) |
+| `TASK [<role> : <name>] ok`, `... skipped` | a task that changed and failed nowhere, no `debug` task that ran: this one line (a handler: `RUNNING HANDLER [`) |
 | `TASK [<role> : <name>] ****` | a task shown in full: its heading, differences before the line of their change |
+| `ok: [<host>] => {`, `ok: [<host>] => (item=...) => {` | what a `debug` task says: the value on indented lines, up to a line `}` |
 | `changed: [<host>]`, `changed: [<host>] => (item=...)` | a change |
 | `fatal: [<host>]: FAILED! => ...`, `fatal: [<host>]: UNREACHABLE! => ...`, `failed: [<host>] (item=...) => ...`, `...ignoring` | a failure |
 | `PLAY [<name>] ****`, `PLAY RECAP ****` and the recap lines | as Ansible's; a play that runs no task has no line |
@@ -455,17 +462,16 @@ lines of stdout, each from the start of the line:
 Warnings and `[ERROR]` texts go to stderr, as does the [report](#the-report), whose lines
 (the commit, targets, mode, recap, generated and commit lines) are the stable ones.
 
-**A site role** runs in an inner Ansible on its host. Where it changed or failed, the outer
-task `Run the role` shows the inner run's changed and failed tasks with their differences,
-under the inner play's line, every line indented by four spaces, so no pattern anchored at
-the start of a line takes them for the converge's own. Inner headings name the role by its
-short name. These lines go to `ansible.log` too. A role that takes a secret shows no inner
-difference, and its play line says so ([../linux.md#site_role](../linux.md#site_role)).
+**A site role** runs in an inner Ansible on its host. Where it changed, failed or ran a `debug`
+task, the outer task `Run the role` shows the inner run's changed, failed and `debug` tasks with
+their differences, under the inner play's line, every line indented by four spaces, so no
+pattern anchored at the start of a line takes them for the converge's own. Inner headings name
+the role by its short name. These lines go to `ansible.log` too. An inner `debug` task under
+`no_log` has no line. A role that takes a secret shows no inner difference and no inner `debug`
+task, and its play line says so ([../linux.md#site_role](../linux.md#site_role)).
 
-**Only in `ansible.log`:** the lines of ok and skipped hosts, `included:` lines, retries of
-a waiting task and plays without a host. An ok task's `debug` message is in `ansible.log`
-only, a note of what the real run does and a warning among them: a pending reboot, users a
-binding leaves without a way in, a guest left out of the run.
+**Only in `ansible.log`:** the lines of skipped hosts and of ok hosts, a `debug` task's ok lines
+excepted, `included:` lines, retries of a waiting task and plays without a host.
 
 [`fundament play`](#fundament-play) keeps Ansible's own output: a playbook's answer is often
 the message of a task that changes nothing.
