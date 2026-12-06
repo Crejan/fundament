@@ -266,7 +266,7 @@ def test_like_selects_the_product_familys_profile(copy):
 
 
 def test_a_release_of_a_product_family_is_a_row(copy):
-    host_os(copy, "anchor1", "ubuntu-26.04-server")
+    host_os(copy, "anchor1", "ubuntu-26.10-server")
     assert profiles(copy.load(), "anchor1") == ("base", "storage", "network-machine",
                                          "observability")
 

@@ -285,7 +285,9 @@ merge. `domain` is written out because any flag list drops the implicit default.
 
 The flavours, per family, are product data: `catalogue/kernels.yml`, `generic`, `hwe`, `lowlatency`,
 `realtime`, with their packages, the release pattern of a running kernel, and which meta packages
-are theirs. No IOMMU token derives yet: the CPU row names no vendor, so a hypervisor with passthrough
+are theirs. On Ubuntu `hwe` has packages for 22.04, 24.04 and 26.04, `lowlatency` for 22.04 and
+24.04 only (26.04 ships no such kernel); a host of a release a flavour does not name is refused at
+load. No IOMMU token derives yet: the CPU row names no vendor, so a hypervisor with passthrough
 states them with `cmdline.add` until `fundament.virt` hands them over.
 
 ### How the line is written

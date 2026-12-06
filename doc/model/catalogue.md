@@ -285,7 +285,7 @@ definitions:
   sundial-22: {family: sundial, release: "22"}
   duskos-41: {family: duskos, release: "41"}
   nimbus-7.6: {family: nimbus, release: "7.6"}
-  ubuntu-26.04-server: {family: ubuntu, release: "26.04", variant: server}
+  ubuntu-26.10-server: {family: ubuntu, release: "26.10", variant: server}
 ```
 
 | A site wants | It writes | What follows |

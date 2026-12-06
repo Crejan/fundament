@@ -1,5 +1,6 @@
 # The kernel flavours the product installs, per OS family; no site layer. `packages` by the
-# host's architecture, its distribution's release or `any`. `release` is the pattern a running
+# host's architecture, its distribution's release or `any`; a flavour keyed by release is refused
+# at load on a host of the family whose release it does not name. `release` is the pattern a running
 # kernel of the flavour matches. `metas` matches every kernel meta package of the family (never
 # a versioned image), `own` this flavour's: what the first matches and the second does not is
 # removed, so it stops bringing newer kernels.
@@ -27,10 +28,14 @@ ubuntu:
       packages:
         "22.04": [linux-image-generic-hwe-22.04, linux-headers-generic-hwe-22.04]
         "24.04": [linux-image-generic-hwe-24.04, linux-headers-generic-hwe-24.04]
+        "26.04": [linux-image-generic-hwe-26.04, linux-headers-generic-hwe-26.04]
       own: '^linux-((image|headers|tools|modules-extra)-)?generic-hwe-[0-9.]+$'
       release: '-generic\Z'
     lowlatency:
-      packages: {any: [linux-image-lowlatency, linux-headers-lowlatency]}
+      # Gone from 26.04, whose lowlatency-kernel only adds boot parameters to the generic one.
+      packages:
+        "22.04": [linux-image-lowlatency, linux-headers-lowlatency]
+        "24.04": [linux-image-lowlatency, linux-headers-lowlatency]
       own: '^linux-((image|headers|tools|modules-extra)-)?lowlatency(-hwe-[0-9.]+)?$'
       release: '-lowlatency\Z'
     realtime:

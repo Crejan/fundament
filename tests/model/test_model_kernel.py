@@ -7,7 +7,7 @@ import re
 import pytest
 
 from fundament_model import ModelError
-from fundament_model.bindings import Refusal, bind_dcv_license_server, bind_dcv_server
+from fundament_model.bindings import Refusal, bind_boot, bind_dcv_license_server, bind_dcv_server
 from fundament_model.machine import boot_line, isolated_cpus, kernel_row
 from fundament_model.policy import flows_between_segments
 from fundament_model.profile_table import input_refusals, params_for
@@ -124,6 +124,22 @@ def test_a_booked_node_checks_out_at_an_address_its_tunnel_routes(copy, provider
     else:
         assert isinstance(bound, Refusal) and bound.why.endswith(
             "at no address their tunnel nodes routes; state a forward or a flow from nodes to it")
+
+
+@pytest.mark.parametrize(("flavour", "packages"), [
+    ("hwe", ["linux-image-generic-hwe-26.04", "linux-headers-generic-hwe-26.04"]),
+    ("realtime", ["linux-image-realtime", "linux-headers-realtime", "linux-tools-realtime"]),
+    ("lowlatency", None),
+])
+def test_a_26_04_host_binds_only_kernels_its_release_ships(copy, flavour, packages):
+    copy.replace("hosts/desk1.yml", "os: debian-12\n", "os: ubuntu-26.04-server\n")
+    copy.append("hosts/desk1.yml", f"kernel: {{flavour: {flavour}}}\n")
+    if packages is None:
+        with pytest.raises(ModelError, match="flavour lowlatency has no packages for ubuntu 26.04"):
+            copy.load()
+        return
+    wanted = bind_boot(copy.load(), "desk1")["boot_kernel"]["packages"]
+    assert wanted.get("26.04", wanted.get("any")) == packages
 
 
 def test_a_higher_level_replaces_only_by_removing(copy):

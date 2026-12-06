@@ -17,7 +17,7 @@ import yaml
 from ._parse import KERNEL_NONE, boot_key, cpu_ids
 from .entities import KernelBlock, Site
 from .errors import ModelError
-from .query import classes_of, os_like, require_host
+from .query import classes_of, os_like, os_of, require_host
 
 # Any flag list drops the implicit `domain`, so it is written out beside `managed_irq`, which
 # keeps the IRQs the kernel manages off the isolated CPUs.
@@ -80,6 +80,14 @@ def kernel_row(site: Site, host: str) -> dict[str, Any] | None:
     if row is None:
         raise ModelError([f"host {host} kernel: flavour {word} is not in kernels.yml for family "
                           f"{family}"])
+    # Keyed by release, the family's own host needs its release named; a family that is only
+    # `like` this one states releases of its own, which the converge matches by the host's fact.
+    releases = [key for key in row.get("packages", {}) if key[0].isdigit()]
+    system = os_of(site, host)
+    if releases and system is not None and system.family == family \
+            and system.release not in releases:
+        raise ModelError([f"host {host} kernel: flavour {word} has no packages for {family} "
+                          f"{system.release}, only for {', '.join(releases)}"])
     return {"flavour": word, "isolation": False, "metas": table.get("metas", ""), **row}
 
 
