@@ -404,6 +404,12 @@ class Store:
     def status(self, *, remote: bool = False) -> dict[str, Status]:
         return {t: p.status(remote=remote) for t, p in self.providers.items()}
 
+    def release(self) -> None:
+        """Every provider lets go of what it holds open (`Provider.release`); a command that
+        needs the store for a part of its run calls it when that part is done."""
+        for provider in self.providers.values():
+            provider.release()
+
     def refresh(self) -> dict[str, str]:
         """Each provider with a copy of its own brought to its remote's tip
         (`Provider.refresh`): type -> what was done."""

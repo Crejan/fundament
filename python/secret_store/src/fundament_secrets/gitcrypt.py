@@ -33,10 +33,12 @@ import shutil
 import socket
 import stat
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
+from . import custody
 from .errors import (
     LockBusy,
     NotPushed,
@@ -50,10 +52,15 @@ from .errors import (
     StoreUnreachable,
     TransactionConflict,
 )
-from .provider import Provider, Status, Unpushed, outside_sandbox
+from .provider import Provider, Status, Unpushed, agent_session, outside_sandbox
 from .refs import Ref, parse_stored
 
 SENTINEL = ".fundament-store"
+# The store's key wrapped under a passphrase, at the clone's root and outside git-crypt's
+# coverage: a new machine needs the clone and the passphrase, nothing else.
+PASSPHRASE_FILE = "key.passphrase.age"
+# The clones this process holds open, by checkout.
+_HELD: dict[str, custody.Hold] = {}
 # The branch init-store creates and the controllers' checkouts track.
 BRANCH = "main"
 HEADER = b"\0GITCRYPT\0"
@@ -170,6 +177,13 @@ class GitCrypt(Provider):
         "lock_wait_sec": (int, 60),
         # Empty: the default key; else the name given to `git-crypt init -k`.
         "key_name": (str, ""),
+        # The store is closed between runs where either is set: an argv (no shell) whose
+        # standard output is the exported key, run once when a run opens the store. The
+        # fallback runs when `unlock` fails; where it is empty and the clone holds
+        # PASSPHRASE_FILE, it is `age -d` of that file.
+        "unlock": (list, []),
+        "unlock_fallback": (list, []),
+        "unlock_timeout_sec": (int, 120),
     }
 
     # -- checkout and sentinel ----------------------------------------------------------
@@ -403,11 +417,94 @@ class GitCrypt(Provider):
 
     def _ready(self, *, write: bool = False) -> tuple[_Git, str]:
         git = self._located()
+        self._open(git)
         self._settled(git, write=write)
         branch = self._branch(git)
         self._sentinel()  # a locked checkout holds ciphertext only: locked, whatever its mode
         self._private()
         return git, branch
+
+    # -- closed between runs ------------------------------------------------------------
+
+    def _argv(self, key: str) -> list[str]:
+        argv = self.settings[key]
+        if not all(isinstance(word, str) and word for word in argv):
+            raise SettingsError(f"{self.type}.{key}: a list of non-empty words (an argv, run "
+                                "without a shell)")
+        return list(argv)
+
+    def _unlock_commands(self) -> tuple[list[str], list[str]]:
+        """(the unlock command, the fallback), each empty where there is none."""
+        fallback = self._argv("unlock_fallback")
+        wrapped = self.root / PASSPHRASE_FILE
+        if not fallback and wrapped.is_file():
+            fallback = ["age", "-d", str(wrapped)]
+        return self._argv("unlock"), fallback
+
+    def closes_between_runs(self) -> bool:
+        return any(self._unlock_commands())
+
+    def _open(self, git: _Git) -> None:
+        """The first act of every operation: a store that closes between runs is unlocked
+        for this process and held until it ends or `release`; one that does not is left as
+        it is. A process holds a clone once, however many providers it opens."""
+        if not self.closes_between_runs():
+            return
+        held = _HELD.get(str(self.root))
+        if held is not None and not held.done:
+            return
+        if agent_session():
+            raise StoreLocked(f"{self.root}: closed; an agent's session never opens the store")
+        _HELD[str(self.root)] = custody.begin(
+            git.gitdir, self.root, wait=self.settings["lock_wait_sec"],
+            unlock=self._unlock, note=lambda line: print(f"fundament: {line}", file=sys.stderr))
+
+    def release(self) -> None:
+        """Close the store now if this was the last process holding it; a command that holds
+        it for a part of its run (a session that stays) says where."""
+        held = _HELD.get(str(self.root))
+        if held is not None:
+            held.release()
+
+    def _unlock(self) -> None:
+        """The command's output to `git-crypt unlock -`, the key never in an argument, a
+        message or a file. The fallback is tried when the command fails, with a line saying
+        so, and only where there is a terminal for the passphrase."""
+        command, fallback = self._unlock_commands()
+        key = self._key(command, "unlock") if command else None
+        if key is None:
+            if not fallback:
+                raise StoreLocked(f"{self.root}: closed, and the unlock command failed")
+            if command:
+                if not _terminal():
+                    raise StoreLocked(f"{self.root}: closed; the unlock command failed and "
+                                      "there is no terminal to type the passphrase on")
+                print("fundament: the unlock command failed; the passphrase opens the store "
+                      "instead, or press Ctrl-C", file=sys.stderr)
+            key = self._key(fallback, "unlock_fallback")
+            if key is None:
+                raise StoreLocked(f"{self.root}: closed; the fallback failed too")
+        done = subprocess.run(["git-crypt", "unlock", "-"], cwd=self.root,
+                              env=git_env(os.environ), input=key, capture_output=True,
+                              check=False)
+        if done.returncode != 0:
+            why = " ".join(done.stderr.decode(errors="replace").split())
+            raise StoreDenied(f"{self.root}: git-crypt unlock refused the key ({why}); it is "
+                              "not this store's key, or the tree is not clean")
+        self._sentinel()  # opened, or refused by name
+
+    def _key(self, argv: list[str], setting: str) -> bytes | None:
+        """What the command printed, None where it failed; its own stderr is the operator's."""
+        try:
+            done = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  timeout=self.settings["unlock_timeout_sec"], check=False)
+        except FileNotFoundError:
+            raise SettingsError(f"{self.type}.{setting}: {argv[0]}: no such program") from None
+        except subprocess.TimeoutExpired:
+            print(f"fundament: {setting}: no answer in {self.settings['unlock_timeout_sec']}s",
+                  file=sys.stderr)
+            return None
+        return done.stdout if done.returncode == 0 and done.stdout.strip() else None
 
     def status(self, *, remote: bool = False) -> Status:
         if (missing := self.unconfigured()) is not None:
@@ -429,7 +526,8 @@ class GitCrypt(Provider):
             return Status("denied", self._in_the_clear(git, clear, "HEAD"))
         if remote and not self._reachable(git):
             return Status("unreachable", f"git ls-remote {self.settings['remote']} failed")
-        return Status("usable", str(self.root))
+        between = "closed" if self.closes_between_runs() else "left open"
+        return Status("usable", f"{self.root}; {between} between runs")
 
     def position(self) -> tuple[str, str, str]:
         """(the remote's URL, the upstream, this clone against the remote's tip: `relation`)
@@ -1071,6 +1169,15 @@ def _read_text(path: Path) -> str | None:
 
 def _unmark(git: _Git) -> None:
     (Path(git.out("rev-parse", "--absolute-git-dir")) / REBASING).unlink(missing_ok=True)
+
+
+def _terminal() -> bool:
+    """A terminal to ask on: age reads a passphrase from the controlling one."""
+    try:
+        os.close(os.open("/dev/tty", os.O_RDWR))
+    except OSError:
+        return False
+    return True
 
 
 def _ciphertext(blob: bytes) -> bool:

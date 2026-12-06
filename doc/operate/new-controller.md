@@ -2,9 +2,10 @@
 
 *Task.*
 
-The controller is the operator's machine that runs `fundament`: it holds the store's unlocked
-checkout, the run state and the outputs. A second administrator needs a controller of their own.
-Nothing here is in the site repository.
+The controller is the machine that runs `fundament`: it holds the store's checkout, which is
+locked between runs, the run state and the outputs. On the operator's Mac it is a user account of
+its own, not the operator's ([the decision](../adr/control-runs-on-the-operators-mac-in-an-account-of-its-own.md)).
+A second administrator needs a controller of their own. Nothing here is in the site repository.
 
 ## What lives where
 
@@ -15,6 +16,8 @@ Paths under the real passwd home, per site:
 | The store's settings | `~/.config/fundament/secrets/<site>.<base domain>.toml`: the repository the store belongs to, and what differs from the defaults | `init-store`, or the operator ([../secret-store/index.md#controller-settings](../secret-store/index.md#controller-settings)) |
 | The git-crypt store checkout | `~/.config/fundament/secrets/<site>.<base domain>`, or the settings' `[git-crypt] checkout` | [../secret-store/providers.md#git-crypt](../secret-store/providers.md#git-crypt) |
 | The exported key, where it is kept on this controller | `~/.config/fundament/secrets/<site>.<base domain>.key` | the operator; the product reads it nowhere |
+| The store's key, wrapped for the touch | a file of the operator's beside the settings (the `unlock` command names it): ciphertext, useless on another machine | [Close the store between runs](#close-the-store-between-runs) |
+| The store's key, wrapped under a passphrase | `key.passphrase.age` at the root of the store's repository, in its remote | [Close the store between runs](#close-the-store-between-runs) |
 | The converge's settings | `~/.config/fundament/secrets/converge/<site>.<base domain>.toml` (optional): `state`, `output`, `agent_key_lifetime`, `store_refresh` | [../converge/index.md#controller-settings](../converge/index.md#controller-settings) |
 | Run lock, carried `known_hosts`, run directories | `state`, default `~/.local/state/fundament/<site>.<base domain>` | the converge settings |
 | Kept run outputs | `output`, default `<state>/out` | the converge settings |
@@ -25,6 +28,42 @@ Paths under the real passwd home, per site:
 Every store path lies below a directory named `secrets`, which an agent sandbox denies; the
 store refuses a path off that rule ([../secret-store/index.md#boundary-1-the-path-rule](../secret-store/index.md#boundary-1-the-path-rule)).
 The state and output directories hold no secret.
+
+## The controller account
+
+The Mac is also the operator's own machine, so the controller is a second macOS account on it:
+a taken session of the operator's account then reads no store, no key and no CA root. Everything
+on this page from here is done in the controller account, and nothing of the store, the run state
+or the CA root lies in the operator's. Not run on a Mac for this page: the steps and the hand
+check below are written from the decision and not yet verified.
+
+1. As an administrator, create the account in System Settings, Users & Groups: a standard user
+   (not an administrator), no Apple ID, a name of the operator's choice (`<controller>` below).
+   Its home must be mode 0700: `ls -ld /Users/<controller>`, and `sudo chmod 700
+   /Users/<controller>` where it is not.
+2. In that account install the release the site pins ([install-release.md](install-release.md))
+   and the tools of the second controller below. A shell in it, from the operator's account:
+   `sudo -u <controller> -H -i`.
+3. Do the rest of this page there: the store's clone, the site's clone, the settings, the
+   closing of the store.
+4. A run is started from the operator's account as the controller account, one command per run:
+   ```
+   sudo -u <controller> -H fundament converge --site <site dir> --check
+   ```
+   `-H` is needed: the store anchors at the passwd home and refuses a `$HOME` that names another.
+   The passphrase prompt, where one comes, is on the operator's terminal. `sudo` asks for the
+   operator's password; Touch ID instead is `auth sufficient pam_tid.so` in
+   `/etc/pam.d/sudo_local` (macOS 14 and later). That is the presence check of the run, and the
+   store's own touch or passphrase comes after it.
+5. The controller account has a clone of the site repository of its own, on `main`. The operator
+   edits and commits in their own clone and pushes to the site's remote; before a run on a
+   controller that was idle, `sudo -u <controller> -H git -C <site dir> pull --ff-only`. The
+   operator's account cannot write that clone (the home is 0700), which is the point.
+6. Outputs and run records are read the same way (`sudo -u <controller> -H cat <output>/...`);
+   `fundament ssh` and `fundament cp` run as the controller account too, with a terminal.
+
+An agent session on the Mac runs in the operator's account, and its path rule anchors at that
+home: it reaches nothing of the controller's.
 
 ## A first controller
 
@@ -57,14 +96,21 @@ configuration.
 
 1. Install the release the site pins ([install-release.md](install-release.md));
    `fundament --version` names it. On the path: `ssh`, `ssh-agent`, `ssh-add`, `git`, `git-crypt`.
-2. Clone the store's remote with git into the checkout path (a clone, not a worktree), unlock it
-   with the exported key, and set the checkout root to mode 0700:
+2. Clone the store's remote with git into the checkout path (a clone, not a worktree), unlock it,
+   and set the checkout root to mode 0700. The store's key is opened with the passphrase of
+   `key.passphrase.age` ([below](#close-the-store-between-runs)), the one way that needs nothing
+   of the first controller; the exported key is the last resort where that file or the passphrase
+   is gone:
    ```
    git clone <store remote> ~/.config/fundament/secrets/<site>.<base domain>
-   cd ~/.config/fundament/secrets/<site>.<base domain> && git-crypt unlock <exported key file>
+   cd ~/.config/fundament/secrets/<site>.<base domain>
+   age -d key.passphrase.age | git-crypt unlock -
    chmod 700 ~/.config/fundament/secrets/<site>.<base domain>
    ```
-   A clone at another path goes into the store's settings file as `[git-crypt] checkout`.
+   (`git-crypt unlock <exported key file>` in place of the `age` line for the last resort.) A
+   clone at another path goes into the store's settings file as `[git-crypt] checkout`. With
+   `key.passphrase.age` in the clone and no setting, the store closes between runs on this
+   controller from the first run, asking for the passphrase each time, until the touch is set up.
 3. Clone the site repository's remote (`git clone <site remote>`, not shallow) and stay on `main`;
    run the commands below in the site directory of that clone. `fundament secret status` then
    refuses with exit 4, `does not record the repository the store belongs to`, and prints one command: it
@@ -90,6 +136,95 @@ configuration.
 On a controller that also runs agents: the deny fragment in the site repository's
 `.claude/settings.json`, and agents only in worktrees
 ([../secret-store/index.md#obligation-1-the-deny-fragment](../secret-store/index.md#obligation-1-the-deny-fragment)).
+
+## Close the store between runs
+
+A store with an `unlock` command or `key.passphrase.age` is locked between runs: each command
+that opens it unlocks it for the run and locks it at the end, also after a failure or a signal
+([../secret-store/providers.md#closed-between-runs](../secret-store/providers.md#closed-between-runs)).
+Two independent ways open it: a touch on this Mac, daily, and a passphrase typed, which works on
+any machine, so a dead or lost Mac never closes the store. No agent makes, sees or types either.
+Both wrappings are made by the operator in a Terminal of their own, in the controller account,
+with the store unlocked, and `age` installed (`brew install age`).
+
+1. **The passphrase copy.** In the store's checkout:
+   ```
+   echo 'key.passphrase.age !filter !diff' >> .gitattributes
+   git-crypt export-key - | age -p -o key.passphrase.age
+   git add .gitattributes key.passphrase.age && git commit -m 'store: key under a passphrase' && git push
+   ```
+   Leave the passphrase prompt empty: age makes ten words itself and prints them once; a passphrase a
+   person thinks up is no good here, since the file stays in the remote's history and its guess
+   is offline. Put the passphrase where the administrators keep the store's key today (a shared
+   password group, and paper in a safe as the last resort), nowhere on this Mac. Everybody with
+   access to that custody opens the store, so adding a person to it hands out the store.
+2. **The touch.** `brew install age-plugin-se`, then in the controller account:
+   ```
+   age-plugin-se keygen --access-control=any-biometry -o <identity file>
+   git-crypt export-key - | age -r <the age1se1... line printed by keygen> -o <wrapped key file>
+   ```
+   Both files lie beside the settings file, under the `secrets` segment. The identity file holds
+   only a handle: the private key stays in the Secure Enclave and is useless on another machine,
+   so this wrapping is never the only one. In the store's settings file:
+   ```
+   [git-crypt]
+   unlock = ["age", "-d", "-i", "<identity file>", "<wrapped key file>"]
+   ```
+   Absolute paths: the line is an argv, run without a shell. A refused or failed touch exits 1,
+   and the product then says so and asks for the passphrase on the terminal (and only where there
+   is one: a run from a script fails and opens nothing).
+3. **A second administrator** opens the store on their own machine with a clone and the
+   passphrase, and then wraps the key for their own Secure Enclave with step 2: nothing of the
+   first administrator's is used.
+4. **Try the passphrase once**, on a throwaway clone and never on the store itself, with the
+   passphrase typed from its custody ([hand check](#hand-check-the-controller-account-and-the-closed-store)).
+   The store is not ready before this was done once.
+
+A lost or dead Mac: a new machine with the release, `git-crypt` and `age`; clone the store's
+remote; `age -d key.passphrase.age | git-crypt unlock -`; mode 0700; the rest as in "A second
+controller". Then the old Mac's access ends at the remote (its git credential) and, where there is
+doubt about what it held, the slots are rotated and the git-crypt key made anew. The old Mac's
+Secure Enclave key is lost with it and nobody needs it.
+
+Where `unlock` is not set and the clone holds no `key.passphrase.age` (an emergency clone, a
+second controller on Linux), the store is left open as before and `fundament secret status` says
+`left open between runs`.
+
+## Hand check: the controller account and the closed store
+
+By the operator, on the Mac, once at set-up and after every new wrapping; recorded with property,
+date, commit, environment (macOS, `age`, `age-plugin-se`) and result, and handed to the cutover
+list. Valid for that commit only. Written from the design; nothing here was run on a Mac.
+
+1. `the_controller_account_is_closed_to_the_operators_account`: in the operator's account,
+   `ls /Users/<controller>` is refused; `sudo -u <controller> -H true` asks for the presence
+   check (password or Touch ID).
+2. `the_store_opens_by_touch_and_is_locked_after_the_run`: `sudo -u <controller> -H fundament
+   secret status --site <site dir>`: the touch dialog, then `git-crypt: usable <checkout>;
+   closed between runs`. Afterwards `sudo -u <controller> -H sh -c "head -c 10
+   <checkout>/.fundament-store | od -c"` shows `\0 G I T C R Y P T \0`. Open question: whether the
+   Secure Enclave dialog appears for a process started by `sudo -u` from another account. If it
+   does not, the touch is not usable in this account and the passphrase is the daily way: say so
+   in the record.
+3. `a_refused_touch_falls_to_the_passphrase`: cancel the dialog: the line `the unlock command
+   failed; the passphrase opens the store instead, or press Ctrl-C`, a passphrase prompt on the
+   terminal, and with the right passphrase the status above; with a wrong one a refusal and a
+   store that stays closed. The same from a context without a terminal (a `cron` or launchd
+   job): no prompt, a refusal, the store closed.
+4. `the_store_is_locked_after_an_interrupted_run`: start `fundament converge --check`, press
+   Ctrl-C, look at the sentinel as above; again with `kill -9` of the `fundament` process (the
+   sentinel is ciphertext within seconds); then with `kill -9` of the `fundament` process and of
+   the watcher (`pkill -9 -f fundament_secrets.custody`): the store stays open, and the next
+   `fundament secret status` says `the store was open and no run held it` and closes it at its end;
+   then a reboot in a run, the same.
+5. `two_runs_do_not_lock_the_store_under_each_other`: two terminals, a converge in one and
+   `fundament secret status` in the other: one touch for both; the one that ends first leaves the
+   store open for the other.
+6. `the_passphrase_alone_opens_a_new_machine`: in the controller account, `git clone <store
+   remote> ~/fb-trial`, `cd ~/fb-trial`, `age -d key.passphrase.age | git-crypt unlock -`,
+   `git-crypt status | head`, `cd ~; rm -r ~/fb-trial`. Expect the passphrase prompt, then no line
+   naming a file that is not encrypted but `.gitattributes` and `key.passphrase.age`. A wrong
+   passphrase: a refusal and nothing opened.
 
 ## Reach a host
 
@@ -138,9 +273,9 @@ What the product does between runs on two controllers:
 
 ## Who does what
 
-The operator does all of it, `fundament controller`, `fundament ssh` and `fundament cp` included:
-`check` opens the store, `import-known-hosts` writes the run state, `ssh` and `cp` hold the
-automation key. An agent may write the list of commands and run `fundament ssh-config`; it never
+The operator does all of it, `fundament controller`, `fundament ssh` and `fundament cp` included,
+as the controller account on a Mac: `check` opens the store (and closes it again at its end),
+`import-known-hosts` writes the run state, `ssh` and `cp` hold the automation key. An agent may write the list of commands and run `fundament ssh-config`; it never
 reads the store's paths.
 
 ## Concept page

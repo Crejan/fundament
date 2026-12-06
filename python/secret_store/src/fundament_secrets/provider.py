@@ -133,6 +133,11 @@ class Provider(ABC):
         runs ahead of a write (`exists`, `list`) see the repaired store; none by default."""
         return None
 
+    def release(self) -> None:
+        """Let go of what the provider holds open for the process (a closed-between-runs
+        store locks again if this was its last holder); none by default."""
+        return None
+
     def refresh(self) -> str | None:
         """Bring this controller's copy of the store to its remote's tip before a run reads
         it; what was done, or None for a provider without such a copy."""

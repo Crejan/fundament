@@ -50,7 +50,8 @@ names none, `gitcrypt.default_checkout`: `~/.config/fundament/secrets/<site>.<ba
 passwd home, beside the settings file, under the path rule as any; a named one wins; a missing directory or a worktree is `unconfigured`,
 and every operation raises `SettingsError`; a path outside the rule is
 `denied`), `remote`, `lock_wait_sec`, `key_name` (empty for the default key,
-else the name given to `git-crypt init -k`). Ref `a/b/c` is the file `<checkout>/a/b/c`, mode
+else the name given to `git-crypt init -k`), and `unlock`, `unlock_fallback`, `unlock_timeout_sec`
+(the store [closed between runs](#closed-between-runs)). Ref `a/b/c` is the file `<checkout>/a/b/c`, mode
 0600, written atomically.
 
 ### The checkout
@@ -166,13 +167,84 @@ The refusals of 1 and 2 are `SettingsError`, exit 2 of the command.
 
 **An unlocked checkout holds the key and the plaintext.** `.git/git-crypt/`
 holds the unlocked key, and every ref in the tree is plaintext while the
-checkout is unlocked, which it is on a working controller. The default
+checkout is unlocked, which it is on a working controller, or, where the store is
+[closed between runs](#closed-between-runs), for the length of a run. The default
 lies under `~/.config`: a dotfile synchroniser, a cloud-synced home or a
 backup of `~/.config` must leave `~/.config/fundament/secrets/` out, or it
 copies every value and the key wherever it goes. The same holds for any
 named `checkout`. The exported key (`git-crypt export-key`) stays in human
 custody, outside any synced or backed-up directory, and is what unlocks a
 new controller's clone.
+
+### Closed between runs
+
+A store with `unlock` or `unlock_fallback` set, or whose clone holds `key.passphrase.age` at its
+root, is locked between runs. A store with none of the three is left open as it was, and `status`
+says `left open between runs`. Each command that opens the store (every operation does: reads and
+`status` included) first unlocks the clone for its run, and the last run to end locks it again:
+`git-crypt lock`, which leaves ciphertext in the checkout and no key in the git dir.
+
+Settings:
+
+| Setting | Meaning |
+|---|---|
+| `unlock` | An argv, run without a shell, whose standard output is the exported key. Its terminal is the operator's, its standard input is closed, its standard error is shown. The product does not know which tool it is: for example `["age", "-d", "-i", "<identity>", "<wrapped key>"]` with an identity bound to the Secure Enclave (a touch per run). |
+| `unlock_fallback` | The same, tried when `unlock` fails (a refused touch, a missing tool, no answer in `unlock_timeout_sec`). Empty and the clone holds `key.passphrase.age`: `age -d` of that file, whose passphrase prompt is age's own on the terminal. |
+| `unlock_timeout_sec` | How long one command may take, default 120. |
+
+A fallback after a failed `unlock` prints one line first (`the unlock command failed; the
+passphrase opens the store instead, or press Ctrl-C`) and runs only where there is a terminal; a
+run from a script fails at a refused touch and opens nothing. The key goes from the command's
+output to `git-crypt unlock -` in memory: it is never in an argument, a message or a file, and
+the product does not read, keep or log a passphrase. An unlock that fails names the reason and
+leaves the store closed; a key that is not the store's is refused by git-crypt.
+`key.passphrase.age` is the store's key wrapped under a passphrase with `age -p`, kept in the
+store's remote at the root and outside git-crypt's coverage (`key.passphrase.age !filter !diff`
+in `.gitattributes`), so that a new machine needs the clone and the passphrase and a dead Mac
+never closes the store. The wrapping is the operator's, in a Terminal of their own
+([../operate/new-controller.md](../operate/new-controller.md#close-the-store-between-runs)); an
+agent session never opens the store (`CLAUDECODE=1`: refused as locked).
+
+How it holds (`fundament_secrets.custody`): two lock files in the clone's git dir beside the
+store's own lock. `fundament-store.open` is held shared by every process that has the store open,
+so the kernel drops a process's claim however it ends. `fundament-store.opening` is exclusive
+while one process unlocks, so two runs never unlock at once and two runs on one site do not lock
+the store under each other: the first to open unlocks, the last to end locks. A process ends by
+dropping its claim and trying the exclusive lock without waiting: got it, nobody else holds the
+store and it is locked; not got, whoever holds it locks later. A failure to lock (a dirty tree, a
+missing `git-crypt`) is one line, `the store stays open: <why>`, and the command's exit code is
+what it would have been.
+
+For a failure, a `TERM` or `HUP`, and `SIGKILL`, a watcher: a small process started with the
+opening, in a session of its own, that waits for the end of a pipe only the run holds and then
+does the same close. It holds no key and no lock. An ansible-playbook the converge starts, and
+its workers, find the store held by their parent (`FUNDAMENT_STORE_HELD` names the clone) and
+open nothing.
+
+What each command holds the store open for: `converge` and `play` the whole run; `ssh` and `cp`
+until the agent has the key and the pins are read (a session that stays for hours keeps no store
+open); `secret`, `person`, `controller check`, intake and iso for the command; `check`, `flows`
+and `doc` open none.
+
+What it does not cover:
+
+- While a run has the store open, all of it is readable to the account's session; whoever holds
+  that session can wait for the next opening. A program that changes the unlock command or the
+  `fundament` binary gets what they open. It shortens always to a run.
+- A watcher that is killed too, or the machine switched off in a run, leaves the store open. The
+  next command that opens finds it open with nobody holding it, says so in one line, uses it and
+  closes it at its end.
+- A converge killed with `SIGKILL` while ansible-playbook goes on: the watcher locks the store
+  under the playbook's reads, which then fail as ciphertext. The run was killed.
+- A tree that is not clean cannot be locked (git-crypt refuses): the store stays open and says so.
+
+The operator's trial of `age` with `age-plugin-se` on a Mac (a throwaway key): it asks for a touch
+at every call, works with standard input closed and the output piped, and exits 1 on a refused
+touch. Not verified: that trial through Python's `subprocess`, the typed passphrase of
+`key.passphrase.age` on a Mac, the touch from another account's process
+([../operate/new-controller.md](../operate/new-controller.md#hand-check-the-controller-account-and-the-closed-store)),
+the watcher after a sleep of the Mac, a lock after a converge that wrote and pushed. The tests run
+the real `git-crypt` with a command that prints the key.
 
 ### The sentinel
 

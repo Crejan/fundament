@@ -265,7 +265,9 @@ def _clone(provider, status, settings: RunSettings | None) -> Line:
                             f"worktree), git-crypt unlock it with the exported key, chmod 700 "
                             f"it; a clone elsewhere is [git-crypt] checkout in "
                             f"{settings_path(provider.key)}",
-            "locked": f"run git-crypt unlock <the exported key file> in {root}",
+            "locked": f"run git-crypt unlock <the exported key file> in {root}, or set "
+                      f"unlock in {settings_path(provider.key)} (the store then opens "
+                      "itself for each run)",
             "unreachable": f"check the network and the store's remote (git -C {root} remote "
                            "-v)",
         }.get(status.state, "the line names the repair")

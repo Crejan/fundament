@@ -385,6 +385,9 @@ FUNDAMENT_SECRETS_GIT_CRYPT_REMOTE=mirror fundament secret status --remote
   ([providers.md#creating-a-store](providers.md#creating-a-store)); a
   dotfile sync or backup of `~/.config` must leave it out, since the
   unlocked checkout holds the key and the plaintext.
+- `unlock`, `unlock_fallback` and `unlock_timeout_sec` of `[git-crypt]` close the store between
+  runs: each run unlocks the checkout for itself and the last to end locks it
+  ([providers.md#closed-between-runs](providers.md#closed-between-runs)).
 - The file read, the default or one passed to `open_store`, must pass the
   path rule ([Boundary 1](#boundary-1-the-path-rule)), be owned by the
   calling user and not be group or other writable; otherwise
@@ -509,7 +512,8 @@ runs `init`; on a `pinned` slot, `rm` and a create-only `put`.
 - In a git-crypt store repository, no `.gitignore` pattern matching a ref
   path ([providers.md#what-the-store-repository-holds](providers.md#what-the-store-repository-holds)).
 - On every controller: the settings file above, and the store unlocked
-  (git-crypt) or the keychain reachable; the settings file and the
+  (git-crypt; a store closed between runs unlocks itself for each run) or the keychain
+  reachable; the settings file and the
   git-crypt clone (not a worktree, its git dir inside it, no symlink
   anywhere in the git dir, no `include` or `includeIf` in its repo
   config) at real paths under the passwd home below a `secrets`

@@ -269,6 +269,8 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
                 agent.start()
             with timed(record, "key_load"):
                 agent.add(store.get(ssh.AUTOMATION_KEY), settings.agent_key_lifetime)
+            # The key is in the agent; a session that stays for hours keeps no store open.
+            store.release()
             with timed(record, "agent_verify"):
                 agent.verify(snap)
             out = settings.output / sid

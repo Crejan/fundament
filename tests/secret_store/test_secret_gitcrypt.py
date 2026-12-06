@@ -11,6 +11,8 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -795,3 +797,97 @@ def test_a_store_with_a_named_key_is_read_with_that_key(world, tmp_path):
     assert named.get(KEY_REF) == b"right"
     with pytest.raises(SettingsError, match="key_name ''"):
         world.provider(root).get(KEY_REF)
+
+
+# A run as a process of its own: it opens the store by its first operation, says so, and
+# ends as `how` says. The unlock command logs each time it is run and prints the key.
+RUN = r"""
+import os, signal, sys
+from fundament_secrets import provider
+provider._passwd_home = lambda: os.environ["HOME"]
+from fundament_secrets.gitcrypt import GitCrypt
+checkout, key, log, how = sys.argv[1:5]
+unlock = ["sh", "-c", 'echo unlocked >> "$0"; cat "$1"', log, key]
+store = GitCrypt("example", {"checkout": checkout, "unlock": unlock, "lock_wait_sec": 20},
+                 key="example.org")
+assert store.status().state == "usable", store.status()
+print("open", flush=True)
+if how == "wait":
+    sys.stdin.readline()
+elif how == "fail":
+    raise RuntimeError("the run fails")
+elif how == "term":
+    os.kill(os.getpid(), signal.SIGTERM)
+    signal.pause()
+elif how == "kill":
+    os.kill(os.getpid(), signal.SIGKILL)
+"""
+
+
+class Run:
+    def __init__(self, world, how: str, monkeypatch) -> None:
+        monkeypatch.delenv("CLAUDECODE", raising=False)  # an agent's session never opens
+        self.process = subprocess.Popen(
+            [sys.executable, "-c", RUN, str(world.b), str(world.key), str(world.root / "unlocks"),
+             how], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        assert self.process.stdout.readline() == "open\n"
+
+    def end(self) -> None:
+        self.process.stdin.write("\n")
+        self.process.stdin.flush()
+        assert self.process.wait(timeout=30) == 0
+
+
+def closed(clone: Path) -> bool:
+    return (clone / ".fundament-store").read_bytes().startswith(HEADER)
+
+
+def closes_within(clone: Path, seconds: float = 20) -> bool:
+    """The watcher closes a killed run's store after the process is gone: a moment."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if closed(clone):
+            return True
+        time.sleep(0.1)
+    return closed(clone)
+
+
+@pytest.fixture
+def closing(world):
+    """The store the second clone holds, closed as a controller leaves it between runs."""
+    subprocess.run(["git-crypt", "lock"], cwd=world.b, check=True, capture_output=True)
+    assert closed(world.b)
+    return world
+
+
+@pytest.mark.parametrize("how", ["fail", "term", "kill"])
+def test_the_store_is_locked_after_a_run_that_fails_or_is_interrupted(closing, monkeypatch,
+                                                                       how):
+    run = Run(closing, how, monkeypatch)
+    try:
+        run.process.wait(timeout=30)
+    finally:
+        run.process.kill()
+    assert closes_within(closing.b)
+    # Closed again means closed for good: ciphertext in the checkout, no key left in the git dir.
+    keys = Path(closing.git(closing.b, "rev-parse", "--absolute-git-dir").stdout.strip()
+                ) / "git-crypt" / "keys"
+    assert not keys.exists() or not any(keys.iterdir())
+
+
+@pytest.mark.parametrize("first_to_end", ["opened", "joined"])
+def test_two_runs_do_not_lock_the_store_under_each_other(closing, monkeypatch, first_to_end):
+    opened = Run(closing, "wait", monkeypatch)
+    joined = Run(closing, "wait", monkeypatch)
+    try:
+        assert (closing.root / "unlocks").read_text() == "unlocked\n"  # one unlock, not two
+        assert not closed(closing.b)
+        (opened if first_to_end == "opened" else joined).end()
+        time.sleep(0.5)  # a wrong close would be done by now
+        assert not closed(closing.b)
+        assert closing.provider(closing.b).status().state == "usable"
+        (joined if first_to_end == "opened" else opened).end()
+    finally:
+        opened.process.kill()
+        joined.process.kill()
+    assert closed(closing.b)

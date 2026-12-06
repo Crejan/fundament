@@ -1,0 +1,75 @@
+---
+id: control-runs-on-the-operators-mac-in-an-account-of-its-own
+title: The control runs on the operator's Mac, in a user account of its own, and the store is closed between runs
+date: 2026-12-06
+status: accepted
+---
+
+# The control runs on the operator's Mac, in a user account of its own, and the store is closed between runs
+
+## Context
+
+"The control" is what issues and decides at a converge: the converge and its run state, the
+secret store with the automation key (root on every host), and the root of the VPN CA. The code
+assumes one machine for it, the operator's controller, with the store's checkout unlocked on
+disk. That machine is also a user machine: a taken user session read everything, every host and
+every secret included. An agent's session on it is kept out by the store's path rule and the
+sandbox, which stops a mistake and not a compromised session
+([../secret-store/index.md](../secret-store/index.md#boundary-1-the-path-rule)).
+
+The places the control could run were compared: the Mac as it is; the Mac with the controller in
+a separate user account; the signer's intermediate on a server with the root kept on the Mac; a
+control host (a container or a VM on a server) holding store, CA root and automation key and
+running the converge; and that host with every converge released by the operator's approval for
+the commit.
+
+## Decision
+
+The operator's answer of 2026-12-06, verbatim: "the control (converge, store, root of the CA)
+keeps running on the operator's Mac, in another user account than the operator's own. That is
+the draft's recommendation; take the rest as the draft has it."
+
+- **The Mac, in an account of its own.** The controller is a standard (not administrator) macOS
+  account with a home of mode 0700. The store's checkout, the exported-key custody, the run
+  state, the outputs and the CA root live there and nowhere in the operator's account. The
+  operator starts a run from their own account as that account, one command per run
+  ([../operate/new-controller.md](../operate/new-controller.md#the-controller-account)).
+- **The store is closed between runs** (the operator's "K1 1 / K2 b"): the checkout is locked,
+  and each command that opens the store unlocks it for its run and locks it again at the end,
+  whatever the end is. The key is opened by an installed tool the operator sets, with a typed
+  passphrase as the independent way that works on any machine
+  ([../secret-store/providers.md](../secret-store/providers.md#closed-between-runs)).
+- **What goes to a server, and only that:** the online signer's intermediate for persons' VPN
+  certificates, the root staying in the store
+  ([persons-vpn-certificates-have-a-ca-of-their-own](persons-vpn-certificates-have-a-ca-of-their-own.md)).
+  Neither the converge nor the store nor the root moves to a server, and no site CA or approvals
+  CA is put on a host that is always on.
+
+### What would trigger a control host
+
+A control host is looked at again when all three hold: the approvals broker runs and its
+released-by-approval form exists, keys in hardware exist for the operator's approvals, and a
+second operator exists. Until then it adds a hypervisor that weighs as much as the Mac, a
+repair problem (the host cannot repair the host it runs on, nor its node), and a conflict with
+the decision that the approvals issuer is the operator at a converge and no always-on host
+holds the site CA's key (procession's). It is its own decision then, with its own record.
+
+## Consequences
+
+- A taken session of the operator's own account reads no store, key or CA root. What it gets is
+  a deceived presence check, or root or the kernel of the Mac. A taken session of the
+  controller account reads whatever a run has open; what the closing shortens is the time, to
+  a run, and not the reach: whoever holds that session can wait for the next opening.
+- A run costs one presence check (a touch or a typed passphrase), and a second clone of the
+  site and of the store, in the controller account.
+- The unlock command, the product's binary and the controller's settings are what a program in
+  the controller account changes to get what a run opens; the settings are under the store's
+  path rule, the others are the account's own files.
+- Reversible: the account (a clone and `git-crypt unlock` move the store), the validity, the
+  areas. Not reversible: the intermediate on a server (a taken host means a new root, there
+  being no root CRL), an approvals CA on an always-on host.
+
+Not verified: no Mac was used. That `sudo -u` from the operator's account asks for a presence
+check, that the Secure Enclave key of the account answers a process started that way, and the
+path rule under the second home are the hand check of
+[../operate/new-controller.md](../operate/new-controller.md#hand-check-the-controller-account-and-the-closed-store).
