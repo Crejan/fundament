@@ -35,20 +35,14 @@
     msg: "check mode: SSSD is not installed yet; the real run configures and starts it"
   when: ansible_check_mode and ldap_client_install is changed
 
-# The key is readable by the user SSSD runs as: root, or `sssd` where the package drops
-# privileges.
-- name: Look for an unprivileged SSSD user
-  ansible.builtin.getent:
-    database: passwd
-    key: sssd
-    fail_key: false
-
+# The key is readable by the user SSSD runs as: root, or `sssd` where the release's unit
+# drops privileges.
 - name: Create the client certificate directory
   ansible.builtin.file:
     path: /etc/sssd/ldap
     state: directory
     owner: root
-    group: "{{ ldap_client_tls_group }}"
+    group: "{{ ldap_client_sssd_group }}"
     mode: "0750"
 
 # Literal destinations: the role surface reads a template written to a computed path as
@@ -58,7 +52,7 @@
     src: client.crt.j2
     dest: /etc/sssd/ldap/client.crt
     owner: root
-    group: "{{ ldap_client_tls_group }}"
+    group: "{{ ldap_client_sssd_group }}"
     mode: "0640"
   no_log: true
   register: ldap_client_tls_cert
@@ -68,7 +62,7 @@
     src: client.key.j2
     dest: /etc/sssd/ldap/client.key
     owner: root
-    group: "{{ ldap_client_tls_group }}"
+    group: "{{ ldap_client_sssd_group }}"
     mode: "0640"
   no_log: true
   register: ldap_client_tls_key
@@ -110,8 +104,8 @@
     src: sssd.conf.j2
     dest: /etc/sssd/sssd.conf
     owner: root
-    group: root
-    mode: "0600"
+    group: "{{ ldap_client_sssd_group }}"
+    mode: "{{ ldap_client_sssd_conf_mode }}"
     validate: /usr/sbin/sssctl config-check -c %s
   register: ldap_client_sssd_conf
   when: not (ansible_check_mode and ldap_client_install is changed)

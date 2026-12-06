@@ -749,7 +749,8 @@ What it renders, in order:
   1000 and a slot that is no PEM pair.
 - `sssd`, `sssd-ldap`, `sssd-tools`, `libpam-sss`, `libnss-sss`; the certificate and key
   under `/etc/sssd/ldap`, readable by the user SSSD runs as.
-- `/etc/sssd/sssd.conf`, checked by `sssctl config-check` before it lands: the LDAP id
+- `/etc/sssd/sssd.conf`, owned as [the release's SSSD wants it](#sssd-files-by-release),
+  checked by `sssctl config-check` before it lands: the LDAP id
   and auth providers over LDAPS with the client certificate, the server verified against
   the distribution's CA bundle, `rfc2307bis` with the matching rule in chain, the
   provider's `sshPublicKey`, `min_id`/`max_id`, `auto_private_groups` (gid = uid),
@@ -772,6 +773,8 @@ What it renders, in order:
 Traps:
 
 - The vendor's sssd example sets `ldap_tls_reqcert = never`; the role verifies the server.
+- A second converge of a 26.04 member is a
+  [hand check](#hand-check-a-second-converge-of-a-2604-directory-member).
 - `simple` access with no group admits everyone, so an empty list renders `deny`.
 - The provider's client needs "verify user credentials", "read user information" and
   "read group information" for every unit it serves; a change there takes up to a day.
@@ -828,6 +831,7 @@ Traps:
   product's: a local edit is overwritten. No `services` line, beside which the
   socket-activated responders refuse to start. `krb5_realm` comes from the input: the model
   lets the realm differ from the upper-case domain. SSSD restarts inline, not by handler.
+  Its owner and mode follow [the release](#sssd-files-by-release).
   A `conf.d` snippet overrides the file, so the earlier one goes first. InfoPipe does not start
   over a login of `_ifp_uids` that does not exist, so the role creates the missing ones as system
   users before it writes the file; a host with such a reader serves it `nsAccountLock` beside the
@@ -868,6 +872,40 @@ ipa-client-install --uninstall --unattended
 
 and converge, which joins. An already enrolled host skips the join. A site without a
 directory (`backend: local`) runs no identity row, and no join slot derives.
+
+### SSSD files by release
+
+`ldap_client` and `identity_client` write SSSD's files as the release's SSSD takes them and its
+unit leaves them at every start; written otherwise, each converge reports them changed and
+restarts SSSD. The `sssd` user exists on every release below, so it decides nothing.
+
+| Release | SSSD | Runs as, and its unit at every start | `sssd.conf` | `ldap/client.key`, `client.crt` |
+|---|---|---|---|---|
+| Ubuntu 26.04 | 2.12 | `sssd`; gives `/etc/sssd` to `root:sssd`, group-readable | `root:sssd` 0640 | `root:sssd` 0640 |
+| Debian 13 | 2.10 | `root`; gives `/etc/sssd` to `root:root`, group-readable | `root:root` 0640 | `root:root` 0640 |
+| Ubuntu 22.04 and 24.04, Debian 12 | 2.6 to 2.9 | `root`; leaves the files. 2.9 refuses an `sssd.conf` that is not `root:root` 0600 | `root:root` 0600 | `root:root` 0640 |
+
+Read in the packages' units and, for 2.9, 2.10 and 2.12, in the sources' permission check; no
+SSSD of these releases was run.
+
+### Hand check: a second converge of a 26.04 directory member
+
+Property `a_second_converge_changes_nothing`, for an `ubuntu-26.04-server` host that is a
+directory member (a realm member, or an `ldap_client` host of a hosted directory); nothing of
+this runs in CI. It holds for the commit it was run at. In the site checkout on the controller,
+with `H` the host:
+
+1. `fundament converge --limit H`: the recap of `H` shows `failed=0`.
+2. On `H` as root: `systemctl show -p ActiveEnterTimestampMonotonic sssd.service`; note the
+   number.
+3. `fundament converge --limit H` again: the recap of `H` shows `changed=0` and `failed=0`.
+4. On `H` as root, the command of step 2: the same number, SSSD was not restarted.
+5. On `H` as root: `stat -c '%U:%G %a %n' /etc/sssd/sssd.conf` prints `root:sssd 640`; on an
+   `ldap_client` host the same for `/etc/sssd/ldap/client.key`.
+   `readlink -f /usr/sbin/visudo` prints `/usr/sbin/visudo.ws`, and `sudo -l -U <a login a
+   grant names>` lists the grant.
+
+Record: the property, the date, the commit, the host, its OS and backend, the result.
 
 ## login_gate
 

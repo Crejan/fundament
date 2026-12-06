@@ -397,8 +397,8 @@
     src: sssd.conf.j2
     dest: /etc/sssd/sssd.conf
     owner: root
-    group: root
-    mode: "0600"
+    group: "{{ identity_client_sssd_group }}"
+    mode: "{{ identity_client_sssd_conf_mode }}"
     validate: /usr/sbin/sssctl config-check -c %s
   register: identity_client_sssd_conf
 

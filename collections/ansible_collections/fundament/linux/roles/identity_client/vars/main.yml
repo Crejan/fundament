@@ -31,5 +31,16 @@ identity_client_ccache_dropin: /etc/krb5.conf.d/10-ccache-path
 # as pam-auth-update writes the product's profile (files/fundament-localuser).
 identity_client_localuser_session: session [success=1 default=ignore] pam_localuser.so
 # The line of the stock sss profile that keeps a local account off pam_sss in the account
-# phase (bookworm, trixie, jammy, noble).
+# phase (bookworm, trixie, jammy, noble, resolute).
 identity_client_localuser_account: account sufficient pam_localuser.so
+# What each release's SSSD takes, and what its unit makes of /etc/sssd at every start: a file
+# written otherwise is reported changed and restarts SSSD at every converge. Ubuntu from 26.04
+# (SSSD 2.12) runs it as sssd and gives that group the files, readable; Debian from 13 (2.10)
+# keeps root and makes them readable; before those, 2.9 refuses an sssd.conf that is not
+# root:root 0600. The sssd user exists on all of them, so it says nothing.
+identity_client_sssd_group: >-
+  {{ 'sssd' if ansible_facts['distribution'] == 'Ubuntu'
+     and ansible_facts['distribution_version'] is version('26.04', '>=') else 'root' }}
+identity_client_sssd_conf_mode: >-
+  {{ '0640' if identity_client_sssd_group == 'sssd' or (ansible_facts['distribution'] == 'Debian'
+     and ansible_facts['distribution_major_version'] is version('13', '>=')) else '0600' }}
