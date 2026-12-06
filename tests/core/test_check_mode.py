@@ -379,6 +379,11 @@ _BIRTH_KEY = ("its block runs outside check mode only, for a guest the run creat
 _NODE_SWITCH = ("its block runs outside check mode only, on a switch the run makes; the debug "
                 "before the block says what the real run switches on, under the timer")
 SILENT: dict[tuple[str, str], str] = {
+    **{("enroll.meshcentral", name):
+       "its block runs outside check mode only; the debug before the block announces it on "
+       "the block's condition"
+       for name in ("Install the locked tree", "Apply the product's patch, or refuse the release",
+                    "Put the new tree in its place")},
     ("edge.zulip", "Make the organisation where there is none, and the missing bots"):
         "its block runs outside check mode only; the debug before the block says what the "
         "real run makes",

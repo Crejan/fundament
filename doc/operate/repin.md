@@ -581,6 +581,18 @@ over. What nothing here does that the seat manager's site may rely on: whatever 
 test-token endpoints finds none. A reservation that ends or is handed over ends the former holder's
 desktop; `release` and `binding` have to be of a procession whose `place` reconciles.
 
+### The remote console reads a Google sign-in's own groups
+
+From the release where the remote console's role patches MeshCentral
+([../enroll.md#administrators-under-google](../enroll.md#administrators-under-google)). No site file
+changes. The next converge of the console's host installs the package `patch`, builds the tree anew,
+patches it and restarts the service once.
+
+| File or step | Change |
+|---|---|
+| a stated `meshcentral_version` with `meshcentral_lock_dir` | the patch has to apply to that release, else the run fails and the old tree stays |
+| at Google, with `groups_api: google` | allow what the section above lists, put the administrators into the group as direct members, then run its hand check; until the group reads, an OIDC sign-in takes site administration from the account, as before |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

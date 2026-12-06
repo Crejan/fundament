@@ -65,8 +65,11 @@ prints, and imports the secret into the slot it names.
   `groups_api` the binding refuses: Grafana's generic provider needs the issuer's endpoints.
 - the remote console uses MeshCentral's `google` preset with the workspace's `customer_id` (an
   `oidc-issuer` field, required where the site has a remote console); the group of
-  `remote-console-admin` is named by mail, which the preset matches to no group
-  ([../enroll.md#meshcentral](../enroll.md#meshcentral)).
+  `remote-console-admin` is named by mail, and the product's patch of MeshCentral reads the signing
+  person's direct memberships with their token. By hand at Google: the Cloud Identity API enabled in
+  the client's project, the scope `cloud-identity.groups.readonly` allowed for the client, each
+  administrator a direct member of a named group, and that group's members allowed to view its
+  members ([../enroll.md#administrators-under-google](../enroll.md#administrators-under-google)).
 
 **The captive portal admits the domain** (operator, 2026-11-18). Under an external issuer whose
 token carries no groups, nothing between the provider and the appliance's OIDC plugin can check

@@ -1,0 +1,78 @@
+--- a/webserver.js
++++ b/webserver.js
+@@ -9027,9 +9027,9 @@
+                 }
+ 
+                 async function getGroups(preset, tokenset) {
++                    if (preset == 'google') { return getGoogleGroups(tokenset); }
+                     let url = '';
+                     if (preset == 'azure') { url = strategy.groups.recursive == true ? 'https://graph.microsoft.com/v1.0/me/transitiveMemberOf?$top=999' : 'https://graph.microsoft.com/v1.0/me/memberOf?$top=999'; }
+-                    if (preset == 'google') { url = strategy.custom.customer_id ? 'https://cloudidentity.googleapis.com/v1/groups?parent=customers/' + strategy.custom.customer_id : strategy.custom.identitysource ? 'https://cloudidentity.googleapis.com/v1/groups?parent=identitysources/' + strategy.custom.identitysource : null; }
+                     return new Promise((resolve, reject) => {
+                         const options = {
+                             'headers': { authorization: 'Bearer ' + tokenset.access_token }
+@@ -9089,9 +9089,6 @@
+                                     }
+                                     data = data.value;
+                                 }
+-                                if (preset == 'google') {
+-                                    data = data.groups;
+-                                }
+                                 let groups = []
+                                 for (var i in data) {
+                                     if ((data[i] != null) && (typeof data[i].displayName == 'string')) {
+@@ -9117,6 +9114,54 @@
+                         req.end();
+                     });
+                 }
++
++                // google: the groups the user who signs in is a direct member of, named by their
++                // email addresses. Any failed request rejects, so the user gets no groups from it.
++                async function getGoogleGroups(tokenset) {
++                    if (!obj.common.validateString(user.email)) { throw new Error('OIDC: GROUPS: No email address of the user to search memberships for.'); }
++                    const member = user.email.replace(/[\\']/g, '\\$&'); // Quoted for the CEL string literal
++                    const query = { query: `member_key_id == '${member}' && 'cloudidentity.googleapis.com/groups.discussion_forum' in labels`, pageSize: 1000 };
++                    const groups = [];
++                    do {
++                        const data = await getGoogleJson('https://cloudidentity.googleapis.com/v1/groups/-/memberships:searchDirectGroups?' + new URLSearchParams(query), tokenset);
++                        for (const membership of data.memberships || []) {
++                            if (typeof membership.groupKey?.id == 'string') { groups.push(membership.groupKey.id); }
++                        }
++                        query.pageToken = data.nextPageToken;
++                    } while (query.pageToken);
++                    if (groups.length == 0) {
++                        parent.authLog('getGroups', 'WARN: OIDC: GROUPS: No groups returned from API.');
++                        console.warn('OIDC: GROUPS: No groups returned from API for ' + user.email);
++                    }
++                    return groups;
++                }
++
++                function getGoogleJson(url, tokenset) {
++                    return new Promise((resolve, reject) => {
++                        const fail = (message, cause) => {
++                            const error = new Error('OIDC: GROUPS: ' + message, { cause: cause });
++                            parent.authLog('getGroups', `ERROR: ${error.message} URL: ${url}`);
++                            console.error(error);
++                            reject(error);
++                        };
++                        const options = { 'headers': { authorization: 'Bearer ' + tokenset.access_token } };
++                        if (obj.httpsProxyAgent) { options.agent = obj.httpsProxyAgent; }
++                        require('https').get(url, options, (res) => {
++                            const chunks = [];
++                            res.on('data', (chunk) => { chunks.push(chunk); });
++                            res.on('error', (err) => { fail('Response error.', err); });
++                            res.on('end', () => {
++                                const body = Buffer.concat(chunks).toString();
++                                // The body of a refusal says why, for example that the API is not enabled.
++                                if (res.statusCode != 200) { return fail(`Bad response code from API, statusCode: ${res.statusCode} ${body}`); }
++                                let data = null;
++                                try { data = JSON.parse(body); } catch (err) { return fail('Response is not valid JSON.', err); }
++                                if ((data == null) || (typeof data != 'object')) { return fail('Response is not a JSON object.'); }
++                                resolve(data);
++                            });
++                        }).on('error', (err) => { fail('Request error.', err); });
++                    });
++                }
+             }
+         }
+         return authStrategyFlags;

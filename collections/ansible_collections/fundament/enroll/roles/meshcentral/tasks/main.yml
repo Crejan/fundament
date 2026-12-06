@@ -9,9 +9,9 @@
       state meshcentral_version and meshcentral_lock_dir together
 
 # 1. Node.js LTS
-- name: Install NodeSource prerequisites
+- name: Install the NodeSource prerequisites and patch
   ansible.builtin.apt:
-    name: [ca-certificates]
+    name: [ca-certificates, patch]
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -50,52 +50,118 @@
     mode: "0755"
 
 # 3. MeshCentral
-- name: Place the release's lock
+- name: Place the release's lock and the product's patch
   ansible.builtin.copy:
-    src: "{{ meshcentral_lock_src }}/{{ item }}"
-    dest: "/opt/meshcentral/{{ item }}"
+    src: "{{ item }}"
+    dest: "/opt/meshcentral/{{ item | basename }}"
     owner: root
     group: root
     mode: "0644"
-  loop: [package.json, package-lock.json]
-  register: meshcentral_lock_files
+  loop:
+    - "{{ meshcentral_lock_src }}/package.json"
+    - "{{ meshcentral_lock_src }}/package-lock.json"
+    - "{{ meshcentral_patch }}"
+  register: meshcentral_sources
 
-# The record lies inside node_modules, which `npm ci` empties first: it exists only beside a
-# tree that was installed whole.
-- name: Compare the lock with the one the installed tree came from
+# The records lie inside node_modules: they exist only beside a tree that was installed and
+# patched whole.
+- name: Compare the lock and the patch with those the installed tree came from
   ansible.builtin.stat:
     path: "/opt/meshcentral/{{ item }}"
-  loop: [package-lock.json, node_modules/.fundament-lock.json]
-  register: meshcentral_locks
+  loop:
+    - package-lock.json
+    - node_modules/.fundament-lock.json
+    - "{{ meshcentral_patch }}"
+    - node_modules/.fundament.patch
+  register: meshcentral_records
 
 - name: Say that the real run installs the locked tree
   ansible.builtin.debug:
-    msg: "check mode: npm ci of meshcentral {{ meshcentral_version }} in /opt/meshcentral"
+    msg: "check mode: npm ci of meshcentral {{ meshcentral_version }} and the product's patch in /opt/meshcentral"
   when:
     - ansible_check_mode
     - &meshcentral_tree_stale >-
-      meshcentral_lock_files is changed or not meshcentral_locks.results[1].stat.exists
-      or meshcentral_locks.results[0].stat.checksum != meshcentral_locks.results[1].stat.checksum
+      meshcentral_sources is changed
+      or meshcentral_records.results | rejectattr('stat.exists') | list | length > 0
+      or meshcentral_records.results[0].stat.checksum != meshcentral_records.results[1].stat.checksum
+      or meshcentral_records.results[2].stat.checksum != meshcentral_records.results[3].stat.checksum
   changed_when: true
 
-# engine-strict: a Node the tree does not fit stops here, before anything is removed.
-- name: Install the locked tree
-  ansible.builtin.command:
-    argv: [npm, ci, --engine-strict, --omit=optional, --ignore-scripts, --no-audit, --no-fund]
-    chdir: /opt/meshcentral
-  changed_when: true
+# Built beside the tree the service runs from and swapped in whole: a failed install or a
+# patch that does not fit leaves that tree as it was, and nothing restarts for it.
+- name: Install and patch the locked tree
   when: [not ansible_check_mode, *meshcentral_tree_stale]
-  notify: Restart MeshCentral
+  block:
+    - name: Remove an unfinished build
+      ansible.builtin.file:
+        path: /opt/meshcentral/build
+        state: absent
 
-- name: Record the lock the tree came from
-  ansible.builtin.copy:
-    src: /opt/meshcentral/package-lock.json
-    dest: /opt/meshcentral/node_modules/.fundament-lock.json
-    remote_src: true
-    owner: root
-    group: root
-    mode: "0644"
-  when: [not ansible_check_mode, *meshcentral_tree_stale]
+    - name: Create the build directory
+      ansible.builtin.file:
+        path: /opt/meshcentral/build
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Place the lock in the build directory
+      ansible.builtin.copy:
+        src: "/opt/meshcentral/{{ item }}"
+        dest: "/opt/meshcentral/build/{{ item }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [package.json, package-lock.json]
+
+    # engine-strict: a Node the tree does not fit stops here.
+    - name: Install the locked tree
+      ansible.builtin.command:
+        argv: [npm, ci, --engine-strict, --omit=optional, --ignore-scripts, --no-audit, --no-fund]
+        chdir: /opt/meshcentral/build
+      changed_when: true
+
+    # No fuzz: a release whose source moved under a hunk is refused, not patched by guess.
+    - name: Apply the product's patch, or refuse the release
+      ansible.builtin.command:
+        argv:
+          - patch
+          - --strip=1
+          - --fuzz=0
+          - --forward
+          - --batch
+          - --directory=/opt/meshcentral/build/node_modules/meshcentral
+          - "--input=/opt/meshcentral/{{ meshcentral_patch }}"
+      changed_when: true
+
+    - name: Record the lock and the patch the tree came from
+      ansible.builtin.copy:
+        src: "/opt/meshcentral/{{ item.src }}"
+        dest: "/opt/meshcentral/build/node_modules/{{ item.dest }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - {src: package-lock.json, dest: .fundament-lock.json}
+        - {src: "{{ meshcentral_patch }}", dest: .fundament.patch}
+
+    - name: Remove the old tree
+      ansible.builtin.file:
+        path: /opt/meshcentral/node_modules
+        state: absent
+
+    - name: Put the new tree in its place
+      ansible.builtin.command:
+        argv: [mv, /opt/meshcentral/build/node_modules, /opt/meshcentral/node_modules]
+      changed_when: true
+      notify: Restart MeshCentral
+
+    - name: Remove the build directory
+      ansible.builtin.file:
+        path: /opt/meshcentral/build
+        state: absent
 
 # 4. Configuration
 - name: Create meshcentral-data directory

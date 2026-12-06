@@ -21,7 +21,7 @@ argument_specs:
         default: 1.3.2
         description: >-
           The MeshCentral release. The lock must name it, so another release needs
-          meshcentral_lock_dir too.
+          meshcentral_lock_dir too, and the role's patch must apply to it.
       meshcentral_lock_dir:
         type: str
         default: ""
@@ -79,4 +79,4 @@ argument_specs:
         type: str
         default: ""
         description: The workspace's customer id; set, the OIDC strategy takes the google preset
-          (admin groups then by mail, which matches no group, see the README). Bound.
+          (admin groups then by mail, matched to the person's direct memberships). Bound.

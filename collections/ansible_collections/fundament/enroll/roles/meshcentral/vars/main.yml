@@ -1,3 +1,5 @@
 ---
 meshcentral_lock_src: "{{ meshcentral_lock_dir or role_path ~ '/files' }}"
 meshcentral_node_major: "{{ meshcentral_node_series | regex_replace('^node_([0-9]+)[.]x$', '\\1') }}"
+# The product's change to the release, under files/.
+meshcentral_patch: meshcentral-google-groups.patch

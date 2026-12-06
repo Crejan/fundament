@@ -2397,7 +2397,7 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
     svc = provided(site, host, "remote-console")[0]
     idp = has_issuer(site)
     # google-sso: under an external issuer with the google group API, MeshCentral's google
-    # preset reads the user's groups itself, given the workspace's customer id.
+    # preset reads the user's groups itself, by address as the role patches it.
     external = external_issuer(site)
     google = external is not None and external.groups_api == "google"
     admin = right_group(site, host, "remote-console-administration") or ""
@@ -2423,7 +2423,7 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
         "meshcentral_oidc_groups_scope": "openid" if idp and external is None else "",
         "meshcentral_oidc_google_customer_id": (
             (external.customer_id or Refusal(
-                f"service {svc.name}: the google preset reads groups with the workspace's "
+                f"service {svc.name}: the google preset is configured with the workspace's "
                 "customer id; state customer_id on the issuer"))
             if google else ""),
     }

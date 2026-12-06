@@ -10,11 +10,15 @@ Inputs: bound `meshcentral_hostname`, `meshcentral_acme` (the service's `tls: ac
 `meshcentral_lock_dir`, `meshcentral_node_series`, `meshcentral_title`, `meshcentral_acme_cert_dir`.
 
 Traps: runs as root, for 443 and the ACME key, largely symbolic to separate for a tool with
-root-equivalent control over the hardware. The tree is what the lock names (`npm ci`); the service
-cannot run npm, so no module is fetched at start and the web interface cannot update. At its first
-start the service downloads the agent binaries the locked release pins from GitHub releases; after
-that it asks GitHub for nothing: newer agents come with a new locked release. Under
-`groups_api: google` the admin group matches nobody, and any OIDC sign-in outside the group takes
-site administration from that account. The certificate files arrive from the edge collection's
-delivery; the role only links them under the names MeshCentral hardcodes. The inbound firewall is
-the host's flows, not this role's. Details: `doc/enroll.md`.
+root-equivalent control over the hardware. The tree is what the lock names (`npm ci`) with
+`files/meshcentral-google-groups.patch`, always applied: a release the patch does not fit without
+fuzz, also one stated by `meshcentral_version` with `meshcentral_lock_dir`, is refused and the old
+tree stays. `files/upstream/` holds the same change for upstream; the two patches change together.
+The service cannot run npm, so no module is fetched at start and the web interface cannot update. At
+its first start the service downloads the agent binaries the locked release pins from GitHub
+releases; after that it asks GitHub for nothing: newer agents come with a new locked release. An
+OIDC sign-in outside the admin group takes site administration from that account; under
+`groups_api: google` only direct memberships count, and a failed group read counts as outside. The
+certificate files arrive from the edge collection's delivery; the role only links them under the
+names MeshCentral hardcodes. The inbound firewall is the host's flows, not this role's. Details:
+`doc/enroll.md`.

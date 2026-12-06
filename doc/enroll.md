@@ -131,7 +131,8 @@ Its site administrators are the holders of the entitlement `remote-console-admin
 ([model/groups.md#entitlements](model/groups.md#entitlements)), group `ent-remote-console-admin` unless
 mapped, or of a role that [holds](model/groups.md#what-a-role-holds) it, promoted at an OIDC login. Under an external issuer with `groups_api: google`, the OIDC strategy
 takes the `google` preset with the workspace's `customer_id` and that group by mail
-([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
+([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer),
+[administrators under Google](#administrators-under-google)).
 
 The console of machines with AMT, on the provider of a `remote-console` service. Node from NodeSource
 (`meshcentral_node_series`, `node_22.x`; the key armored, under `signed-by`), MeshCentral from npm under
@@ -146,22 +147,29 @@ host's), `meshcentral_acme` (true for a `share` delivery only), `meshcentral_oid
 `meshcentral_version` names the release, and `package.json` with `package-lock.json` fix every package
 of its tree: MeshCentral, its dependencies, and `openid-client`, `passport` and `connect-flash`, which
 MeshCentral would otherwise fetch itself at the first start with OIDC. The converge runs `npm ci` on
-that lock, with `--engine-strict`, no optional packages and no install scripts, so every host gets the
-same tree on every day.
+that lock, with `--engine-strict`, no optional packages and no install scripts, and applies the
+product's patch to it (`files/meshcentral-google-groups.patch`,
+[administrators under Google](#administrators-under-google)), so every host gets the same tree on
+every day.
 
-- **A changed lock is installed by the next converge,** newer or older, and the service restarts, as
-  the IdP does for a changed `keycloak_version`. The data under `meshcentral-data` stays.
+- **A changed lock or patch is installed by the next converge,** newer or older, and the service
+  restarts, as the IdP does for a changed `keycloak_version`. The data under `meshcentral-data` stays.
+  The tree is built under `/opt/meshcentral/build` and swapped in whole.
 - **Another release needs both inputs:** `meshcentral_version` and `meshcentral_lock_dir`, a directory
   on the controller holding the two files; a version the lock does not name is refused before anything
   changes. To make them, copy the role's `files/package.json`, set the versions (the modules and their
   versions are those the release's `meshcentral.js` lists for a start), and run
   `npm install --package-lock-only --omit=optional --ignore-scripts` in the directory. Read the
   group handling again, which the traps below rest on.
+- **The patch must apply to the release,** without fuzz, whether the site signs in at Google or not.
+  Otherwise the run fails at the patch and the tree the service runs from stays; take
+  `meshcentral_version` and `meshcentral_lock_dir` back, or wait for a product release whose patch
+  fits.
 - **A Node the tree does not fit fails the run.** 1.3.2 needs 22.21.1 or later. The role moves a host
   to the major version of `meshcentral_node_series` and leaves a minor version that is already
   installed; one that is too old is upgraded by hand. `npm ci` refuses before it touches the tree.
-- **A `npm ci` that fails later, for example without the registry, can leave no complete tree;** the
-  next converge installs it again.
+- **A `npm ci` that fails later, for example without the registry, leaves the old tree in place;**
+  the next converge builds again.
 
 Traps:
 
@@ -179,17 +187,50 @@ Traps:
 - **Local accounts stay on beside OIDC:** the break-glass while the IdP is down.
 - **Under the site's own IdP the groups scope is `openid`:** MeshCentral otherwise asks for a scope
   `groups`, which the IdP refuses; the claim comes from the client's mapper.
-- **Under `groups_api: google` nobody becomes site administrator through the group** (read in the
-  source of 1.3.2): the preset lists the groups of the whole customer (Cloud Identity `groups.list`)
-  and takes their display names as the signing user's, so the address matches none. A display name
-  in its place would admit whoever may list the groups, member or not.
 - **An OIDC sign-in without the admin group takes site administration from that account,** also one
-  given by hand; local accounts are not touched.
+  given by hand; local accounts are not touched. Under `groups_api: google` a sign-in whose group
+  read fails counts as without it, until a sign-in reads the groups again.
 - **The certificate files arrive from the edge collection's delivery;** a `share` is linked under the
   names MeshCentral hardcodes; a `push` or `tls: internal-ca` is written there by `cert_receive`, from
   the `remote-console` type's `certificate` block, and restarts `meshcentral.service`.
 - **The type's `sso` block needs a publication where the site has an IdP:** the derived client's redirect
   comes from it.
+
+### Administrators under Google
+
+MeshCentral 1.3.2 as released takes, under its `google` preset, the display names of all the
+customer's groups as the signing person's groups, so no group address matches. The product's patch
+asks Cloud Identity `memberships.searchDirectGroups` with the person's token for the groups their
+address is a member of, and takes each group's address. `files/upstream/google-groups.diff` and the
+description beside it are the same change against MeshCentral's source.
+
+The site's administrator allows at Google, by hand:
+
+| At Google | Why |
+|---|---|
+| the Cloud Identity API enabled on the project of the remote console's OAuth client | the call is refused with 403 without it |
+| the scope `https://www.googleapis.com/auth/cloud-identity.groups.readonly` for that client, beside `openid profile email`; where the workspace limits which apps reach Google APIs, the client trusted for it | MeshCentral asks for it at sign-in |
+| each administrator a **direct** member of `ent-remote-console-admin` (or the mapped group), or of the group of a role that holds it | nesting at Google is not followed |
+| in those groups' settings, the members may view the group's members | Google leaves a group whose memberships the person may not view out of the answer, without an error |
+
+Not verified: the call has not run against Google. Google's reference states no edition for
+`searchDirectGroups` (`searchTransitiveGroups` is limited to some), and does not say whether a
+person's own token may search that person's memberships, with these settings or at all. The check
+below answers it for a site.
+
+**Hand check at the first install**, after the converge of the console's host:
+
+1. On the console's host, as root: `journalctl -u meshcentral -f`.
+2. In a private browser window open the console's name, choose the OIDC sign-in and sign in as a
+   direct member of the admin group. Expect: the tabs `My Users` and `My Server`; no journal line
+   with `OIDC: GROUPS:`.
+3. In another private window sign in as an account of the domain that is in no administrators' group.
+   Expect: signed in, neither tab. For an account in no group at all the journal says
+   `No groups returned from API`.
+
+A member without the tabs: a journal line `Bad response code from API, statusCode: 403` carries
+Google's reason (the API not enabled, the caller not permitted). Without such a line the person is no
+direct member, or may not view the group's members.
 
 ## enroll
 
