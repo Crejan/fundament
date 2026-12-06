@@ -17,7 +17,7 @@ phases, predicates and `after` reasons live in
 | `lldp` | `network-machine`, predicate `machine`, `observe` | [lldp](#lldp) |
 | `roaming_uplink` | `hypervisor`, predicate `roaming_uplink`, `os`, after `fundament.virt.proxmox` | [roaming_uplink](#roaming_uplink) |
 | `wireguard` | `base`, predicate `wireguard_interfaces`, `os`, after `fundament.linux.boot` | [Tunnels](#tunnels) |
-| `wg_fallback_ssh` | `network-fallback`, `harden` | [Tunnels](#tunnels) |
+| `wg_fallback_ssh` | `network-fallback`, `harden`; `base`, predicate `ikev2_responder`, `harden` | [Tunnels](#tunnels) |
 | `opnsense_bootstrap` | `firewall`, predicate `router_vm`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_converge` | `firewall`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_captive_portal` | `firewall`, predicate `captive_portal`; playbook only | [The appliance](#the-appliance) |
@@ -321,7 +321,8 @@ the segment's prefix), `listen_port` and `mtu` come from the interface, and each
 public half is `public/host/<peer>/wireguard-<interface>.pub` (committed; `fundament secret init
 host/<peer>/wireguard-<interface>` writes it; missing, the tunnel is refused and the finding names the
 file), its `AllowedIPs` are the peer's own address on the tunnel's segment and the prefixes its `allowed`
-routes, its endpoint the peer's address on `endpoint.segment` and its `listen_port`. The private key is
+routes, its endpoint the peer's address on `endpoint.segment` (or, with `endpoint.name`, one of the peer's
+public names, `<name>.<base domain>`: see below) and its `listen_port`. The private key is
 the slot `host/<host>/wireguard-<interface>` (gate `generate`). An interface with neither a peer nor a
 `listen_port` is refused: state who it dials or the port it listens on. On the two rows of an estate's
 node tunnel the peers follow from the estate: the anchor lists the management peer, the management host
@@ -331,6 +332,19 @@ runs on a VM or a container alike: the guest's attachment on its `wireguard` int
 bridge on the node ([model/virt.md](model/virt.md#placement)); a container's node loads the module
 ([virt.md](virt.md#lxc_container)). `wg_fallback_ssh` opens
 public SSH while one peer's handshake is absent, enforced on every tick against the firewall's own answer.
+
+A cloud VM that is the centre of a star holds no address the model states: the provider's is assigned at
+the booking and changes with a rebuild. Its spokes dial it by one of its public names (`peers: [{host:
+<centre>, allowed: [...], endpoint: {name: <name>}}]`, the name a row of the centre's `names` with
+`public: true`, not retired; the load refuses any other), which the site's public zone answers with the
+dynamic record the DNS play writes for the host (`provision`, the same record the IKEv2 responder's
+clients dial). The same entry on the appliance states what its WireGuard peer dials, which the operator
+enters in the GUI until the appliance is rendered (`wireguard_peers` gives the name and the port).
+WireGuard resolves an endpoint once, when the interface comes up (`wg-quick`): nothing in the product
+re-resolves it while the tunnel runs. A spoke keeps sending to the address the name had when its tunnel
+started; after the centre is rebuilt on another address the spoke's tunnel stays down until it restarts
+(`systemctl restart wg-quick@<interface>`, a reboot, or a converge that changes its file). Not
+verified: what the appliance's WireGuard does when the record changes.
 
 A peer's `allowed` is a route, never a pass. On the appliance's side it says which segments lie behind
 that peer: a segment there that no appliance gateways (a hub's container bridge) is then reached by the
@@ -343,8 +357,16 @@ appliance's own WireGuard yet: its instance, its key and its peers' allowed addr
 edit in the GUI, and stating a segment in the model does not install the route on the appliance.
 
 Inputs. `wireguard`: bound `_tunnels`, `_keys`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
-bound `_kit_prefix`, `_textfile_dir`; `_grace`, `_interval`, `_port`, `_comment` and the paths by level.
-Metrics: `wg_fallback_open{interface,port}`, `wg_fallback_handshake_age_seconds{interface}`.
+bound `_unit`, `_kit_prefix`, `_textfile_dir`; `_grace`, `_interval`, `_port`, `_comment` and the paths by
+level. Metrics: `wg_fallback_open{interface,port}`, `wg_fallback_handshake_age_seconds{interface}`.
+
+The same door is the way in to a host that is the site's IKEv2 responder
+([below](#the-ikev2-responder-of-a-linux-host)): there a peer's handshake says nothing, since the
+controller's own segment may be a pool the host's responder ends. The role runs on such a host with no
+class of the site's, bound `_unit` `strongswan`, and the door is open while that unit is not `active`,
+a unit that was never installed or never started included, and closed while it runs. It is the door as
+above: the tagged `INPUT` rule, any source, the host's sshd on keys only, enforced every tick, which is
+a minute at most. Where the host also states a deciding peer, either lost opens it.
 
 Traps:
 
@@ -917,7 +939,11 @@ What a site writes:
   the loader takes it from a segment an appliance gateways, so what a pool reaches is its flows';
 - a public name of the host (`names`, `public: true`, `vpn: true` where it has more than one): the
   server certificate's name and the IKE identity. The host has `host_tls`'s pair, which the role
-  uses;
+  uses. A cloud VM's name is `<name>.<base domain>` and no record of the resolver (its address is the
+  provider's): the one reader of every name, `query.public_names`, takes it from the host's `names`,
+  the certificate carries it, the bundle's `vpn` member and a person's profile dial it, and the
+  public zone answers it with the dynamic record `provision` writes. The load refuses a responder
+  whose name no record answers: no `public-dns` provider, or a zone the name is outside of;
 - the files `public/site/ca/vpn.pub` and, with a `ca` service, `intermediate.pub`, committed;
 - a host whose firewall leaves forwarding to the responder: the class `cloud-hub` (raw iptables,
   `FORWARD` open; the hub's role admits IKE, NAT traversal and ESP from the flows to the service).
@@ -945,6 +971,21 @@ pledge writes names no proposal, and Apple's own defaults for the profile were n
 a Mac completes the exchange is the hand check
 ([The first VPN of a site](#the-first-vpn-of-a-site)), also for step 5 there: connected, the
 Linux host's `swanctl --list-sas` names the IKE and ESP algorithms the Mac used.
+
+The way in when the responder is down: the host is the gateway of the pool the controller may sit on, so
+what ends the pool ends the controller's way in. The role `wg_fallback_ssh` runs on every such host
+(a `base` row selected by the same predicate as the responder's) and opens public SSH, the port of
+`wg_fallback_ssh_port`, while `strongswan` is not active: a unit that was never installed, a failed
+start (a refused configuration, a lapsed list under `strict`) and a stop. The first converge arrives at
+the provider's address; the role lands in phase `harden`, after the hub firewall's default-drop in
+`access` (a session that is open survives the policy), so a run that dies between the two leaves a
+host with neither the door nor the tunnel, as it does for the tunnel's door. SSH on keys only is the host's own `sshd` policy; the door adds no account and no source rule,
+since the controller's public address is not a model value (the existing door is built so). The
+firewall's own state is the answer on every tick, so a role that removes the rule is survivable. The
+door is no way around the responder when it runs: closed, only the host's other admitted paths stay
+(the hub's tunnel). Not verified on a real host: that the first tick after a converge follows at once
+(the timer's boot-relative start has long elapsed, which systemd fires immediately), and the
+controller's way in while the responder runs, when its pool is its way in.
 
 Traps:
 
@@ -1013,7 +1054,7 @@ Traps:
 | `wireguard` interface: `listen_port`, `mtu`, `peers`, its attachments | `hosts/<host>.yml`, `attachments/` | model | a tunnel, a VM or a container alike (the attachment is its own) |
 | `host/<host>/wireguard-<interface>` | store, gate `generate` | text | the interface's private key; its public half is committed under `public/host/<host>/` |
 | class `wireguard-fallback` | host | class | the door |
-| `wg_fallback_ssh_peer` | host | str | the deciding peer's public key; required |
+| `wg_fallback_ssh_peer` | host | str | the deciding peer's public key; required where the class `wireguard-fallback` stands and the host is no IKEv2 responder (the role refuses a run that names neither a peer nor a unit) |
 | `wg_fallback_ssh_backend` | host | enum | `ufw` or `iptables` |
 | class `firewall`, `kind: appliance` | `hosts/<fw>.yml` | class | the appliance |
 | `key` on every interface that gateways a segment | interface | `wan`, `lan`, `opt<N>` | a missing one fails the load |

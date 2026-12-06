@@ -23,8 +23,7 @@ from .errors import ModelError
 from .load_net import IPSEC_KEY
 from .masquerade import tunnel_sources, tunnel_toward
 from .policy import Rule, flows_between_segments, nat, routed_segments
-from .query import dhcp_pool, live_names
-from .query import names as names_of
+from .query import dhcp_pool, live_names, public_names
 from .resolve import host_addresses, router, site_addresses
 from .servers import dhcp_options, segment_resolvers
 from .vpn import box_segments, segment_domain
@@ -521,14 +520,6 @@ def ipsec_segments(site: Site, host: str) -> list[str]:
                 and table[rec.interface or ""].type == "ipsec"):
             out.append(seg)
     return out
-
-
-def public_names(site: Site, host: str) -> list[str]:
-    """The names the appliance answers on in public, what a VPN client checks the server's
-    certificate against; the first is the one a client dials and its IKE identity: the one
-    the model marks `vpn`, which a box with more than one has to (vpn.check_vpn)."""
-    found = [n for n in names_of(site, host) if n.public and not n.retired]
-    return [n.fqdn for n in sorted(found, key=lambda n: not n.vpn)]
 
 
 def ca_ref(prefix: str) -> str:

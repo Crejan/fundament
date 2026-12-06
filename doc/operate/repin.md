@@ -404,7 +404,17 @@ in one commit:
    `opnsense_converge_areas` unless the appliance still terminates another pool. The appliance is
    then a spoke of the star that dials out: its WireGuard peer entry for the gateway (`allowed`)
    states what the gateway routes to it, and the gateway's for the appliance what lies behind it;
-5. the gateway's `host_tls` certificate carries the public name from its next converge.
+5. the gateway's `host_tls` certificate carries the public name from its next converge;
+6. a gateway that is a cloud VM: its public name lies in the zone of the site's `public-dns` provider
+   (the load refuses a responder whose name no record answers), and every WireGuard spoke of the star
+   dials it by that name: `endpoint: {name: <name>}` on the peer row for the gateway, which replaces
+   `endpoint: {segment}` (the appliance's own entry is what the operator enters in its GUI). A spoke
+   does not re-resolve the name while its tunnel runs: after the gateway's address changes, restart
+   the spoke's `wg-quick@<interface>`;
+7. nothing for the way in when the responder is down: the product opens public SSH on a gateway host
+   while strongSwan is not active ([../network.md#the-ikev2-responder-of-a-linux-host](../network.md#the-ikev2-responder-of-a-linux-host)).
+   A `wg_fallback_ssh_peer` of the host's is no longer needed for that; a site that states one keeps
+   a door that also opens on that peer's handshake.
 
 Persons' certificates stay valid: they name the segment and the VPN CA, neither of which moves.
 Their profiles name the new server address and, as remote ID, the gateway's public name; the site
@@ -831,7 +841,7 @@ operator's edit in the GUI.
 | File or step | Change |
 |---|---|
 | `hosts/<host>.yml`, `classes` | drop `wireguard-spoke`; a tunnel needs no class (`wireguard-fallback` stays and no longer implies it). The load refuses the unknown class until it is gone |
-| `hosts/<host>.yml`, a wireguard interface | a `peers` row for every peer it dials (`host`, `allowed`, `endpoint: {segment}`, `keepalive`) or a `listen_port`; an interface with neither is refused. A node tunnel's two rows (the estate's anchor and management host) take their peers from the estate |
+| `hosts/<host>.yml`, a wireguard interface | a `peers` row for every peer it dials (`host`, `allowed`, `endpoint: {segment}` or, for a cloud VM peer, `endpoint: {name}`, `keepalive`) or a `listen_port`; an interface with neither is refused. A node tunnel's two rows (the estate's anchor and management host) take their peers from the estate |
 | `fundament secret init host/<host>/wireguard-<interface>` | for each interface without a slot value; commit `public/host/<host>/wireguard-<interface>.pub`, of the appliance's interface too: a peer lists it by that key |
 | a tunnel that runs today | `fundament secret put host/<host>/wireguard-<interface> --from-file <its private key>` instead of `init`, so the key and every peer's entry stay; the public half it writes is the one to commit |
 | `host/<host>/wireguard-config` | no longer derived; `fundament secret rm` it once the converge has run |

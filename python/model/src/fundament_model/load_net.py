@@ -271,14 +271,22 @@ def _peers(c: Check, raw: Any, here: str) -> tuple[WireguardPeer, ...]:
         if not c.mapping(peer, where, ("host", "allowed"), ("endpoint", "keepalive")):
             continue
         endpoint = peer.get("endpoint")
-        if endpoint is not None and not c.mapping(endpoint, f"{where} endpoint", ("segment",)):
+        if endpoint is not None and not c.mapping(endpoint, f"{where} endpoint", (),
+                                                  ("segment", "name")):
+            endpoint = None
+        if endpoint is not None and len(endpoint) != 1:
+            c.add(f"{where} endpoint: say `segment` (the peer's address there) or `name` (one "
+                  "of its public names), one of the two")
             endpoint = None
         host = c.text(peer, "host", where, pattern=NAME)
         if host:
             segments, addresses = _allowed(c, peer, where)
             out.append(WireguardPeer(
                 host=host, allowed=segments,
-                endpoint=c.text(endpoint, "segment", f"{where} endpoint") if endpoint else None,
+                endpoint=c.text(endpoint, "segment", f"{where} endpoint")
+                if endpoint and "segment" in endpoint else None,
+                endpoint_name=c.text(endpoint, "name", f"{where} endpoint", pattern=NAME)
+                if endpoint and "name" in endpoint else None,
                 keepalive=c.integer(peer, "keepalive", where, default=None, low=1),
                 addresses=addresses))
     return tuple(out)

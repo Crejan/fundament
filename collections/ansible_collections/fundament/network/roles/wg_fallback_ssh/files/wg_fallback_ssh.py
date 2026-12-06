@@ -1,4 +1,7 @@
-"""Open public SSH on a VM only while its WireGuard tunnel is down.
+"""Open public SSH on a VM only while its way in is down.
+
+The way in is a WireGuard tunnel, one peer's handshake, or the IKEv2 responder the host itself
+is, a systemd unit; a host names either or both and the door opens when any it names is lost.
 
 One caller, the timer, one execution context, root, and one interpreter: the host kit's,
 named by the unit. Every run reads the live state and re-decides; nothing is remembered
@@ -7,12 +10,16 @@ across runs except what has already been logged.
   tunnel state  `wg show <interface> latest-handshakes`, the age of the handshake with ONE
                 named peer. A missing interface, a missing peer or a peer that has never
                 handshaked all count as "no handshake".
+  responder     `systemctl is-active <unit>`: only `active` counts. A unit that is not
+                installed, failed, stopped or has never started is no responder, and so is a
+                `systemctl` that does not answer.
   door state    the firewall, read back on every tick: `ufw status`, or `iptables -C`
                 against the tagged INPUT rule.
 
-The rule: handshake older than the grace period (or absent) -> the door is open; otherwise
-closed. The desired state is enforced on EVERY tick, so a firewall role that removed the
-rule between two ticks re-acquires it on the next one.
+The rule: handshake older than the grace period (or absent), or the responder not running ->
+the door is open; otherwise closed. A way in the host does not name is not watched. The
+desired state is enforced on EVERY tick, so a firewall role that removed the rule between two
+ticks re-acquires it on the next one.
 
 A command that does not answer leaves the door reading as shut, which is the direction
 that opens it while the tunnel is down, and the next tick asks again.
@@ -47,6 +54,7 @@ DEFAULT_SETTINGS = "/etc/fundament/wg-fallback-ssh.json"
 SCHEMA = {
     "interface": (str, "wg0"),
     "peer": (str, ""),
+    "unit": (str, ""),
     "grace_seconds": (int, 900),
     "backend": (str, "iptables"),
     "ssh_port": (int, 22),
@@ -55,6 +63,7 @@ SCHEMA = {
     "state_file": (str, "/run/fundament-wg-fallback-ssh.state"),
     "command_timeout": (int, 15),
     "wg_command": (str, "/usr/bin/wg"),
+    "systemctl_command": (str, "/usr/bin/systemctl"),
     "ufw_command": (str, "/usr/sbin/ufw"),
     "iptables_command": (str, "/usr/sbin/iptables"),
 }
@@ -84,14 +93,15 @@ def tunnel_state(age: float | None, grace: float) -> str:
     return PRESENT
 
 
-def decide(age: float | None, grace: float, is_open: bool) -> str:
-    """The whole decision: what to do to the firewall, this tick.
+def decide(lost: bool, is_open: bool) -> str:
+    """The whole decision: what to do to the firewall, this tick. `lost`: a way in the
+    host names is lost.
 
     `is_open` is the firewall's own answer, not a remembered one, which is what
     makes the outcome an enforcement rather than a transition: a rule another
-    role deleted reads as closed and is re-opened while the tunnel stays down.
+    role deleted reads as closed and is re-opened while the way in stays down.
     """
-    want_open = tunnel_state(age, grace) == LOST
+    want_open = lost
     if want_open and not is_open:
         return OPEN
     if not want_open and is_open:
@@ -189,6 +199,7 @@ class Watchdog:
         self.published = True
         timeout = float(self.s["command_timeout"])
         self.wg = tool(self.s["wg_command"], timeout=timeout)
+        self.systemctl = tool(self.s["systemctl_command"], timeout=timeout)
         backend, command = BACKENDS[str(self.s["backend"])]
         self.door = backend(tool(self.s[command], timeout=timeout),
                             int(self.s["ssh_port"]), str(self.s["comment_tag"]))
@@ -206,6 +217,12 @@ class Watchdog:
             log.warning("%s; reading as no handshake", unread)
             return None
         return handshake_age(answered, str(self.s["peer"]), self.clock())
+
+    def _responder(self) -> str:
+        """The unit's state. Only `active` is a responder: whatever else, or no answer inside
+        the deadline, opens the door, the direction that keeps the host reachable."""
+        answered = self.systemctl.run("is-active", str(self.s["unit"]))
+        return PRESENT if answered.ok and answered.stdout.strip() == "active" else LOST
 
     # -- what the operator sees -------------------------------------------
 
@@ -250,11 +267,17 @@ class Watchdog:
 
     def run(self) -> str:
         grace = float(self.s["grace_seconds"])
-        age = self._age()
+        watched = bool(self.s["peer"])
+        age = self._age() if watched else None
+        tunnel = tunnel_state(age, grace) if watched else PRESENT
+        responder = self._responder() if self.s["unit"] else PRESENT
         is_open = self.door.is_open()
-        action = decide(age, grace, is_open)
+        action = decide(LOST in (tunnel, responder), is_open)
 
-        self.report_tunnel(tunnel_state(age, grace), age, grace)
+        if watched:
+            self.report_tunnel(tunnel, age, grace)
+        if self.s["unit"]:
+            self.report_responder(responder)
         if action == OPEN and self.door.open():
             is_open = True
             log.info("WG-FALLBACK-OPENED: public SSH %s/tcp is open (%s).",
@@ -277,15 +300,31 @@ class Watchdog:
         previous = self.read_state()
         if previous.get("tunnel") == state:
             return
-        self.write_state({"tunnel": state})
+        self.write_state({**previous, "tunnel": state})
         if state == LOST:
             seen = "never" if age is None else f"{age:.0f}s ago"
             log.warning("WG-FALLBACK-LOST: no %s handshake with the deciding peer (%s, "
                         "grace %.0fs). Opening public SSH.",
                         self.s["interface"], seen, grace)
-        elif previous:
+        elif previous.get("tunnel"):
             log.info("WG-FALLBACK-RESTORED: %s handshake with the deciding peer is back "
                      "(%.0fs old). Closing public SSH.", self.s["interface"], age or 0)
+
+
+    def report_responder(self, state: str) -> None:
+        """One line per change of the responder's state, as the tunnel's. A first run that
+        finds it running has nothing to report; one that finds it down is the host that never
+        had a responder, or lost it, and says so."""
+        previous = self.read_state()
+        if previous.get("responder") == state:
+            return
+        self.write_state({**previous, "responder": state})
+        if state == LOST:
+            log.warning("WG-FALLBACK-LOST: the responder %s does not run. Opening public SSH.",
+                        self.s["unit"])
+        elif previous.get("responder"):
+            log.info("WG-FALLBACK-RESTORED: the responder %s runs again. Closing public SSH.",
+                     self.s["unit"])
 
 
 def main(settings: str = "") -> int:

@@ -34,6 +34,10 @@ Traps:
   model no longer states is unloaded, its sessions stay until they end.
 - The pool is IPv4; `prefix6` is not handed out. The segment's gateway row sits on an `ipsec`
   interface and no address is configured on the host.
+- A host that is a responder also runs `wg_fallback_ssh` (the profile table, no class): public SSH is
+  open while the unit `strongswan` is not active and closed while it is, the way in when the pool the
+  controller may sit on ends. A cloud VM's public name is no name of the resolver; the load reads it
+  from the host's own `names` and refuses a name no public record answers.
 - Offered, read from strongSwan's page for Apple clients: IKE `aes256-sha256-modp2048` (what macOS
   offers), ESP `aes256-sha256` with an optional DH group, then strongSwan's defaults. The profile
   pledge writes names none. Apple's own defaults were not read; the Mac connecting is a hand check.

@@ -56,7 +56,8 @@ def test_the_product_table(site):
         "fundament.workstation.player", "fundament.identity.porter"] + [
         f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral")] + [
         "fundament.edge.zulip", "fundament.cloud.booking", "fundament.cloud.node_anchor",
-        "fundament.network.ikev2_responder", "fundament.workstation.seat_manager",
+        "fundament.network.ikev2_responder", "fundament.network.wg_fallback_ssh",
+        "fundament.workstation.seat_manager",
         "fundament.workstation.place",
         "fundament.edge.cert_receive",
         "fundament.enroll.bmc_setup"]

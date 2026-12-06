@@ -64,3 +64,45 @@ def test_a_half_that_is_no_wireguard_key_is_a_finding(copy):
     (copy.root / "public/host/fw/wireguard-wg0.pub").write_text("not a key\n")
     with pytest.raises(ModelError, match="wireguard-wg0.pub is not one whole WireGuard public key"):
         copy.load()
+
+
+def _cloud_centre(copy):
+    """A second cloud VM, the centre of a star: its address is the provider's, so its public name
+    is the only thing a spoke can dial. The VM spoke1 and the appliance both dial it."""
+    centre = copy.data("hosts/spoke1.yml")
+    centre["interfaces"] = [
+        {"name": "eth0", "type": "ethernet", "mac": "02:00:00:00:05:09"},
+        {"name": "wg0", "type": "wireguard", "listen_port": 51821,
+         "peers": [{"host": "spoke1", "allowed": ["remote"]},
+                   {"host": "fw", "allowed": ["office"]}]}]
+    centre["names"] = [{"name": "hub", "public": True}]
+    copy.write("hosts/hub2.yml", centre)
+    copy.append("attachments/remote.yml", "11: {owner: hub2, interface: wg0, static: true}\n")
+    (copy.root / "public/host/hub2").mkdir()
+    (copy.root / "public/host/hub2/wireguard-wg0.pub").write_text(
+        (copy.root / "public/host/spoke1/wireguard-wg0.pub").read_text())
+    copy.replace("hosts/spoke1.yml", "keepalive: 25}", "keepalive: 25}\n"
+                 "      - {host: hub2, allowed: [remote], endpoint: {name: hub}, keepalive: 25}")
+    copy.replace("hosts/fw.yml", "      - {host: spoke1, allowed: [remote]}",
+                 "      - {host: spoke1, allowed: [remote]}\n"
+                 "      - {host: hub2, allowed: [remote], endpoint: {name: hub}}")
+
+
+def test_a_spoke_dials_a_cloud_centre_by_its_public_name(copy):
+    """The centre holds no address of the model, so the endpoint is its public name, the dynamic
+    record the DNS play writes, for a Linux spoke and for the appliance that dials out."""
+    from fundament_model import public_dns_inputs, wireguard_peers
+
+    _cloud_centre(copy)
+    site = copy.load()
+    peers = {p["name"]: p for p in tunnels(site, "spoke1")["wg0"]["peers"]}
+    assert peers["hub2"]["endpoint"] == "hub.example.org:51821"
+    assert peers["fw"]["endpoint"] == "198.51.100.194:51820"
+    [dialled] = [p for p in wireguard_peers(site, "fw", "wg0") if p.host == "hub2"]
+    assert (dialled.endpoint, dialled.port) == ("hub.example.org", 51821)
+    assert "hub.example.org" in public_dns_inputs(site, "hub2")["names"]
+
+    # A name the centre does not publish is no way to dial it.
+    copy.replace("hosts/hub2.yml", "name: hub", "name: elsewhere")
+    with pytest.raises(ModelError, match="peer hub2 has no public name hub"):
+        copy.load()

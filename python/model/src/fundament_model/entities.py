@@ -612,6 +612,9 @@ class WireguardPeer:
     keepalive: int | None  # seconds
     # One host's address on one segment routed to the peer: `<host>/<segment>` (Ref address).
     addresses: tuple[str, ...] = ()
+    # Instead of `endpoint`: one of the peer's public names, `<name>.<base domain>`, dialled as it
+    # is, for a peer whose address is no model value (a cloud VM's).
+    endpoint_name: str | None = None
 
 
 @dataclass(frozen=True)

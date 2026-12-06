@@ -510,10 +510,11 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   (`{switch, port, bundle?}`, the switch a `device` or `appliance`), `key`
   (an appliance's `wan`, `lan` or `opt<N>`, unique; NIC order is list
   order) and on a `wireguard` interface `listen_port` and `peers` (`[{host,
-  allowed: [segment | {host, segment}], endpoint?: {segment}, keepalive?}]`: the
+  allowed: [segment | {host, segment}], endpoint?: {segment} | {name}, keepalive?}]`: the
   peer host has a wireguard interface, `allowed` segments route to it, and a
   `{host, segment}` entry that host's one address there, `endpoint` is the
-  segment it is dialled on). `allowed` is a route, never a pass: on an
+  segment it is dialled on, or `{name}`, one of its public names, `<name>.<base domain>`, for a
+  peer that is a cloud VM, whose address is the provider's and no model value). `allowed` is a route, never a pass: on an
   appliance it lets flows toward a segment behind the peer cross it, and
   derives nothing back. On a converged host the role `wireguard` renders the interface from
   its attachments and these peers, with the key slot `host/<host>/wireguard-<name>` and the peer's

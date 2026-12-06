@@ -63,6 +63,7 @@ from fundament_model.query import (
     endpoint_segments,
     expand_classes,
     name_on,
+    public_names,
     share_server,
     shares_for_class,
     ssh_service,
@@ -134,7 +135,7 @@ def _unique(items: Iterable[str]) -> list[str]:
 
 def _public_names(site: Site, host: str) -> list[str]:
     """The names a user types for the host from outside: its public ones, else its own."""
-    public = [n.fqdn for n in names(site, host) if n.public and not n.retired]
+    public = public_names(site, host)
     return public or places.typed_names(site, host)[:1] or [host]
 
 

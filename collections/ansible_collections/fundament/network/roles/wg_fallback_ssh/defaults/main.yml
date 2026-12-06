@@ -1,4 +1,6 @@
 ---
+wg_fallback_ssh_peer: ''
+wg_fallback_ssh_unit: ''
 wg_fallback_ssh_interface: wg0
 wg_fallback_ssh_grace: 900
 wg_fallback_ssh_interval: 1m

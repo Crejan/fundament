@@ -2,3 +2,4 @@
 bound:
   - wg_fallback_ssh_kit_prefix
   - wg_fallback_ssh_textfile_dir
+  - wg_fallback_ssh_unit

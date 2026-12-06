@@ -20,7 +20,7 @@ from .entities import Person, Site
 from .errors import ModelError
 from .hosted import admin_key_ref, group_mail, hosted_ldap, primary_mail
 from .people import backend, converged, directory_services, realm, standing_groups
-from .query import services_on
+from .query import public_names, services_on
 from .resolve import router, site_addresses
 
 DOMAIN_LABEL = "vpn"
@@ -166,8 +166,6 @@ def bundle_member(site: Site) -> dict[str, str] | None:
     there, so such a site's certificates come from the controller play, outside the enrolment.
     Raises ModelError with every reason a site that has a signer cannot name one VPN server yet."""
     from .ca import signer
-    from .opnsense import public_names
-
     found = signer(site)
     if found is None or not certificate_segments(site):
         return None
@@ -299,13 +297,24 @@ def crl_held(pem: str, revoked: Collection[str]) -> dict[str, Any]:
                             if crl.get_revoked_certificate_by_serial_number(int(s)) is None)}
 
 
+def _dns_names(site: Site, host: str) -> set[str]:
+    """The names the host's dynamic public records answer: the provider's address, which the
+    DNS play writes for the host."""
+    from .edge import public_records
+
+    found = public_records(site)
+    if found is None:
+        return set()
+    return {found.zone if r.name == "@" else f"{r.name}.{found.zone}"
+            for r in found.records if r.dynamic == host}
+
+
 def _check_responders(site: Site) -> list[str]:
     """A Linux host that terminates IKEv2: it is managed (the role is the product's), has a
     public name a client dials, gateways a segment with members on an `ipsec` interface that
     holds no key, and its firewall leaves forwarding to the responder's rules (ufw's forward
     policy drops the pools' traffic, which only the raw iptables of the class cloud-hub
     leaves open)."""
-    from .opnsense import public_names
     from .profile_table import host_firewall
 
     problems = []
@@ -334,6 +343,11 @@ def _check_responders(site: Site) -> list[str]:
         elif not public_names(site, host):
             problems.append(f"host {host}: terminates IKEv2 and has no public name; a client "
                             "checks the server's certificate against the name it dials")
+        elif h.kind == "cloud_vm" and public_names(site, host)[0] not in _dns_names(site, host):
+            problems.append(f"host {host}: terminates IKEv2 and its public name "
+                            f"{public_names(site, host)[0]} has no record public DNS answers: "
+                            "no public-dns provider, or the name lies outside its zone, so no "
+                            "client could dial it")
         elif host_firewall(site, host):
             problems.append(f"host {host}: terminates IKEv2 behind ufw, whose forward policy "
                             "drops what the pools send; give the host the class cloud-hub, "
@@ -344,8 +358,6 @@ def _check_responders(site: Site) -> list[str]:
 def check_vpn(site: Site) -> list[str]:
     """No person's mail reads as a segment's identity, every IPsec segment's name is a label
     of one, and the model says which public name of an appliance a VPN client dials."""
-    from .opnsense import public_names
-
     problems = []
     domain = vpn_domain(site).lower()
     for login in sorted(site.persons):

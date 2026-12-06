@@ -1,14 +1,18 @@
 # wg_fallback_ssh
 
-The break-glass door of an internet-facing VM: public SSH opens when one peer's handshake is
-absent and closes when it returns. Metrics: `wg_fallback_open{interface,port}`,
-`wg_fallback_handshake_age_seconds{interface}` (absent, not a sentinel, with no handshake).
+The break-glass door of an internet-facing VM: public SSH opens when the way in is lost and closes
+when it returns. The way in is one peer's WireGuard handshake (`wg_fallback_ssh_peer`), the IKEv2
+responder the host itself is (`wg_fallback_ssh_unit`, bound there), or both: the door opens when any
+the host names is lost. Metrics: `wg_fallback_open{interface,port}`,
+`wg_fallback_handshake_age_seconds{interface}` (absent, not a sentinel, with no handshake or no peer).
 
-Inputs: per host `wg_fallback_ssh_peer` and `wg_fallback_ssh_backend`; bound kit prefix and
+Inputs: per host `wg_fallback_ssh_peer` and `wg_fallback_ssh_backend`; bound `_unit`, kit prefix and
 textfile directory; the tick, grace and rule identity by level.
 
 Traps: one peer decides, a hub also carries other peers. The desired state is enforced on every
 tick and read back from the firewall, so a role that removes the `ufw` rule is survivable. The
 state file stays on `/run`. A command that does not answer reads as a shut door, which is the
-direction that opens it while the tunnel is down. A failed metric write fails the run: a stale
-`wg_fallback_open 0` would hide an open door.
+direction that opens it while the way in is down; `systemctl is-active` answering anything but
+`active`, or not at all, is a responder that does not run. The grace period applies to the handshake
+only: a responder that is not active opens the door on the next tick, since nothing blips a unit
+that runs. A failed metric write fails the run: a stale `wg_fallback_open 0` would hide an open door.

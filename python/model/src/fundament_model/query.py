@@ -274,6 +274,21 @@ def names(site: Site, host: str) -> list[Name]:
     return [n for n in site_names(site) if n.owner == host]
 
 
+def public_names(site: Site, host: str) -> list[str]:
+    """The names the host answers on in public, what a VPN client checks the server's
+    certificate against; the first is the one a client dials: the one the model marks `vpn`,
+    which a host with more than one has to (vpn.check_vpn). A cloud VM's are its own rows,
+    <name>.<base domain>: the provider's address is no attachment of the site, so the resolver's
+    names never hold them, and public DNS answers them with a dynamic record
+    (edge.public_records)."""
+    h = require_host(site, host)
+    if h.kind == "cloud_vm":
+        found = [n for n in h.names if n.public and not n.retired]
+        return [f"{n.name}.{site.info.base_domain}" for n in sorted(found, key=lambda n: not n.vpn)]
+    held = [n for n in names(site, host) if n.public and not n.retired]
+    return [n.fqdn for n in sorted(held, key=lambda n: not n.vpn)]
+
+
 def containers(site: Site, parent: str) -> list[Host]:
     """The guests (containers and VMs) placed on a host, by vmid."""
     require_host(site, parent)

@@ -289,9 +289,65 @@ def _watchdog():
 
 def test_the_door_follows_the_one_peer_and_is_enforced_every_tick():
     w = _watchdog()
-    assert w.decide(None, 900, False) == w.OPEN
-    assert w.decide(901, 900, False) == w.OPEN
-    assert w.decide(10, 900, True) == w.CLOSE
-    assert w.decide(10, 900, False) == w.NONE
+    assert w.decide(w.tunnel_state(None, 900) == w.LOST, False) == w.OPEN
+    assert w.decide(w.tunnel_state(901, 900) == w.LOST, False) == w.OPEN
+    assert w.decide(w.tunnel_state(10, 900) == w.LOST, True) == w.CLOSE
+    assert w.decide(w.tunnel_state(10, 900) == w.LOST, False) == w.NONE
     assert w.handshake_age(["other 100", "peer 90"], "peer", 100.0) == 10.0
     assert w.handshake_age(["peer 0"], "peer", 100.0) is None
+
+
+def _stub(path: Path, body: str) -> str:
+    path.write_text("#!/bin/sh\n" + body)
+    path.chmod(0o755)
+    return str(path)
+
+
+def _door_on_a_gateway(tmp_path, **settings):
+    """The watchdog of a host that is the site's IKEv2 responder, run against stand-ins that keep
+    their state in files: a `systemctl` that answers for the one unit, an `iptables` whose INPUT
+    holds the door's rule from `-I` until `-D`."""
+    w = _watchdog()
+    unit, door = tmp_path / "unit-state", tmp_path / "door"
+    config = {
+        "unit": "strongswan", "backend": "iptables", "state_file": str(tmp_path / "state"),
+        "metrics_file": str(tmp_path / "wg_fallback.prom"),
+        "wg_command": _stub(tmp_path / "wg", "exit 1\n"),
+        "systemctl_command": _stub(tmp_path / "systemctl", f"""\
+state=$(cat {unit} 2>/dev/null || echo inactive)
+echo "$state"
+[ "$state" = active ]
+"""),
+        "iptables_command": _stub(tmp_path / "iptables", f"""\
+case "$1" in
+  -C) [ -e {door} ] ;;
+  -I) touch {door} ;;
+  -D) rm -f {door} ;;
+esac
+"""), **settings}
+    (tmp_path / "settings.json").write_text(json.dumps(config))
+    settled = w.load_settings(tmp_path / "settings.json", w.SCHEMA)
+
+    def tick(state: str | None):
+        if state is not None:
+            unit.write_text(state + "\n")
+        w.Watchdog(settled).run()
+        return door.exists()
+
+    return tick
+
+
+def test_the_controller_reaches_a_gateway_host_whose_responder_is_down(tmp_path):
+    """Public SSH is open while the responder does not run or has never run, closed while it
+    runs, and enforced against the firewall's own answer on every tick: the host is the way
+    into its own pool, so a handshake of no peer can stand in for it."""
+    tick = _door_on_a_gateway(tmp_path)
+    # Never installed: the first converge at the provider's address is no exception.
+    assert tick(None) is True
+    assert tick("active") is False
+    assert tick("failed") is True
+    assert tick("inactive") is True
+    assert tick("active") is False
+    # A rule another role removed while the responder is down is put back on the next tick.
+    (tmp_path / "door").unlink(missing_ok=True)
+    assert tick("activating") is True

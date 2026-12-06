@@ -1,9 +1,11 @@
 ---
-# An empty key would read as "no handshake" for ever and hold the door open.
-- name: Assert the deciding peer key is set
+# An empty key would read as "no handshake" for ever and hold the door open; a door that
+# watches nothing is never open.
+- name: Assert that a way in is named
   ansible.builtin.assert:
-    that: wg_fallback_ssh_peer | length > 0
-    fail_msg: wg_fallback_ssh needs the deciding peer's public key.
+    that: (wg_fallback_ssh_peer | length > 0) or (wg_fallback_ssh_unit | length > 0)
+    fail_msg: wg_fallback_ssh needs the deciding peer's public key, the unit of the responder
+      the host is, or both.
     quiet: true
 
 - name: Ensure the settings directory exists

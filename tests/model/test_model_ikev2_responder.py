@@ -13,8 +13,10 @@ import jinja2
 import pytest
 import yaml
 
-from fundament_model.bindings import bind_host_tls, bind_ikev2_responder
+from fundament_model.bindings import bind_host_tls, bind_ikev2_responder, bind_wg_fallback_ssh
+from fundament_model.errors import ModelError
 from fundament_model.leaver import holders
+from fundament_model.profile_table import role_list
 from fundament_model.vpn import appliances, vpn_identity
 
 ROLE = Path(__file__).resolve().parents[2] / (
@@ -293,3 +295,52 @@ def test_a_crl_the_responder_would_ignore_is_refused_at_the_converge():
         placing = [i for i, t in enumerate(tasks) if t["name"] in
                    ("Place the CRL", "Import the CRL onto the signer's authority")]
         assert placing and names.index(refusal["name"]) < min(placing), role
+
+
+def _cloud_responder(copy):
+    """The Linux responder as a cloud VM, the case the record was written for: the provider's
+    address is no attachment of the site, the host holds the gateway row of the pool on its
+    `ipsec` interface only, and its public name is a dynamic record of the site's zone."""
+    _linux_responder(copy)
+    copy.write("hosts/gw.yml", {
+        "kind": "cloud_vm", "os": "debian-12", "classes": ["managed", "cloud-hub"],
+        "interfaces": [{"name": "eth0", "type": "ethernet"},
+                       {"name": "ipsec0", "type": "ipsec"}],
+        "names": [{"name": "vpn", "public": True}],
+        "placement": {"provider": "nimbus", "account": "lookup", "instance_type": "small-2",
+                      "location": "eu-1", "image": {"template": "debian"},
+                      "os_volume": {"size": 20}}})
+    copy.write("cloud.yml", {"templates": [{"provider": "nimbus", "families": ["debian"],
+                                            "name": "_nb_ debian 12", "version": "12",
+                                            "region": "eu-1"}]})
+    copy.write("attachments/uplink.yml", {1: {"owner": "fw", "interface": "wan0",
+                                              "static": True}})
+    # The provider's address is no segment of the site: the service names none.
+    copy.replace("services.yml", "provided_by: {host: gw}\n  segments: [uplink]",
+                 "provided_by: {host: gw}\n  segments: []")
+    copy.replace("site.yml", "providers:\n", "providers:\n  dns-host: {type: public-dns, "
+                 "zone: example.net, driver: rfc2136}\n")
+
+
+def test_a_cloud_vm_can_be_the_ikev2_responder_under_its_public_name(copy_two):
+    """Every reader of the server's name agrees for a cloud VM, whose name the resolver never
+    holds: the IKE identity, the server certificate's names, the bundle's server and the record
+    the DNS play writes; and a name no record answers is refused at the load."""
+    from fundament_model import public_dns_inputs
+    from fundament_model.vpn import bundle_member
+
+    _cloud_responder(copy_two)
+    site = copy_two.load()
+    name = "vpn.example.net"
+    assert bind_ikev2_responder(site, "gw")["ikev2_responder_server_id"] == name
+    assert _conf(site)["connections"]["ikev2-roam"]["local"]["id"] == name
+    assert name in bind_host_tls(site, "gw")["host_tls_names"]
+    assert bundle_member(site)["server"] == name
+    assert public_dns_inputs(site, "gw")["names"] == [name]
+    # The door of the way in is the product's for the gateway host, with no class of the site's.
+    assert "fundament.network.wg_fallback_ssh" in [r.role for r in role_list(site, "gw")]
+    assert bind_wg_fallback_ssh(site, "gw")["wg_fallback_ssh_unit"] == "strongswan"
+
+    copy_two.replace("site.yml", "zone: example.net", "zone: example.org")
+    with pytest.raises(ModelError, match="no record public DNS answers"):
+        copy_two.load()

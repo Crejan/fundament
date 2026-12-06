@@ -39,7 +39,7 @@ class Peer:
     host: str
     interface: str  # the peer's wireguard interface
     allowed: tuple[str, ...]  # prefixes routed to the peer
-    endpoint: str | None  # the address the peer is dialled on
+    endpoint: str | None  # the address or public name the peer is dialled on
     port: int | None  # the peer's listen port
     keepalive: int | None
 
@@ -155,6 +155,12 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
                         a.segment == peer.endpoint for a in host_addresses(addrs, peer.host)):
                     problems.append(f"{here}: peer {peer.host} holds no address on "
                                     f"{peer.endpoint} to be dialled on")
+                if peer.endpoint_name is not None and not any(
+                        n.name == peer.endpoint_name and n.public and not n.retired
+                        for n in other.names):
+                    problems.append(f"{here}: peer {peer.host} has no public name "
+                                    f"{peer.endpoint_name} (`names`, `public: true`, not "
+                                    "retired) to be dialled by")
         nets = [ipaddress.ip_network(a.cidr, strict=False) for a in own]
         nets += [ipaddress.ip_network(a.cidr6, strict=False) for a in own if a.cidr6]
         for prefix, gateway in host.routes:
@@ -341,6 +347,8 @@ def wireguard_peers(site: Site, host: str, interface: str) -> list[Peer]:
         if peer.endpoint is not None:
             endpoint = next(a.address for a in host_addresses(addrs, peer.host)
                             if a.segment == peer.endpoint)
+        elif peer.endpoint_name is not None:
+            endpoint = f"{peer.endpoint_name}.{site.info.base_domain}"
         out.append(Peer(peer.host, wg.name, tuple(allowed), endpoint, wg.listen_port,
                         peer.keepalive))
     return out

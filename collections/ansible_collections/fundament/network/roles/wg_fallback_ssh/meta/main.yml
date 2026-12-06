@@ -3,7 +3,7 @@
 dependencies: []
 galaxy_info:
   author: fundament
-  description: "Public SSH open only while one peer's WireGuard handshake is absent"
+  description: "Public SSH open only while the way in is lost"
   license: MIT
   min_ansible_version: "2.18"
   platforms:

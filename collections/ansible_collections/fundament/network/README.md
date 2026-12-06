@@ -9,7 +9,7 @@ Options of each role: `ansible-doc -t role`; the traps are in each role's README
 | `workstation_network`, `ptp` | polkit self-service, PTP | class `workstation` |
 | `lldp` | lldpd and its neighbour metrics | every managed machine |
 | `wireguard` | every wireguard interface of the host, from the model and the key slots | a wireguard interface on a managed host |
-| `wg_fallback_ssh` | the door when a tunnel is lost | class `wireguard-fallback` |
+| `wg_fallback_ssh` | the door when a tunnel is lost or the host's responder does not run | class `wireguard-fallback`; every IKEv2 responder host |
 | `mesh_peer` | the client of the site's mesh provider, enrolled once, forwarding where it routes | a `mesh-peer` service whose provider names `driver: netbird` |
 | `dns_zone` | NSD serving the host's `dns-zone` services, filled by their sync jobs | a `dns-zone` service on the host |
 | `unbound_stub_zones` | a stub zone per `dns-zone` in the site's Unbound | a converged host providing a `dns` service on a site with zones |

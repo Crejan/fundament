@@ -14,8 +14,8 @@ from typing import Any
 
 from .entities import Site
 from .errors import ModelError
-from .opnsense import public_names
 from .policy import Rule, flows_from_pools
+from .query import public_names
 from .resolve import host_addresses, site_addresses
 from .servers import segment_resolvers
 from .vpn import box_segments, segment_domain
@@ -57,6 +57,11 @@ def connections(site: Site, host: str) -> list[dict[str, Any]]:
                     "pool": str(prefix), "dns": list(segment_resolvers(site, seg)),
                     "local_ts": list(dict.fromkeys(selectors))})
     return out
+
+
+# The systemd unit of strongSwan under `charon-systemd`, which the role enables and starts and the
+# door watches.
+UNIT = "strongswan"
 
 
 def _inside(source: str, prefix: Any) -> bool:

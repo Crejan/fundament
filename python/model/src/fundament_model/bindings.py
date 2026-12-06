@@ -179,6 +179,7 @@ from .query import (
     os_like,
     place_seats,
     providers,
+    public_names,
     realm_name,
     require_host,
     resolver_choice,
@@ -3132,11 +3133,15 @@ def bind_wireguard(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_wg_fallback_ssh(site: Site, host: str) -> dict[str, Any]:
-    """The kit's prefix and textfile directory, for the watchdog and its metric."""
+    """The kit's prefix and textfile directory, for the watchdog and its metric; on the site's
+    IKEv2 responder the unit whose absence opens the door."""
+    from .responder import UNIT
+
     require_host(site, host)
     return {"wg_fallback_ssh_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
             "wg_fallback_ssh_textfile_dir": _level_value(
-                site, host, f"{HOST_KIT}.host_kit_textfile_dir")}
+                site, host, f"{HOST_KIT}.host_kit_textfile_dir"),
+            "wg_fallback_ssh_unit": UNIT if ikev2_responder(site, host) else ""}
 
 
 def _gui_port(site: Site, host: str) -> int:
@@ -3928,11 +3933,12 @@ def bind_site_publications(site: Site, host: str) -> dict[str, Any]:
 # site-ca: certificates from the site CA, signed on the controller (fundament.core.site_ca_sign).
 def ca_names(site: Site, host: str) -> list[str]:
     """The names a host's certificates carry: its model name, then every name that resolves
-    to it (not its BMC's, none retired), each once."""
+    to it (not its BMC's, none retired), then its public names, which a cloud VM's resolver
+    names never hold; each once."""
     require_host(site, host)
     own = [n.fqdn for n in names(site, host)
            if not n.retired and not n.fqdn.startswith(f"{host}-bmc.")]
-    return list(dict.fromkeys([host, *own]))
+    return list(dict.fromkeys([host, *own, *public_names(site, host)]))
 
 
 def bind_ssh_host_key(site: Site, host: str) -> dict[str, Any]:

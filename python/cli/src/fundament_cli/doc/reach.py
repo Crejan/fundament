@@ -22,9 +22,8 @@ from fundament_model.destinations import forward_prefixes
 from fundament_model.entities import Endpoint, Forward, Ref, Site
 from fundament_model.inventory import unreachable_targets
 from fundament_model.masquerade import forward_arrivals, forwarded_as
-from fundament_model.opnsense import public_names
 from fundament_model.people import converged, vpn_identities
-from fundament_model.query import endpoint_segments
+from fundament_model.query import endpoint_segments, public_names
 from fundament_model.resolve import host_addresses, router, site_addresses
 from fundament_model.servers import verdict
 from fundament_model.sources import Source, ref_sources

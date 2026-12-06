@@ -1,16 +1,23 @@
 ---
 argument_specs:
   main:
-    short_description: Public SSH open only while one peer's WireGuard handshake is absent
+    short_description: Public SSH open only while the way in is lost
     description:
-      - A timer reads one peer's handshake age and the firewall's own answer, and makes the two
-        agree on every tick.
+      - A timer reads one peer's handshake age, the state of the responder's unit, whichever the
+        host names, and the firewall's own answer, and makes them agree on every tick.
     options:
       wg_fallback_ssh_peer:
         type: str
-        required: true
+        default: ''
         description: The public key of the one peer that decides; another peer's handshake says
-          nothing. The site sets it per host.
+          nothing. The site sets it per host. Empty, no handshake is read; the host then names a
+          unit.
+      wg_fallback_ssh_unit:
+        type: str
+        default: ''
+        description: The systemd unit of the IKEv2 responder the host is; the door opens while it
+          is not active, a unit that was never installed included. Bound where the host is
+          the responder. Empty, no unit is read.
       wg_fallback_ssh_kit_prefix:
         type: path
         required: true

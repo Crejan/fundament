@@ -133,6 +133,11 @@ profiles:
       # certificate is the host's (host_tls, identity phase).
       - {role: fundament.network.ikev2_responder, phase: service, when: ikev2_responder,
          os: [debian, ubuntu], bind: ikev2_responder}
+      # The way in to a host whose responder ends the controller's own pool: public SSH opens
+      # while the responder does not run, whether the class `wireguard-fallback` is there or not.
+      - {role: fundament.network.wg_fallback_ssh, phase: harden, when: ikev2_responder,
+         os: [debian, ubuntu], bind: wg_fallback_ssh, after: [fundament.linux.host_kit],
+         why: "the watchdog runs on the kit's interpreter"}
       # fundament.workstation: the seat manager, where a seat-manager service row says.
       - {role: fundament.workstation.seat_manager, phase: service, when: seat_manager_provider,
          os: [debian, ubuntu], bind: seat_manager,
