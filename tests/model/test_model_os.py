@@ -258,8 +258,10 @@ def test_a_family_nothing_ships_runs_only_its_site_classes_rows(copy, key):
 
 def test_like_selects_the_product_familys_profile(copy):
     host_os(copy, "anchor1", "duskos-41")
-    # anchor1 anchors the estate, whose apt-only row a site's family takes on by statement.
-    copy.replace("catalogue/os.yml", "also_runs: [", "also_runs: [fundament.cloud.node_anchor, ")
+    # anchor1 anchors the estate and holds the node tunnel, whose apt-only rows a site's family
+    # takes on by statement.
+    copy.replace("catalogue/os.yml", "also_runs: [",
+                 "also_runs: [fundament.cloud.node_anchor, fundament.network.wireguard, ")
     site = copy.load()
     assert (os_of(site, "anchor1").site, os_like(site, "anchor1")) == (True, "rhel")
     assert profiles(site, "anchor1") == ("base", "storage", "observability")

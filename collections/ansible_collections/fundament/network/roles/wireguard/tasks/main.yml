@@ -1,0 +1,56 @@
+---
+- name: Install WireGuard
+  ansible.builtin.apt:
+    name: [wireguard, wireguard-tools]
+    state: present
+    update_cache: true
+  register: wireguard_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: WireGuard is not installed yet; the real run enables and starts the tunnels"
+  when: ansible_check_mode and wireguard_install is changed
+
+- name: Create /etc/wireguard
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Deploy each tunnel's wg-quick file
+  ansible.builtin.template:
+    src: wg.conf.j2
+    dest: "/etc/wireguard/{{ item.name }}.conf"
+    owner: root
+    group: root
+    mode: '0600'
+  loop: "{{ wireguard_tunnels }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  register: wireguard_files
+
+- name: Enable and start each tunnel
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ item.name }}"
+    enabled: true
+    state: started
+  loop: "{{ wireguard_tunnels }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not (ansible_check_mode and wireguard_install is changed)
+
+# Not a handler: it would fire at play end, after the tasks that need the tunnel. A file that
+# changed under a running tunnel is applied here; a tunnel just started has its new file already.
+- name: Restart each tunnel whose file changed
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ item.item.name }}"
+    state: restarted
+  loop: "{{ wireguard_files.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when:
+    - item is changed
+    - not (ansible_check_mode and wireguard_install is changed)

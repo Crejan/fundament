@@ -1,0 +1,23 @@
+# Written from the site model; an edit here is overwritten by the next converge.
+[Interface]
+PrivateKey = {{ wireguard_keys[item.name] | trim }}
+Address = {{ item.addresses | join(', ') }}
+{% if item.listen_port is defined %}
+ListenPort = {{ item.listen_port }}
+{% endif %}
+{% if item.mtu is defined %}
+MTU = {{ item.mtu }}
+{% endif %}
+{% for peer in item.peers %}
+
+[Peer]
+# {{ peer.name }}
+PublicKey = {{ peer.public_key }}
+AllowedIPs = {{ peer.allowed | join(', ') }}
+{% if peer.endpoint is defined %}
+Endpoint = {{ peer.endpoint }}
+{% endif %}
+{% if peer.keepalive is defined %}
+PersistentKeepalive = {{ peer.keepalive }}
+{% endif %}
+{% endfor %}

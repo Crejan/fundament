@@ -111,6 +111,7 @@ from .hostnet import (
     roaming_uplink,
     routes,
     uplink_of,
+    wireguard_peers,
 )
 from .idp import (
     client_id_ref,
@@ -3005,10 +3006,107 @@ def bind_roaming_uplink(site: Site, host: str) -> dict[str, Any]:
             "roaming_uplink_sources": list(found.sources)}
 
 
-def bind_wireguard_spoke(site: Site, host: str) -> dict[str, Any]:
-    """The host's WireGuard configuration slot, which the operator imports."""
-    require_host(site, host)
-    return {"wireguard_spoke_config": Lookup(f"host/{host}/wireguard-config")}
+def _address_prefix(address: str, cidr: str, listener: bool) -> str:
+    """A listener holds its segment's prefix length, a host that dials holds a host route: the
+    peers' routes are their allowed addresses, and wg-quick would otherwise route the whole
+    segment into the tunnel."""
+    return cidr if listener else f"{address}/{'32' if ':' not in address else '128'}"
+
+
+def _host_route(address: Any) -> list[str]:
+    return [f"{a}/{'128' if ':' in a else '32'}" for a in (address.address, address.address6) if a]
+
+
+def _estate_peers(site: Site, host: str, iface: Any) -> list[tuple[str, str, list[str], str | None,
+                                                                   int | None]]:
+    """The peers an estate's node tunnel adds to the interface of its two rows: on the anchor
+    the management peer, on the management host the anchor with the tunnel's destinations.
+    (host, its interface, allowed, endpoint, keepalive); booked nodes are no model hosts and
+    arrive at run time."""
+    out = []
+    everyone = site_addresses(site)
+    for estate in site.cloud.estates.values():
+        tunnel = node_tunnel(site, estate.name)
+        rows = sorted((a for a in everyone if a.segment == estate.tunnel), key=lambda a: a.index)
+        if tunnel.management_peer is None or not any(
+                a.owner == host and a.interface == iface.name for a in rows[:2]):
+            continue
+        anchor, manager = rows[0], rows[1]
+        if anchor.owner == host:
+            out.append((manager.owner, str(manager.interface), _host_route(manager), None, None))
+        else:
+            out.append((anchor.owner, str(anchor.interface),
+                        [*_host_route(anchor), *tunnel.destinations],
+                        f"{tunnel.endpoint}:{tunnel.port}", tunnel.keepalive))
+    return out
+
+
+def _wireguard_tunnel(site: Site, host: str, iface: Any,
+                      addrs: list[Any]) -> dict[str, Any] | Refusal:
+    """One wireguard interface as the role renders it: its addresses, listen port, MTU and
+    peers, each with the public half the store wrote, the prefixes the model routes to it and
+    its own address on this tunnel's segments (the far end of the tunnel)."""
+    where = f"host {host}: wireguard interface {iface.name}"
+    own = [a for a in addrs if a.interface == iface.name]
+    if not own:
+        return Refusal(f"{where} has no attachment on a tunnel segment; the tunnel has no address")
+    segments = {a.segment for a in own}
+    everyone = site_addresses(site)
+    wanted = []  # (peer host, its interface, allowed, endpoint address:port, keepalive)
+    for peer in wireguard_peers(site, host, iface.name):
+        far = [r for a in host_addresses(everyone, peer.host)
+               if a.interface == peer.interface and a.segment in segments for r in _host_route(a)]
+        endpoint = None
+        if peer.endpoint is not None:
+            if not peer.port:
+                return Refusal(f"{where}: peer {peer.host} is dialled but its interface "
+                               f"{peer.interface} has no listen_port")
+            endpoint = (f"[{peer.endpoint}]" if ":" in peer.endpoint else peer.endpoint)
+            endpoint += f":{peer.port}"
+        wanted.append((peer.host, peer.interface, [*far, *peer.allowed], endpoint, peer.keepalive))
+    wanted += _estate_peers(site, host, iface)
+    if not wanted and not iface.listen_port:
+        return Refusal(f"{where} has no peer and no listen_port; state the peer it dials or the "
+                       "port it listens on")
+    peers = []
+    for peer_host, peer_if, allowed, endpoint, keepalive in wanted:
+        public = site.wireguard_public.get((peer_host, peer_if))
+        if public is None:
+            return Refusal(
+                f"{where}: {public_file(site, f'host/{peer_host}/wireguard-{peer_if}')} is "
+                f"missing; `fundament secret init host/{peer_host}/wireguard-{peer_if}` "
+                "writes it, commit the file to the site")
+        entry: dict[str, Any] = {"name": peer_host, "public_key": public,
+                                 "allowed": list(dict.fromkeys(allowed))}
+        if endpoint is not None:
+            entry["endpoint"] = endpoint
+        if keepalive:
+            entry["keepalive"] = keepalive
+        peers.append(entry)
+    listener = bool(iface.listen_port)
+    tunnel: dict[str, Any] = {
+        "name": iface.name,
+        "addresses": [_address_prefix(a.address, a.cidr, listener) for a in own]
+        + [_address_prefix(a.address6, a.cidr6, listener) for a in own if a.address6 and a.cidr6],
+        "peers": peers}
+    if iface.listen_port:
+        tunnel["listen_port"] = iface.listen_port
+    if iface.mtu:
+        tunnel["mtu"] = iface.mtu
+    return tunnel
+
+
+def bind_wireguard(site: Site, host: str) -> dict[str, Any]:
+    """Every wireguard interface of the host, rendered from the model: the address, listen
+    port and peers of each, and the slot of its private key (`host/<host>/wireguard-<name>`,
+    which `fundament secret init` makes)."""
+    h = require_host(site, host)
+    addrs = host_addresses(site_addresses(site), host)
+    names = [i for i in h.interfaces or () if i.type == "wireguard"]
+    tunnels = [_wireguard_tunnel(site, host, i, addrs) for i in names]
+    refused = next((t for t in tunnels if isinstance(t, Refusal)), None)
+    return {"wireguard_tunnels": refused or tunnels,
+            "wireguard_keys": {i.name: Lookup(f"host/{host}/wireguard-{i.name}") for i in names}}
 
 
 def bind_wg_fallback_ssh(site: Site, host: str) -> dict[str, Any]:

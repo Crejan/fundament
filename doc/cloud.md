@@ -292,8 +292,7 @@ interface of the anchor's row on the tunnel segment, the tunnel's prefix, the ro
 node peers), the command account with its `from=` and expiry, and the caller key
 `public/account/anchor-sync/ssh-key.pub` (missing: a finding of the check, and no key line, so no push lands).
 
-Traps: the interface is not this role's; its wg-quick configuration (`wireguard_spoke` with the operator's
-configuration) must exist first, else the role stops. The grant is rendered by the identity roles. The
+Traps: the interface is not this role's; its wg-quick configuration (`wireguard`, rendered from the model) must exist first, else the role stops. The grant is rendered by the identity roles. The
 interface's own peers are never touched, so the management peer stays in the interface's configuration.
 
 ## What a controller needs
@@ -346,6 +345,6 @@ credential from the token file the settings name. A new source is one adapter an
 | `public/site/automation-key.pub`, `public/site/estate/<estate>/node-key.pub`, committed | file | Root's keys on every clone: `fundament secret init` writes them |
 | An estate with `node_class: cloud-node` | field | Whose group and node key the image takes |
 | A `dcv` service `provided_by: {class: cloud-node}`, `params.license` naming the nodes' `dcv-license` service (empty where the provider licenses DCV) | `services.yml` | The image's DCV license; the builder is refused without one ([model/cloud.md](model/cloud.md#dcv-on-booked-nodes)) |
-| `public/account/anchor-sync/ssh-key.pub`, committed; the anchor's WireGuard interface on the tunnel segment, its wg-quick configuration in place | file, host | The booking host's key on the anchor; where the peers land |
+| `public/account/anchor-sync/ssh-key.pub`, committed; the anchor's WireGuard interface on the tunnel segment, its key slot and public half (`public/host/<anchor>/wireguard-<interface>.pub`) | file, host | The booking host's key on the anchor; where the peers land |
 | `booking_tunnel_public_key` on the booking host | string | The tunnel peer's WireGuard public key; until set, booked nodes get no tunnel |
 | An estate's `families` | names | The instance-type prefixes bookings ask for, as the provider spells its types |

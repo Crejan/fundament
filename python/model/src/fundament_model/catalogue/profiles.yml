@@ -16,6 +16,10 @@ profiles:
       # The kernel and the boot line, on a host that owns its kernel; packages need base's sources.
       - {role: fundament.linux.boot, phase: os, when: own_kernel, bind: boot,
          after: [fundament.linux.base], why: "packages need the sources base owns"}
+      # Before the access phase: a tunnel may be the only way in.
+      - {role: fundament.network.wireguard, phase: os, when: wireguard_interfaces,
+         os: [debian, ubuntu], bind: wireguard, after: [fundament.linux.base, fundament.linux.boot],
+         why: "the install reads base's sources and a kernel the boot role set"}
       # A slot for the site's rule files; no file by default.
       - {role: fundament.linux.udev_rules, phase: os}
       # The resource limits the entitlements in force bring to their groups.
@@ -374,12 +378,6 @@ profiles:
       - {role: fundament.network.workstation_network, phase: service, os: [debian, ubuntu],
          bind: workstation_network}
       - {role: fundament.network.ptp, phase: service, os: [debian, ubuntu], tags: [ptp]}
-  # An outbound tunnel: before the access phase, it may be the only way in.
-  network-spoke:
-    description: "An outbound WireGuard tunnel to a hub."
-    rows:
-      - {role: fundament.network.wireguard_spoke, phase: os, os: [debian, ubuntu],
-         bind: wireguard_spoke}
   # The door that opens when that tunnel is lost.
   network-fallback:
     description: "Public SSH that opens only while the tunnel is lost."

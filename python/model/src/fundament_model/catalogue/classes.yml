@@ -234,14 +234,7 @@ cloud-node:
   profiles: [cloud-node]
 
 # network collection
-wireguard-spoke:
-  description: Dials a WireGuard hub with a configuration the operator keeps in the store.
-  implies: [managed]
-  profiles: [network-spoke]
-  secrets:
-    - {ns: host, key: wireguard-config, kind: blob, gate: stop}
-
 wireguard-fallback:
   description: Opens public SSH only while the tunnel's deciding peer has no handshake.
-  implies: [wireguard-spoke]
+  implies: [managed]
   profiles: [network-fallback]

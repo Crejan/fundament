@@ -1,0 +1,4 @@
+---
+bound:
+  - wireguard_tunnels
+  - wireguard_keys

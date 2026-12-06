@@ -529,8 +529,8 @@ sees two things.
   longer asked for, and `fundament secret check` lists it as `orphan: no slot derives it`.
   Nothing breaks. An orphan is removed (`fundament secret rm REF`) only once its value lies
   elsewhere or is known to be unneeded; the store may hold the only copy of it.
-- A stored value the site still uses by hand keeps its slot where the product derives one (a
-  WireGuard interface's key, an external issuer's portal secret): acknowledge the finding line
+- A stored value the site still uses by hand keeps its slot where the product derives one (an
+  appliance's WireGuard interface key, an external issuer's portal secret): acknowledge the finding line
   with that use as the reason.
 
 ### The mountstats collector follows the NFS mounts
@@ -754,6 +754,28 @@ The first converge of a 26.04 seat ends the greeter session once: GDM is stopped
 The seat's NVIDIA driver is the pinned one unless the hand test moves it
 ([../workstation.md#nvidia_desktop](../workstation.md#nvidia_desktop)); `desktop_kiosk`, `kde_desktop` and
 `cloud_node_image` are not changed for 26.04 yet and keep their GDM and GNOME Shell settings.
+
+### A tunnel is rendered from the model and its key slots
+
+From the release where `fundament.network.wireguard` renders every wireguard interface of a managed host
+([../network.md#tunnels](../network.md#tunnels)). It replaces `wireguard_spoke`: the operator's whole
+wg-quick file in `host/<host>/wireguard-config` is gone, and so is the class `wireguard-spoke`. A site
+with a wireguard interface on a managed host changes this; the appliance's own WireGuard stays the
+operator's edit in the GUI.
+
+| File or step | Change |
+|---|---|
+| `hosts/<host>.yml`, `classes` | drop `wireguard-spoke`; a tunnel needs no class (`wireguard-fallback` stays and no longer implies it). The load refuses the unknown class until it is gone |
+| `hosts/<host>.yml`, a wireguard interface | a `peers` row for every peer it dials (`host`, `allowed`, `endpoint: {segment}`, `keepalive`) or a `listen_port`; an interface with neither is refused. A node tunnel's two rows (the estate's anchor and management host) take their peers from the estate |
+| `fundament secret init host/<host>/wireguard-<interface>` | for each interface without a slot value; commit `public/host/<host>/wireguard-<interface>.pub`, of the appliance's interface too: a peer lists it by that key |
+| a tunnel that runs today | `fundament secret put host/<host>/wireguard-<interface> --from-file <its private key>` instead of `init`, so the key and every peer's entry stay; the public half it writes is the one to commit |
+| `host/<host>/wireguard-config` | no longer derived; `fundament secret rm` it once the converge has run |
+| `fundament check` | no `slot host/<host>/wireguard-<interface> ... nothing on this site reads it` line for a managed host; the appliance's slot stays until its converge renders it. A missing public half is a refusal naming the file |
+| `fundament converge --check` | `/etc/wireguard/<interface>.conf` changed on a host whose file was the operator's, and the tunnel restarted once. The file's `AllowedIPs` are what the model states: compare them with the old file's before the first run, a host reached only through the tunnel loses its run on a wrong one |
+
+The AllowedIPs of a peer are its own tunnel address and the prefixes its `allowed` names, nothing else;
+the old file's other entries are stated in `allowed` or they go. No `DNS=` line is written: a host keeps
+the resolver its network gives it. `booking_tunnel_public_key` is still the site's value.
 
 ## Who does what
 

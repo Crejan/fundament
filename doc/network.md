@@ -16,7 +16,7 @@ phases, predicates and `after` reasons live in
 | `ptp` | `network-endpoint`, `service`, tag `ptp` | [ptp](#ptp) |
 | `lldp` | `network-machine`, predicate `machine`, `observe` | [lldp](#lldp) |
 | `roaming_uplink` | `hypervisor`, predicate `roaming_uplink`, `os`, after `fundament.virt.proxmox` | [roaming_uplink](#roaming_uplink) |
-| `wireguard_spoke` | `network-spoke`, `os` | [Tunnels](#tunnels) |
+| `wireguard` | `base`, predicate `wireguard_interfaces`, `os`, after `fundament.linux.boot` | [Tunnels](#tunnels) |
 | `wg_fallback_ssh` | `network-fallback`, `harden` | [Tunnels](#tunnels) |
 | `opnsense_bootstrap` | `firewall`, predicate `router_vm`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_converge` | `firewall`; playbook only | [The appliance](#the-appliance) |
@@ -28,8 +28,8 @@ phases, predicates and `after` reasons live in
 
 Classes: `workstation` carries `network-endpoint`; `managed` carries `network-machine` on debian and
 ubuntu; `hypervisor` carries the pins and, on a travelling node, the roaming uplink; its
-`/etc/network/interfaces` is `fundament.virt.proxmox`'s ([virt.md](virt.md#proxmox)). `wireguard-spoke` and `wireguard-fallback`
-(implies the spoke) are classes a site gives a host.
+`/etc/network/interfaces` is `fundament.virt.proxmox`'s ([virt.md](virt.md#proxmox)). `wireguard-fallback`
+is a class a site gives a host; a tunnel needs none, `base` carries `wireguard` on a host with a wireguard interface.
 
 ## Interfaces
 
@@ -263,10 +263,20 @@ Traps:
 
 ## Tunnels
 
-`wireguard_spoke` writes the operator's wg-quick file verbatim from `host/<host>/wireguard-config` and
-never makes a key; the peers in the model's `interfaces` are not read for it. It runs on a VM or a
-container alike: the guest's attachment on its `wireguard` interface is its own, no bridge on the node
-([model/virt.md](model/virt.md#placement)); a container's node loads the module
+`wireguard` renders every wireguard interface of a host as a wg-quick file from the model and never makes
+a key. The interface's attachments are its addresses (a host that dials holds a host route, a listener
+the segment's prefix), `listen_port` and `mtu` come from the interface, and each peer from `peers`: its
+public half is `public/host/<peer>/wireguard-<interface>.pub` (committed; `fundament secret init
+host/<peer>/wireguard-<interface>` writes it; missing, the tunnel is refused and the finding names the
+file), its `AllowedIPs` are the peer's own address on the tunnel's segment and the prefixes its `allowed`
+routes, its endpoint the peer's address on `endpoint.segment` and its `listen_port`. The private key is
+the slot `host/<host>/wireguard-<interface>` (gate `generate`). An interface with neither a peer nor a
+`listen_port` is refused: state who it dials or the port it listens on. On the two rows of an estate's
+node tunnel the peers follow from the estate: the anchor lists the management peer, the management host
+lists the anchor (endpoint, the tunnel's destinations, keepalive); booked nodes arrive at run time and
+are never in the file. No resolver is written: a `DNS=` line would replace the host's own. The role
+runs on a VM or a container alike: the guest's attachment on its `wireguard` interface is its own, no
+bridge on the node ([model/virt.md](model/virt.md#placement)); a container's node loads the module
 ([virt.md](virt.md#lxc_container)). `wg_fallback_ssh` opens
 public SSH while one peer's handshake is absent, enforced on every tick against the firewall's own answer.
 
@@ -276,18 +286,23 @@ flows toward it, its passes render, the tunnel NAT and the hub's forward chain f
 derived back toward the site ([model/policy.md](model/policy.md#the-appliances-own-inbound-set)).
 On a spoke's side it is what the spoke routes back into the tunnel. Beside segment names it takes
 `{host, segment}`, one host's address on one segment, the word a flow's `from` uses
-([model/policy.md](model/policy.md#one-address-of-a-host)). The product renders the
-appliance's WireGuard on neither end yet: the GUI peer's allowed addresses are the operator's edit,
-and stating a segment in the model does not install the route.
+([model/policy.md](model/policy.md#one-address-of-a-host)). The product does not render the
+appliance's own WireGuard yet: its instance, its key and its peers' allowed addresses are the operator's
+edit in the GUI, and stating a segment in the model does not install the route on the appliance.
 
-Inputs. `wireguard_spoke`: bound `_config`; `_interface`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
+Inputs. `wireguard`: bound `_tunnels`, `_keys`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
 bound `_kit_prefix`, `_textfile_dir`; `_grace`, `_interval`, `_port`, `_comment` and the paths by level.
 Metrics: `wg_fallback_open{interface,port}`, `wg_fallback_handshake_age_seconds{interface}`.
 
 Traps:
 
 - An outbound dial needs no inbound rule, so the spoke can be the first role on a public address;
-  `flush_handlers` puts a changed tunnel in place before anything later depends on it.
+  the role restarts a tunnel whose file changed in its own run, before anything later depends on it. The
+  restart drops peers added at run time; `node_anchor` replays them after the tunnel.
+- An interface the model no longer states keeps its file and its unit: nothing is pruned.
+- A key made anew (`rm`, then `init`) changes the public half: commit it, and every peer that lists the
+  interface takes it with its next converge; a peer that is the appliance takes it by hand until the
+  appliance is rendered.
 - One peer decides: a hub carries others. An empty key would hold the door open, so it is refused.
 - A role that deletes the `ufw` rule is survivable: the next tick reads the firewall back. The state stays on
   `/run`, so a reboot re-derives the door. A command that does not answer reads as a shut door.
@@ -759,8 +774,8 @@ certificate authentication with the throwaway's certificate, the site CA trusted
 | `dns-zone` service: `provided_by: {host}`, `segments`, `params.zone`, `source`, `account`, `interval`, `ttl`, `records` | `services.yml` | model | a zone a source fills, its server and its refresh |
 | `ptp_ports` | host | map | port -> `{role, time_stamping?}` |
 | `ptp_domain`, `ptp_priority1`, `ptp_priority2` | host | int | BMCA |
-| class `wireguard-spoke` | host | class | the spoke, a VM or a container (its `wireguard` interface holds the attachment) |
-| `host/<host>/wireguard-config` | store, gate stop | blob | the verbatim wg-quick file |
+| `wireguard` interface: `listen_port`, `mtu`, `peers`, its attachments | `hosts/<host>.yml`, `attachments/` | model | a tunnel, a VM or a container alike (the attachment is its own) |
+| `host/<host>/wireguard-<interface>` | store, gate `generate` | text | the interface's private key; its public half is committed under `public/host/<host>/` |
 | class `wireguard-fallback` | host | class | the door |
 | `wg_fallback_ssh_peer` | host | str | the deciding peer's public key; required |
 | `wg_fallback_ssh_backend` | host | enum | `ufw` or `iptables` |

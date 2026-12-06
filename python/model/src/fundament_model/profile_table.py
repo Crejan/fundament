@@ -377,6 +377,9 @@ PREDICATES: dict[str, Predicate] = {
     "network_managed": Predicate(
         "The model owns the host's network configuration; a cold spare keeps its installer's.",
         lambda site, host: site.hosts[host].network_managed),
+    "wireguard_interfaces": Predicate(
+        "The host has a wireguard interface: the role renders each from the model.",
+        lambda site, host: any(i.type == "wireguard" for i in site.hosts[host].interfaces or ())),
     "roaming_uplink": Predicate(
         "The host's file states a roaming_uplink: a travelling node takes whatever egress "
         "uplink appears.",

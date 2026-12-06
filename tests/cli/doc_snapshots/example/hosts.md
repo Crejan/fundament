@@ -75,6 +75,7 @@
 | [fundament.linux.base](../reference/roles/linux/base.md) | os |
 | [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
 | [fundament.linux.boot](../reference/roles/linux/boot.md) | os |
+| [fundament.network.wireguard](../reference/roles/network/wireguard.md) | os |
 | [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
 | [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |
@@ -624,6 +625,7 @@ Machines that left the model; their names are never handed out again.
 | [fundament.linux.base](../reference/roles/linux/base.md) | os |
 | [fundament.linux.host_kit](../reference/roles/linux/host_kit.md) | os |
 | [fundament.linux.boot](../reference/roles/linux/boot.md) | os |
+| [fundament.network.wireguard](../reference/roles/network/wireguard.md) | os |
 | [fundament.linux.udev_rules](../reference/roles/linux/udev_rules.md) | os |
 | [fundament.linux.sshd](../reference/roles/linux/sshd.md) | access |
 | [fundament.linux.admin_keys](../reference/roles/linux/admin_keys.md) | access |

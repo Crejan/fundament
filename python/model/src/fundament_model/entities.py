@@ -1557,6 +1557,10 @@ class Site:
     # the store has not written the file yet.
     cluster_keys: dict[str, str] = field(default_factory=dict)
     host_key_public: dict[str, str] = field(default_factory=dict)
+    # (host, wireguard interface) -> the public half of its private key
+    # (public/host/<name>/wireguard-<interface>.pub), the key a peer lists it by. No entry
+    # where the store has not written the file yet.
+    wireguard_public: dict[tuple[str, str], str] = field(default_factory=dict)
     # A carrier of play targets with site rows -> the public half of its carrier key
     # (public/host/<name>/carrier-key.pub), which each target's login authorizes.
     carrier_keys: dict[str, str] = field(default_factory=dict)

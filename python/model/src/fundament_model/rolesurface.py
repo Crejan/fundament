@@ -201,8 +201,8 @@ ROLE_EXCEPTIONS: dict[tuple[str, str], str] = {
         "a config under /etc/linuxptp, named by a validated interface name",
     ("fundament.network.wg_fallback_ssh", "apt-insecure"):
         "a JSON settings file at a canonical path option; no apt key in it",
-    ("fundament.network.wireguard_spoke", "apt-insecure"):
-        "the wg-quick file under /etc/wireguard, mode 0600",
+    ("fundament.network.wireguard", "apt-insecure"):
+        "the wg-quick files under /etc/wireguard, mode 0600",
     ("fundament.network.dns_zone", "apt-insecure"):
         "each zone's JSON settings and token under the config dir, named by a service name",
     ("fundament.network.netbird_inventory", "apt-insecure"):

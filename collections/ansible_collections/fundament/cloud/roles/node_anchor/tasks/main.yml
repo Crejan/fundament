@@ -43,7 +43,7 @@
     that: node_anchor_conf.stat.exists
     fail_msg: >-
       /etc/wireguard/{{ node_anchor_interface }}.conf is missing; the anchor's tunnel interface
-      comes first (fundament.network.wireguard_spoke with the operator's configuration).
+      comes first (fundament.network.wireguard renders it from the model).
   when: not (ansible_check_mode and node_anchor_install is changed)
 
 - name: Put both programs on the path

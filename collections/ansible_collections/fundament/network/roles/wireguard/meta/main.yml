@@ -3,7 +3,7 @@
 dependencies: []
 galaxy_info:
   author: fundament
-  description: "A WireGuard spoke from one verbatim configuration in the secret store"
+  description: "Every WireGuard interface of a host, rendered from the model"
   license: MIT
   min_ansible_version: "2.18"
   platforms:

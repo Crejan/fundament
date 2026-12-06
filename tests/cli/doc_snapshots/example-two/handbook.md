@@ -523,7 +523,7 @@ Where a run finds no value: the store makes the value.
 | `host/desk1/ssh-host-key` | blob | ssh-key | yes | `public/host/desk1/ssh-host-key.pub` missing | [desk1](hosts/desk1.md) |
 | `host/fw/api-key` | text | token | yes |  | [fw](hosts/fw.md) |
 | `host/fw/api-secret` | text | token | yes |  | [fw](hosts/fw.md) |
-| `host/fw/wireguard-wg0` | text | wireguard | yes | `public/host/fw/wireguard-wg0.pub` missing | [fw](hosts/fw.md) |
+| `host/fw/wireguard-wg0` | text | wireguard | yes | `public/host/fw/wireguard-wg0.pub` committed | [fw](hosts/fw.md) |
 | `host/hv1/bmc-admin-password` | text | password | yes |  | [hv1](hosts/hv1.md) |
 | `host/hv1/cluster-key` | blob | ssh-key | yes | `public/host/hv1/cluster-key.pub` committed | [hv1](hosts/hv1.md) |
 | `host/hv1/ssh-host-key` | blob | ssh-key | yes | `public/host/hv1/ssh-host-key.pub` committed | [hv1](hosts/hv1.md) |
@@ -532,7 +532,7 @@ Where a run finds no value: the store makes the value.
 | `host/hv2/ssh-host-key` | blob | ssh-key | yes | `public/host/hv2/ssh-host-key.pub` committed | [hv2](hosts/hv2.md) |
 | `host/jump/ssh-host-key` | blob | ssh-key | yes | `public/host/jump/ssh-host-key.pub` missing | [hv1](hosts/hv1.md), [jump](hosts/jump.md) |
 | `host/probe/bmc-admin-password` | text | password | yes |  | [probe](hosts/probe.md) |
-| `host/probe/wireguard-wg0` | text | wireguard | yes | `public/host/probe/wireguard-wg0.pub` missing | [probe](hosts/probe.md) |
+| `host/probe/wireguard-wg0` | text | wireguard | yes | `public/host/probe/wireguard-wg0.pub` committed | [probe](hosts/probe.md) |
 | `host/quorum/ssh-host-key` | blob | ssh-key | yes | `public/host/quorum/ssh-host-key.pub` committed | [hv1](hosts/hv1.md), [quorum](hosts/quorum.md) |
 | `host/store/ssh-host-key` | blob | ssh-key | yes | `public/host/store/ssh-host-key.pub` missing | [hv1](hosts/hv1.md), [store](hosts/store.md) |
 | `person/carol/password` | text | password | yes |  | [desk1](hosts/desk1.md), [hv1](hosts/hv1.md), [hv2](hosts/hv2.md), [jump](hosts/jump.md), [quorum](hosts/quorum.md), [store](hosts/store.md) |

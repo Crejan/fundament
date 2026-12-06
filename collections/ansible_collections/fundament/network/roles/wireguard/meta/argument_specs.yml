@@ -1,0 +1,62 @@
+---
+argument_specs:
+  main:
+    short_description: Every WireGuard interface of the host, rendered from the model
+    description:
+      - Installs WireGuard, writes one wg-quick file per interface from the model's addresses and
+        peers and the private key of the interface's slot, and brings each tunnel up before
+        anything later in the run needs it. Never generates a key.
+    options:
+      wireguard_tunnels:
+        type: list
+        elements: dict
+        required: true
+        description: One entry per wireguard interface. Bound.
+        options:
+          name:
+            type: str
+            required: true
+            description: The interface, and the wg-quick instance.
+          addresses:
+            type: list
+            elements: str
+            required: true
+            description: The interface's addresses with their prefix length.
+          listen_port:
+            type: int
+            description: The port a listener takes; absent on a host that only dials.
+          mtu:
+            type: int
+            description: The interface's MTU; absent leaves WireGuard's own.
+          peers:
+            type: list
+            elements: dict
+            required: true
+            description: The peers the model states; empty on a listener whose peers arrive
+              at run time.
+            options:
+              name:
+                type: str
+                required: true
+                description: The peer's host, written as a comment.
+              public_key:
+                type: str
+                required: true
+                description: The public half of the peer's key, from the site's public files.
+              allowed:
+                type: list
+                elements: str
+                required: true
+                description: The peer's own tunnel address and the prefixes the model routes to it.
+              endpoint:
+                type: str
+                description: address:port the peer is dialled on; absent on a peer that dials.
+              keepalive:
+                type: int
+                description: Seconds; absent sends none.
+      wireguard_keys:
+        type: dict
+        required: true
+        no_log: true
+        description: Interface name -> its private key, slot host/<host>/wireguard-<interface>.
+          Bound.

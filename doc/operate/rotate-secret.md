@@ -229,16 +229,7 @@ ran. Import, then:
 
 | Slot | Kind | Run | By hand |
 |---|---|---|---|
-| `host/HOST/wireguard-INTERFACE` | hand step | `rm`, then `init` (or the gate): a new value, and the public half changes (`public/host/HOST/wireguard-INTERFACE.pub`, commit it). The product renders no WireGuard interface from this slot | every place that holds the old public half (a peer, a role input a site copied it into) gets the new one by hand |
-
-## A WireGuard configuration
-
-`host/HOST/wireguard-config`, the verbatim wg-quick file with its private key. Product for the
-host: import, converge HOST: `wireguard_spoke` writes the file and restarts the tunnel. By hand
-before that: make the new file and put its public key at every peer (the appliance's interface,
-another host's file), at the peer's tool (not described by the product: gap). A host reached
-only through the tunnel loses its run: converge it by its other address, or change the peers
-inside the same window.
+| `host/HOST/wireguard-INTERFACE` | hand step | `rm`, then `init` (or the gate): a new value, and the public half changes (`public/host/HOST/wireguard-INTERFACE.pub`, commit it). A converged host takes the new key at its next converge, and so does every converged peer that lists it, which restarts those tunnels | the appliance and any peer the product does not converge take the new public half by hand. A host reached only through the tunnel loses its run: converge it by its other address, or change both ends inside the same window |
 
 ## The appliance
 

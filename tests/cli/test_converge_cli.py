@@ -456,7 +456,7 @@ def test_run_vars_are_one_unsafe_mapping_with_the_runs_slots(world, fake_child):
 def commit_half(world, host: str) -> str:
     _private, public = SshKey().generate({})
     path = world["site"] / "public" / "host" / host / "ssh-host-key.pub"
-    path.parent.mkdir(parents=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(public.public_half + b"\n")
     git(world["site"], "add", "-A")
     git(world["site"], "commit", "-qm", "half")

@@ -251,6 +251,30 @@ def _automation_public(c: Check, site_dir: Path, key: str = AUTOMATION_KEY,
     return line
 
 
+# `wg pubkey` prints 32 bytes as 44 base64 characters, the last one `=`.
+WIREGUARD_KEY = re.compile(r"[A-Za-z0-9+/]{43}=")
+
+
+def _wireguard_public(c: Check, site_dir: Path, site: Site,
+                      public: str) -> dict[tuple[str, str], str]:
+    """The public halves of the hosts' WireGuard keys, each a regular file holding one key."""
+    out: dict[tuple[str, str], str] = {}
+    for host in sorted(site.hosts):
+        for iface in site.hosts[host].interfaces or ():
+            if iface.type != "wireguard":
+                continue
+            rel = f"{public}/host/{host}/wireguard-{iface.name}.pub"
+            text = _public_text(c, site_dir, rel, "public half")
+            if text is None:
+                continue
+            line = text[:-1] if text.endswith("\n") else text
+            if WIREGUARD_KEY.fullmatch(line):
+                out[(host, iface.name)] = line
+            else:
+                c.add(f"site {site_dir.name}: {rel} is not one whole WireGuard public key")
+    return out
+
+
 def _account_public(c: Check, site_dir: Path, public: str = PUBLIC_DIR) -> dict[str, str]:
     """The command accounts' public halves, each a regular file holding one key line; an
     account without one has no key line on its hosts yet."""
@@ -753,6 +777,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
     site = replace(site, as_of=as_of, automation_public=half(AUTOMATION_KEY),
                    account_public=_account_public(c, site_dir, public),
                    cluster_keys=cluster_keys, host_key_public=host_key_public,
+                   wireguard_public=_wireguard_public(c, site_dir, site, public),
                    carrier_keys=carrier_keys,
                    # The realm's CA is the directory's, the same for a part's restored copy.
                    realm_ca=_realm_ca(c, site_dir),

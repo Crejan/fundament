@@ -242,8 +242,7 @@ Traps:
   container of every site has been converged by a release with this rule (each then holds the new file).
 - **An unpinned MAC is derived from the IPv4 address,** so a rebuilt guest keeps its reservation.
 - **A guest's tunnel is no NIC.** An attachment on a container's `wireguard` interface gets no `netN`
-  and no bridge on the node; the container dials it (`fundament.network.wireguard_spoke`, class
-  `wireguard-spoke`). It holds `net_admin` in its own network namespace, which is what wg-quick
+  and no bridge on the node; the container dials it (`fundament.network.wireguard`). It holds `net_admin` in its own network namespace, which is what wg-quick
   needs, but never `sys_module`: the node loads `wireguard`, or the link type is unknown inside.
 
 ## proxmox_vm

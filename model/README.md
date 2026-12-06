@@ -509,7 +509,10 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   `{host, segment}` entry that host's one address there, `endpoint` is the
   segment it is dialled on). `allowed` is a route, never a pass: on an
   appliance it lets flows toward a segment behind the peer cross it, and
-  derives nothing back.
+  derives nothing back. On a converged host the role `wireguard` renders the interface from
+  its attachments and these peers, with the key slot `host/<host>/wireguard-<name>` and the peer's
+  public half `public/host/<peer>/wireguard-<name>.pub`; an interface with neither a peer nor a
+  `listen_port` is refused ([../doc/network.md](../doc/network.md#tunnels)).
   An interface the site holds no address for needs no row and no field; the host page lists
   it in its Addresses with how it gets one (`fundament_model.address_source`): `dhcp` for a
   port with `dhcp: true` or the one marked `uplink`, `provider-assigned, not known to the
