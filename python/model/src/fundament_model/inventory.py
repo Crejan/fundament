@@ -23,7 +23,7 @@ from .entities import HOST_KINDS, MANAGED, Site
 from .entitlements import entitlement_findings
 from .errors import ModelError
 from .firewalls import class_port_surplus, firewall_findings
-from .guests import connection, operator_run
+from .guests import CONTAINER_MANAGERS, connection, operator_run
 from .holds import unheld_entitlements
 from .load_storage import open_nfs_shares
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
@@ -338,11 +338,6 @@ def _host_vars(site: Site, host: str
     return out, lookups, unreachable
 
 
-# How a node reads and sets a container's run state, by the role that creates it.
-CONTAINER_MANAGERS = {"fundament.virt.incus_container": "incus",
-                      "fundament.virt.lxc_container": "pct"}
-
-
 def _operator_run(site: Site, host: str) -> dict[str, Any] | None:
     """A container whose run state is the operator's: its node, the tool that holds it
     there and its id in that tool; read by the converge (a stopped one is left out) and by
@@ -352,7 +347,7 @@ def _operator_run(site: Site, host: str) -> dict[str, Any] | None:
     if not operator_run(site, h):
         return None
     node = h.placement.parent
-    manager = next((CONTAINER_MANAGERS[e.role] for e in role_list(site, node)
+    manager = next((CONTAINER_MANAGERS[e.role].tool for e in role_list(site, node)
                     if e.role in CONTAINER_MANAGERS), None)
     if manager is None:
         return None

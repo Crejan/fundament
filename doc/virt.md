@@ -586,12 +586,16 @@ of `presence: always` keeps the old contract (started on every run).
 
 An image's `source` decides how it arrives:
 
+A container takes the kind its parent's manager boots: `template` on a Proxmox node, `incus-image`
+on an Incus host ([model/virt.md](model/virt.md)); the load refuses another. The image is read when a
+guest is created, so no existing guest changes.
+
 | `kind` | `source` | Result |
 |---|---|---|
 | `template` | an exact `pveam` name, with its archive suffix (`debian-13-standard_13.1-2_amd64.tar.zst`) | `pveam update`, `pveam download` of that name, unless cached |
 | `template` | a `pveam` name without the suffix: a prefix (`debian-13-standard`) | a cached file starting with it, else `pveam update` and `pveam download` of the newest name by version order that `pveam available --section system` offers |
 | `template` | a URL | fetched into the template cache, checked against `sha256` if set |
-| `template` on Incus | an image reference like `images:<distro>/<version>` | handed to `incus init` |
+| `incus-image` | an image reference like `images:<distro>/<version>` | handed to `incus init` as it stands |
 | `cloud`, `appliance` | an absolute path | must be on the node, or the VM is refused |
 | `cloud`, `appliance` | a URL | fetched into the ISO directory; an unpacked image only |
 | `iso` | a volume like `local:iso/<name>.iso` | must be on the node |

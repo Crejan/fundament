@@ -26,6 +26,9 @@ def _site(tmp_path: Path):
     anchor = root / "hosts/anchor1.yml"
     anchor.write_text(anchor.read_text().replace("classes: [managed]",
                                                  "classes: [managed, incus-host]"))
+    with (root / "virt.yml").open("a") as handle:
+        handle.write("  debian-incus: {kind: incus-image, os: debian-12, arch: amd64, "
+                     "source: 'images:debian/12', cloud_init: none}\n")
     (root / "hosts/ict1.yml").write_text(
         "kind: container\nos: debian-12\nclasses: [managed]\n"
         'interfaces:\n  - {name: net0, type: ethernet, mac: "02:00:00:00:0a:09"}\n'

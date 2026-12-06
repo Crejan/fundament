@@ -53,8 +53,18 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
   backing is an absolute path. An `lvmthin` backing has no model entity to
   check against and stays unchecked. An unchecked typo would otherwise drop
   a passphrase pool from `prompt_guests` silently.
-- **Images**: a container takes a `template`, a VM any other kind. An
-  image's `secure_boot` defaults to false, so an image must declare that it
+- **Images**: a container takes the image kind its parent's manager boots, a VM any
+  other kind. The parent's manager is that of the container role its profiles list
+  (`guests.CONTAINER_MANAGERS`): `fundament.virt.lxc_container` on a Proxmox node takes a
+  `template`, `fundament.virt.incus_container` on an Incus host an `incus-image`. A parent
+  whose profiles list neither (a site's class whose own role creates the containers) takes
+  either kind; one that lists both is refused. A managed container without a named image
+  gets the one row of its `os` and its parent's kind, and a row of the other kind is none:
+  a site with Incus containers adds a row of kind `incus-image` per `os` they run. A named
+  image of the other manager's kind is refused, naming the guest, the parent and the kind
+  the parent takes. An `incus-image`'s `source` is an Incus image reference (`images:<distro>/<version>`),
+  handed to `incus init` as it stands and never judged by the load; `sha256`, `ostype` and
+  `secure_boot` on it are refused, as the role reads the `source` only. An image's `secure_boot` defaults to false, so an image must declare that it
   boots with Secure Boot before a guest wanting it may use it. An image's
   `os` is an OS definition's key
   ([catalogue.md#operating-systems](catalogue.md#operating-systems)); `version`

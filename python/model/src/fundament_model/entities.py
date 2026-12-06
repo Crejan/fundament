@@ -64,7 +64,10 @@ BACKUP_DEFAULT_KEYS = ("lock_wait", "read_lock_wait", "dataset_timeout", "sync_t
                        "prune_lock_wait", "check_lock_wait", "verify_lock_wait",
                        "upload_limit_hours")
 STORAGE_TYPES = frozenset({"dir", "lvmthin", "zfspool"})
-IMAGE_KINDS = frozenset({"template", "cloud", "appliance", "iso"})
+# A container image row names the source its parent's container manager boots: `template` for
+# Proxmox (`pct`), `incus-image` for Incus. A VM takes any other kind.
+CONTAINER_IMAGE_KINDS = frozenset({"template", "incus-image"})
+IMAGE_KINDS = frozenset({"cloud", "appliance", "iso"}) | CONTAINER_IMAGE_KINDS
 CLOUD_INIT = frozenset({"pve", "nocloud", "none"})
 CONTAINER_DEVICES = frozenset({"tun", "autofs", "fuse", "kvm"})
 MACHINES = frozenset({"q35", "i440fx"})

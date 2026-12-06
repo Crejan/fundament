@@ -291,7 +291,7 @@ definitions:
 | A site wants | It writes | What follows |
 |---|---|---|
 | A family that behaves like a product family | a family with `like` and `distributions` | it takes that family's class mappings and rows |
-| A family unlike any | a family without `like` | it gets only what the site's classes name; a managed host on it that would run no role is refused |
+| A family unlike any | a family without `like` | it gets only what the site's classes name; a managed host on it that would run no role is refused, and so is a container of it on a node that creates containers (`lxc_container` and `incus_container` have no row for it) |
 | A release or variant of a product family | a definition naming the product's family | every row and mapping of the family applies unchanged |
 | A product row whose `os` excludes the family | `also_runs: [<role>]` on the family | the row runs with its own `when`, `bind`, `after` and phase |
 

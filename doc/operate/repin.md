@@ -692,6 +692,22 @@ changes. The next converge of each host of kind `machine` does one of two things
 | `fundament converge --check` | smartd's units listed as changed on a host an earlier converge switched off |
 | a host where smartd finds no disk to monitor | the converge fails at `Keep smartd on` on that host |
 
+### An Incus container takes an image row of its own kind
+
+From the release where an image row says which container manager boots it
+([../model/virt.md](../model/virt.md)). A site with a container on a host of class `incus-host`
+changes this; a site with Proxmox containers only changes nothing, and no existing guest is created
+anew or changed, the image being read when a guest is made.
+
+| File or step | Change |
+|---|---|
+| `virt.yml` | one row per `os` the site's Incus containers run, of kind `incus-image`, `source` an Incus image reference: `ubuntu-incus: {kind: incus-image, os: ubuntu-24.04-server, arch: amd64, source: "images:ubuntu/24.04", cloud_init: none}` |
+| an Incus row that is a `template` today | its kind becomes `incus-image`; a `placement.image` or an OS key of its own that told it apart from the Proxmox row may go |
+| `fundament check` | no `container <name>: ... no image of virt.yml has that os and kind incus-image` line. A parent that lists both container roles, or a container of a site's own OS family that states no `like`, is refused too |
+
+The reference of an existing Incus container is not read back: which image it was made from is
+not known to the product, so the row names the one the site means for a new container.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

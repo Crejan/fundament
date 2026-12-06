@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import ipaddress
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from .derived import COMMAND_ORIGIN, rendered_flows
 from .edge import CERT_MOUNT, certificate_share
 from .entities import (
+    CONTAINER_IMAGE_KINDS,
     MANAGED,
     TUNNEL_ROLES,
     TUNNEL_TYPES,
@@ -27,6 +28,17 @@ from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_serv
 from .resolve import Address, host_addresses, site_addresses
 from .servers import verdict
 from .sources import ref_sources
+
+
+class ContainerManager(NamedTuple):
+    tool: str  # how a node reads and sets a container's run state
+    image_kind: str  # the kind of image row it creates a container from
+
+
+# The roles that create a node's containers: the one map of them.
+CONTAINER_MANAGERS = {
+    "fundament.virt.lxc_container": ContainerManager("pct", "template"),
+    "fundament.virt.incus_container": ContainerManager("incus", "incus-image")}
 
 
 @dataclass(frozen=True)
@@ -134,11 +146,26 @@ def prompt_pools(site: Site, host: Host) -> list[str]:
     return [n for n in dict.fromkeys(names) if n in pools and pools[n].key == "prompt"]
 
 
+def parent_image_kinds(site: Site, host: Host) -> frozenset[str]:
+    """The image kinds the container's parent boots: those of the container roles its
+    profiles list, a parked parent's too. A parent that lists none (a site's class whose own
+    role creates the containers) takes either; one that lists both is refused by the load."""
+    from .profile_table import container_roles  # profile_table imports this module
+
+    kinds = frozenset(CONTAINER_MANAGERS[r].image_kind
+                      for r in container_roles(site, host.placement.parent))
+    return kinds or CONTAINER_IMAGE_KINDS
+
+
 def image_candidates(site: Site, host: Host) -> list[str]:
-    """The images of the guest's OS whose kind its kind boots: a container a template, a VM
-    any other."""
+    """The images of the guest's OS whose kind its kind boots: a container the kinds its
+    parent's manager takes, a VM any other."""
+    if host.kind == "container":
+        kinds = parent_image_kinds(site, host)
+        return [i.name for i in site.virt.images.values() if i.os == host.os
+                and i.kind in kinds]
     return [i.name for i in site.virt.images.values() if i.os == host.os
-            and (i.kind == "template") == (host.kind == "container")]
+            and i.kind not in CONTAINER_IMAGE_KINDS]
 
 
 def image_of(site: Site, host: Host) -> Image | None:

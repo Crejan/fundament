@@ -13,6 +13,9 @@ host key, as in `lxc_container`: `fundament.core.secret_file` into a root-only d
 sshd restart, the host's copy removed.
 
 Inputs: bound (`bind_incus_container`; a `forwards` row through the host is a `nat=true` proxy device).
+A guest's image is a row of kind `incus-image`, its `source` an Incus image reference handed to
+`incus init`; the load refuses a `template` row here. `incus_container_family` holds a row for every
+OS family with a collection (`like` picks it for a site's own family).
 
 Traps: a dry run of a guest that does not exist yet announces its `incus init`, then skips the guest (no
 devices to read, no `incus exec`). The MAC is authoritative (a licence hostid can be it) and re-applied. The host key goes in at

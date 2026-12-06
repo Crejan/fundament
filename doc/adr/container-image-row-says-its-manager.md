@@ -1,8 +1,8 @@
 ---
 id: container-image-row-says-its-manager
 title: A container image row says which container manager boots it
-date: 2026-12-04
-status: proposed
+date: 2026-12-06
+status: accepted
 ---
 
 # A container image row says which container manager boots it
@@ -65,7 +65,9 @@ That record leaves `incus_container` on 26.04 as not known, and nothing here cha
 
 ## Decision
 
-Proposed, not decided. Nothing is built.
+Accepted by the operator on 2026-12-06, option A. In their words: "Q1 a, a new kind incus-image; the
+criterion a_container_takes_an_image_its_parent_boots is durable [...]. Q2: 1 yes, durable, and a
+site's own family without like is refused at load; 2 no."
 
 ### The options
 
@@ -119,17 +121,6 @@ punctuation, and a site without Incus changes nothing.
 
 The `source` string itself is not judged.
 
-### Question for the operator
-
-**Q1. How does a site say which image an Incus container is created from, when its Proxmox
-containers of the same OS need another?** Today it cannot say it on the image: the Incus
-container silently gets the Proxmox file. Options: (a) the image row says it, `kind:
-incus-image` (A); (b) the product reads it from the form of `source` (B); (c) nothing changes,
-and the docs tell a site to give its Incus guests an OS key of its own (C). Recommendation: (a).
-Consequence of (a): a site with Incus containers adds one image row per OS release before it can
-repin; sites without Incus change nothing. Blocked: building it, and the product creating an
-Incus container beside Proxmox containers of its OS without the workaround.
-
 ## Consequences
 
 Under A:
@@ -145,17 +136,33 @@ Under A:
   A site whose Incus row is a `template` today (Incus only, or told apart by `placement.image` or
   an OS key of its own) changes that row's kind, and may then drop either aid.
 - No existing guest is recreated or changed.
-- To build: the kind; the manager of a parent, read from the one map of container roles
-  (`fundament_model.inventory`); the candidates and the refusals; `model/README.md`,
+- Built: the kind; the manager of a parent, read from the one map of container roles
+  (`fundament_model.guests.CONTAINER_MANAGERS`, which the inventory's run-state reads too); the candidates and the refusals; `model/README.md`,
   [../model/virt.md](../model/virt.md), [../virt.md](../virt.md) and the repin page.
 
-Proposed as a durable criterion, for the operator to confirm:
+Durable criteria, confirmed by the operator on 2026-12-06:
 
 - `a_container_takes_an_image_its_parent_boots`: no site loads in which a container resolves to,
   or names, an image of a kind its parent's container manager does not take.
+- `a_container_reaches_only_an_os_family_its_role_has_a_row_for`: every OS family the catalogue
+  lets a container carry to `lxc_container` or `incus_container` has its row in that role's family
+  table (`every_os_family_with_a_collection_has_a_row_in_both_container_roles` reads both tables),
+  and a container of a site's own family that states no `like` is refused at load. Without it
+  every Ubuntu container stopped at the role before the table had an `ubuntu` row. The same
+  refusal holds for a product family without a collection (FreeBSD): no container role has a row
+  for it.
+
+Not durable, by the operator's answer: a scratch directory for an account that resolves only by
+name; no check is written for it.
 
 This does not give a VM on an Incus host: the product creates none.
 
+Measured at the build: the tests of `tests/model/test_model_container_image.py` on the fixture site,
+and the two sites' models at their `agent/main` as scratch copies, read only. Without an Incus row
+they refuse exactly the containers on an Incus host (the first site's one, the second site's two) and
+nothing else about images; with one row of kind `incus-image` for the OS those refusals go and every
+Proxmox container is unaffected.
+
 Not verified: no container was created by either manager; whether `images:ubuntu/24.04` is the
-image the existing Incus containers of the two sites were made from; the patch used for the
-measurement is not the build.
+image the existing Incus containers of the sites were made from (nobody knows); that a real `incus`
+takes the reference a site writes.

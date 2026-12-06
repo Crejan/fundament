@@ -534,8 +534,9 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   `memory` and `swap` in MiB, `disk` in GiB, `vcpus` a count; `onboot` is
   true or false (left out: true); `startup` is `{order, up?, down?}`.
   `storage` and `efi_storage` name storages of `virt.yml` the parent is a
-  node of; `image` an image there (a container takes a `template`, a VM any
-  other kind), on a managed guest one carrying the guest's `os`; left out, a
+  node of; `image` an image there (a container takes the kind its parent's
+  manager boots: a `template` on a Proxmox node, an `incus-image` on an Incus host; a VM
+  any other kind), on a managed guest one carrying the guest's `os`; left out, a
   managed guest takes the one image of its `os` and kind, none or several
   refused, and an unmanaged guest has no image. A VM takes `firmware` (`efi`), `secure_boot` (false; the
   image must boot with it), `machine` (`q35` or `i440fx`), `cpu` (`host`),
@@ -1214,8 +1215,9 @@ source; `shift` maps ids for an unprivileged guest.
   pool.
 - `images`: name -> `{kind, arch, source, cloud_init, os?, version?,
   sha256?, ostype?, secure_boot?}`: `os` is an OS definition's key, left out only
-  on a vendor image of an unmanaged guest; `version` the artefact's own; `kind` is `template`, `cloud`,
-  `appliance` or `iso`; `cloud_init` is `pve`, `nocloud` or `none`;
+  on a vendor image of an unmanaged guest; `version` the artefact's own; `kind` is `template` (a container of a
+  Proxmox node), `incus-image` (a container of an Incus host; no `sha256`, `ostype` or
+  `secure_boot`), `cloud`, `appliance` or `iso`; `cloud_init` is `pve`, `nocloud` or `none`;
   `secure_boot` says the image boots with Secure Boot on (default false).
 - `clusters`: name -> `{members, master, link, ha?, quorum_device?, name?}`:
   every member holds an address on the `link` segment and is in one cluster

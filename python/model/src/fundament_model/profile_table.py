@@ -27,7 +27,7 @@ from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .entitlements import group_limits
 from .errors import ModelError
-from .guests import cluster_of, reach_hop
+from .guests import CONTAINER_MANAGERS, cluster_of, reach_hop
 from .homes import homes_on_pools, served_homes
 from .idp import idp_service
 from .machine import isolated_flavour
@@ -439,6 +439,13 @@ def profiles(site: Site, host: str) -> tuple[str, ...]:
             names.update(spec.profiles)
             names.update(spec.os_profiles.get(family, spec.os_profiles.get(like, ())))
     return tuple(p for p in cat.profiles if p in names)
+
+
+def container_roles(site: Site, host: str) -> tuple[str, ...]:
+    """The roles creating containers that the host's profiles list, whether or not a row
+    holds now (no `when`, no parking): the manager a container's image has to fit."""
+    listed = {r.role for p in profiles(site, host) for r in site.catalogue.profiles[p]}
+    return tuple(role for role in CONTAINER_MANAGERS if role in listed)
 
 
 def runs_row(site: Site, host: str, role: str) -> bool:

@@ -14,6 +14,7 @@ from .entities import (
     CLOUD_INIT,
     CONTAINER_DEFAULTS,
     CONTAINER_DEVICES,
+    CONTAINER_IMAGE_KINDS,
     FIRMWARE,
     IMAGE_KINDS,
     MACHINES,
@@ -23,6 +24,7 @@ from .entities import (
     VM_DEFAULTS,
     Cluster,
     GuestBackup,
+    Host,
     Image,
     MountRow,
     Placement,
@@ -38,10 +40,11 @@ from .guests import (
     memory_budget,
     node_pool,
     operator_run,
+    parent_image_kinds,
     prompt_pools,
 )
 from .hostnet import carried_by, tunnel_interfaces
-from .query import expand_classes, os_stated, os_unknown, providers
+from .query import expand_classes, os_of, os_stated, os_unknown, providers
 from .resolve import Address, host_addresses
 
 # A guest's size, in the units NetBox and Infrahub take whole numbers in:
@@ -283,6 +286,11 @@ def virt_of(c: Check, data: Any) -> Virt:
             c.add(f"{where}: sha256 is 64 hex digits")
         kind = c.text(raw, "kind", where, choices=IMAGE_KINDS)
         dialect = c.text(raw, "cloud_init", where, choices=CLOUD_INIT)
+        if kind == "incus-image":
+            for key in ("sha256", "ostype", "secure_boot"):
+                if key in raw:
+                    c.add(f"{where}: {key} on a kind incus-image; incus_container reads the "
+                          "source only")
         if kind and dialect:
             images[name] = Image(
                 name=name, kind=kind, os=c.text(raw, "os", where, default=None, pattern=OS_KEY),
@@ -303,6 +311,28 @@ def virt_of(c: Check, data: Any) -> Virt:
                 cluster_name=c.text(raw, "name", where, default=name,
                                     pattern=PVE_CLUSTER_NAME) or name)
     return Virt(storages, images, clusters, backups)
+
+
+def _container_manager_problems(site: Site, host: Host, where: str) -> list[str]:
+    """What the container's parent has to be able to create it with: one container role, and
+    a row in that role's family table for the container's OS."""
+    from .profile_table import container_roles  # profile_table imports the catalogue
+
+    parent = host.placement.parent
+    roles = container_roles(site, parent)
+    if len(roles) > 1:
+        return [f"{where}: parent {parent} lists {' and '.join(roles)}; both would create it"]
+    definition = os_of(site, host.name)
+    if not roles or definition is None:
+        return []
+    families = site.catalogue.os_families
+    family = families[definition.family]
+    if (families[family.like] if family.like else family).collection is not None:
+        return []
+    return [f"{where}: {os_stated(host)} is of family {family.name}, which has no row in "
+            f"{roles[0]}'s family table"
+            + ("; state `like` on the family in catalogue/os.yml (a product family with a "
+               "collection)" if family.site else "")]
 
 
 def check_guests(site: Site, addresses: list[Address]) -> list[str]:
@@ -346,6 +376,12 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
                             "every boot (key: prompt); leave onboot out")
         managed = MANAGED in expand_classes(cat, host.classes)
         image = image_of(site, host)
+        takes = ""
+        if host.kind == "container":
+            problems += _container_manager_problems(site, host, where)
+            takes = " or ".join(sorted(parent_image_kinds(site, host)))
+        want = f"kind {takes}, which its parent {place.parent} boots" if takes \
+            else f"a kind a {host.kind} boots"
         if place.image is not None and image is None:
             problems.append(f"{where}: image {place.image} is no image of virt.yml")
         elif place.image is None and image is None and managed and host.os is not None:
@@ -353,8 +389,8 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             own = ", or state the host's own os" if host.os_defaulted else ""
             problems.append(f"{where}: {os_stated(host)}: images {', '.join(found)} all fit; name "
                             "one in the placement" if found else
-                            f"{where}: {os_stated(host)}: no image of virt.yml has that os and a "
-                            f"kind a {host.kind} boots; add one or name one in the placement{own}")
+                            f"{where}: {os_stated(host)}: no image of virt.yml has that os and "
+                            f"{want}; add one or name one in the placement{own}")
         elif image is not None:
             if managed and host.os is not None and image.os != host.os:
                 problems.append(f"{where}: {os_stated(host)}, but image {image.name} has "
@@ -362,9 +398,12 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
                                 + "; a managed guest's image carries its os"
                                 + (f"; name an image of {host.os} or state os: {image.os} in the "
                                    "host file" if host.os_defaulted and image.os else ""))
-            if (host.kind == "container") != (image.kind == "template"):
+            if host.kind == "container" and image.kind not in takes.split(" or "):
                 problems.append(f"{where}: image {image.name} is a {image.kind}; a container "
-                                "takes a template, a vm any other kind")
+                                f"on {place.parent} takes {takes}")
+            elif host.kind != "container" and image.kind in CONTAINER_IMAGE_KINDS:
+                problems.append(f"{where}: image {image.name} is a {image.kind}; a container "
+                                "takes a template or incus-image, a vm any other kind")
             elif place.vm.get("secure_boot") and not image.secure_boot:
                 problems.append(f"{where}: secure_boot on, but image {image.name} does not "
                                 "boot with it")

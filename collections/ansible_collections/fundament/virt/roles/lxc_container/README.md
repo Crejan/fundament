@@ -16,7 +16,9 @@ half into a root-only directory on the node's `/run`, `pct push` places it as
 the node's copy is removed. Its first ssh contact is then verified against the half.
 
 Inputs: bound (`bind_lxc_container`: the guests, the automation key, the kernel modules the guests'
-tunnels need); `lxc_container_storage`, `lxc_container_disk` when the placement names none;
+tunnels need); the image is a row of kind `template`, never an `incus-image`; `lxc_container_family`
+holds a row for every OS family with a collection (`like` picks it for a site's own family);
+`lxc_container_storage`, `lxc_container_disk` when the placement names none;
 `lxc_container_template_storage`.
 
 Traps: create-only values are refused, not ignored (privilege); a disk change is not reconciled.
