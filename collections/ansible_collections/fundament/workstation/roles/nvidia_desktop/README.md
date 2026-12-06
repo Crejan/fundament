@@ -10,7 +10,9 @@ Traps: the source rebooted here. The product never does: while nouveau holds the
 the reboot flag and ends, and the converge after the reboot installs. A driver change ends the
 console session: on a busy seat (`fundament.workstation.seat_probe`) the role reports and ends
 unless `nvidia_desktop_seat_force`. CustomEDID only where every output is a
-dummy plug. `/root/dkms-mok` is `dkms_signing`'s, which runs first.
+dummy plug. `/root/dkms-mok` is `dkms_signing`'s, which runs first. A change of `xorg.conf` or the EDID restarts the
+seat's display manager (gdm3, lightdm from Ubuntu 26.04), which ends the console session. The pinned driver
+is untested on a 26.04 kernel here: its build and its X module are the hand test's.
 
 The patch scripts are upstream's, pinned in `files/nvidia-patch.lock.json` (repository, commit,
 sha256 of each); a test fails `make check` when a script differs from its digest, so never edit

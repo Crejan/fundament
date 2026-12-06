@@ -1,4 +1,8 @@
 ---
+# The seat's display manager, as gnome_desktop sets it up: LightDM from Ubuntu 26.04, GDM before.
+nvidia_desktop_display_manager: >-
+  {{ 'lightdm' if ansible_facts['distribution'] == 'Ubuntu'
+     and ansible_facts['distribution_version'] is version('26.04', '>=') else 'gdm3' }}
 nvidia_desktop_edid: /etc/X11/dcv-dummyplug-edid.bin
 nvidia_desktop_url: >-
   {{ nvidia_desktop_driver_url or ('https://download.nvidia.com/XFree86/Linux-x86_64/'

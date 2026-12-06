@@ -12,6 +12,6 @@
 
 - name: "nvidia_desktop: restart the display manager"
   ansible.builtin.systemd_service:
-    name: gdm3
+    name: "{{ nvidia_desktop_display_manager }}"
     state: restarted
     daemon_reload: true

@@ -1,5 +1,5 @@
 ---
-# Written to a temporary file first, so xorg.conf changes, and gdm restarts, only on a difference.
+# Written to a temporary file first, so xorg.conf changes, and the display manager restarts, only on a difference.
 - name: Generate the wanted xorg.conf
   ansible.builtin.command:
     argv: [nvidia-xconfig, --allow-empty-initial-configuration, -o, /run/fundament-xorg.conf]

@@ -38,6 +38,17 @@ role returns to `graphical.target` itself. A driver change ends the console sess
 ([seat_probe](#seat_probe)) the role reports and ends before it, and the converge after the seat is free
 changes it; `nvidia_desktop_seat_force` changes it anyway.
 
+The handler that follows a change of `xorg.conf` or the EDID restarts the seat's display manager: `gdm3`, and
+`lightdm` from Ubuntu 26.04 (proposed, [the record](adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md)),
+which ends the console session as before. The pinned driver, 580.178.04, is kept on 26.04: Ubuntu's own
+`nvidia-graphics-drivers-580` for 26.04 builds the same upstream version against its 7.0 kernel with no
+kernel patch (its series holds a systemd patch only, read from the signed source package; the patches for
+7.0 it needed at 580.126.09 were gone with 580.142). That is the archive's build of NVIDIA's source, not
+the vendor's `.run` on a 26.04 kernel: whether the installer builds and loads, and whether the module fits
+the 26.04 X server (video ABI 25), only the hand test shows ([step 0 and 1](adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md#the-hand-test-on-one-workstation)).
+A driver that fails there moves to a newer version both pinned patch scripts list (today none above
+580.178.04 of the 580 line), which `make vendor/nvidia-patch` brings.
+
 The patch scripts are the upstream nvidia-patch project's, pinned in the role's
 `files/nvidia-patch.lock.json`: repository, commit and the sha256 of each script, which a test holds
 them to. `make vendor/nvidia-patch` names the newest upstream commit; `make vendor/nvidia-patch
