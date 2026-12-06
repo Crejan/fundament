@@ -1,8 +1,9 @@
 ---
 # The online signer's CRL onto the host: fetched by the host itself from the signer over
-# https, checked against the VPN CA's root, and loaded when it differs from the one held. The
-# play of `fundament ca revoke` includes this file too, so a revocation does not wait for a
-# converge. A list that did not arrive fails the run.
+# https, checked against the VPN CA's root, refused where the daemon would ignore it, and
+# loaded when it differs from the one held. The play of `fundament ca revoke` includes this
+# file too, so a revocation does not wait for a converge. A list that did not arrive fails
+# the run.
 # The VPN CA's root is the authority the signer's own certificate stands under; it is placed
 # first, so a revocation run does not wait for a converge to have placed it.
 - name: Place the VPN CA's root the fetch checks the signer by
@@ -22,11 +23,16 @@
   check_mode: false
   register: ikev2_responder_crl_fetched
 
-- name: Refuse an answer that is no CRL
+# A list the daemon would ignore is no list: under `relaxed` a revoked certificate gets in
+# without a word, so it is refused here and never placed.
+- name: Refuse a CRL the daemon would ignore
   ansible.builtin.assert:
-    that: "'-----BEGIN X509 CRL-----' in ikev2_responder_crl_fetched.content"
-    fail_msg: "{{ ikev2_responder_crl.url }} answered no PEM CRL"
+    that: _refusal == ''
+    fail_msg: "the CRL of {{ ikev2_responder_crl.url }} {{ _refusal }}"
     quiet: true
+  vars:
+    _refusal: "{{ ikev2_responder_crl_fetched.content
+                  | fundament.network.vpn_crl_refusal(ikev2_responder_crl.signer) }}"
 
 # PEM or DER, either loads from x509crl.
 - name: Place the CRL

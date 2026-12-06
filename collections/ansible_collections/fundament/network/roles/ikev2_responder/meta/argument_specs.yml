@@ -61,8 +61,9 @@ argument_specs:
       ikev2_responder_crl:
         type: dict
         default: {}
-        description: The online signer's CRL, C(url) and the C(root) it is fetched by; empty for
-          none. Fetched by the host itself. Bound.
+        description: The online signer's CRL, C(url), the C(root) it is fetched by and the
+          C(signer) certificate that issues it, which a list is checked against before it is
+          placed; empty for none. Fetched by the host itself. Bound.
       ikev2_responder_forward:
         type: list
         elements: dict

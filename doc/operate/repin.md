@@ -828,6 +828,17 @@ The AllowedIPs of a peer are its own tunnel address and the prefixes its `allowe
 the old file's other entries are stated in `allowed` or they go. No `DNS=` line is written: a host keeps
 the resolver its network gives it. `booking_tunnel_public_key` is still the site's value.
 
+### A revocation list the daemon would ignore is refused
+
+From the release where the converge of a gateway that takes the online signer's revocation list
+(the appliance's area `trust`, a Linux responder) checks the list before it places it
+([../network.md#the-ikev2-responder-of-a-linux-host](../network.md#the-ikev2-responder-of-a-linux-host)).
+A site asks nothing of its files: the signer's certificate, `public/site/ca/intermediate.pub`, is
+already committed where the signer's list is placed. A converge that fetches a list with no
+authority key identifier, one the signer did not sign, or one that lapsed now ends with the reason
+and places nothing, and so does `fundament ca revoke` for that gateway; before, the list was placed
+and the daemon ignored it. Nothing in the files changes for a list that is good.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

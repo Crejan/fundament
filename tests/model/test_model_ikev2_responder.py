@@ -6,6 +6,7 @@ site"): no test here stands in for the daemon."""
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import jinja2
@@ -173,7 +174,8 @@ def test_revoked_vpn_certificate_reaches_the_linux_responder(copy_two):
     assert {a["host"]: (a["engine"], a["managed"]) for a in appliances(site)} == {
         "gw": ("strongswan", True)}
     crl = bind_ikev2_responder(site, "gw")["ikev2_responder_crl"]
-    assert crl == {"url": "https://hv2.admin.example.net/1.0/crl?pem", "root": site.site_ca_vpn}
+    assert crl == {"url": "https://hv2.admin.example.net/1.0/crl?pem", "root": site.site_ca_vpn,
+                   "signer": site.site_ca_intermediate}
     [held] = [h for h in holders(site, "carol") if h.ask == "vpn"]
     assert held.host == "gw" and held.inputs["engine"] == "strongswan"
     assert held.inputs["identities"] == ["carol@roam.vpn.example.net", "carol@example.net"]
@@ -214,3 +216,80 @@ def test_revoked_vpn_certificate_reaches_the_linux_responder(copy_two):
     for unreadable in ("no sessions here\n", "ikev2-roam: #3, ESTABLISHED, IKEv2\n"):
         with pytest.raises(Exception, match="swanctl --list-sas"):
             swanctl_sessions(unreadable, ["carol@example.net"])
+
+
+def _crl(issuer_name, issuer_key, *, aki_of=None, lapsed=False):
+    """A signed revocation list of one revoked serial; `aki_of` is the key whose identifier it
+    names as its authority (None: no such extension)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+
+    now = datetime.now(UTC)
+    builder = (x509.CertificateRevocationListBuilder()
+               .issuer_name(issuer_name)
+               .last_update(now - timedelta(days=2))
+               .next_update(now - timedelta(days=1) if lapsed else now + timedelta(hours=24))
+               .add_revoked_certificate(x509.RevokedCertificateBuilder()
+                                        .serial_number(7).revocation_date(now).build()))
+    if aki_of is not None:
+        builder = builder.add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(aki_of.public_key()), False)
+    return builder.sign(issuer_key, hashes.SHA256()).public_bytes(
+        serialization.Encoding.PEM).decode()
+
+
+def test_a_crl_the_responder_would_ignore_is_refused_at_the_converge():
+    """strongSwan matches a list to its authority by the authority key identifier, verifies it
+    with that authority's key and counts a lapsed one as nothing; under `relaxed` a list it
+    ignores lets a revoked certificate in. The task file both converges and the revocation play
+    run refuses such a list, with the reason, before it is placed. What the daemon does with
+    each list is read in doc/network.md, not run here."""
+    from collection_loader import init_collections
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    init_collections()
+    from ansible_collections.fundament.network.plugins.filter.strongswan import (
+        vpn_crl_refusal,
+    )
+
+    def authority(name):
+        key = ec.generate_private_key(ec.SECP256R1())
+        subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+        now = datetime.now(UTC)
+        cert = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
+                .public_key(key.public_key()).serial_number(1)
+                .not_valid_before(now).not_valid_after(now + timedelta(days=30))
+                .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False)
+                .sign(key, hashes.SHA256()))
+        return key, cert, cert.public_bytes(serialization.Encoding.PEM).decode()
+
+    key, cert, pem = authority("signer")
+    other_key, _, _ = authority("other")
+    name = cert.subject
+
+    assert vpn_crl_refusal(_crl(name, key, aki_of=key), pem) == ""
+    refused = {
+        "no PEM CRL": "<html>502</html>",
+        "no authority key identifier": _crl(name, key),
+        "another authority key identifier": _crl(name, key, aki_of=other_key),
+        "not signed by the online signer's key": _crl(name, other_key, aki_of=key),
+        "lapsed on": _crl(name, key, aki_of=key, lapsed=True),
+    }
+    for reason, content in refused.items():
+        assert reason in vpn_crl_refusal(content, pem), reason
+    # Without the signer's certificate a list cannot be checked, so it is not placed either.
+    assert "cannot be checked" in vpn_crl_refusal(_crl(name, key, aki_of=key), "")
+
+    # Both engines refuse before they place: the assert comes ahead of the task that writes.
+    network = ROLE.parents[1]
+    for role in ("ikev2_responder", "opnsense_converge"):
+        tasks = yaml.safe_load((network / "roles" / role / "tasks/converge_crl.yml").read_text())
+        names = [t["name"] for t in tasks]
+        [refusal] = [t for t in tasks if t["name"] == "Refuse a CRL the daemon would ignore"]
+        assert "vpn_crl_refusal" in refusal["vars"]["_refusal"]
+        placing = [i for i, t in enumerate(tasks) if t["name"] in
+                   ("Place the CRL", "Import the CRL onto the signer's authority")]
+        assert placing and names.index(refusal["name"]) < min(placing), role

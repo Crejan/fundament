@@ -20,6 +20,8 @@ Traps:
   revoke` (`converge_crl.yml`), where the person's live tunnels end too. The default revocation
   policy `relaxed` fails only a certificate a list names: a list that lapsed (`crl_hours` of the
   signer) names nothing again, so converge at least that often. Nothing refreshes it between runs.
+  A list the daemon would ignore (no authority key identifier, another authority's, not the signer's
+  signature, lapsed) is refused before it is placed, with its reason.
 - The forward chain is an nftables table `inet fundament_ikev2` of this role: what a flow from a pool
   allows, then a drop for the rest to and from a pool. It cannot override a drop of another
   firewall, so the host's must leave `FORWARD` open (the class `cloud-hub`; ufw's drops, and the load

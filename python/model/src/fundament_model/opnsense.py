@@ -564,7 +564,8 @@ def signer_crl(site: Site, host: str, tag: str, prefix: str,
     if "trust" not in areas or signer(site) is None or not box_segments(site, host):
         return {}
     return {"caref": intermediate_ref(prefix), "url": crl_url(site),
-            "root": site.site_ca_vpn or "", "descr": f"{tag} online signer CRL"}
+            "root": site.site_ca_vpn or "", "signer": site.site_ca_intermediate or "",
+            "descr": f"{tag} online signer CRL"}
 
 
 def trust_authorities(site: Site, host: str, tag: str, prefix: str) -> list[dict[str, Any]]:

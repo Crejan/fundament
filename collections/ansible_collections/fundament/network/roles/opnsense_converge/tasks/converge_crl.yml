@@ -40,11 +40,16 @@
   check_mode: false
   changed_when: false
 
-- name: Refuse an answer that is no CRL
+# The appliance's strongSwan ignores a list it cannot match to its authority just as a Linux
+# host's does, and a revoked certificate then gets in: refused here, never imported.
+- name: Refuse a CRL the daemon would ignore
   ansible.builtin.assert:
-    that: "'-----BEGIN X509 CRL-----' in opnsense_converge_crl_fetched.content"
-    fail_msg: "{{ opnsense_converge_crl.url }} answered no PEM CRL"
+    that: _refusal == ''
+    fail_msg: "the CRL of {{ opnsense_converge_crl.url }} {{ _refusal }}"
     quiet: true
+  vars:
+    _refusal: "{{ opnsense_converge_crl_fetched.content
+                  | fundament.network.vpn_crl_refusal(opnsense_converge_crl.signer) }}"
 
 - name: Read the CRL the box holds
   ansible.builtin.include_tasks: crl_read.yml

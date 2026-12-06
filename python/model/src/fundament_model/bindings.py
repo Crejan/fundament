@@ -4042,7 +4042,8 @@ def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
         "ikev2_responder_server_id": responder.server_id(site, host),
         "ikev2_responder_connections": responder.connections(site, host),
         "ikev2_responder_authorities": authorities,
-        "ikev2_responder_crl": {"url": crl_url(site), "root": site.site_ca_vpn or ""}
+        "ikev2_responder_crl": {"url": crl_url(site), "root": site.site_ca_vpn or "",
+                                "signer": site.site_ca_intermediate or ""}
         if signer(site) is not None else {},
         "ikev2_responder_forward": responder.forward_rows(site, host),
         "ikev2_responder_masquerade": responder.masqueraded(site, host),

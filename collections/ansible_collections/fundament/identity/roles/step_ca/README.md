@@ -21,5 +21,6 @@ Traps: the person revoke reads the signer's journal (JSON lines, one per issued 
 journald must keep the longest validity. Its `--list` drops what the CRL names, asked of the
 running signer; no CRL, no list. A person removed from a segment's group gets no new
 certificate, but one already issued renews until it is revoked, and nothing else bounds the
-renewals. `fundament-ca-sign` uses `step ca token --set-file`; the template `enrol.tpl` reads the
+renewals (step-ca 0.30.2 has no setting for a limit; doc/network.md says what one would take).
+`fundament-ca-sign` uses `step ca token --set-file`; the template `enrol.tpl` reads the
 identities from its claim `names`, not run against step-ca here.

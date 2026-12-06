@@ -815,13 +815,31 @@ code is `fundament_cli.enrolment`). The key never leaves the person's machine.
   dates, lasting the same `vpn_days`. step-ca takes the renewal from a certificate it issued and
   that is not revoked; a lapsed one is not renewed (`allowRenewalAfterExpiry: false`) and the
   person enrols again.
-- **What bounds renewal today: nothing but a revocation.** The signer asks nobody at a renewal
-  and sets no maximum age for the chain of renewals, so a certificate renews for as long as it
-  has not lapsed and is not revoked, and so does any copy of the key and certificate. What ends
-  it is `fundament ca revoke` (the list names those a group no longer admits). The option the
-  signer has is `disableRenewal: true` on the `enrol` and `login` provisioners: then every
-  certificate is a new issue, which needs the administrator (or the person's sign-in where the
-  site has one) every `vpn_days`. Nothing of that is built; the operator decides.
+- **What bounds renewal: nothing but a revocation, and step-ca has no setting for more.** The
+  operator accepts that price: the VPN key lies in a file, and a copy of key and certificate
+  renews until the site revokes the certificate (`fundament ca revoke`, the list names those a
+  group no longer admits). Read in step-ca 0.30.2, the current release of smallstep's apt
+  repository, from its source (the module `github.com/smallstep/certificates` v0.30.2,
+  `authority/tls.go` `renewContext`, `authority/provisioner/controller.go`
+  `DefaultAuthorizeRenew`, `cas/softcas/softcas.go` `RenewCertificate`) and measured on that
+  binary in a throwaway signer with the `enrol` provisioner's settings: a renewal is refused for a
+  revoked certificate, one not yet valid, a lapsed one (`allowRenewalAfterExpiry: false`) and a
+  provisioner with `disableRenewal`, and for nothing else. The new certificate takes the old one's
+  lifetime, key and every extension but the authority key identifier, so a template could stamp
+  a first-issue time that survives every renewal, yet nothing reads it: webhooks and the
+  authority policy run when a certificate is issued, not when it renews, and the provisioner
+  claims have no maximum age or count. A limit is therefore code the signer does not have: the
+  signer built as our own binary on step-ca as a library (`authority.WithAuthorizeRenewFunc`, a
+  Go build and release of ours in place of the apt package), or a proxy of ours in front of
+  `/renew` reading the certificate's extension (it must terminate the signer's mutual TLS). What
+  the signer has is `disableRenewal: true` on the `enrol` and `login` provisioners: every
+  certificate is then a new issue, which needs the administrator (or the person's sign-in where
+  the site has one) every `vpn_days`. Nothing of that is built. A renewal the signer refuses (a
+  revoked certificate) answers HTTP 401 with the body `{"status":401,"message":"The request
+  lacked necessary authorization to be completed. Please see the certificate authority logs for
+  more info."}`, which is what a pledge's renewal sees after a revocation. A lapsed certificate
+  never gets that far: the signer's TLS handshake ends with the alert `certificate expired`, so
+  the pledge sees a failed connection and no HTTP answer.
 - **The IKE proposals.** The product's connection states none: `ipsec_connection` and the child
   carry no `proposals`, so the appliance offers and accepts OPNsense's default, which is
   strongSwan's `default` list for the version it runs, with MOBIKE on and the server's
@@ -945,17 +963,23 @@ Traps:
   cross the tunnel only where the child's selectors hold their addresses.
 - strongSwan matches a revocation list to the authority by its authority key identifier. A list
   without that extension is loaded and listed, yet `relaxed` reads "certificate status is not
-  available" and lets the revoked certificate in. The signer's list must carry it; check it once
-  per signer (`openssl crl -in <list> -noout -text` shows `Authority Key Identifier`).
+  available" and lets the revoked certificate in. step-ca 0.30.2's list carries it (measured on
+  that binary: the CRL's identifier equals the subject key identifier of the signer's
+  certificate, which every signer the product mints has), and the converge does not rely on it:
+  the task file `converge_crl.yml` (also the play of `fundament ca revoke`) refuses, before
+  placing, a list that is no CRL, carries no authority key identifier, names another than the
+  online signer's, is not signed by the signer's key or lapsed, each with its reason. The
+  appliance's import refuses the same lists.
 - Read in a scratch run of strongSwan 6.0.1 (Debian 13's packages, unpacked, one user and network
   namespace, throwaway keys, the rendered `swanctl.conf`): the file loads; a certificate of the
   VPN CA under the identity of its segment is admitted, the bare mail, a certificate of the site
   CA and a certificate under another segment's identity are not; a revoked certificate is refused
   once the list carries the authority key identifier, and one that is not revoked is admitted.
   The ESP child and the forward rules did not run there.
-- Not verified: a Mac against it, a real tunnel, the ESP traffic and the nftables table, whether
-  the online signer's list carries the authority key identifier, and the strongSwan packages' names
-  on the catalogue's Ubuntu releases (read on Debian 13: `strongswan-swanctl`, `charon-systemd`).
+- Not verified: a Mac against it, a real tunnel, the ESP traffic and the nftables table, strongSwan
+  itself ignoring the lists the refusal names other than the one without an authority key
+  identifier, and the strongSwan packages' names on the catalogue's Ubuntu releases (read on
+  Debian 13: `strongswan-swanctl`, `charon-systemd`).
 
 ## What a site provides
 

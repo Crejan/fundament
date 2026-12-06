@@ -1,10 +1,13 @@
-"""strongSwan's `swanctl --list-sas`, read for the sessions of a person."""
+"""What the controller reads of strongSwan's world: `swanctl --list-sas` for the sessions of a
+person, and the online signer's revocation list before it reaches a daemon."""
 
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 
 from ansible.errors import AnsibleFilterError
+from cryptography import x509
 
 # `<connection>: #<unique id>, ESTABLISHED, IKEv2, ...` opens a session; its `remote '<id>' @ ...`
 # line names the peer's identity.
@@ -31,6 +34,42 @@ def swanctl_sessions(status, identities):
     return [sa for sa in found if sa["peer"].lower() in wanted]
 
 
+def vpn_crl_refusal(content, signer_pem):
+    """Why strongSwan would ignore this revocation list, or "" where it takes it. The daemon
+    matches a list to its authority by the authority key identifier and verifies the signature
+    with that authority's key; a list it cannot match, or that lapsed, names nothing, and under
+    `revocation = relaxed` a revoked certificate then gets in without a word. `signer_pem` is the
+    online signer's certificate, the issuer of the list."""
+    try:
+        crl = x509.load_pem_x509_crl(str(content).encode())
+    except ValueError:
+        return "answered no PEM CRL"
+    try:
+        signer = x509.load_pem_x509_certificate(str(signer_pem).encode())
+        wanted = signer.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value.digest
+    except (ValueError, x509.ExtensionNotFound):
+        return ("cannot be checked: the online signer's certificate is not held, or has no "
+                "subject key identifier")
+    try:
+        found = crl.extensions.get_extension_for_class(x509.AuthorityKeyIdentifier)
+        named = found.value.key_identifier
+    except x509.ExtensionNotFound:
+        named = None
+    if named is None:
+        return ("carries no authority key identifier: strongSwan matches a list to its authority "
+                "by it, so the daemon would ignore the list and a revoked certificate would be "
+                "admitted")
+    if named != wanted:
+        return ("names another authority key identifier than the online signer's: strongSwan would "
+                "match it to no authority and ignore it")
+    if not crl.is_signature_valid(signer.public_key()):
+        return "is not signed by the online signer's key: strongSwan would ignore it"
+    if crl.next_update_utc and crl.next_update_utc <= datetime.now(UTC):
+        return (f"lapsed on {crl.next_update_utc:%Y-%m-%d %H:%M} UTC: a list past its next "
+                "update names nothing")
+    return ""
+
+
 class FilterModule:
     def filters(self):
-        return {"swanctl_sessions": swanctl_sessions}
+        return {"swanctl_sessions": swanctl_sessions, "vpn_crl_refusal": vpn_crl_refusal}

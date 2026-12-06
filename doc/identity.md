@@ -234,7 +234,7 @@ host's lookup scope holds the slot.
 
 Renewal is step-ca's own: `step ca renew` with the certificate itself (mTLS) while it is valid,
 no login; it keeps the names, so it asks nobody again, and nothing but a revocation ends the
-chain of renewals ([network.md](network.md#a-persons-vpn-certificate-at-enrolment) names the option the signer has). Validity is the service's `vpn_days`
+chain of renewals (step-ca has no setting to bound it, [network.md](network.md#a-persons-vpn-certificate-at-enrolment)). Validity is the service's `vpn_days`
 (default 60); the client renews at two thirds. After a certificate has lapsed the person gets a
 new one the way they got the first.
 
