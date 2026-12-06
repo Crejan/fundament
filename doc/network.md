@@ -767,9 +767,73 @@ revocation ([identity.md](identity.md#the-online-signer-step_ca)). The list the 
 good for `crl_hours` (default 24): converge at least that often; no timer on the box refreshes
 it, and nothing alerts on the box's copy.
 
+### A person's VPN certificate at enrolment
+
+<!-- docs-lint: ignore doc/approval-formats.md -- a path in the approval tools' repository, not in this one -->
+
+On a site with a `ca` service the person's first certificate is signed at their enrolment, from
+the request their machine made (`vpn_request` of the enrolment, the approval tools' formats
+`doc/approval-formats.md` sections 10, 12 and 14, checked against their commit `b2a3ce4`; the
+code is `fundament_cli.enrolment`). The key never leaves the person's machine.
+
+- **The bundle's `vpn` member** (`fundament person invite`) holds `server` and `remote_id`, the
+  one public name of the appliance a client dials, which is also its IKE identity;
+  `client_ca`, the VPN CA's certificate (never the TLS root); `domain`, `vpn.<base domain>`, the
+  domain of the segments' identities; and `signer`, the online signer's URL, where the
+  certificate renews. A site whose persons take no certificate, or that has no `ca`
+  service (the chain ends in the signer's intermediate and renews there; its certificates come
+  from the controller play), has no `vpn` member. A site with a signer and more than one
+  appliance that takes persons over IKEv2 gets no bundle: it names one server.
+- **`fundament person enrol FILE [--out DIR]`**, where the request carries a `vpn_request`,
+  asks the holder of the memberships first (persons.yml on a local site; the directory or
+  Google, `network.vpn_groups`), has the signer sign the request for the segments that admit
+  the person (`network.vpn_sign`, the signer's `fundament-ca-sign`, its `enrol` provisioner),
+  checks the answer as the person's machine will (the intermediate under the VPN CA, the
+  certificate under the intermediate over the request's key, its identities exactly the ones
+  the model named) and writes `<login>-<site>.vpn` into `DIR` (the working directory), before it
+  writes the keys. The administrator sends that file to the person by any channel, as the
+  bundle went; it holds no secret. A person no segment admits gets the four keys and no file,
+  and the run says so. No answer of the holder, a failed signature or an answer that does not
+  check refuses the run before anything is written and keeps the code, so the same request is
+  taken again; a certificate the signer made before a later failure stays unused in its journal
+  (`fundament ca list` shows it, `fundament ca revoke` ends it).
+- **The identities** are `<login>@<segment>.<vpn.domain>`, lower case, one per segment that
+  admits the person, beside the person's mail; the login is the bundle's `person`. The grammar of
+  a login, a segment's name and the domain admits no upper case, and a person's mail under the
+  domain is a load refusal.
+- **The anchor of the signer's TLS certificate is `vpn.client_ca`**, the VPN CA, not the TLS
+  root. step-ca issues its own TLS certificate from its intermediate, which the VPN CA signs;
+  the role gives it the VPN CA as its root and the TLS root has no part in it. A person's
+  machine checks `https://<signer>` under the bundle's `client_ca`.
+- **A renewal keeps key and names.** The `enrol` provisioner has renewal on
+  (`disableRenewal: false`): the machine renews with the certificate itself over mutual TLS, as
+  step-ca does for every certificate it issued, with the same key, subject and names and new
+  dates, lasting the same `vpn_days`. step-ca takes the renewal from a certificate it issued and
+  that is not revoked; a lapsed one is not renewed (`allowRenewalAfterExpiry: false`) and the
+  person enrols again.
+- **What bounds renewal today: nothing but a revocation.** The signer asks nobody at a renewal
+  and sets no maximum age for the chain of renewals, so a certificate renews for as long as it
+  has not lapsed and is not revoked, and so does any copy of the key and certificate. What ends
+  it is `fundament ca revoke` (the list names those a group no longer admits). The option the
+  signer has is `disableRenewal: true` on the `enrol` and `login` provisioners: then every
+  certificate is a new issue, which needs the administrator (or the person's sign-in where the
+  site has one) every `vpn_days`. Nothing of that is built; the operator decides.
+- **The IKE proposals.** The product's connection states none: `ipsec_connection` and the child
+  carry no `proposals`, so the appliance offers and accepts OPNsense's default, which is
+  strongSwan's `default` list for the version it runs, with MOBIKE on and the server's
+  certificate sent always. The profile the person's machine gets names none either (the tools'
+  decision), so macOS offers its own defaults. Whether the two lists meet was not established:
+  it is the first hand check below. If they do not, the proposals are a field of the connection
+  that the model would carry, and the bundle would not.
+
+Not verified here: no step-ca, appliance, directory, Google or Mac ran. The template
+`enrol.tpl` reads the identities from the token's claim `names`, which `fundament-ca-sign` sets
+with `step ca token --set-file`; that step-ca takes the claim and the renewal as written is the
+second hand check.
+
 ### The first VPN of a site
 
-Four properties rest on what the appliance and the Mac do, which no test runs. Check them by
+Six properties rest on what the appliance, the signer and the Mac do, which no test runs. Check them by
 hand at a site's first VPN under the product, before persons use it, and keep the date, the
 product commit, the environment and the result in the site's decisions file; the result holds
 for that commit. `<A>` and `<B>` are two vpn segments of the appliance that have `members`,
@@ -796,6 +860,14 @@ certificate authentication with the throwaway's certificate, the site CA trusted
    list dated by this run. Whether OPNsense hands an imported revocation list to its IPsec
    responder is not established: a Mac that connects again is a defect of the product, and
    until it is mended a revocation holds at the signer only.
+5. **A certificate signed at enrolment renews at the signer.** On the Mac, with the throwaway
+   enrolled: `step ca renew` against `<signer URL>` with the root's fingerprint, the certificate
+   and its key (or `pledge`'s renewal when built). See: a certificate with the same key and
+   names and later dates, and the TLS handshake with the signer verified under the VPN CA's
+   certificate alone. On the signer's host: `journalctl -u step-ca` names the `enrol`
+   provisioner for the first certificate and for the renewal.
+6. **The IKE proposals meet.** Step 1 connecting at all shows it; if it does not connect, the
+   appliance's IPsec log names the proposals macOS sent and the ones it holds.
 
 ## What a site provides
 

@@ -4,13 +4,15 @@ step-ca on the provider of the site's `ca` service: the online signer of persons
 certificates, under the VPN CA. Its key and certificate are an intermediate (path length 0) the
 VPN CA signs on the controller (`fundament.core.site_ca_sign` kind `intermediate`, slot
 `site/ca/intermediate`); that root never leaves the controller. Provisioners: `login` (OIDC at
-the site's issuer, where the sign-in can say whom a vpn segment admits), and `revoke` (a JWK key
-made on this host that signs revocation tokens and no certificate). Renewal by mTLS is step-ca's
+the site's issuer, where the sign-in can say whom a vpn segment admits), `revoke` (a JWK key
+made on this host that signs revocation tokens and no certificate) and `enrol` (a JWK key that
+signs the one request of a person's enrolment, `/usr/local/sbin/fundament-ca-sign`; its
+certificates renew). Renewal by mTLS is step-ca's
 own. The CRL is on; `/usr/local/sbin/fundament-ca-revoke` revokes a serial or a person's
 certificates, and with `--issued` prints those still valid (`fundament ca list`).
 
 Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_login_client_id`,
-`_login_secret`, `_revoke_provisioner`, `_vpn_days`, `_crl_hours`, `_intermediate_days`,
+`_login_secret`, `_revoke_provisioner`, `_enrol_provisioner`, `_vpn_days`, `_crl_hours`, `_intermediate_days`,
 `_intermediate_renew_days`, `_kit_prefix`; `step_ca_version`, `step_ca_apt_uri`,
 `step_ca_apt_key_url`. State under `/etc/step-ca` (configuration, certificates, keys) and
 `/var/lib/step-ca/db`.
@@ -18,4 +20,6 @@ Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_login_client_id
 Traps: the person revoke reads the signer's journal (JSON lines, one per issued certificate):
 journald must keep the longest validity. Its `--list` drops what the CRL names, asked of the
 running signer; no CRL, no list. A person removed from a segment's group gets no new
-certificate, but one already issued renews until it is revoked.
+certificate, but one already issued renews until it is revoked, and nothing else bounds the
+renewals. `fundament-ca-sign` uses `step ca token --set-file`; the template `enrol.tpl` reads the
+identities from its claim `names`, not run against step-ca here.

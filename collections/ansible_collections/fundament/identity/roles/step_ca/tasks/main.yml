@@ -94,30 +94,34 @@
     owner: root
     group: step
     mode: '0640'
-  loop: [vpn-client.tpl, refuse.tpl]
+  loop: [vpn-client.tpl, refuse.tpl, enrol.tpl]
   notify: Restart step-ca
 
-# Made here and never leaves: the key signs revocation tokens for fundament-ca-revoke.
-- name: Make the revoke provisioner's key
+# Made here and never leave: the revoke key signs revocation tokens for fundament-ca-revoke, the
+# enrol key the token of a person's request for fundament-ca-sign.
+- name: Make the JWK provisioners' keys
   ansible.builtin.command:
-    argv: [step, crypto, jwk, create, "/etc/step-ca/secrets/revoke.pub.json",
-           "/etc/step-ca/secrets/revoke.json", --kty, EC, --crv, P-256, --use, sig,
+    argv: [step, crypto, jwk, create, "/etc/step-ca/secrets/{{ item }}.pub.json",
+           "/etc/step-ca/secrets/{{ item }}.json", --kty, EC, --crv, P-256, --use, sig,
            --no-password, --insecure]
-    creates: "/etc/step-ca/secrets/revoke.json"
+    creates: "/etc/step-ca/secrets/{{ item }}.json"
+  loop: [revoke, enrol]
   when: not (ansible_check_mode and step_ca_install is changed)
 
-- name: Keep the revoke key root's alone
+- name: Keep those keys root's alone
   ansible.builtin.file:
-    path: "/etc/step-ca/secrets/revoke.json"
+    path: "/etc/step-ca/secrets/{{ item }}.json"
     owner: root
     group: root
     mode: '0600'
+  loop: [revoke, enrol]
   when: not (ansible_check_mode and step_ca_install is changed)
 
-- name: Read the revoke provisioner's public key
+- name: Read the JWK provisioners' public keys
   ansible.builtin.slurp:
-    src: "/etc/step-ca/secrets/revoke.pub.json"
-  register: step_ca_revoke_pub
+    src: "/etc/step-ca/secrets/{{ item }}.pub.json"
+  loop: [revoke, enrol]
+  register: step_ca_pub
   failed_when: false
 
 - name: Write the signer's configuration
@@ -128,10 +132,11 @@
     group: step
     mode: '0640'
   vars:
-    step_ca_revoke_key: "{{ step_ca_revoke_pub.content | b64decode | from_json }}"
+    step_ca_revoke_key: "{{ step_ca_pub.results[0].content | b64decode | from_json }}"
+    step_ca_enrol_key: "{{ step_ca_pub.results[1].content | b64decode | from_json }}"
   no_log: true
   notify: Restart step-ca
-  when: step_ca_revoke_pub.content is defined
+  when: step_ca_pub.results | map(attribute='content', default='') | select | list | length == 2
 
 - name: Install the unit
   ansible.builtin.copy:
@@ -146,6 +151,14 @@
   ansible.builtin.template:
     src: fundament-ca-revoke.j2
     dest: /usr/local/sbin/fundament-ca-revoke
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the sign command
+  ansible.builtin.template:
+    src: fundament-ca-sign.j2
+    dest: /usr/local/sbin/fundament-ca-sign
     owner: root
     group: root
     mode: '0755'

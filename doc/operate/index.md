@@ -150,7 +150,7 @@ nothing names it. `part` takes the path of a part of a site there, `--site SITE/
 | `fundament person invite [--site DIR] LOGIN [--days N] [--out DIR]` | a one-time code on the terminal and the site bundle for a person's machine ([add-person.md](add-person.md#approval-keys)) | operator; refused in an agent session |
 | `fundament person offboard [--site DIR] LOGIN [--check] [--json]` | ends what a person holds at the directory and its CA, the IdP, the signer and the dashboards, then status; exit code is status's ([offboard-person.md](offboard-person.md#the-command)) | operator; refused in an agent session |
 | `fundament person status [--site DIR] LOGIN [--json]` | what a person still holds, one row per holder, from every holder whatever their profile says; changes no state of the site or of a holder ([offboard-person.md](offboard-person.md#what-a-person-still-holds)) | operator; refused in an agent session |
-| `fundament person enrol [--site DIR] FILE [--in-person]` | the keys a person's machine sent back, checked against the code, into `persons.yml`; runs `fundament check`, never commits | operator; refused in an agent session |
+| `fundament person enrol [--site DIR] FILE [--out DIR] [--in-person]` | the keys a person's machine sent back, checked against the code, into `persons.yml`; runs `fundament check`, never commits; with a VPN, has the signer sign the request and writes `<login>-<site>.vpn` | operator; refused in an agent session |
 | `fundament iso build [--site DIR] [--release R]`, `fundament iso usb [ISO]` | the site's autoinstall ISO; writing it to a stick | operator |
 
 Twenty commands in the entry-point group `fundament.commands`, plus `--version`.

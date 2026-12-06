@@ -14,17 +14,25 @@ The parsing is openssl's and ssh-keygen's: these programs only run them and shap
   signer's CRL says, asked of the signer itself: it keeps no file of it. `--list` drops
   those and `--issued` marks them, with the mail-form names of each; both fail where the CRL
   cannot be read.
+- `fundament-ca-sign` (the signer's host) signs one person's VPN request: the request in
+  base64 DER on stdin, the login and the identities the controller derived as arguments. It
+  asks step-ca for a token of the enrol provisioner (the login the subject, the identities a
+  claim) and has the request signed with it; step-ca logs the certificate to its journal as for
+  any other. It answers one JSON object with the chain: the person's certificate, then the
+  signer's intermediate.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import calendar
 import datetime
 import json
 import re
 import ssl
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -302,6 +310,54 @@ def revoke_main(argv: list[str] | None = None) -> int:
     if not serials:
         print("nothing to revoke", flush=True)
     return 1 if failed else 0
+
+
+_PEM_BLOCK = re.compile(
+    r"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+?-----END CERTIFICATE-----\n")
+MAX_REQUEST = 1024
+
+
+def sign_main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="fundament-ca-sign", description="sign one person's "
+                                     "VPN request at the signer")
+    parser.add_argument("login", help="the person: the certificate's subject, which the "
+                        "request's common name must equal")
+    parser.add_argument("names", nargs="+", help="the identities the certificate names")
+    parser.add_argument("--ca-url", required=True)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--provisioner", required=True, help="the enrol provisioner")
+    parser.add_argument("--key", required=True, help="its private JWK")
+    args = parser.parse_args(argv)
+    try:
+        der = base64.b64decode(sys.stdin.read().strip(), validate=True)
+    except ValueError:
+        print("the request on stdin is not base64", file=sys.stderr)
+        return 1
+    if not der or len(der) > MAX_REQUEST:
+        print(f"the request is empty or more than {MAX_REQUEST} bytes", file=sys.stderr)
+        return 1
+    body = base64.b64encode(der).decode()
+    pem = ("-----BEGIN CERTIFICATE REQUEST-----\n"
+           + "".join(body[i:i + 64] + "\n" for i in range(0, len(body), 64))
+           + "-----END CERTIFICATE REQUEST-----\n")
+    common = ["--ca-url", args.ca_url, "--root", args.root]
+    with tempfile.TemporaryDirectory(prefix="fundament-ca-sign-") as tmp:
+        request, claims, out = (f"{tmp}/{name}" for name in ("request.csr", "claims.json",
+                                                              "out.crt"))
+        for path, text in ((request, pem), (claims, json.dumps({"names": args.names}))):
+            with open(path, "w", encoding="ascii") as handle:
+                handle.write(text)
+        token = run(["step", "ca", "token", args.login, "--provisioner", args.provisioner,
+                     "--key", args.key, "--set-file", claims, *common], timeout=TIMEOUT_SEC)
+        done = run(["step", "ca", "sign", "--token", token.stdout.strip(), request, out,
+                    *common], timeout=TIMEOUT_SEC) if token.ok else token
+        if not done.ok:
+            print(f"the signer did not sign: {done.stderr.strip()}", file=sys.stderr)
+            return 1
+        with open(out, encoding="ascii") as handle:
+            chain = _PEM_BLOCK.findall(handle.read())
+    print(json.dumps({"chain": chain}), flush=True)
+    return 0
 
 
 if __name__ == "__main__":

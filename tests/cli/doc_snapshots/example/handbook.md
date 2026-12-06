@@ -394,6 +394,7 @@ controller-side one of a collection the site runs. Each runs as
 | identity.restore_directory | Restores a full archive that already lies on this server's backup storage. |
 | identity.rotate_certificate | Revokes a person's live certificates (reason 4, superseded) and reissues. |
 | network.opnsense_portal | Upload the captive portal templates. |
+| network.vpn_groups | One person's groups at the holder of the memberships, stated as `vpn_member_of`; the enrolment asks it before anything is signed. |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 | storage.make_homes | Makes, mounts and gives the missing homes without a converge. |
 

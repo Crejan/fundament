@@ -65,6 +65,8 @@ OPERATOR_PLAYS = {
     "storage.nfs_crl": "it signs the site CA's list of revoked host certificates with the CA's key "
                        "from the store, and `fundament ca revoke --host` records the revocation "
                        "first",
+    "network.vpn_groups": "it reads a person's groups at their holder",
+    "network.vpn_sign": "it has the signer sign a person's VPN request",
     "network.vpn_client_cert": "it signs a person's VPN certificate with the VPN CA's key",
     PACK: "its run holds the automation keys of a site and of its part at once",
 }

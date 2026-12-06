@@ -18,8 +18,10 @@ from uuid import UUID
 
 import pytest
 import yaml
+from cryptography import x509
 from cryptography.hazmat.primitives import hashes, hmac, serialization
-from cryptography.hazmat.primitives.asymmetric import ed25519
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from secret_fakes import MemoryProvider, home_at
 
 from fundament_cli import enrolment, person
@@ -62,14 +64,69 @@ def public() -> str:
         serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
 
 
+class Pki:
+    """The VPN CA and the signer's intermediate of the site, made here, and the signing the
+    signer's host does: a certificate for the names it is given, over the request's key, client
+    usage only, with the chain the way `step ca sign` writes it. Whatever the model decides is
+    the caller's."""
+
+    def __init__(self) -> None:
+        self.root_key, self.signer_key = (ec.generate_private_key(ec.SECP256R1())
+                                          for _ in range(2))
+        self.root = self._cert("site VPN CA", self.root_key, self.root_key.public_key(),
+                               "site VPN CA", ca=True)
+        self.intermediate = self._cert("site VPN signer", self.signer_key,
+                                       self.signer_key.public_key(), "site VPN CA", ca=True,
+                                       issuer_key=self.root_key)
+
+    @staticmethod
+    def _cert(subject, key, public, issuer, *, ca=False, issuer_key=None, names=(),
+              start=NOW - timedelta(days=1), days=60):
+        name = lambda cn: x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])  # noqa: E731
+        built = (x509.CertificateBuilder().subject_name(name(subject)).issuer_name(name(issuer))
+                 .public_key(public).serial_number(x509.random_serial_number())
+                 .not_valid_before(start).not_valid_after(start + timedelta(days=days))
+                 .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True))
+        if names:
+            built = built.add_extension(x509.SubjectAlternativeName(
+                [x509.RFC822Name(n) for n in names]), critical=False).add_extension(
+                x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+        return built.sign(issuer_key or key, hashes.SHA256())
+
+    def sign(self, login: str, csr_der: bytes, names: list[str]) -> list[str]:
+        request = x509.load_der_x509_csr(csr_der)
+        leaf = self._cert(login, self.signer_key, request.public_key(), "site VPN signer",
+                          names=names, issuer_key=self.signer_key)
+        return [c.public_bytes(serialization.Encoding.PEM).decode()
+                for c in (leaf, self.intermediate)]
+
+    @property
+    def root_pem(self) -> bytes:
+        return self.root.public_bytes(serialization.Encoding.PEM)
+
+
+def vpn_request(person_name: str = "carol") -> tuple[ec.EllipticCurvePrivateKey, bytes]:
+    """A new VPN key and the signing request the formats allow: one common name, no attribute."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    csr = x509.CertificateSigningRequestBuilder().subject_name(x509.Name(
+        [x509.NameAttribute(NameOID.COMMON_NAME, person_name)])).sign(key, hashes.SHA256())
+    return key, csr.public_bytes(serialization.Encoding.DER)
+
+
 class Terminal(io.StringIO):
     def isatty(self) -> bool:
         return True
 
 
 @pytest.fixture(scope="module")
-def template(tmp_path_factory) -> Path:
-    """The site without a directory, with a broker, its pinned release and the three anchors."""
+def pki() -> Pki:
+    return Pki()
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory, pki) -> Path:
+    """The site without a directory, with a broker, its pinned release, the three anchors and
+    the VPN CA of the test's PKI."""
     site = tmp_path_factory.mktemp("sites") / "example-two"
     shutil.copytree(SITES / "example-two", site)
     services = yaml.safe_load((site / "services.yml").read_text())
@@ -83,6 +140,7 @@ def template(tmp_path_factory) -> Path:
         path = site / "public" / "site" / "ca" / f"{ref}.pub"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(half.rstrip(b"\n") + b"\n")
+    (site / "public" / "site" / "ca" / "vpn.pub").write_bytes(pki.root_pem)
     with (site / "persons.yml").open("a") as handle:
         handle.write("# The end of the people.\n")
     return site
@@ -98,12 +156,30 @@ def key_file(tmp_path_factory) -> Path:
 
 
 class World:
-    def __init__(self, site: Path, work: Path, key_file: Path, monkeypatch, capsys) -> None:
+    def __init__(self, site: Path, work: Path, key_file: Path, monkeypatch, capsys,
+                 pki: Pki) -> None:
         self.site, self.work, self.key_file = site, work, key_file
-        self.monkeypatch, self.capsys = monkeypatch, capsys
+        self.monkeypatch, self.capsys, self.pki = monkeypatch, capsys, pki
         self.provider = MemoryProvider()
         self.opened = 0
+        self.plays: list[tuple[str, dict[str, str]]] = []
+        self.vpn_key, self.vpn_der = vpn_request()
         monkeypatch.setattr(person, "open_store", self._open)
+        monkeypatch.setattr(person, "_run_play", self._play)
+
+    def _play(self, path, playbook, extra, check, ask):
+        """What the signer's host answers: the VPN CA of the test's PKI signs for the names
+        the controller named, as `fundament-ca-sign` would have step-ca do."""
+        said = dict(pair.split("=", 1) for pair in extra)
+        self.plays.append((playbook, said))
+        assert playbook == person.SIGN_PLAY, "a local site asks no holder"
+        chain = self.pki.sign(said["person"], base64.b64decode(said["csr"]),
+                              said["names"].split())
+        return 0, {"stated": {"signer": {"vpn_signed": [{"chain": chain}]}}}
+
+    @property
+    def vpn_file(self) -> Path:
+        return self.work / "carol-example-two.vpn"
 
     def _open(self, path, view):
         self.opened += 1
@@ -137,9 +213,10 @@ class World:
         digest.update(doc)
         keys = {p: public() for p in PURPOSES[:3]}
         keys["connection"] = self.key_file.with_suffix(".pub").read_text().strip()
+        asked = {"vpn_request": b64(self.vpn_der)} if "vpn" in said else {}
         return {"v": 1, "type": "enrolment", "site": said["site"], "person": said["person"],
                 "invite": said["invite"], "bundle": f"sha256:{digest.finalize().hex()}",
-                "at": "2026-11-30T12:00:00Z", "keys": keys, **changes}
+                "at": "2026-11-30T12:00:00Z", "keys": keys, **asked, **changes}
 
     def sign(self, doc: bytes, key: Path | None = None) -> bytes:
         return subprocess.run(
@@ -170,19 +247,20 @@ class World:
 
 
 @pytest.fixture
-def world(template, key_file, tmp_path, monkeypatch, capsys) -> World:
+def world(template, key_file, tmp_path, monkeypatch, capsys, pki) -> World:
     home_at(monkeypatch, tmp_path)
     monkeypatch.delenv(AGENT_SESSION, raising=False)
     site = tmp_path / "example-two"
     shutil.copytree(template, site)
     work = tmp_path / "work"
     work.mkdir()
+    monkeypatch.chdir(work)  # enrol writes the VPN document into the working directory
     random = iter(range(256))
     monkeypatch.setattr("secrets.token_bytes", lambda n: bytes(next(random) for _ in range(n)))
     ids = iter(range(1, 256))
     monkeypatch.setattr("uuid.uuid4", lambda: UUID(int=next(ids), version=4))
     monkeypatch.setattr(person, "now", lambda: NOW)
-    return World(site, work, key_file, monkeypatch, capsys)
+    return World(site, work, key_file, monkeypatch, capsys, pki)
 
 
 @pytest.fixture
@@ -275,7 +353,7 @@ def test_the_bundle_names_the_site_for_seven_days_and_the_slot_keeps_what_it_is_
         "example-two", "carol", "2026-12-07T12:00:00Z")
     assert said["release"] == {"tag": "v1.2.3", "sha256": f"sha256:{'f' * 64}"}
     assert json.loads(world.provider.data[SLOT])["code"] == CODE
-    assert "vpn" not in said
+    assert list(said["vpn"]) == ["server", "remote_id", "client_ca", "domain", "signer"]
 
 
 def test_a_new_invitation_voids_the_one_before(invited):
@@ -300,7 +378,10 @@ def test_a_wrong_code_refuses_before_the_document_is_read(invited, monkeypatch):
     ("site", "other"), ("person", "dave"), ("invite", "00000000-0000-4000-8000-0000000000ff"),
     ("bundle", f"sha256:{'0' * 64}")])
 def test_a_request_for_another_invitation_is_refused(invited, member, value):
-    invited.refuses(invited.request(invited.document(**{member: value})),
+    # A request of another person carries a signing request that is theirs: the form is checked
+    # before whose request it is.
+    asked = {"vpn_request": b64(vpn_request("dave")[1])} if member == "person" else {}
+    invited.refuses(invited.request(invited.document(**{member: value}, **asked)),
                     f"the request's {member} is not the one its code was made for")
 
 
@@ -526,3 +607,94 @@ def test_offboard_refuses_an_enabled_row(world, monkeypatch):
         assert code == 2 and "enabled" in err, err
     code, _out, err = world.run("offboard", "--site", str(world.site), "nobody", terminal=False)
     assert code == 2, err
+
+
+# -- enrol: the VPN certificate ----------------------------------------------------------------
+
+
+def _identities(world: World) -> set[str]:
+    domain = f"vpn.{load_site(world.site).info.base_domain}"
+    # `remote` is no IPsec segment of the fixture's appliance: only `roam` takes certificates.
+    return {f"carol@roam.{domain}"}
+
+
+def _names(document: dict) -> list[str]:
+    leaf = x509.load_pem_x509_certificate(document["chain"][0].encode())
+    return leaf.extensions.get_extension_for_class(
+        x509.SubjectAlternativeName).value.get_values_for_type(x509.RFC822Name)
+
+
+def test_enrol_has_the_signer_sign_the_request_and_writes_the_document_before_the_keys(world):
+    world.invite()
+    code, said = world.enrol(world.request(world.document()), "--out", str(world.work))
+    assert code == 0, said
+    assert [p for p, _ in world.plays] == [person.SIGN_PLAY]
+    raw = world.vpn_file.read_bytes()
+    assert raw.endswith(b"\n") and raw.count(b"\n") == 1 and len(raw) <= enrolment.MAX_FILE
+    document = json.loads(raw)
+    assert list(document) == ["v", "type", "site", "person", "chain"]
+    assert (document["v"], document["type"], document["site"], document["person"]) == (
+        1, "vpn-certificate", "example-two", "carol")
+    # F5: exactly <login>@<segment>.<vpn.domain>, lower case, beside the person's mail.
+    identities = {n for n in _names(document) if "@" in n and ".vpn." in n}
+    assert identities == _identities(world)
+    assert all(n == n.lower() for n in identities)
+    leaf = x509.load_pem_x509_certificate(document["chain"][0].encode())
+    assert leaf.public_key().public_numbers() == world.vpn_key.public_key().public_numbers()
+    assert "approval_keys" in (world.site / "persons.yml").read_text()
+
+
+def test_a_person_no_segment_admits_gets_the_keys_and_no_document(world):
+    world.invite()
+    persons = yaml.safe_load((world.site / "persons.yml").read_text())
+    persons["carol"]["groups"] = ["team"]
+    (world.site / "persons.yml").write_text(yaml.safe_dump(persons, sort_keys=False))
+    code, said = world.enrol(world.request(world.document()))
+    assert code == 0, said
+    assert world.plays == [] and not world.vpn_file.exists()
+    assert "no vpn segment admits them" in said
+    assert "approval_keys" in (world.site / "persons.yml").read_text()
+
+
+def test_a_signer_that_does_not_sign_refuses_before_anything_is_written(world):
+    world.invite()
+    world.monkeypatch.setattr(person, "_run_play", lambda *a: (1, {}))
+    world.refuses(world.request(world.document()), "the online signer did not sign")
+    assert not world.vpn_file.exists() and SLOT in world.provider.data
+
+
+def test_a_certificate_that_names_other_identities_than_the_model_is_not_written(world):
+    world.invite()
+    world.pki.sign, signed = (lambda login, der, names: signed(login, der, [*names, "carol@db."
+                              f"remote.vpn.{load_site(world.site).info.base_domain}"]),
+                              world.pki.sign)
+    try:
+        world.refuses(world.request(world.document()), "not the ones the model names")
+    finally:
+        world.pki.sign = signed
+    assert not world.vpn_file.exists()
+
+
+def test_a_request_without_vpn_request_answering_a_bundle_with_a_vpn_is_refused(world):
+    world.invite()
+    doc = world.document()
+    del doc["vpn_request"]
+    world.refuses(world.request(doc), "vpn_request is there exactly when")
+
+
+def test_where_a_directory_holds_the_memberships_it_is_asked_and_no_answer_is_no_signature(
+        world):
+    world.invite()
+    world.monkeypatch.setattr(person, "backend", lambda site: "directory")
+    asked = []
+
+    def answer(path, playbook, extra, check, ask):
+        asked.append(playbook)
+        if playbook == person.GROUPS_PLAY:
+            return 0, {"stated": {"dir": {"vpn_member_of": [
+                {"login": "carol", "failed": "ldapsearch failed: unreachable"}]}}}
+        raise AssertionError("nothing is signed without the holder's answer")
+
+    world.monkeypatch.setattr(person, "_run_play", answer)
+    world.refuses(world.request(world.document()), "gave no answer")
+    assert asked == [person.GROUPS_PLAY]

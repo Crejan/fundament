@@ -26,6 +26,9 @@ CA_TYPE = "ca"
 # The provisioner names a client names: the contract `fundament ca client-config` prints.
 LOGIN_PROVISIONER = "login"
 REVOKE_PROVISIONER = "revoke"
+# A JWK key on the CA host that signs the one request of a person's enrolment, so that the
+# certificate is the signer's and renews at the signer.
+ENROL_PROVISIONER = "enrol"
 # step-ca serves its CRL here; `?pem` answers PEM instead of DER.
 CRL_PATH = "/1.0/crl"
 

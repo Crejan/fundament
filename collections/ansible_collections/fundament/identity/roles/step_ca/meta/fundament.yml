@@ -7,6 +7,7 @@ bound:
 - step_ca_login_client_id
 - step_ca_login_secret
 - step_ca_revoke_provisioner
+- step_ca_enrol_provisioner
 - step_ca_vpn_days
 - step_ca_crl_hours
 - step_ca_intermediate_days

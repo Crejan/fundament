@@ -306,6 +306,45 @@ def test_the_bundles_anchors_are_three_different_keys(copy_two):
         setup_members(replace(site, site_ca_cert=None))
 
 
+def test_the_bundle_carries_the_vpn_a_person_dials_and_where_it_renews(copy_two):
+    site = _setup(copy_two)
+    vpn = setup_members(site)["vpn"]
+    assert list(vpn) == ["server", "remote_id", "client_ca", "domain", "signer"]
+    # The name the appliance answers on and authenticates as; the VPN CA's own certificate,
+    # never the TLS root; the domain of the segments' identities; the online signer's URL.
+    assert vpn["server"] == vpn["remote_id"] == "vpn.example.net"
+    assert vpn["client_ca"] == site.site_ca_vpn != site.site_ca_cert
+    assert vpn["domain"] == "vpn.example.net"
+    assert re.fullmatch(r"https://[a-z0-9.-]+(:[0-9]+)?", vpn["signer"]), vpn["signer"]
+    assert vpn["signer"].startswith("https://hv2.")
+
+
+def test_a_site_whose_persons_take_no_vpn_has_no_vpn_member(copy_two):
+    for name in ("remote", "roam"):
+        copy_two.replace("segments.yml", f"{name}:\n  members: family\n",
+                         f"{name}:\n")
+    assert "vpn" not in setup_members(_setup(copy_two))
+
+
+def test_a_site_without_a_signer_has_no_vpn_member(copy_two):
+    """The chain ends in the signer's intermediate and the certificate renews there: where the
+    controller signs, the certificate is not the enrolment's."""
+    services = copy_two.data("services.yml")
+    del services["signer"]
+    copy_two.write("services.yml", services)
+    assert "vpn" not in setup_members(_setup(copy_two))
+
+
+def test_the_vpn_ca_is_a_fourth_anchor_that_is_none_of_the_others(copy_two):
+    from fundament_model.approvals import _certificate_key
+
+    site = _setup(copy_two)
+    same = replace(site, site_ca_vpn=site.site_ca_cert)
+    assert _certificate_key(same.site_ca_vpn) == _certificate_key(same.site_ca_cert)
+    with pytest.raises(ModelError, match="two of them are one key"):
+        setup_members(same)
+
+
 def test_a_site_without_a_pinned_client_has_no_bundle(copy_two):
     _bind(copy_two, "jump", "quorum", ["team"])
     with pytest.raises(ModelError, match="client_release states no tag and sha256"):

@@ -37,6 +37,7 @@ from .people import (
     persons,
 )
 from .query import fqdn, providers
+from .vpn import bundle_member
 
 # The purposes the issuer certifies, each under the principal `<login>:<purpose>`.
 CERTIFIED = ("confirmed", "automatic")
@@ -320,8 +321,9 @@ def _anchors(site: Site) -> dict[str, str]:
     """The site's anchors by what they are, each as the key line it compares by; one the site
     has not committed, or whose key no SSH line holds, is left out."""
     cert = _certificate_key(site.site_ca_cert) if site.site_ca_cert else None
+    vpn = _certificate_key(site.site_ca_vpn) if site.site_ca_vpn else None
     lines = {"the TLS root": cert, "the approvals CA": site.approval_ca_public,
-             "the SSH CA": site.ssh_ca_public}
+             "the SSH CA": site.ssh_ca_public, "the VPN CA": vpn}
     return {what: _bare(line) for what, line in lines.items() if line}
 
 
@@ -354,13 +356,18 @@ def setup_members(site: Site) -> dict[str, Any]:
     if len(set(anchors.values())) != len(anchors):
         problems.append(f"{', '.join(anchors)}: two of them are one key; each says something "
                         "else, so one never stands in for another")
+    try:
+        vpn = bundle_member(site)
+    except ModelError as exc:
+        problems += exc.problems
+        vpn = None
     if problems:
         raise ModelError(problems)
     assert dial is not None and release is not None  # a problem above otherwise
     return {"broker": {"address": f"{dial[0]}:{dial[1]}", "server_name": dial[0]},
             "tls_root": site.site_ca_cert, "approvals_ca": anchors["the approvals CA"],
             "ssh_ca": anchors["the SSH CA"],
-            "release": release}
+            "release": release, **({"vpn": vpn} if vpn else {})}
 
 
 def _release(svc: Service) -> list[str]:

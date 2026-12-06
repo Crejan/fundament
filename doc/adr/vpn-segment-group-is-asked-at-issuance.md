@@ -283,3 +283,15 @@ how long a change at Google takes to be answered.
    <https://github.com/strongswan/strongswan/blob/master/src/libcharon/sa/ikev2/tasks/ike_auth.c>
 6. step-ca, `DefaultAuthorizeRenew`:
    <https://github.com/smallstep/certificates/blob/master/authority/provisioner/controller.go>
+
+## Corrections
+
+- 2026-12-06: section 4 said the site bundle's `vpn` member (`server`, `remote_id`,
+  `client_ca`) can stay as it is. It cannot: the approval tools' formats
+  (`doc/approval-formats.md` in their repository, sections 10 and 14, at their commit `b2a3ce4`)
+  add `domain` (`vpn.<base domain>`, how a person's machine tells a segment's identity from the
+  person's mail) and `signer` (the online signer's URL, where the certificate renews), and the
+  certificate comes back to the person in a document of its own, `<login>-<site>.vpn`, which
+  `person enrol` writes. The bundle's `vpn` member also did not exist in the product before:
+  this build adds it whole. The decision, a connection per segment matched on a name per
+  segment, is untouched.

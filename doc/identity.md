@@ -230,9 +230,11 @@ host's lookup scope holds the slot.
 |---|---|---|
 | `login` | OIDC | a person's first VPN certificate by their own sign-in at the site's issuer, redirect `http://127.0.0.1:10000` (the person's step CLI), client id the service's name or the stored one (`service/<service>/oidc-client-id`). Only where the sign-in can say whom a segment admits, [below](#who-the-sign-in-admits). |
 | `revoke` | JWK | a key made on the signer's host that signs revocation tokens; its template makes no certificate. |
+| `enrol` | JWK | a key made on the signer's host that signs the one request of a person's enrolment (`/usr/local/sbin/fundament-ca-sign`, which `network.vpn_sign` runs): the token's subject is the login, its claim `names` the identities the controller derived, and `files/enrol.tpl` makes the certificate from them, client usage only. Renewal is on. |
 
 Renewal is step-ca's own: `step ca renew` with the certificate itself (mTLS) while it is valid,
-no login; it keeps the names, so it asks nobody again. Validity is the service's `vpn_days`
+no login; it keeps the names, so it asks nobody again, and nothing but a revocation ends the
+chain of renewals ([network.md](network.md#a-persons-vpn-certificate-at-enrolment) names the option the signer has). Validity is the service's `vpn_days`
 (default 60); the client renews at two thirds. After a certificate has lapsed the person gets a
 new one the way they got the first.
 
@@ -248,9 +250,12 @@ segment admits gets none.
 | directory, own IdP | the token's `groups` claim: a segment is named where the claim holds its members group or a role that holds it. A token without the claim gets no certificate |
 | directory at an external issuer, hosted directory | none: the token names no group of the directory. No provisioner, no client and no secret slot derive |
 
-A site of the last row that has a `ca` service has no way to a person's VPN certificate yet: the
-controller signs none where a signer exists, and the signing of a request at enrolment is not
-built.
+A site of the last row that has a `ca` service gets a person's VPN certificate at their
+enrolment: `fundament person enrol` asks the holder of the memberships (the directory, or Google
+as an admin) and has the `enrol` provisioner sign the request
+([network.md#a-persons-vpn-certificate-at-enrolment](network.md#a-persons-vpn-certificate-at-enrolment)).
+It needs the approval broker and a pinned `pledge` as every invitation does. The controller
+signs none where a signer exists.
 
 **Revocation.** step-ca's CRL is on (`crl_hours`, default 24, regenerated at two thirds and on
 every revocation), served at `<url>/1.0/crl`. The appliance's `trust` area imports it onto the

@@ -404,8 +404,9 @@ A person's four approval keys are made on their machine by `pledge` and stay
 there. One invitation carries the site's anchors to the machine and the public
 halves back: a bundle, a one-time code by another channel, an enrolment
 request. Their forms are the approval tools' document `doc/approval-formats.md`
-(sections 2 and 10 to 12), checked against their commit `06cd3b1` (and `8a674dd`, the first
-site's release, which changes none of them); the code is
+(sections 2 and 10 to 12, and 14 for the VPN certificate), checked against their commit
+`06cd3b1` (and `8a674dd`, the first site's release, which changes none of them) and, for the
+`vpn` member, `vpn_request` and the VPN certificate's document, `b2a3ce4`; the code is
 `fundament_cli.enrolment`. Both commands are the operator's: an agent session
 (`CLAUDECODE=1`) is refused before the site loads and before the store opens.
 
@@ -422,15 +423,18 @@ site's release, which changes none of them); the code is
   the site, the person, the invitation's id, `expires` (`N` days, 1 to 30, 7 by
   default), the broker's address and name, the site CA's certificate, the
   approvals CA's line, the site's own SSH CA as one line,
-  the pinned release's tag and digest. It holds no secret; its tag under the
-  code is what makes it good;
+  the pinned release's tag and digest, and where the site has persons' VPN certificates a `vpn`
+  member: the server's name and the identity it authenticates as, the VPN CA's certificate, the
+  domain of the segments' identities and the online signer's URL
+  ([../network.md](../network.md#a-persons-vpn-certificate-at-enrolment)). It holds no secret;
+  its tag under the code is what makes it good;
 - shows the code, as the last line and on stdout alone. Shown again, while it is
   open: `fundament secret get person/<login>/setup-code --print`.
 
 Whoever holds bundle and code can enrol keys of their own as the person, so the
 two travel by different ways.
 
-`fundament person enrol [--site DIR] FILE [--in-person]` takes the file
+`fundament person enrol [--site DIR] FILE [--out DIR] [--in-person]` takes the file
 `<login>-<site>.enrolment` the machine sends back. It comes from outside: a
 regular file of at most 16 KiB, no link followed, strict JSON (no member twice,
 none unknown), and a refusal never repeats a value of it. In this order:
@@ -443,11 +447,16 @@ none unknown), and a refusal never repeats a value of it. In this order:
 4. `site`, `person`, `invite` and `bundle` are those the code was made for.
 5. `expires` is ahead, by the controller's clock.
 6. The person is in `persons.yml` and enabled.
-7. The four rows of `approval_keys` are written, comments and order kept, and
+7. Where the request has a `vpn_request` (exactly when the bundle had a `vpn`): the holder of the
+   memberships is asked, the signer signs, the answer is checked, and `<login>-<site>.vpn` is
+   written into `--out` (the working directory). A person no segment admits gets no file; no
+   answer or a failed signature refuses the run, keeps the code and writes nothing
+   ([../network.md](../network.md#a-persons-vpn-certificate-at-enrolment)).
+8. The four rows of `approval_keys` are written, comments and order kept, and
    `fundament check` runs. A site that does not load with them (a key the site
    holds already) gets the file back as it was, and the code is kept. Findings
    do not stop it.
-8. The code is deleted, so a second request finds none.
+9. The code is deleted, so a second request finds none.
 
 A refusal changes nothing. `--in-person` writes today as `verified_on` beside
 each of the four keys, the date it was compared with its owner. Without it a key

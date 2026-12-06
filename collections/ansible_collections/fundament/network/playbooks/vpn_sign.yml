@@ -1,0 +1,32 @@
+---
+# Has the online signer sign one person's VPN request, for the identities the model names: the
+# request in base64 DER (`csr`), the identities space separated (`names`). The certificate is
+# the signer's, so it renews there. `fundament person enrol` asks the holder of the memberships
+# first and runs this; it states `vpn_signed`, the chain.
+# fundament play network.vpn_sign -e person=<login> -e csr=<base64 DER> -e "names=<a> <b>"
+- name: Sign the request at the online signer
+  hosts: type_ca
+  gather_facts: false
+  tasks:
+    - name: Require the person, the request and the identities
+      ansible.builtin.assert:
+        that:
+          - person | default('') | length > 0
+          - csr | default('') | length > 0
+          - names | default('') | length > 0
+        fail_msg: "-e person=<login> -e csr=<base64 DER> -e 'names=<identity> ...'"
+        quiet: true
+
+    - name: Sign
+      ansible.builtin.command:
+        argv: "{{ ['/usr/local/sbin/fundament-ca-sign', person] + names.split() }}"
+        stdin: "{{ csr }}"
+      register: vpn_sign
+      changed_when: true
+      no_log: true
+
+    - name: State the chain
+      ansible.builtin.set_stats:
+        per_host: true
+        data:
+          vpn_signed: ["{{ vpn_sign.stdout | from_json }}"]

@@ -1,0 +1,53 @@
+---
+# One person's groups at the holder of the memberships, stated as `vpn_member_of`; the
+# enrolment asks it before anything is signed. Reads only. A site whose memberships are
+# persons.yml has no holder to ask and does not run it.
+# fundament play network.vpn_groups -e person=<login>
+- name: Choose whom to ask
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require the person
+      ansible.builtin.assert:
+        that: person | default('') | length > 0
+        fail_msg: "-e person=<login>"
+        quiet: true
+
+    - name: Read whom to ask from the model
+      ansible.builtin.set_fact:
+        vpn_asked: "{{ lookup('fundament.identity.model', 'vpn_holder', person) }}"
+
+    - name: Choose the controller where it asks the hosted directory
+      ansible.builtin.add_host:
+        name: localhost
+        groups: vpn_groups_hosted
+        vpn_asked: "{{ vpn_asked }}"
+      changed_when: false
+      when: vpn_asked.kind == 'hosted'
+
+    - name: Choose the directory's host
+      ansible.builtin.add_host:
+        name: "{{ vpn_asked.host }}"
+        groups: vpn_groups_directory
+        vpn_asked: "{{ vpn_asked }}"
+      changed_when: false
+      when: vpn_asked.kind == 'directory'
+
+- name: Ask the hosted directory
+  hosts: vpn_groups_hosted
+  gather_facts: false
+  tasks:
+    - name: Ask about the person
+      ansible.builtin.include_tasks: tasks/vpn_member_hosted.yml
+      vars:
+        vpn_login: "{{ person }}"
+
+- name: Ask the directory
+  hosts: vpn_groups_directory
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Ask about the person
+      ansible.builtin.include_tasks: tasks/vpn_member_directory.yml
+      vars:
+        vpn_login: "{{ person }}"

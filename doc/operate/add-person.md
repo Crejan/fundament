@@ -138,6 +138,7 @@ first service enters itself; an older one ends its connection at either
 | person | installs `pledge` and runs `pledge setup <file>`, as their page of the user guide says | `<login>-<site>.enrolment` beside the file, which they send back |
 | operator | `fundament person enrol <file>`; with the person present, `--in-person`, and compare the four fingerprints it prints with the ones on their screen before the commit | `persons.yml` holds the four keys; `fundament check`'s lines; the code is deleted. A key that did not change keeps its `verified_on`, a changed one loses it, `--in-person` dates all four; where nothing changes the file is not written and the last line says so |
 | operator | commit `persons.yml`; `fundament converge --site <site> --limit <broker host> --no-hubs` | the broker has the person's certificates; `pledge` connects at its next retry |
+| operator | where the site has persons' VPN certificates: send `<login>-<site>.vpn`, which `enrol` wrote into its `--out` (the working directory), to the person by any channel; it holds no secret | the person's `pledge` takes it and makes the VPN profiles. A person no segment admits gets no file and the run said so |
 
 - **On a site with a directory** the person is active at the broker only as the directory says:
   enabled (the site's own) or in one of the groups the broker's services name (hosted). The

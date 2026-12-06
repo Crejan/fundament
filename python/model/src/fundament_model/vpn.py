@@ -8,6 +8,7 @@ answered, so a way of issue that forgets the question names no segment.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from collections.abc import Collection
 from dataclasses import dataclass
@@ -129,6 +130,46 @@ def vpn_identity(site: Site, login: str, member_of: Collection[str] | None = Non
     mail = vpn_mail(site, site.persons[login])
     return VpnIdentity(login, mail, segments,
                        (mail, *(identity(site, login, s) for s in segments)))
+
+
+def bundle_member(site: Site) -> dict[str, str] | None:
+    """The `vpn` member of a person's site bundle, in the formats' order: the name a client dials
+    and the one the server authenticates as (the appliance's public name that takes persons),
+    the VPN CA's certificate, the domain of the segments' identities and the online signer
+    where a certificate renews. None where no segment takes certificates, and where the site has
+    no online signer: a certificate's chain ends in the signer's intermediate and it renews
+    there, so such a site's certificates come from the controller play, outside the enrolment.
+    Raises ModelError with every reason a site that has a signer cannot name one VPN server yet."""
+    from .ca import signer
+    from .opnsense import public_names
+
+    found = signer(site)
+    if found is None or not certificate_segments(site):
+        return None
+    boxes = [row["host"] for row in appliances(site)]
+    problems: list[str] = []
+    if len(boxes) > 1:
+        problems.append(f"hosts {', '.join(boxes)} all take persons over IKEv2; the bundle names "
+                        "one VPN server")
+    names = public_names(site, boxes[0]) if len(boxes) == 1 else []
+    if len(boxes) == 1 and not names:
+        problems.append(f"host {boxes[0]}: terminates IPsec and has no public name a client "
+                        "could dial")
+    if site.site_ca_vpn is None:
+        problems.append("public/site/ca/vpn.pub is missing, the VPN CA of the bundle; "
+                        "`fundament secret init` makes it, commit the file")
+    try:
+        ipaddress.ip_address(found.name)
+        problems.append(f"service {found.service}: the signer's name {found.name} is an "
+                        "address; a person's machine checks its TLS certificate against a "
+                        "DNS name")
+    except ValueError:
+        pass
+    if problems:
+        raise ModelError(problems)
+    assert site.site_ca_vpn is not None
+    return {"server": names[0], "remote_id": names[0], "client_ca": site.site_ca_vpn,
+            "domain": vpn_domain(site), "signer": found.url}
 
 
 def holder_ask(site: Site, login: str) -> dict[str, Any]:

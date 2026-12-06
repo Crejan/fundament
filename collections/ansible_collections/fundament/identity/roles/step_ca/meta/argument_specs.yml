@@ -5,8 +5,8 @@ argument_specs:
     description:
     - Installs step-ca and step-cli from smallstep's repository, mints or renews the online
       signer (an intermediate the VPN CA signs on the controller,
-      fundament.core.site_ca_sign kind intermediate), renders ca.json with the login and
-      revoke provisioners and the CRL, and runs step-ca under systemd as its own user.
+      fundament.core.site_ca_sign kind intermediate), renders ca.json with the login, revoke
+      and enrol provisioners and the CRL, and runs step-ca under systemd as its own user.
     options:
       step_ca_dns_names:
         type: list
@@ -42,6 +42,11 @@ argument_specs:
         type: str
         required: true
         description: The name of the JWK provisioner that signs revocation tokens only. Bound.
+      step_ca_enrol_provisioner:
+        type: str
+        required: true
+        description: The name of the JWK provisioner that signs the request of a person's
+          enrolment (fundament-ca-sign); its certificates renew at the signer. Bound.
       step_ca_vpn_days:
         type: int
         required: true

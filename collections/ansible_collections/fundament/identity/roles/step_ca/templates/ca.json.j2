@@ -16,6 +16,15 @@
       "type": "JWK", "name": step_ca_revoke_provisioner, "key": step_ca_revoke_key,
       "claims": {"disableRenewal": true, "enableSSHCA": false},
       "options": {"x509": {"templateFile": "/etc/step-ca/templates/refuse.tpl"}}}) -%}
+{#- The one request of a person's enrolment: `fundament-ca-sign` names the certificate's
+    identities in the token (`names`), which the template reads. Renewal stays on: the certificate
+    renews at the signer with itself, as the login one does. -#}
+{%- set _ = provisioners.append({
+      "type": "JWK", "name": step_ca_enrol_provisioner, "key": step_ca_enrol_key,
+      "claims": {"disableRenewal": false, "enableSSHCA": false,
+                 "defaultTLSCertDuration": (step_ca_vpn_days * 24) ~ "h",
+                 "maxTLSCertDuration": (step_ca_vpn_days * 24) ~ "h"},
+      "options": {"x509": {"templateFile": "/etc/step-ca/templates/enrol.tpl"}}}) -%}
 {%- set longest = step_ca_vpn_days * 24 -%}
 {{ {
   "root": "/etc/step-ca/certs/root_ca.crt",

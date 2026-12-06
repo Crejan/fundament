@@ -1,6 +1,7 @@
-"""The site bundle, the one-time code with its tag and the enrolment request, as the approval
-tools' formats define them (their `doc/approval-formats.md`, sections 2 and 10 to 12): bytes in,
-bytes out, no site, no store, no clock.
+"""The site bundle, the one-time code with its tag, the enrolment request and the VPN
+certificate's document, as the approval tools' formats define them (their
+`doc/approval-formats.md`, sections 2 and 10 to 12 and 14): bytes in, bytes out, no site, no
+store. A clock only where a certificate's validity is judged, and then it is given.
 
 A request comes from outside. `read_envelope` takes it apart without reading the document in it,
 `tagged` checks the tag over the document's bytes, and only a document whose tag verified is read
@@ -26,6 +27,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from cryptography import x509
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import ExtensionOID, NameOID
+
 from fundament_model._check import DOTTED, LOGIN, SITE_NAME
 from fundament_model.approvals import RELEASE_TAG
 from fundament_model.entities import APPROVAL_KEY_TYPES, APPROVAL_PURPOSES
@@ -37,11 +44,14 @@ REQUEST = b"enrolment-v1@procession"
 NAMESPACE = "enrolment-v1@procession"
 MAX_DOC = 4 * 1024
 MAX_FILE = 16 * 1024
+MAX_REQUEST = 1024  # the signing request in DER
 CODE_BYTES = 10
 CODE = re.compile(r"[A-Z2-7]{4}(-[A-Z2-7]{4}){3}")
 TIME = "%Y-%m-%dT%H:%M:%SZ"
 _UUID4 = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 _HASH = re.compile(r"sha256:[0-9a-f]{64}")
+_SIGNER = re.compile(rf"https://{DOTTED.pattern}(:[1-9][0-9]{{0,4}})?")
+_SEGMENT = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 _ADDRESS = re.compile(rf"{DOTTED.pattern}:[1-9][0-9]{{0,4}}")
 _PEM = re.compile(r"-----BEGIN CERTIFICATE-----\n([A-Za-z0-9+/=]+\n)+"
                   r"-----END CERTIFICATE-----\n")
@@ -161,10 +171,18 @@ BUNDLE_MEMBERS = (
     Member("tls_root", _matches(_PEM, "exactly one PEM certificate")),
     Member("approvals_ca", _key), Member("ssh_ca", _key),
     Member("release", _object(
-        Member("tag", _matches(RELEASE_TAG, "a release's tag")), Member("sha256", _HASHED))))
+        Member("tag", _matches(RELEASE_TAG, "a release's tag")), Member("sha256", _HASHED))),
+    Member("vpn", _object(
+        Member("server", _matches(DOTTED, "a DNS name")),
+        Member("remote_id", _matches(DOTTED, "a DNS name")),
+        Member("client_ca", _matches(_PEM, "exactly one PEM certificate")),
+        Member("domain", _matches(DOTTED, "a DNS name")),
+        Member("signer", _matches(_SIGNER, "https://<DNS name>[:<port>], no path"))),
+        required=False))
 REQUEST_MEMBERS = (
     Member("v", _is(1)), Member("type", _is("enrolment")), *_WHOSE,
-    Member("bundle", _HASHED), Member("at", _time), Member("keys", _keys))
+    Member("bundle", _HASHED), Member("at", _time), Member("keys", _keys),
+    Member("vpn_request", _base64, required=False))
 ENVELOPE_MEMBERS = (Member("doc", _base64), Member("doc_sig", _base64), Member("mac", _base64))
 
 
@@ -202,6 +220,7 @@ class Enrolment:
     invite: str
     bundle: str
     keys: dict[str, str]  # purpose -> key line
+    vpn_request: x509.CertificateSigningRequest | None = None
 
 
 def _read(raw: bytes, limit: int, what: str, members: tuple[Member, ...]) -> dict[str, Any]:
@@ -237,8 +256,43 @@ def tagged(envelope: Envelope, code: str) -> bool:
 def read_document(doc: bytes) -> Enrolment:
     """The request's document, whose tag verified."""
     said = _read(doc, MAX_DOC, "the document", REQUEST_MEMBERS)
+    request = vpn_request(base64.b64decode(said["vpn_request"]), said["person"],
+                          said["keys"].values()) if "vpn_request" in said else None
     return Enrolment(site=said["site"], person=said["person"], invite=said["invite"],
-                     bundle=said["bundle"], keys=said["keys"])
+                     bundle=said["bundle"], keys=said["keys"], vpn_request=request)
+
+
+def vpn_request(der: bytes, person: str, keys: Any) -> x509.CertificateSigningRequest:
+    """The signing request for the person's VPN key, in the one form the formats allow: ECDSA
+    P-256 uncompressed and none of the four keys, a subject of one common name that is the
+    person's, no attribute and so no requested extension, signed by its own key with SHA-256.
+    Whoever has it signed takes the public key from it and nothing else."""
+    what = "the member vpn_request"
+    if len(der) > MAX_REQUEST:
+        raise Invalid(f"{what} is more than {MAX_REQUEST} bytes")
+    try:
+        csr = x509.load_der_x509_csr(der)
+        key = csr.public_key()
+    except ValueError:
+        raise Invalid(f"{what} is not a PKCS#10 request in DER") from None
+    if not isinstance(key, ec.EllipticCurvePublicKey) or key.curve.name != "secp256r1":
+        raise Invalid(f"{what}: the key is not ECDSA P-256")
+    spki = key.public_bytes(serialization.Encoding.DER,
+                            serialization.PublicFormat.SubjectPublicKeyInfo)
+    if spki not in csr.tbs_certrequest_bytes:
+        raise Invalid(f"{what}: the key's point is not uncompressed")
+    if ssh_line(key) in set(keys):
+        raise Invalid(f"{what}: the key is one of the four keys")
+    if (csr.subject.public_bytes() != x509.Name(
+            [x509.NameAttribute(NameOID.COMMON_NAME, person)]).public_bytes()):
+        raise Invalid(f"{what}: the subject is not one common name, a UTF8String that is the "
+                      "person's")
+    if (len(csr.attributes) or csr.signature_algorithm_oid
+            != x509.SignatureAlgorithmOID.ECDSA_WITH_SHA256):
+        raise Invalid(f"{what}: it has an attribute or is not signed with ecdsa-with-SHA256")
+    if not csr.is_signature_valid:
+        raise Invalid(f"{what}: it is not signed by its own key")
+    return csr
 
 
 def verify(request: Enrolment, envelope: Envelope) -> None:
@@ -261,3 +315,90 @@ def verify(request: Enrolment, envelope: Envelope) -> None:
             raise Invalid("the signature cannot be checked: ssh-keygen did not run") from None
     if done.returncode != 0:
         raise Invalid("the signature does not verify under the connection key")
+
+
+# -- the VPN certificate's document ------------------------------------------------------------
+
+_HASHES = (hashes.SHA256, hashes.SHA384)
+
+
+def _pem(cert: x509.Certificate) -> str:
+    return cert.public_bytes(serialization.Encoding.PEM).decode("ascii")
+
+
+def _ca(cert: x509.Certificate) -> bool:
+    try:
+        return cert.extensions.get_extension_for_oid(ExtensionOID.BASIC_CONSTRAINTS).value.ca
+    except x509.ExtensionNotFound:
+        return False
+
+
+def _signed_by(cert: x509.Certificate, issuer: x509.Certificate, what: str) -> None:
+    """An ECDSA signature on P-256 or P-384 with SHA-256 or SHA-384 by the issuer's key, as the
+    approval tools verify one and no other."""
+    key = issuer.public_key()
+    if not isinstance(key, ec.EllipticCurvePublicKey) or key.curve.name not in (
+            "secp256r1", "secp384r1") or not isinstance(cert.signature_hash_algorithm, _HASHES):
+        raise Invalid(f"{what}: not ECDSA on P-256 or P-384 with SHA-256 or SHA-384")
+    try:
+        cert.verify_directly_issued_by(issuer)
+    except (InvalidSignature, ValueError, TypeError):
+        raise Invalid(f"{what}: not signed by the certificate above it") from None
+
+
+def vpn_chain(chain: list[str], root_pem: str, request: x509.CertificateSigningRequest,
+              person: str, domain: str, names: list[str], now: datetime) -> list[str]:
+    """What a person's machine checks of a certificate it is given, checked before the file is
+    written: the signer's intermediate (a CA, valid, signed by the VPN CA's root), the person's
+    certificate (no CA, valid, signed by the intermediate, over the request's key) and its
+    identities, exactly `names`, each `<person>@<segment>.<domain>`. Returns the two as the
+    document holds them."""
+    try:
+        certs = [x509.load_pem_x509_certificate(pem.encode("ascii")) for pem in chain]
+        root = x509.load_pem_x509_certificate(root_pem.encode("ascii"))
+    except ValueError:
+        raise Invalid("the signer's answer is not two PEM certificates") from None
+    if len(certs) != 2:
+        raise Invalid("the signer's answer is not the person's certificate and the signer's "
+                      "intermediate")
+    leaf, intermediate = certs
+    for cert, what in ((leaf, "the person's certificate"), (intermediate, "the intermediate")):
+        if not cert.not_valid_before_utc <= now < cert.not_valid_after_utc:
+            raise Invalid(f"{what} is not valid now")
+    if intermediate.fingerprint(hashes.SHA256()) == root.fingerprint(hashes.SHA256()):
+        raise Invalid("the root signed the person's certificate itself: a chain of three, with "
+                      "the signer's intermediate between")
+    if not _ca(intermediate) or _ca(leaf):
+        raise Invalid("the intermediate is no CA's, or the person's certificate says it is one")
+    _signed_by(intermediate, root, "the intermediate")
+    _signed_by(leaf, intermediate, "the person's certificate")
+    spki = serialization.PublicFormat.SubjectPublicKeyInfo
+    if (leaf.public_key().public_bytes(serialization.Encoding.DER, spki)
+            != request.public_key().public_bytes(serialization.Encoding.DER, spki)):
+        raise Invalid("the person's certificate is over another key than the request's")
+    found = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName
+                                                    ).value.get_values_for_type(x509.RFC822Name)
+    under = [n for n in found if (n.rpartition("@")[2] == domain
+                                  or n.rpartition("@")[2].endswith(f".{domain}"))]
+    if sorted(under) != sorted(names) or len(set(under)) != len(under):
+        raise Invalid("the identities of the person's certificate are not the ones the model "
+                      "names for the person")
+    for name in under:
+        login, _, rest = name.partition("@")
+        segment = rest.removesuffix(f".{domain}")
+        if login != person or not _SEGMENT.fullmatch(segment) or name != name.lower():
+            raise Invalid("an identity of the person's certificate is not "
+                          "<person>@<segment>.<vpn.domain>, lower case")
+    return [_pem(leaf), _pem(intermediate)]
+
+
+def vpn_file(site: str, person: str, chain: list[str]) -> bytes:
+    """The document `<person>-<site>.vpn`, one line: no envelope, no tag, no signature (the
+    formats' section 14)."""
+    for pem in chain:
+        _matches(_PEM, "exactly one PEM certificate")(pem, "chain")
+    line = _line({"v": 1, "type": "vpn-certificate", "site": site, "person": person,
+                  "chain": chain}) + b"\n"
+    if len(line) > MAX_FILE:
+        raise Invalid(f"the VPN certificate's document is more than {MAX_FILE} bytes")
+    return line

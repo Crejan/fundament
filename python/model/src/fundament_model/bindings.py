@@ -4026,9 +4026,16 @@ def bind_unbound_stub_zones(site: Site, host: str) -> dict[str, Any]:
 
 def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
     """The signer's names and port, the VPN CA it stands under, its provisioners (the login
-    one with the issuer's client and whom its certificates may name), validity and CRL, the
-    kit."""
-    from .ca import LOGIN_PROVISIONER, REVOKE_PROVISIONER, login_data, login_kind, signer
+    one with the issuer's client and whom its certificates may name, the revoke and the enrol
+    one), validity and CRL, the kit."""
+    from .ca import (
+        ENROL_PROVISIONER,
+        LOGIN_PROVISIONER,
+        REVOKE_PROVISIONER,
+        login_data,
+        login_kind,
+        signer,
+    )
     from .idp import clients, idp_issuer
 
     require_host(site, host)
@@ -4061,6 +4068,7 @@ def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
         "step_ca_login_client_id": client_id,
         "step_ca_login_secret": secret,
         "step_ca_revoke_provisioner": REVOKE_PROVISIONER,
+        "step_ca_enrol_provisioner": ENROL_PROVISIONER,
         "step_ca_vpn_days": params["vpn_days"],
         "step_ca_crl_hours": params["crl_hours"],
         "step_ca_intermediate_days": params["intermediate_days"],

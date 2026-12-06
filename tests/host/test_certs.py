@@ -114,3 +114,51 @@ def test_a_signer_without_its_journal_is_not_asked(monkeypatch, capsys):
     assert capsys.readouterr().out.split() == ["11"]
     monkeypatch.setattr(certs, "run", journal("started\n"))
     assert certs.revoke_main(args) == 0
+
+
+def _pem(cert: x509.Certificate) -> str:
+    return cert.public_bytes(serialization.Encoding.PEM).decode()
+
+
+def test_the_sign_command_asks_for_a_token_naming_the_identities_and_answers_the_chain(
+        monkeypatch, capsys):
+    """What the signer's host program asks of step and what it answers: the login the token's
+    subject, the identities its claim `names`, the request the PEM of the DER on stdin."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    csr = x509.CertificateSigningRequestBuilder().subject_name(x509.Name(
+        [x509.NameAttribute(NameOID.COMMON_NAME, "carol")])).sign(key, hashes.SHA256())
+    names = ["carol@roam.vpn.example.net", "carol@example.net"]
+    seen: dict[str, object] = {}
+    blocks = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n" * 2
+
+    def run(argv, **kwargs):
+        if argv[:3] == ["step", "ca", "token"]:
+            seen["token"] = argv
+            seen["claims"] = json.loads(open(argv[argv.index("--set-file") + 1]).read())
+            return _ok("a.token.here\n")
+        seen["sign"] = argv
+        seen["request"] = x509.load_pem_x509_csr(open(argv[5]).read().encode())
+        with open(argv[6], "w") as out:
+            out.write(blocks)
+        return _ok("")
+
+    monkeypatch.setattr(certs, "run", run)
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO(
+        __import__("base64").b64encode(csr.public_bytes(serialization.Encoding.DER)).decode()))
+    assert certs.sign_main(["carol", *names, "--ca-url", "u", "--root", "r", "--provisioner",
+                            "enrol", "--key", "k"]) == 0
+    assert seen["token"][3] == "carol" and "enrol" in seen["token"]
+    assert seen["claims"] == {"names": names}
+    assert seen["request"].subject == csr.subject and seen["request"].is_signature_valid
+    assert seen["sign"][:5] == ["step", "ca", "sign", "--token", "a.token.here"]
+    chain = json.loads(capsys.readouterr().out)["chain"]
+    assert len(chain) == 2 and all(c.startswith("-----BEGIN CERTIFICATE-----") for c in chain)
+
+
+def test_the_sign_command_refuses_a_request_that_is_not_base64_or_is_too_long(
+        monkeypatch, capsys):
+    monkeypatch.setattr(certs, "run", lambda *a, **k: pytest.fail("step was asked"))
+    for text in ("not base64!", "A" * 4000):
+        monkeypatch.setattr("sys.stdin", __import__("io").StringIO(text))
+        assert certs.sign_main(["carol", "carol@example.net", "--ca-url", "u", "--root", "r",
+                                "--provisioner", "enrol", "--key", "k"]) == 1

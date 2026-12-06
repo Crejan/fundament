@@ -7,6 +7,12 @@ secret; the code goes to the person by another channel. A new invitation voids t
 enrol takes the file the person's machine sends back, checks it against the open invitations,
 writes the person's four keys into `persons.yml` and runs `fundament check` where a key or a date
 changes, and deletes the code. It never commits. A refusal changes nothing.
+Where the request carries a `vpn_request` (the bundle had a `vpn`), enrol asks the holder of the
+memberships first (the directory, Google, or persons.yml on a local site), has the online
+signer sign the request for the segments that admit the person, and writes the document
+`<login>-<site>.vpn` (`--out`, default the working directory) before the keys. A person no
+segment admits gets the keys and no document. An answer that does not come, or a signature
+that fails, refuses the run before anything is written and keeps the code.
 
 `fundament person offboard [--site DIR] LOGIN [--check] [--json]` ends what a person holds at
 every holder a task file ends (`identity.offboard`), then says what is left as status does
@@ -29,6 +35,7 @@ Exit: 0 ok, 1 failure, 2 usage or refused, 3 missing, 4 store locked, denied or 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import stat
@@ -40,6 +47,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from cryptography.hazmat.primitives import serialization
 from ruamel.yaml.comments import CommentedMap
 
 from fundament_model import ModelError, leaver, load_site
@@ -51,8 +59,10 @@ from fundament_model.approvals import (
     setup_members,
 )
 from fundament_model.entities import APPROVAL_PURPOSES, Person, Site
+from fundament_model.people import backend
 from fundament_model.query import providers
 from fundament_model.secret_site import view
+from fundament_model.vpn import admitting, vpn_domain, vpn_identity
 from fundament_secrets.errors import SecretError, SettingsError
 from fundament_secrets.generators import ssh_fingerprint, ssh_public_key
 from fundament_secrets.kinds import encode
@@ -69,7 +79,7 @@ MAX_DAYS = 30
 PERSONS = "persons.yml"
 KEYS = "approval_keys"
 # What the slot holds of an invitation, and what of it a request repeats; by name.
-RECORD = ("code", "site", "person", "invite", "bundle", "expires")
+RECORD = ("code", "site", "person", "invite", "bundle", "expires", "vpn")
 ANSWERED = ("site", "person", "invite", "bundle")
 
 
@@ -87,6 +97,9 @@ def parser() -> argparse.ArgumentParser:
     enr = verbs.add_parser("enrol", allow_abbrev=False,
                            help="write the keys a person's machine sent back into persons.yml")
     enr.add_argument("file", metavar="FILE", type=Path, help="the person's .enrolment file")
+    enr.add_argument("--out", metavar="DIR", type=Path, default=Path(),
+                     help="where the VPN certificate's document is written (default: the "
+                          "working directory)")
     enr.add_argument("--in-person", action="store_true",
                      help="record today as the date the keys were compared with their owner in "
                           "person (verified_on)")
@@ -170,7 +183,8 @@ def invite(args: argparse.Namespace) -> int:
     code, invitation = enrolment.new_code(), str(uuid.uuid4())
     whose = {"site": site.info.name, "person": login, "invite": invitation, "expires": expires}
     doc = enrolment.bundle_document({**whose, **members})
-    record = {**whose, "code": code, "bundle": enrolment.document_hash(doc)}
+    record = {**whose, "code": code, "bundle": enrolment.document_hash(doc),
+              "vpn": "yes" if "vpn" in members else "no"}
     target = args.out / f"{login}-{site.info.name}.pledge"
     written = _beside(target, enrolment.bundle_file(doc, code), 0o600)
     try:
@@ -199,6 +213,7 @@ class Invitation:
     invite: str
     bundle: str
     expires: str
+    vpn: str  # "yes" where the bundle it made has a `vpn` member
 
 
 def _read(path: Path) -> bytes:
@@ -240,6 +255,78 @@ def _accept(request: enrolment.Enrolment, mine: Invitation, site: Site) -> None:
     if now() >= datetime.strptime(mine.expires, enrolment.TIME).replace(tzinfo=UTC):
         raise Refused(f"the invitation ended at {mine.expires}; invite the person again")
     _person(site, mine.person)
+    if (request.vpn_request is not None) != (mine.vpn == "yes"):
+        raise Refused("the request's vpn_request is there exactly when the bundle it answers "
+                      "has a vpn member")
+
+
+def _run_play(path: Path, playbook: str, extra: list[str], check: bool, ask: bool
+              ) -> tuple[int, dict[str, Any]]:
+    """A play through the runner: its exit code and what it reported."""
+    from .converge import play as plays
+
+    run = argparse.Namespace(site=str(path), playbook=playbook, extra=extra, check=check,
+                             diff=False)
+    seen: dict[str, Any] = {}
+
+    def body(facts: dict[str, Any]) -> int:
+        seen["facts"] = facts
+        return plays.play(run, facts)
+
+    code = cli.run_verb(body, "play", ask=ask)
+    return code, ((seen.get("facts") or {}).get("play") or {})
+
+
+def _stated(reported: dict[str, Any], key: str) -> list[dict[str, Any]]:
+    return [row for host in (reported.get("stated") or {}).values() for row in host.get(key, [])]
+
+
+def _member_of(path: Path, site: Site, login: str) -> list[str] | None:
+    """The person's groups from the holder of the memberships, asked now; None on a local site,
+    where persons.yml answers. No answer is a refusal, and nothing is kept of an earlier one."""
+    if backend(site) == "local":
+        return None
+    code, reported = _run_play(path, GROUPS_PLAY, [f"person={login}"], True, True)
+    rows = _stated(reported, "vpn_member_of")
+    if code != OK or len(rows) != 1 or "member_of" not in rows[0]:
+        why = rows[0].get("failed", "") if rows else ""
+        raise Refused(f"the holder of {login}'s memberships gave no answer, so nothing is "
+                      f"signed and nothing written{': ' + why if why else ''}; the code is kept")
+    return [str(g) for g in rows[0]["member_of"]]
+
+
+def _signed(path: Path, site: Site, request: enrolment.Enrolment, names: tuple[str, ...]
+            ) -> list[str]:
+    """The person's certificate and the signer's intermediate, signed at the online signer for
+    exactly these identities and checked as the person's machine will check them."""
+    assert request.vpn_request is not None and site.site_ca_vpn is not None
+    der = request.vpn_request.public_bytes(serialization.Encoding.DER)
+    code, reported = _run_play(path, SIGN_PLAY, [
+        f"person={request.person}", f"csr={base64.b64encode(der).decode()}",
+        f"names={' '.join(names)}"], False, True)
+    rows = _stated(reported, "vpn_signed")
+    if code != OK or len(rows) != 1 or "chain" not in rows[0]:
+        raise Refused("the online signer did not sign the request, so nothing is written and "
+                      "the code is kept")
+    domain = vpn_domain(site)
+    return enrolment.vpn_chain(
+        rows[0]["chain"], site.site_ca_vpn, request.vpn_request, request.person, domain,
+        [n for n in names if n.endswith(f".{domain}")], now())
+
+
+def _vpn_document(path: Path, site: Site, request: enrolment.Enrolment) -> bytes | None:
+    """The document of the person's VPN certificate; None, with the reason said, where no
+    segment admits them."""
+    if request.vpn_request is None:
+        return None
+    member_of = _member_of(path, site, request.person)
+    if not admitting(site, request.person, member_of):
+        _say(f"person enrol {request.person}: no vpn segment admits them: no VPN certificate "
+             "was asked for, and the four keys are written as usual")
+        return None
+    said = vpn_identity(site, request.person, member_of)
+    chain = _signed(path, site, request, said.names)
+    return enrolment.vpn_file(site.info.name, request.person, chain)
 
 
 def _position(row: CommentedMap) -> int:
@@ -315,6 +402,17 @@ def enrol(args: argparse.Namespace) -> int:
     enrolment.verify(request, envelope)
     mine = found[0]
     _accept(request, mine, site)
+    document = _vpn_document(path, site, request)
+    if document is not None:
+        target = args.out / f"{mine.person}-{site.info.name}.vpn"
+        written_doc = _beside(target, document, 0o644)
+        try:
+            os.replace(written_doc, target)
+        except BaseException:
+            written_doc.unlink(missing_ok=True)
+            raise
+        _say(f"person enrol {mine.person}: {target} written, the person's VPN certificate; "
+             "send it to them as the bundle went, by any channel")
     today = now().astimezone().date().isoformat() if args.in_person else None
     written = _write_checked(path, mine.person, request.keys, today)
     for purpose, line in request.keys.items():
@@ -353,6 +451,8 @@ def _converge(path: Path, site: Site) -> str:
 # -- status ------------------------------------------------------------------------------------
 
 STATUS_PLAY = "identity.person_status"
+GROUPS_PLAY = "network.vpn_groups"
+SIGN_PLAY = "network.vpn_sign"
 OFFBOARD_PLAY = "identity.offboard"
 
 

@@ -37,6 +37,7 @@ fundament-anchor-apply = "fundament_host.anchor:apply_main"
 # step-ca: certificate expiry, revocation on the signer's host
 fundament-cert-expiry = "fundament_host.certs:expiry_main"
 fundament-ca-revoke = "fundament_host.certs:revoke_main"
+fundament-ca-sign = "fundament_host.certs:sign_main"
 # fundament.workstation: with the seat manager's forced command and place's dcv adapter
 fundament-seat-command = "fundament_host.seat_command:main"
 fundament-place-dcv = "fundament_host.place_dcv:main"

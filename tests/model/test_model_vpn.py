@@ -194,3 +194,15 @@ def test_a_host_certificate_is_no_vpn_credential(copy_two):
     remotes = list(by_uuid["ipsec_remote"].values())
     assert remotes
     assert {r["cacerts"] for r in remotes} == {vpn["refid"]} != {site_ca["refid"]}
+
+
+def test_an_identity_is_the_login_at_the_segment_under_the_domain_lower_case(copy_two):
+    """What a person's machine reads: exactly <login>@<segment>.<vpn.domain>, no other form, and
+    the bundle's person is the login."""
+    site = copy_two.load()
+    said = vpn_identity(site, "carol")
+    domain = f"vpn.{site.info.base_domain}"
+    identities = [n for n in said.names if n.endswith(f".{domain}")]
+    assert identities == [f"carol@{segment}.{domain}" for segment in said.segments]
+    assert all(n == n.lower() for n in identities) and said.login == "carol"
+    assert said.mail not in identities
