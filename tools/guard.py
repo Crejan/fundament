@@ -29,6 +29,11 @@ refinery lands there from a worktree of its own. The rest is refused to it too.
 Everything else passes. A command the parser cannot read passes too, with a
 note: a guard that blocks on its own confusion wedges the session, and the
 worst a pass can do here is what the operator's review catches.
+
+The one exception is git itself: where the guard needs git's answer (is this the
+root checkout, which branch is checked out) and gets none (timeout, error, git
+missing), it blocks the command and says so, so the person can run it again.
+An empty answer is never read as "not this case".
 """
 
 from __future__ import annotations
@@ -53,23 +58,43 @@ AGENT_BRANCH_RE = re.compile(r"agent/[a-z0-9][a-z0-9-]*")
 LANDING_FLAGS = {"--ff-only", "-q", "--quiet"}
 
 
-def git(cwd: Path, *args: str) -> str:
+# A loaded guest answers slowly; the hook's own limit (60 s) is the ceiling, and a
+# segment asks git once at most before it is refused.
+GIT_TIMEOUT = 30
+
+
+class NoAnswer(Exception):
+    """git gave no answer the guard can read: timeout, git missing, or an error."""
+
+
+def git(cwd: Path, *args: str, ok: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess:
+    """git's answer; an exit code outside `ok` is no answer."""
     try:
-        return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True,
-                              text=True, check=False, timeout=10).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return ""
+        done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True,
+                              text=True, check=False, timeout=GIT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise NoAnswer(f"git {args[0]} did not answer in {GIT_TIMEOUT} s") from None
+    except OSError as e:
+        raise NoAnswer(f"git {args[0]} could not run: {e.strerror or e}") from None
+    if done.returncode not in ok:
+        lines = done.stderr.strip().splitlines()
+        raise NoAnswer(f"git {args[0]} failed with {done.returncode}"
+                       + (f": {lines[-1]}" if lines else ""))
+    return done
 
 
 def is_root_checkout(cwd: Path) -> bool:
     """True inside the main worktree of a repository (not a linked worktree)."""
-    git_dir = git(cwd, "rev-parse", "--path-format=absolute", "--git-dir")
-    common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    return bool(git_dir) and git_dir == common
+    out = git(cwd, "rev-parse", "--path-format=absolute", "--git-dir",
+              "--git-common-dir").stdout.split("\n")
+    if len(out) < 2 or not out[0]:
+        raise NoAnswer("git rev-parse returned no git directory")
+    return out[0] == out[1]
 
 
 def current_branch(cwd: Path) -> str:
-    return git(cwd, "branch", "--show-current")
+    """The checked-out branch; empty on a detached HEAD."""
+    return git(cwd, "branch", "--show-current").stdout.strip()
 
 
 def switches_branch(verb: str, rest: list[str], repo: Path) -> bool:
@@ -85,8 +110,13 @@ def switches_branch(verb: str, rest: list[str], repo: Path) -> bool:
         if rest[k + 1:]:
             return False  # restores paths from a tree-ish
         rest = rest[:k]
-    return any(not a.startswith("-") and (a == "-" or git(
-        repo, "rev-parse", "--verify", "--quiet", f"{a}^{{commit}}")) for a in rest)
+    return any(not a.startswith("-") and (a == "-" or is_commit(repo, a)) for a in rest)
+
+
+def is_commit(repo: Path, name: str) -> bool:
+    """Exit 1 of --quiet is git's answer "no such commit"; any other failure is none."""
+    return git(repo, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}",
+               ok=(0, 1)).returncode == 0
 
 
 def is_landing(verb: str, rest: list[str]) -> bool:
@@ -142,43 +172,58 @@ def parse(args: list[str], cwd: Path) -> tuple[Path, str, list[str]]:
     return repo, args[i], args[i + 1:]
 
 
+def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
+    reasons = []
+    repo, verb, rest = parse(args, seg_cwd)
+    if verb == "push" and not city:
+        reasons.append("git push: nobody pushes; the operator does")
+    if "--no-verify" in args:
+        reasons.append("--no-verify: the hooks are the contract, fix what they report")
+    if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED and not city:
+        reasons.append(f"git worktree {rest[0]}: worktrees come from the harness "
+                       "and the operator's cleanup removes them")
+    if verb == "branch" and any(a in ("-d", "-D", "-m", "-M") for a in rest):
+        if is_root_checkout(repo):
+            reasons.append(f"git branch {rest[0]} in the root checkout: branches are "
+                           "removed by the operator's cleanup")
+    if verb in ("update-ref", "symbolic-ref") and (
+            "refs/heads/main" in rest
+            or ("HEAD" in rest and current_branch(repo) == "main")):
+        reasons.append(f"git {verb} on main: main moves only by the operator's merge")
+    if verb == "branch" and BRANCH_FORCE & set(rest):
+        names = [a for a in rest if not a.startswith("-")]
+        names = names[:1] if {"-f", "--force"} & set(rest) else names
+        if "main" in names:
+            reasons.append("git branch on main: main moves only by the operator's merge")
+    if verb in ROOT_ONLY_VERBS and is_root_checkout(repo):
+        if not (is_landing(verb, rest) and current_branch(repo) == INTEGRATION):
+            reasons.append(f"git {verb} in the root checkout: it stays on {INTEGRATION} "
+                           "and moves only by git merge --ff-only agent/<slug> "
+                           "(make integrate/<slug>); work in the worktree your brief "
+                           "names")
+    # Only the verbs that move a branch ask which one is checked out: git status and
+    # the like never wait on git here.
+    elif (verb in MAIN_BLOCKED or verb in ("switch", "checkout")) \
+            and current_branch(repo) == "main":
+        if verb in MAIN_BLOCKED:
+            reasons.append(f"git {verb} on main: main moves only when the operator "
+                           f"takes {INTEGRATION} into it; work on your agent/<slug> "
+                           "branch")
+        elif switches_branch(verb, rest, repo):
+            reasons.append(f"git {verb} from main: this checkout stays on main")
+    return reasons
+
+
 def check(command: str, cwd: Path, city: bool = False) -> list[str]:
     reasons = []
     for seg_cwd, args in git_segments(command, cwd):
-        repo, verb, rest = parse(args, seg_cwd)
-        if verb == "push" and not city:
-            reasons.append("git push: nobody pushes; the operator does")
-        if "--no-verify" in args:
-            reasons.append("--no-verify: the hooks are the contract, fix what they report")
-        if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED and not city:
-            reasons.append(f"git worktree {rest[0]}: worktrees come from the harness "
-                           "and the operator's cleanup removes them")
-        if verb == "branch" and any(a in ("-d", "-D", "-m", "-M") for a in rest):
-            if is_root_checkout(repo):
-                reasons.append(f"git branch {rest[0]} in the root checkout: branches are "
-                               "removed by the operator's cleanup")
-        if verb in ("update-ref", "symbolic-ref") and (
-                "refs/heads/main" in rest
-                or ("HEAD" in rest and current_branch(repo) == "main")):
-            reasons.append(f"git {verb} on main: main moves only by the operator's merge")
-        if verb == "branch" and BRANCH_FORCE & set(rest):
-            names = [a for a in rest if not a.startswith("-")]
-            names = names[:1] if {"-f", "--force"} & set(rest) else names
-            if "main" in names:
-                reasons.append("git branch on main: main moves only by the operator's merge")
-        if verb in ROOT_ONLY_VERBS and is_root_checkout(repo):
-            if not (is_landing(verb, rest) and current_branch(repo) == INTEGRATION):
-                reasons.append(f"git {verb} in the root checkout: it stays on {INTEGRATION} "
-                               "and moves only by git merge --ff-only agent/<slug> "
-                               "(make integrate/<slug>); work in the worktree your brief "
-                               "names")
-        elif current_branch(repo) == "main":
-            if verb in MAIN_BLOCKED:
-                reasons.append(f"git {verb} on main: main moves only when the operator "
-                               f"takes {INTEGRATION} into it; work on your agent/<slug> "
-                               "branch")
-            elif switches_branch(verb, rest, repo):
-                reasons.append(f"git {verb} from main: this checkout stays on main")
+        try:
+            reasons += segment_reasons(seg_cwd, args, city)
+        except NoAnswer as e:
+            # Stop at the first: one dead git must not cost a timeout per segment.
+            reasons.append(f"could not ask git ({e}); refused because the guard "
+                           "cannot tell whether this is allowed, run it again")
+            break
     return reasons
 
 

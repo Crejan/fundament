@@ -143,3 +143,35 @@ def test_head_moves_on_main_are_refused(guard, repo: Path, on_main: Path):
     assert guard("git update-ref HEAD abc", on_main).returncode == 2
     assert guard("git symbolic-ref HEAD refs/heads/other", on_main).returncode == 2
     assert guard("git update-ref HEAD abc", wt).returncode == 0
+
+
+@pytest.fixture(params=["missing", "failing"])
+def dead_git(request, tmp_path: Path) -> dict:
+    """The environment of a guard whose git gives no answer: not on the PATH, or
+    exiting with an error. The guard itself runs for real."""
+    bin_dir = tmp_path / "dead-git-bin"
+    bin_dir.mkdir()
+    if request.param == "failing":
+        stub = bin_dir / "git"
+        stub.write_text("#!/bin/sh\necho 'fatal: stub' >&2\nexit 128\n")
+        stub.chmod(0o755)
+    return {"PATH": str(bin_dir)}
+
+
+@pytest.mark.parametrize("command", [
+    "git am x.patch", "git commit -m x", "git switch -c other",
+    "git branch -D other", "git update-ref HEAD abc",
+])
+def test_a_guard_that_gets_no_answer_from_git_blocks(run_tool, repo: Path, dead_git: dict,
+                                                     command: str):
+    payload = json.dumps({"tool_input": {"command": command}, "cwd": str(repo)})
+    r = run_tool("guard.py", stdin=payload, env={"GC_SESSION_ID": "", **dead_git})
+    assert r.returncode == 2 and "could not ask git" in r.stderr, command
+
+
+def test_a_command_that_needs_no_answer_from_git_passes_without_it(run_tool, repo: Path,
+                                                                   dead_git: dict):
+    for command in ("git status", "git log --oneline", "git worktree list", "make check"):
+        payload = json.dumps({"tool_input": {"command": command}, "cwd": str(repo)})
+        r = run_tool("guard.py", stdin=payload, env={"GC_SESSION_ID": "", **dead_git})
+        assert r.returncode == 0, command
