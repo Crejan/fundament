@@ -30,7 +30,7 @@ argument_specs:
           of the modules MeshCentral loads for this configuration; empty takes the role's own.
       meshcentral_node_series:
         type: str
-        default: node_22.x
+        default: node_24.x
         description: The NodeSource repository's series, node_<major>.x; the host's Node moves with it.
       meshcentral_acme_cert_dir:
         type: path

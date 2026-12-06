@@ -105,14 +105,15 @@ are lists now, under the names with an `s`; they are bound, so no site value cha
 
 From the release where the remote console's role installs MeshCentral from a lock
 ([../enroll.md#the-release](../enroll.md#the-release)). No site file changes. The next converge of
-the console's host moves its Node to the 22 series, installs MeshCentral 1.3.2 over whatever release
+the console's host moves its Node to the 24 series (a host on 22 moves at that converge, the role
+installs `nodejs=24.*`), installs MeshCentral 1.3.2 over whatever release
 the host picked on the day of its first install, and restarts the service once; `meshcentral-data`
 stays. In a scratch container an account made under 1.3.1 was still there after the converge; a
 database with devices and a history was not tried.
 
 | File or step | Change |
 |---|---|
-| `services.yml` or a class, a stated `meshcentral_node_series: node_20.x` | delete it: the run fails, the release needs Node 22.21.1 or later |
+| `services.yml` or a class, a stated `meshcentral_node_series: node_20.x` or `node_22.x` | `node_20.x`: delete it, the run fails, the release needs Node 22.21.1 or later. `node_22.x` runs, but holds the host on 22, whose support ends 2027-04-30: delete it to follow the product |
 | the console's host | reaches `deb.nodesource.com` and `registry.npmjs.org` at the converge, GitHub at the first start after it for the agent binaries |
 | a module or an update made by hand under `/opt/meshcentral` | gone: the tree is the lock's, and the web interface no longer updates |
 

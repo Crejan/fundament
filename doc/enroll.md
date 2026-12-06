@@ -241,7 +241,7 @@ takes the `google` preset with the workspace's `customer_id` and that group by m
 [administrators under Google](#administrators-under-google)).
 
 The console of machines with AMT, on the provider of a `remote-console` service. Node from NodeSource
-(`meshcentral_node_series`, `node_22.x`; the key armored, under `signed-by`), MeshCentral from npm under
+(`meshcentral_node_series`, `node_24.x`; the key armored, under `signed-by`), MeshCentral from npm under
 `/opt/meshcentral`. It runs as root, for 443 and the ACME key; separating it is largely symbolic for a
 tool with root-equivalent control over the hardware.
 
