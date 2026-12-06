@@ -29,7 +29,8 @@ PART = "example-away"
 KEY = "example-home.example.org+example-away"
 ROLE = ROOT / "collections" / "ansible_collections" / "fundament" / "storage" / "roles" / "pack"
 STORAGE = ("pools:\n  tank: {{host: {host}, key: prompt}}\n"
-           "datasets:\n  tank/homes: {{parent: true, homes: {{quota: 20G}}}}\n")
+           "datasets:\n  tank/homes: {{parent: true, homes: {{quota: 20G}}}}\n"
+           "  tank/homes/bench-runner: {{}}\n")
 
 
 @pytest.fixture

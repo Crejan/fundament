@@ -33,6 +33,7 @@ from ._parse import prefix_of, ref_of
 from .derived import rendered_flows
 from .entities import BMC_INTERFACE, Host, Part, Ref, Row, Segment, Site
 from .firewalls import firewall_off, firewall_role
+from .homes import home_logins, homes_parents
 from .masquerade import host_rules
 from .params import role_values, split_key
 from .people import active_deliveries
@@ -161,10 +162,16 @@ def controller_of(c: Check, part: Part, home: Site, segments: set[str], groups: 
 
 
 def home_problems(part: Part, home: Site) -> list[str]:
-    """`homes`: each entry a login the site knows, a person's or an account's."""
+    """`homes`: each entry a login the site knows, a person's or an account's, and where the
+    site has a homes parent one with a home below it: the pack sends datasets."""
     known = set(home.persons) | set(home.identity.accounts)
-    return [f"{PARTS_DIR}/{part.name}.yml homes: {login} is no person and no account of site "
-            f"{part.site}" for login in part.homes if login not in known]
+    where = f"{PARTS_DIR}/{part.name}.yml homes"
+    have = home_logins(home) if homes_parents(home) else known
+    return [f"{where}: {login} is no person and no account of site {part.site}"
+            if login not in known else
+            f"{where}: {login} has no home in site {part.site}: neither an enabled person nor "
+            "an account whose home lies in a share of a homes parent"
+            for login in part.homes if login not in known or login not in have]
 
 
 def _travels(part: Part, home: Site, name: str) -> bool:

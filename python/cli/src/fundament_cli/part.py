@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from fundament_model import ModelError, load_site
+from fundament_model.homes import holds_homes
 from fundament_secrets.errors import StoreDenied
 from fundament_secrets.site import add_site_option, parts_of
 
@@ -127,6 +128,8 @@ def plan(site: Any, where: str) -> tuple[list[Run | Act], list[str]]:
         "-e archive=<ipa-full-...>")) for name in copies]
     for name in part.shares:
         share = site.storage.shares[name]
+        if holds_homes(site, share):
+            continue  # its content is the part's `homes`, which the pack sends
         steps.append(Act(f"share/{name}", (
             f"share {name}: `fundament part pack --site {where}` sends its dataset {share.dataset} "
             f"from site {part.site}, before the twins are converged."

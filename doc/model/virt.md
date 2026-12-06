@@ -143,9 +143,10 @@ A mount is its guest and its `path`: a path twice on one guest
 is refused. `guest_mounts(site, host)` gives the rows in the order of their
 source's name and no number: the mount number (`mpN`) is the hypervisor's,
 and the container role keeps the one the live config holds for each path,
-gives a new path the lowest number nobody holds (a fresh guest numbers in
-the rows' order) and never reuses or removes a number the model no longer
-has. `slot` pins a number where something outside the product expects it
+gives a new path the lowest number nobody holds between those of the mounts
+above and below its path, and never reuses or removes a number the model no
+longer has. Below a mount of a homes parent each home has a derived row
+([storage.md#homes](storage.md#homes)). `slot` pins a number where something outside the product expects it
 (a hand-written hook, a backup exclusion by `mpN`); a slot pinned twice is
 refused at load, a pinned slot that holds another path at converge. The source of a dataset mount on the parent is the dataset's
 on-host mountpoint

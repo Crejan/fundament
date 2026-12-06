@@ -36,6 +36,7 @@ def test_the_client_binding(hosted, copy_hosted):
     assert bound["ldap_client_mkhomedir"] is True
     storage = copy_hosted.data("storage.yml")
     storage["shares"]["shared-nfs"]["mount"]["path"] = "/home"
+    storage["datasets"]["data/shared"]["homes"] = {"quota": "10G"}
     copy_hosted.write("storage.yml", storage)
     assert bind_ldap_client(copy_hosted.load(), "desk1")["ldap_client_mkhomedir"] is False
 

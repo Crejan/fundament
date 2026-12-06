@@ -625,6 +625,33 @@ patches it and restarts the service once.
 | a stated `meshcentral_version` with `meshcentral_lock_dir` | the patch has to apply to that release, else the run fails and the old tree stays |
 | at Google, with `groups_api: google` | allow what the section above lists, put the administrators into the group as direct members, then run its hand check; until the group reads, an OIDC sign-in takes site administration from the account, as before |
 
+### Every home is a dataset
+
+From the release where each home is a dataset of the homes parent
+([../adr/each-home-is-a-dataset-of-the-homes-parent.md](../adr/each-home-is-a-dataset-of-the-homes-parent.md)).
+A site without a `homes` block and without a share mounted at `/home` changes nothing.
+
+| File or step | Change |
+|---|---|
+| `storage.yml`, the share mounted at `/home` | names the homes parent as its `dataset`; the load refuses one that does not |
+| `storage.yml`, the parent's `mounts`, where the share's server is a container | one row `{host: <server>, path: <export>}`, none for a server that is the pool's host |
+| `storage.yml`, the share | `export` is that path; no `crossmnt: false`; the export root is `root:root 0755` where the share states no `owner` |
+| `persons.yml`, a hosted-ldap site | a row for everyone who gets a home or a scratch directory ([../model/people.md#a-hosted-directory](../model/people.md#a-hosted-directory)); with the first one, what `people.yml` requires once a person exists (`retention_days`, `recovery_max_hours`) and `mail` where a delivery of the profile addresses by it |
+| `storage.yml`, a row of one home `<parent>/<login>` | no `quota`: the person's `quotas.home` or the parent's `homes.quota`. A row that only mounts the home below the parent's mount can go |
+| `parts/<part>.yml`, a part that serves the homes | the parent's mount into its server in the part's `storage`; each login of `homes` has a home in the site, and needs no row to be received |
+| `fundament check` | every quota of a home is a size such as `50G` |
+| `fundament converge --check` | per pool host the homes it creates and the refquotas it raises or keeps; per container the mounts and their numbers |
+| the converge | existing homes are found by name and left as they lie; a refquota is only raised; a home root still owns is given to its account |
+
+Homes a site already has as datasets below the parent need no row. Three things stop the run, each
+by name: a dataset of a home that is not mounted below the parent's mountpoint (state its row with
+`properties.mountpoint`, or move it by hand); a container that holds homes at mount numbers below
+any left for the parent's new mount (stop it, `pct set <vmid> -delete mp<n>` as named, converge
+again); and a home mount already at another number than a row pins. A parent mount added above homes
+a running container holds hides them until its next start: plan that converge as an outage of the
+file server and restart it. A mount at another path than `<mount path>/<login>` is named and left.
+An existing home with no refquota gets none: set it by hand with the command the run prints.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

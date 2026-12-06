@@ -28,6 +28,7 @@ from .entities import Cpu, HardwareProfile, ProfileRow, Site
 from .entitlements import group_limits
 from .errors import ModelError
 from .guests import cluster_of, reach_hop
+from .homes import homes_on_pools, served_homes
 from .idp import idp_service
 from .machine import isolated_flavour
 from .memo import per_site
@@ -230,6 +231,9 @@ PREDICATES: dict[str, Predicate] = {
         "The host's pools hold a scratch dataset, or it serves the NFS share of one.",
         lambda site, host: bool(scratch_datasets_on(site, host)
                                 or scratch_shares_on(site, host))),
+    "homes": Predicate(
+        "The host's pools hold the dataset of a home, or it serves the share of their parent.",
+        lambda site, host: bool(homes_on_pools(site, host) or served_homes(site, host))),
     "network_homes": Predicate(
         "A managed host that mounts /home, or a path below it, from a share another host "
         "serves.", network_homes),

@@ -4,6 +4,10 @@ The model knows a mount by its guest and its path; the number is the hypervisor'
 guest holds today keeps its number, a new path takes the lowest number nobody holds, and a row
 that pins `slot` takes that one (the role refuses it where another path holds it). A number the
 live config holds for a path the model no longer has is a stray: never reused, never removed.
+
+Proxmox mounts a container's `mpN` in number order, so a mount below another's path has the higher
+number or the other hides it (`ordered`): a new path takes the lowest free number between those of
+the mounts above and below it, and a held or pinned one on the wrong side is refused.
 """
 
 import re
@@ -42,34 +46,70 @@ def incus_mount_points(devices):
     return out
 
 
-def mount_numbers(mounts, live):
+def _below(path, other):
+    return path.startswith(other.rstrip("/") + "/")
+
+
+def _number(row, held, taken, ordered):
+    """The lowest free number for a new row; `ordered`, between the mounts above and below."""
+    dest = row["dest"]
+    low, high = -1, NUMBERS
+    if ordered:
+        low = max((n for p, n in held.items() if _below(dest, p)), default=-1)
+        high = min((n for p, n in held.items() if _below(p, dest)), default=NUMBERS)
+    free = next((n for n in range(low + 1, high) if n not in taken), None)
+    if free is None:
+        if high < NUMBERS:
+            child = min((p for p, n in held.items() if n == high and _below(p, dest)))
+            raise AnsibleFilterError(
+                f"no free mount number below mp{high} {child} for {dest}, which would hide it; "
+                f"`pct set <vmid> -delete mp{high}` by hand, and the next run numbers both")
+        raise AnsibleFilterError(f"no free mount number for {dest}")
+    return free
+
+
+def mount_numbers(mounts, live, ordered=False):
     """The model's mount rows, in their order, each with `slot` (its number) and `why`:
     `pinned` (the row's own `slot`), `kept` (the live config holds the path there) or `new`
-    (the lowest number neither pinned, live nor given before). A pinned row whose path the live
-    config holds under another number carries that number as `moved_from`."""
+    (the lowest number neither pinned, live nor given before; `ordered`, above the mounts over
+    its path and below the ones under it). A pinned row whose path the live config holds under
+    another number carries that number as `moved_from`."""
     live = {int(n): p for n, p in (live or {}).items()}
     where = {}
     for n in sorted(live):
         where.setdefault(live[n], n)
     pinned = {int(r["slot"]) for r in mounts if r.get("slot") is not None}
     taken = set(live) | pinned
-    out = []
-    for row in mounts:
-        row = dict(row)
+    out = [dict(row) for row in mounts]
+    held = dict(where)
+    for row in out:
         if row.get("slot") is not None:
             row["slot"], row["why"] = int(row["slot"]), "pinned"
-            held = where.get(row["dest"])
-            row["moved_from"] = held if held is not None and held != row["slot"] else None
+            before = where.get(row["dest"])
+            row["moved_from"] = before if before is not None and before != row["slot"] else None
         elif row["dest"] in where:
             row["slot"], row["why"], row["moved_from"] = where[row["dest"]], "kept", None
         else:
-            free = next((n for n in range(NUMBERS) if n not in taken), None)
-            if free is None:
-                raise AnsibleFilterError(f"no free mount number for {row['dest']}")
-            row["slot"], row["why"], row["moved_from"] = free, "new", None
+            continue
+        held[row["dest"]] = row["slot"]
+    # A path above takes its number before the paths under it.
+    for row in sorted((r for r in out if "why" not in r), key=lambda r: r["dest"].count("/")):
+        row["slot"] = _number(row, held, taken, ordered)
+        row["why"], row["moved_from"] = "new", None
         taken.add(row["slot"])
+        held[row["dest"]] = row["slot"]
+    for row in out:
         row["said"] = f"mp{row['slot']} {row['dest']}: {_WHY[row['why']]}"
-        out.append(row)
+        if not ordered:
+            continue
+        for path, n in sorted(held.items()):
+            if _below(row["dest"], path) and n > row["slot"]:
+                raise AnsibleFilterError(
+                    f"mp{row['slot']} {row['dest']} is numbered below mp{n} {path}, which would "
+                    f"hide it at the guest's next start; `pct set <vmid> -delete "
+                    f"mp{row['slot']}` by hand, and the next run numbers it above")
+        if row["why"] == "new" and any(_below(p, row["dest"]) for p in where):
+            row["said"] += "; the mounts under it are hidden until the guest's next start"
     return out
 
 

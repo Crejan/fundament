@@ -1,0 +1,66 @@
+---
+# A container's mounts against its live config (`_ct_config`); `_ct_homes_only` sets the new
+# homes alone.
+# A mount is its path; the number is the live config's. A path the guest holds keeps
+# its `mpN`, a new one takes the lowest number nobody holds between the mounts above and below
+# its path, a pinned `slot` is taken as it is. A number the model no longer has is never reused and never
+# removed here: `pct set -delete mpN` is the operator's, after the guest no longer needs it.
+- name: "Number the mounts of {{ _ct.name }} from its live config"
+  ansible.builtin.set_fact:
+    _ct_mounts: "{{ _ct.mounts | fundament.virt.mount_numbers(_ct_live_mps, ordered=true) }}"
+    _ct_mount_strays: "{{ _ct.mounts | fundament.virt.mount_strays(_ct_live_mps) }}"
+  vars:
+    _ct_live_mps: "{{ _ct_config.stdout | fundament.virt.pct_mount_points }}"
+
+- name: "Say which number each mount of {{ _ct.name }} has, and why"
+  ansible.builtin.debug:
+    msg: "{{ [_ct.name ~ ': mount numbers'] + _ct_mounts | map(attribute='said') | list
+             + _ct_mount_strays | map(attribute='said') | list }}"
+  when: _ct_mounts | length > 0 or _ct_mount_strays | length > 0
+
+# `pct set -mpN` replaces whatever holds slot N, without error: a pinned slot the live config
+# gives to another target is refused, a changed option on the same target applies; so is a
+# pinned path the live config holds under another number (two numbers, one target).
+- name: "Refuse a pinned mount slot of {{ _ct.name }} that holds another mount"
+  ansible.builtin.assert:
+    that:
+      - _live_mp == '' or (_live_mp is search(',mp=' ~ (item.dest | regex_escape) ~ '(,|$)'))
+      - item.moved_from is none
+    fail_msg: >-
+      mp{{ item.slot }} on {{ _ct.name }} is `{{ _live_mp or '(none)' }}`, and {{ item.dest }} is
+      {{ ('mp' ~ item.moved_from) if item.moved_from is not none else 'nowhere' }} today. Pin
+      the number the guest holds, or drop the pin and let the live number stand.
+    quiet: true
+  vars:
+    _live_mp: "{{ _ct_config.stdout | regex_search('(?m)^mp' ~ item.slot ~ ': .*$') | default('', true) }}"
+  loop: "{{ _ct_mounts | selectattr('why', 'equalto', 'pinned') | list }}"
+  loop_control:
+    label: "mp{{ item.slot }} -> {{ item.dest }}"
+
+- name: "Say which mounts of {{ _ct.name }} the real run sets"
+  ansible.builtin.debug:
+    msg:
+      - "{{ _ct.name }}: pct set {{ _vmid }} -mp{{ item.slot }} ({{ item.why }})"
+      - "before: {{ _ct_config.stdout | regex_search('(?m)^mp' ~ item.slot ~ ': .*') | default('(none)', true) }}"
+      - "after:  mp{{ item.slot }}: {{ _mp }}"
+  vars: &ct_mp_vars
+    _mp: "{{ item.src }},mp={{ item.dest }}{{ ',ro=1' if item.ro else '' }}"
+  # In number order, so a running guest gets a mount before the ones under its path.
+  loop: &ct_mp_rows >-
+    {{ (_ct_mounts | selectattr('home', 'defined') if _ct_homes_only | default(false)
+        else _ct_mounts) | sort(attribute='slot') }}
+  loop_control: &ct_mp_label
+    label: "mp{{ item.slot }} {{ item.src }} -> {{ item.dest }}"
+  when:
+    - ansible_check_mode
+    - &ct_mp_when "('mp' ~ item.slot ~ ': ' ~ _mp) not in _ct_config.stdout_lines"
+  changed_when: true
+
+- name: "Add the mounts of {{ _ct.name }}"
+  ansible.builtin.command:
+    argv: [pct, set, "{{ _vmid }}", "-mp{{ item.slot }}", "{{ _mp }}"]
+  vars: *ct_mp_vars
+  loop: *ct_mp_rows
+  loop_control: *ct_mp_label
+  when: *ct_mp_when
+  changed_when: true

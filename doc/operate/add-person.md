@@ -36,6 +36,9 @@ Details per backend: [../model/people.md#persons](../model/people.md#persons),
   `none`; read on a local site), `profile`, `mail` where a delivery the profile switches on
   needs it, `enabled: true`, plus `groups` and `uid` as the table says. Fields:
   [../../model/README.md#personsyml](../../model/README.md#personsyml).
+  On every backend the row is what gives the person a home dataset and a scratch directory,
+  where the site has them; its `quotas.home`, or the profile's, is the home's refquota
+  ([../model/storage.md#homes](../model/storage.md#homes)).
 - `people.yml`: a profile only when no existing one fits. A profile holds exactly one role group
   plus entitlements, and names every active delivery on or off
   ([../model/people.md#person-profiles](../model/people.md#person-profiles)).
@@ -62,7 +65,9 @@ group.
 - **Operator, local:** `fundament converge --limit <class> --check`, then the real run, for
   each class whose access the role group is in. The gate generates `person/<login>/password`
   where the login uses a password, and `local_accounts` sets it on every host that admits the
-  person. The handover: `fundament secret get person/<login>/password --print` on the
+  person. Where the site has homes, the person's is made by the converge of the homes' pool host
+  and given by the file server's; a converge limited to other classes leaves it to
+  `fundament play storage.make_homes`. The handover: `fundament secret get person/<login>/password --print` on the
   operator's terminal, the value to the person out of band (in person or by a channel the
   site trusts), then the scrollback cleared. There is no first-login change: the stored value is the password,
   and a `passwd` on a host is undone by the next converge. SSH takes no password, so a
@@ -91,11 +96,18 @@ group.
   membership after creation (`ipa group-add-member`, `ipa group-remove-member`); re-enabling a
   leaver, a uid change, a password reset; the certificate:
   `fundament play identity.issue_certificate -e host=<directory server> -e person=<login>`;
-  home, off-site account and deliveries, which no product step runs on any backend; approval
+  off-site account and deliveries, which no product step runs on any backend; approval
   keys ([below](#approval-keys)).
 - **Operator, hosted-ldap:** `fundament play identity.onboard -e person=<login> --check`, then
   without `--check`; the run names the initial password's ref to read with `get --print`
   ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
+- **The home** on a directory or hosted-ldap site: `identity.onboard` ends with
+  `storage.make_homes`, which makes the missing home datasets, mounts them into the file server's
+  container and gives each its person. Expect the person's home among the created datasets; a
+  line `no account <login> on this host yet` means the server does not resolve them yet: run
+  `fundament play storage.make_homes` again once `getent passwd <login>` on the server answers.
+  Until then the home is root's and the person cannot write it
+  ([../storage.md#homes](../storage.md#homes)).
 - **`identity.onboard` is the operator's** on either backend: it sets a first password from the
   store, so an agent session never runs it, `--check` included.
 

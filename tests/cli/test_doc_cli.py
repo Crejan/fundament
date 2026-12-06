@@ -810,9 +810,19 @@ GATE = "example-away-porch"
 # forward of the gate's ssh at its address at home for the entry; the homes of a person and of the
 # shared account; the site's shares the twin of its keeper serves. The part's own flow `admin-ssh`
 # admits ssh from the gate to its desk.
+
+
+def _homes_parent(node: str) -> dict:
+    """A homes parent on the node's pool, mounted into the keeper at the homes share's export."""
+    return {"pools": {"tank": {"host": node, "key": "none"}},
+            "datasets": {"tank/people": {"parent": True, "homes": {"quota": "10G"},
+                                         "mounts": [{"host": "vault", "path": "/srv/homes"}]}}}
+
+
 AWAY_PART = {
     "twins": ["vault", "porch"], "homes": ["fay", "booth"],
     "shares": ["homes", "team", "library", "keys"],
+    "storage": _homes_parent("case"),
     "segments": {"home": {"role": "internal", "prefix": "192.0.2.64/26"}},
     "services": {"entry": {
         "type": "ssh-bastion", "provided_by": {"host": "porch"}, "segments": ["office"],
@@ -842,12 +852,14 @@ def _away(tmp_path: Path) -> Path:
                 "sec": "sys", "mount": {"path": path, "classes": classes,
                                         **({"options": list(options)} if options else {})}}
     # The homes at /home; a share the gate mounts writable, one it mounts read-only, one it lacks.
-    (site_dir / "storage.yml").write_text(yaml.safe_dump({"shares": {
-        name: share(name, *row) for name, row in {
-            "homes": ("/home", ["bastion", "workstation"]),
-            "team": ("/srv/team", ["bastion"]),
-            "library": ("/srv/library", ["bastion"], "ro"),
-            "keys": ("/srv/keys", ["workstation"])}.items()}}))
+    shares = {name: share(name, *row) for name, row in {
+        "homes": ("/home", ["bastion", "workstation"]),
+        "team": ("/srv/team", ["bastion"]),
+        "library": ("/srv/library", ["bastion"], "ro"),
+        "keys": ("/srv/keys", ["workstation"])}.items()}
+    shares["homes"]["dataset"] = "tank/people"
+    (site_dir / "storage.yml").write_text(yaml.safe_dump(
+        {**_homes_parent("rack"), "shares": shares}))
     with (site_dir / "policy.yml").open("a") as rows:
         rows.write("  entry-ssh: {from: {segment: office}, to: {service: entry}, action: allow}\n")
 
@@ -998,47 +1010,6 @@ def test_the_reference_needs_no_site(tmp_path, capsys):
 ])
 def test_a_backup_schedule_reads_in_words_and_an_unknown_one_stays_quoted(spec, words):
     assert users.calendar_words(spec) == words
-
-
-def _home_line(site_dir: Path) -> str:
-    page = doc.user_tree(load_site(site_dir), site_dir)[0]["profiles/staff.md"]
-    return next(line for line in page.splitlines() if line.startswith("- **Your home**"))
-
-
-def _homes_share_naming_no_dataset(tmp_path: Path) -> Path:
-    """`example` with the homes share naming no dataset: its server binds the per-person
-    children of the homes parent outside the product."""
-    site_dir = tmp_path / "example"
-    shutil.copytree(SITES / "example", site_dir)
-    storage = site_dir / "storage.yml"
-    text = storage.read_text()
-    assert text.count("    dataset: tank/homes\n") == 1
-    storage.write_text(text.replace("    dataset: tank/homes\n", ""))
-    return site_dir
-
-
-def test_a_homes_share_naming_no_dataset_is_kept_as_the_homes_parent_its_server_reaches(
-        tmp_path):
-    named = _home_line(SITES / "example")
-    assert "Kept: snapshots kept: " in named and "backed up" in named
-    assert _home_line(_homes_share_naming_no_dataset(tmp_path)) == named
-
-
-def test_a_server_reaching_two_homes_parents_leaves_its_homes_share_not_stated(tmp_path):
-    site_dir = _homes_share_naming_no_dataset(tmp_path)
-    storage = site_dir / "storage.yml"
-    storage.write_text(storage.read_text()
-                       .replace("pools:\n", "pools:\n  own:\n    host: store\n    key: none\n")
-                       .replace("datasets:\n", "datasets:\n  own/homes: {homes: {quota: 10G}}\n"))
-    assert _home_line(site_dir).endswith("Kept: not stated.")
-
-
-def test_a_share_off_home_naming_no_dataset_takes_no_homes_parent(tmp_path):
-    """`scratch` is served by the homes server, mounted off /home and names no dataset."""
-    site = load_site(_homes_share_naming_no_dataset(tmp_path))
-    share = site.storage.shares["scratch"]
-    assert share.dataset is None and not share.mount_path.startswith("/home")
-    assert users.share_dataset(site, share) is None
 
 
 def test_a_dataset_outside_the_snapshot_roots_is_stated_without_snapshots(sites):

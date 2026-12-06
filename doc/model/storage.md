@@ -45,30 +45,58 @@ dataset marked `parent` caps its children one by one, so its `quota` is a
 ZFS `quota`, anywhere else a `refquota`.
 
 A `received` dataset is created by its first `zfs receive`, never by the
-converge. `homes` marks the parent of the per-person homes, one per pool
-host. A dataset without a `mountpoint` of its own mounts below its nearest
-ancestor's, as ZFS inherits it.
+converge, and a guest that mounts one is built only once it has arrived
+([../virt.md#lxc_container](../virt.md#lxc_container)). A dataset without a
+`mountpoint` of its own mounts below its nearest ancestor's, as ZFS inherits it.
 
-The product discovers no home on a node and derives no per-person bind. A home
-that must reach the file server by itself, typically one received from another
-site, is stated as a dataset under the parent, with a mount row into the file
-server's home tree:
+## Homes
+
+`homes: {quota}` marks the parent of the homes, one per pool host. Under it
+every home is a dataset of its own, `<parent>/<login>`, and no row states it:
+`homes.homes(site)` derives one for every enabled person row, on every kind of
+site, and for every service or shared account whose `home` lies directly under
+the path a share of the parent is mounted at, named as that path's last element
+and owned by the account
+([../adr/each-home-is-a-dataset-of-the-homes-parent.md](../adr/each-home-is-a-dataset-of-the-homes-parent.md)).
+
+- Its `refquota` is the person's `quotas.home`, else their profile's, else
+  `homes.quota`; an account's is `homes.quota`. A size such as `50G`. The
+  converge raises a live refquota and never lowers one.
+- A share mounted at `/home` names a dataset with a `homes` block. Where its
+  server is a container, the site writes the parent's mount row at the export,
+  of the whole dataset:
 
 ```
-tank/data/homes/someone:
-  received: true
-  mounts: [{host: files, path: /home/someone}]
+datasets:
+  tank/homes:
+    parent: true
+    homes: {quota: 50G}
+    mounts: [{host: files, path: /home}]
+shares:
+  homes: {service: files, dataset: tank/homes, export: /home, clients: staff, sec: krb5p,
+          mount: {path: /home, classes: [workstation]}}
 ```
 
-The share that exports that tree may name no `dataset`, since its directory is
-the guest's own and the homes arrive through mount rows; the server's snapshot
-primer then has no home root (`nfs_server_home_root` empty). The handbook and
-the user guide state how such a share mounted at `/home` is kept from the
-homes parent on a pool its server could mount (its own, or a container's
-node's) where there is exactly one, and "not stated" otherwise. The login keeps
-its realm's spelling in the path ([people.md](people.md#logins)). A received
-home's source must exist before the guest starts: `lxc_container` refuses until it
-has arrived ([../virt.md#lxc_container](../virt.md#lxc_container)).
+- Every container the parent is mounted into gets, below each whole mount of
+  it, a mount row per home (`homes.derived_mounts`): a bind of the parent
+  carries no dataset below it. `lxc_container` numbers a path above before the
+  paths under it, as `pct` mounts in number order.
+- The share's NFS export carries `crossmnt` (a stated `false` is refused) and
+  its export root defaults to `root:root 0755`.
+- Its server serves persons (`people.serves_persons`), and on a local site it
+  carries the accounts that own a home too.
+- A home is found by its name; an existing dataset is used as it lies. A row
+  `<parent>/<login>` is written only for what a home has of its own: a
+  `mountpoint` other than the one below the parent, further mounts, a snapshot
+  policy, `received`. It states no `quota`.
+- A `received` row is never created, sized, owned or written. In a part, the
+  logins of the part's `homes` are received homes without a row; one that has no
+  home there is refused.
+- A person who is `enabled: false` has no home in the model: its dataset stays
+  as it is, and nothing removes it.
+
+`homes.homes_on_pools` and `served_homes` are the queries, `bindings.bind_homes`
+the binding ([../storage.md#homes](../storage.md#homes)).
 
 ## Scratch
 
@@ -78,9 +106,9 @@ share is an NFS share like the homes', with the site's transport security (`sec:
 `sys` inside `xprtsec: mtls`), and its mount row puts it at `/scratch` on the classes that mount
 the homes. Whether a site has one is the site's: the block is the switch.
 
-- `quota` is per person, a ZFS `userquota@<uid>`, not a child dataset per person: one dataset
-  keeps one export and one mount (a child created later would not reach a running container's
-  bind mount), and `zfs userspace` gives usage per person without a walk.
+- `quota` is per person, a ZFS `userquota@<uid>`, not a child dataset per person as a home is:
+  one dataset keeps one export and one mount, and `zfs userspace` gives usage per person without
+  a walk.
 - `compression` (default `zstd`) is a dataset property (`dataset_properties`); `dedup` is set
   by the scratch role after its version check, on this dataset only, never the pool. Dedup
   takes `dedup_table_quota`, which caps the pool's table and is the pool's.

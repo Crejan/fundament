@@ -92,9 +92,13 @@ a group the part has none of, the load refuses and names the key to write.
 delivery whose type has no provider in the part is off, with its params, in every profile and
 for every person: nothing is refused and nothing is written for it (`part.without_deliveries`).
 
-**Homes.** An entry of `homes` is a login the site knows, a person's or an account's; one it
-does not know is refused. It is kept on the part (`Part.homes`) for the pack
-([What the pack sends](#what-the-pack-sends)); the load derives nothing from it.
+**Homes.** An entry of `homes` is a login the site knows, a person's or an account's, and where
+the site has a homes parent one with a home below it ([storage.md#homes](storage.md#homes));
+another is refused. It is kept on the part (`Part.homes`) for the pack
+([What the pack sends](#what-the-pack-sends)), and in the part's load that home is `received`,
+with or without a row: the part's converge never creates, sizes or gives it. Every other home of
+the part's load is made there, empty. A share of the homes parent listed under `shares` brings
+the share, not its content.
 
 ## Segments
 
@@ -261,12 +265,12 @@ hosts is read from the two loads together, `fundament_model.pack.plan`:
 | Sent | From, in the site | Onto, in the part |
 |---|---|---|
 | each home of `homes` | `<homes parent>/<login>`, the one dataset of `storage.yml` with `homes` | `<homes parent>/<login>` of the part's `storage` |
-| each share of `shares` | the share's `dataset` | the same share's `dataset` in the part, stated under its `storage` |
+| each share of `shares` but one of a homes parent | the share's `dataset` | the same share's `dataset` in the part, stated under its `storage` |
 | the newest full directory archive, where the part holds a restored copy (`restored_copy`) | the dataset mounted at the directory server's backup directory | the dataset mounted at the copy's backup directory |
 
 A home and a share travel as datasets and the archive between two datasets; what no dataset
 holds is not sent, the pack names it as left to a hand, and `fundament check` asks no pack of
-it. A share's dataset, and a listed home the part states, is `received`
+it. A share's dataset, and a listed home the part states a row of, is `received`
 ([storage.md#pools-and-datasets](storage.md#pools-and-datasets)): the first pack creates it.
 One the part's node creates instead is empty and refuses the pack whole
 ([findings.md#finding-part-creates-pack-target](findings.md#finding-part-creates-pack-target)).

@@ -207,6 +207,10 @@ profiles:
       # node's datasets are the hypervisor profile's, in phase storage after this table's rows.
       - {role: fundament.storage.nfs_scratch, phase: service, when: nfs_scratch,
          os: [debian, ubuntu], bind: nfs_scratch}
+      # One dataset per home under a homes parent, and on the server its owner; the
+      # containers' mounts of them are lxc_container's, after this.
+      - {role: fundament.storage.homes, phase: service, when: homes, os: [debian, ubuntu],
+         bind: homes}
   # fundament.virt: a Proxmox node, then what it carries; the guests converge themselves in
   # their own tier after this one.
   hypervisor:
@@ -233,7 +237,8 @@ profiles:
          bind: container_state_datasets, after: [fundament.virt.proxmox_cluster],
          why: "a join takes the cluster's storage.cfg; the node's storages are added onto it"}
       - {role: fundament.virt.lxc_container, phase: service, when: guest_containers,
-         bind: lxc_container, after: [fundament.virt.container_state_datasets],
+         bind: lxc_container,
+         after: [fundament.virt.container_state_datasets, fundament.storage.homes],
          why: "a bind mount without its source fails pct start; pct create needs the storage"}
       - {role: fundament.virt.proxmox_vm, phase: service, when: guest_vms, bind: proxmox_vm,
          after: [fundament.virt.container_state_datasets],

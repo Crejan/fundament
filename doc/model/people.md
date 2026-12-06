@@ -69,8 +69,12 @@ Kerberos, no HBAC and no sync job.
 
 - The provider entry states the `ldaps://` URI, the user and group search bases and
   `id_range: {first, last}`, the ids the provider hands out (from `entities.FIRST_ID` up).
-- `persons.yml` may be empty. A person row the site keeps (for a profile or a delivery)
-  is a directory site's: `groups` refused, `uid` a pin inside the range.
+- `persons.yml` may be empty. A person row the site keeps is a directory site's: `groups`
+  refused, `uid` a pin inside the range. It is what gives its person a home and a scratch
+  directory ([storage.md#homes](storage.md#homes)), a profile and its deliveries: a person
+  only at the provider logs in and has neither. A row needs `given` and `family`, `keys` for
+  `identity.onboard` to write, and `mail` where a delivery addresses persons by one or the
+  primary address is one of the base domain other than `<login>@<base domain>`.
 - `identity.yml` `groups` name the provider's groups by their LDAP `cn`, with `gid` as
   the provider holds it (a pin inside the range); `access` and `grants` work as on a
   directory site, enforced by SSSD's access provider and one sudoers drop-in. A group
@@ -270,7 +274,8 @@ lookup-shaped delivery parameter is refused at load, as a role param is
 
 `person_profile(site, login)` gives the profile as applied: groups,
 deliveries and parameters (person over profile over default), quotas
-(person over profile over the homes parent's quota).
+(person over profile over the homes parent's quota); the home quota is the refquota of the
+person's home dataset ([storage.md#homes](storage.md#homes)).
 `people.yml`'s two numbers, `retention_days` and `recovery_max_hours`, are required once
 a person exists. No product step reads either: there is no `retire` step and no alert on a
 recovery window's length.
@@ -475,8 +480,8 @@ contributed one, and one name from two entries, are refused.
 the persons and the `service` and `shared` accounts whose groups the
 host's access admits, and every enabled person on a host that serves
 persons. A host serves persons when it provides a type flagged `persons`
-(the product's `smb`, whose password database holds everyone) or the homes
-share. On a directory site the answer is empty: the directory answers.
+(the product's `smb`, whose password database holds everyone) or a share of a
+homes parent or of a scratch dataset. A server of homes carries the accounts that own one too. On a directory site the answer is empty: the directory answers.
 
 Each user carries name, kind, uid, groups with gids, keys, shell, home and
 its slot refs:

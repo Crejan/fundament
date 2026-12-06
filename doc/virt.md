@@ -210,7 +210,8 @@ Traps:
 - **Proxmox re-serialises `netN`,** so NICs are compared marker by marker.
 - **A mount is its path, not its number**. `pct set -mpN` replaces whatever holds `mpN`
   silently, so the role reads `pct config` first: a path the guest holds keeps its `mpN`, a new path takes
-  the lowest number nobody holds (a fresh guest: in the rows' order), a pinned `slot` is taken as it is
+  the lowest number nobody holds between those of the mounts above and below its path, since `pct`
+  mounts in number order and a mount above hides a lower one beneath it; a pinned `slot` is taken as it is
   and refused where another path holds it or its path sits under another number. A number whose path
   the model no longer has is named in every run and left as it is; removing it (`pct set <vmid> -delete
   mpN`) is by hand. Each number and its reason is a debug line of the run, the dry run's too.

@@ -31,7 +31,7 @@ key file.
 | The node | `fundament converge --site SITE/<part> --limit <node> --no-hubs`; it creates the part's guests | an image whose `source` is a path or a volume is not fetched: put it on the node |
 | Each router VM | `fundament play --site SITE/<part> network.opnsense_build -e fundament_firewall=<router>` | |
 | Each restored copy of the directory (`restored_copy`) | `fundament converge --site SITE/<part> --limit <host> --no-hubs` | the copy holds no realm: the pack, which sends the archive, then the restore play |
-| Each share of `shares` | nothing: its content comes with the pack | the pack; by hand where the share names no dataset |
+| Each share of `shares` but one of a homes parent | nothing: its content comes with the pack | the pack; by hand where the share names no dataset |
 | The twins | one `fundament converge --site SITE/<part> --limit <twin>... --no-hubs`, the tiers in their order | |
 
 Each run prints its own report and keeps its outputs as any run does

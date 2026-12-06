@@ -87,7 +87,9 @@ def test_guest_mounts_are_paths_with_a_pinned_slot_kept(site, copy):
     assert guest_mounts(site, "store") == [
         GuestMount(None, "dataset nas/scratch", "/nas/scratch", "/srv/user-scratch", False, None,
                    False),
-        GuestMount(2, "dataset tank/homes", "/tank/homes", "/srv/homes", False, None, True)]
+        GuestMount(2, "dataset tank/homes", "/tank/homes", "/srv/homes", False, None, True),
+        *(GuestMount(None, f"dataset tank/homes/{h}", f"/tank/homes/{h}", f"/srv/homes/{h}",
+                     False, None, True, True) for h in ("alice", "demo"))]
     # jump receives its certificate by share: its own directory of the issuer's store, read-only.
     assert guest_mounts(site, "jump") == [
         GuestMount(None, "certificates tank/certs", "/tank/certs", "/etc/ssl/acme", True,
@@ -99,6 +101,8 @@ def test_guest_mounts_are_paths_with_a_pinned_slot_kept(site, copy):
     mounts = guest_mounts(copy.load(), "store")
     assert [(m.slot, m.source) for m in mounts] == [(None, "dataset nas/scratch"),
                                                     (0, "dataset tank/homes"),
+                                                    (None, "dataset tank/homes/alice"),
+                                                    (None, "dataset tank/homes/demo"),
                                                     (None, "share scratch")]
 
 

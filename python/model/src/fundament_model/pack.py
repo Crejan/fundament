@@ -27,6 +27,7 @@ from .datasets import ZfsDataset, zfs_dataset
 from .entities import Site
 from .errors import ModelError
 from .guests import connection
+from .homes import holds_homes
 from .people import converged, directory_services
 from .profile_table import params_for, runs_row
 from .query import providers
@@ -42,7 +43,8 @@ BACKUP_COMMAND = "fundament-ipa-backup"
 FULL = "full"
 ARCHIVE_PREFIX = "ipa-full-"
 ARCHIVE_SIBLING = ".versions"
-# The role whose converge creates every dataset of its node that is not `received`.
+# The role whose converge creates every dataset of its node that is not `received`; a home
+# among them is `storage.homes`'s to create, on the same node.
 CREATES_DATASETS = "fundament.virt.container_state_datasets"
 
 
@@ -107,6 +109,13 @@ def restored_copies(site: Site) -> list[str]:
                    if converged(site, host) and not site.hosts[host].parked})
 
 
+def _shares(site: Site) -> list[str]:
+    """The part's shares whose content travels as a share's: a share of a homes parent holds
+    homes, which travel by the part's `homes`, each its own dataset."""
+    return [name for name in site.part.shares
+            if not holds_homes(site, site.storage.shares[name])]
+
+
 def wanted(site: Site) -> dict[str, str]:
     """What a pack is to send a part, from the part's load alone: the record's name of each
     thing -> how a line calls it. The archive counts where the part has a restored copy, a
@@ -114,7 +123,7 @@ def wanted(site: Site) -> dict[str, str]:
     part = site.part
     out = {ARCHIVE: "the directory archive"} if restored_copies(site) else {}
     out |= {f"{HOME}/{login}": f"home {login}" for login in part.homes}
-    out |= {f"{SHARE}/{name}": f"share {name}" for name in part.shares
+    out |= {f"{SHARE}/{name}": f"share {name}" for name in _shares(site)
             if site.storage.shares[name].dataset is not None}
     return out
 
@@ -131,7 +140,7 @@ def created_targets(site: Site) -> list[str]:
                for login in part.homes if len(parents) == 1]
     targets += [(f"share {name}", site.storage.shares[name].dataset,
                  "take the share off shares and state it under storage shares")
-                for name in part.shares]
+                for name in _shares(site)]
     out = []
     for what, name, own in targets:
         ds = site.storage.datasets.get(name)
@@ -258,7 +267,7 @@ def plan(site: Site, home: Site) -> Plan:
             targets.add(mine.host)
             datasets += [Dataset(f"{HOME}/{login}", f"{theirs.name}/{login}",
                                  f"{mine.name}/{login}") for login in part.homes]
-    for name in part.shares:
+    for name in _shares(site):
         theirs, mine = home.storage.shares[name].dataset, site.storage.shares[name].dataset
         if theirs is None or mine is None:
             left.append(f"share {name}: it names no dataset, and a pack sends datasets")

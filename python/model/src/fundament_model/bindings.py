@@ -52,6 +52,7 @@ from .datasets import (
     scratch_shares_on,
     share_protocol,
     shares_on,
+    size_bytes,
     zfs_dataset,
 )
 from .derived import NODE_FIREWALL
@@ -92,6 +93,15 @@ from .guests import (
     guest_mounts,
     reach_hop,
 )
+from .homes import (
+    derived_mounts,
+    homes,
+    homes_on_pools,
+    homes_parents,
+    served_homes,
+)
+from .homes import mountpoint as homes_mountpoint
+from .homes import zfs_name as homes_zfs_name
 from .hosted import HOSTED_LDAP, external_issuer, group_mail, hosted_ldap
 from .hostnet import (
     accept_ra,
@@ -903,13 +913,16 @@ def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_container_state_datasets(site: Site, host: str) -> dict[str, Any]:
-    """The node's datasets, parents first, and the Proxmox storages it is a node of."""
+    """The node's datasets, parents first, and the Proxmox storages it is a node of. A home's
+    stated row is the homes role's to create, which sets its refquota with it; a received one
+    stays here."""
     require_host(site, host)
+    made = {h.dataset for h in homes(site) if not h.received}
     return {
         "container_state_datasets_entries": {
             zfs_dataset(site, d.name).name: {"properties": dataset_properties(site, d.name),
                                              "received": d.received}
-            for d in datasets_on(site, host)},
+            for d in datasets_on(site, host) if d.name not in made},
         "container_state_datasets_storages": {
             s.name: {"type": s.type, "backing": s.backing, "nodes": list(s.nodes)}
             for s in site.virt.storages.values() if host in s.nodes},
@@ -1185,7 +1198,8 @@ def _mount_rows(spec: GuestSpec) -> list[dict[str, Any]]:
                      "ensure": bool(m.subdir) or not m.source.startswith("dataset "),
                      # The number is the role's to keep from the live config; a row
                      # carries one only where the site pins it.
-                     **({"slot": m.slot} if m.slot is not None else {})})
+                     **({"slot": m.slot} if m.slot is not None else {}),
+                     **({"home": True} if m.home else {})})
     return rows
 
 
@@ -1232,9 +1246,11 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
             "idmap": [{"type": t, "inside": i, "outside": o, "count": n}
                       for t, i, o, n in spec.options["idmap"]],
             "mounts": _mount_rows(spec),
-            "received": sorted(zfs_dataset(site, d.name).name
-                               for d in site.storage.datasets.values()
-                               if d.received and any(r.host == name for r in d.mounts)),
+            "received": sorted(
+                {zfs_dataset(site, d.name).name for d in site.storage.datasets.values()
+                 if d.received and any(r.host == name for r in d.mounts)}
+                | {homes_zfs_name(site, h) for h, r in derived_mounts(site)
+                   if h.received and r.host == name}),
             "firewall": _ufw_rules(site, name),
             # The node starts it only when it creates it, and never stops it.
             "operator_run": spec.operator_run,
@@ -2115,6 +2131,27 @@ def bind_zfs_pool(site: Site, host: str) -> dict[str, Any]:
     return {"zfs_pool_pools": pools}
 
 
+def bind_homes(site: Site, host: str) -> dict[str, Any]:
+    """On the pool's host each home dataset with its refquota and mountpoint, and the
+    properties a stated row of its name gives it; on a server of a share of a homes parent each
+    home directory with its owner. A received home is on neither list to be made or owned."""
+    require_host(site, host)
+    datasets = {}
+    for home in homes_on_pools(site, host):
+        stated = home.dataset in site.storage.datasets
+        # The mountpoint of an unstated home is inherited: nothing sets it.
+        properties = dataset_properties(site, home.dataset) if stated else {}
+        datasets[homes_zfs_name(site, home)] = {
+            "refquota": size_bytes(home.refquota), "stated": home.refquota,
+            "mountpoint": homes_mountpoint(site, home), "received": home.received,
+            "properties": properties}
+    exports: dict[str, dict[str, str]] = {}
+    for share, home in served_homes(site, host):
+        if not home.received:
+            exports.setdefault(share.export, {})[home.login] = home.owner
+    return {"homes_datasets": datasets, "homes_exports": exports}
+
+
 def _export_options(site: Site, share: Any) -> str:
     flags = export_options(site, share)
     words = ["rw" if flags["rw"] else "ro", "sync" if flags["sync"] else "async",
@@ -2134,15 +2171,18 @@ def share_rows(site: Site, host: str) -> dict[str, dict[str, Any]]:
     block; both the clients' prefixes, the export directory's owner, group and mode."""
     prefixes = {e.share: e.clients for e in exports_on(site, host)}
     scratch = scratch_shares_on(site, host)
+    parents = {d.name for d in homes_parents(site)}
     out: dict[str, dict[str, Any]] = {}
     for protocol in ("nfs", "smb"):
         for s in shares_on(site, host, protocol):
+            rooted = s in scratch or s.dataset in parents
             out[s.name] = {
                 "protocol": protocol, "service": s.service, "export": s.export,
                 "dataset": s.dataset or "", "clients": list(prefixes[s.name]),
-                # nfs-scratch: only root makes entries in a scratch export's root.
-                "owner": s.owner or ("root" if s in scratch else "nobody"),
-                "group": s.group or ("root" if s in scratch else "nogroup"),
+                # Only root makes entries in a scratch export's root, and in a homes
+                # parent's: whoever else could, could plant a directory under a missing home.
+                "owner": s.owner or ("root" if rooted else "nobody"),
+                "group": s.group or ("root" if rooted else "nogroup"),
                 "mode": s.mode or "0755", "sec": s.sec or "",
                 "options": _export_options(site, s) if protocol == "nfs" else "",
                 "smb": dict(s.smb) if protocol == "smb" else {}}

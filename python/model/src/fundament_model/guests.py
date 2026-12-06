@@ -49,6 +49,7 @@ class GuestMount:
     ro: bool
     subdir: str | None
     shift: bool
+    home: bool = False  # a derived mount of a home this load makes: `storage.make_homes` sets it
 
 
 @dataclass(frozen=True)
@@ -174,11 +175,13 @@ def onboot(site: Site, host: Host) -> bool:
 
 
 def guest_mounts(site: Site, host: str) -> list[GuestMount]:
-    """Every directory mounted into the guest, known by its path, in the order of
-    its source's name: the order a new guest's numbers are given in. The number (`mpN`) is
-    the hypervisor's: the role keeps the one the live config holds for a path and gives a
-    new path the lowest free one; only a row that pins `slot` carries it."""
+    """Every directory mounted into the guest, known by its path, in the order of its
+    source's name, each home below a mount of its parent among them: the order a new guest's
+    numbers are given in. The number (`mpN`) is the hypervisor's: the role keeps the one the
+    live config holds for a path and gives a new path the lowest free one between those of the
+    mounts above and below it; only a row that pins `slot` carries it."""
     from .datasets import zfs_dataset  # the storage queries import this module
+    from .homes import derived_mounts, mountpoint
 
     _guest(site, host)
     rows = []
@@ -186,6 +189,11 @@ def guest_mounts(site: Site, host: str) -> list[GuestMount]:
         for row in ds.mounts:
             if row.host == host:
                 rows.append((f"dataset {ds.name}", zfs_dataset(site, ds.name).mountpoint, row))
+    derived = {}
+    for home, row in derived_mounts(site):
+        if row.host == host:
+            rows.append((f"dataset {home.dataset}", mountpoint(site, home), row))
+            derived[row.path] = not home.received
     for share in site.storage.shares.values():
         for row in share.binds:
             if row.host == host:
@@ -197,7 +205,8 @@ def guest_mounts(site: Site, host: str) -> list[GuestMount]:
         dataset, directory = share
         rows.append((f"certificates {dataset}", zfs_dataset(site, dataset).mountpoint,
                      MountRow(host, CERT_MOUNT, None, True, directory, False)))
-    return [GuestMount(row.slot, source, host_path, row.path, row.ro, row.subdir, row.shift)
+    return [GuestMount(row.slot, source, host_path, row.path, row.ro, row.subdir, row.shift,
+                       derived.get(row.path, False))
             for source, host_path, row in sorted(rows, key=lambda x: x[0])]
 
 

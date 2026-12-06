@@ -10,7 +10,8 @@ fundament part pack --site SITE/<part> [--overwrite NAME]... [--check]
 ```
 
 From the site to the part and never back: the site's newest full directory archive onto the backup
-storage of the part's restored copy, each home of the part's `homes`, each share of its `shares`.
+storage of the part's restored copy, each home of the part's `homes`, each share of its `shares`
+but one of a homes parent.
 It is one run of the part (`storage.pack_part`) that reaches one host of the site beside it. It
 converges nothing and sets nothing: the node's uplink is its host file's and needs a converge only
 where the venue's cable takes the home port ([take-node-to-venue.md](take-node-to-venue.md)), and
@@ -23,13 +24,15 @@ role: [../storage.md#pack](../storage.md#pack).
   (`fundament ssh --site SITE/<part> <node> -t`, then `fundament-guests-up`, or `zfs load-key` and
   `zfs mount -a`). No passphrase, the archive's or a pool's, is held or asked for by the product.
 - The model names datasets: a homes parent (`homes`) in the site's `storage.yml` and in the part's
-  `storage`; a `dataset` on each share of `shares`, stated by the part too; the dataset mounted at
+  `storage`; a `dataset` on each share of `shares`, stated by the part too (the homes share's is
+  that parent, and the pack sends nothing of it but the listed homes); the dataset mounted at
   the directory server's backup directory, in the site and in the part. All of one side lie on one
   host, reached by ssh itself, its host key's half committed. What no dataset holds is named
   `left to a hand` and is not sent.
-- Each share's dataset on the part is stated `received: true`
-  ([../model/storage.md](../model/storage.md#pools-and-datasets)), and so is a listed home the
-  part states, for instance for a snapshot policy of its own: the first pack creates it. One the
+- Each share's dataset on the part, but a homes parent, is stated `received: true`
+  ([../model/storage.md](../model/storage.md#pools-and-datasets)), and so is a row the part
+  states of a listed home, for instance for a snapshot policy of its own; a listed home needs no
+  row. The first pack creates each. One the
   node's converge creates is empty and refuses the pack whole; `fundament check` names it
   ([../model/findings.md#finding-part-creates-pack-target](../model/findings.md#finding-part-creates-pack-target)).
   A `received` dataset takes only a snapshot policy it states itself: a snapshot taken on the

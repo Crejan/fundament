@@ -34,7 +34,10 @@ or a creating run that failed before the bootstrap) keeps its own key until its 
 slot's, and its first contact takes `--rekey`.
 A mount is its path: `pct set -mpN` replaces whatever holds `mpN`, so each path keeps the number
 the live config holds, a new one takes the lowest free number, a pinned `slot` that holds another path
-is refused, and a number the model no longer has is named and left (removal by hand). `resolv.conf` is regenerated at
+is refused, and a number the model no longer has is named and left (removal by hand). `pct` mounts in
+number order, so a path under another's has the higher number: one that cannot get it is refused with
+the `pct set -delete` that frees it. `tasks_from: homes` sets only the mounts of homes, for
+`storage.make_homes`; a guest holds at most 256 mounts. `resolv.conf` is regenerated at
 start only, so a changed resolver is also written live; a guest whose `resolver_owner` is `mesh` gets
 none, its mesh client writes the file. A firewall with an interface rule is refused.
 The guest's name is the node's: at every start `pct` writes the hostname to `/etc/hostname` (Debian

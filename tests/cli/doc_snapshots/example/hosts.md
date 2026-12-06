@@ -383,6 +383,7 @@ The one hypervisor; its guests stop with it.
 | [fundament.edge.acme_run_timer](../reference/roles/edge/acme_run_timer.md) | service |
 | [fundament.enroll.pxe_server](../reference/roles/enroll/pxe_server.md) | service |
 | [fundament.storage.nfs_scratch](../reference/roles/storage/nfs_scratch.md) | service |
+| [fundament.storage.homes](../reference/roles/storage/homes.md) | service |
 | [fundament.virt.lxc_container](../reference/roles/virt/lxc_container.md) | service |
 | [fundament.virt.proxmox_vm](../reference/roles/virt/proxmox_vm.md) | service |
 | [fundament.virt.proxmox_backup_job](../reference/roles/virt/proxmox_backup_job.md) | service |
@@ -695,6 +696,7 @@ Machines that left the model; their names are never handed out again.
 | [fundament.edge.docs_portal](../reference/roles/edge/docs_portal.md) | service |
 | [fundament.linux.ticket_sync](../reference/roles/linux/ticket_sync.md) | service |
 | [fundament.storage.nfs_scratch](../reference/roles/storage/nfs_scratch.md) | service |
+| [fundament.storage.homes](../reference/roles/storage/homes.md) | service |
 | [fundament.identity.keycloak](../reference/roles/identity/keycloak.md) | service |
 | [fundament.observability.prometheus](../reference/roles/observability/prometheus.md) | service |
 | [fundament.observability.vuln_scan](../reference/roles/observability/vuln_scan.md) | service |

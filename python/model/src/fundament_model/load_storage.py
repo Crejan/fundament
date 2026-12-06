@@ -7,11 +7,12 @@ from typing import Any
 
 from ._check import NAME, Check, zpool_name_problem
 from ._parse import check_ref, named, ref_of, table
-from .datasets import replicas, snapshot_policy, zfs_dataset
+from .datasets import replicas, size_bytes, snapshot_policy, zfs_dataset
 from .entities import (
     BACKUP_DEFAULT_KEYS,
     DATASET_PROPERTIES,
     FIXED_POOL_PROPERTIES,
+    HOME_PATH,
     NFS_EXPORT_DEFAULTS,
     NFS_SEC,
     OFFSITE_KINDS,
@@ -40,7 +41,6 @@ from .query import share_clients
 _DATASET = re.compile(r"[a-z0-9][a-z0-9_.-]*(/[a-z0-9][a-z0-9_.-]*)*")
 _MODE = re.compile(r"0?[0-7]{3,4}")
 # nfs-scratch: a size as ZFS takes it, binary units; and the compression values it knows.
-_SIZE = re.compile(r"(\d+)([KMGTP]?)")
 _COMPRESSION = re.compile(r"on|off|lz4|lzjb|zle|gzip(-[1-9])?|zstd(-([1-9]|1[0-9]))?"
                           r"|zstd-fast(-\d+)?")
 SNAPSHOT_COUNTS = ("hourly", "daily", "monthly", "yearly")
@@ -130,6 +130,9 @@ def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
     if homes is not None:
         homes = ({"quota": c.text(homes, "quota", f"{where} homes")}
                  if c.mapping(homes, f"{where} homes", ("quota",)) else None)
+        # The converge compares it with the live refquota of each home, in bytes.
+        if homes and homes["quota"] and not size_bytes(homes["quota"]):
+            c.add(f"{where} homes: quota {homes['quota']!r} is no size such as 50G")
     return Dataset(
         name=name, quota=c.text(raw, "quota", where, default=None),
         backup=c.flag(raw, "backup", where),
@@ -140,14 +143,6 @@ def _dataset(c: Check, name: str, raw: Any) -> Dataset | None:
         snapshots=c.text(raw, "snapshots", where, default=None, pattern=NAME),
         snapshot_root=c.flag(raw, "snapshot_root", where),
         scratch=_scratch(c, raw.get("scratch"), f"{where} scratch"))
-
-
-def size_bytes(value: Any) -> int | None:
-    """`10G` and the like in bytes, binary units as ZFS reads them; None if not a size."""
-    found = _SIZE.fullmatch(str(value))
-    if not found:
-        return None
-    return int(found[1]) * 1024 ** " KMGTP".index(found[2] or " ")
 
 
 def _scratch(c: Check, raw: Any, where: str) -> Scratch | None:
@@ -443,6 +438,14 @@ def check_storage(c: Check, site: Site) -> None:
         for cls in share.classes:
             if cls not in cat.classes:
                 c.add(f"{where}: class {cls} is not in the catalogue")
+        parent = storage.datasets.get(share.dataset or "")
+        homes = parent is not None and parent.homes is not None
+        if share.mount_path == HOME_PATH and not homes:
+            c.add(f"{where}: mounted at {HOME_PATH} and names no homes parent; its dataset is "
+                  "one with a homes block, and each home a dataset of it")
+        if homes and share.export_options.get("crossmnt") is False:
+            c.add(f"{where}: a share of a homes parent exports every home's dataset; without "
+                  "crossmnt a client sees the empty directory beneath each")
         svc = site.services.get(share.service)
         if svc is None:
             c.add(f"{where}: no such service {share.service}")
@@ -477,9 +480,10 @@ def check_storage(c: Check, site: Site) -> None:
                     c.add(f"{where}: dataset {share.dataset} is native on {svc.provider_host} "
                           f"at {native}; the export is that path")
             elif not any(m.host == svc.provider_host and m.path == share.export
-                         for m in ds.mounts):
+                         and (ds.homes is None or m.subdir is None) for m in ds.mounts):
                 c.add(f"{where}: dataset {share.dataset} is not mounted at {share.export} "
-                      f"on {svc.provider_host}")
+                      f"on {svc.provider_host}"
+                      f"{', whole and not a subdirectory of it' if ds.homes else ''}")
     _check_backups(c, site)
 
 

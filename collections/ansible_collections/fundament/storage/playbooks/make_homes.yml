@@ -1,0 +1,58 @@
+---
+# Makes, mounts and gives the missing homes without a converge.
+# fundament play storage.make_homes [--check]
+# The converge's own tasks: the datasets on the pool hosts, their mounts in the containers the
+# homes parent is mounted into, their owner on the file servers. identity.onboard ends with it.
+- name: Find the hosts of the homes
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Group the pool hosts of the homes
+      ansible.builtin.group_by:
+        key: homes_pool
+      when: homes_datasets | default({}) | length > 0
+      changed_when: false
+
+    - name: Group the nodes that mount homes into a container
+      ansible.builtin.group_by:
+        key: homes_node
+      when: >-
+        lxc_container_guests | default({}) | dict2items | map(attribute='value.mounts') | flatten
+        | selectattr('home', 'defined') | list | length > 0
+      changed_when: false
+
+    - name: Group the servers of the homes
+      ansible.builtin.group_by:
+        key: homes_server
+      when: homes_exports | default({}) | length > 0
+      changed_when: false
+
+- name: Make the home datasets
+  hosts: homes_pool
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create the missing homes and raise their refquotas
+      ansible.builtin.import_role:
+        name: fundament.storage.homes
+        tasks_from: pool
+
+- name: Mount the new homes into the containers
+  hosts: homes_node
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Set the home mounts of the node's containers
+      ansible.builtin.import_role:
+        name: fundament.virt.lxc_container
+        tasks_from: homes
+
+- name: Give each home to its account
+  hosts: homes_server
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Give the homes root still owns
+      ansible.builtin.import_role:
+        name: fundament.storage.homes
+        tasks_from: server

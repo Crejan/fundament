@@ -1,9 +1,10 @@
-# -d and the trailing slash descend into each snapshot without reading it; `**` would walk
-# every snapshot. stderr (a snapshot destroyed between glob and descent) goes to the journal.
+# The parent's snapshots and those of every home, a dataset below it. -d and the trailing slash
+# descend into each snapshot without reading it; `**` would walk every snapshot. A pattern that
+# matches nothing (a dataset with no snapshot yet) stays as written and is passed over.
 [Unit]
 Description=Mount every snapshot of the NFS homes on the host
 After=nfs-server.service
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'ls -d {{ nfs_server_home_root }}/*/.zfs/snapshot/*/ > /dev/null'
+ExecStart=/bin/sh -c 'for s in {{ nfs_server_home_root }}/.zfs/snapshot/*/ {{ nfs_server_home_root }}/*/.zfs/snapshot/*/; do [ ! -d "$$s" ] || ls -d "$$s" > /dev/null; done'

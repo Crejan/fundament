@@ -1,0 +1,36 @@
+---
+- name: "Check whether {{ _ct.name }} exists"
+  ansible.builtin.command:
+    argv: [pct, status, "{{ _vmid }}"]
+  register: _ct_status
+  failed_when: false
+  changed_when: false
+  check_mode: false
+
+- name: "Say that {{ _ct.name }} is not built yet"
+  ansible.builtin.debug:
+    msg: "{{ _ct.name }} does not exist on this node; the converge builds it with its mounts"
+  when: _ct_status.rc != 0
+
+- name: "Mount into {{ _ct.name }}"
+  when: _ct_status.rc == 0
+  block:
+    - name: "Read the config of {{ _ct.name }}"
+      ansible.builtin.command:
+        argv: [pct, config, "{{ _vmid }}"]
+      register: _ct_config
+      changed_when: false
+      check_mode: false
+
+    - name: "Refuse a vmid that holds another guest than {{ _ct.name }}"
+      ansible.builtin.assert:
+        that: >-
+          ('hostname: ' ~ _ct.name) in _ct_config.stdout_lines
+          or ('hostname: ' ~ _ct.hostname) in _ct_config.stdout_lines
+        fail_msg: "vmid {{ _vmid }} on this node is not {{ _ct.name }}"
+        quiet: true
+
+    - name: "Set the home mounts of {{ _ct.name }}"
+      ansible.builtin.include_tasks: mounts.yml
+      vars:
+        _ct_homes_only: true

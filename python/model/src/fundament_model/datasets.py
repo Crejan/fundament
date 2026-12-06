@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -29,6 +30,17 @@ class Restorable:
     dump: str
     guard: str | None
     load: str | None
+
+
+_SIZE = re.compile(r"(\d+)([KMGTP]?)")
+
+
+def size_bytes(value: Any) -> int | None:
+    """`10G` and the like in bytes, binary units as ZFS reads them; None if not a size."""
+    found = _SIZE.fullmatch(str(value))
+    if not found:
+        return None
+    return int(found[1]) * 1024 ** " KMGTP".index(found[2] or " ")
 
 
 def _host(site: Site, host: str) -> Host:
@@ -110,7 +122,11 @@ def export_options(site: Site, share: Share) -> dict[str, bool]:
     """An NFS share's export options over the product's defaults; none for SMB."""
     if share_protocol(site, share) != "nfs":
         return {}
-    return {**NFS_EXPORT_DEFAULTS, **share.export_options}
+    parent = site.storage.datasets.get(share.dataset or "")
+    # Every home is a dataset below the export; without crossmnt a client sees, and writes
+    # into, the directory beneath it.
+    crossed = {"crossmnt": True} if parent is not None and parent.homes is not None else {}
+    return {**NFS_EXPORT_DEFAULTS, **share.export_options, **crossed}
 
 
 def shares_on(site: Site, host: str, protocol: str) -> list[Share]:

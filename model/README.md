@@ -1123,7 +1123,8 @@ like a group a product role creates (`product_groups`, the player role's
   defaults (`compression` lz4, `atime` off, mountpoint `/<dataset>`;
   `dataset_properties(site, dataset)`). `received`: created by its first
   `zfs receive`, never by the converge. `homes: {quota}`: the parent of the
-  per-person homes, one per pool host. `scratch: {quota, compression?, dedup?,
+  homes, one per pool host; under it a dataset per home, derived and stated by no row
+  (`../doc/model/storage.md#homes`), `quota` a size (`50G`), the refquota of a new home. `scratch: {quota, compression?, dedup?,
   dedup_table_quota?}`: a NAS scratch dataset of per-person directories; `quota` per person
   (a size, `50G`), `compression` default `zstd`, `dedup` default off and then
   `dedup_table_quota` (`auto`, `none` or a size, the pool's) required; no `backup`,
@@ -1145,7 +1146,8 @@ like a group a product role creates (`product_groups`, the player role's
   handing directories of it to guests of its host.
 - `shares`: name -> `{service, export, clients, dataset?, mount?, binds?,
   ...}`. The protocol is the service type's `exports` (`nfs` or `smb`); the
-  service has one host provider, the dataset is mounted at `export` on it,
+  service has one host provider, the dataset is mounted at `export` on it, a share mounted
+  at `/home` names a homes parent,
   `clients` is a group or `{segment: <name>}`, `mount` is `{path, options?,
   classes}`: the hosts of those classes mount it there. NFS: `sec` (`sys`,
   `krb5`, `krb5i`, `krb5p`, required), `xprtsec` (`none` default, `tls`, `mtls`:
@@ -1168,7 +1170,9 @@ pool's host or one of its guests) and `shares[].binds` (the share's mount
 on the guest's parent, which must mount the share). A mount is its guest
 and its `path`: a path twice on one guest is refused. The hypervisor's mount
 number (`mpN`) is no model fact: the container role keeps the number the
-live config holds for a path and gives a new path the lowest free one.
+live config holds for a path and gives a new path the lowest free one between those of the
+mounts above and below its path. A mount of a homes parent brings a derived mount per home
+below it.
 `slot` pins a number, the exception for something outside the product that
 expects it; unique per guest, and refused at converge where the live config
 holds another path there. `subdir` is a relative directory inside the

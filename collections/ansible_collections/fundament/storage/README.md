@@ -19,4 +19,5 @@ what the model says the host holds.
 |---|---|---|
 | `setup_zfs_pool.yml` | `host`, `pool` | Create one declared pool, under the guards of `zfs_pool` |
 | `empty_scratch.yml` | `person` | Empty one person's scratch directory, keeping it |
+| `make_homes.yml` | | Make the missing homes, mount and give them, between converges |
 | `pack_part.yml` | by `fundament part pack --site SITE/<part>` | Send a part of a site what it travels with |

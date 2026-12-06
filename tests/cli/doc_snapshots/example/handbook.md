@@ -400,6 +400,7 @@ controller-side one of a collection the site runs. Each runs as
 | network.opnsense_portal | Upload the captive portal templates. |
 | network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
+| storage.make_homes | Makes, mounts and gives the missing homes without a converge. |
 
 ## The release pin
 

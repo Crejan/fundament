@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: A ZFS dataset per home under its parent, with its refquota and its owner
+    description:
+    - On the pool's host, creates each missing home dataset with its refquota and raises a live
+      refquota the model states higher; it never lowers one, destroys or rolls back a dataset.
+    - On the file server, gives a home root still owns to its account (primary group, mode
+      0700, filled from /etc/skel). A home another owns is never changed.
+    options:
+      homes_datasets:
+        type: dict
+        required: true
+        description: On-host dataset to refquota (bytes), stated (as the model writes it),
+          mountpoint, received and properties (a stated row's); empty off the pool's host.
+          Bound.
+      homes_exports:
+        type: dict
+        required: true
+        description: Export path to home directory to owning account; empty off the server.
+          Bound.

@@ -21,12 +21,14 @@ site's file server is a container, another's the pool host.
 | `nfs_tls` | `nfs_tls` (the host serves or mounts an `xprtsec` share), `storage`, before both, after `host_tls` | [nfs_tls](#nfs_tls) |
 | `backup` | `backups` (an entry names the host), `storage` | [backup](#backup) |
 | `nfs_scratch` | `nfs_scratch` (the pool's host of a scratch dataset, or its share's server), `service` | [nfs_scratch](#nfs_scratch) |
+| `homes` | `homes` (the pool's host of a home dataset, or its share's server), `service`, before the containers | [homes](#homes) |
 | `pack` | no row: run by the playbook `pack_part.yml` alone | [pack](#pack) |
 
 | Playbook | Variables | What |
 |---|---|---|
 | `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; [`fundament play`](converge/index.md#fundament-play) |
 | `empty_scratch.yml` | `person` | Empties one person's scratch directory on every scratch server, keeping it; `--check` lists what goes |
+| `make_homes.yml` | | Makes the missing homes, mounts them into the containers and gives them, without a converge; `identity.onboard` ends with it |
 | `pack_part.yml` | `snapshot`, `result`, `overwrite`, given by `fundament part pack --site SITE/<part>` | Sends a part of a site its directory archive, homes and shares; the operator's alone |
 
 These roles use builtin modules only (`nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands):
@@ -66,7 +68,8 @@ convergence (`fundament.virt.container_state_datasets`); ARC and snapshot expiry
 NFSv4 only: `nfs-kernel-server`, `/etc/default/nfs-kernel-server` and `/etc/nfs.conf.d/fundament.conf`
 (`vers3 = n`, `threads`; both carry the thread count because releases differ in which they read),
 export directories with their owner, group and mode, `/etc/exports`, the sunrpc slot table. With a
-homes share (a share whose dataset declares `homes`) the snapshot primer timer. With a share whose
+homes share (a share whose dataset declares `homes`) the snapshot primer timer, which mounts the
+snapshots of the parent and of every home. With a share whose
 `sec` is `krb5*` the Kerberos block: `gssproxy` replaces `rpc-svcgssd`, the idmap domain, the nfsd
 drop-in, the `nfs/<fqdn>` principal.
 
@@ -106,7 +109,8 @@ Traps:
 - A remount does not apply `hard` or `nconnect`, which are fixed at the first mount to the server:
   converge, then reboot, one host at a time.
 - A server is never a client of itself: the self-mount deadlocks, so its own share is left out.
-- A home with no dataset is on purpose: `root_squash` is on, never `pam_mkhomedir`.
+- A client makes no home: `root_squash` is on, never `pam_mkhomedir`. The homes are
+  [homes](#homes)'s.
 - A container also needs `/dev/autofs`, the `mount=nfs;autofs` feature and a silent hypervisor
   `id_resolver`: virt's.
 
@@ -233,6 +237,32 @@ Traps:
 
 Not here: the restore tag of the source's reprovision and its mistyped-tag guard; the provider's own
 setup (accounts, chroots, snapshots, authorizing the probe key); guest backups (virt).
+
+## homes
+
+One dataset per home under each homes parent
+([model/storage.md#homes](model/storage.md#homes)). The role runs on two ends:
+
+- On the pool's host it creates each missing home with its `refquota`, raises a live refquota the
+  model states higher, and keeps the properties a stated row of the home gives it. It runs after
+  the node's datasets and before its containers, whose mounts of the homes are
+  `virt.lxc_container`'s.
+- On the file server it looks each owner up by name and gives a home that root still owns: filled
+  from `/etc/skel` while empty, then the owner, their primary group, mode 0700.
+
+`fundament play storage.make_homes [--check]` runs all three steps between converges, and
+`identity.onboard` ends with it.
+
+Traps:
+
+- A refquota only grows. A live one above the model's, and a home with none, stay as they are and
+  are named; lowering is a hand's `zfs set`.
+- A home that exists and is not mounted where the model has it fails the run: a container's mount
+  of that path would hold the parent's directory, and writes there lie beneath the home.
+- Named and left on the server: an account it cannot resolve yet, a home another uid owns, a path
+  that is no filesystem of its own (a missing mount).
+- An unprivileged container without a shifted mount cannot give a home; it names the uid it sees.
+- Nothing destroys or rolls back a dataset, and no run removes a leaver's home.
 
 ## nfs_scratch
 
@@ -405,7 +435,8 @@ Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. New with `nfs_scratch`:
 | `pools.<key>.options`, `properties` | `ashift`; `sync`, `recordsize`, `compression`, ... | Optional, over the role's defaults |
 | `storage.yml` `snapshots` | Policies, with a `snapshots:` on the pool or dataset | Required on every zfs backup root |
 | `datasets.<path>.backup` | `true` on what is backed up | Sources; the rest counts as ignored |
-| `datasets.<path>.homes` | `quota` per home | The homes share, the snapshot primer |
+| `datasets.<path>.homes` | `quota` per home, a size | A homes parent; a share mounted at `/home` names it |
+| `datasets.<parent>.mounts` | The parent at the share's export on a container server, whole | The homes' way to the server |
 | `datasets.<path>.scratch` | `quota` per person; `compression`, `dedup`, `dedup_table_quota` | A scratch area; a share of it with `mount.path: /scratch` on the homes' classes |
 | `observability.yml` `packs.nfs-server` | `scratch_quota_warn_ratio` | Optional, default `0.9` |
 | `shares.<name>` | `service`, `export`, `clients`, `sec`; `dataset`, `options`, `owner`, `group`, `mode`, `xprtsec` | Every NFS share |

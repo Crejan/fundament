@@ -1,0 +1,61 @@
+---
+# A home is created with its refquota and the refquota is only ever raised. Nothing here
+# destroys or rolls back a dataset, and a received home is neither created nor written.
+- name: List the pool host's filesystems
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -p, -t, filesystem, -o, "name,refquota,mountpoint,mounted"]
+  register: homes_listing
+  changed_when: false
+  check_mode: false
+
+- name: Compare the homes with the model's
+  ansible.builtin.set_fact:
+    homes_plan: "{{ homes_datasets | fundament.storage.home_datasets(homes_listing.stdout_lines) }}"
+
+- name: Create the missing homes, each with its refquota
+  community.general.zfs:
+    name: "{{ item.key }}"
+    state: present
+    extra_zfs_properties: "{{ item.value }}"
+  loop: "{{ homes_plan.create | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Keep the properties a stated home's row gives it
+  community.general.zfs:
+    name: "{{ item.key }}"
+    state: present
+    extra_zfs_properties: "{{ item.value }}"
+  loop: "{{ homes_plan.properties | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Say which refquotas the real run raises
+  ansible.builtin.debug:
+    msg: "zfs set refquota={{ item.value }} {{ item.key }}"
+  loop: "{{ homes_plan.grow | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Raise the refquotas the model states higher
+  ansible.builtin.command:
+    argv: [zfs, set, "refquota={{ item.value }}", "{{ item.key }}"]
+  loop: "{{ homes_plan.grow | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  changed_when: true
+
+- name: Name the refquotas left as they are
+  ansible.builtin.debug:
+    msg: "{{ homes_plan.said }}"
+  when: homes_plan.said | length > 0
+
+# A container's mount of a home that lies elsewhere binds the parent's empty directory, and
+# whatever is written there lies beneath the home.
+- name: Refuse a home that is not mounted where its mounts and the export look for it
+  ansible.builtin.assert:
+    that: homes_plan.astray | length == 0
+    fail_msg: "{{ homes_plan.astray | join('; ') }}"
+    quiet: true

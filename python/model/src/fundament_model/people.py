@@ -358,18 +358,22 @@ def serves_persons(site: Site, host: str) -> bool:
 
 def local_users(site: Site, host: str) -> list[LocalUser]:
     """On a site without a directory, the persons and the service and shared accounts the
-    host's access rules admit, and every enabled person on a host that serves persons,
+    host's access rules admit, every enabled person on a host that serves persons, and the
+    accounts whose homes the host serves,
     with uid, groups, keys, shell, home and slot refs (doc/model/people.md, Local users); on a
     directory site, none."""
     _host(site, host)
     if backend(site) != "local" or not converged(site, host):
         return []
-    from .secret_slots import slot_refs  # the slots derive from this module's queries
+    from .homes import served_homes  # the homes and the slots derive from this module's queries
+    from .secret_slots import slot_refs
 
     refs = slot_refs(site)
     groups = site.identity.groups
     allowed = admitted(site, host)
     everyone = serves_persons(site, host)
+    # The server gives each home to its owner, so an account with one is on it.
+    owners = {h.owner for _, h in served_homes(site, host)}
     r = site.identity.realm
     shell = r.default_shell if r else DEFAULT_SHELL
     out = []
@@ -380,7 +384,8 @@ def local_users(site: Site, host: str) -> list[LocalUser]:
                 p.keys, NOLOGIN if p.login_method == "none" else shell, None,
                 refs.get(f"person/{ref_entity(p.login)}", ())))
     for acct in active_accounts(site).values():
-        if acct.kind in ("service", "shared") and set(acct.groups) & allowed:
+        if acct.kind in ("service", "shared") and (set(acct.groups) & allowed
+                                                   or acct.name in owners):
             keys = (acct.pubkey,) if acct.pubkey else tuple(
                 k for p in persons(site) if acct.pubkeys_from_group in (p.groups or ())
                 for k in p.keys)

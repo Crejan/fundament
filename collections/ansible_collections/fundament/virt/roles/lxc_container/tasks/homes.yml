@@ -1,0 +1,12 @@
+---
+# The mounts of new homes alone, between converges (`storage.make_homes`).
+- name: Mount the homes into one guest
+  ansible.builtin.include_tasks: home_mounts.yml
+  loop: "{{ lxc_container_guests | default({}) | dict2items }}"
+  loop_control:
+    loop_var: lxc_container_guest
+    label: "{{ lxc_container_guest.key }}"
+  vars:
+    _ct: "{{ lxc_container_guest.value }}"
+    _vmid: "{{ lxc_container_guest.value.vmid | string }}"
+  when: lxc_container_guest.value.mounts | selectattr('home', 'defined') | list | length > 0

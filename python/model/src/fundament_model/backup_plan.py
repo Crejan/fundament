@@ -14,6 +14,8 @@ from typing import Any
 from .datasets import backups_on, datasets_on, pools_on, snapshot_policy, zfs_dataset
 from .entities import BackupEntry, Repository, Site, SnapshotPolicy
 from .errors import ModelError
+from .homes import homes_on_pools
+from .homes import zfs_name as home_name
 
 PROGRAM = "/usr/local/sbin/fundament-backup"
 SETTINGS_FILE = "/etc/fundament/backup.json"
@@ -377,6 +379,10 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
         elif under and (ds.received or ds.scratch):
             # nfs-scratch: rebuildable state is never snapshotted, even in a tree taken whole.
             excluded.append(zfs_dataset(site, ds.name).name)
+    # A home a part receives with no row of its own is left alone as a received row is.
+    excluded += [home_name(site, h) for h in homes_on_pools(site, host)
+                 if h.received and h.dataset not in site.storage.datasets
+                 and any(h.dataset.startswith(r + "/") for r in roots)]
     destinations: dict[str, dict[str, int]] = {}
     prefixes: list[str] = []
     for entry in entries:

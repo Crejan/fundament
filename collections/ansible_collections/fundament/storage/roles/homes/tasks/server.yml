@@ -1,0 +1,80 @@
+---
+# Only the server gives a home away, and only one root still owns. By name: SSSD does not
+# enumerate, so the database read whole lists no directory account.
+- name: Look each owner's account up
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ item }}"
+    fail_key: false
+  loop: "{{ homes_exports.values() | map('dict2items') | flatten | map(attribute='value') | unique }}"
+  register: homes_lookups
+
+- name: Look at each export and its homes
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+  loop: "{{ homes_exports | fundament.storage.home_paths }}"
+  register: homes_stats
+
+- name: Sort the homes by what is to be done with them
+  ansible.builtin.set_fact:
+    homes_owners: >-
+      {{ homes_exports | fundament.storage.home_owners(
+         homes_stats.results,
+         homes_lookups.results | map(attribute='ansible_facts.getent_passwd') | list | combine) }}
+
+- name: Name the homes this run leaves alone
+  ansible.builtin.debug:
+    msg: "{{ homes_owners.said }}"
+  when: homes_owners.said | length > 0
+
+# A home root still owns and nothing lies in is new: it gets the skeleton before its owner.
+- name: Look into the homes to be given away
+  ansible.builtin.find:
+    paths: "{{ item.path }}"
+    file_type: any
+    hidden: true
+    excludes: [.zfs]
+    use_regex: false
+  loop: "{{ homes_owners.give }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: homes_content
+  check_mode: false
+
+- name: Read the skeleton
+  ansible.builtin.find:
+    paths: /etc/skel
+    file_type: any
+    hidden: true
+  register: homes_skeleton
+  check_mode: false
+  when: homes_owners.give | length > 0
+
+- name: Fill the new homes from the skeleton
+  ansible.builtin.copy:
+    src: "{{ item.1.path }}"
+    dest: "{{ item.0 }}/"
+    remote_src: true
+    mode: preserve
+    owner: "{{ homes_by_path[item.0].owner }}"
+    group: "{{ homes_by_path[item.0].group }}"
+  vars:
+    homes_by_path: "{{ homes_owners.give | items2dict(key_name='path', value_name='row') }}"
+  loop: >-
+    {{ homes_content.results | selectattr('matched', 'equalto', 0) | map(attribute='item.path')
+       | product(homes_skeleton.files | default([])) | list }}
+  loop_control:
+    label: "{{ item.0 }} {{ item.1.path }}"
+
+# Last: until the owner is set, the next run still finds root's and finishes the work.
+- name: Give each new home to its account
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.row.owner }}"
+    group: "{{ item.row.group }}"
+    mode: "0700"
+  loop: "{{ homes_owners.give }}"
+  loop_control:
+    label: "{{ item.path }} {{ item.row.owner }}"

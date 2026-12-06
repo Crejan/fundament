@@ -5,6 +5,8 @@
 # act through the Admin SDK. A directory site: the directory server creates the entry with the
 # first password from the store, the profile's groups once, and opens the recovery window where
 # the IdP has one. A local site has no onboarding: the converge makes its accounts.
+# It ends with storage.make_homes: a person's home is made and given to them in the same run, once
+# their account resolves on the file server.
 # --check lists the steps and writes nothing.
 - name: Onboard a person at the hosted directory
   hosts: localhost
@@ -81,3 +83,7 @@
           fundament play identity.recovery_window -e directory={{ inventory_hostname }}
           -e idp=<the IdP's host> -e person={{ person }} -e window=close
           -e recovery_group={{ directory_person_recovery_group }}
+
+# The person's home, and a scratch directory's account, do not wait for a converge.
+- name: Make the homes
+  ansible.builtin.import_playbook: fundament.storage.make_homes

@@ -217,7 +217,13 @@ the organisation's first owner, so give them another owner before that person is
   persons only: the person gets no new certificate.
 - **Scratch.** The share server's next converge removes `<export>/<login>` of a disabled person
   ([../storage.md#nfs_scratch](../storage.md#nfs_scratch)).
-- **Homes and other data.** Nothing removes a person's home or files.
+- **Homes and other data.** Nothing removes a person's home or files. A leaver's home dataset,
+  `<homes parent>/<login>`, stays as it is: no converge changes it, and in a container its mount
+  is then named as not in the model and left. Once the site's retention allows, by hand and only
+  then: on the file server's node, with the server's container stopped,
+  `pct set <vmid> -delete mp<n>` for the mount the converge names; then, on the pool's host,
+  `zfs destroy -r <homes parent>/<login>`, which also destroys its snapshots there. Copies in
+  backups and replicas age out by their own retention.
 - **Shared passwords.** `known_by` names the group that knows a `shared` account's password; no
   step marks or rotates it. Rotate each such password by hand ([rotate-secret.md](rotate-secret.md)).
 - **Approval keys.** The approval system certifies enabled persons only (`approvals.approval_signers`).

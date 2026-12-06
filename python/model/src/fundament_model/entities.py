@@ -51,6 +51,8 @@ POOL_PROPERTIES = frozenset({"compression", "acltype", "xattr", "atime", "dnodes
 FIXED_POOL_PROPERTIES = frozenset({"encryption", "keyformat", "keylocation", "casesensitivity",
                                    "normalization", "utf8only"})
 DATASET_PROPERTIES = frozenset({"recordsize", "snapdir", "mountpoint"})
+# Where a share mounted here gives the persons their homes: it names a homes parent.
+HOME_PATH = "/home"
 # Every dataset's properties before its own: the product's defaults.
 DATASET_DEFAULTS = {"compression": "lz4", "atime": "off"}
 NFS_EXPORT_DEFAULTS = {"rw": True, "sync": True, "root_squash": True, "crossmnt": False,

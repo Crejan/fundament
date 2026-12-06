@@ -1,0 +1,9 @@
+---
+# The datasets first: where one host is both, the server half then finds them mounted.
+- name: Make the home datasets
+  ansible.builtin.include_tasks: pool.yml
+  when: homes_datasets | length > 0
+
+- name: Give each home to its account
+  ansible.builtin.include_tasks: server.yml
+  when: homes_exports | length > 0
