@@ -43,8 +43,9 @@ The operator's answers of 2026-11-30, each a yes to what was put:
 - The VPN CA is a slot of its own, `site/ca/vpn`, on a site with a vpn segment that takes
   certificates or with a `ca` service. Its key is read by the controller when it signs and never
   reaches a host. The intermediate has path length 0.
-- The signer's ACME provisioner is gone: it would hand out a certificate the responder accepts
-  with no group asked.
+- The signer serves persons only. Its ACME provisioner is gone: it would hand out a certificate
+  the responder accepts with no group asked. A host's self-renewal at it is gone too, since what
+  it signs chains to the VPN CA.
 - Where a site has an online signer, the controller signs no person's certificate.
 - `fundament ca revoke` and the offboarding take the revocation list to the appliance and end the
   person's tunnels on the box, each by its own number. The appliance's sessions interface names a
@@ -58,6 +59,8 @@ which the responder may not read; the authority is what it checks.
 ## Consequences
 
 - A person's VPN certificate under any other authority stops working at the cutover.
+- A host's TLS certificate is signed by the controller at converge only and is on no revocation
+  list: an NFS server over TLS has no list that would refuse a host's revoked certificate.
 - The controller path, on a site without a `ca` service, has no revocation and keeps no list; its
   certificates end by their date.
 - A site whose sign-in cannot say a person's groups and that has an online signer has no way to a
