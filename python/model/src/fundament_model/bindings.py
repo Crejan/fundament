@@ -3820,6 +3820,15 @@ def tls_shares(site: Site, host: str) -> tuple[list[Any], list[Any]]:
     return served, mounted
 
 
+def bind_nfs_tls(site: Site, host: str) -> dict[str, Any]:
+    """tlshd on the host: the host certificates the site has revoked, which the role has the
+    site CA sign into the CRL its server section reads. The pair is host_tls's."""
+    from .revocations import revoked_rows
+
+    require_host(site, host)
+    return {"nfs_tls_revoked": revoked_rows(site)}
+
+
 # --- host-tls: the host's TLS certificate from the site's authority (fundament.linux.host_tls) ---
 HOST_TLS_ROLE = "fundament.linux.host_tls"
 TLS_HOST_CLASS = "tls-host"

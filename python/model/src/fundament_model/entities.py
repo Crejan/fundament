@@ -1574,6 +1574,9 @@ class Site:
     # step-ca: the online signer's certificate (public/site/ca/intermediate.pub), under the
     # VPN CA, written by fundament.core.site_ca_sign when it mints the signer; None until then.
     site_ca_intermediate: str | None = None
+    # The host certificates of the site CA that are revoked (public/site/ca/revoked.txt),
+    # (decimal serial, UTC time) each; empty where the file is absent. revocations.py.
+    revoked_host_certificates: tuple[tuple[str, str], ...] = ()
     # The approvals CA's key line (public/site/ca/approvals.pub) and the broker's signing
     # key's (public/service/<broker>/signing-key.pub); None until the store writes them.
     approval_ca_public: str | None = None

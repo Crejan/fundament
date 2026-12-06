@@ -1,0 +1,46 @@
+---
+# The site CA's CRL of the revoked host certificates, signed on the controller at each run that
+# reaches this file: a converge of the host, and `fundament ca revoke --host`'s own play
+# (storage.nfs_crl), which does not wait for a converge. A list with more than
+# nfs_tls_crl_renew_days left that names the same serials is kept, so a run that changes
+# nothing changes nothing.
+- name: Read the CRL the host holds
+  ansible.builtin.slurp:
+    src: /etc/fundament/tls/crl.pem
+  register: nfs_tls_crl_held
+  failed_when: false
+
+- name: Sign the CRL of the revoked host certificates with the site CA on the controller
+  fundament.core.site_ca_sign:
+    kind: crl
+    revoked: "{{ nfs_tls_revoked }}"
+    current: "{{ (nfs_tls_crl_held.content | default('')) | b64decode }}"
+    days: "{{ nfs_tls_crl_days }}"
+    renew_days: "{{ nfs_tls_crl_renew_days }}"
+  register: nfs_tls_crl_signed
+
+- name: Install the CRL
+  ansible.builtin.copy:
+    content: "{{ nfs_tls_crl_signed.crl }}"
+    dest: /etc/fundament/tls/crl.pem
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart tlshd
+
+- name: Create the watch directory
+  ansible.builtin.file:
+    path: /etc/fundament/certs.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# The CRL's end is watched like a certificate's: tlshd does not say that it ignores an old one.
+- name: Watch the CRL for expiry
+  ansible.builtin.template:
+    src: certs.paths.j2
+    dest: /etc/fundament/certs.d/nfs-tls.paths
+    owner: root
+    group: root
+    mode: '0644'

@@ -1,5 +1,6 @@
-"""Signing with the site's CAs in the controller process: the site CA, the VPN CA for persons'
-VPN certificates and the online signer under it, and the SSH CAs.
+"""Signing with the site's CAs in the controller process: the site CA (certificates and the
+CRL of the host certificates it revoked), the VPN CA for persons' VPN certificates and the
+online signer under it, and the SSH CAs.
 
 A CA key is read from the store into memory and used through `cryptography`, the store's
 own dependency: community.crypto's signing modules take the CA key as a file and run in a
@@ -53,6 +54,14 @@ class ActionModule(SecretAction):
             return self.person(store, args, task_vars, now)
         if args["member_of"] is not None or args.get("dest"):
             return {"failed": True, "msg": "site_ca_sign: member_of and dest go with person"}
+        if args["kind"] == "crl":
+            if args["person"] or args["names"] or args["csr"]:
+                return {"failed": True, "msg": "site_ca_sign: kind crl takes revoked, days, "
+                                               "renew_days and current alone"}
+            store.derived(X509_REF)
+            ca = store.get(X509_REF, "record")
+            crl, changed = _crl(ca, args, now)
+            return {"changed": changed, "crl": crl, "ca": ca["certificate"]}
         names = [str(n) for n in args["names"]]
         if not names:
             return {"failed": True, "msg": "site_ca_sign: names is empty"}
@@ -200,6 +209,46 @@ def _x509_current(text, ca_cert, csr, cn, sans, usage, renew_days, now) -> bool:
     return (cert.public_key() == csr.public_key() and held_cn == [cn]
             and set(held_sans) == set(sans) and list(held_usage) == usage
             and cert.not_valid_after_utc - now > datetime.timedelta(days=renew_days))
+
+
+def _crl(ca: dict, args: dict, now) -> tuple[str, bool]:
+    """The site CA's CRL of the revoked host certificates. The held one is kept while it is
+    this CA's, names the same serials and has more than `renew_days` left, so a converge that
+    changes nothing changes nothing."""
+    from fundament_model.revocations import TIME
+
+    ca_key = serialization.load_pem_private_key(ca["key"].encode("ascii"), None)
+    ca_cert = x509.load_pem_x509_certificate(ca["certificate"].encode("ascii"))
+    revoked = {str(row["serial"]): row["at"] for row in args["revoked"]}
+    if args["current"].strip() and _crl_current(args["current"], ca_cert, set(revoked),
+                                                args["renew_days"], now):
+        return args["current"].strip() + "\n", False
+    builder = (x509.CertificateRevocationListBuilder()
+               .issuer_name(ca_cert.subject)
+               .last_update(now - _SKEW)
+               .next_update(now + datetime.timedelta(days=args["days"]))
+               .add_extension(x509.CRLNumber(int(now.timestamp())), critical=False)
+               .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                   ca_key.public_key()), critical=False))
+    for serial, at in revoked.items():
+        when = datetime.datetime.strptime(at, TIME)
+        builder = builder.add_revoked_certificate(
+            x509.RevokedCertificateBuilder().serial_number(int(serial))
+            .revocation_date(when).build())
+    crl = builder.sign(ca_key, hashes.SHA256())
+    return crl.public_bytes(serialization.Encoding.PEM).decode("ascii"), True
+
+
+def _crl_current(text, ca_cert, serials: set[str], renew_days, now) -> bool:
+    try:
+        crl = x509.load_pem_x509_crl(text.strip().encode("ascii"))
+    except (ValueError, TypeError):
+        return False
+    return (crl.is_signature_valid(ca_cert.public_key())
+            and crl.issuer == ca_cert.subject
+            and {str(r.serial_number) for r in crl} == serials
+            and crl.next_update_utc is not None
+            and crl.next_update_utc - now > datetime.timedelta(days=renew_days))
 
 
 def _ssh(ca_key, args: dict, names: list[str], now) -> tuple[str, bool]:

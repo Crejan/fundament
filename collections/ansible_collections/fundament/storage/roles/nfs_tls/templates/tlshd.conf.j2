@@ -15,3 +15,6 @@ x509.private_key=/etc/fundament/tls/host.key
 x509.truststore=/etc/fundament/tls/ca.pem
 x509.certificate=/etc/fundament/tls/host.pem
 x509.private_key=/etc/fundament/tls/host.key
+# The site CA's CRL of the revoked host certificates: a client whose certificate it names
+# mounts nothing, on the releases whose tlshd reads the key (doc/storage.md#nfs_tls).
+x509.crl=/etc/fundament/tls/crl.pem

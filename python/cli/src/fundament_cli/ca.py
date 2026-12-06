@@ -8,6 +8,9 @@ signer issued that is still valid, whether it is revoked, the segments it names 
 admit its person, and the revocation list each appliance holds. revoke runs
 `identity.ca_revoke`: a decimal serial, or a person's login for every certificate still valid
 issued to them, at the signer and then on the appliances, whose live tunnels of the person end.
+revoke --host takes a host certificate's serial, which the site CA signed: it goes into
+public/site/ca/revoked.txt, and the play storage.nfs_crl signs the CRL from that file and takes it
+to the NFS-over-TLS servers.
 """
 
 from __future__ import annotations
@@ -21,6 +24,9 @@ from typing import Any
 from fundament_model import ModelError, load_site
 from fundament_model.ca import client_config, signer
 from fundament_model.entities import Site
+from fundament_model.revocations import HEADER, REVOKED_FILE
+from fundament_model.revocations import line as revocation_line
+from fundament_model.revocations import parse as parse_revocations
 from fundament_model.vpn import appliances, crl_held, listing
 from fundament_secrets.errors import SettingsError
 from fundament_secrets.site import add_site_option, site_directory
@@ -42,6 +48,8 @@ def parser() -> argparse.ArgumentParser:
     rev = verbs.add_parser("revoke", help="revoke a serial or a person's certificates")
     rev.add_argument("target", metavar="SERIAL|PERSON",
                      help="a decimal serial, or a person's login")
+    rev.add_argument("--host", action="store_true",
+                     help="the serial is a host certificate's (the site CA's), not the signer's")
     rev.add_argument("--check", action="store_true", help="say what would run, revoke nothing")
     add_site_option(p, cfg, lst, rev)
     return p
@@ -130,6 +138,45 @@ def _list(site_dir: Path, site: Site, args: argparse.Namespace) -> int:
     return FAILED if code != OK or found["unanswered"] or stale else OK
 
 
+def revoke_host(site_dir: Path, args: argparse.Namespace) -> int:
+    """A host certificate of the site CA: its serial into the site's list, then the CRL signed
+    from the list and taken to the servers. The list is written first and is the record: a
+    server that does not answer is named by the play and takes the list at its next converge."""
+    import datetime
+
+    from .converge.play import agent_refusal
+    from .converge.play import main as play
+
+    if refusal := agent_refusal("storage.nfs_crl"):  # before the list is written
+        print(refusal, file=sys.stderr)
+        return USAGE
+    if not args.target.isdigit():
+        print("model: --host takes the serial in decimal: `openssl x509 -noout -serial` prints "
+              "it in hex, `python3 -c 'print(int(\"<hex>\", 16))'` converts", file=sys.stderr)
+        return USAGE
+    serial = str(int(args.target))
+    path = site_dir / REVOKED_FILE
+    try:
+        held = path.read_text(encoding="ascii") if path.exists() else ""
+        known = {s for s, _ in parse_revocations(held)}
+    except (OSError, ValueError) as exc:
+        print(f"model: {REVOKED_FILE}: {exc}", file=sys.stderr)
+        return USAGE
+    if serial in known:
+        print(f"{serial} is in {REVOKED_FILE} already; the CRL is taken to the servers again")
+    elif args.check:
+        print(f"would add {serial} to {REVOKED_FILE}, then run storage.nfs_crl")
+        return OK
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((held or HEADER) + revocation_line(serial, datetime.datetime.now(
+            datetime.UTC)), encoding="ascii")
+        print(f"revoked {serial}: written to {REVOKED_FILE}; commit it, a converge from a "
+              "checkout without it signs a list without the serial", flush=True)
+    site = ["--site", args.site] if args.site else []
+    return play([*site, "storage.nfs_crl", *(["--check"] if args.check else [])])
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     try:
@@ -141,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
     except SettingsError as exc:
         print(f"model: {exc}", file=sys.stderr)
         return USAGE
+    if args.verb == "revoke" and args.host:
+        return revoke_host(site_dir, args)
     if args.verb == "revoke":
         from .converge.play import main as play
 

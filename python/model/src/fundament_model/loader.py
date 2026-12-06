@@ -115,6 +115,8 @@ from .people import converged
 from .profile_table import CARRIER_KEY, carried_targets, check_table
 from .relations import PROPOSED_FILE
 from .resolve import resolve_addresses, resolve_names
+from .revocations import REVOKED_FILE
+from .revocations import parse as parse_revocations
 from .secret_slots import converge_waves, derive
 from .servers import check_resolvers, check_servers
 from .site_roles import COLLECTIONS, SITE_ROLES, shared_root
@@ -328,6 +330,19 @@ def _site_ca_cert(c: Check, site_dir: Path, ref: str = SITE_CA_X509,
     return text.strip() + "\n"
 
 
+def _revoked_hosts(c: Check, site_dir: Path) -> tuple[tuple[str, str], ...]:
+    """The revoked host certificates the site CA's CRL names; absent is none."""
+    text = _public_text(c, site_dir, REVOKED_FILE, "list of revoked host certificates")
+    if text is None:
+        return ()
+    try:
+        return parse_revocations(text)
+    except ValueError as exc:
+        c.add(f"site {site_dir.name}: {REVOKED_FILE}: {exc}; `fundament ca revoke --host` "
+              "writes it and nothing else does")
+        return ()
+
+
 def _ssh_ca_public(c: Check, site_dir: Path) -> str | None:
     """The SSH CA's key line out of its public half, the store's `@cert-authority * <key>`
     known_hosts line; absent is None."""
@@ -463,7 +478,7 @@ def layout_reads(rel: str) -> bool:
     if rel == REALM_CA or rel.startswith(f"{COLLECTIONS}/"):
         return True
     if folder == PUBLIC_DIR or folder.startswith(f"{PUBLIC_DIR}/"):
-        return name.endswith(".pub")
+        return name.endswith(".pub") or rel == REVOKED_FILE
     if folder not in LAYOUT:
         return False
     files = LAYOUT[folder][0]
@@ -750,6 +765,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
                        site_ca_vpn=_site_ca_cert(c, site_dir, SITE_CA_VPN, "VPN CA certificate"),
                        site_ca_intermediate=_site_ca_cert(c, site_dir, SITE_CA_INTERMEDIATE,
                                                           "online signer certificate"),
+                       revoked_host_certificates=_revoked_hosts(c, site_dir),
                        ssh_ca_public=_ssh_ca_public(c, site_dir))
     if not c.problems:  # the public halves are read just above
         c.problems += check_approval_keys(site)

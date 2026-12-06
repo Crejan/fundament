@@ -358,6 +358,7 @@ controller-side one of a collection the site runs. Each runs as
 | network.mesh_inventory | A read-only inventory of the mesh provider's account. |
 | network.vpn_list | The online signer's valid certificates, the revocation list each appliance holds, and the listed persons' groups, asked now. |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
+| storage.nfs_crl | Signs the site CA's CRL of the revoked host certificates anew and takes it to every NFS-over-TLS host, without a converge. |
 
 ## The release pin
 

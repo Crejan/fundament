@@ -1,5 +1,6 @@
-"""tlshd takes the system trust store when the file of x509.truststore is missing, so its unit
-asserts every such file its configuration names and sees no system store."""
+"""tlshd takes the system trust store when the file of x509.truststore is missing and skips a
+missing file of x509.crl without a word, so its unit asserts every such file its configuration
+names and sees no system store."""
 
 from __future__ import annotations
 
@@ -20,12 +21,12 @@ def _drop_ins() -> str:
     return "".join((ROLE / "files" / src).read_text() for src in drop_ins)
 
 
-def test_tlshd_does_not_start_without_its_truststore():
+def test_tlshd_does_not_start_without_its_truststore_or_its_crl():
     conf = (ROLE / "templates/tlshd.conf.j2").read_text()
-    named = set(re.findall(r"^x509\.truststore\s*=\s*(\S+)$", conf, re.M))
+    named = set(re.findall(r"^x509\.(?:truststore|crl)\s*=\s*(\S+)$", conf, re.M))
     unit = _drop_ins()
     asserted = set(re.findall(r"^AssertPathExists=(\S+)$", unit, re.M))
-    assert named and named <= asserted
+    assert len(named) == 2 and named <= asserted
 
 
 def test_tlshd_sees_no_system_trust_store():

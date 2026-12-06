@@ -15,6 +15,11 @@ description:
     the admission is C(member_of), the answer of the site's directory asked in this run, and
     without it nothing is signed; with an online signer (a C(ca) service) the controller
     signs no person's certificate at all.
+  - C(crl) signs the site CA's CRL of the host certificates the site has revoked
+    (C(public/site/ca/revoked.txt), what C(fundament ca revoke --host) writes), with the same
+    key as the certificates: a relying party that trusts the site CA verifies it. Idempotent
+    in the same way: the held list is kept while it names the same serials and is valid for
+    more than C(renew_days).
   - An SSH certificate carries no critical option and no extension (a user certificate
     lacks even ssh-keygen's default C(permit-pty)).
   - Idempotent. C(current), the certificate the target holds, is kept while it is the CA's,
@@ -32,10 +37,10 @@ options:
   kind:
     description: C(x509) signs C(csr), C(ssh) signs C(public_key) as a host certificate,
       C(ssh_user) as a user certificate with C(ca), C(intermediate) mints or renews the
-      online signer.
+      online signer, C(crl) signs the site CA's list of revoked host certificates.
     required: true
     type: str
-    choices: [x509, ssh, ssh_user, intermediate]
+    choices: [x509, ssh, ssh_user, intermediate, crl]
   ca:
     description: ssh_user only, required, the store ref of the SSH CA key (a blob slot). It
       must be a ref under C(site/ca/), not C(site/ca/ssh); any other ref is refused before
@@ -46,6 +51,22 @@ options:
     description: The SSH certificate's key id; empty is the first of C(names).
     type: str
     default: ""
+  revoked:
+    description: crl only, the revoked host certificates, each the decimal C(serial) and the
+      C(at) time of the revocation, UTC, C(YYYY-MM-DDTHH:MM:SSZ). Empty makes a list that
+      names none.
+    type: list
+    elements: dict
+    default: []
+    suboptions:
+      serial:
+        description: The serial, decimal.
+        type: str
+        required: true
+      at:
+        description: When it was revoked.
+        type: str
+        required: true
   with_key:
     description: intermediate only, also return the signer's private key (the CA host's
       role installs it); refused on any host but the ca service's.
@@ -60,8 +81,8 @@ options:
     type: str
     default: ""
   current:
-    description: The certificate the target holds now, PEM or an OpenSSH certificate line;
-      empty for none.
+    description: The certificate (crl: the list) the target holds now, PEM or an OpenSSH
+      certificate line; empty for none.
     type: str
     default: ""
   names:
@@ -99,11 +120,11 @@ options:
     choices: [server, client]
     default: [server, client]
   days:
-    description: Validity of a new certificate.
+    description: Validity of a new certificate or list.
     type: int
     default: 365
   renew_days:
-    description: A certificate with fewer days left is renewed.
+    description: A certificate or list with fewer days left is renewed.
     type: int
     default: 30
 """
@@ -122,7 +143,7 @@ RETURN = r"""
 certificate:
   description: The certificate to install, PEM or an OpenSSH certificate line.
   type: str
-  returned: success
+  returned: success except kind crl
 ca:
   description: The CA's public half, the PEM certificate or the SSH CA key line.
   type: str
@@ -135,6 +156,10 @@ segments:
   description: The vpn segments the certificate names an identity of.
   type: list
   returned: with person
+crl:
+  description: The site CA's CRL, PEM.
+  type: str
+  returned: kind crl
 key:
   description: The intermediate's private key, PEM.
   type: str

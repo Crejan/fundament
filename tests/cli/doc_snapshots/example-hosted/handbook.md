@@ -249,6 +249,7 @@ controller-side one of a collection the site runs. Each runs as
 | identity.onboard | Onboard a person: the user, its uid, keys and the profile's groups, at the hosted workspace directory or in the site's directory. |
 | network.vpn_client_cert | Issues an IKEv2 client certificate under the VPN CA for one person, on a site without an online signer. |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
+| storage.nfs_crl | Signs the site CA's CRL of the revoked host certificates anew and takes it to every NFS-over-TLS host, without a converge. |
 
 ## The release pin
 

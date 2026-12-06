@@ -4,9 +4,9 @@ revoked at the signer.
 The parsing is openssl's and ssh-keygen's: these programs only run them and shape the answer.
 
 - `fundament-cert-expiry` (a slow-tier collector) reads every `*.paths` under the watch
-  directory, one path per line, which the roles that install a certificate drop: an X.509
-  certificate's notAfter or an OpenSSH certificate's end of validity. A path it cannot read
-  is a sample of its own, never a missing one.
+  directory, one path per line, which the roles that install a certificate or a CRL drop: an
+  X.509 certificate's notAfter, an OpenSSH certificate's end of validity, a CRL's nextUpdate.
+  A path it cannot read is a sample of its own, never a missing one.
 - `fundament-ca-revoke` (the signer's host) revokes a serial, or every certificate still
   valid that the signer issued to a login. The signer logs each issued certificate as one
   JSON line (serial, subject, valid-to, the certificate); the journal is the ledger, so it
@@ -36,6 +36,7 @@ from .process import Result, run
 
 WATCH_DIR = "/etc/fundament/certs.d"
 NOT_AFTER = "fundament_cert_not_after_seconds"
+NEXT_UPDATE = "fundament_crl_next_update_seconds"
 UNREADABLE = "fundament_cert_unreadable"
 TIMEOUT_SEC = 30.0
 _OPENSSL_TIME = "%b %d %H:%M:%S %Y GMT"
@@ -77,11 +78,15 @@ def _ssh_valid_to(text: str) -> float | None:
 
 
 def read_one(path: str, runner: Runner = _run) -> tuple[str, float] | None:
-    """(kind, time) of one file: x509 notAfter, ssh end of validity."""
+    """(kind, time) of one file: x509 notAfter, ssh end of validity, crl nextUpdate."""
     try:
         head = Path(path).read_text(encoding="ascii", errors="replace")[:4096]
     except OSError:
         return None
+    if "BEGIN X509 CRL" in head:
+        result = runner(["openssl", "crl", "-noout", "-nextupdate", "-in", path])
+        when = _openssl_time(result.stdout, "nextUpdate") if result.ok else None
+        return ("crl", when) if when is not None else None
     if "BEGIN CERTIFICATE" in head:
         result = runner(["openssl", "x509", "-noout", "-enddate", "-in", path])
         when = _openssl_time(result.stdout, "notAfter") if result.ok else None
@@ -103,7 +108,8 @@ def watched(directory: str) -> list[tuple[str, str]]:
 
 
 _HELP = {NOT_AFTER: "Unix time a certificate on the host stops being valid",
-         UNREADABLE: "A watched certificate that cannot be read (1)"}
+         NEXT_UPDATE: "Unix time a CRL on the host is due for its next update",
+         UNREADABLE: "A watched certificate or CRL that cannot be read (1)"}
 
 
 def expiry_metrics(directory: str, runner: Runner = _run) -> list[Metric]:
@@ -113,6 +119,8 @@ def expiry_metrics(directory: str, runner: Runner = _run) -> list[Metric]:
         found = read_one(path, runner)
         if found is None:
             out.append(metric(UNREADABLE, _HELP[UNREADABLE], 1, labels))
+        elif found[0] == "crl":
+            out.append(metric(NEXT_UPDATE, _HELP[NEXT_UPDATE], found[1], labels))
         else:
             out.append(metric(NOT_AFTER, _HELP[NOT_AFTER], found[1],
                               {**labels, "kind": found[0]}))

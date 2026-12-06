@@ -23,12 +23,14 @@ def _ok(stdout: str) -> Result:
 
 def test_each_kind_and_an_unreadable_file(tmp_path):
     (tmp_path / "x.pem").write_text("-----BEGIN CERTIFICATE-----\n")
+    (tmp_path / "c.pem").write_text("-----BEGIN X509 CRL-----\n")
     (tmp_path / "h-cert.pub").write_text("ssh-ed25519-cert-v01@openssh.com AAAA\n")
     watch = tmp_path / "certs.d"
     watch.mkdir()
     (watch / "role.paths").write_text("# watched\n" + "\n".join(
-        str(tmp_path / n) for n in ("x.pem", "h-cert.pub", "gone.pem")) + "\n")
+        str(tmp_path / n) for n in ("x.pem", "c.pem", "h-cert.pub", "gone.pem")) + "\n")
     answers = {"x509": _ok("notAfter=Nov 20 10:00:00 2027 GMT\n"),
+               "crl": _ok("nextUpdate=Nov  21 10:00:00 2026 GMT\n"),
                "ssh-keygen": _ok("  Valid: from 2026-11-20T10:00:00 to 2027-11-20T10:00:00\n")}
 
     def runner(argv):
@@ -38,6 +40,7 @@ def test_each_kind_and_an_unreadable_file(tmp_path):
     found = {(m.name, m.labels.get("kind", ""), m.labels["path"].rsplit("/", 1)[-1]): m.value
              for m in parse_metrics(text)}
     assert found[(certs.NOT_AFTER, "x509", "x.pem")] == 1826704800
+    assert found[(certs.NEXT_UPDATE, "", "c.pem")] == 1795255200
     assert (certs.NOT_AFTER, "ssh", "h-cert.pub") in found
     assert found[(certs.UNREADABLE, "", "gone.pem")] == 1
 

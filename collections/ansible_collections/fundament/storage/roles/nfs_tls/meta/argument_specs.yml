@@ -4,5 +4,30 @@ argument_specs:
     short_description: RPC-with-TLS for NFS through tlshd
     description:
     - Installs ktls-utils and runs tlshd for both ends with the host's certificate and the
-      site CA certificate that fundament.linux.host_tls installs. It takes no input.
-    options: {}
+      site CA certificate that fundament.linux.host_tls installs. A server checks its clients
+      against the site CA's CRL of the revoked host certificates, signed on the controller.
+    options:
+      nfs_tls_revoked:
+        type: list
+        elements: dict
+        required: true
+        description: The host certificates the site has revoked, each a decimal serial and the
+          time, UTC; empty for none. The CRL is signed from it. Bound.
+        options:
+          serial:
+            type: str
+            required: true
+            description: The serial, decimal.
+          at:
+            type: str
+            required: true
+            description: When it was revoked, YYYY-MM-DDTHH:MM:SSZ.
+      nfs_tls_crl_days:
+        type: int
+        default: 90
+        description: Validity of a new CRL.
+      nfs_tls_crl_renew_days:
+        type: int
+        default: 30
+        description: A CRL with fewer days left is signed anew at the next run. tlshd of
+          Ubuntu 26.04 enforces one past its end as it stands.

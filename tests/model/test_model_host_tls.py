@@ -94,3 +94,12 @@ def test_tlshd_verifies_both_its_ends_by_that_root_file(second):
                                   nfs_tls_config="/etc/tlshd.conf"))
         assert {conf[f"authenticate.{end}"]["x509.truststore"]
                 for end in ("client", "server")} == {_root_file()}
+
+
+def test_tlshd_reads_the_crl_the_role_writes_in_its_server_section(second):
+    for host in ENDS:
+        conf = configparser.ConfigParser()
+        conf.read_string(_written(NFS_TLS, "{{ nfs_tls_config }}", second, host,
+                                  nfs_tls_config="/etc/tlshd.conf"))
+        assert conf["authenticate.server"]["x509.crl"] == "/etc/fundament/tls/crl.pem"
+        assert "x509.crl" not in conf["authenticate.client"]

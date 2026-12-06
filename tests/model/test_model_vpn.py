@@ -179,3 +179,18 @@ def test_an_appliance_with_two_public_names_says_which_one_a_client_dials(copy_t
     [server] = server_certificates(copy_two.load(), "fw", "[t]", "")
     assert server["names"] == ["vpn.example.net", "dial.example.net"]
     assert server["fields"]["commonname"] == "vpn.example.net"
+
+
+def test_a_host_certificate_is_no_vpn_credential(copy_two):
+    """The responder verifies a client by the VPN CA alone, a root of its own: a certificate
+    the site CA signed for a host chains to no authority a connection names, and the site CA
+    is not among the appliance's VPN authorities."""
+    site = copy_two.load()
+    assert site.site_ca_vpn != site.site_ca_cert
+    derived = items(site, "fw", "[t]", "", ["trust", "ipsec"])
+    by_uuid = {area: {i["uuid"]: i["fields"] for i in derived[area]} for area in derived}
+    [vpn] = [f for f in by_uuid["ca"].values() if f["crt_payload"] == site.site_ca_vpn]
+    [site_ca] = [f for f in by_uuid["ca"].values() if f["crt_payload"] == site.site_ca_cert]
+    remotes = list(by_uuid["ipsec_remote"].values())
+    assert remotes
+    assert {r["cacerts"] for r in remotes} == {vpn["refid"]} != {site_ca["refid"]}

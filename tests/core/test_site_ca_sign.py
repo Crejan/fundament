@@ -203,3 +203,29 @@ def test_approval_certificate_carries_one_principal_and_no_extension(sign, tmp_p
     assert sign._ssh(ca, {**args, "current": first, "key_id": "other"}, args["names"], NOW)[1]
     assert sign._ssh(ca, {**args, "current": first, "kind": "ssh"}, args["names"], NOW)[1]
     assert sign._ssh(ca, {**args, "current": first, "renew_days": 91}, args["names"], NOW)[1]
+
+
+def test_the_crl_names_what_is_revoked_and_verifies_by_the_site_ca(sign):
+    ca = decode("record", generator("x509-ca").generate()[0])
+    ca_cert = x509.load_pem_x509_certificate(ca["certificate"].encode())
+    args = {"revoked": [{"serial": "12345678901234567890", "at": "2026-12-06T10:00:00Z"}],
+            "current": "", "days": 90, "renew_days": 30}
+    first, changed = sign._crl(ca, args, NOW)
+    crl = x509.load_pem_x509_crl(first.encode())
+    assert changed and crl.is_signature_valid(ca_cert.public_key())
+    assert crl.issuer == ca_cert.subject
+    assert [r.serial_number for r in crl] == [12345678901234567890]
+    assert crl.next_update_utc - NOW > datetime.timedelta(days=89)
+    # The list a host holds is kept while it stands, and signed anew where it differs.
+    assert sign._crl(ca, {**args, "current": first}, NOW) == (first, False)
+    more = {"serial": "42", "at": "2026-12-07T10:00:00Z"}
+    again, changed = sign._crl(ca, {**args, "current": first,
+                                    "revoked": [*args["revoked"], more]}, NOW)
+    assert changed and {r.serial_number for r in x509.load_pem_x509_crl(again.encode())} == {
+        12345678901234567890, 42}
+    assert sign._crl(ca, {**args, "current": first, "renew_days": 100}, NOW)[1]
+    other = decode("record", generator("x509-ca").generate()[0])
+    assert sign._crl(other, {**args, "current": first}, NOW)[1]
+    # A site that has revoked none still has a list, for tlshd to read.
+    empty, _ = sign._crl(ca, {**args, "revoked": []}, NOW)
+    assert list(x509.load_pem_x509_crl(empty.encode())) == []
