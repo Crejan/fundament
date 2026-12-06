@@ -17,7 +17,8 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from fundament_cli.converge.release import collection_root
 from fundament_model import load_site
-from fundament_model.netboot import installer_image
+from fundament_model.entities import Image, Site
+from fundament_model.netboot import default_medium, installer_media, medium_release
 from fundament_secrets import open_store
 
 from .paths import output_dir, source_dir
@@ -71,7 +72,7 @@ def _role() -> Path:
     return collection_root() / "ansible_collections/fundament/enroll/roles/pxe_server"
 
 
-def render_user_data(layout: str, *, timezone: str, locale: str, keyboard: str,
+def render_user_data(layout: str, *, release: str, timezone: str, locale: str, keyboard: str,
                      automation_key: str, luks_password: str, root_password_hash: str) -> str:
     """The user-data of the media profile: prints the MACs, powers off."""
     role = _role()
@@ -81,7 +82,8 @@ def render_user_data(layout: str, *, timezone: str, locale: str, keyboard: str,
     key = " ".join(automation_key.split()[:2])
     finish = base64.b64encode((role / "files/install_finish.py").read_bytes()).decode()
     return env.get_template(LAYOUTS[layout].template).render(
-        hostname=LAYOUTS[layout].hostname, timezone=timezone, locale=locale,
+        ubuntu_release=release, hostname=LAYOUTS[layout].hostname, timezone=timezone,
+        locale=locale,
         keyboard_layout=keyboard, automation_key=key, luks_password=luks_password,
         root_password_hash=root_password_hash, install_finish_b64=finish,
         autoinstall_profile="usb")
@@ -141,13 +143,29 @@ def repack(source: Path, target: Path, user_data: str, grub_entry: str) -> None:
                  "-commit")
 
 
-def build(site_dir: Path, layout: str, keyboard: str) -> Path:
-    """Build the site's image; never prints the user-data, which holds the secrets."""
-    site = load_site(site_dir)
-    image = installer_image(site)
-    if image is None:
+def medium(site: Site, release: str | None) -> Image:
+    """The image row a build takes: the release's, else the one meant without a name."""
+    media = installer_media(site)
+    if not media:
         raise BuildError("no image of kind iso with an os of family ubuntu and a version in "
                          "virt.yml")
+    if release is None:
+        found = default_medium(site)
+    else:
+        found = next((m for m in media if medium_release(site, m) == release), None)
+    if found is None:
+        have = ", ".join(medium_release(site, m) for m in media)
+        why = f"no iso image of release {release}" if release else \
+            "site.yml default_os is none of their OSes"
+        raise BuildError(f"virt.yml has installer media of Ubuntu {have}; {why}: name one "
+                         "with --release")
+    return found
+
+
+def build(site_dir: Path, layout: str, keyboard: str, release: str | None = None) -> Path:
+    """Build the site's image; never prints the user-data, which holds the secrets."""
+    site = load_site(site_dir)
+    image = medium(site, release)
     service = next((s for s in site.services.values() if s.type == "pxe"), None)
     if service is None:
         raise BuildError("no service of type pxe: its slots hold the install passphrase and "
@@ -157,7 +175,8 @@ def build(site_dir: Path, layout: str, keyboard: str) -> Path:
                          "the automation key")
     store = open_store(site_dir)
     user_data = render_user_data(
-        layout, timezone=site.info.timezone, locale=site.info.locale, keyboard=keyboard,
+        layout, release=medium_release(site, image), timezone=site.info.timezone,
+        locale=site.info.locale, keyboard=keyboard,
         automation_key=site.automation_public,
         luks_password=store.get(f"service/{service.name}/install-passphrase"),
         root_password_hash=store.get(f"service/{service.name}/install-root-hash"))

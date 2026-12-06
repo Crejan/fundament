@@ -655,6 +655,13 @@ unit refuses a manual stop, so `systemctl restart` fails.
 Binds the root LUKS volume of an encrypted host to its TPM with clevis, keeps one slot
 that unseals, reports the state as a gauge.
 
+Installs `clevis`, `clevis-luks`, `clevis-tpm2` and the clevis package of the host's initramfs:
+`clevis-initramfs`, and from Ubuntu 26.04, whose initramfs is dracut, `clevis-dracut`
+(`clevis-initramfs` would replace dracut with `initramfs-tools`). dracut brings its own
+`update-initramfs`, so the rebuild is the same command. Not run on 26.04: the
+[install hand check](enroll.md#hand-check-install-ubuntu-2604-by-network-and-by-medium) covers the
+unlock.
+
 Inputs bound by `bind_disk_encryption`: `disk_encryption_passphrase` (a lookup of
 `host/<host>/disk-passphrase`, `no_log`), `disk_encryption_tpm` (the hardware row),
 `disk_encryption_kit_prefix`, `disk_encryption_textfile_dir`,

@@ -45,17 +45,25 @@ or every port where `network_managed` is false; never the BMC's. Lower case, in 
 MAC on two hosts fails the binding, naming both.
 
 Arm and disarm run on the boot service (`pxe_server_target`), with the provider's own inputs. An arm
-refuses a host whose `os` is not the medium's, and a host with no MAC. A disarm that removes nothing
-logs nothing.
+refuses a host whose `os` no medium installs, a medium the boot service does not hold yet (converge
+it first), and a host with no MAC. A disarm that removes nothing logs nothing.
 
-The medium: the one `Image` row of `kind: iso` whose `os` is of family `ubuntu`, `version` set. A
-machine's medium follows its `os`. The hypervisor entry: the one iso row whose OS has the variant
-`proxmox` (the product's `debian-13-proxmox`); without one the entry is left out. Two rows of one kind fail
-the binding. A VM of that `os` then has two candidate images and must name its own in the placement.
+The media: the `Image` rows of `kind: iso` whose `os` is of family `ubuntu`, `version` set, one per
+release of that OS (`release`, as `26.04`); two rows of one release fail the binding, naming both. A
+machine's medium is the row of its own `os`, so a site installs 24.04 and 26.04 machines beside each
+other. The boot service holds each medium as `ubuntu-<version>-live-server-amd64.iso` and its kernel,
+initrd and generic autoinstall under `<release>/`; the menu has an autoinstall and an interactive
+entry of each, and the armed file of a host names its release's. Rescue and wipe boot the newest
+release. The hypervisor entry: the one iso row whose OS has the variant `proxmox` (the product's
+`debian-13-proxmox`); without one the entry is left out. Two of those fail the binding. A VM of an
+`os` then has two candidate images and must name its own in the placement.
 
 The autoinstall: `templates/user-data.j2` (bare metal: GPT, ESP, `/boot`, LUKS, one LVM volume) and
 `user-data-vm.j2` (ESP and ext4), the profile `pxe` (reboots, `boot-order --required`) or `usb` (prints
 the MACs, powers off). `files/install_finish.py` runs inside the target: `tpm-bind` and `boot-order`.
+The templates take the medium's release (`ubuntu_release`): from 26.04 the install names
+`clevis-dracut` and leaves out the `initramfs-tools` setting, as
+[disk_encryption](linux.md#disk_encryption) does at enrolment.
 
 Traps:
 
@@ -81,20 +89,118 @@ Traps:
 - **curtin's own bootloader install creates the `\EFI\ubuntu` entry** (`grub_device: true`); the
   late-command's `grub-install` uses `--no-nvram`. The install passphrase passes on the helper's command
   line inside the installer: weak, temporary, replaced.
+- **The bare-metal user-data wipes the largest disk,** `match: {size: largest}` with
+  `wipe: superblock-recursive`, and the VM layout does the same: on a host whose data disk is larger
+  than its system disk that is the data disk. Look at `lsblk` in rescue before arming such a host, and
+  detach or save the data first. Any release.
+- **From 26.04 the initramfs is dracut's.** `clevis-initramfs` would replace it with `initramfs-tools`,
+  so the user-data names `clevis-dracut`; `update-initramfs -u -k all` is dracut's own program of that
+  name. Not run on a 26.04 system: the [hand check](#hand-check-install-ubuntu-2604-by-network-and-by-medium)
+  settles the unlock.
+- **memtest86+ 8 (26.04) ships one image,** `/boot/mt86+x64`, an EFI application that also boots as a
+  Linux image. The role serves it under both names the menus use; before 8 the package has one file
+  per firmware.
+- **`ds=nocloud-net` is deprecated from cloud-init 24.1,** logs a notice and is still read by 26.2
+  (measured); 22.04's live system needs it, so the menus keep it.
+- **Armed files of the single-medium layout no longer boot:** they name `/ubuntu/vmlinuz`. A converge
+  of the boot service removes that layout's files, the generic user-data with the passphrase among
+  them; arm the host again.
 - **The full-VG layout starves e2scrub;** `base` masks it (see [linux.md](linux.md#base)).
 - **The hypervisor ISO is keyed on the file,** so a new version keeps the old kernel until the file goes;
-  the Ubuntu path has a stamp per release and room for one ISO. Proxmox and memtest do not boot under
-  Secure Boot; their labels say so. The legacy BIOS iPXE menu has no armed state.
+  the Ubuntu path has a stamp per point release in each release's directory and room for every
+  medium it serves (about 3 GB each). The ISO of a point release no row names goes before the new
+  one arrives. Proxmox and memtest do not boot under Secure Boot; their labels say so. The legacy BIOS
+  iPXE menu has no armed state.
 
 ## The image builder
 
-`fundament iso build [--site DIR] [--layout bare-metal|vm] [--keyboard us]`, also `fundament-iso` in a
+`fundament iso build [--site DIR] [--layout bare-metal|vm] [--keyboard us] [--release 26.04]`, also `fundament-iso` in a
 checkout's environment (the tool `make install` installs has `fundament iso` only; the site as every
 verb takes it, [converge/index.md#the-commands](converge/index.md#the-commands)): the medium's ISO
 (cached in `FUNDAMENT_ISO_DIR`, default `~/Downloads`, sha256 checked where the row has one) with a `nocloud` directory and a patched `grub.cfg`, every boot structure kept by xorriso's replay,
 into `FUNDAMENT_ISO_OUTPUT` (default `custom-iso` under the former). It renders the role's templates
 through `release.collection_root()`, and never prints the user-data. `fundament iso usb [ISO]` writes a
 built image to a removable drive after a typed `YES`. Needs `xorriso` on the controller.
+
+`--release` names the medium by its release. Without it the site's only medium is taken, else the
+one of `default_os`; with several and no default the build stops and names the releases. The image
+carries its OS in its name, `<site>-<os>-autoinstall.iso`. `fundament adopt` takes the same medium
+for a new host's `os` where `--os` is not given.
+
+## Hand check: install Ubuntu 26.04 by network and by medium
+
+*How-to.* The property: a machine with a TPM and Secure Boot installs Ubuntu 26.04 unattended, by
+network and by medium, boots from disk through shim and GRUB, and unlocks its root volume through
+dracut and clevis without anyone typing the passphrase. Nothing here ran on a 26.04 system before; the
+install path was checked only against the archive's packages and a stand-in ISO. Write down the
+date, the product release, the machine and each result below.
+
+Before, from the site directory on the controller:
+
+1. The site's `virt.yml` has the 26.04 row beside the others, and the machine's host file says
+   `os: ubuntu-26.04-server` (or the site's `default_os` does):
+
+   ```yaml
+   images:
+     ubuntu-installer-26:
+       kind: iso
+       os: ubuntu-26.04-server
+       arch: amd64
+       source: https://releases.ubuntu.com/26.04/ubuntu-26.04.1-live-server-amd64.iso
+       version: "26.04.1"
+       sha256: "<the ISO's line in SHA256SUMS beside it>"
+       cloud_init: none
+   ```
+
+   Take the point release and the checksum from `https://releases.ubuntu.com/26.04/SHA256SUMS` and
+   check that file against `SHA256SUMS.gpg` with the Ubuntu archive keyring; the directory keeps only
+   the current point releases. The image is about 2.9 GB.
+2. `fundament converge --limit <boot service host>`. Expect: no failure; under `/srv/pxe/http/ubuntu`
+   of that host the ISO, `26.04/vmlinuz`, `26.04/initrd` and `26.04/.extracted-26.04.1`, and room left
+   on its disk.
+
+By network, on a machine with a TPM 2.0, Secure Boot on and a console (BMC or screen):
+
+3. `fundament play enroll.pxe_install -e host=<host>`. Expect: `<host> is armed on <its MACs>`.
+4. `fundament boot <host> --to pxe` (or a one-time network boot at the console). Expect: shim and GRUB
+   load with Secure Boot on; the console says `<host> is armed: Ubuntu 26.04 autoinstall`; the kernel
+   loads the ISO into memory (the machine needs room for about 3 GB beyond the installer); the install
+   runs with no question and the machine restarts by itself. If GRUB prints an error for the kernel,
+   the boot service was not converged in step 2.
+5. The first boot from disk. Expect: the disk is first in the boot order and the root volume unlocks
+   without a prompt. A prompt for the LUKS passphrase means the install-time TPM binding did not take;
+   type the install passphrase (`fundament secret get service/<pxe service>/install-passphrase
+   --print` on the controller) and note it as the result of this step, `enroll` binds next.
+6. `fundament play enroll.enroll -e host=<host>`, then the reboot it asks for (the MOK screen where
+   it names one). Expect: the report names the bound PCR values; the next boot unlocks without a prompt.
+7. On the host, as root. Expect, line by line:
+
+   | Command | Expect |
+   |---|---|
+   | `. /etc/os-release; echo $VERSION_ID` | `26.04` |
+   | `mokutil --sb-state` | `SecureBoot enabled` |
+   | `dpkg -l dracut clevis-dracut initramfs-tools \| grep ^ii` | `dracut` and `clevis-dracut`; no `initramfs-tools` |
+   | `lsinitrd /boot/initrd.img-$(uname -r) \| grep -E 'clevis\|tpm2_unseal'` | clevis's files and `tpm2_unseal` inside the image |
+   | `clevis luks list -d $(blkid -t TYPE=crypto_LUKS -o device \| head -1)` | a `tpm2` slot with `"pcr_bank":"sha256","pcr_ids":"0,2,7"` |
+   | `efibootmgr -v` | `BootOrder` starts with the `ubuntu` entry, a network entry follows |
+8. `fundament converge --limit <host>` twice. Expect: the first finishes, the second changes nothing.
+
+By medium, on the same or a second machine:
+
+9. `fundament iso build --release 26.04`. Expect: `[+] <dir>/<site>-ubuntu-26.04-server-autoinstall.iso`.
+   `fundament iso usb` writes it to a stick after the typed `YES`.
+10. Boot the machine from the stick (UEFI, Secure Boot on). Expect: GRUB starts the entry `Autoinstall
+    Ubuntu Server` after one second; the install runs with no question; the console prints
+    `MAC ADDRESSES` and the machine powers off after 30 seconds. Remove the stick, power on.
+    Expect step 5, then add the printed MACs to the host's interfaces and go on with step 6.
+
+A VM, with no TPM: `fundament iso build --layout vm --release 26.04`, the ISO as the VM's CD with the
+serial console on `ttyS0` (the menu appears there). Expect: the install runs, the VM powers off;
+start it again and `fundament converge --limit <vm>` finishes, a second run changing nothing.
+
+Where an install stops, the logs are on the installer's system under `/var/log/installer/`
+(`autoinstall-user-data`, `subiquity-server-debug.log`, `curtin-install.log`); take them with the
+result. What this does not cover: the seats and the realtime kernel, which have their own checks.
 
 ## bmc_setup
 
@@ -371,7 +477,7 @@ Traps:
 |---|---|---|
 | A service of type `pxe`, `provided_by` a host, on the booting `segments` | `services.yml` | `pxe_server`, `type_pxe` |
 | `unknown_default` (`local`, `rescue`), `coverage_exempt` (host names) | that service's `params` | The menu's default; each exemption is a decision |
-| An `Image` of `kind: iso`, `os` of family ubuntu, `source`, `version`, `sha256`, `arch`, `cloud_init: none` | `virt.yml` | The installer |
+| An `Image` of `kind: iso`, `os` of family ubuntu, `source`, `version`, `sha256`, `arch`, `cloud_init: none`, one per Ubuntu release the site installs | `virt.yml` | The installers |
 | Optional: the same with `os: debian-13-proxmox` | `virt.yml` | The hypervisor installer entry |
 | each machine's OS (`os`, or the site's `default_os`); `interfaces` with `mac`; `uplink: true` where the uplink is not on a booting segment | `hosts/<host>.yml` | The boot set, the arm |
 | `consoles` on the hardware row | `catalogue/hardware/` | The menu's and installer's consoles |

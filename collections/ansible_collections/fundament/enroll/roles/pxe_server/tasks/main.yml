@@ -83,136 +83,78 @@
 - name: Render the GRUB menu
   ansible.builtin.import_tasks: grub.yml
 
-# 5. Ubuntu ISO, kernel extraction
-# The stamp names the release the kernel and initrd came from; a new release has no
-# stamp yet and extracts again.
-- name: Check which release the kernel was extracted from
-  ansible.builtin.stat:
-    path: "/srv/pxe/http/ubuntu/.extracted-{{ pxe_server_ubuntu_version }}"
-  register: pxe_server_extracted
+# 5. The Ubuntu media, one per release: the ISO at the top, kernel, initrd and the generic
+# autoinstall under the release's directory. What no served release needs goes before
+# anything new arrives: a boot service has room for the media it serves. The files at the
+# top and in autoinstall/ are the single medium's of an earlier layout, the user-data with
+# its secrets among them.
+- name: Find the ISOs and the files at the top
+  ansible.builtin.find:
+    paths: "/srv/pxe/http/ubuntu"
+    patterns: ["ubuntu-*-live-server-amd64.iso", ".extracted-*", vmlinuz, initrd]
+    hidden: true
+  register: pxe_server_top
 
-# The old ISO goes before the new one arrives: a container has room for one.
-- name: Make room for the pinned release
-  when: not pxe_server_extracted.stat.exists
-  block:
-    - name: Find the stamps and ISOs of earlier releases
-      ansible.builtin.find:
-        paths: "/srv/pxe/http/ubuntu"
-        patterns: [".extracted-*", "ubuntu-*-live-server-amd64.iso"]
-        hidden: true
-      register: pxe_server_old
+- name: Find the directories of releases
+  ansible.builtin.find:
+    paths: "/srv/pxe/http/ubuntu"
+    file_type: directory
+    use_regex: true
+    patterns: ['^[0-9]{2}\.[0-9]{2}$']
+  register: pxe_server_release_dirs
 
-    - name: Remove the stamps and ISOs of earlier releases
-      ansible.builtin.file:
-        path: "{{ item.path }}"
-        state: absent
-      loop: "{{ pxe_server_old.files | rejectattr('path', 'search', '[-_]' ~ (pxe_server_ubuntu_version | regex_escape) ~ '([-.]|$)') | list }}"
-      loop_control:
-        label: "{{ item.path | basename }}"
+- name: Find a generic autoinstall outside a release
+  ansible.builtin.find:
+    paths: "/srv/pxe/http/ubuntu/autoinstall"
+    patterns: [user-data, meta-data, vendor-data]
+  register: pxe_server_loose
 
-- name: Download the Ubuntu live-server ISO of the pinned release
-  ansible.builtin.get_url:
-    url: "{{ pxe_server_ubuntu_iso_url }}"
-    dest: "/srv/pxe/http/ubuntu/ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso"
-    tmp_dest: "/srv/pxe/http/ubuntu"  # same filesystem: a rename at the end, not a second copy
-    checksum: "{{ ('sha256:' ~ pxe_server_ubuntu_iso_sha256) if pxe_server_ubuntu_iso_sha256 else omit }}"
-    mode: "0644"
+- name: Name the ISOs and the release directories the media keep
+  ansible.builtin.set_fact:
+    pxe_server_keep: >-
+      {{ (pxe_server_ubuntu_media | map(attribute='version')
+          | map('regex_replace', '^(.*)$', '/srv/pxe/http/ubuntu/ubuntu-\1-live-server-amd64.iso') | list)
+         + (pxe_server_ubuntu_media | map(attribute='release')
+            | map('regex_replace', '^(.*)$', '/srv/pxe/http/ubuntu/\1') | list) }}
 
-- name: Extract the kernel and initrd of the pinned release
-  when: not pxe_server_extracted.stat.exists
-  block:
-    - name: Remove the kernel and initrd of an earlier release
-      ansible.builtin.file:
-        path: "/srv/pxe/http/ubuntu/{{ item }}"
-        state: absent
-      loop: [vmlinuz, initrd]
-
-    - name: Say what the real run extracts from the Ubuntu ISO
-      ansible.builtin.debug:
-        msg: >-
-          xorriso: /casper/{{ item }} from ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso
-          to /srv/pxe/http/ubuntu/{{ item }} (no stamp .extracted-{{ pxe_server_ubuntu_version }})
-      loop: &pxe_ubuntu_files [vmlinuz, initrd]
-      when: ansible_check_mode
-      changed_when: true
-
-    - name: Extract Ubuntu kernel and initrd from ISO
-      ansible.builtin.command:
-        argv:
-          - xorriso
-          - -osirrox
-          - "on"
-          - -indev
-          - "/srv/pxe/http/ubuntu/ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso"
-          - -extract
-          - "/casper/{{ item }}"
-          - "/srv/pxe/http/ubuntu/{{ item }}"
-      changed_when: true
-      loop: *pxe_ubuntu_files
-
-    - name: Stamp the release
-      ansible.builtin.copy:
-        content: "{{ pxe_server_ubuntu_version }}\n"
-        dest: "/srv/pxe/http/ubuntu/.extracted-{{ pxe_server_ubuntu_version }}"
-        mode: "0644"
-
-- name: Set permissions on extracted Ubuntu files
+- name: Remove what no served release needs
   ansible.builtin.file:
     path: "{{ item }}"
-    mode: "0644"
-  loop:
-    - "/srv/pxe/http/ubuntu/vmlinuz"
-    - "/srv/pxe/http/ubuntu/initrd"
-  when: not (ansible_check_mode and not pxe_server_extracted.stat.exists)
+    state: absent
+  loop: >-
+    {{ (pxe_server_top.files + pxe_server_release_dirs.files + pxe_server_loose.files)
+       | map(attribute='path') | difference(pxe_server_keep) }}
+
+- name: Serve the medium of each release
+  ansible.builtin.include_tasks: ubuntu.yml
+  loop: "{{ pxe_server_ubuntu_media }}"
+  loop_control:
+    loop_var: pxe_server_medium
+    label: "{{ pxe_server_medium.version }}"
 
 # 6. memtest86+
-- name: Copy memtest86+ multiboot image (BIOS) to HTTP root
-  ansible.builtin.copy:
-    src: /boot/memtest86+x64.bin
-    dest: "/srv/pxe/http/memtest/memtest86+x64.bin"
-    remote_src: true
-    mode: "0644"
-  when: not (ansible_check_mode and pxe_server_install is changed)
+# From 8.0 (Ubuntu 26.04) the package ships one image, which boots both ways; before, one
+# per firmware. The menus name the served files either way.
+- name: Look for memtest86+'s single image
+  ansible.builtin.stat:
+    path: /boot/mt86+x64
+  register: pxe_server_memtest
 
-- name: Copy memtest86+ EFI binary (UEFI) to HTTP root
+- name: Copy the memtest86+ images (BIOS multiboot, UEFI) to HTTP root
   ansible.builtin.copy:
-    src: /boot/memtest86+x64.efi
-    dest: "/srv/pxe/http/memtest/memtest86+x64.efi"
+    src: "{{ '/boot/mt86+x64' if pxe_server_memtest.stat.exists else '/boot/' ~ item }}"
+    dest: "/srv/pxe/http/memtest/{{ item }}"
     remote_src: true
     mode: "0644"
   when: not (ansible_check_mode and pxe_server_install is changed)
+  loop: [memtest86+x64.bin, memtest86+x64.efi]
 
 # 7. Proxmox ISO, kernel extraction: only where the site has the image row
 - name: Serve the hypervisor installer
   ansible.builtin.include_tasks: proxmox.yml
   when: pxe_server_proxmox_version | length > 0
 
-# 8. The generic autoinstall (a manual menu pick)
-- name: Deploy autoinstall user-data
-  ansible.builtin.template:
-    src: user-data.j2
-    dest: "/srv/pxe/http/ubuntu/autoinstall/user-data"
-    mode: "0644"
-  diff: false
-  no_log: true
-  vars:
-    hostname: "{{ pxe_server_generic_hostname }}"
-    timezone: "{{ pxe_server_timezone }}"
-    locale: "{{ pxe_server_locale }}"
-    keyboard_layout: "{{ pxe_server_keyboard }}"
-    luks_password: "{{ pxe_server_install_passphrase }}"
-    root_password_hash: "{{ pxe_server_root_password_hash }}"
-    automation_key: "{{ pxe_server_automation_key }}"
-    install_finish_b64: "{{ lookup('ansible.builtin.file', 'install_finish.py', rstrip=False) | b64encode }}"
-    autoinstall_profile: pxe
-
-- name: Deploy autoinstall meta-data (empty)
-  ansible.builtin.copy:
-    content: ""
-    dest: "/srv/pxe/http/ubuntu/autoinstall/meta-data"
-    mode: "0644"
-
-# 8b. Rescue and wipe live-mode cloud-init
+# 8. Rescue and wipe live-mode cloud-init
 - name: Deploy rescue cloud-init user-data
   ansible.builtin.template:
     src: rescue-user-data.j2
@@ -235,7 +177,6 @@
     - "/srv/pxe/http/ubuntu/rescue/vendor-data"
     - "/srv/pxe/http/ubuntu/wipe/meta-data"
     - "/srv/pxe/http/ubuntu/wipe/vendor-data"
-    - "/srv/pxe/http/ubuntu/autoinstall/vendor-data"
 
 # 9. dnsmasq: proxy DHCP and TFTP
 - name: Deploy dnsmasq PXE configuration

@@ -122,8 +122,9 @@ hypervisors, or on a guest of one, that hypervisor cannot be installed from it. 
 offers:
 
 - **The ISO.** `fundament iso build [--site DIR] [--layout bare-metal|vm] [--keyboard K]` builds
-  the Ubuntu autoinstall medium from the one `Image` of `kind: iso` whose `os` is of family
-  ubuntu; `fundament iso usb [ISO]` writes it to a stick. It needs the `pxe` service in the model
+  the Ubuntu autoinstall medium from the `Image` of `kind: iso` whose `os` is of family
+  ubuntu (`--release 26.04` names one where the site has several); `fundament iso usb [ISO]` writes
+  it to a stick. It needs the `pxe` service in the model
   (its slots `service/<pxe>/install-passphrase` and `install-root-hash` are the install's disk key
   and root hash), `public/site/automation-key.pub`, and `xorriso` on the controller
   ([../enroll.md#the-image-builder](../enroll.md#the-image-builder)). It installs Ubuntu only;

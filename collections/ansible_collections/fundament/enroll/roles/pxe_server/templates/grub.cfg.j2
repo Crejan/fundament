@@ -19,7 +19,9 @@ terminal_output console gfxterm{% for unit in pxe_server_serial_units %} serial_
 
 
 set http_server={{ pxe_server_address }}:{{ pxe_server_http_port }}
-set ubuntu_iso=http://${http_server}/ubuntu/ubuntu-{{ pxe_server_ubuntu_version }}-live-server-amd64.iso
+{% for medium in pxe_server_ubuntu_media %}
+set ubuntu_iso_{{ medium.release | replace('.', '') }}=http://${http_server}/ubuntu/ubuntu-{{ medium.version }}-live-server-amd64.iso
+{% endfor %}
 
 # 1. Armed: the pxe_install action wrote this file; it boots the installer.
 # Sourced without a test: `[ -f ]` on an HTTP path is false in this GRUB even when
@@ -39,7 +41,10 @@ if [ -n "${pxe_host}" ]; then
     set default=local
 fi
 
-# 3. Unknown: the menu, then the default above.
+# 3. Unknown: the menu, then the default above. Rescue and wipe run the newest release.
+{% set live = pxe_server_ubuntu_media | last %}
+{% set live_boot = '(http,${http_server})/ubuntu/' ~ live.release %}
+{% set live_iso = '${ubuntu_iso_' ~ (live.release | replace('.', '')) ~ '}' %}
 menuentry "Boot from local disk{{ '  [DEFAULT]' if pxe_server_unknown_default != 'rescue' else '' }}" --id local {
     echo "Exiting to firmware - boot from local disk..."
     exit
@@ -47,22 +52,24 @@ menuentry "Boot from local disk{{ '  [DEFAULT]' if pxe_server_unknown_default !=
 
 menuentry "Rescue (Ubuntu Live, SSH as {{ pxe_server_rescue_user }}){{ '  [DEFAULT]' if pxe_server_unknown_default == 'rescue' else '' }}" --id rescue {
     echo "Loading rescue (Ubuntu live + SSH)..."
-    linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} "ds=nocloud-net;s=http://${http_server}/ubuntu/rescue/" {{ pxe_server_kernel_consoles }} ---
-    initrd (http,${http_server})/ubuntu/initrd
+    linux {{ live_boot }}/vmlinuz ip=dhcp url={{ live_iso }} "ds=nocloud-net;s=http://${http_server}/ubuntu/rescue/" {{ pxe_server_kernel_consoles }} ---
+    initrd {{ live_boot }}/initrd
 }
 
-menuentry "Ubuntu {{ pxe_server_ubuntu_version }} Autoinstall (LUKS + TPM + Ansible)" {
-    echo "Loading Ubuntu autoinstall..."
-    linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} autoinstall "ds=nocloud-net;s=http://${http_server}/ubuntu/autoinstall/" {{ pxe_server_kernel_consoles }} ---
-    initrd (http,${http_server})/ubuntu/initrd
+{% for medium in pxe_server_ubuntu_media %}
+menuentry "Ubuntu {{ medium.version }} Autoinstall (LUKS + TPM + Ansible)" {
+    echo "Loading Ubuntu {{ medium.version }} autoinstall..."
+    linux (http,${http_server})/ubuntu/{{ medium.release }}/vmlinuz ip=dhcp url=${ubuntu_iso_{{ medium.release | replace('.', '') }}} autoinstall "ds=nocloud-net;s=http://${http_server}/ubuntu/{{ medium.release }}/autoinstall/" {{ pxe_server_kernel_consoles }} ---
+    initrd (http,${http_server})/ubuntu/{{ medium.release }}/initrd
 }
 
-menuentry "Ubuntu Server (interactive install)" {
-    echo "Loading Ubuntu interactive installer..."
-    linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} {{ pxe_server_kernel_consoles }} ---
-    initrd (http,${http_server})/ubuntu/initrd
+menuentry "Ubuntu Server {{ medium.version }} (interactive install)" {
+    echo "Loading Ubuntu {{ medium.version }} interactive installer..."
+    linux (http,${http_server})/ubuntu/{{ medium.release }}/vmlinuz ip=dhcp url=${ubuntu_iso_{{ medium.release | replace('.', '') }}} {{ pxe_server_kernel_consoles }} ---
+    initrd (http,${http_server})/ubuntu/{{ medium.release }}/initrd
 }
 
+{% endfor %}
 {% if pxe_server_proxmox_version %}
 menuentry "Proxmox VE {{ pxe_server_proxmox_version }} installer (Secure Boot off)" {
     echo "Loading Proxmox installer..."
@@ -73,8 +80,8 @@ menuentry "Proxmox VE {{ pxe_server_proxmox_version }} installer (Secure Boot of
 
 menuentry "Wipe disks (live + nwipe; confirmation required)" {
     echo "Loading wipe live system..."
-    linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} "ds=nocloud-net;s=http://${http_server}/ubuntu/wipe/" {{ pxe_server_kernel_consoles }} ---
-    initrd (http,${http_server})/ubuntu/initrd
+    linux {{ live_boot }}/vmlinuz ip=dhcp url={{ live_iso }} "ds=nocloud-net;s=http://${http_server}/ubuntu/wipe/" {{ pxe_server_kernel_consoles }} ---
+    initrd {{ live_boot }}/initrd
 }
 
 menuentry "Memtest86+ (UEFI, Secure Boot off)" {

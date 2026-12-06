@@ -139,14 +139,19 @@ autoinstall:
     - clevis
     - clevis-luks
     - clevis-tpm2
+{% if ubuntu_release < '26.04' %}
     - clevis-initramfs
+{% else %}
+    # The initramfs is dracut's, which clevis-initramfs would replace with initramfs-tools.
+    - clevis-dracut
+{% endif %}
     # Network
     - network-manager
     - isc-dhcp-client
     - netplan.io
     - iproute2
     - iputils-ping
-    - dnsutils
+    - bind9-dnsutils
     - curl
     - wget
     # Tools
@@ -187,7 +192,9 @@ autoinstall:
     - "curtin in-target --target=/target -- python3 /tmp/fundament-install-finish.py tpm-bind --key '{{ luks_password }}' --pcr-bank sha256 --pcr-ids 0,2,7"
     - "curtin in-target --target=/target -- python3 /tmp/fundament-install-finish.py boot-order{{ ' --required' if autoinstall_profile == 'pxe' else '' }}"
     - "rm -f /target/tmp/fundament-install-finish.py"
+{% if ubuntu_release < '26.04' %}
     - "curtin in-target --target=/target -- sed -i 's/^#INIT_SYSTEM=.*/INIT_SYSTEM=systemd/' /etc/initramfs-tools/initramfs.conf || true"
+{% endif %}
 
     # 4. CONFIGURE LARGE CONSOLE FONT (for HiDPI displays)
     - "sed -i 's/^FONTFACE=.*/FONTFACE=\"Terminus\"/' /target/etc/default/console-setup"

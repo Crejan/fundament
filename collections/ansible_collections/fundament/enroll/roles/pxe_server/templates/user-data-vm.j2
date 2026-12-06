@@ -101,7 +101,7 @@ autoinstall:
     - netplan.io
     - iproute2
     - iputils-ping
-    - dnsutils
+    - bind9-dnsutils
     - curl
     - wget
     # Tools
@@ -137,7 +137,9 @@ autoinstall:
     - "curtin in-target --target=/target -- update-grub"
 
     # 3. FINALIZE
+{% if ubuntu_release < '26.04' %}
     - "curtin in-target --target=/target -- sed -i 's/^#INIT_SYSTEM=.*/INIT_SYSTEM=systemd/' /etc/initramfs-tools/initramfs.conf || true"
+{% endif %}
     - "curtin in-target --target=/target -- update-initramfs -u -k all || true"
 
   power_state:

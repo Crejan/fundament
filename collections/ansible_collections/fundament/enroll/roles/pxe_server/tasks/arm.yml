@@ -3,12 +3,31 @@
 # host (the set grub.cfg knows it by), a per-host autoinstall directory and the GRUB menu.
 # The flag stays until enroll or pxe_disarm removes it; the installed host boots its disk
 # first, so it does not install twice.
-- name: Refuse a host the medium does not install
+- name: Refuse a host no medium installs
   ansible.builtin.assert:
     that: pxe_server_target in pxe_server_installable
     fail_msg: >-
-      {{ pxe_server_target }} is no managed machine whose os is the iso image's (virt.yml):
+      {{ pxe_server_target }} is no managed machine whose os an iso image states (virt.yml):
       nothing to arm.
+    quiet: true
+
+- name: Take the medium of the host's release
+  ansible.builtin.set_fact:
+    pxe_server_arm_medium: >-
+      {{ pxe_server_ubuntu_media
+         | selectattr('release', 'equalto', pxe_server_installable[pxe_server_target]) | first }}
+
+- name: Look for that medium on the boot service
+  ansible.builtin.stat:
+    path: "/srv/pxe/http/ubuntu/{{ pxe_server_arm_medium.release }}/.extracted-{{ pxe_server_arm_medium.version }}"
+  register: pxe_server_arm_stamp
+
+- name: Refuse a medium the boot service does not serve yet
+  ansible.builtin.assert:
+    that: pxe_server_arm_stamp.stat.exists
+    fail_msg: >-
+      the boot service holds no kernel of Ubuntu {{ pxe_server_arm_medium.version }} yet:
+      converge it, then arm.
     quiet: true
 
 - name: Collect the MACs the host network-boots from
@@ -40,6 +59,7 @@
     dest: "/srv/pxe/http/ubuntu/autoinstall/{{ pxe_server_target }}/user-data"
     mode: "0644"
   vars:
+    ubuntu_release: "{{ pxe_server_arm_medium.release }}"
     hostname: "{{ pxe_server_target }}"
     timezone: "{{ pxe_server_timezone }}"
     locale: "{{ pxe_server_locale }}"
@@ -79,6 +99,6 @@
   ansible.builtin.debug:
     msg: >-
       {{ pxe_server_target }} is armed on {{ pxe_server_arm_macs | join(', ') }}. Its next network
-      boot installs Ubuntu and wipes the disk: reboot it into the network (in rescue
-      `sudo reboot`, an empty disk, `efibootmgr --bootnext`, or a one-time boot through its BMC).
-      Then run the enroll action, which disarms.
+      boot installs Ubuntu {{ pxe_server_arm_medium.version }} and wipes the disk: reboot it into
+      the network (in rescue `sudo reboot`, an empty disk, `efibootmgr --bootnext`, or a one-time
+      boot through its BMC). Then run the enroll action, which disarms.

@@ -15,6 +15,8 @@ from .resolve import host_addresses, site_addresses
 _UART = re.compile(r"ttyS([0-9]+)(?:,.*)?")
 # Installers come up with the board's own UART speed; a console row may state another.
 _DEFAULT_SPEED = "115200n8"
+# The release names the medium's directory on the boot service, and the user-data compares it.
+_UBUNTU_RELEASE = re.compile(r"[0-9]{2}\.[0-9]{2}")
 
 
 def provided(site: Site, host: str, type_name: str) -> list[Service]:
@@ -101,31 +103,60 @@ def uncovered(site: Site, exempt: list[str]) -> list[str]:
     return [h for h in boot_hosts(site) if h not in have and h not in exempt]
 
 
-def _iso(site: Site, family: str | None = None, variant: str | None = None) -> Image | None:
+def _isos(site: Site, family: str | None = None, variant: str | None = None) -> list[Image]:
     defs = site.catalogue.os_definitions
-    found = [i for i in site.virt.images.values() if i.kind == "iso" and i.os in defs and i.version
-             and (family is None or defs[i.os].family == family)
-             and (variant is None or defs[i.os].variant == variant)]
-    if len(found) > 1:
-        raise ModelError([f"images {', '.join(sorted(i.name for i in found))}: the boot service "
-                          "serves one release of an installer; keep one"])
-    return found[0] if found else None
+    return [i for i in site.virt.images.values() if i.kind == "iso" and i.os in defs and i.version
+            and (family is None or defs[i.os].family == family)
+            and (variant is None or defs[i.os].variant == variant)]
 
 
-def installer_image(site: Site) -> Image | None:
-    """The autoinstall medium: the one iso image of family ubuntu."""
-    return _iso(site, family="ubuntu")
+def medium_release(site: Site, image: Image) -> str:
+    return site.catalogue.os_definitions[image.os].release
+
+
+def installer_media(site: Site) -> list[Image]:
+    """The autoinstall media, oldest release first: the iso images of family ubuntu, one per
+    release."""
+    releases: dict[str, list[Image]] = {}
+    for image in _isos(site, family="ubuntu"):
+        releases.setdefault(medium_release(site, image), []).append(image)
+    problems = []
+    for release, images in sorted(releases.items()):
+        names = ", ".join(sorted(i.name for i in images))
+        if not _UBUNTU_RELEASE.fullmatch(release):
+            problems.append(f"images {names}: the OS states release {release!r}; the boot "
+                            "service takes an Ubuntu release as YY.MM")
+        if len(images) > 1:
+            problems.append(f"images {names}: the boot service serves one medium per Ubuntu "
+                            f"release; keep one for {release}")
+    if problems:
+        raise ModelError(problems)
+    return [releases[r][0] for r in sorted(releases)]
+
+
+def default_medium(site: Site) -> Image | None:
+    """The medium meant where nothing names one: the only one, else that of the site's
+    `default_os`."""
+    media = installer_media(site)
+    if len(media) == 1:
+        return media[0]
+    return next((m for m in media if m.os == site.info.default_os), None)
 
 
 def hypervisor_image(site: Site) -> Image | None:
     """The hypervisor installer's medium: the one iso image of an OS of variant proxmox."""
-    return _iso(site, variant="proxmox")
+    found = _isos(site, variant="proxmox")
+    if len(found) > 1:
+        raise ModelError([f"images {', '.join(sorted(i.name for i in found))}: the boot service "
+                          "serves one release of the hypervisor installer; keep one"])
+    return found[0] if found else None
 
 
-def installable(site: Site, hosts: list[str]) -> list[str]:
-    """The hosts the medium installs: a machine's medium follows its `os`."""
-    medium = installer_image(site)
-    return [h for h in hosts if medium is not None and site.hosts[h].os == medium.os]
+def installable(site: Site, hosts: list[str]) -> dict[str, str]:
+    """Host -> the release of the medium that installs it: a machine's medium follows its
+    `os`."""
+    media = {m.os: medium_release(site, m) for m in installer_media(site)}
+    return {h: media[site.hosts[h].os] for h in hosts if site.hosts[h].os in media}
 
 
 def _serial_consoles(site: Site) -> list[str]:

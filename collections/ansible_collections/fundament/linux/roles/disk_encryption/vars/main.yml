@@ -5,7 +5,14 @@
 disk_encryption_pin: {pcr_bank: sha256, pcr_ids: "0,2,7"}
 disk_encryption_packages:
   Debian: [clevis, clevis-luks, clevis-tpm2, clevis-initramfs]
+  # Ubuntu from 26.04: its initramfs is dracut, which clevis-initramfs would replace with
+  # initramfs-tools. dracut brings its own update-initramfs, so the handler is Debian's.
+  Ubuntu-dracut: [clevis, clevis-luks, clevis-tpm2, clevis-dracut]
   RedHat: [clevis, clevis-luks, clevis-dracut]
+disk_encryption_package_set: >-
+  {{ 'Ubuntu-dracut' if ansible_facts['distribution'] == 'Ubuntu'
+     and ansible_facts['distribution_version'] is version('26.04', '>=')
+     else ansible_facts['os_family'] }}
 disk_encryption_unit: fundament-disk-unseal.service
 disk_encryption_report: /run/fundament/disk-unseal.json
 disk_encryption_metric_file: fundament_disk_unseal.prom

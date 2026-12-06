@@ -1,7 +1,8 @@
 # pxe-armed: {{ pxe_server_target }}
 # Written by the pxe_install action, removed by enroll or pxe_disarm.
-# Sourced by grub.cfg, which has set http_server and ubuntu_iso.
-echo "{{ pxe_server_target }} is armed: Ubuntu autoinstall, this wipes the disk"
-linux (http,${http_server})/ubuntu/vmlinuz ip=dhcp url=${ubuntu_iso} autoinstall "ds=nocloud-net;s=http://${http_server}/ubuntu/autoinstall/{{ pxe_server_target }}/" {{ pxe_server_kernel_consoles }} ---
-initrd (http,${http_server})/ubuntu/initrd
+# Sourced by grub.cfg, which has set http_server and each medium's ubuntu_iso_<release>.
+{% set release = pxe_server_installable[pxe_server_target] %}
+echo "{{ pxe_server_target }} is armed: Ubuntu {{ release }} autoinstall, this wipes the disk"
+linux (http,${http_server})/ubuntu/{{ release }}/vmlinuz ip=dhcp url=${ubuntu_iso_{{ release | replace('.', '') }}} autoinstall "ds=nocloud-net;s=http://${http_server}/ubuntu/autoinstall/{{ pxe_server_target }}/" {{ pxe_server_kernel_consoles }} ---
+initrd (http,${http_server})/ubuntu/{{ release }}/initrd
 boot

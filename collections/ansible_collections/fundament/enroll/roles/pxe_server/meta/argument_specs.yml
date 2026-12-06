@@ -36,10 +36,10 @@ argument_specs:
         required: true
         description: What an unknown MAC boots after the timeout, local or rescue; the pxe service's param. Bound.
       pxe_server_installable:
-        type: list
-        elements: str
+        type: dict
         required: true
-        description: Machines whose os is the medium's; an arm refuses any other. Bound.
+        description: Host to the release of the medium whose os is its own; an arm refuses
+          any other host. Bound.
       pxe_server_kernel_consoles:
         type: str
         required: true
@@ -49,18 +49,17 @@ argument_specs:
         elements: str
         required: true
         description: The GRUB serial units of every board's UART. Bound.
-      pxe_server_ubuntu_version:
-        type: str
+      pxe_server_ubuntu_media:
+        type: list
+        elements: dict
         required: true
-        description: The point release the iso image row carries. Bound.
-      pxe_server_ubuntu_iso_url:
-        type: str
-        required: true
-        description: The iso image row's source. Bound.
-      pxe_server_ubuntu_iso_sha256:
-        type: str
-        required: true
-        description: The iso image row's checksum, empty when it has none. Bound.
+        description: One medium per Ubuntu release the site has an iso image row for, oldest
+          first; the newest is the rescue and wipe live system. Bound.
+        options:
+          release: {type: str, required: true, description: The OS definition's release, 26.04.}
+          version: {type: str, required: true, description: The point release the row carries.}
+          url: {type: str, required: true, description: The row's source.}
+          sha256: {type: str, required: true, description: "The row's checksum, empty when it has none."}
       pxe_server_proxmox_version:
         type: str
         required: true

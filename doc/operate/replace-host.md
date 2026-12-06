@@ -18,6 +18,9 @@ fundament converge --limit <host> --check
 fundament converge --limit <host>
 ```
 
+- **The disk.** The install wipes the largest disk of the machine, which on a host whose data disk
+  is larger than its system disk is the data disk
+  ([../enroll.md#pxe_server](../enroll.md#pxe_server)): look at `lsblk` in rescue first.
 - **Host key.** The reinstalled host presents a new key; the run accepts only the committed half
   or the line it carried, so the probe refuses it with exit 3 and both fingerprints. Check the new
   key out of band (on the console: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`), then

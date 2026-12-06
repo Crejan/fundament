@@ -290,7 +290,8 @@ def adopt_main(argv: list[str] | None = None) -> int:
     p.add_argument("--serial", help="the carton at hand: its factory login is tried first")
     p.add_argument("--bmc", help="the BMC's address; skips the search")
     p.add_argument("--os", dest="os_key", help="the host's OS definition (default: the "
-                   "installer medium's)")
+                   "installer medium's; with several media, site.yml default_os where one "
+                   "is its)")
     p.add_argument("--segment", help="the segment of the OS address (default: derived)")
     p.add_argument("--addin-prefix", default=adoption.ADDIN_PREFIX,
                    help="the name of add-in ports before their number (default %(default)s)")
@@ -306,8 +307,12 @@ def adopt_main(argv: list[str] | None = None) -> int:
         site_dir, site = _site(args.site)
         os_key = args.os_key
         if os_key is None:
-            from fundament_model.netboot import installer_image
-            medium = installer_image(site)
+            from fundament_model.netboot import default_medium, installer_media
+            medium = default_medium(site)
+            if medium is None and installer_media(site):
+                raise IntakeError(USAGE, "virt.yml has installer media of several releases and "
+                                  "site.yml default_os is none of their OSes: say --os, one of "
+                                  + ", ".join(m.os for m in installer_media(site)))
             os_key = medium.os if medium else None
         store = _store(site_dir)
         source = discovery.lease_source(site, args.via)

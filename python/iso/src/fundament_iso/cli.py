@@ -20,6 +20,8 @@ def main(argv: list[str] | None = None) -> int:
     make.add_argument("--layout", choices=sorted(LAYOUTS), default="bare-metal",
                       help="bare-metal (LUKS, LVM) or vm (plain ext4)")
     make.add_argument("--keyboard", default="us", help="the keyboard layout")
+    make.add_argument("--release", help="the Ubuntu release of the medium, as 26.04; without "
+                      "it the site's only one, else that of its default_os")
     stick = sub.add_parser("usb", help="write a built ISO to a USB stick")
     stick.add_argument("iso", type=Path, nargs="?", help="the image; none lists the built ones")
     add_site_option(parser, make)
@@ -33,7 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     except SettingsError as exc:
         parser.error(str(exc))
     try:
-        build(site, args.layout, args.keyboard)
+        build(site, args.layout, args.keyboard, args.release)
     except BuildError as exc:
         print(f"[!] {exc}", file=sys.stderr)
         return 1

@@ -10,9 +10,7 @@ bound:
   - pxe_server_installable
   - pxe_server_kernel_consoles
   - pxe_server_serial_units
-  - pxe_server_ubuntu_version
-  - pxe_server_ubuntu_iso_url
-  - pxe_server_ubuntu_iso_sha256
+  - pxe_server_ubuntu_media
   - pxe_server_proxmox_version
   - pxe_server_proxmox_iso_url
   - pxe_server_proxmox_iso_sha256

@@ -2382,9 +2382,10 @@ def bind_pxe_server(site: Site, host: str) -> dict[str, Any]:
         boot_hosts,
         hypervisor_image,
         installable,
-        installer_image,
+        installer_media,
         kernel_consoles,
         known_macs,
+        medium_release,
         provided,
         serial_units,
         served_address,
@@ -2394,7 +2395,8 @@ def bind_pxe_server(site: Site, host: str) -> dict[str, Any]:
 
     require_host(site, host)
     svc = provided(site, host, "pxe")[0]
-    medium = installer_image(site)
+    media = [{"release": medium_release(site, m), "version": m.version, "url": m.source,
+              "sha256": m.sha256 or ""} for m in installer_media(site)]
     pve = hypervisor_image(site)
     key = site.automation_public or Refusal(
         f"host {host}: {public_file(site, AUTOMATION_KEY)} is missing; the installed machines "
@@ -2418,9 +2420,7 @@ def bind_pxe_server(site: Site, host: str) -> dict[str, Any]:
         "pxe_server_installable": installable(site, boot_hosts(site)),
         "pxe_server_kernel_consoles": kernel_consoles(site),
         "pxe_server_serial_units": serial_units(site),
-        "pxe_server_ubuntu_version": medium.version if medium else missing,
-        "pxe_server_ubuntu_iso_url": medium.source if medium else missing,
-        "pxe_server_ubuntu_iso_sha256": (medium.sha256 or "") if medium else "",
+        "pxe_server_ubuntu_media": media or missing,
         "pxe_server_proxmox_version": (pve.version or "") if pve else "",
         "pxe_server_proxmox_iso_url": pve.source if pve else "",
         "pxe_server_proxmox_iso_sha256": (pve.sha256 or "") if pve else "",

@@ -7,6 +7,7 @@ that rebooted into the network would install again.
 """
 import base64
 import importlib.util
+import itertools
 import json
 import pathlib
 import re
@@ -59,11 +60,14 @@ def test_no_tpm_is_not_an_install_failure(monkeypatch):
 
 
 DISK_VARS = yaml.safe_load(DISK.read_text())
-CLEVIS_PACKAGES = DISK_VARS["disk_encryption_packages"]["Debian"]
+# The initramfs of the release decides the clevis package; the role's table is the one home.
+CLEVIS_PACKAGES = {"24.04": DISK_VARS["disk_encryption_packages"]["Debian"],
+                   "26.04": DISK_VARS["disk_encryption_packages"]["Ubuntu-dracut"]}
+RELEASES = sorted(CLEVIS_PACKAGES)
 PIN = json.dumps(DISK_VARS["disk_encryption_pin"], separators=(",", ":"))
 
 
-def user_data(profile, trim_blocks):
+def user_data(profile, trim_blocks, release="24.04"):
     """trim_blocks=False is the image builder's environment, True is Ansible's."""
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(ENROLL / "templates")),
                              trim_blocks=trim_blocks,
@@ -73,7 +77,7 @@ def user_data(profile, trim_blocks):
         luks_password="install-secret", root_password_hash="$y$hash",
         automation_key="ssh-ed25519 AAAA",
         install_finish_b64=base64.b64encode(FINISH.read_bytes()).decode(),
-        autoinstall_profile=profile)
+        autoinstall_profile=profile, ubuntu_release=release)
     return yaml.safe_load(text)["autoinstall"]
 
 
@@ -93,13 +97,23 @@ def test_the_rendered_pin_is_the_enroll_pin():
 
 
 def test_the_install_carries_the_enroll_role_packages_and_one_initramfs():
-    for profile, trim in PROFILES:
-        doc = user_data(profile, trim)
-        assert set(CLEVIS_PACKAGES) <= set(doc["packages"]) and "efibootmgr" in doc["packages"]
+    for release, (profile, trim) in itertools.product(RELEASES, PROFILES):
+        doc = user_data(profile, trim, release)
+        assert set(CLEVIS_PACKAGES[release]) <= set(doc["packages"])
+        assert "efibootmgr" in doc["packages"]
         assert len(_late(doc, "update-initramfs")) == 1
         bind, order, initramfs = (
             doc["late-commands"].index(_late(doc, w)[0]) for w in ("tpm-bind", "boot-order", "update-initramfs"))
         assert bind < initramfs and order < initramfs
+
+
+def test_a_dracut_release_installs_no_package_that_replaces_dracut():
+    for profile, trim in PROFILES:
+        doc = user_data(profile, trim, "26.04")
+        assert "clevis-initramfs" not in doc["packages"]
+        assert not _late(doc, "initramfs-tools")
+        old = user_data(profile, trim, "24.04")
+        assert _late(old, "initramfs-tools")
 
 
 def test_the_inlined_helper_is_this_file():
@@ -128,9 +142,9 @@ def test_the_builder_renders_both_layouts_with_the_usb_profile():
     values = dict(timezone="Etc/UTC", locale="en_US.UTF-8", keyboard="us",
                   automation_key="ssh-ed25519 AAAA comment", luks_password="install-secret",
                   root_password_hash="$y$hash")
-    metal = yaml.safe_load(render_user_data("bare-metal", **values))["autoinstall"]
+    metal = yaml.safe_load(render_user_data("bare-metal", release="26.04", **values))["autoinstall"]
     assert metal["power_state"] == {"mode": "poweroff"}
     assert _late(metal, "boot-order")[0].endswith("boot-order")
     assert _late(metal, "ssh-ed25519 AAAA'")  # the key's comment stays off the host
-    vm = yaml.safe_load(render_user_data("vm", **values))["autoinstall"]
+    vm = yaml.safe_load(render_user_data("vm", release="26.04", **values))["autoinstall"]
     assert not [c for c in vm["storage"]["config"] if c["type"] == "dm_crypt"]

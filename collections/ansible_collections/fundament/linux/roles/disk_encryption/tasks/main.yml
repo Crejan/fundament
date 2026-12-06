@@ -17,7 +17,7 @@
 
 - name: Install clevis
   ansible.builtin.package:
-    name: "{{ disk_encryption_packages[ansible_facts['os_family']] }}"
+    name: "{{ disk_encryption_packages[disk_encryption_package_set] }}"
     state: present
 
 - name: Look for the TPM
