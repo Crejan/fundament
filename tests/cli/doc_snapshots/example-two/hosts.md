@@ -14,7 +14,7 @@
 |---|---|
 | Kind | machine |
 | Classes | [family-desk](../site-catalogue.md#class-family-desk) (implies directory-client, managed, workstation) |
-| OS | debian-12 |
+| OS | debian-12 (the site's default, `default_os` of `site.yml`) |
 | Hardware | [generic-desktop](../site-catalogue.md#hardware-generic-desktop): Sample Works SW-D3 |
 | Provides | [sshd](../services.md#service-sshd) |
 | Who logs in | members of [family](../people.md#identity-family), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
@@ -452,7 +452,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 |---|---|
 | Kind | container |
 | Classes | managed |
-| OS | debian-12 |
+| OS | debian-12 (the site's default, `default_os` of `site.yml`) |
 | Placement | on [hv1](hv1.md), id 250; disk 2 GiB, memory 256 MiB, 1 vcpu; storage local |
 | Provides | [quorum](../services.md#service-quorum), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |

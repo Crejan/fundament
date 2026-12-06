@@ -72,9 +72,13 @@ only. `prompt_guests(site, node)` lists those guests in startup order.
   (`image_candidates(site, host)`); none or several are refused, the message naming
   the key and any candidates, rather than picked between. An unmanaged guest keeps
   its named image or has none, so `os` stays optional on a vendor image for it.
+  A managed guest's `os` is its own or the site's `default_os`
+  ([hosts.md#the-operating-system](hosts.md#the-operating-system)), and the image
+  never replaces it: a named image of another OS than the default is refused as one of
+  another than the guest's own would be, the message naming `default_os`.
   A new `source` or `sha256` moves no fact. Pointing an image at another key moves
   none either: where guest and image then disagree the load refuses. A guest's
-  release upgrade is its own `os` line, and its next rebuild picks the matching
+  release upgrade is its own `os` line (written for it where it took the default), and its next rebuild picks the matching
   image. `guest()` returns the effective image and the kind and Secure Boot checks
   run on it.
 - **Clusters**: every member holds an address on the `link` segment and is

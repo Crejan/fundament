@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +39,7 @@ from .load_cloud import cloud_placement_of
 from .load_virt import placement_of
 from .netconfig import address_cidr
 from .params import role_values
-from .query import expand_classes, os_unknown
+from .query import expand_classes, os_stated, os_unknown
 from .yamlio import read_yaml
 
 
@@ -657,6 +658,22 @@ def validate_consoles(c: Check, site: Site) -> None:
                   "hangs on")
 
 
+def with_default_os(c: Check, site: Site) -> Site:
+    """The site with `default_os` on every managed host that states no `os`, parked ones
+    included, so that every reader of `Host.os` takes one resolved value. A key no table
+    holds is refused here once and given to no host."""
+    key, cat = site.info.default_os, site.catalogue
+    if key is None:
+        return site
+    if key not in cat.os_definitions:
+        c.add(os_unknown(cat, key, "site.yml default_os"))
+        return site
+    return replace(site, hosts={
+        name: replace(host, os=key, os_defaulted=True)
+        if host.os is None and MANAGED in expand_classes(cat, host.classes) else host
+        for name, host in site.hosts.items()})
+
+
 def validate_hosts(c: Check, site: Site) -> None:
     cat = site.catalogue
     vmids: dict[int, str] = {}
@@ -687,8 +704,9 @@ def validate_hosts(c: Check, site: Site) -> None:
         role_values(c, cat.roles, host.params, where)
         managed = MANAGED in expand_classes(cat, host.classes)
         if host.os is None:
-            if managed:
-                c.add(f"{where}: managed, so it states os: <definition> "
+            if managed and site.info.default_os is None:
+                c.add(f"{where}: managed, so it states os: <definition> in its host file or "
+                      "takes default_os: <definition> of site.yml, which states none "
                       f"({', '.join(sorted(cat.os_definitions))})")
         elif host.os not in cat.os_definitions:
             c.add(os_unknown(cat, host.os, where))
@@ -702,7 +720,9 @@ def validate_hosts(c: Check, site: Site) -> None:
                         family.collection is not None or family.like is not None
                 ) and family.name not in spec.os_profiles and family.like not in spec.os_profiles:
                     c.add(f"{where}: class {cls} has profiles for "
-                          f"{', '.join(sorted(spec.os_profiles))}, none for family {family.name}")
+                          f"{', '.join(sorted(spec.os_profiles))}, none for family {family.name}"
+                          + (f" ({os_stated(host)}; the host file may state its own os)"
+                             if host.os_defaulted else ""))
         if managed and (host.login is not None or host.reach is not None):
             c.add(f"{where}: login and reach are for a play target outside the converge; a "
                   "managed host is reached as root by the converge")

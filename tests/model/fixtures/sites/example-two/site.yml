@@ -3,6 +3,8 @@
 name: example-two
 # The product release the site is written against: major.minor of fundament-cli.
 release: "0.6"
+# The hosts that name no os of their own take this one.
+default_os: debian-12
 base_domain: example.net
 realm: EXAMPLE.NET
 providers:

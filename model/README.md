@@ -311,6 +311,8 @@ converge's settings and the run state go by it), `realm` (upper case),
 of the `fundament-cli` version, quoted, `"0.6"`; a number is refused, since
 YAML reads `0.10` as `0.1`; `doc/converge/index.md#the-release-pin`),
 `timezone` (default `Etc/UTC`), `locale` (default `C.UTF-8`),
+`default_os` (an OS definition's key, the product's or the site's: the `os` of every
+host with `managed` that states none; `doc/model/hosts.md`),
 `contact` (the site's role address: the ACME account, vendor installers that
 ask for an administrator), `mirrors` (OS family `debian` or `rhel` -> package
 mirror URL; none: the distribution's own), `providers` (name -> `{type,
@@ -522,8 +524,9 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   `retired` keeps a name so nobody takes it; nobody answers it. `public` marks a name
   at a `public` segment that is also a public record; on a `cloud_vm` it is the
   provider's address, at no attachment.
-- `os`: an OS definition's key; required on a host with `managed`, optional on
-  any other, where it is checked and no gate reads it.
+- `os`: an OS definition's key; a host with `managed` states it or takes `site.yml`
+  `default_os`, and with neither it is refused; optional on any other, where it is
+  checked, no gate reads it and the default is not given.
 - `placement`: `{parent, vmid, chassis?, storage?, efi_storage?, image?,
   ...}`; the parent is a machine or a cloud VM of a class with `guests` and holds an
   attachment on every segment the guest is on (the bridge); vmids are

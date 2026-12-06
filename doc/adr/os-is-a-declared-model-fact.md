@@ -30,3 +30,7 @@ model's. Facts keep choosing inside a role.
 - Implemented in `fundament_model.query` (`os_of`, `os_like`), the catalogue's
   `_os` and `_validate_os`, and the gate in
   `collections/ansible_collections/fundament/core/playbooks/converge.yml`.
+
+## Corrections
+
+- 2026-12-06: the sentence of the decision that makes every managed host state `os` itself is superseded by [A site states its default OS once; a host without its own takes it](site-states-its-default-os.md), the operator's decision of that day.

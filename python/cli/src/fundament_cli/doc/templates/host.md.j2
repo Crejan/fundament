@@ -14,7 +14,7 @@
 | Site | a twin of site {{ h.twin }}'s host of this name, converged here on the part's node |
 {% endif %}
 | Classes | {{ link.many("class", h.classes) or "-" }}{% if h.implied %} (implies {{ link.many("class", h.implied) }}){% endif %} |
-| OS | {{ h.os or "-" }} |
+| OS | {{ h.os or "-" }}{% if h.os_defaulted %} (the site's default, `default_os` of `site.yml`){% endif %} |
 {% if h.hardware %}
 | Hardware | {{ link("hardware", h.hardware.name) }}: {{ h.hardware.manufacturer }} {{ h.hardware.model }}{% if h.hardware.cpu %}, {{ h.hardware.cpu }}{% endif %}{% if h.hardware.memory %}, {{ h.hardware.memory }} MiB{% endif %} |
 {% endif %}

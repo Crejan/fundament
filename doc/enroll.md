@@ -373,7 +373,7 @@ Traps:
 | `unknown_default` (`local`, `rescue`), `coverage_exempt` (host names) | that service's `params` | The menu's default; each exemption is a decision |
 | An `Image` of `kind: iso`, `os` of family ubuntu, `source`, `version`, `sha256`, `arch`, `cloud_init: none` | `virt.yml` | The installer |
 | Optional: the same with `os: debian-13-proxmox` | `virt.yml` | The hypervisor installer entry |
-| `os` on each machine; `interfaces` with `mac`; `uplink: true` where the uplink is not on a booting segment | `hosts/<host>.yml` | The boot set, the arm |
+| each machine's OS (`os`, or the site's `default_os`); `interfaces` with `mac`; `uplink: true` where the uplink is not on a booting segment | `hosts/<host>.yml` | The boot set, the arm |
 | `consoles` on the hardware row | `catalogue/hardware/` | The menu's and installer's consoles |
 | `timezone`, `locale` | `site.yml` | The installed system |
 | `public/site/automation-key.pub`, committed | the site | Root's and the live login's key |

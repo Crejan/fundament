@@ -41,7 +41,7 @@ from .guests import (
     prompt_pools,
 )
 from .hostnet import carried_by, tunnel_interfaces
-from .query import expand_classes, os_unknown, providers
+from .query import expand_classes, os_stated, os_unknown, providers
 from .resolve import Address, host_addresses
 
 # A guest's size, in the units NetBox and Infrahub take whole numbers in:
@@ -350,15 +350,18 @@ def check_guests(site: Site, addresses: list[Address]) -> list[str]:
             problems.append(f"{where}: image {place.image} is no image of virt.yml")
         elif place.image is None and image is None and managed and host.os is not None:
             found = image_candidates(site, host)
-            problems.append(f"{where}: os {host.os}: images {', '.join(found)} all fit; name one "
-                            "in the placement" if found else
-                            f"{where}: os {host.os}: no image of virt.yml has that os and a kind "
-                            f"a {host.kind} boots; add one or name one in the placement")
+            own = ", or state the host's own os" if host.os_defaulted else ""
+            problems.append(f"{where}: {os_stated(host)}: images {', '.join(found)} all fit; name "
+                            "one in the placement" if found else
+                            f"{where}: {os_stated(host)}: no image of virt.yml has that os and a "
+                            f"kind a {host.kind} boots; add one or name one in the placement{own}")
         elif image is not None:
             if managed and host.os is not None and image.os != host.os:
-                problems.append(f"{where}: os {host.os}, but image {image.name} has "
+                problems.append(f"{where}: {os_stated(host)}, but image {image.name} has "
                                 + (f"os {image.os}" if image.os else "no os")
-                                + "; a managed guest's image carries its os")
+                                + "; a managed guest's image carries its os"
+                                + (f"; name an image of {host.os} or state os: {image.os} in the "
+                                   "host file" if host.os_defaulted and image.os else ""))
             if (host.kind == "container") != (image.kind == "template"):
                 problems.append(f"{where}: image {image.name} is a {image.kind}; a container "
                                 "takes a template, a vm any other kind")

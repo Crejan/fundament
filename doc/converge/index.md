@@ -1285,7 +1285,9 @@ Around a release upgrade the gate refuses rather than warns:
    ([../model/catalogue.md#a-sites-own-operating-systems](../model/catalogue.md#a-sites-own-operating-systems))
    and, for a managed guest, an image of it.
 2. Upgrade the host.
-3. Change its `os`, commit, converge.
+3. Change its `os`, commit, converge. A host that takes the site's `default_os` gets an `os`
+   line of its own; changing `default_os` moves every host that takes it
+   ([../model/hosts.md#the-operating-system](../model/hosts.md#the-operating-system)).
 
 ## Targets and hubs
 
@@ -1350,7 +1352,8 @@ path rule: [../secret-store/index.md](../secret-store/index.md).
   ([The release pin](#the-release-pin)); `fundament check` clean before a commit.
 - `site/automation-key` in the store and its public half in `public/`.
 - Every play target's host key imported; every managed host's public half committed.
-- `os` on every managed host, and an image of that `os` for every managed guest.
+- An OS for every managed host, its `os` or the site's `default_os`, and an image of it for every
+  managed guest.
 - On the controller: `ssh`, `ssh-agent`, `ssh-add`, `git` (and `git-crypt`) on `PATH`;
   `fundament controller check` lists what is missing.
 - A site checkout pulled before a run on a controller that was idle: the run converges the

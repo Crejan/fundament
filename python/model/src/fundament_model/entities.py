@@ -529,6 +529,8 @@ class SiteInfo:
     # site (`../collections`); None: the site's own `collections/`.
     site_roles: str | None = None
     policy: PolicyModes = field(default_factory=PolicyModes)
+    # The OS a managed host without `os` takes; None: every managed host states its own.
+    default_os: str | None = None
     # A part's load: the name of the site whose `parts/<name>.yml` describes it, `name` being
     # the part's; None: a site.
     part_of: str | None = None
@@ -719,7 +721,10 @@ class Host:
     reach: str | None = None  # the carrier host
     parked: bool = False  # kept in the model, reached by no converge
     cloud: CloudPlacement | None = None  # a cloud_vm's booking
-    os: str | None = None  # an OS definition's key; required on a managed host
+    # An OS definition's key: the host file's, on a managed host without one the site's
+    # `default_os`; None: only on a host without `managed`.
+    os: str | None = None
+    os_defaulted: bool = False  # `os` is the site's `default_os`, not the host file's
     kernel: KernelBlock | None = None  # fundament.linux.boot: every field
     # The host whose serial port this host's console hangs on; a recorded relation,
     # rendered by nothing.

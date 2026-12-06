@@ -42,6 +42,20 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### A site states its default OS once
+
+From the release where `site.yml` may state `default_os`
+([../model/hosts.md#the-operating-system](../model/hosts.md#the-operating-system)). A site that
+writes nothing sees no change, and nothing forces any of this. A site that wants it:
+
+| File or step | Change |
+|---|---|
+| before the edit, `fundament doc` | keep the host pages: their `OS` rows are what must not change |
+| `site.yml` | `default_os: <definition>`, the OS most managed hosts run |
+| `hosts/<host>.yml` of a managed host that runs it | `os` may go |
+| `hosts/<host>.yml` of any other host | keeps `os`: a managed host that differs, and every host without `managed`, which takes no default |
+| `fundament check`, `fundament doc` | every host page's `OS` names the same definition as before; where the line went it adds that it is the site's default. A line deleted from a host that differs loads as the default's wherever a class and an image allow it: the page is where it shows, then the converge's OS gate |
+
 ### An external issuer's client ids lie in the store
 
 From the release where the id of a client at an external issuer is imported beside its secret

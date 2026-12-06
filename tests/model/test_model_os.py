@@ -88,7 +88,9 @@ def test_the_table_refuses(copy, families, definitions, problem):
 
 
 @pytest.mark.parametrize("host, old, new, problem", [
-    ("anchor1", "os: debian-12\n", "", "machine anchor1: managed, so it states os: <definition>"),
+    ("anchor1", "os: debian-12\n", "",
+     "machine anchor1: managed, so it states os: <definition> in its host file or takes "
+     "default_os: <definition> of site.yml, which states none"),
     ("anchor1", "os: debian-12\n", "os: plan-9\n",
      "machine anchor1: os plan-9 is no definition (there are debian-12"),
     ("anchor1", "os: debian-12\n", "os: duskos-99\n", "os duskos-99 is no definition"),
@@ -155,6 +157,36 @@ def test_a_local_sites_bastion_on_rhel_runs_no_identity_row(copy_two):
     site = copy_two.load()
     assert "fundament.linux.base" in roles(site, "jump")
     assert not set(IDENTITY) & set(roles(site, "jump"))
+
+
+def test_a_host_without_os_takes_the_sites_default_and_a_stated_os_wins(copy_two):
+    # The fixture states `default_os: debian-12`; desk1 and quorum name no os of their own.
+    site = copy_two.load()
+    for host in ("desk1", "quorum"):
+        assert (os_of(site, host).name, site.hosts[host].os_defaulted) == ("debian-12", True)
+    assert inventory(site).hosts["desk1"]["fundament_os"]["name"] == "debian-12"
+    assert guest(site, "quorum").image.os == "debian-12"
+    assert os_of(site, "lab1") is None  # not managed: nothing is given to it
+    copy_two.replace("hosts/desk1.yml", "kind: machine\n", "kind: machine\nos: debian-13\n")
+    site = copy_two.load()
+    assert (os_of(site, "desk1").name, site.hosts["desk1"].os_defaulted) == ("debian-13", False)
+
+
+def test_a_default_never_picks_a_guest_an_image_of_another_os(copy_two):
+    copy_two.replace("site.yml", "default_os: debian-12\n", "default_os: debian-13\n")
+    fails(copy_two, "container quorum: os debian-13 (site.yml default_os): no image of virt.yml")
+    copy_two.replace("hosts/quorum.yml", "  vmid: 250\n",
+                     "  vmid: 250\n  image: debian-ct\n")
+    fails(copy_two, "container quorum: os debian-13 (site.yml default_os), but image debian-ct "
+                    "has os debian-12")
+
+
+def test_an_unknown_default_is_refused_by_its_own_name(copy_two):
+    copy_two.replace("site.yml", "default_os: debian-12\n", "default_os: plan-9\n")
+    with pytest.raises(ModelError) as refused:
+        copy_two.load()
+    assert [p.split(" (")[0] for p in refused.value.problems] == [
+        "site.yml default_os: os plan-9 is no definition"]
 
 
 # -- 4: the image follows the OS; a host outside the converge --------------------------------

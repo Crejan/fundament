@@ -227,7 +227,7 @@ host and an image name as their OS? Fields:
 [model/README.md#operating-systems](../../model/README.md#operating-systems).
 `catalogue._os` parses a layer, `_merge` joins them and sets `site` on what the
 site stated, `_validate_os` checks the merged table. An OS in neither table is
-refused at load. What reads the fact: a host's `os`
+refused at load. What reads the fact: a host's `os`, or the site's `default_os` it takes
 ([hosts.md#the-operating-system](hosts.md#the-operating-system)), an image's
 ([virt.md#virtyml](virt.md#virtyml)), the class and row selection
 ([roles.md#selection-by-os-family](roles.md#selection-by-os-family)), the gate

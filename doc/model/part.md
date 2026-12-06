@@ -71,7 +71,7 @@ A problem in one of them names the site file whose form it has (`segments.yml`,
 
 | Of the site | In the part |
 |---|---|
-| `site.yml` | whole, under the part's name: base domain, realm, time zone, locale, release, mirrors, `site_roles`, `search`, `policy` modes; `controller` unless the file states its own |
+| `site.yml` | whole, under the part's name: base domain, realm, time zone, locale, release, mirrors, `default_os`, `site_roles`, `search`, `policy` modes; `controller` unless the file states its own |
 | `catalogue/`, the site's roles | whole; `values` is a level of its own above the site's class values |
 | `identity.yml`, `persons.yml`, `people.yml` | whole; a delivery whose type has no provider in the part is off there |
 | `maintenance.yml`, `observability.yml` | whole |

@@ -104,7 +104,9 @@ def classes_of(site: Site, host: str) -> frozenset[str]:
 
 
 def os_of(site: Site, host: str) -> OsDefinition | None:
-    """The definition the host declares; nothing derives it, an image follows it."""
+    """The host's definition: its file's `os`, on a managed host without one the site's
+    `default_os` (`Host.os` holds the resolved key). Nothing else derives it, an image follows
+    it."""
     return site.catalogue.os_definitions.get(require_host(site, host).os or "")
 
 
@@ -115,6 +117,11 @@ def os_like(site: Site, host: str) -> str | None:
     if definition is None:
         return None
     return site.catalogue.os_families[definition.family].like or definition.family
+
+
+def os_stated(host: Host) -> str:
+    """The host's OS as a refusal names it: where it is the site's default, said so."""
+    return f"os {host.os}" + (" (site.yml default_os)" if host.os_defaulted else "")
 
 
 def os_unknown(catalogue: Catalogue, key: str, where: str) -> str:

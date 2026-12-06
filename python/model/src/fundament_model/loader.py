@@ -23,7 +23,7 @@ from fundament_secrets.routes import parse_config
 from fundament_secrets.site import public_rel
 from fundament_secrets.store import PUBLIC_DIR
 
-from ._check import DOTTED, SITE_NAME, SITE_NAME_RULE, SITE_NAMES_TAKEN, Check
+from ._check import DOTTED, OS_KEY, SITE_NAME, SITE_NAME_RULE, SITE_NAMES_TAKEN, Check
 from ._parse import data_of, named, ref_of, table, tables_of
 from .approvals import (
     APPROVAL_CA,
@@ -64,7 +64,14 @@ from .load_cloud import check_cloud, cloud_of
 from .load_edge import check_edge, records_of
 from .load_identity import SSH_KEY, check_identity, identity_of, people_of, persons_of
 from .load_names import names_of
-from .load_net import host_of, rows_of, segments_of, validate_consoles, validate_hosts
+from .load_net import (
+    host_of,
+    rows_of,
+    segments_of,
+    validate_consoles,
+    validate_hosts,
+    with_default_os,
+)
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of, vulnerabilities_of
 from .load_people import check_people
 from .load_policy import (
@@ -129,7 +136,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     where = f"site {site_dir.name}"
     if not c.mapping(data, where, ("name", "base_domain", "realm", "release"),
                      ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
-                      "shared_slots", "controller", "search", SITE_ROLES, "policy")):
+                      "shared_slots", "controller", "search", SITE_ROLES, "policy",
+                      "default_os")):
         return None
     name = c.text(data, "name", where)
     if name and not SITE_NAME.fullmatch(name):
@@ -184,6 +192,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         contact=c.text(data, "contact", where, default=None),
         mirrors=dict(mirrors), providers=providers, shared_slots=shared, secrets=secrets,
         release=release or "",
+        default_os=c.text(data, "default_os", where, default=None, pattern=OS_KEY),
         controller=controller, search=c.names(data, "search", where, pattern=DOTTED),
         site_roles=c.text(data, SITE_ROLES, where, default=None),
         policy=modes_of(c, data.get("policy"), where))
@@ -650,6 +659,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
     # An entitlement in force brings its group into the site's groups before anything reads them.
     site = replace(site, identity=replace(site.identity, groups={
         **site.identity.groups, **entitlement_groups(site)}))
+    site = with_default_os(c, site)  # before anything reads a host's os
     validate_hosts(c, site)
     validate_consoles(c, site)
     c.problems += check_notes(site, site_dir)

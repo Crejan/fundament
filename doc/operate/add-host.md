@@ -9,11 +9,13 @@ exists; nothing in the catalogue changes. A new class is [build-site.md](build-s
 
 - `hosts/<host>.yml`. Copy a sibling of the same class and change what is the host's own:
   `interfaces` (each MAC, quoted), `names`, `hardware` where the board differs, for a guest
-  `placement` (`parent`, a `vmid` unique in the site). Keep `kind`, `classes` and `os`. Fields:
+  `placement` (`parent`, a `vmid` unique in the site). Keep `kind`, `classes` and, where it has
+  one, `os`. Fields:
   [../../model/README.md#hostshostyml](../../model/README.md#hostshostyml).
-- `os`: required on a host with the class `managed` (every converged class implies it), a key of
-  the OS table ([../model/hosts.md#the-operating-system](../model/hosts.md#the-operating-system)).
-  A managed guest takes the image of its `os` from `virt.yml`.
+- `os`: a key of the OS table, on a host with the class `managed` (every converged class implies
+  it) that is to run another OS than `site.yml` `default_os`, or on every such host of a site
+  without one ([../model/hosts.md#the-operating-system](../model/hosts.md#the-operating-system)).
+  A managed guest takes the image of its OS from `virt.yml`.
 - `attachments/<segment>.yml`: one row per segment the host is on, `index -> {owner, interface?}`,
   at a free index; a row on a segment with a pool needs a `mac` unless it is `static`
   ([../../model/README.md#attachmentssegmentyml](../../model/README.md#attachmentssegmentyml)).

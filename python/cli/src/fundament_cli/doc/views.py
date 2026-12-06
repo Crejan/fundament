@@ -514,6 +514,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
     return {
         "name": name, "note": h.note, "kind": h.kind, "classes": sorted(h.classes),
         "implied": sorted(classes_of(site, name) - set(h.classes)), "os": h.os or "",
+        "os_defaulted": h.os_defaulted,
         "parked": h.parked, "disposable": h.disposable,
         "travelling": site.part.site if h.travelling else None,
         "twin": site.part.site if h.twin else None,

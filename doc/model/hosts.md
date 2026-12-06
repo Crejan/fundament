@@ -75,9 +75,9 @@ For a host of a class the site already has:
 1. **Copy a sibling.** Take a host file of the same class and kind (`fundament doc`
    lists hosts with their classes; or search `hosts/` for the class) and change what
    is the new host's own: interfaces, hardware, placement, `params`.
-2. **The minimal keys.** `kind`, `classes`, and with `managed` (implied counts) `os`,
-   an OS definition's key ([The operating system](#the-operating-system)): a managed
-   host without it is refused. `interfaces` with each port's `mac` (or `match`)
+2. **The minimal keys.** `kind`, `classes`, and with `managed` (implied counts) an OS:
+   the site's `default_os`, or the host's own `os` where it differs or the site states
+   no default ([The operating system](#the-operating-system)). `interfaces` with each port's `mac` (or `match`)
    where a row leases on a `dhcp` segment; a guest's `placement`; a board's `hardware`
    where its values or a BIOS policy matter.
 3. **The attachment rows.** One row per segment in `attachments/<segment>.yml`:
@@ -290,19 +290,33 @@ and call it.
 ## The operating system
 
 `os` on a host is the key of an OS definition
-([catalogue.md#operating-systems](catalogue.md#operating-systems)). Every host
-with `managed` states it, machine, appliance, cloud VM or guest alike, a parked
-one too; without it
-the host is refused at load, not reported as a finding, since `role_list` has no
-answer without a family and an empty list would read as "no roles". There is no
-site-wide default: flipping one would move every host's fact at once. On a host
-without `managed` it is optional, checked against the same table, and no gate reads
-it.
+([catalogue.md#operating-systems](catalogue.md#operating-systems)). A site states
+the one its hosts run once, as `default_os` in `site.yml`, a key of the same table:
+every host with `managed` and no `os` of its own takes it, machine, appliance, cloud
+VM or guest alike, a parked one too, and a host that states `os` keeps its own
+([../adr/site-states-its-default-os.md](../adr/site-states-its-default-os.md)). A
+managed host without `os` on a site without `default_os` is refused at load, not
+reported as a finding, since `role_list` has no answer without a family and an empty
+list would read as "no roles". On a host without `managed`, `os` is optional, checked
+against the same table, no gate reads it, and the default is not given to it: an
+unmanaged guest's image and an unmanaged appliance's system are their own.
 
-`query.os_of(site, host)` is the definition the host declares and nothing else;
-nothing derives it, and a guest's image follows it
+There are two levels, the site and the host: no class, kind or part states a default
+(a part takes its site's `site.yml`, [part.md](part.md#what-follows-from-the-site)),
+and no class states a host's `os`. A `default_os` in neither table is refused once,
+under its own name.
+
+The load writes the default into `Host.os` (`load_net.with_default_os`) before
+anything reads it, so rows, images, media, the projection and the pages see one
+resolved key; `Host.os_defaulted` says it is the site's, which the host page and a
+load refusal over that key say too. `query.os_of(site, host)` is that key's definition;
+nothing else derives it, and a guest's image follows it
 ([virt.md#virtyml](virt.md#virtyml)). `query.os_like(site, host)` is the family's
 `like`, else the family: the key for model-side selection.
+
+Changing `default_os` changes the OS of every host that takes it, in one line. A host
+that still runs the old one is refused by the gate until it is upgraded or states
+that `os` itself, so give each host that stays behind its own line first.
 
 The fact picks rows, and the gate proves it
 ([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)). Left
