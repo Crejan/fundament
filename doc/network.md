@@ -677,8 +677,8 @@ Traps:
 
 Persons' VPN certificates have a root of their own, the VPN CA (`site/ca/vpn`,
 `public/site/ca/vpn.pub`); the IKEv2 server's certificate stays the site CA's. On a site with a
-`ca` service the online signer issues them
-([identity.md](identity.md#the-online-signer-step_ca)). Without one,
+`ca` service the online signer issues them, where its sign-in can say whom a segment admits
+([identity.md](identity.md#who-the-sign-in-admits)). Without one,
 `fundament.network.vpn_client_cert` (a controller play) does: `-e person=<login>
 -e csr=<path> -e dest=<path>`. The key is made on the person's device, so only its CSR reaches
 the controller; the certificate carries the person's login as subject, their mail and one

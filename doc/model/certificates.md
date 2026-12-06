@@ -12,7 +12,8 @@ CA at all ([part.md#no-ca](part.md#no-ca)). Terms: [terms.md](terms.md).
 flowchart LR
   store[(secret store on the controller)] --- site[site CA, X.509 and SSH]
   store --- appr[approvals CA]
-  site -->|signs| sig[online signer, on the ca service's host]
+  store --- vpn[VPN CA]
+  vpn -->|signs| sig[online signer, on the ca service's host]
   site -->|signs| leaves[host TLS and SSH host certificates, internal-ca services, appliance]
   sig -->|signs| short[short-lived VPN certificates of persons]
   appr -->|signs| ssh[broker and approval keys, SSH user certificates]
@@ -35,7 +36,9 @@ flowchart LR
 | hosting provider | a service with `tls: provider` | what the provider serves | the provider's; the product signs and installs nothing |
 
 The site CA and the realm CA are two authorities: a directory site has both, the realm's
-for what the directory issues.
+for what the directory issues. Neither is the authority of a person's VPN certificate: that is
+the VPN CA
+([../adr/persons-vpn-certificates-have-a-ca-of-their-own.md](../adr/persons-vpn-certificates-have-a-ca-of-their-own.md)).
 
 ## What a certificate is for
 
@@ -95,7 +98,7 @@ one; a role that binds one refuses its host until the file is committed.
 | Trust anchor | Installed on or handed to | By |
 |---|---|---|
 | site root | every host with a host TLS certificate, as `/etc/fundament/tls/ca.pem` | `host_tls` |
-| site root, online signer | the appliance, as authorities without keys | `opnsense_converge`, area `trust` |
+| site root; VPN CA and online signer where it takes persons | the appliance, as authorities without keys | `opnsense_converge`, area `trust` |
 | site root | the approval broker's services and a person's machine | the approval roles and the site bundle ([approvals.md](approvals.md)) |
 | VPN CA | the signer, as its root; a person's machine at `step ca bootstrap` | `step_ca`; `fundament ca client-config` |
 | SSH CA | a person's machine that enrols with the approval broker; any other client's `known_hosts`, the line of `site/ca/ssh.pub` | the site bundle; otherwise by hand. The converge's own host key pinning does not use it |

@@ -150,8 +150,9 @@ person's keys now. The reads go through `ipa user-show` under an admin ticket re
 ## ipa_cert
 
 At converge it issues every entry of `identity.yml certificates` into `site/certificate/<name>`; a restored
-copy issues none. A person's certificate comes through `issue_certificate`, into
-`person/<login>/certificate`. Both are records of `key`, `certificate` and `ca`.
+copy issues none. A person's certificate of the realm comes through `issue_certificate`, into
+`person/<login>/certificate`; it is no VPN credential
+([network.md](network.md#vpn-client-certificates)). Both are records of `key`, `certificate` and `ca`.
 
 A stored certificate is kept unless it is inside the renewal window or revoked. A CA that cannot say whether
 it is revoked stops the run. With nothing stored and live certificates in the CA, the role refuses rather
@@ -246,6 +247,10 @@ segment admits gets none.
 | local, with an issuer | the memberships are `persons.yml`'s: the converge renders each segment's persons into the template, so a change reaches the sign-in at the next converge of the signer's host. A local site without an issuer states `oidc: false` |
 | directory, own IdP | the token's `groups` claim: a segment is named where the claim holds its members group or a role that holds it. A token without the claim gets no certificate |
 | directory at an external issuer, hosted directory | none: the token names no group of the directory. No provisioner, no client and no secret slot derive |
+
+A site of the last row that has a `ca` service has no way to a person's VPN certificate yet: the
+controller signs none where a signer exists, and the signing of a request at enrolment is not
+built.
 
 **Revocation.** step-ca's CRL is on (`crl_hours`, default 24, regenerated at two thirds and on
 every revocation), served at `<url>/1.0/crl`. The appliance's `trust` area imports it onto the

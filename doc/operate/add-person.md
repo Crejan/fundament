@@ -108,6 +108,14 @@ group.
   `fundament play storage.make_homes` again once `getent passwd <login>` on the server answers.
   Until then the home is root's and the person cannot write it
   ([../storage.md#homes](../storage.md#homes)).
+- **VPN, every backend:** first the membership that stands for the segment (its `members`
+  group, or a role that holds it). On a site with a `ca` service the person signs in at the
+  signer, where `fundament ca client-config` names a `person` provisioner; where it names none
+  there is no way to a certificate yet. Without a `ca` service the operator signs the request
+  the person sends: `fundament play network.vpn_client_cert -e person=<login> -e csr=<file>
+  -e dest=<file>`. The directory's `issue_certificate` gives no VPN credential. Details:
+  [../network.md#vpn-client-certificates](../network.md#vpn-client-certificates); a site's first
+  VPN has [checks by hand](../network.md#the-first-vpn-of-a-site).
 - **`identity.onboard` is the operator's** on either backend: it sets a first password from the
   store, so an agent session never runs it, `--check` included.
 

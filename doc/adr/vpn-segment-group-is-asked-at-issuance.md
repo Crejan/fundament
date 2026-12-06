@@ -1,8 +1,8 @@
 ---
 id: vpn-segment-group-is-asked-at-issuance
 title: A VPN segment's group is asked when a certificate is issued, and a certificate opens only its segments' pools
-date: 2026-12-04
-status: proposed
+date: 2026-12-06
+status: accepted
 ---
 
 # A VPN segment's group is asked when a certificate is issued, and a certificate opens only its segments' pools
@@ -11,7 +11,8 @@ status: proposed
 
 A vpn segment names `members`, an identity group
 ([../model/people.md](../model/people.md#vpn-identities)). The context describes the product as
-read on 2026-12-04 at commit 369fd70c; "today" means that state.
+read on 2026-12-04 at commit 369fd70c, before anything of this record was built; "today" means
+that state.
 
 Today:
 
@@ -31,13 +32,11 @@ Today:
   signer's `login` provisioner; step-ca's renewal with the certificate itself; and, decided on
   2026-11-30 and not built, the signing of a request that travels in the person's enrolment.
 
-Decided on 2026-11-30 and not built either, called **the VPN CA work** below: persons' VPN
-certificates get a root of their own with the online signer under it, the IKEv2 responder
-accepts that root alone, revocation reaches the appliance, the key is made on the person's
-machine and the request is signed at enrolment, where "login, mail and admission come from the
-model", for 60 days with a renewal at 40; after a full expiry the person enrols again. On a
-directory or hosted directory site the model holds no memberships, so built as written the
-signing at enrolment would admit as today.
+Decided on 2026-11-30 and not built either, called **the VPN CA work** below
+([persons-vpn-certificates-have-a-ca-of-their-own](persons-vpn-certificates-have-a-ca-of-their-own.md)):
+it has a request signed at enrolment with "login, mail and admission" from the model. On a
+directory or hosted directory site the model holds no memberships, so built as written that
+signing would admit as today.
 
 ## Decision
 
@@ -60,7 +59,28 @@ The answer, in the operator's words; what stands in brackets replaces a name:
 So there is no interim state: until the build nothing refuses and no page is changed for it, and
 no VPN goes live before the check at issuance is built.
 
-Everything below is proposed. This record builds nothing.
+### The operator's decision, 2026-12-06
+
+The answer to the three questions the draft put, as recorded:
+
+> Q1 a. The operator has already tested two IKEv2 profiles to the same server on macOS: it works
+> (the operator's word on 2026-12-06; the date of that test was not given, and it was not with
+> the per-segment names). Left for the hand check: that macOS sends the profile's local
+> identifier, and that OPNsense and strongSwan select the connection by it. Q2 a. Q3 a, both
+> criteria durable.
+
+- **Q1 a.** A connection per segment, matched on a name per segment in the certificate
+  ([section 4](#4-pools)).
+- **Q2 a.** Renewal stays unasked. Leaving a group is ended by `fundament ca revoke`, and
+  `fundament ca list` asks the holder of the memberships for each listed certificate and names
+  those a group no longer admits. Not chosen: no renewal for persons, so that every new
+  certificate is a new issue (every person without a sign-in needs an administrator every 40 to
+  60 days); renewal unasked with nothing naming the case. The price: until someone runs the list
+  and revokes, the removed person keeps the VPN.
+- **Q3 a.** Durable: `a_person_outside_the_segments_group_gets_no_vpn_identity` (no way of issue
+  names a segment whose group does not hold the person, and none issues without the answer) and
+  `a_certificate_opens_only_the_pools_of_the_segments_it_names` (the derived connections; that
+  the appliance enforces them stays a check by hand). Not chosen: the first alone; none.
 
 ### 1. A certificate is for segments
 
@@ -77,8 +97,8 @@ Everything below is proposed. This record builds nothing.
 
 ### 2. A role that holds the segment's group
 
-[roles-and-entitlements-follow-one-naming](roles-and-entitlements-follow-one-naming.md),
-proposed, lets a role hold a group (section 3; Q4 and Q5 there are open). The check asks for
+[roles-and-entitlements-follow-one-naming](roles-and-entitlements-follow-one-naming.md)
+lets a role hold a group; the table below was written while its questions were open. The check asks for
 **the groups that stand for the segment's members**: the group itself and every role that holds
 it. A member of any of them is admitted to the segment. This answers that record's table row
 "VPN segment members".
@@ -156,7 +176,7 @@ administrators. Its configuration was **not read**; it is not available where th
 written. What the options say of an appliance comes from the product's code, OPNsense's model
 and strongSwan's documentation and source.
 
-| Option | Asks of the appliance | Asks of the certificate | Asks of the VPN CA work | Judgement |
+| Option | Asks of the appliance | Asks of the certificate | Asks of the VPN CA work | Judgement of the draft |
 |---|---|---|---|---|
 | **A. A connection per segment, matched on an identity per segment** | one connection per segment with its own pool, local and remote authentication and child; the remote authentication gets an `id` pattern, a field of OPNsense's model [2] | one mail-form name per admitted segment, beside the person's mail | the signer's template and the controller write the names; the client sends one as its identity; a person of two segments has two VPN profiles | recommended |
 | B. A connection per segment, matched by the issuing authority | `cacerts` per connection, a field used today | nothing; the issuer is the segment | an intermediate per segment, while the signer's configuration names one certificate and key: a signer per segment | rejected: one online signer is decided |
@@ -166,7 +186,7 @@ and strongSwan's documentation and source.
 | F. A connection per segment listing the admitted persons | identities written per person at every converge | nothing | a list of members at converge | a second copy of the memberships, stale between converges: the way the operator did not choose for the check |
 | G. One IPsec segment per appliance, a second refused at load | nothing | nothing | nothing | separates nothing between two appliances; a site with two segments on one loses one |
 
-**A in detail** (Q1):
+**A in detail** (Q1 a):
 
 - The name is `<login>@<segment>.vpn.<base domain>`, an e-mail form name in the certificate's
   alternative names. It is no mailbox. The person's mail stays beside it.
@@ -186,44 +206,6 @@ and strongSwan's documentation and source.
   appliance, since the names stand in the certificate. The approval tools build the profiles and
   need the certificate back; the sections of their formats that define the bundle and the request
   define no way back, and their VPN part is not built.
-
-### Questions for the operator
-
-**Q1. How does the gateway keep a person out of the pool of a segment that does not admit them?**
-About: today one IKEv2 connection serves all IPsec pools of an appliance, so a member of the
-users' group can get an address of the admins' pool. Where: `opnsense.ipsec`, section 4.
-Options: (a) a connection per segment, matched on a name per segment in the certificate; a person
-of two segments gets one certificate and a VPN profile per segment. (b) One IPsec segment per
-appliance, a second refused at load; certificate and client stay, a site with two segments
-gives one up or keeps it by hand, and every appliance still accepts every certificate of the
-authority. (c) An authority and a signer per segment. Recommendation: (a). Consequence of (a):
-the device's profile names the segment, which the approval tools have to write, and an
-appliance gets one connection per segment instead of one. Blocked: the certificate and IKEv2
-parts of the VPN CA work.
-
-**Q2. What ends the renewal of a person who left the segment's group?**
-About: the signer renews a certificate for its holder without asking for a group: step-ca's
-check for it is that renewal is allowed and the certificate valid in time [6], and revocation
-ends it. The renewal at 40 of 60 days is decided. A person removed from the group keeps
-renewing until someone revokes. Where: the signer, `step_ca`.
-Options: (a) renewal stays unasked, leaving a group is ended by `fundament ca revoke`, and the
-certificate list of the VPN CA work (`fundament ca list`) asks the holder of the memberships for
-each listed certificate and names those a group no longer admits. (b) No renewal for persons: a
-new certificate is a new issue, a sign-in where the signer has one, elsewhere a new request
-signed through an administrator, until an approval at the broker can do it; this changes the
-decided renewal. (c) Renewal stays unasked and nothing names the case.
-Recommendation: (a). Consequence of (a): until someone runs the list and revokes, the removed
-person keeps the VPN. Of (b): every person without a sign-in needs an administrator every 40 to
-60 days. Blocked: the renewal and the list of the VPN CA work.
-
-**Q3. Which checks are durable?**
-About: the checks the build writes. Where: the VPN CA work.
-Options: (a) both of `a_person_outside_the_segments_group_gets_no_vpn_identity` (no way of issue
-names a segment whose group does not hold the person, and none issues without the answer) and,
-under Q1 (a), `a_certificate_opens_only_the_pools_of_the_segments_it_names` (the derived
-connections); (b) the first alone; (c) none.
-Recommendation: (a). Consequence: the second is a check of the derived items; that the appliance
-enforces them stays a check by hand. Blocked: nothing; no test now.
 
 ## Consequences
 
@@ -246,7 +228,7 @@ enforces them stays a check by hand. Blocked: nothing; no test now.
    the two load refusals.
 6. **ACME.** The signer's ACME provisioner issues nothing under the VPN CA; otherwise a
    certificate the responder accepts is to be had without any group being asked.
-7. **Renewal and list** as Q2 decides.
+7. **Renewal and list** as Q2 a says.
 8. **Pages and texts** that say the group decides, true once built and to be read again then:
    [../network.md](../network.md#vpn-client-certificates) (also the trap "who gets in"),
    [../identity.md](../identity.md#the-online-signer-step_ca),
@@ -266,8 +248,8 @@ server has to be reachable from the controller when a certificate is issued or a
 
 - A certificate already issued when its holder leaves the group stays valid until it expires or
   is revoked. Nothing here revokes on a change of membership, and a live tunnel is ended by the
-  revocation of the VPN CA work only. Renewal is Q2. The controller path on a site without a
-  signer has no revocation today, and this record adds none.
+  revocation of the VPN CA work only. Renewal stays unasked (Q2 a). The controller path on a
+  site without a signer has no revocation, and this record adds none.
 - A certificate that names two segments names both until it ends, also when one group is left:
   revoking it ends both, and a new one names what still admits.
 - A WireGuard segment's `members`: the product writes no peer of an appliance, so nothing of it
@@ -281,10 +263,11 @@ server has to be reachable from the controller when a certificate is issued or a
 No step-ca, no appliance, no directory, no Google API and no Mac was run. The product was read at
 commit 369fd70c; the site bundle and enrolment formats of the approval tools from their
 repository on the same day; the third-party sources from their default branches and pages on
-2026-12-04, not from the versions a site installs. Open until tried: that OPNsense writes the
-identity pattern into its configuration as typed and its strongSwan selects the connection as
-read; that macOS sends a profile's local identifier as its identity and holds two profiles to one
-server; that the IdP's claim names indirect memberships; that the template reads the claim; that
+2026-12-04, not from the versions a site installs. Open until tried, the first two by the hand
+checks of a site's first VPN ([../network.md](../network.md#the-first-vpn-of-a-site)): that
+OPNsense writes the identity pattern into its configuration as typed and its strongSwan selects
+the connection as read; that macOS sends a profile's local identifier as its identity; that the
+IdP's claim names indirect memberships; that the template reads the claim; that
 a certificate signed at enrolment renews at the signer, which is the VPN CA work's to make so;
 how long a change at Google takes to be answered.
 

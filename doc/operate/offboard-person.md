@@ -299,7 +299,7 @@ product commit and the result in the site's decisions file. Valid for that commi
 
 That both certificate rows end at `nothing` is shown only on a real directory CA and a real online
 signer. Do it once per site with a throwaway person, enabled, in a group the directory's
-certificate profile admits and, for a site with a `ca` service with `oidc: true`, in the `members`
+certificate profile admits and, where the site's online signer has a sign-in, in the `members`
 of a VPN segment; keep the date, the product commit and the result in the site's decisions file.
 Valid for that commit only. `<site>` is the site directory. A signer whose journal does not yet
 reach back as far as its longest validity reads `not asked` in steps 4 and 5, as designed.
@@ -308,7 +308,7 @@ reach back as far as its longest validity reads `not asked` in steps 4 and 5, as
    carries the revoke program). See: no failed task.
 2. On the controller: `fundament play --site <site> identity.issue_certificate -e host=<directory
    host> -e person=<throwaway>`. See: no failed task.
-3. Where the site has a `ca` service: on a device with the `step` CLI, `fundament ca client-config
+3. Where `fundament ca client-config` names a `person` provisioner: on a device with the `step` CLI, `fundament ca client-config
    --site <site>` on the controller names `ca_url` and `root_fingerprint`; then on the device
    `step ca bootstrap --ca-url <ca_url> --fingerprint <root_fingerprint>` and `step ca certificate
    <throwaway's mail> throwaway.crt throwaway.key --provisioner login`, signing in as the
