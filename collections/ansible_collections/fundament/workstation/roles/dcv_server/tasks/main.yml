@@ -141,7 +141,7 @@
     name: crudini
     state: present
   when:
-    - dcv_server_login_mode == 'gdm_autologin'
+    - dcv_server_login_mode == 'autologin'
     - dcv_server_display_manager == 'gdm3'
 
 - name: Deploy the token verifier

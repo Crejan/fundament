@@ -15,10 +15,11 @@ argument_specs:
           service names none, its provider licensing DCV itself. Bound.
       dcv_server_login_mode:
         type: str
-        choices: [password_greeter, gdm_autologin]
+        choices: [password_greeter, autologin]
         default: password_greeter
         description: A realm member logs in at the greeter (minting the home's ticket); a host
-          without a directory is logged in by the claim. Bound.
+          without a directory is logged in by the claim, through the display manager's automatic
+          login. Bound.
       dcv_server_kit_prefix:
         type: path
         required: true

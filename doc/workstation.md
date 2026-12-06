@@ -104,8 +104,19 @@ whether the server accepts the site's license. The vendor's guide names LightDM 
 and `_fundament-server-release-helper` for a manager calling as `dcv_server_manager_account` (empty refuses
 them). Shared: `/usr/local/lib/fundament/seat-lib.sh`, `/etc/fundament/seat.conf`, `/run/fundament/reservation.json`.
 Both claim helpers follow the login mode: with `password_greeter` the user types their password at the
-greeter; with `gdm_autologin` the claim sets gdm's automatic login to the claimed account, restarts gdm
-where that changed and waits up to 45 s for the desktop.
+greeter; with `autologin` the claim sets the display manager's automatic login to the claimed account,
+restarts it where that changed and waits up to 45 s for the desktop. The helpers act on the seat's display
+manager, `gdm3` unless `/etc/fundament/seat.conf` names `FUNDAMENT_DISPLAY_MANAGER=lightdm` (written on
+26.04 only): under GDM the automatic login is `AutomaticLogin` in `custom.conf`; under LightDM it is a
+drop-in the helper writes whole and the release removes, `/etc/lightdm/lightdm.conf.d/60-fundament-autologin.conf`
+(`autologin-user`, `autologin-user-timeout=0`, and `autologin-session` where the claim gave `--session`,
+else LightDM takes the user's own from AccountsService). A claim's `--session` must be a file under
+`/usr/share/xsessions` and is preselected through AccountsService as before; whether
+`lightdm-gtk-greeter` preselects it when the name is typed is what the hand test shows. A release leaves the
+greeter and no session.
+
+The login mode was `gdm_autologin` and is `autologin`: it names no display manager. The value is bound, so
+no site file holds it; what reads `/etc/fundament/seat.conf` outside the product reads the new word.
 
 For [place](#place) the manager's account is local on the seats: the role makes it and writes its key to
 `/etc/ssh/admin_keys/`, restricted to the sources place arrives from and forced to
@@ -413,7 +424,7 @@ spelled out.
 The class `cloud-node` (`fundament.cloud`) runs `seat_probe`, `gnome_desktop`, `dcv_server`, `desktop_kiosk`, `developer` and
 `workstation_tools`, the source image's list, with product class values: the minimal desktop, no idle lock, a day's
 token, the public address, TCP only, the local sudo rule, no XFCE. It is no realm member, so the login mode derives as
-`gdm_autologin`. A site sets `dcv_server_seat_group` and states a `dcv` service the class provides, whose `license`
+`autologin`. A site sets `dcv_server_seat_group` and states a `dcv` service the class provides, whose `license`
 names the license service the nodes reach ([model/cloud.md](model/cloud.md#dcv-on-booked-nodes)). No `nvidia_desktop`
 (the driver comes with the provider's image), `dcv_exporter` or `user_proxy`, as in the source.
 

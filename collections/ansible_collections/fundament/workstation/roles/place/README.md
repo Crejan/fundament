@@ -11,6 +11,6 @@ group, and on a directory site the roles that hold it, without the publication n
 Mechanism and how a site models it: `doc/workstation.md#place`.
 
 Traps: `place` believes any identity header sent over loopback, so only the gate's vhost sets them
-and the host admits administrators alone. A claim restarts gdm and waits, so the adapter's time limit stays above 100 s. `place` refuses
+and the host admits administrators alone. A claim restarts the display manager and waits, so the adapter's time limit stays above 100 s. `place` refuses
 new `dcv` settings until the adapter has described itself: the import's check retries. A check run
 imports nothing. Not run on a host.

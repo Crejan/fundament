@@ -9,9 +9,9 @@
 # prevents a sudoer from claiming a seat for a different user.
 #
 # Two login modes (one source, drives the whole fleet):
-#   password_greeter (default): ensure :0/the gdm greeter is up; the user
+#   password_greeter (default): ensure :0/the display manager's greeter is up; the user
 #     password-logs-in, minting a renewable, SSSD-tracked TGT for their home.
-#   gdm_autologin (no directory): set gdm AutomaticLogin to the caller so :0 is
+#   autologin (no directory): set the display manager's automatic login to the caller so :0 is
 #     already their GPU desktop (projected extrausers users have no password).
 # The console session is created either way (console captures the real X server
 # on :0 -> NVIDIA FBC/NVENC capture; a virtual/Xdcv session would not).
@@ -79,17 +79,17 @@ NOW=$(date +%s)
 EXPIRES=$(( NOW + FUNDAMENT_TOKEN_TTL ))
 
 # --- 0. Environment readiness (before the ownership probes) ------------------
-# dcvserver carries PartOf=gdm3.service, so `systemctl stop gdm3` takes it down
-# too, and the probes below ask dcvserver who owns the seat. Bring the services
+# dcvserver carries PartOf=<display manager>.service, so stopping the display manager takes it
+# down too, and the probes below ask dcvserver who owns the seat. Bring the services
 # up first; otherwise the helper can never heal the state it exists to heal.
 #
-# gdm is only started here in password_greeter mode. In gdm_autologin mode gdm
-# must stay down until AutomaticLogin has been pointed at the caller (step 2),
+# The display manager is only started here in password_greeter mode. In autologin mode it
+# must stay down until the automatic login has been pointed at the caller (step 2),
 # so a stale autologin user is never brought up and then mistaken for a foreign
 # holder by the pre-flight checks.
-if [[ "$FUNDAMENT_LOGIN_MODE" != "gdm_autologin" ]] && ! systemctl is-active --quiet gdm3; then
-    systemctl start gdm3 || err "could not start gdm3"
-    fundament_wait_any_gfx 30 || err "no graphical session appeared on :0 after starting gdm3"
+if [[ "$FUNDAMENT_LOGIN_MODE" != "autologin" ]] && ! systemctl is-active --quiet "$FUNDAMENT_DISPLAY_MANAGER"; then
+    systemctl start "$FUNDAMENT_DISPLAY_MANAGER" || err "could not start $FUNDAMENT_DISPLAY_MANAGER"
+    fundament_wait_any_gfx 30 || err "no graphical session appeared on :0 after starting $FUNDAMENT_DISPLAY_MANAGER"
 fi
 
 # Best-effort here so the probes see real state; the hard gate is step 3, after
@@ -153,17 +153,17 @@ mv "$TMP" "$RES_FILE"
 
 flock -u 9
 
-# --- 2. Bring :0 up for the caller (gdm_autologin only) ---------------------
+# --- 2. Bring :0 up for the caller (autologin only) -------------------------
 # password_greeter's :0 was already ensured in step 0; it never touches the
 # caller's ccache - the user password-logs-in at the greeter, which mints a
 # renewable, SSSD-tracked TGT for their kerberized NFS home.
-if [[ "$FUNDAMENT_LOGIN_MODE" == "gdm_autologin" ]]; then
+if [[ "$FUNDAMENT_LOGIN_MODE" == "autologin" ]]; then
     # Console and FBC capture need Xorg, which the autologin pins.
     fundament_autologin_desktop "$CALLER" || err "no desktop for $CALLER"
 fi
 
 # --- 3. Ensure the DCV console session for the caller -----------------------
-# A gdm restart drags dcvserver along (PartOf), so re-check readiness before
+# A display manager restart drags dcvserver along (PartOf), so re-check readiness before
 # talking to it. Idempotent: reuse a console session already owned by the
 # caller, else (re)create it. All dcv output goes to stderr so stdout carries
 # only the JSON summary.

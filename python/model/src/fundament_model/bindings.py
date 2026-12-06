@@ -2647,7 +2647,7 @@ def bind_dcv_server(site: Site, host: str) -> dict[str, Any]:
                 "forward of its rlm endpoint")
     return {"dcv_server_license_endpoint": endpoint,
             "dcv_server_login_mode": "password_greeter" if realm_member(site, host)
-            else "gdm_autologin",
+            else "autologin",
             "dcv_server_kit_prefix": _kit_prefix(site, host),
             **_seat_manager(site, host)}
 

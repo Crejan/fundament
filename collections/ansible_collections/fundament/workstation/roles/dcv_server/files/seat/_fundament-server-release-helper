@@ -47,7 +47,7 @@ flock -w 10 9 || err "could not acquire seat-claim lock (another claim/release i
 # Close the DCV console session (no-op if absent).
 dcv close-session console 2>/dev/null || true
 
-# Disable gdm autologin.
+# Disable autologin.
 fundament_disable_autologin
 
 # Drop the reservation file.
@@ -58,7 +58,7 @@ rm -f /run/fundament/reservation.json
 
 flock -u 9
 
-# Restart gdm so any active X session ends and autologin is cleared.
-systemctl restart gdm3 || err "gdm3 restart failed"
+# Restart the display manager so any active X session ends and autologin is cleared.
+systemctl restart "$FUNDAMENT_DISPLAY_MANAGER" || err "$FUNDAMENT_DISPLAY_MANAGER restart failed"
 
 echo "released"

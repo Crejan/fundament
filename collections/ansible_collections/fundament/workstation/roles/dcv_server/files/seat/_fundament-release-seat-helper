@@ -5,8 +5,8 @@
 # /usr/local/bin/fundament-release-seat.
 #
 # Releases the seat reservation if the SUDO-invoking user owns it. Removes
-# /run/fundament/reservation.json, closes the DCV console session, disables gdm
-# autologin, and restarts gdm so any live X session ends. Identity comes ONLY
+# /run/fundament/reservation.json, closes the DCV console session, disables the display
+# manager's autologin, and restarts it so any live X session ends. Identity comes ONLY
 # from $SUDO_UID. Argv is rejected. Seat group is read from /etc/fundament/seat.conf;
 # there is no default, a file that names none is refused.
 
@@ -60,7 +60,7 @@ fi
 # Close the DCV console session (no-op if absent).
 dcv close-session console 2>/dev/null || true
 
-# Disable gdm autologin.
+# Disable autologin.
 fundament_disable_autologin
 
 rm -f "$RES_FILE"
@@ -71,7 +71,7 @@ rm -f "$RES_FILE"
 
 flock -u 9
 
-# Restart gdm so the autologin is cleared and any active X session terminates.
-systemctl restart gdm3 || err "gdm3 restart failed"
+# Restart the display manager so the autologin is cleared and any active X session terminates.
+systemctl restart "$FUNDAMENT_DISPLAY_MANAGER" || err "$FUNDAMENT_DISPLAY_MANAGER restart failed"
 
 echo "released"

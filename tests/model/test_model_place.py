@@ -53,7 +53,7 @@ def test_a_site_without_a_realm_models_place_without_a_refusal(desks):
     assert "ent-place-admin@example.org" in bound["place_allowed_groups"]
     assert seat["capabilities"]["dcv"]["host"] == "desk1.office.example.org"
     seen = bind_dcv_server(site, "desk1")
-    assert seen["dcv_server_login_mode"] == "gdm_autologin"
+    assert seen["dcv_server_login_mode"] == "autologin"
     assert seen["dcv_server_manager_account"] == "place-dcv"
     assert seen["dcv_server_manager_key"] == KEY.strip()
 

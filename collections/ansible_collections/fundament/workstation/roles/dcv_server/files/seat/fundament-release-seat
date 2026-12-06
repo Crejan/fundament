@@ -2,7 +2,7 @@
 # /usr/local/bin/fundament-release-seat
 #
 # Release the workstation reservation you currently hold. Closes the DCV
-# session, disables gdm autologin, and removes /run/fundament/reservation.json.
+# session, disables autologin, and removes /run/fundament/reservation.json.
 # The privileged work is done by /usr/local/sbin/_fundament-release-seat-helper
 # (sudo-invoked, identity derived from $SUDO_UID).
 

@@ -720,6 +720,32 @@ anew or changed, the image being read when a guest is made.
 The reference of an existing Incus container is not read back: which image it was made from is
 not known to the product, so the row names the one the site means for a new container.
 
+### A seat on Ubuntu 26.04 runs GNOME Flashback on LightDM
+
+Proposed, built for the hand test ([../adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md](../adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md)),
+not accepted until it has run on a workstation. A seat of Ubuntu 24.04 renders what it rendered: the same
+`custom.conf`, `dcv.conf`, drop-ins and `fix_dcv.sh`, byte for byte. Two things change for it all the same:
+
+| What | Change |
+|---|---|
+| `/etc/fundament/seat.conf` of a seat without a realm | `FUNDAMENT_LOGIN_MODE=autologin`, was `gdm_autologin`; any script of the site that reads the file reads the new word. The model's value is bound: no site file changes |
+| the seat helpers | the next converge writes helpers that name the display manager from `seat.conf`; with none named they act on `gdm3`, as before |
+
+A site that puts a seat on 26.04 changes this, and nothing of it before the seat is reinstalled:
+
+| File or step | Change |
+|---|---|
+| `hosts/<seat>.yml` | `os: ubuntu-26.04-server`, the OS row the catalogue has |
+| `dcv_server_package_url`, `_sha256` | none: the role takes the vendor's 2026.0 `ubuntu2604` bundle with its published checksum. A site that holds a local copy names it and its checksum for 26.04 apart from 24.04 |
+| `services.yml`, a `place` service's `sessions` | `ubuntu-xorg` does not exist on 26.04: `gnome-flashback-metacity` for the seats of 26.04. A service whose seats are of both releases is two services, or names a session both have |
+| a site's own roles that read `/etc/gdm3/custom.conf` or restart `gdm3` | the seat's display manager is `lightdm`: `/etc/lightdm/lightdm.conf` and `lightdm.service` |
+| `fundament converge --check` | on the seat's first converge: LightDM installed and enabled, GDM stopped and disabled, `lightdm.conf` and the drop-ins written, DCV's 26.04 bundle installed, LightDM restarted once |
+
+The first converge of a 26.04 seat ends the greeter session once: GDM is stopped before LightDM starts.
+The seat's NVIDIA driver is the pinned one unless the hand test moves it
+([../workstation.md#nvidia_desktop](../workstation.md#nvidia_desktop)); `desktop_kiosk`, `kde_desktop` and
+`cloud_node_image` are not changed for 26.04 yet and keep their GDM and GNOME Shell settings.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

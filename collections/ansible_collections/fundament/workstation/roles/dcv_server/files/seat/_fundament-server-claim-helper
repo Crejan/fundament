@@ -25,9 +25,9 @@
 #
 # The login mode of /etc/fundament/seat.conf, as the CLI helper's:
 #   password_greeter (default): no Kerberos ticket is propagated, since the manager has none
-#     of the user's. Leftover gdm autologin is cleared, and the user types their password at
+#     of the user's. Leftover autologin is cleared, and the user types their password at
 #     the greeter, which mints the ticket their home needs.
-#   gdm_autologin (no directory password): :0 becomes the user's desktop.
+#   autologin (no directory password): :0 becomes the user's desktop.
 
 set -eEuo pipefail
 
@@ -93,7 +93,7 @@ NAME="${NAME//\"/}"
 NAME="${NAME//\\/}"
 
 # Validate --session: name token + a matching Xorg .desktop must exist
-# (Wayland is disabled). Empty means "don't touch the user's existing choice".
+# (a seat offers X sessions only). Empty means "don't touch the user's existing choice".
 if [[ -n "$DESKTOP_SESSION" ]]; then
     [[ "$DESKTOP_SESSION" =~ ^[a-zA-Z0-9_-]+$ ]] || err "invalid --session: $DESKTOP_SESSION"
     [[ -f "/usr/share/xsessions/${DESKTOP_SESSION}.desktop" ]] \
@@ -115,16 +115,16 @@ HOST=$(hostname -f)
 NOW=$(date +%s)
 EXPIRES=$(( NOW + DURATION ))
 
-# dcvserver carries PartOf=gdm3.service and can be down; bring it up before the
+# dcvserver carries PartOf=<display manager>.service and can be down; bring it up before the
 # ownership probes so a stopped service reads as "no session" instead of
 # aborting the claim. Best-effort - the hard gate is before create-session,
-# after the gdm bring-up below.
+# after the display manager bring-up below.
 fundament_ensure_dcvserver 5 || true
 
-# gdm restart owed later? Detect before step 1 strips autologin.
-GDM_RESTART_PENDING=0
-if [[ "$FUNDAMENT_LOGIN_MODE" != "gdm_autologin" ]] && fundament_autologin_enabled; then
-    GDM_RESTART_PENDING=1
+# display manager restart owed later? Detect before step 1 strips autologin.
+DM_RESTART_PENDING=0
+if [[ "$FUNDAMENT_LOGIN_MODE" != "autologin" ]] && fundament_autologin_enabled; then
+    DM_RESTART_PENDING=1
 fi
 
 # Serialize check-through-write across CLI + dcv-manager claims to close the
@@ -155,16 +155,17 @@ if [[ -n "$GFX_OWNER" && "$GFX_OWNER" != "$TARGET_USER" ]]; then
     err "graphical session for $GFX_OWNER is active - log them out first"
 fi
 
-# --- 1. Disable gdm autologin (force gdm greeter) --------------------------
+# --- 1. Disable autologin (force the greeter) ------------------------------
 # If autologin is currently set, an auto-session has already started without
 # a Kerberos TGT and is broken (plasma can't write /home). We need to clear
-# it AND restart gdm to drop back to the greeter (step 4).
-if [[ "$FUNDAMENT_LOGIN_MODE" != "gdm_autologin" ]]; then
+# it AND restart the display manager to drop back to the greeter (step 4).
+if [[ "$FUNDAMENT_LOGIN_MODE" != "autologin" ]]; then
     fundament_disable_autologin
 fi
 
 # --- 2. Pre-select the desktop session (only if --session given) -----------
-# Set it in AccountsService so GDM pre-selects this session at the greeter.
+# Set it in AccountsService so the greeter pre-selects this session (GDM does at the user's
+# row, lightdm-gtk-greeter when the name is chosen or typed).
 # Must happen before create-session. When --session is absent we leave it
 # untouched so the re-claim / CLI paths keep the user's existing choice.
 #
@@ -230,41 +231,41 @@ mv "$TMP" "$RES_FILE"
 
 flock -u 9
 
-# --- 4. Restart gdm if a stale autologin session is running ----------------
-# When GDM_RESTART_PENDING=1, gdm has already booted a session for whoever
-# was previously set as AutomaticLogin - without a TGT, that session is
+# --- 4. Restart the display manager if a stale autologin session is running -
+# When DM_RESTART_PENDING=1, it has already booted a session for whoever
+# was previously set as the autologin user - without a TGT, that session is
 # broken (NFS sec=krb5p home unreadable). Restart kicks it out and brings
 # up a fresh greeter. We deliberately do NOT restart in the common case
 # (greeter already showing, or TARGET_USER is mid-session from an earlier
 # claim) to avoid disrupting an in-flight DCV connection.
-if (( GDM_RESTART_PENDING )); then
-    systemctl restart gdm3 || err "gdm3 restart failed"
+if (( DM_RESTART_PENDING )); then
+    systemctl restart "$FUNDAMENT_DISPLAY_MANAGER" || err "$FUNDAMENT_DISPLAY_MANAGER restart failed"
 fi
 
-if [[ "$FUNDAMENT_LOGIN_MODE" == "gdm_autologin" ]]; then
-    fundament_autologin_desktop "$TARGET_USER" || err "no desktop for $TARGET_USER"
+if [[ "$FUNDAMENT_LOGIN_MODE" == "autologin" ]]; then
+    fundament_autologin_desktop "$TARGET_USER" "$DESKTOP_SESSION" || err "no desktop for $TARGET_USER"
 fi
 
-# --- 5. After a gdm restart, wait for the fresh greeter on :0 --------------
-# Only relevant when step 4 restarted gdm3: :0 went down and the greeter
+# --- 5. After a display manager restart, wait for the fresh greeter on :0 --
+# Only relevant when step 4 restarted it: :0 went down and the greeter
 # needs a moment to come back. In the common case (no restart) :0 is already
 # up, so we skip the wait entirely. DCV console attaches to :0; the greeter
-# runs as a wayland/x11 session under the gdm system user, satisfying this.
-if (( GDM_RESTART_PENDING )); then
-    fundament_wait_any_gfx 30 || err "no graphical session appeared on :0 after the gdm3 restart"
+# runs as an x11 session under the display manager's system user, satisfying this.
+if (( DM_RESTART_PENDING )); then
+    fundament_wait_any_gfx 30 || err "no graphical session appeared on :0 after the $FUNDAMENT_DISPLAY_MANAGER restart"
 fi
 
-# Self-heal: if gdm is down, :0 (and dcvserver, dragged down via PartOf) is
+# Self-heal: if the display manager is down, :0 (and dcvserver, dragged down via PartOf) is
 # gone. Bring both up - `start` is non-destructive (no-op if already running),
 # unlike `restart` which would kill a live session. Wait for :0 only here.
-# If the autologin path above already restarted gdm, it's active now, so this
+# If the autologin path above already restarted it, it's active now, so this
 # guard is false and we don't double-restart.
-if ! systemctl is-active --quiet gdm3; then
-    systemctl start gdm3 dcvserver || err "could not start gdm3/dcvserver"
-    fundament_wait_any_gfx 30 || err "no graphical session appeared on :0 after starting gdm3"
+if ! systemctl is-active --quiet "$FUNDAMENT_DISPLAY_MANAGER"; then
+    systemctl start "$FUNDAMENT_DISPLAY_MANAGER" dcvserver || err "could not start $FUNDAMENT_DISPLAY_MANAGER/dcvserver"
+    fundament_wait_any_gfx 30 || err "no graphical session appeared on :0 after starting $FUNDAMENT_DISPLAY_MANAGER"
 fi
 
-# A gdm restart drags dcvserver along (PartOf), so re-check readiness here.
+# A display manager restart drags dcvserver along (PartOf), so re-check readiness here.
 fundament_ensure_dcvserver || err "dcvserver is not responding (systemctl status dcvserver)"
 
 if ! fundament_dcv_sessions | grep -q "owner:$TARGET_USER"; then

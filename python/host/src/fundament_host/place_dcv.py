@@ -18,7 +18,8 @@ from typing import Any
 from .http import http_request
 from .process import run
 
-# The claim helper restarts gdm and waits for a desktop; place's limit for the call lies above.
+# The claim helper restarts the display manager and waits for a desktop; place's limit for the
+# call lies above.
 SSH_TIMEOUT = 100
 # place waits 5 s for a status.
 METRICS_TIMEOUT = 4

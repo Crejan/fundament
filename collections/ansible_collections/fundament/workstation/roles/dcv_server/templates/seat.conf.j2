@@ -3,3 +3,6 @@ FUNDAMENT_SEAT_GROUP={{ dcv_server_seat_group }}
 FUNDAMENT_TOKEN_TTL={{ dcv_server_token_ttl }}
 FUNDAMENT_HOST_MODE={{ dcv_server_host_mode }}
 FUNDAMENT_MANAGER_ACCOUNT={{ dcv_server_manager_account }}
+{% if dcv_server_display_manager != 'gdm3' %}
+FUNDAMENT_DISPLAY_MANAGER={{ dcv_server_display_manager }}
+{% endif %}

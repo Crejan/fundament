@@ -9,7 +9,12 @@
 #
 # Callers are expected to run under `set -euo pipefail`.
 
+# The seat's display manager, by its unit's name: seat.conf sets lightdm from Ubuntu 26.04; the
+# default is what every seat before it has.
+FUNDAMENT_DISPLAY_MANAGER=${FUNDAMENT_DISPLAY_MANAGER:-gdm3}
 FUNDAMENT_GDM_CONF=${FUNDAMENT_GDM_CONF:-/etc/gdm3/custom.conf}
+# LightDM reads this drop-in after the packaged ones and before lightdm.conf, which sets no autologin.
+FUNDAMENT_LIGHTDM_AUTOLOGIN=${FUNDAMENT_LIGHTDM_AUTOLOGIN:-/etc/lightdm/lightdm.conf.d/60-fundament-autologin.conf}
 FUNDAMENT_RES_FILE=${FUNDAMENT_RES_FILE:-/run/fundament/reservation.json}
 
 # --- DCV ---------------------------------------------------------------------
@@ -39,7 +44,7 @@ fundament_ensure_dcvserver() {
 # --- graphical sessions ------------------------------------------------------
 
 # Login name of the first graphical session owned by a real user (uid >= 1000),
-# empty if none. gdm's own greeter session is skipped by the uid floor.
+# empty if none. The greeter's own session (gdm or lightdm user) is skipped by the uid floor.
 fundament_gfx_owner() {
     local sid type owner_uid
     while read -r sid; do
@@ -75,16 +80,24 @@ fundament_wait_any_gfx() {
     return 1
 }
 
-# --- gdm autologin -----------------------------------------------------------
+# --- display manager autologin -----------------------------------------------
 
 fundament_autologin_enabled() {
+    if [[ "$FUNDAMENT_DISPLAY_MANAGER" == lightdm ]]; then
+        [[ -f "$FUNDAMENT_LIGHTDM_AUTOLOGIN" ]]
+        return
+    fi
     [[ -f "$FUNDAMENT_GDM_CONF" ]] || return 1
     grep -Eq '^[[:space:]]*AutomaticLoginEnable[[:space:]]*=[[:space:]]*true' "$FUNDAMENT_GDM_CONF"
 }
 
-# Force AutomaticLoginEnable=false and drop any AutomaticLogin user. Idempotent,
-# keeps every other [daemon] key, no crudini dependency.
+# gdm: force AutomaticLoginEnable=false and drop any AutomaticLogin user; every other [daemon] key
+# stays, no crudini dependency. lightdm: remove the drop-in. Idempotent.
 fundament_disable_autologin() {
+    if [[ "$FUNDAMENT_DISPLAY_MANAGER" == lightdm ]]; then
+        rm -f "$FUNDAMENT_LIGHTDM_AUTOLOGIN"
+        return 0
+    fi
     [[ -f "$FUNDAMENT_GDM_CONF" ]] || return 0
     awk '
         BEGIN { in_daemon = 0; ale_seen = 0 }
@@ -106,22 +119,54 @@ fundament_disable_autologin() {
     chmod 644 "$FUNDAMENT_GDM_CONF"
 }
 
-# gdm_autologin: make :0 USER's desktop. gdm restarts only when the autologin user changes
-# or gdm is down, so claiming again does not kill a live desktop. Needs crudini.
-fundament_autologin_desktop() {
-    local user="$1" current restart=0 sid _i
-    # A caller tests the status, which switches `set -e` off in here.
+# gdm: set AutomaticLogin in custom.conf (needs crudini). Wayland is switched off for older GDM;
+# GDM 50 does not read the key.
+fundament_gdm_autologin_conf() {
+    local user="$1" current
     install -d -m0755 /etc/gdm3 || return 1
     crudini --set "$FUNDAMENT_GDM_CONF" daemon WaylandEnable false || return 1
     crudini --set "$FUNDAMENT_GDM_CONF" daemon AutomaticLoginEnable true || return 1
     current=$(crudini --get "$FUNDAMENT_GDM_CONF" daemon AutomaticLogin 2>/dev/null || true)
-    if [[ "$current" != "$user" ]]; then
-        crudini --set "$FUNDAMENT_GDM_CONF" daemon AutomaticLogin "$user" || return 1
-        restart=1
+    [[ "$current" == "$user" ]] && return 0
+    crudini --set "$FUNDAMENT_GDM_CONF" daemon AutomaticLogin "$user" || return 1
+    return 2
+}
+
+# lightdm: the drop-in names the user, and the session where the claim gave one, else LightDM
+# takes the user's own from AccountsService. Written whole; 2 when it changed.
+fundament_lightdm_autologin_conf() {
+    local user="$1" session="${2:-}" new
+    new=$(printf '[Seat:*]\nautologin-user=%s\nautologin-user-timeout=0\n' "$user")
+    [[ -z "$session" ]] || new+=$(printf '\nautologin-session=%s' "$session")
+    if [[ -f "$FUNDAMENT_LIGHTDM_AUTOLOGIN" && "$(cat "$FUNDAMENT_LIGHTDM_AUTOLOGIN")" == "$new" ]]; then
+        return 0
     fi
-    systemctl is-active --quiet gdm3 || restart=1
+    install -d -m0755 "$(dirname "$FUNDAMENT_LIGHTDM_AUTOLOGIN")" || return 1
+    printf '%s\n' "$new" > "${FUNDAMENT_LIGHTDM_AUTOLOGIN}.new" || return 1
+    mv "${FUNDAMENT_LIGHTDM_AUTOLOGIN}.new" "$FUNDAMENT_LIGHTDM_AUTOLOGIN" || return 1
+    return 2
+}
+
+# autologin: make :0 USER's desktop. The display manager restarts only when the autologin user
+# (or session) changes or it is down, so claiming again does not kill a live desktop. SESSION is
+# LightDM's autologin session; GDM takes the user's from AccountsService.
+fundament_autologin_desktop() {
+    local user="$1" session="${2:-}" restart=0 sid _i status=0
+    # A caller tests the status, which switches `set -e` off in here.
+    if [[ "$FUNDAMENT_DISPLAY_MANAGER" == lightdm ]]; then
+        fundament_lightdm_autologin_conf "$user" "$session" || status=$?
+    else
+        fundament_gdm_autologin_conf "$user" || status=$?
+    fi
+    case "$status" in
+        0) ;;
+        2) restart=1 ;;
+        *) return 1 ;;
+    esac
+    systemctl is-active --quiet "$FUNDAMENT_DISPLAY_MANAGER" || restart=1
     if [[ "$restart" == 1 ]]; then
-        systemctl restart gdm3 || { echo "Error: could not restart gdm3" >&2; return 1; }
+        systemctl restart "$FUNDAMENT_DISPLAY_MANAGER" \
+            || { echo "Error: could not restart $FUNDAMENT_DISPLAY_MANAGER" >&2; return 1; }
     fi
     # Autologin takes a moment.
     for _i in $(seq 1 45); do
