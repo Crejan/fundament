@@ -1,6 +1,8 @@
 # Real-time development commands - no password required
+{% if realtime_tuning_cset %}
 # CPU shielding
 ALL ALL=(root) NOPASSWD: /usr/bin/cset
+{% endif %}
 # RT scheduling for any process
 ALL ALL=(root) NOPASSWD: /usr/bin/chrt
 # CPU affinity

@@ -1,0 +1,6 @@
+---
+# cset knows the cgroup v1 cpuset filesystem alone, and Ubuntu's kernels from 26.04 are built
+# without it: there neither the package nor the grant.
+realtime_tuning_cset: >-
+  {{ not (ansible_facts['distribution'] == 'Ubuntu'
+     and ansible_facts['distribution_version'] is version('26.04', '>=')) }}

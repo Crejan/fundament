@@ -6,7 +6,7 @@ argument_specs:
     description:
       - What keeps isolated CPUs clean beside the realtime kernel (fundament.linux.boot) - IRQ and
         workqueue pinning, watchdogs, governor and caps, low-latency fieldbus ports, the sudo rule
-        for shielding.
+        for the real-time commands.
     options:
       realtime_tuning_isolated_cpus:
         type: list

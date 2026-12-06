@@ -301,8 +301,10 @@ an earlier release wrote; the RT limits are the entitlement `realtime-use`'s, co
 written for its group by `fundament.linux.group_limits` ([model/groups.md#limits](model/groups.md#limits)). `rt_tools` the
 diagnostics. `realtime_tuning` is what the source's
 realtime kernel role did beside the kernel: IRQs and workqueues pinned to the housekeeping CPUs at boot, watchdogs on
-them, governor and cap, PL1 through RAPL, irqbalance off, low-latency ports. Housekeeping is the host's CPUs minus the
-isolated set, never declared. `ethercat_cap` gives the group of the class's entitlement `fieldbus-use`, and
+them, governor and cap, PL1 through RAPL, irqbalance off, low-latency ports, and sudo for `chrt`, `taskset` and,
+before Ubuntu 26.04, `cset`. A host of 26.04 has no `cset`, neither the `cpuset` package nor the grant, since its
+kernels lack the cgroup v1 `cpuset` the program needs: a script that calls `cset` fails there. Housekeeping is the
+host's CPUs minus the isolated set, never declared. `ethercat_cap` gives the group of the class's entitlement `fieldbus-use`, and
 on a directory site the roles that [hold](model/groups.md#what-a-role-holds) it, CAP_NET_RAW
 through wrappers that work on a network mount, where `setcap` cannot, and the port tuning by sudo with the setters
 spelled out.
