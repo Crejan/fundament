@@ -29,6 +29,7 @@ site's file server is a container, another's the pool host.
 | `setup_zfs_pool.yml` | `host`, `pool` | Creates one declared pool; never part of a converge; [`fundament play`](converge/index.md#fundament-play) |
 | `empty_scratch.yml` | `person` | Empties one person's scratch directory on every scratch server, keeping it; `--check` lists what goes |
 | `make_homes.yml` | | Makes the missing homes, mounts them into the containers and gives them, without a converge; `identity.onboard` ends with it |
+| `nfs_crl.yml` | | Signs the site CA's CRL of the revoked host certificates anew and installs it on every NFS-over-TLS host, without a converge; `fundament ca revoke --host` ends with it ([nfs_tls](#nfs_tls)) |
 | `pack_part.yml` | `snapshot`, `result`, `overwrite`, given by `fundament part pack --site SITE/<part>` | Sends a part of a site its directory archive, homes and shares; the operator's alone |
 
 These roles use builtin modules only (`nfs.conf.d`, `lineinfile` on `fstab`, `sysctl.d` and commands):
@@ -126,22 +127,47 @@ carries `xprtsec=mtls` (`tls:mtls` for a `tls` share), the mount `xprtsec=<mode>
 `x-systemd.requires=tlshd.service`; the model's rules are
 [model/storage.md#transport-security](model/storage.md#transport-security).
 
-The site CA publishes no CRL, so a certificate with client usage that should no longer be
-trusted stays good at a server until it expires, `host_tls_days` (default 365) after its
-signature. What else holds it off is the export's client list, by address alone: a host that
-`clients` names by itself, through a group or through a class can be taken out of it and the
-server converged; one inside a segment's prefix cannot. Persons' VPN certificates are under the
-VPN CA, which tlshd does not trust.
+The site CA signs a CRL of the host certificates the site has revoked, and the role writes it
+as `/etc/fundament/tls/crl.pem`, named by `x509.crl` in tlshd's server section. The revoked serials
+lie in the site, in `public/site/ca/revoked.txt`, which `fundament ca revoke --host <serial>` writes
+and nothing else does; the controller signs the list from it at each run of the role (a converge of
+the host), and `ca revoke --host` ends with the play `storage.nfs_crl`, which signs and installs it
+on every NFS-over-TLS host at once, so a revocation does not wait for a full converge. The list
+covers every certificate the site CA signed for a host, the controller's own included (the online
+signer, under the VPN CA, signs persons' certificates alone). It is signed with 90 days of validity
+(`nfs_tls_crl_days`) and signed anew at a run with fewer than 30 left; a list past its end
+alerts (`CrlStale`, [observability.md](observability.md#certificate-expiry)). The controller keeps
+no ledger of the host certificates it signed: the serial to revoke is read off the host
+(`openssl x509 -in /etc/fundament/tls/host.pem -noout -serial`, in hex; the command takes it in
+decimal). A revocation stays in the file: an entry whose certificate has expired is harmless.
+Persons' VPN certificates are under the VPN CA, which tlshd does not trust.
 
-| OS | ktls-utils | `x509.truststore` |
-|---|---|---|
-| `ubuntu-26.04-server` | 1.3.0 (universe) | read |
-| `debian-13`, `debian-13-proxmox` | 1.0.0 | read |
-| `ubuntu-24.04-server` | 0.9 | not read: the system trust store, at both ends, which its unit hides |
-| `debian-12`, `ubuntu-22.04-server` | no package | |
+| OS | ktls-utils | `x509.truststore` | `x509.crl` |
+|---|---|---|---|
+| `ubuntu-26.04-server` | 1.3.0 (universe) | read | read, in the server's section ([hand check](#hand-check-a-2604-nfs-server-refuses-a-revoked-client-certificate)) |
+| `debian-13`, `debian-13-proxmox` | 1.0.0 | read | not read |
+| `ubuntu-24.04-server` | 0.9 | not read: the system trust store, at both ends, which its unit hides | not read |
+| `debian-12`, `ubuntu-22.04-server` | no package | | |
 
-Read in the source of the distributions' packages (1.3.0-2, 1.0.0-1, 0.9-2build2); tlshd itself was not
-run.
+Read in the source of the distributions' packages (1.3.0-2, 1.0.0-1, 0.9-2build2); tlshd itself
+was not run. ktls-utils reads `x509.crl` from 1.2.0 on. **Of the operating systems the catalogue
+defines, only the tlshd of `ubuntu-26.04-server` reads that key: a server on any other refuses no
+revoked certificate**, the list is written there all the same and tlshd ignores it without a word.
+There a certificate that should no longer be trusted stays good until it expires, `host_tls_days`
+(default 365) after its signature. What else holds it off is the export's client list, by address
+alone: a host that `clients` names by itself, through a group or through a class can be taken out of
+it and the server converged; one inside a segment's prefix cannot. A client checks no revocation of
+its server on any release: the role writes the list in the server's section only.
+
+What the list's state does at a 26.04 server (ktls-utils 1.3.0 with GnuTLS 3.8.12, read in their
+sources):
+
+| The file | tlshd |
+|---|---|
+| current | a client whose certificate it names is refused |
+| past its `nextUpdate` | still enforced as it stands: GnuTLS reads a CRL's end only when it verifies the CRL, which tlshd does not ask for. Neither everyone is refused nor everyone accepted; revocations made since are missing, and a host that has not converged does not have them |
+| missing | skipped without a word: a revoked certificate is accepted. The unit asserts the file and refuses a start or restart without it, a running tlshd whose file goes is not stopped |
+| not a CRL | every handshake of the server fails |
 
 Traps:
 
@@ -167,35 +193,38 @@ Traps:
 ### Hand check: a 26.04 NFS server refuses a revoked client certificate
 
 Property `a_revoked_client_certificate_is_refused`; nothing of this runs in CI. It holds for the
-commit it was run at. Needed: a site with a `ca` service; `S`, an `ubuntu-26.04-server` host with
-an `xprtsec: mtls` share; `C`, a client of it under daemon renewal (the class `tls-host`, since a
-certificate the controller signed is on no CRL), one whose certificate may be revoked and made
-anew; `M`, the share's mount point on `C`. Commands on `S` and `C` as root, the controller's in
-the site checkout.
+commit it was run at. Needed: a site with an NFS share that asks for `xprtsec: mtls`; `S`, an
+`ubuntu-26.04-server` host that serves it; `C`, a client of it on Debian 13 or Ubuntu 26.04 (24.04
+has no handshake with a 26.04 server), whose certificate may be revoked and made anew; `M`, the
+share's mount point on `C`. The site needs no `ca` service. Commands on `S` and `C` as root, the
+controller's in the site checkout, whose `public/site/ca/revoked.txt` the check changes.
 
 1. On the controller: `fundament converge --site <site> --limit S,C`. See: no failed task.
 2. On `S`: `ls /etc/tlshd.conf`: no such file. `grep x509.crl /etc/tlshd/config` names
-   `/etc/fundament/tls/crl.pem`.
-3. On `C`: have the signer issue its certificate:
-   `step ca renew --force --ca-url <ca_url> --root /etc/fundament/tls/ca.pem /etc/fundament/tls/host.pem /etc/fundament/tls/host.key`,
-   with `<ca_url>` as `systemctl cat fundament-cert-renew.service` shows it, then
-   `/usr/local/sbin/fundament-host-tls-renewed`.
-4. On `C`: `openssl x509 -in /etc/fundament/tls/host.pem -noout -issuer -serial`: the issuer is
-   the signer's intermediate, not the site root. Note the serial, `<hex>`; `<decimal>` is
-   `python3 -c 'print(int("<hex>", 16))'`.
-5. On `C`: `umount` every mount from `S`, then `mount M`. See: it mounts, and
+   `/etc/fundament/tls/crl.pem`. `openssl crl -in /etc/fundament/tls/crl.pem -CAfile /etc/fundament/tls/ca.pem -noout -verify -issuer -nextupdate`:
+   `verify OK`, the issuer is the site CA, `nextUpdate` is about 90 days away.
+3. On `C`: `openssl x509 -in /etc/fundament/tls/host.pem -noout -issuer -serial`: the issuer is
+   the site CA. Note the serial, `<hex>`; `<decimal>` is `python3 -c 'print(int("<hex>", 16))'`.
+4. On `C`: `umount` every mount from `S`, then `mount M`. See: it mounts, and
    `grep ' M ' /proc/mounts` shows `xprtsec=mtls`. `umount M` again.
-6. On the controller: `fundament ca revoke --site <site> <decimal>`. See: `revoked` with the
-   serial.
-7. On `S`: `systemctl start fundament-crl-fetch.service`, then
-   `openssl crl -in /etc/fundament/tls/crl.pem -noout -text | grep -i <hex>`. See: the serial.
-8. On `C`: `mount M`. See: it does not mount (interrupt it after two minutes if it hangs), and on
+5. On the controller: `fundament ca revoke --host --site <site> <decimal>`. See: `revoked
+   <decimal>: written to public/site/ca/revoked.txt`, then the play `storage.nfs_crl` with
+   `changed` on `S` and on every other NFS-over-TLS host, no failed host.
+6. On `S`: `openssl crl -in /etc/fundament/tls/crl.pem -noout -text | grep -i <hex>`. See: the
+   serial. `systemctl is-active tlshd.service`: `active`.
+7. On `C`: `mount M`. See: it does not mount (interrupt it after two minutes if it hangs), and on
    `S` `journalctl -u tlshd.service --since -5min` shows the refused handshake. A mount that comes
    up is the property broken.
-9. Make `C` whole: on `C` `rm /etc/fundament/tls/host.pem`; on the controller
-   `fundament converge --site <site> --limit C`; on `C`
-   `systemctl restart fundament-cert-renew.service`, then `mount M`. See: it mounts again, which
-   also shows that step 8 failed for the certificate alone.
+8. Make `C` whole: a revocation is not undone, so `C` gets a certificate of another serial. On `C`
+   `rm /etc/fundament/tls/host.pem`; on the controller
+   `fundament converge --site <site> --limit C`; on `C` `openssl x509 -in /etc/fundament/tls/host.pem -noout -serial`
+   (another serial), then `mount M`. See: it mounts again, which also shows that step 7 failed for
+   the certificate alone. Commit `public/site/ca/revoked.txt` or restore it with
+   `git checkout -- public/site/ca/revoked.txt` as the site wants.
+
+The row of the table above for a list past its end is read in the sources, not run: where a
+list has really lapsed on a server (`CrlStale` firing), step 7 repeated with a client revoked
+before then shows whether it is still refused.
 
 Where an NFS server of the site is a privileged container, run it with that one as `S`. Record:
 the property, the date, the commit, the OS of `S` and of `C`, whether `S` is a container, the

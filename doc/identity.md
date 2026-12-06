@@ -267,6 +267,14 @@ a check by hand ([network.md#the-first-vpn-of-a-site](network.md#the-first-vpn-o
 the signer's CRL, asked of the signer itself, does not name; a CRL it cannot read fails it, and
 status shows `not asked`.
 
+**A host's certificate** is the site CA's, not the signer's, and has a revocation of its own:
+`fundament ca revoke --host <serial>` (decimal) writes the serial into
+`public/site/ca/revoked.txt`, which the model reads, and runs `storage.nfs_crl`. The controller
+signs the site CA's CRL from that file and takes it to the NFS servers over TLS
+([storage.md#nfs_tls](storage.md#nfs_tls)); nothing else reads it, and a host renews its
+certificate at a converge, no daemon. The controller keeps no ledger of what it signed: the serial
+comes off the host, `openssl x509 -in /etc/fundament/tls/host.pem -noout -serial`.
+
 **The list.** `fundament ca list [LOGIN] [--json]` (`network.vpn_list`, reads only; the
 operator's) prints every certificate the signer issued that is still valid: serial, login, end,
 revoked or not, the segments it names. For each listed person it asks the holder of the

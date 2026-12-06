@@ -207,14 +207,17 @@ sudo rule for people (step 9) is the site's. The catalogue's `verbs` are the pac
 ## Certificate expiry
 
 Every managed host runs the slow-tier collector `fundament-cert-expiry` (class `managed`). It reads
-`/etc/fundament/certs.d/*.paths`, one path per line, which the roles that install a site-CA leaf drop
-(`ssh_host_cert`, `host_tls`, `step_ca`), and writes `fundament_cert_not_after_seconds{path, kind,
-source}` (kind `x509` or `ssh`) and `fundament_cert_unreadable` for a listed file it cannot read. The dates are openssl's and
-ssh-keygen's. The rule pack `certificates` alerts `CertificateExpiring` (warning, under 21 days),
-`CertificateExpiringSoon` (critical, under 7) and `CertificateUnreadable`.
+`/etc/fundament/certs.d/*.paths`, one path per line, which the roles that install a site-CA leaf or a
+CRL drop (`ssh_host_cert`, `host_tls`, `nfs_tls` its CRL, `step_ca`), and writes
+`fundament_cert_not_after_seconds{path, kind, source}` (kind `x509` or `ssh`),
+`fundament_crl_next_update_seconds{path, source}` and `fundament_cert_unreadable` for a listed file it
+cannot read. The dates are openssl's and ssh-keygen's. The rule pack `certificates` alerts
+`CertificateExpiring` (warning, under 21 days), `CertificateExpiringSoon` (critical, under 7),
+`CrlStale` (a CRL past its nextUpdate: no converge has signed a new one,
+[storage.md#nfs_tls](storage.md#nfs_tls)) and `CertificateUnreadable`.
 
-Why a kit collector and not an established exporter: the leaves are X.509 files and OpenSSH
-certificates. `x509-certificate-exporter` reads only the first, the blackbox exporter's TLS
+Why a kit collector and not an established exporter: the leaves are X.509 files, OpenSSH
+certificates and CRLs. `x509-certificate-exporter` reads only the first, the blackbox exporter's TLS
 probe only listeners (NFS-over-TLS and SSH are none); the collector runs in the node_exporter's
 existing tiers and adds no binary per host. What it does not see: the appliance's IKEv2 server
 certificate (renewed at its converge) and its CRL (imported at converge; no host-side timer), and the

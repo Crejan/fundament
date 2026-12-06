@@ -111,8 +111,13 @@ that is to accept a `tls: internal-ca` name has to be given the root by the site
 
 ## Revocation
 
-- The controller's signing has no revocation: a certificate it signed stays valid until it
-  expires.
+- A person's VPN certificate the controller signed (a site without a `ca` service) has no
+  revocation: it stays valid until it expires.
+- A host certificate of the site CA has a CRL the controller signs from the serials revoked in the
+  site, `public/site/ca/revoked.txt`, which `fundament ca revoke --host <serial>` writes. Of the
+  relying parties the product configures, only the NFS servers over TLS read it, and of those only
+  the tlshd of Ubuntu 26.04 ([../storage.md#nfs_tls](../storage.md#nfs_tls)); every other host
+  certificate stays valid until it expires.
 - The online signer serves a CRL. The appliance's `trust` area imports it at each converge.
   `fundament ca revoke <serial|login>` revokes, takes the list to the appliance in the same
   run and ends the person's live tunnels; offboarding does the same; `fundament ca list` names

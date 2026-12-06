@@ -411,3 +411,14 @@ Confirmed by the operator on 2026-12-06, in their words: "Q4: all four criteria 
   therefore follow the release's SSSD and its unit, the client key with them
   ([the table](../linux.md#sssd-files-by-release)). Debian 13's unit, not read when this record
   was written, gives them back to `root:root`, group-readable.
+- 2026-12-06, the tlshd section: the CRL that a 26.04 server reads is no longer the online
+  signer's. The signer sits under the VPN CA and serves persons alone
+  ([persons-vpn-certificates-have-a-ca-of-their-own](persons-vpn-certificates-have-a-ca-of-their-own.md)),
+  so the list is the site CA's own, which the controller signs from the serials revoked in the
+  site and the role writes as `x509.crl`; it covers every host certificate, the controller's
+  included, and a host renews at a converge. The GnuTLS run above used a list signed by the
+  signer's intermediate and its two results do not depend on who signs. "A CRL fetched from a
+  running signer" is not the case any more: the hand check names the CRL the role writes. Read in
+  ktls-utils 1.3.0 and GnuTLS 3.8.12: tlshd skips a configured CRL file that does not exist, without
+  a word (a revoked certificate is then accepted), and fails every handshake on one it cannot
+  parse; the role's unit refuses to start without the file.

@@ -191,6 +191,14 @@ service (step-ca) derives one more slot (`slots.yml` `ca`): `site/ca/intermediat
 the VPN CA, with its public half `public/site/ca/intermediate.pub`, read at load into
 `Site.site_ca_intermediate` ([../identity.md](../identity.md#the-online-signer-step_ca)).
 
+The site CA's list of revoked host certificates is the one file of this directory that is
+neither a key nor a certificate: `public/site/ca/revoked.txt`, a line per revocation, the serial in
+decimal and the time (UTC), written by `fundament ca revoke --host` and nothing else, read at load
+into `Site.revoked_host_certificates`. A line that is not that, a serial out of range or named twice
+is a load refusal. The controller signs the CRL from it at a run (`site_ca_sign` kind `crl`); it
+keeps no other record of what it signed, so a host certificate that is not in the file is not
+revoked ([../storage.md#nfs_tls](../storage.md#nfs_tls)).
+
 The approvals CA is no part of this: a site that binds an `approval-broker` derives
 `site/ca/approvals` (an Ed25519 key from the `ssh-key` generator, `pinned`, its public half
 the bare key line `public/site/ca/approvals.pub`) and `service/<broker>/signing-key` from the

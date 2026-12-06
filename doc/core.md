@@ -84,8 +84,9 @@ login) and `opnsense_bootstrap` (seed: the API key).
 `kind: x509` a CSR with `site/ca/x509` (names as subject alternative names, `usage`
 `server`/`client`), a person's VPN certificate with `site/ca/vpn` (`person`, below),
 `kind: ssh` a public key with `site/ca/ssh` as a host certificate (names as principals), or
-`kind: ssh_user` a public key as a user certificate with the SSH CA in the slot `ca` names. It
-returns `certificate` and `ca`, the CA's public half; the CA key is read from the store into
+`kind: ssh_user` a public key as a user certificate with the SSH CA in the slot `ca` names, or
+`kind: crl` the site CA's list of the revoked host certificates (below). It
+returns `certificate` (a CRL, `crl`) and `ca`, the CA's public half; the CA key is read from the store into
 memory and never leaves the process, and the result is `no_log`.
 
 An SSH certificate carries no critical option and no extension: the builder adds none, so a
@@ -113,6 +114,12 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
   `member_of` is the person's groups at the directory or at Google, read in the same run, and
   without it nothing is signed. On a site with a `ca` service the controller signs none. `dest`
   writes the certificate on the controller, with the site CA's (`site-ca.pem`) beside it.
+- `kind: crl`: the site CA's CRL from `revoked`, the `{serial, at}` rows of the site's
+  `public/site/ca/revoked.txt` ([model/secrets.md](model/secrets.md#the-site-ca)), signed with the
+  key of `site/ca/x509`: the list the NFS servers' tlshd reads
+  ([storage.md#nfs_tls](storage.md#nfs_tls)). `current` is the list the host holds; it is kept
+  while the same CA signed it, it names the same serials and more than `renew_days` are left
+  (`days` is a new list's validity). An empty `revoked` makes a list that names none.
 - `kind: intermediate` (a `ca` service): mints or renews the online signer in
   `site/ca/intermediate` (a mint slot), path length 0, signed by the VPN CA, its key made once
   and re-signed on renewal (`days`, `renew_days`); writes `public/site/ca/intermediate.pub`.
