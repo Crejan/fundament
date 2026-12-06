@@ -10,6 +10,7 @@
 | Provides | [sshd](../services.md#service-sshd) |
 | Who logs in | members of [admins-it](../people.md#identity-admins-it), [engineers](../people.md#identity-engineers), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit desk1`; `fundament ssh --site <site-dir> desk1` |
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: no metrics server of the site scrapes the host's SMART metrics, so smartd stays on |
 | Firewall | [rule set](../firewall/desk1.md) |
 
 ## Interfaces
@@ -81,6 +82,7 @@
 | Provides | [chat](../services.md#service-chat), [dashboards](../services.md#service-dashboards), [handbook](../services.md#service-handbook), [nfsfiles](../services.md#service-nfsfiles), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [admins-it](../people.md#identity-admins-it), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit docs`; `fundament ssh --site <site-dir> docs` |
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: no metrics server of the site scrapes the host's SMART metrics, so smartd stays on |
 | Firewall | [rule set](../firewall/docs.md) |
 
 ## Interfaces

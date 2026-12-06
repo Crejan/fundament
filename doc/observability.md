@@ -142,6 +142,55 @@ Rendering and syntax checks only, on a copy of the fixture with every service de
 - **A wrong SNMPv3 identity** fails the driver, not the play; it reads like an unreachable card.
 - **A chat driver other than `zulip`** is a refusal: the bridge has no driver interface.
 
+## SMART warnings
+
+*Explanation.*
+
+A drive's warning leaves a host by one of two ways. The packaged daemon, smartd, watches the
+drive and mails what it finds. `smart_exporter` publishes the drive's metrics to the node
+exporter's textfile directory and runs the self-test timers; the `smart` pack and the SMART
+dashboard read what it publishes. The role switches smartd off only where something reads that
+file:
+
+| Host | smartd | A SMART warning leaves the host by |
+|---|---|---|
+| a metrics server of the site scrapes it (the site has a `prometheus` provider that is not parked, and the host provides `node-exporter`) | stopped and disabled | the `smart` pack: a failed self-test, or none for `smart_selftest_max_power_on_hours` ([pack parameters](#pack-parameters)) |
+| any other host of kind `machine` | enabled and started, as the package sets it up | smartd's mail |
+
+A host an earlier converge switched off gets smartd back at the next converge where it is not
+scraped. Where a release ships both `smartmontools.service` and `smartd.service` (Ubuntu 24.04),
+the first is enabled, which makes the second its alias. The play says that smartd stays
+(`Say that smartd stays`), and the host's page carries a `SMART warnings` row. It is no
+finding ([model/findings.md](model/findings.md)): a site without a metrics server is a state it
+may choose. The self-test timers run either way; smartd's default configuration
+reports a failed self-test.
+
+What the `smart` pack does not cover, smartd's mail did: the drive's overall health, usage
+attributes, the error log, pending and uncorrectable sectors, NVMe critical warnings. The SMART
+dashboard shows the health and the NVMe counters; no alert stands on them.
+
+### Where smartd's mail goes
+
+Read from the packages, as shipped on Debian 13 (smartmontools 7.4-3), Ubuntu 24.04 (7.4-2build1),
+Ubuntu 26.04 (7.5-2) and Proxmox VE 9 (7.4-pve1, 7.5-pve2); none of it ran on a host:
+
+- All four ship the one default line `DEVICESCAN -d removable -n standby -m root -M exec
+  /usr/share/smartmontools/smartd-runner`: every drive, every check of the `-a` default, mail to
+  `root`. The runner calls `/etc/smartmontools/run.d/10mail`, which needs `/usr/bin/mail`. The
+  package only suggests `mailx | mailutils`: on a host without `/usr/bin/mail` the script fails
+  and the warning stays in the journal of smartd's unit.
+- With `/usr/bin/mail` the mail goes to the local `root`, and from there where the host's mail
+  system sends it; the product configures none for a host, and a site that wants the warning
+  must have it. Check on the host: `command -v mail`, then
+  `echo test | mail -s smartd-test root` and where it arrives.
+- Proxmox VE: `pve-manager` depends on a mail transport agent and on `proxmox-mail-forward`,
+  which forwards root's mail to the address of `root@pam`. `/usr/bin/mail` comes with
+  `zfs-zed`, which recommends `bsd-mailx | mailutils`: a node installed without recommends has
+  none.
+- smartd with no drive to monitor exits (`-q nodev`, the default), and the unit then fails to
+  start; the role fails that host rather than leave it with neither warning.
+- Not read: the packages of the RedHat family.
+
 ## diag
 
 The role implements the installer contract of the package's README ("For a provisioning

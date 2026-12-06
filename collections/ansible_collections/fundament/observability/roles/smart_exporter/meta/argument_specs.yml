@@ -7,6 +7,11 @@ argument_specs:
         type: path
         description: The kit's textfile directory. Bound.
         default: /var/lib/node_exporter/textfile
+      smart_exporter_scraped:
+        type: bool
+        description: A metrics server of the site scrapes this host's SMART metrics; only then
+          is smartd switched off. Bound.
+        default: false
       smart_exporter_selftest_short_schedule:
         type: str
         description: The weekly short test.

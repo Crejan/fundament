@@ -1,6 +1,7 @@
 # Mechanism defaults only; meta/argument_specs.yml describes each input.
 ---
 smart_exporter_textfile_dir: /var/lib/node_exporter/textfile
+smart_exporter_scraped: false
 smart_exporter_selftest_short_schedule: Sun *-*-* 04:00:00
 smart_exporter_selftest_long_schedule: '*-*-01 05:00:00'
 smart_exporter_selftest_randomized_delay: 1800

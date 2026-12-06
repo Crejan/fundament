@@ -674,6 +674,24 @@ its console at hand first and run
 | autoconfigured IPv6 address, DHCPv6 identity | may differ from before |
 | a boot with the uplink's cable out | waits for networkd's wait-online |
 
+### smartd stays on where nothing reads the SMART metrics
+
+From the release where `smart_exporter` switches smartd off only on a host a metrics server
+scrapes ([../observability.md#smart-warnings](../observability.md#smart-warnings)). No site file
+changes. The next converge of each host of kind `machine` does one of two things:
+
+| The host | The converge | Then |
+|---|---|---|
+| a `prometheus` provider of the site is not parked and the host provides `node-exporter` | stops and disables smartd, as before | the `smart` pack and the SMART dashboard are the warning |
+| any other | enables and starts smartd, also where an earlier converge switched it off; says `Say that smartd stays` | smartd's mail is the warning |
+
+| What | Change |
+|---|---|
+| `fundament doc` | the page of each such host has a `SMART warnings` row |
+| each such host, `command -v mail` | no `/usr/bin/mail` means smartd's warning stays in the journal; install `bsd-mailx` or `mailutils` and route root's mail, or accept that |
+| `fundament converge --check` | smartd's units listed as changed on a host an earlier converge switched off |
+| a host where smartd finds no disk to monitor | the converge fails at `Keep smartd on` on that host |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

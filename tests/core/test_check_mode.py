@@ -130,6 +130,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "find and grep are the base system's",
     ("observability.smart_exporter", "Disable smartd"):
         "it runs only when the stat found smartd's unit on the host",
+    ("observability.smart_exporter", "Keep smartd on"):
+        "it runs only when the stat found smartd's unit on the host",
     ("cloud.cloud_node_image", "Mask avahi (a public node needs no mDNS)"):
         "failed_when false: a host without avahi has nothing to mask",
     ("workstation.dcv_server", "Ask whether DCV is installed"):

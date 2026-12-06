@@ -19,6 +19,7 @@
 | Provides | [sshd](../services.md#service-sshd) |
 | Who logs in | members of [family](../people.md#identity-family), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit desk1`; `fundament ssh --site <site-dir> desk1` |
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: no metrics server of the site scrapes the host's SMART metrics, so smartd stays on |
 | Firewall | [rule set](../firewall/desk1.md) |
 
 ## Interfaces
@@ -157,6 +158,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | Provides | [logs](../services.md#service-logs), [mesh](../services.md#service-mesh), [netboot](../services.md#service-netboot), [resolver](../services.md#service-resolver), [sshd](../services.md#service-sshd), [time](../services.md#service-time) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit hv1`; `fundament ssh --site <site-dir> hv1` |
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: no metrics server of the site scrapes the host's SMART metrics, so smartd stays on |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
 ## Interfaces
@@ -254,6 +256,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Provides | [cloud-names](../services.md#service-cloud-names), [lab-names](../services.md#service-lab-names), [signer](../services.md#service-signer), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit hv2`; `fundament ssh --site <site-dir> hv2` |
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: no metrics server of the site scrapes the host's SMART metrics, so smartd stays on |
 | Firewall | [rule set](../firewall/hv2.md), not enforced: the firewall is off |
 
 ## Interfaces

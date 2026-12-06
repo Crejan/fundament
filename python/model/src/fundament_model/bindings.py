@@ -3421,10 +3421,21 @@ def bind_promtail(site: Site, host: str) -> dict[str, Any]:
     return {"promtail_loki_url": _url(site, host, "log-store", "http", "/loki/api/v1/push")}
 
 
+def smart_scraped(site: Site, host: str) -> bool:
+    """Whether a metrics server of the site reads the host's SMART metrics: it scrapes the
+    host's node exporter, which alone publishes the exporter's file, and a parked one reads
+    nothing."""
+    return any(not site.hosts[p].parked for p in providers_of(site, "prometheus")) and any(
+        t.host == host and site.services[t.service].type == "node-exporter"
+        for t in _targets(site))
+
+
 def bind_smart_exporter(site: Site, host: str) -> dict[str, Any]:
-    """The kit's textfile directory, where the disk health metrics land."""
+    """The kit's textfile directory, where the disk health metrics land, and whether a metrics
+    server reads them: smartd goes only there."""
     require_host(site, host)
-    return {"smart_exporter_textfile_dir": _level_value(site, host, TEXTFILE_DIR)}
+    return {"smart_exporter_textfile_dir": _level_value(site, host, TEXTFILE_DIR),
+            "smart_exporter_scraped": smart_scraped(site, host)}
 
 
 def bind_psu_exporter(site: Site, host: str) -> dict[str, Any]:
