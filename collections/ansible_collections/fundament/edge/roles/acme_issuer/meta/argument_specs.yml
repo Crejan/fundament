@@ -6,7 +6,8 @@ argument_specs:
     description:
       - Installs a pinned acme.sh, issues every certificate of the site with DNS-01, reissues when
         the SAN set changed, installs the files under one directory per certificate, and leaves a
-        oneshot renewal unit that powers the container off.
+        oneshot renewal unit, which powers the container off where its node's timer starts it and
+        has a daily timer of its own where the issuer stays up.
     options:
       acme_issuer_certificates:
         type: list
@@ -60,10 +61,20 @@ argument_specs:
         type: int
         default: 10
         description: Seconds a keyscan or a push waits for a consumer.
-      acme_issuer_power_off:
+      acme_issuer_standalone:
         type: bool
-        default: true
-        description: The renewal unit powers the container off when it is done.
+        default: false
+        description: The issuer stays up and starts its own renewal run on a timer; false, a
+          container its Proxmox node's timer starts and which powers itself off when the run is
+          done. Bound.
+      acme_issuer_on_calendar:
+        type: str
+        default: "*-*-* 02:30:00"
+        description: The standalone issuer's renewal schedule, a systemd calendar event.
+      acme_issuer_randomized_delay:
+        type: int
+        default: 3600
+        description: The most seconds the standalone issuer's timer waits past its schedule.
       acme_issuer_renew_days:
         type: int
         default: 30

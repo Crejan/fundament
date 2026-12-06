@@ -24,7 +24,8 @@ phases, predicates and `after` reasons live in
 | `mesh_peer` | `base`, predicate `mesh_peer`, `service` | [The mesh peer](#the-mesh-peer) |
 | `netbird_inventory` | playbook only | [The mesh's management](#the-meshs-management) |
 | `dns_zone` | `base`, predicate `dns_zone_provider`, `service` | [Dynamic zones](#dynamic-zones) |
-| `unbound_stub_zones` | `base`, predicate `zone_resolver`, `service` | [Dynamic zones](#dynamic-zones) |
+| `unbound_resolver` | `base`, predicate `dns_resolver`, `service` | [The resolver of a Linux host](#the-resolver-of-a-linux-host) |
+| `unbound_stub_zones` | `base`, predicate `zone_resolver`, `service`, after `unbound_resolver` | [Dynamic zones](#dynamic-zones) |
 
 Classes: `workstation` carries `network-endpoint`; `managed` carries `network-machine` on debian and
 ubuntu; `hypervisor` carries the pins and, on a travelling node, the roaming uplink; its
@@ -502,7 +503,8 @@ static source, `records` (`{name, type, value}`, A, AAAA or CNAME, name relative
   recurses for the rest. On the appliance, `opnsense_converge`'s area `unbound_forward` writes one
   query forward per zone and server address (the API's `dot` model, type `forward`); the box's own
   template adds `domain-insecure` and `private-domain` for a forwarded domain. On a Linux resolver,
-  `unbound_stub_zones` writes one drop-in into the site's Unbound: `stub-zone` per zone,
+  `unbound_stub_zones` writes one drop-in into the Unbound
+  ([the resolver of a Linux host](#the-resolver-of-a-linux-host)): `stub-zone` per zone,
   `domain-insecure`, `local-zone ... transparent`, and `private-domain` where a static zone answers a
   private address. A derived flow `dns-zone-<service>-<resolver host>` lets each resolver host reach
   the zone's host on 53, UDP and TCP.
@@ -918,6 +920,58 @@ certificate authentication with the throwaway's certificate, the site CA trusted
 6. **The IKE proposals meet.** Step 1 connecting at all shows it; if it does not connect, the
    responder's IPsec log (Linux host: `journalctl -u strongswan`) names the proposals macOS sent
    and the ones it holds.
+
+## The resolver of a Linux host
+
+A `dns` service may be provided by a managed Linux host, a cloud VM or a hub, as well as by the
+appliance. `fundament.network.unbound_resolver` installs Unbound there and writes one drop-in,
+`/etc/unbound/unbound.conf.d/fundament-resolver.conf`; `unbound_stub_zones` runs after it with the
+forwards of the site's `dns-zone` services ([Dynamic zones](#dynamic-zones)). The host is no
+appliance: the appliance's resolver is `opnsense_converge`'s.
+
+What the model offers the resolver on, and what the drop-in derives from it:
+
+- **It listens** on the host's addresses on the segments of the service's endpoints (all the
+  segments the host holds an address on, where the service lists none), and on loopback, with
+  `ip-freebind`, so a segment that is not up when Unbound starts does not stop it. A pool of the
+  host's IKEv2 responder is one such segment: the gateway row of the pool is an address of the host.
+- **It answers** loopback and the prefixes of every segment whose clients the model hands one of
+  the host's addresses as their resolver (`servers.segment_resolvers`: a provider on the segment,
+  else the nearest address the flows admit): the segments of the endpoints and those the flows
+  reach, and the foreign prefixes (the mesh's) that a flow admits to port 53. Every other source
+  is refused, `any` included. A segment the model hands another resolver, or none, is not
+  answered.
+- **It answers the site's names** as the appliance's Unbound overrides do, one `local-data` record
+  (A, and AAAA where the name has an address6) per live name (`query.live_names`): a retired name
+  is not answered, a name under a `suffixes` entry is.
+- **It recurses** for everything else, with no forwarders: the appliance's Unbound has none
+  either. Validation is Debian's default, on; the appliance's is off. A forwarded zone is
+  `domain-insecure` in the stub drop-in, so a zone the site serves unsigned still resolves.
+- **The IKEv2 responder** hands its pools the resolver the model offers them
+  (`responder.connections`, the same query the appliance's pool uses): a pool whose clients reach
+  this host's resolver gets its address as their DNS. Nothing is added for it: a pool is a segment
+  the host holds the gateway row of, and the flows that admit it are the policy's.
+
+What the host itself asks is `servers.resolvers`: the service's `upstreams`, never itself. The
+product writes it on a container a Proxmox node creates and on the node. A managed VM, a cloud VM
+or a guest of an Incus host keeps the resolver its network gives it (DHCP or the provider's
+cloud-init, the Incus bridge's dnsmasq): no product role writes `resolv.conf` there, so a cloud VM
+asks its provider's resolver after its first converge and the site's only where the provider's
+network is told to hand it out.
+
+Traps:
+
+- An Incus host's managed bridge has a dnsmasq of its own that serves DNS on the bridge's address
+  (Incus' `dns.nameservers` is advertised to guests, default the bridge's address). Unbound cannot
+  bind that address and port beside it. Offer the resolver on a segment whose address the bridge
+  does not hold, and give the guests the resolver with `dns.nameservers` on the bridge; neither is
+  derived, and sharing the bridge address was not measured.
+- A change of a listening address restarts Unbound, which empties its cache.
+- What the resolver answers and what the host's firewall lets in are two lists: the first is
+  derived here, the second is the policy's flows. A segment offered by endpoint whose packets no flow
+  admits is asked by nobody.
+- A host that serves a `dns-zone` with NSD on port 53 beside the resolver is refused at load
+  ([Dynamic zones](#dynamic-zones)).
 
 ## The IKEv2 responder of a Linux host
 

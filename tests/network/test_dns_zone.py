@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from fundament_model import host_slots, load_site
-from fundament_model.bindings import bind_dns_zone, bind_unbound_stub_zones
+from fundament_model.bindings import bind_dns_zone, bind_unbound_resolver, bind_unbound_stub_zones
 from fundament_model.derived import all_flows
 from fundament_model.opnsense import items
 
@@ -106,3 +106,25 @@ def test_the_appliances_own_zone_query_is_one_outbound_rule(appliance_resolver):
             if r["description"].startswith("[t] dns-zone-cloud-names-fw ")]
     assert mine and {r["direction"] for r in mine} == {"out"}
     assert len(mine) == len({(r["ipprotocol"], r["protocol"]) for r in mine})
+
+
+def test_a_linux_resolver_answers_only_the_segments_the_model_offers_it_on(second):
+    from fundament_model.profile_table import PREDICATES
+
+    text = _render(ROLES / "unbound_resolver" / "templates" / "resolver.conf.j2",
+                   **bind_unbound_resolver(second, "hv1"))
+    lines = [line.strip() for line in text.splitlines()]
+    # It binds its addresses on the segment the dns endpoint is on, and no other.
+    assert [x for x in lines if x.startswith("interface:")] == [
+        "interface: 127.0.0.1", "interface: ::1", "interface: 198.51.100.10",
+        "interface: 2001:db8:1:10::10"]
+    # The admin segment, the three the model hands this resolver's address to (office and guest
+    # by flow, the road-warrior pool) and the mesh's prefix a flow admits to port 53; the
+    # backend, the remote pool and the uplink are not.
+    assert {x.split()[1] for x in lines if x.endswith(" allow")} == {
+        "127.0.0.0/8", "::1/128", "198.51.100.0/26", "2001:db8:1:10::/64", "198.51.100.64/26",
+        "2001:db8:1:20::/64", "198.51.100.128/26", "192.0.2.128/27", "203.0.113.128/26"}
+    assert lines.count("access-control: 0.0.0.0/0 refuse") == 1
+    assert 'local-data: "files.example.net. A ' in text
+    # The appliance has its own resolver; a host that provides no dns service gets none.
+    assert [h for h in second.hosts if PREDICATES["dns_resolver"].holds(second, h)] == ["hv1"]

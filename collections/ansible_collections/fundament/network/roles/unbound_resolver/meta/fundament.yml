@@ -1,0 +1,6 @@
+---
+# Options the profile row's binding (bind_unbound_resolver) alone sets; no level may.
+bound:
+  - unbound_resolver_listen
+  - unbound_resolver_allow
+  - unbound_resolver_names

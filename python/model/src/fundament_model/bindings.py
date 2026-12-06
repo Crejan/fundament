@@ -66,6 +66,7 @@ from .edge import (
     https_port,
     is_proxy,
     network_allow,
+    node_run,
     publications,
 )
 from .entities import (
@@ -189,7 +190,7 @@ from .query import (
     shares_for_class,
 )
 from .resolve import host_addresses, router, site_addresses, site_names
-from .servers import resolvers, search_list, time_servers
+from .servers import resolvers, search_list, segment_resolvers, time_servers
 from .sources import ref_sources
 from .vulns import (
     INVENTORY_ACCOUNT,
@@ -2005,16 +2006,14 @@ def bind_acme_issuer(site: Site, host: str) -> dict[str, Any]:
     issuer = _service_of(site, host, ISSUER_TYPE)
     provider = _acme_provider(site)
     challenge = provider.get("challenge", "dns-01")
-    placed = site.hosts[host].kind == "container" and site.hosts[host].placement is not None
     pushed = [c for c in certificates(site) if c.issuer == host and c.delivery == "push"
               and received_certificate(site, c.host) is not None]
-    server: str | Refusal = str(provider["directory"]) if placed else Refusal(
-        f"service {issuer.name}: the issuer runs in a container its node's timer starts")
     return {
         "acme_issuer_certificates": [{"primary": c.primary, "sans": list(c.sans)}
                                      for c in certificates(site) if c.issuer == host],
         "acme_issuer_share_dir": issuer.params["store"],
-        "acme_issuer_server": server,
+        "acme_issuer_server": str(provider["directory"]),
+        "acme_issuer_standalone": not node_run(site, host),
         "acme_issuer_dns_hook": str(provider["dns_hook"]) if challenge == "dns-01" else Refusal(
             f"service {issuer.name}: the issuer speaks dns-01, the provider says {challenge}"),
         "acme_issuer_dns_env": Lookup(f"service/{issuer.name}/dns-env"),
@@ -2068,11 +2067,10 @@ def bind_cert_receive(site: Site, host: str) -> dict[str, Any]:
 
 
 def issuer_guests(site: Site, host: str) -> list[str]:
-    """The issuer containers this node carries, in the site's service order."""
+    """The issuer containers this node's timer starts, in the site's service order."""
     return [h for s in site.services.values() if s.type == ISSUER_TYPE
             for h in providers(site, s.name)
-            if site.hosts[h].kind == "container" and site.hosts[h].placement is not None
-            and site.hosts[h].placement.parent == host]
+            if node_run(site, h) and site.hosts[h].placement.parent == host]
 
 
 def bind_acme_run_timer(site: Site, host: str) -> dict[str, Any]:
@@ -4090,6 +4088,45 @@ def bind_unbound_stub_zones(site: Site, host: str) -> dict[str, Any]:
     return {"unbound_stub_zones_zones": [
         {"zone": z.fqdn, "addresses": list(z.addresses), "private": z.private}
         for z in zone_forwards(site, host)]}
+
+
+def resolver_segments(site: Site, host: str) -> tuple[list[str], list[str]]:
+    """Where the model offers the host's `dns` services: the segments of their endpoints the host
+    holds an address on (it binds those), and besides them every segment whose clients are
+    handed one of the host's addresses (a pool of the host's responder, a routed segment
+    the flows admit): it answers those too."""
+    addrs = site_addresses(site)
+    held = {a.segment for a in host_addresses(addrs, host)}
+    bound = list(dict.fromkeys(
+        seg for s in site.services.values() if s.type == "dns" and host in providers(site, s.name)
+        for ep in s.endpoints for seg in endpoint_segments(addrs, ep, host) if seg in held))
+    own = {a.address for a in host_addresses(addrs, host)}
+    handed = [seg for seg in site.segments if own & set(segment_resolvers(site, seg))]
+    return bound, list(dict.fromkeys([*bound, *handed]))
+
+
+def bind_unbound_resolver(site: Site, host: str) -> dict[str, Any]:
+    """Where the resolver on this host listens (its addresses on the segments of its endpoints),
+    whom it answers (the prefixes of every segment the model offers it on, and the foreign ones
+    its flows admit to port 53) and the site's live names, as the appliance answers them."""
+    require_host(site, host)
+    bound, offered = resolver_segments(site, host)
+    listen = [x for a in host_addresses(site_addresses(site), host) if a.segment in bound
+              for x in (a.address, a.address6) if x]
+    allow = [str(p) for seg in offered for p in (site.segments[seg].prefix,
+                                                 site.segments[seg].prefix6) if p]
+    # A foreign prefix a flow admits to port 53 (the mesh's clients) is asked as the firewall
+    # lets it; `any` is never one, so the resolver is no open one.
+    foreign = {str(p) for f in site.foreign.values() for p in f.prefixes}
+    allow += [src for r in flows_to(site, host) if r.action == "allow" and r.proto in ("udp", "any")
+              and (r.ports is None or r.ports.first <= 53 <= r.ports.last) for src in r.sources
+              if src in foreign]
+    return {
+        "unbound_resolver_listen": list(dict.fromkeys(listen)),
+        "unbound_resolver_allow": list(dict.fromkeys(allow)),
+        "unbound_resolver_names": [{"name": n.fqdn, "address": n.address,
+                                    "address6": n.address6 or ""}
+                                   for n in sorted(live_names(site), key=lambda n: n.fqdn)]}
 
 
 # --- step-ca: the online signer under the VPN CA (fundament.identity.step_ca) ---

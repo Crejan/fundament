@@ -172,15 +172,26 @@ def _issuer(site: Site) -> str | None:
     return hosts[0] if hosts else None
 
 
+def node_run(site: Site, host: str) -> bool:
+    """Whether the host is a container of a node that creates its containers with `pct`: its
+    node's timer starts it, powers it off after the run and mounts a store dataset of the
+    node into the consumers beside it. Any other issuer host stays up and has its own timer."""
+    from .profile_table import container_roles  # profile_table imports this module
+
+    h = site.hosts[host]
+    return (h.kind == "container" and h.placement is not None
+            and "fundament.virt.lxc_container" in container_roles(site, h.placement.parent))
+
+
 def delivery(site: Site, host: str, declared: str | None) -> str:
     """How a certificate reaches its consumer: `self` where declared; `share` for a
-    guest of the issuer's node (a directory mounted in); `push` everywhere else."""
+    guest of the node of an issuer that node runs (a directory mounted in); `push`
+    everywhere else, the guests of an Incus host's issuer included."""
     if declared:
         return declared
     issuer = _issuer(site)
     place = site.hosts[host].placement
-    node = site.hosts[issuer].placement.parent if issuer and site.hosts[issuer].placement \
-        else None
+    node = site.hosts[issuer].placement.parent if issuer and node_run(site, issuer) else None
     return "share" if place is not None and node is not None and place.parent == node \
         else "push"
 

@@ -1,0 +1,34 @@
+---
+# Every input of unbound_resolver; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: Unbound as the site's resolver on a Linux host
+    description:
+      - Installs Unbound and writes one drop-in. It listens on the host's addresses on the
+        segments the site's C(dns) service has an endpoint on (and on loopback), lets in only the
+        prefixes the model offers the resolver on and refuses every other source, answers the
+        site's names as the appliance's resolver does, and recurses for the rest without
+        forwarders. The forward of each C(dns-zone) is unbound_stub_zones' drop-in.
+    options:
+      unbound_resolver_listen:
+        type: list
+        elements: str
+        required: true
+        description: The addresses Unbound binds, the host's on the segments of the C(dns)
+          service's endpoints. Bound.
+      unbound_resolver_allow:
+        type: list
+        elements: str
+        required: true
+        description: The source prefixes Unbound answers, the segments the model offers the
+          resolver on, the pools of the host's IKEv2 responder among them. Bound.
+      unbound_resolver_names:
+        type: list
+        elements: dict
+        required: true
+        description: One per live name of the site - name (the FQDN), address, address6 (empty
+          for none). Bound.
+      unbound_resolver_path:
+        type: str
+        default: /etc/unbound/unbound.conf.d/fundament-resolver.conf
+        description: The drop-in, in the directory Debian's unbound.conf includes.

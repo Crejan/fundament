@@ -422,6 +422,38 @@ CA still signs the server's certificate. Converge the gateway, then run the firs
 ([../network.md#the-first-vpn-of-a-site](../network.md#the-first-vpn-of-a-site)) before the
 appliance's area is removed.
 
+### A site's cloud part can carry its own issuer and resolver
+
+From this release the `acme-issuer` and the `dns` service may be provided by a managed Linux host:
+a guest of an Incus host, a VM, a hub
+([../edge.md#acme_issuer-acme_run_timer-acme_cert](../edge.md#acme_issuer-acme_run_timer-acme_cert),
+[../network.md#the-resolver-of-a-linux-host](../network.md#the-resolver-of-a-linux-host)). A site that
+keeps its issuer in a container of its Proxmox node and its resolver on the appliance changes
+nothing, and its `fundament check` shows no new line. A site that moves them writes, in one commit:
+
+1. **The issuer.** `services.yml`: the `acme-issuer` service `provided_by: {host: <host>}`. The host
+   is a managed Linux host with no `presence: ephemeral` (it stays up and has its own timer); on an
+   Incus host it is a container with an `incus-image` row in `virt.yml`. `storage.yml`: the dataset
+   mount of the old issuer's store goes, a standalone issuer keeps `store` on its own disk. Every
+   consumer is delivered by `push` from then on, a guest of the issuer's own host included
+   (`share` is for a container of a Proxmox node and the guests beside it): each consumer needs
+   the key `account/cert-push/ssh-key` in the store (`fundament secret init`) and the flow from the
+   issuer to its ssh endpoint, which the model derives. The DNS credential is the issuer's slot
+   `service/<issuer>/dns-env`, unchanged.
+2. **The resolver.** `services.yml`: a `dns` service `provided_by: {host: <host>}` on the segments it
+   is offered on (the tunnel segment, the pools the host ends), and `upstreams` for what the host
+   itself asks. The segment of an Incus host's managed bridge is not one of them, see the trap
+   in the network page. A flow that admits each offered segment to port 53 on the host, as for any
+   resolver.
+3. `fundament check`: the issuer's moved certificates read `delivery push`; a `finding:` line for
+   a missing `cert-push` key names the slot.
+
+No role removes what a role no longer runs: the old node keeps its `acme-run.timer`, which starts
+a container id that is gone. On the Proxmox node, after the moved issuer has pushed to every
+consumer: `systemctl disable --now acme-run.timer`, then delete `/etc/systemd/system/acme-run.service`,
+`/etc/systemd/system/acme-run.timer` and `/usr/local/sbin/acme-run.sh`. Until the first push a
+consumer serves the certificate it has.
+
 ### Who left is locked
 
 From the release where a leaver's account is locked whoever made it

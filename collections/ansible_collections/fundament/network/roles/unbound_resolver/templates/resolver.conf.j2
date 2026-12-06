@@ -1,0 +1,23 @@
+# Managed by fundament (unbound_resolver): the site's resolver on this host.
+server:
+  # An address of a segment that is not up yet when Unbound starts is bound all the same.
+  ip-freebind: yes
+  interface: 127.0.0.1
+  interface: ::1
+{% for address in unbound_resolver_listen %}
+  interface: {{ address }}
+{% endfor %}
+  # Everything is refused but loopback and the prefixes the model offers the resolver on.
+  access-control: 0.0.0.0/0 refuse
+  access-control: ::/0 refuse
+  access-control: 127.0.0.0/8 allow
+  access-control: ::1/128 allow
+{% for prefix in unbound_resolver_allow %}
+  access-control: {{ prefix }} allow
+{% endfor %}
+{% for name in unbound_resolver_names %}
+  local-data: "{{ name.name }}. A {{ name.address }}"
+{% if name.address6 %}
+  local-data: "{{ name.name }}. AAAA {{ name.address6 }}"
+{% endif %}
+{% endfor %}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily ACME renewal check
+
+[Timer]
+OnCalendar={{ acme_issuer_on_calendar }}
+RandomizedDelaySec={{ acme_issuer_randomized_delay | int }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

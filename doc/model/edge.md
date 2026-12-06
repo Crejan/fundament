@@ -114,12 +114,15 @@ self}` (the service issues for itself). One issuer (an `acme-issuer`
 service) holds the DNS credential; every other ACME certificate reaches its
 consumer by a derived delivery:
 
-- `share` for a guest of the issuer's node: the issuer's store dataset (the
+- `share` for a guest of the node of an issuer that node runs (a container of a Proxmox node, the
+  one `acme_run_timer` starts): the issuer's store dataset (the
   `acme-issuer` parameter `store`, a typed parameter with a product default
   path) is mounted read-only into the consumer, its own directory only, at `/etc/ssl/acme`, by a derived mount row
   ([virt.md#mount-rows](virt.md#mount-rows)); a share delivery without such a
   dataset is refused;
-- `push` everywhere else: the receiving half is the `acme-issuer` type's
+- `push` everywhere else, the guests of an Incus host's issuer and an issuer on a VM or a machine
+  included, which are standalone ([../edge.md#acme_issuer-acme_run_timer-acme_cert](../edge.md#acme_issuer-acme_run_timer-acme_cert)):
+  the receiving half is the `acme-issuer` type's
   command account `cert-push`, `at: push-consumers` on each consumer host
   ([people.md#command-accounts](people.md#command-accounts)), with its
   grant `cert-install`; the issuer sends key and chain at its converge

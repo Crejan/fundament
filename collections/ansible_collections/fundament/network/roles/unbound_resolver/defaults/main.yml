@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+unbound_resolver_path: /etc/unbound/unbound.conf.d/fundament-resolver.conf

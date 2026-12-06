@@ -205,6 +205,7 @@ No converge runs them; [operations](../operations.md) names the play that does.
 | [fundament.virt.proxmox_cluster](../reference/roles/virt/proxmox_cluster.md) | storage |
 | [fundament.virt.container_state_datasets](../reference/roles/virt/container_state_datasets.md) | storage |
 | [fundament.network.mesh_peer](../reference/roles/network/mesh_peer.md) | service |
+| [fundament.network.unbound_resolver](../reference/roles/network/unbound_resolver.md) | service |
 | [fundament.network.unbound_stub_zones](../reference/roles/network/unbound_stub_zones.md) | service |
 | [fundament.enroll.pxe_server](../reference/roles/enroll/pxe_server.md) | service |
 | [fundament.storage.nfs_scratch](../reference/roles/storage/nfs_scratch.md) | service |

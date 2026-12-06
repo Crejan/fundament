@@ -69,8 +69,8 @@ alias, and the units that reload.
 
 | Delivery | When | How |
 |---|---|---|
-| `share` | the consumer is a guest of the `acme-issuer`'s node | the issuer's store directory of that certificate is mounted read-only into the consumer |
-| `push` | every other ACME consumer | the issuer sends key and chain to the account `cert-push` at its own converge |
+| `share` | the issuer is a container of a Proxmox node and the consumer a guest of that node | the issuer's store directory of that certificate is mounted read-only into the consumer |
+| `push` | every other ACME consumer: the issuer is on an Incus host, a VM or a machine, or the consumer is elsewhere | the issuer sends key and chain to the account `cert-push` at its own converge |
 | `self` | declared, `{mode: acme, delivery: self}` | the service obtains its certificate itself |
 | `site-ca` | `tls: internal-ca` | signed on the controller at the consumer's converge |
 

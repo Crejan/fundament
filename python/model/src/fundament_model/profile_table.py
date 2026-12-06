@@ -308,6 +308,11 @@ PREDICATES: dict[str, Predicate] = {
         "The node holds guest backup jobs of virt.yml.",
         lambda site, host: any(j.host == host for j in site.virt.guest_backups.values())),
     "dns_zone_provider": _provider_of("dns-zone"),
+    "dns_resolver": Predicate(
+        "A managed host, no appliance, that provides a `dns` service: Unbound is installed "
+        "by `unbound_resolver`.",
+        lambda site, host: converged(site, host) and site.hosts[host].kind != "appliance"
+        and _provides_type(site, host, "dns")),
     "zone_resolver": Predicate(
         "A managed host, no appliance, that forwards DNS zones to their servers: it provides "
         "a `dns` service on a site with zones.",

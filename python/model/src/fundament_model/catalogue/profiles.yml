@@ -93,8 +93,11 @@ profiles:
       - {role: fundament.network.dns_zone, phase: service, when: dns_zone_provider,
          os: [debian, ubuntu], bind: dns_zone, after: [fundament.linux.host_kit],
          why: "the sync is a kit program"}
+      - {role: fundament.network.unbound_resolver, phase: service, when: dns_resolver,
+         os: [debian, ubuntu], bind: unbound_resolver}
       - {role: fundament.network.unbound_stub_zones, phase: service, when: zone_resolver,
-         os: [debian, ubuntu], bind: unbound_stub_zones}
+         os: [debian, ubuntu], bind: unbound_stub_zones, after: [fundament.network.unbound_resolver],
+         why: "the drop-in reloads an Unbound that is installed"}
       # The online signer on the ca service's host; the revoke program is a kit one.
       - {role: fundament.identity.step_ca, phase: service, when: ca_provider,
          os: [debian, ubuntu], bind: step_ca, after: [fundament.linux.host_kit],

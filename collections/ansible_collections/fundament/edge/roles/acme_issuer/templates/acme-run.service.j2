@@ -7,6 +7,6 @@ After=network-online.target
 Type=oneshot
 EnvironmentFile=/etc/acme/dns.env
 ExecStart=/root/.acme.sh/acme.sh --cron --home /root/.acme.sh
-{% if acme_issuer_power_off %}
+{% if not acme_issuer_standalone %}
 ExecStopPost=/bin/systemctl poweroff
 {% endif %}

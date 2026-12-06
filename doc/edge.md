@@ -10,7 +10,7 @@ reasons live in `python/model/src/fundament_model/catalogue/profiles.yml`; optio
 
 | Role | Row | Runs where |
 |---|---|---|
-| `acme_run_timer` | `base`, predicate `acme_issuer_node`, `service`, Debian | The Proxmox node carrying the issuer's container |
+| `acme_run_timer` | `base`, predicate `acme_issuer_node`, `service`, Debian | The Proxmox node carrying the issuer's container; no other host |
 | `acme_issuer` | `base`, predicate `acme_issuer`, `service` | The provider of the `acme-issuer` service |
 | `acme_cert` | `base`, predicate `acme_share_consumer`, `service` | A host whose certificate arrives by `share` |
 | `nginx_reverse_proxy` | `base`, predicate `reverse_proxy`, `service`, after `acme_cert` | The provider of a `reverse-proxy` service |
@@ -87,13 +87,19 @@ Traps:
 
 ## acme_issuer, acme_run_timer, acme_cert
 
-One issuer holds the DNS credential. `acme_run_timer` on its node starts the container daily (02:30
-plus up to an hour, persistent), waits up to 60 s for systemd and triggers `acme-run.service`, which
-sweeps renewals with `acme.sh --cron` and powers the container off. A converge of the issuer issues
-what is missing, forces a reissue when the SAN set differs from the existing certificate's, and
+One issuer holds the DNS credential, on one managed Linux host, run in one of two ways. In a
+container of a Proxmox node, `acme_run_timer` on the node starts the container daily (02:30 plus up
+to an hour, persistent), waits up to 60 s for systemd and triggers `acme-run.service`, which sweeps
+renewals with `acme.sh --cron` and powers the container off. On any other host (a guest of an Incus
+host, a VM, a machine) the issuer is `standalone`: it stays up, `acme_issuer` installs an
+`acme-run.timer` of its own on the same schedule (`acme_issuer_on_calendar`), and the service does
+not power it off. The binding derives which: a container whose parent lists
+`fundament.virt.lxc_container` is run by its node, anything else is standalone. A converge of the
+issuer issues what is missing, forces a reissue when the SAN set differs from the existing certificate's, and
 registers the install step for each.
 
-Files: `<store>/<primary>/{server.key,server.crt,fullchain.pem}`, key `0640`. A share consumer's
+Files: `<store>/<primary>/{server.key,server.crt,fullchain.pem}`, key `0640`; on a standalone
+issuer the store is a plain directory of its own disk, mounted nowhere. A share consumer's
 container mounts only its own directory read-only at `/etc/ssl/acme` (`edge.CERT_MOUNT`,
 `guests.guest_mounts`, `subdir`); its source directory is created on the node before the container
 starts. `acme_cert` fails when the certificate is missing and installs a path unit that runs
@@ -107,8 +113,9 @@ Traps:
 - The install step runs every converge: it is what refreshes the share.
 - First converge: the issuer before its consumers, or `acme_cert` stops the consumer, naming both
   causes. An empty mount directory is a legitimate state until then.
-- The issuer is off most of the day: `presence: ephemeral` on its host, and its firewall set applied
-  at create, or stale rules lock the controller out of the run that would fix them.
+- A container its node starts is off most of the day: `presence: ephemeral` on its host, and its
+  firewall set applied at create, or stale rules lock the controller out of the run that would fix
+  them. A standalone issuer is up: it states no `presence`, so monitoring alerts when it is down.
 - A rebuild reissues, it does not restore; a rebuild loop runs into the CA's duplicate limit.
 - `3.1.1` of acme.sh is pinned by tag, and was not verified against a CA in the sandbox.
 
@@ -119,7 +126,7 @@ the run with the receiver's reason. A renewal reaches its consumer at the issuer
 at the daily sweep.
 
 Not built: the `wildcard` field of the provider, `http-01`
-(refused by the binding), an issuer outside a container (refused).
+(refused by the binding).
 
 ## docs_portal
 

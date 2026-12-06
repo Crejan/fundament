@@ -265,7 +265,9 @@ clients the same:
 A host that provides a `dns` service and chooses none asks that service's
 `upstreams` parameter and never itself: a resolver that needs itself at boot has
 nothing to ask. A `dns` service of a non-appliance host states them; the
-appliance's are its own.
+appliance's are its own. A managed Linux host that provides the service runs
+`fundament.network.unbound_resolver`: it answers the segments this rule hands its address to and
+no others ([../network.md#the-resolver-of-a-linux-host](../network.md#the-resolver-of-a-linux-host)).
 
 `servers.verdict` is that rule evaluation: `None` where the rules admit,
 else the reason (the flow that denied it, or that no rule matches). An

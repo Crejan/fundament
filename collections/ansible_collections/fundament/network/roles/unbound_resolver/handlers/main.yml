@@ -1,0 +1,7 @@
+---
+# A restart, not a reload: a listening address is bound at start.
+- name: Restart unbound resolver
+  ansible.builtin.systemd:
+    name: unbound
+    state: restarted
+  when: not (ansible_check_mode and (unbound_resolver_install | default({})) is changed)

@@ -190,3 +190,30 @@
     group: root
     mode: "0644"
   notify: "acme_issuer: reload systemd"
+
+# Persistent, so a run missed while the host was down happens at its next boot.
+- name: Deploy the renewal timer of a standalone issuer
+  ansible.builtin.template:
+    src: acme-run.timer.j2
+    dest: /etc/systemd/system/acme-run.timer
+    owner: root
+    group: root
+    mode: "0644"
+  register: acme_issuer_timer
+  when: acme_issuer_standalone
+  notify: "acme_issuer: reload systemd"
+
+- name: Say that the real run enables the timer
+  ansible.builtin.debug:
+    msg: "check mode: the timer's unit is not written yet; the real run enables and starts acme-run.timer"
+  when: ansible_check_mode and acme_issuer_timer is changed
+
+- name: Enable the renewal timer of a standalone issuer
+  ansible.builtin.systemd:
+    name: acme-run.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when:
+    - acme_issuer_standalone
+    - not (ansible_check_mode and acme_issuer_timer is changed)

@@ -420,3 +420,40 @@ def test_a_publication_with_listen_on_its_own_port_derives_that_pass_only_for_it
 def test_a_port_of_a_proxy_serves_one_listen_set(copy, console, problem):
     copy.replace("services.yml", PUBLIC_ID, PUBLIC_ID + console)
     fails(copy, problem)
+
+
+def test_an_issuer_on_a_cloud_host_delivers_to_hosts_outside_its_node(copy, site):
+    """The issuer is a guest of an Incus host: nothing there starts a container with `pct` or
+    mounts a node's dataset, so it stays up with a timer of its own and every consumer, a guest
+    of its own host included, is pushed to."""
+    from fundament_model.bindings import bind_acme_issuer, issuer_guests
+    from fundament_model.edge import delivery
+
+    copy.replace("hosts/anchor1.yml", "classes: [managed]", "classes: [managed, incus-host]")
+    copy.replace("virt.yml", "images:\n", "images:\n  debian-incus: {kind: incus-image, os: "
+                 "debian-12, arch: amd64, source: 'images:debian/12', cloud_init: none}\n")
+    copy.replace("storage.yml", "  tank/certs:\n    mounts: [{host: acme1, path: "
+                 "/srv/certificates}]\n", "")
+    data = copy.data("hosts/acme1.yml")
+    data["placement"] = {"parent": "anchor1", "vmid": 204}
+    data["classes"] = ["managed"]
+    data["os"] = "debian-12"
+    copy.write("hosts/acme1.yml", data)
+    # A guest beside the issuer, on the Incus host it shares.
+    copy.write("hosts/ict1.yml", {
+        "kind": "container", "os": "debian-12", "classes": ["managed"],
+        "interfaces": [{"name": "net0", "type": "ethernet", "mac": "02:00:00:00:0a:09"}],
+        "placement": {"parent": "anchor1", "vmid": 901}})
+    copy.append("attachments/admin.yml", "43: {owner: ict1, interface: net0}\n")
+    moved = copy.load()
+    assert {c.host: c.delivery for c in certificates(moved)} == {"jump": "push",
+                                                                 "spoke1": "push"}
+    assert delivery(moved, "ict1", None) == "push"
+    bound = bind_acme_issuer(moved, "acme1")
+    assert bound["acme_issuer_standalone"] is True
+    assert {p["primary"] for p in bound["acme_issuer_push"]} == {"wiki.example.org"}
+    assert issuer_guests(moved, "anchor1") == []
+    # A Proxmox node keeps its timer, the power off and the share for the guests beside it.
+    assert bind_acme_issuer(site, "acme1")["acme_issuer_standalone"] is False
+    assert issuer_guests(site, "hv1") == ["acme1"]
+    assert delivery(site, "jump", None) == "share"

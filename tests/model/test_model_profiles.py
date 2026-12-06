@@ -51,7 +51,8 @@ def test_the_product_table(site):
         f"fundament.edge.{r}" for r in (
             "acme_run_timer", "acme_issuer", "acme_cert", "nginx_reverse_proxy", "docs_portal")] + [
         "fundament.virt.qnetd", "fundament.network.mesh_peer",
-        "fundament.network.dns_zone", "fundament.network.unbound_stub_zones",
+        "fundament.network.dns_zone", "fundament.network.unbound_resolver",
+        "fundament.network.unbound_stub_zones",
         "fundament.identity.step_ca", "fundament.identity.approval_broker",
         "fundament.workstation.player", "fundament.identity.porter"] + [
         f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral")] + [
