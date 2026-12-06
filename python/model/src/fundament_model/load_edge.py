@@ -42,10 +42,7 @@ PROVIDER_FIELDS = {
     # issuer, with the vendor's group API where its ID token carries no groups.
     # google-sso: admin_email, the admin the people actions act as with the admin key.
     "hosted-ldap": (("uri", "users", "groups", "id_range"), ("admin_email",)),
-    # customer_id: the workspace's customer id, where a type's own google provider is
-    # configured with it (the remote console).
-    "oidc-issuer": (("issuer",), ("groups_api", "admin_email", "group_domain",
-                                  "customer_id")),
+    "oidc-issuer": (("issuer",), ("groups_api", "admin_email", "group_domain")),
 }
 CHALLENGES = frozenset({"dns-01", "http-01"})
 TRANSPORTS = frozenset({"sftp", "rsync"})

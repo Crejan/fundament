@@ -19,7 +19,6 @@ _LDAPS = re.compile(r"ldaps://[A-Za-z0-9.-]+(:\d+)?")
 _DN = re.compile(r"[A-Za-z]+=[^,=]+(,[A-Za-z]+=[^,=]+)*")
 _HTTPS = re.compile(r"https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?")
 _MAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+")
-_CUSTOMER = re.compile(r"C[0-9A-Za-z]+")
 _DOMAIN = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 
 
@@ -40,7 +39,6 @@ class ExternalIssuer:
     groups_api: str | None  # google: groups come from the vendor's API, not a claim
     admin_email: str | None  # the account the group API impersonates
     group_domain: str | None  # a group's mail is <group>@<group_domain>
-    customer_id: str | None = None  # the workspace's customer id
 
 
 def _of(site: Site, kind: str) -> list[tuple[str, dict[str, Any]]]:
@@ -71,8 +69,7 @@ def external_issuer(site: Site) -> ExternalIssuer | None:
         return None
     name, spec = found[0]
     return ExternalIssuer(name, str(spec["issuer"]), spec.get("groups_api"),
-                          spec.get("admin_email"), spec.get("group_domain"),
-                          spec.get("customer_id"))
+                          spec.get("admin_email"), spec.get("group_domain"))
 
 
 def hosted_problems(site: Site) -> list[str]:
@@ -106,11 +103,9 @@ def hosted_problems(site: Site) -> list[str]:
         where = f"site {site.info.name} provider {name}"
         if not _HTTPS.fullmatch(str(spec.get("issuer", ""))):
             problems.append(f"{where}: issuer is an https URL")
-        if "customer_id" in spec and not _CUSTOMER.fullmatch(str(spec["customer_id"])):
-            problems.append(f"{where}: customer_id is the workspace's customer id (C...)")
         api = spec.get("groups_api")
         if api is None:
-            for key in ("admin_email", "group_domain", "customer_id"):
+            for key in ("admin_email", "group_domain"):
                 if key in spec:
                     problems.append(f"{where}: {key} belongs to a groups_api")
             continue

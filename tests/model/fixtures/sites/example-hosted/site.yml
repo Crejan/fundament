@@ -19,5 +19,4 @@ providers:
     groups_api: google
     admin_email: admin@example.org
     group_domain: example.org
-    customer_id: C0example
 controller: {segment: office}

@@ -273,7 +273,7 @@ each one's secrets are slots on [secrets](secrets.md).
 | Provider | Type | Settings |
 |---|---|---|
 | workspace-ldap | hosted-ldap | uri ldaps://ldap.example.org; users ou=Users,dc=example,dc=org; groups ou=Groups,dc=example,dc=org; id_range first, last; admin_email admin@example.org |
-| workspace-sso | oidc-issuer | issuer https://accounts.example.org; groups_api google; admin_email admin@example.org; group_domain example.org; customer_id C0example |
+| workspace-sso | oidc-issuer | issuer https://accounts.example.org; groups_api google; admin_email admin@example.org; group_domain example.org |
 <!-- reach.md -->
 # Reaching the site
 

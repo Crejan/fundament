@@ -2475,11 +2475,7 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
         # MeshCentral asks for a scope `groups` unless told otherwise, and the product's IdP
         # rejects a scope the client does not carry; the claim comes from the client's mapper.
         "meshcentral_oidc_groups_scope": "openid" if idp and external is None else "",
-        "meshcentral_oidc_google_customer_id": (
-            (external.customer_id or Refusal(
-                f"service {svc.name}: the google preset is configured with the workspace's "
-                "customer id; state customer_id on the issuer"))
-            if google else ""),
+        "meshcentral_oidc_google": google,
     }
 # fundament.linux.boot
 BOOT = "fundament.linux.boot"

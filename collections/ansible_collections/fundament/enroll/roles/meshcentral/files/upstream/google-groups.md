@@ -27,8 +27,9 @@ untouched.
   lower or upper case exactly as Google returns it, no longer by display name.
 - Only direct memberships count; a member of a nested group is not a member of the outer one.
   `searchTransitiveGroups` would follow nesting, but Google offers it only in some editions.
-- `custom.customer_id` still selects the preset; neither it nor `custom.identitysource` narrows
-  the search any more. Groups mapped from an external identity source are not searched.
+- Neither `custom.customer_id` nor `custom.identitysource` narrows the search any more, and with
+  `custom.preset: google` stated nothing else reads them (they only pick the preset where none is
+  stated). Groups mapped from an external identity source are not searched.
 - Groups whose memberships the user may not view are left out by Google without an error.
 
 ## Not tried

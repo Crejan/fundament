@@ -76,8 +76,8 @@ argument_specs:
         description: >-
           The scope MeshCentral asks for to get groups, openid under the site's own IdP;
           empty leaves MeshCentral its choice. Bound.
-      meshcentral_oidc_google_customer_id:
-        type: str
-        default: ""
-        description: The workspace's customer id; set, the OIDC strategy takes the google preset
-          (admin groups then by mail, matched to the person's direct memberships). Bound.
+      meshcentral_oidc_google:
+        type: bool
+        default: false
+        description: Set, the OIDC strategy takes the google preset (admin groups then by mail,
+          matched to the person's direct memberships). Bound.

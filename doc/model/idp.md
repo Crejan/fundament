@@ -94,8 +94,7 @@ prints, and imports the client id and the secret into the slots it names.
   project); the role map names groups by mail; `hosted_domain` is the base domain. Its
   callback is the type's `google_callback`, `/login/google`. Under an external issuer without
   `groups_api` the binding refuses: Grafana's generic provider needs the issuer's endpoints.
-- the remote console uses MeshCentral's `google` preset with the workspace's `customer_id` (an
-  `oidc-issuer` field, required where the site has a remote console); the group of
+- the remote console uses MeshCentral's `google` preset, which needs no customer id; the group of
   `remote-console-admin` is named by mail, and the product's patch of MeshCentral reads the signing
   person's direct memberships with their token. By hand at Google: the Cloud Identity API enabled in
   the client's project, the scope `cloud-identity.groups.readonly` allowed for the client, each

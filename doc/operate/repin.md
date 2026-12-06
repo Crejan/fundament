@@ -143,7 +143,6 @@ of the one.
 | `people.yml` | add the group to the profile of those who are to have it, so a new person gets it |
 | `persons.yml`, a local site | add the group to the `groups` of every person of such a profile, and of every other person who is to have it |
 | `services.yml`, the publication of `place` | may stop naming the administrators' group: the gate admits the entitlement's. Keep a group that is also a seat group or is to pass for another reason |
-| the issuer, with `groups_api: google` and a remote console | `customer_id` on the `oidc-issuer` provider, now needed whatever the console's params were |
 | the directory | the converge of the directory server creates a derived group, empty: add the members there (`ipa group-add-member <group> --users=<login>`). It renames and removes none |
 | a hosted directory | make the group at the provider, with a POSIX gid, and its members, before the converge: the broker's host cannot start its unit with a group it cannot resolve |
 | the converge | the directory server and the IdP first, then the hosts of `place`, the remote console and the broker |
@@ -625,6 +624,17 @@ patches it and restarts the service once.
 |---|---|
 | a stated `meshcentral_version` with `meshcentral_lock_dir` | the patch has to apply to that release, else the run fails and the old tree stays |
 | at Google, with `groups_api: google` | allow what the section above lists, put the administrators into the group as direct members, then run its hand check; until the group reads, an OIDC sign-in takes site administration from the account, as before |
+
+### The remote console asks for no customer id
+
+From the release where the `oidc-issuer` provider has no field `customer_id`. The remote console's
+google preset reads the signing person's own groups and nothing of MeshCentral reads the customer id
+then (read in the locked 1.3.2 source, not tried against Google). No other part of the product read it.
+
+| File or step | Change |
+|---|---|
+| `site.yml`, the `oidc-issuer` provider | delete `customer_id`; load refuses it as an unknown key |
+| the converge of the console's host | writes the OIDC strategy's `custom` without the id, restarts the service once |
 
 ### Every home is a dataset
 
