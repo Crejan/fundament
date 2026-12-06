@@ -54,10 +54,12 @@ def category(flow: Any) -> str:
     return flow.category or flow.origin or UNCATEGORISED
 
 
-def site_markdown(text: str, page: str) -> str:
+def site_markdown(text: str, page: str, base: str = "") -> str:
     """Markdown the site wrote (a note, an acknowledged finding's reason) as `page` shows it:
     a link written relative to the site directory (`doc/racks.md#row-b`) points at the copy
-    under `site/`; a URL or an anchor stays as written."""
+    under `site/`; a URL or an anchor stays as written. `base` is the site's directory the
+    text's links are written from where that is not the site directory (`doc` for a row of
+    a page there)."""
     here = posixpath.dirname(page) or "."
 
     def one(m: re.Match[str]) -> str:
@@ -65,7 +67,8 @@ def site_markdown(text: str, page: str) -> str:
         if target.startswith(("#", "/")) or URL.match(target):
             return m.group(0)
         path, sep, fragment = target.partition("#")
-        return f"]({posixpath.relpath(SITE_TREE + path, here)}{sep}{fragment})"
+        tree = posixpath.normpath(posixpath.join(SITE_TREE, base, path))
+        return f"]({posixpath.relpath(tree, here)}{sep}{fragment})"
     return LINK.sub(one, text)
 
 
@@ -184,8 +187,8 @@ class Linker:
             return f"{ref.kind} {self('host', host)}/{tail}"
         return f"{ref.kind} {ref.name}"
 
-    def note(self, text: str | None) -> str:
-        return site_markdown(text, self.here) if text else ""
+    def note(self, text: str | None, base: str = "") -> str:
+        return site_markdown(text, self.here, base) if text else ""
 
     def cell(self, kind: str, value: Any) -> Any:
         """A table cell's value by its column's kind: an entry or a list of them, `home:` an

@@ -268,6 +268,22 @@ def test_a_segment_page_shows_its_hosts_flows_and_entries(sites, tmp_path):
     assert "site/doc/decisions.md" in doc.handwritten(linked)
 
 
+def test_a_link_in_a_source_row_resolves_from_the_secrets_page(tmp_path):
+    """A row of `doc/secrets-sources.md` links as its own page does (`by-hand.md`); the
+    secrets page points that at the copy under `site/doc/` and never nests it in a link."""
+    site = tmp_path / "example"
+    shutil.copytree(SITES / "example", site, symlinks=True)
+    sources = site / "doc" / "secrets-sources.md"
+    sources.write_text(sources.read_text().replace(
+        "Chosen by the operator;", "Chosen by the operator, see [by hand](by-hand.md#a);"))
+    _, findings = check(site, None)
+    pages = doc.pages(load_site(site), site, findings, ROOT / "collections", ROOT / "doc")
+    row = next(line for line in pages["secrets.md"].splitlines() if "host/fw/root-password" in line)
+    assert "[by hand](site/doc/by-hand.md#a)" in row
+    assert "[Chosen" not in row
+    assert "site/doc/by-hand.md" in pages
+
+
 def test_the_command_writes_the_tree_and_the_navigation(tmp_path, capsys):
     site = tmp_path / "example"
     site.symlink_to(SITES / "example")
