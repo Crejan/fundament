@@ -5,6 +5,11 @@ server {{ server }} iburst prefer
 {% for server in base_time_upstream %}
 server {{ server }} iburst
 {% endfor %}
+{% if base_time_servers or base_time_upstream %}
+# These sources count without NTS: in chrony's default mode an unauthenticated source is
+# selected only while an authenticated one agrees, and the distribution may ship NTS pools.
+authselectmode ignore
+{% endif %}
 {% for prefix in base_time_allow %}
 allow {{ prefix }}
 {% endfor %}

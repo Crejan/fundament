@@ -6,11 +6,12 @@ argument_specs:
     short_description: What every managed host gets first
     description:
       - Package prerequisites (needrestart in list mode before any install, the site's
-        mirror, the operator CLI set, the Ubuntu purge list), the host's name and hosts
-        line, time zone and locale, chrony with the model's time sources (on a container
-        guest only where it serves time, then with -x), the journal cap, and on machines
-        masked sleep targets and e2scrub where the root volume group has no free extents.
-        Never reboots.
+        mirror, the operator CLI set, the Ubuntu purge list), on Ubuntu from 26.04 classic
+        sudo in place of sudo-rs, the host's name and hosts line, time zone and locale,
+        chrony with the model's time sources, which count without NTS (on a container guest
+        only where it serves time, then with -x), the journal cap, and on machines masked
+        sleep targets and e2scrub where the root volume group has no free extents. Never
+        reboots.
     options:
       base_host_name:
         type: str

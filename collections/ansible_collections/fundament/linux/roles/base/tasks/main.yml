@@ -45,6 +45,14 @@
 - name: Package prerequisites
   ansible.builtin.include_tasks: packages.yml
 
+# base is the table's first row: no role of a converge has written a sudoers file yet. Also
+# under --tags, where another selected role may write one on a host base never ran on.
+- name: Classic sudo, before any sudoers file
+  ansible.builtin.include_tasks:
+    file: sudo.yml
+    apply: {tags: always}
+  tags: always
+
 - name: Name, time zone and locale
   ansible.builtin.include_tasks: identity.yml
 

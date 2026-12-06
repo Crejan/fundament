@@ -1,8 +1,8 @@
 # base
 
-What every managed host gets first: package prerequisites, its name and hosts line, time zone
-and locale, chrony on the model's time sources, the journal cap, and on a machine masked sleep
-targets and e2scrub. Reboots nothing.
+What every managed host gets first: package prerequisites, on Ubuntu from 26.04 classic sudo, its
+name and hosts line, time zone and locale, chrony on the model's time sources, the journal cap,
+and on a machine masked sleep targets and e2scrub. Reboots nothing.
 
 Inputs, bound by `bind_base`: the name, FQDN, realm, mirrors, zone, locale, the time sources
 (`base_time_servers`, `_upstream`, `_allow`), `base_machine`, `base_names_by_node`,

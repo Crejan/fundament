@@ -59,8 +59,8 @@ committed, before every other role that touches sshd. A container gets `base`, `
 
 ## base
 
-Package prerequisites, name, time zone, locale, time sources, journal cap and, on
-a machine, masked sleep targets and e2scrub. Reboots nothing.
+Package prerequisites, on Ubuntu from 26.04 classic sudo, name, time zone, locale, time
+sources, journal cap and, on a machine, masked sleep targets and e2scrub. Reboots nothing.
 
 Inputs bound by `bind_base`: `base_host_name`, `base_fqdn` (`query.fqdn`, a realm member's or directory server's
 `query.realm_name`), `base_realm` and `base_reenrol` (a member's realm and its host's
@@ -79,6 +79,13 @@ Traps:
 
 - needrestart's policy is set before the first package task; the first install
   would otherwise restart sshd under the run.
+- From 26.04 Ubuntu makes `sudo` and `visudo` sudo-rs by alternative priority. Its `visudo`
+  refuses `Defaults!<alias> !authenticate`, `log_output` and a command argument such as
+  `eth* *`, and it matches arguments literally, so a rule with a glob it accepts never applies.
+  base selects classic sudo (the `sudo` alternative on `/usr/bin/sudo.ws`) before any role
+  writes a sudoers file, and `cloud_node_image` does for its bake; one grant means the same on
+  every release. This lasts as long as Ubuntu ships `sudo.ws`. base's selection runs under
+  every `--tags`, so a converge of some other role alone does not write its file under sudo-rs.
 - `postfix` is never on the purge list: the hypervisor's manager needs an MTA.
 - Never `hostnamectl`: it hangs where `systemd-hostnamed` is masked. With an FQDN
   and `base_set_hostname`, `/etc/hostname` holds the FQDN; `hypervisor` sets
@@ -100,6 +107,11 @@ Traps:
 - chrony's unit drop-in restarts it whenever it stops: a clock past Kerberos
   tolerance takes identity and shares down. No model source: the distribution's
   stay, reported. Only this role writes a journald size.
+- Where the model gives a source, base's drop-in says `authselectmode ignore`. In chrony's
+  default mode an unauthenticated source counts only while an authenticated one can be
+  selected and agrees, and Ubuntu 26.04 ships NTS pools: a host without a way to them would
+  never synchronise to the model's server. NTS sources of the distribution then count like
+  any other.
 - A container guest shares its node's kernel clock and cannot set it: the kernel checks
   `CAP_SYS_TIME` in the initial user namespace, which no container holds. The node is the
   host that disciplines the clock. Debian 13's unit carries `ConditionCapability=CAP_SYS_TIME`

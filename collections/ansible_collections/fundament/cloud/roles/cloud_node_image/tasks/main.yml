@@ -68,6 +68,12 @@
     group: root
     mode: '0600'
 
+# The bake runs no base: the same selection of classic sudo, before the substrate's grant.
+- name: Select classic sudo
+  ansible.builtin.include_role:
+    name: fundament.linux.base
+    tasks_from: sudo
+
 - name: Bake the substrate
   ansible.builtin.include_tasks: substrate.yml
 
