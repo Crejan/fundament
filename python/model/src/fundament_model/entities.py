@@ -1045,6 +1045,13 @@ class PersonKey:
 
 
 @dataclass(frozen=True)
+class MacBackup:
+    """A person whose Mac is backed up at the site's off-site provider (the provider's
+    `person_backups`): the bound key's public half once the Mac's setup has shown it."""
+    key: str | None = None
+
+
+@dataclass(frozen=True)
 class Person:
     login: str
     given: str
@@ -1065,6 +1072,7 @@ class Person:
     # purpose -> key, all of APPROVAL_PURPOSES or none; read by no login path
     approval_keys: dict[str, PersonKey] = field(default_factory=dict)
     note: str | None = None  # `notes`
+    mac_backup: MacBackup | None = None  # None: no Mac of theirs is backed up by the site
 
     @property
     def keys(self) -> tuple[str, ...]:

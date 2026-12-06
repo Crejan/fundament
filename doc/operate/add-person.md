@@ -155,6 +155,42 @@ first service enters itself; an older one ends its connection at either
 - **`enrol` refuses:** nothing has changed; the line says which rule. The checks in their order:
   [../model/approvals.md#a-persons-machine](../model/approvals.md#a-persons-machine).
 
+## A Mac's backup
+
+On a site whose off-site provider states `person_backups`
+([../model/storage.md#a-persons-mac-backup](../model/storage.md#a-persons-mac-backup)), for a
+person whose Mac is backed up. The person's `pledge` is a release that reads the bundle's `backup`
+member, or its setup refuses the whole file. The repository's password is made on the Mac and the
+bound key by `pledge`: neither is ever in the model, the bundle or the store.
+
+| Who | Do | Expect |
+|---|---|---|
+| operator | `persons.yml`: `mac_backup: {}` on the person's row; `fundament check`; commit | a `finding:` line, `mac_backup states no key`, until the key is in |
+| operator | `fundament person invite <login>` as in [Approval keys](#approval-keys) | the invite's closing lines say the bundle names the backup target; the person's setup keeps it |
+| person | in the backup app: asks for the target, makes the bound key (their yes), shows its public line and the repository password once; keeps the password in their password manager | the line `ssh-ed25519 AAAA...`, sent to the operator by any channel: it is public |
+| operator | `mac_backup: {key: "<the line>"}` on the row; `fundament check` | the finding for the person is gone; commit |
+| operator | at the provider, by hand ([below](#the-account-at-the-provider)) | the person's first backup logs in |
+
+### The account at the provider
+
+No converge reaches the provider: the controller's store holds no admin key for it
+([../model/storage.md#a-persons-mac-backup](../model/storage.md#a-persons-mac-backup)). The
+facts the step needs are the model's: the account (`mac_backup.account_of`, `account` with the
+login), the repository's path, the quota (`fundament doc`'s user guide names the person's
+`offsite` quota, `person_profile(site, login).quotas["offsite"]`) and the line in `key`. At the
+provider, as the administrator, in this order:
+
+1. The account named for the person, confined to its path, with the quota. Where the provider
+   confines an account to a directory of its own, the account sees nothing outside its path.
+2. The line of `key` as the only line of the account's authorized keys.
+3. Check: a login with the bound key lists nothing outside the repository's path and no other
+   person's account; the provider reports the quota the site states, and the quota probe shows
+   the account among `offsite_account_*` within the hour.
+
+What an administrator's login can do at a given provider is not something the product has
+verified, so no script here: the steps are what the provider's own management offers. A provider
+that offers no way to confine and bound an account cannot back up a Mac as the site states it.
+
 ## Concept page
 
 [../model/people.md](../model/people.md) for persons and profiles,

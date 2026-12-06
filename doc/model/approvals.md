@@ -406,7 +406,8 @@ halves back: a bundle, a one-time code by another channel, an enrolment
 request. Their forms are the approval tools' document `doc/approval-formats.md`
 (sections 2 and 10 to 12, and 14 for the VPN certificate), checked against their commit
 `06cd3b1` (and `8a674dd`, the first site's release, which changes none of them) and, for the
-`vpn` member, `vpn_request` and the VPN certificate's document, `b2a3ce4`; the code is
+`vpn` member, `vpn_request` and the VPN certificate's document, `b2a3ce4`, and for the `backup`
+member their accepted record `a-mac-gets-its-backup-target-from-the-site-bundle`; the code is
 `fundament_cli.enrolment`. Both commands are the operator's: an agent session
 (`CLAUDECODE=1`) is refused before the site loads and before the store opens.
 
@@ -426,8 +427,17 @@ request. Their forms are the approval tools' document `doc/approval-formats.md`
   the pinned release's tag and digest, and where the site has persons' VPN certificates a `vpn`
   member: the server's name and the identity it authenticates as, the VPN CA's certificate, the
   domain of the segments' identities and the online signer's URL
-  ([../network.md](../network.md#a-persons-vpn-certificate-at-enrolment)). It holds no secret;
-  its tag under the code is what makes it good;
+  ([../network.md](../network.md#a-persons-vpn-certificate-at-enrolment)), and for a person whose
+  row has `mac_backup` a `backup` member: where their Mac backs up (`host`, `port`, `user`,
+  `path`), the provider's host key as one line, and the two freshness limits
+  ([storage.md#a-persons-mac-backup](storage.md#a-persons-mac-backup)). The member is refused
+  where `host_key` is the key of one of the bundle's anchors, and left out, never `null`, for
+  every other person. It holds no secret and no key of the person; its tag under the code is
+  what makes it good. A `pledge` that does not read `backup` refuses the whole bundle (an
+  unknown member), so the member is written only for a person whose installed `pledge` is a
+  release that reads it; the invite says so when it writes one, and the invitation's record
+  (`person/<login>/setup-code`) says whether the bundle had `vpn` and `backup`. An invitation
+  made before the record had `backup` is refused by `enrol`: invite the person again;
 - shows the code, as the last line and on stdout alone. Shown again, while it is
   open: `fundament secret get person/<login>/setup-code --print`.
 

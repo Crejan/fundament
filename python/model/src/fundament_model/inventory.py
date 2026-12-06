@@ -26,6 +26,7 @@ from .firewalls import class_port_surplus, firewall_findings
 from .guests import CONTAINER_MANAGERS, connection, operator_run
 from .holds import unheld_entitlements
 from .load_storage import open_nfs_shares
+from .mac_backup import mac_backup_findings
 from .masquerade import tunnel_nat_surplus, tunnel_nat_unconfigured
 from .operations import tier_of
 from .pack import created_targets
@@ -496,7 +497,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     to (`vulns.unpulled_findings`), the slots nothing on the site reads
     (`slot_reads.unread_slots`) and the delivered appliances without business firmware
     (`slot_reads.unkeyed_appliances`) and what the planned hosts leave out of a site that goes
-    live in steps (`planned.planned_findings`). One fact a role refuses several of its inputs
+    live in steps (`planned.planned_findings`) and the Macs whose bound key is not in the
+    model yet (`mac_backup.mac_backup_findings`). One fact a role refuses several of its inputs
     for, or a binding refuses with a finding's own text, is one line. The sources are
     `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
@@ -548,4 +550,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    firewall_findings,
                    class_port_surplus, passwordless_grants, approvals_serve_nobody,
                    part_findings, created_targets, unpulled_findings, unread_slots,
-                   unkeyed_appliances, planned_findings)
+                   unkeyed_appliances, planned_findings, mac_backup_findings)

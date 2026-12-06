@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from cryptography import x509
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtensionOID, NameOID
@@ -158,6 +158,15 @@ def _keys(value: Any, name: str) -> dict[str, str]:
     return keys
 
 
+def _number(low: int, high: int) -> Callable[[Any, str], int]:
+    def kind(value: Any, name: str) -> int:
+        if type(value) is not int or not low <= value <= high:
+            raise Invalid(f"the member {name} is not a whole number from {low} to {high}")
+        return value
+    return kind
+
+
+_REPO_PATH = re.compile(r"(?!\.{1,2}(/|$))[A-Za-z0-9._-]+(/(?!\.{1,2}(/|$))[A-Za-z0-9._-]+)*")
 _HASHED = _matches(_HASH, "a digest, sha256:<64 hex digits>")
 _WHOSE = (Member("site", _matches(SITE_NAME, "a site's name")),
           Member("person", _matches(LOGIN, "a person's name")),
@@ -178,7 +187,15 @@ BUNDLE_MEMBERS = (
         Member("client_ca", _matches(_PEM, "exactly one PEM certificate")),
         Member("domain", _matches(DOTTED, "a DNS name")),
         Member("signer", _matches(_SIGNER, "https://<DNS name>[:<port>], no path"))),
-        required=False))
+        required=False),
+    Member("backup", _object(
+        Member("host", _matches(DOTTED, "a DNS name")),
+        Member("port", _number(1, 65535)),
+        Member("user", _matches(LOGIN, "a plain word")),
+        Member("path", _matches(_REPO_PATH, "a relative path of `/`-separated segments")),
+        Member("host_key", _key),
+        Member("fresh_within_hours", _number(1, 8760)),
+        Member("stale_after_hours", _number(1, 8760))), required=False))
 REQUEST_MEMBERS = (
     Member("v", _is(1)), Member("type", _is("enrolment")), *_WHOSE,
     Member("bundle", _HASHED), Member("at", _time), Member("keys", _keys),
@@ -195,7 +212,30 @@ def _line(value: dict[str, Any]) -> bytes:
 
 def bundle_document(said: dict[str, Any]) -> bytes:
     """The bundle's document of the members `said` gives by name, in the formats' order."""
-    return _line(_take({"v": 1, "type": "pledge-setup", **said}, "the bundle", BUNDLE_MEMBERS))
+    doc = _take({"v": 1, "type": "pledge-setup", **said}, "the bundle", BUNDLE_MEMBERS)
+    if "backup" in doc:
+        _target_is_no_anchor(doc)
+        if doc["backup"]["stale_after_hours"] <= doc["backup"]["fresh_within_hours"]:
+            raise Invalid("the member backup.stale_after_hours is not above "
+                          "backup.fresh_within_hours")
+    return _line(doc)
+
+
+def _target_is_no_anchor(doc: dict[str, Any]) -> None:
+    """The provider's host key vouches for one server and certifies nothing: it is none of the
+    bundle's anchors' keys (the TLS root's and the VPN CA's by their certificates)."""
+    held = {"approvals_ca": doc["approvals_ca"], "ssh_ca": doc["ssh_ca"]}
+    for name, pem in (("tls_root", doc["tls_root"]),
+                      ("vpn.client_ca", doc.get("vpn", {}).get("client_ca"))):
+        if pem is not None:
+            try:
+                held[name] = ssh_line(x509.load_pem_x509_certificate(pem.encode()).public_key())
+            except (ValueError, UnsupportedAlgorithm):
+                pass  # a key no SSH line holds cannot be the host's
+    same = [name for name, line in held.items()
+            if line.split()[:2] == doc["backup"]["host_key"].split()[:2]]
+    if same:
+        raise Invalid(f"the member backup.host_key is the key of {', '.join(same)}")
 
 
 def bundle_file(doc: bytes, code: str) -> bytes:

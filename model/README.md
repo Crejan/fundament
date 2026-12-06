@@ -1004,14 +1004,17 @@ prefixes.
 ### persons.yml
 
 login -> `{given, family, display?, mail?, uid?, keys?, login?, profile?,
-quotas?, deliveries?, left?, root?, groups?, enabled?, approval_keys?, note?}`: one row per person,
+quotas?, deliveries?, left?, root?, groups?, enabled?, approval_keys?, note?,
+mac_backup?}`: one row per person,
 for both backends. `display` defaults to "given family" and is the gecos;
 `keys` are `[{key, verified_on?}]` (an SSH public key line, the date its
 owner compared it in person: recorded, never proven), exact on both
 backends; `login` is `key` (default), `password`,
 `key+password` or `none`; `profile` a person profile (required unless
 `people.yml` has a `default_profile`); `quotas` `{home?, offsite?}` over the
-profile's and the provider's (the homes parent's `homes.quota`);
+profile's and the provider's (the homes parent's `homes.quota`; for `offsite` the quota
+of `person_backups`); `mac_backup` `{key?}` a Mac backed up at the off-site provider (`key`: the
+bound key's public half, one line);
 `deliveries` delivery -> params over the profile's; `left` the departure
 date, set exactly when `enabled` is false (a returning person is enabled with
 `left` cleared); `mail` required where a delivery the
@@ -1198,7 +1201,8 @@ source; `shift` maps ids for an unprivileged guest.
 - `repositories`: name -> `{provider, path, known_hosts?}`; the provider is
   an `offsite-backup` provider of `site.yml`, which states `kind`
   (`zfs-host`: `host`, `admin_login`, `dataset`, `snapshot_ttl?`,
-  `accounts?`, `telemetry_command?`; `sftp-box`: `host`, `port?`,
+  `accounts?`, `telemetry_command?`, `person_backups?` `{account, path, host_key,
+  fresh_within_hours, stale_after_hours, port?, quota?}`: a Mac's backup per person; `sftp-box`: `host`, `port?`,
   `account?`).
 - `pool_classes`: name -> `{prefix, numbers, retention}`: the local
   replica's rotating pools. A pool of `storage.yml` named `<prefix><n>` of a

@@ -262,3 +262,40 @@ and that kind's fields.
 Their outputs keep site keys; the host-facing form is `zfs_dataset`'s
 ([Pools and datasets](#pools-and-datasets)).
 No query crosses sites.
+
+### A person's Mac backup
+
+A site whose people's Macs back up to the off-site provider says so once, in the block
+`person_backups` of that provider in `site.yml` (kind `zfs-host`; one provider states it), and
+per person in `persons.yml` ([people.md#a-persons-mac-backup](people.md#a-persons-mac-backup)).
+One account and one repository per person, keyed by the login: the account can write and delete,
+the Mac prunes its own repository, and the history rests on the provider's snapshots of the
+account (`snapshot_ttl`).
+
+| Key | Meaning |
+|---|---|
+| `account` | the account as a function of the login, with `{login}` in it (`mac-{login}`); a login name |
+| `path` | the repository's path in the account: relative, `/`-separated, no empty segment, no `.` or `..`; `{login}` may stand in it |
+| `host_key` | the provider's host key, pinned and never scanned: one key line of type Ed25519 or ECDSA P-256 (a known_hosts line serves, its host field is dropped). Never one of the site's anchors' keys |
+| `fresh_within_hours`, `stale_after_hours` | the hours within which a Mac's last backup counts as fresh and after which it is stale, 1 to 8760, the second above the first. A laptop is closed for days: the numbers are the site's, the product has none |
+| `port` | the SSH port; 22 where left out |
+| `quota` | the quota of one account: the default of a person's `quotas.offsite`, which a person's row or profile overrides |
+
+No repository row is made for a person, so the store holds nothing for it: the repository's
+password is made on the Mac and the bound key by its `pledge`, and neither is in the model or the
+bundle. `fundament person invite` writes the object `backup` into the bundle of each person whose
+row has `mac_backup`: `host`, `port`, `user` (the account), `path`, `host_key` as one line, and the
+two limits, left out for everyone else
+([approvals.md#a-persons-machine](approvals.md#a-persons-machine)). `mac_backup.target(site,
+person)` is the query. A person's row with `mac_backup` on a site whose provider states no block,
+two providers that each state one, an account that is no login name for some login and a stale
+limit not above the fresh one are refused at load.
+
+The provider's side is no converge: the controller's store holds no admin key for the provider
+(its only key there is the quota probe's, under a forced command), so the account, its quota and
+the line of the bound key in its authorized keys are a hand step, per person, from the facts the
+model gives
+([../operate/add-person.md#a-macs-backup](../operate/add-person.md#a-macs-backup),
+[../operate/offboard-person.md](../operate/offboard-person.md)). The quota
+probe lists every account the provider lists, so each person's account shows with its quota and
+use among the `offsite_account_*` metrics.

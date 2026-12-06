@@ -3,7 +3,8 @@
 
 invite makes a one-time code, keeps it in `person/<login>/setup-code` with what it is for, writes
 the site bundle `<login>-<site>.pledge` and shows the code on the terminal. The bundle holds no
-secret; the code goes to the person by another channel. A new invitation voids the one before.
+secret; the code goes to the person by another channel. A person whose row has `mac_backup` gets
+the site's backup target in it (`backup`). A new invitation voids the one before.
 enrol takes the file the person's machine sends back, checks it against the open invitations,
 writes the person's four keys into `persons.yml` and runs `fundament check` where a key or a date
 changes, and deletes the code. It never commits. A refusal changes nothing.
@@ -59,6 +60,7 @@ from fundament_model.approvals import (
     setup_members,
 )
 from fundament_model.entities import APPROVAL_PURPOSES, Person, Site
+from fundament_model.mac_backup import target as mac_target
 from fundament_model.people import backend
 from fundament_model.query import providers
 from fundament_model.secret_site import view
@@ -79,7 +81,7 @@ MAX_DAYS = 30
 PERSONS = "persons.yml"
 KEYS = "approval_keys"
 # What the slot holds of an invitation, and what of it a request repeats; by name.
-RECORD = ("code", "site", "person", "invite", "bundle", "expires", "vpn")
+RECORD = ("code", "site", "person", "invite", "bundle", "expires", "vpn", "backup")
 ANSWERED = ("site", "person", "invite", "bundle")
 
 
@@ -173,10 +175,13 @@ def invite(args: argparse.Namespace) -> int:
     if not 1 <= args.days <= MAX_DAYS:
         raise Refused(f"--days {args.days}: 1 to {MAX_DAYS}")
     path, site = _site(args.site)
-    login = _person(site, args.login).login
+    person = _person(site, args.login)
+    login = person.login
     if login in RESERVED_NAMES:
         raise Refused(f"{login}: the approval tools refuse it as a person's name")
     members = setup_members(site)
+    if backup := mac_target(site, person):
+        members = {**members, "backup": backup}
     store, ref = _store(path, site), _slot(login)
     store.derived(ref)
     expires = (now() + timedelta(days=args.days)).strftime(enrolment.TIME)
@@ -184,7 +189,8 @@ def invite(args: argparse.Namespace) -> int:
     whose = {"site": site.info.name, "person": login, "invite": invitation, "expires": expires}
     doc = enrolment.bundle_document({**whose, **members})
     record = {**whose, "code": code, "bundle": enrolment.document_hash(doc),
-              "vpn": "yes" if "vpn" in members else "no"}
+              "vpn": "yes" if "vpn" in members else "no",
+              "backup": "yes" if "backup" in members else "no"}
     target = args.out / f"{login}-{site.info.name}.pledge"
     written = _beside(target, enrolment.bundle_file(doc, code), 0o600)
     try:
@@ -195,6 +201,9 @@ def invite(args: argparse.Namespace) -> int:
         raise
     _say(f"person invite {login}: {target} written, good until {expires}; an invitation made "
          "before is void")
+    if "backup" in members:
+        _say(f"The bundle names {login}'s backup target: the pledge installed must be a release "
+             "that reads the `backup` member, or its setup refuses the whole file.")
     _say("Send the file; give the code by another channel (in person, by phone), never with it. "
          "Then clear the scrollback.")
     print(code, flush=True)
@@ -214,6 +223,7 @@ class Invitation:
     bundle: str
     expires: str
     vpn: str  # "yes" where the bundle it made has a `vpn` member
+    backup: str  # "yes" where it has a `backup` member
 
 
 def _read(path: Path) -> bytes:

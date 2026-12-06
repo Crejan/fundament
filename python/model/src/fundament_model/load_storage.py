@@ -35,6 +35,8 @@ from .entities import (
     ZfsPool,
 )
 from .load_virt import mount_rows
+from .mac_backup import BLOCK, block_problems
+from .mac_backup import problems as mac_problems
 from .people import backend, root_grants
 from .query import share_clients
 
@@ -53,7 +55,7 @@ ENTRY_SETTINGS = ("engine", "timeout", "stale_after", "lock_group", "upload_limi
 OFFSITE_LOGINS = ("admin_login", "account")
 OFFSITE_FIELDS = {
     "zfs-host": (("host", "admin_login", "dataset"),
-                 ("snapshot_ttl", "accounts", "telemetry_command")),
+                 ("snapshot_ttl", "accounts", "telemetry_command", BLOCK)),
     "sftp-box": (("host",), ("port", "account")),
 }
 
@@ -361,6 +363,7 @@ def offsite_problems(site: Site) -> list[str]:
         for key in OFFSITE_LOGINS:
             c.login(spec, key, where, default=None)
         problems += c.problems
+        problems += block_problems(where, spec)
     return problems
 
 
@@ -554,6 +557,7 @@ def _check_backups(c: Check, site: Site) -> None:
     backups = site.backups
     providers = site.info.providers
     c.problems += offsite_problems(site)
+    c.problems += mac_problems(site)
     for repo in backups.repositories.values():
         if providers.get(repo.provider, {}).get("type") != "offsite-backup":
             c.add(f"repository {repo.name}: provider {repo.provider} is no offsite-backup "

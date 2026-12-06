@@ -23,6 +23,7 @@ from .entities import (
 )
 from .errors import ModelError
 from .hosted import HOSTED_LDAP, hosted_ldap
+from .mac_backup import default_quota
 from .query import (
     active_classes,
     active_types,
@@ -574,11 +575,12 @@ def recovery_group(site: Site) -> str | None:
 
 
 def _quota_default(site: Site, key: str) -> str | None:
-    """The provider default of a quota: the homes parent's per-home quota."""
+    """The provider default of a quota: the homes parent's per-home quota; for the off-site
+    one the quota the off-site provider states for a person's account."""
     if key == "home":
         return next((ds.homes["quota"] for ds in site.storage.datasets.values()
                      if ds.homes is not None), None)
-    return None
+    return default_quota(site)
 
 
 def person_profile(site: Site, login: str) -> PersonProfile:

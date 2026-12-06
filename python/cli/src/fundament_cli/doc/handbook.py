@@ -522,6 +522,7 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
         ("Backup entries whose source is not installed", "planned-backup-waits",
          "backup entries "),
         ("A service only planned hosts provide", "planned-service-waits", None)),
+    "mac_backup_findings": (("A Mac's backup waiting for its key", "mac-backup-key", None),),
 }
 
 

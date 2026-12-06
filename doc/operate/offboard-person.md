@@ -225,6 +225,15 @@ the organisation's first owner, so give them another owner before that person is
   `pct set <vmid> -delete mp<n>` for the mount the converge names; then, on the pool's host,
   `zfs destroy -r <homes parent>/<login>`, which also destroys its snapshots there. Copies in
   backups and replicas age out by their own retention.
+- **A Mac's backup account.** Where the person's Mac was backed up
+  ([add-person.md#a-macs-backup](add-person.md#a-macs-backup)) the report has a holder `off-site
+  account <provider>`, not asked: the product does not reach the provider. At the provider, first
+  remove the person's bound key (`mac_backup.key` of their row, shown in the holder's line) from
+  the authorized keys of the account `account` names for the login: the Mac then logs in no more
+  and can delete nothing. The account and its repository close with the person's data once the
+  retention allows; the provider's snapshots of the account hold the history until the provider's
+  own `snapshot_ttl` has run. The line is there for a retired login too, since the account is a
+  function of the login.
 - **Shared passwords.** `known_by` names the group that knows a `shared` account's password; no
   step marks or rotates it. Rotate each such password by hand ([rotate-secret.md](rotate-secret.md)).
 - **Approval keys.** The approval system certifies enabled persons only (`approvals.approval_signers`).

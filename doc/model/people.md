@@ -211,6 +211,8 @@ What a row says of the person:
   real calendar date; an impossible one is one problem, not followed by an
   `enabled`/`left` one. A returning person is enabled with
   `left` cleared and keeps login and uid.
+- **Mac backup.** `mac_backup` states that the person's Mac backs up to the site's off-site
+  provider ([A person's Mac backup](#a-persons-mac-backup)).
 - **Mail.** Required where a delivery the person's profile switches on
   addresses persons by mail.
 
@@ -274,7 +276,8 @@ lookup-shaped delivery parameter is refused at load, as a role param is
 
 `person_profile(site, login)` gives the profile as applied: groups,
 deliveries and parameters (person over profile over default), quotas
-(person over profile over the homes parent's quota); the home quota is the refquota of the
+(person over profile over the homes parent's quota, or for `offsite` the provider's
+`quota`); the home quota is the refquota of the
 person's home dataset ([storage.md#homes](storage.md#homes)).
 `people.yml`'s two numbers, `retention_days` and `recovery_max_hours`, are required once
 a person exists. No product step reads either: there is no `retire` step and no alert on a
@@ -547,6 +550,22 @@ service) and the online signer's sign-in
 The load refuses a person's mail under `vpn.<base domain>`, which would read as a segment's
 identity, and an IPsec segment whose name is no label of that domain (a-z, 0-9 and inner
 hyphens, at most 63).
+
+## A person's Mac backup
+
+`mac_backup: {key?}` in a person's row says the person's Mac is backed up at the off-site
+provider, which states the account, the path and the limits once
+([storage.md#a-persons-mac-backup](storage.md#a-persons-mac-backup)); `mac_backup: {}` is the
+row before the Mac has shown its key. `key` is the bound key's public half, one `authorized_keys`
+line, which the person's `pledge` makes for the backup program and the Mac's setup shows; it is
+public and the only value of the Mac's backup the model holds. The load refuses a row with
+`mac_backup` where no provider states `person_backups`, and a key that is no public key line.
+Until `key` is there `fundament check` lists the person
+([findings.md#finding-mac-backup-key](findings.md#finding-mac-backup-key)); a disabled person's
+row keeps it, which the offboarding names
+([../operate/offboard-person.md](../operate/offboard-person.md)). The
+off-site quota of the person's account is `quotas.offsite`: the person's, else the profile's,
+else the provider's `quota`.
 
 ## Login fields
 

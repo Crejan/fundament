@@ -40,6 +40,7 @@ from .entities import (
     Grant,
     Group,
     Identity,
+    MacBackup,
     People,
     Person,
     PersonKey,
@@ -410,7 +411,8 @@ def date_of(c: Check, data: dict, key: str, where: str) -> str | None:
 
 
 PERSON_KEYS = ("display", "mail", "uid", "keys", "login", "profile", "quotas", "deliveries",
-               "left", "root", "groups", "enabled", "secrets", "approval_keys", "note")
+               "left", "root", "groups", "enabled", "secrets", "approval_keys", "note",
+               "mac_backup")
 QUOTA_KEYS = ("home", "offsite")
 
 
@@ -418,6 +420,19 @@ def _quotas(c: Check, raw: Any, where: str) -> dict[str, str]:
     if raw is None or not c.mapping(raw, f"{where} quotas", (), QUOTA_KEYS):
         return {}
     return {k: c.text(raw, k, f"{where} quotas") or "" for k in raw}
+
+
+def _mac_backup(c: Check, raw: Any, where: str) -> MacBackup | None:
+    """`mac_backup: {key?}`: the person's Mac is backed up; the key, the bound key's one line
+    from the Mac's setup, comes once it has shown it."""
+    here = f"{where} mac_backup"
+    if raw is None or not c.mapping(raw, here, (), ("key",)):
+        return None
+    key = c.text(raw, "key", here, default=None)
+    if key is not None and (not SSH_KEY.fullmatch(key) or ssh_public_key(key) is None):
+        c.add(f"{here}: key {key[:24]!r}... is not an OpenSSH public key line")
+        return None
+    return MacBackup(key)
 
 
 def _person_keys(c: Check, raw: Any, where: str) -> tuple[PersonKey, ...]:
@@ -503,7 +518,9 @@ def persons_of(c: Check, data: Any) -> dict[str, Person]:
             profile=c.text(raw, "profile", where, default=None, pattern=NAME),
             quotas=_quotas(c, raw.get("quotas"), where), deliveries=dict(deliveries), left=left,
             approval_keys=_approval_keys(c, raw.get("approval_keys"), where),
-            note=c.text(raw, "note", where, default=None))
+            note=c.text(raw, "note", where, default=None),
+            mac_backup=_mac_backup(c, raw.get("mac_backup"), where) if "mac_backup" in raw
+            else None)
     return out
 
 

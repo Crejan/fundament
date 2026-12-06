@@ -364,6 +364,17 @@ source (a pool, a service) on planned hosts alone. The host runs none of them
 (`datasets.backups_on`), so its job does not fail every night against a host that is not there;
 installing the source host puts them back. Listed only.
 
+<a id="finding-mac-backup-key"></a>
+### A Mac's backup waiting for its key
+
+`mac_backup.mac_backup_findings`: one line per enabled person whose `mac_backup` states no `key`.
+The site delivers the person's backup target in their bundle and the Mac's setup then shows the
+bound key's public half, which the administrator enters; until it is in the model the account
+at the provider has no key to open it to, and the Mac's first backup waits
+([people.md#a-persons-mac-backup](people.md#a-persons-mac-backup),
+[../operate/add-person.md](../operate/add-person.md#a-macs-backup)). Not a refusal and not a
+failure of a run. Listed only: it ends when the key is entered.
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

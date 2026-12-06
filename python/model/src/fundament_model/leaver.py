@@ -30,6 +30,7 @@ from .errors import ModelError
 from .holds import holds_said
 from .hosted import HOSTED_LDAP, external_issuer, primary_mail
 from .idp import gate_services, has_issuer, idp_clients
+from .mac_backup import BLOCK, account_of, path_of
 from .people import (
     active_accounts,
     backend,
@@ -319,7 +320,21 @@ def _data(site: Site, login: str, person: Person | None) -> list[Holder]:
         if exports := sorted(s.export for s in scratch_shares_on(site, name)):
             out.append(_asked("scratch", name, "scratch", login, login, {"exports": exports}))
     for name, spec in sorted(site.info.providers.items()):
-        if spec.get("type") == "offsite-backup":
+        if spec.get("type") != "offsite-backup":
+            continue
+        if block := spec.get(BLOCK):
+            # A login whose row is gone is named the same: the account is a function of it.
+            key = f" (its authorized key: {person.mac_backup.key})" if (
+                person and person.mac_backup and person.mac_backup.key) else ""
+            out.append(Holder(
+                f"off-site account {name}", detail="no product step reaches the provider: "
+                f"the Mac's backup account {account_of(block, login)} and its key are closed "
+                "by hand",
+                do=f"at the provider: remove the bound key{key} from the authorized keys of "
+                   f"the account {account_of(block, login)} first; closing the account takes its "
+                   f"repository {path_of(block, login)} with it, which waits for the retention "
+                   "of the person's data (doc/operate/offboard-person.md)"))
+        else:
             out.append(Holder(
                 f"off-site account {name}", detail="no product step makes or closes a "
                 "person's account at the provider",

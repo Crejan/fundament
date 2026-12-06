@@ -895,6 +895,21 @@ authority key identifier, one the signer did not sign, or one that lapsed now en
 and places nothing, and so does `fundament ca revoke` for that gateway; before, the list was placed
 and the daemon ignored it. Nothing in the files changes for a list that is good.
 
+### A person's Mac backup is delivered by the site
+
+From the release where an off-site provider of kind `zfs-host` may state `person_backups` and a
+person's row `mac_backup` ([../model/storage.md#a-persons-mac-backup](../model/storage.md#a-persons-mac-backup)).
+A site that backs up no Mac sees no change. A site that does:
+
+| File or step | Change |
+|---|---|
+| `site.yml`, the provider | `person_backups`: `account` and `path` as functions of the login, `host_key` (the provider's key line, which the site records already as `known_hosts` of its repositories), the two freshness limits, and `quota` where one value serves every person |
+| `persons.yml`, the person | `mac_backup: {}`, then `{key: "<line>"}` once the Mac's setup has shown the bound key |
+| the pinned `pledge` | a release that reads the bundle's `backup` member; an older one refuses the whole bundle at setup, naming the unknown member. The invite says so each time it writes one |
+| open invitations | made again: the invitation's record now says whether the bundle had `backup`, and `enrol` refuses a record made before |
+| `fundament check` | one `finding:` line per person whose `mac_backup` has no `key` yet |
+| the provider, by hand | the account per person: [add-person.md#the-account-at-the-provider](add-person.md#the-account-at-the-provider) |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;
