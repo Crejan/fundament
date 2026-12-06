@@ -2,13 +2,20 @@
 // without authentication, to change the machine's other ports; the uplink is not
 // NetworkManager's. The host name and the DNS settings of the whole machine are no port's: those
 // two actions stay with NetworkManager's own default.
+// Everyone else asks an administrator for what changes a connection or a device: NetworkManager
+// lets any user at the machine keep connections of their own and connect or disconnect devices,
+// which reaches beyond the ports that are the holders'.
 polkit.addRule(function(action, subject) {
     var machine = ["org.freedesktop.NetworkManager.settings.modify.hostname",
                    "org.freedesktop.NetworkManager.settings.modify.global-dns"];
-    if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
-        machine.indexOf(action.id) < 0 &&
-        ({% for group in workstation_network_groups %}subject.isInGroup({{ group | to_json }}){% if not loop.last %} || {% endif %}{% endfor %})) {
-        return polkit.Result.YES;
+    var holders_only = ["org.freedesktop.NetworkManager.settings.modify.own",
+                        "org.freedesktop.NetworkManager.network-control",
+                        "org.freedesktop.NetworkManager.enable-disable-network"];
+    if (action.id.indexOf("org.freedesktop.NetworkManager.") != 0) {
+        return polkit.Result.NOT_HANDLED;
     }
-    return polkit.Result.NOT_HANDLED;
+    if ({% for group in workstation_network_groups %}subject.isInGroup({{ group | to_json }}){% if not loop.last %} || {% endif %}{% endfor %}) {
+        return machine.indexOf(action.id) < 0 ? polkit.Result.YES : polkit.Result.NOT_HANDLED;
+    }
+    return holders_only.indexOf(action.id) < 0 ? polkit.Result.NOT_HANDLED : polkit.Result.AUTH_ADMIN_KEEP;
 });

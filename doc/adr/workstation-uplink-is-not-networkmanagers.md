@@ -147,7 +147,7 @@ configuration refuses it or undoes it; a **limit** is what a holder can still do
 | 2.3 routes and routing rules through a lab port | limit |
 | 2.4 name servers that ask for every lookup | they share them with the uplink, no more: limit; closing costs the lab ports |
 | 2.5 the host name and NetworkManager's global DNS | closed |
-| 2.6 a user in no group | limit; closing costs every user without the right |
+| 2.6 a user in no group | closed by the product's rule; the distribution's own grant to `sudo` and `netdev` is a limit |
 | 2.7 removing a bond uplink | undone within moments; the interruption is a limit |
 | 2.8 NetworkManager's netplan files reaching the uplink's definition | closed for what brings the uplink up |
 
@@ -191,12 +191,14 @@ meant to take every lookup alone, a mesh client's or a VPN's, now shares them wi
 NetworkManager but `settings.modify.hostname` and `settings.modify.global-dns`, which stay with
 NetworkManager's default, an administrator's authentication [1] (not measured: polkit was off).
 
-**2.6 A user in no group. Limit.** By NetworkManager's own polkit policy a user of a local session
-keeps connections of their own (`settings.modify.own`), which can do what 2.1 to 2.4 describe, and
-may connect, disconnect and reapply devices (`network-control`) [1] (by reading). The uplink is
-closed to them as to a holder. Closing the rest means the product's rule demands an administrator's
-authentication for those two actions from everyone without the right: no connection of one's own, no
-joining a Wi-Fi, no connecting or disconnecting without it. Not built.
+**2.6 A user in no group. Closed** (Corrections, 2026-12-06). By NetworkManager's own polkit policy a
+user of a local session keeps connections of their own (`settings.modify.own`), which can do what 2.1 to
+2.4 describe, may connect, disconnect and reapply devices (`network-control`) and switch networking off
+(`enable-disable-network`) [1]. The uplink is closed to them as to a holder. The product's rule now
+demands an administrator's authentication for those three actions from everyone without the right: no
+connection of one's own, no joining a Wi-Fi, no connecting, disconnecting or removing a device, no
+networking off, without it. **Limit:** the distribution's own rule gives a member of `sudo` or `netdev`
+at the seat `settings.modify.system` without authentication.
 
 **2.7 Removing a bond uplink.** A bond is a software device, and NetworkManager's request to delete
 one asks for `network-control` alone, not whether the device is managed [9] (measured on both
@@ -213,7 +215,9 @@ with 1.46.0: adding an unsaved connection named `netplan-<uplink>` and deleting 
 uplink's definition from the product's file, and a bond connection on a bond uplink's name hands the
 definition to NetworkManager at the next `netplan generate`. With the units pinned in `/etc` networkd brings the uplink up regardless
 (measured for the removed definition), and NetworkManager's list still names it; the next converge
-restores the file. A saved connection that makes `netplan generate` fail by taking the uplink's name
+restores the file. Once item 2.6 is closed, a user without the right cannot add or delete a connection
+without an administrator, so what is left of this finding is a holder, who may do it for a lab port (the next
+converge restores the file), and a member of `sudo` or `netdev` at the seat. A saved connection that makes `netplan generate` fail by taking the uplink's name
 does not stop the boot, and the converge removes it. A saved connection with an MTU or wake-on-LAN
 for the uplink's name makes netplan write a `.link` under `/run`, which udev would read only for a
 port whose kernel name is already that name; not tried on a host.
@@ -283,3 +287,42 @@ polkit having been off; the udev rule of 2.7; Ubuntu 22.04, Ubuntu 26.04 and Deb
     <https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/1.46.0/src/core/dns/nm-dns-systemd-resolved.c>
 14. netplan, desktop integration:
     <https://github.com/canonical/netplan/blob/1.1.2/doc/netplan-everywhere.md>
+
+## Corrections
+
+- 2026-12-06: item 2.6 and its row in the table of section 2 were "limit; not built". They are
+  **closed**. The requirement of the right stands as decided; what changes is the verdict. The mayor chose
+  to close it on the operator's words quoted under "The operator's decision" ("Close what goes beyond the
+  lab interfaces where the product's configuration can"): a user without the right who changes a lab
+  port goes beyond them, and the product's polkit rule can close it. The rule of
+  `fundament.network.workstation_network` returns `auth_admin_keep` for these actions to everyone who does
+  not hold the right, and what a holder is granted is unchanged:
+
+  | Action | Verdict for a user without the right |
+  |---|---|
+  | `settings.modify.own` | an administrator (was: yes, at the seat) |
+  | `network-control` | an administrator (was: yes, at the seat) |
+  | `enable-disable-network` | an administrator (was: yes, at the seat); it takes down the lab ports `network-control` now guards |
+  | `settings.modify.system`, `reload`, `checkpoint-rollback`, `settings.modify.hostname`, `settings.modify.global-dns` | as NetworkManager's policy has them: an administrator; but the distribution's rule gives `settings.modify.system` to a member of `sudo` or `netdev` at the seat |
+  | `enable-disable-wifi`, `-wwan`, `-wimax`, `wifi.scan`, `wifi.share.*`, `enable-disable-statistics`, `enable-disable-connectivity-check` | left as they are: a radio, a scan and a setting of NetworkManager's own touch no port of the lab, and no device of the lab's changes through them |
+
+  Measured on 2026-12-06 with polkit on: `polkitd` 126-2 of Debian 13 in a user and mount namespace, with the
+  policy of `network-manager` 1.52.1-1, the product's rule rendered for the fixture workstation, and the
+  distribution's two rules. The sessions were files under `/run/systemd` (a seat and a user state each),
+  not `systemd-logind`; polkit was asked by `CheckAuthorization` for a process of each user. Subjects: at the
+  seat a user in no group, a holder, a member of `netdev`, a member of `sudo`; a user whose session is not
+  the active one; over SSH a user in no group and a holder; a process in no session. Every column of a
+  holder equals the one of the rule before; every user without the right gets an administrator for the three
+  actions, at the seat and over SSH. The same run measures 2.5: a holder is asked for an administrator for
+  `settings.modify.hostname` and `settings.modify.global-dns`. The policy and the rule of Ubuntu 24.04's
+  `network-manager` 1.46.0-1ubuntu2.9 equal Debian 13's, action by action (package from the signed archive).
+  Not run: NetworkManager itself under this polkit (the namespace has one user id, and NetworkManager lets
+  root through without asking polkit [15]); which action a command asks for is read from the source of
+  1.52.1: a connection with the caller as its one permitted user asks `settings.modify.own`, any other
+  `settings.modify.system`. So `nmcli connection add` without `connection.permissions` asked an administrator
+  before this change already. The desktop's dialog and the text of the failure without an agent are not
+  seen. The difference between `auth_admin` and `auth_admin_keep` was not looked at; ubuntu 22.04, 26.04 and
+  Debian 12 were not read.
+
+15. NetworkManager, `nm_auth_manager_check_authorization` ("succeeding for root"):
+    <https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/1.52.1/src/core/nm-auth-manager.c>

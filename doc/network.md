@@ -124,9 +124,14 @@ right only to someone you trust with the machine's traffic:
 - **Removing a bond uplink** (`nmcli device delete`). It is built again within moments, with the uplink
   down meanwhile, as often as it is asked for.
 
-Without the right, a user at the machine keeps what NetworkManager grants anyone there: connections of
-their own, which can do the same through a lab port or on top of the uplink, and connecting and
-disconnecting devices, removing a bond uplink among them.
+A user without the right can no longer do any of this without an administrator's password: keep a
+connection of their own (joining a Wi-Fi among them), connect or disconnect a device, remove a bond
+uplink (`nmcli device delete`), or switch networking off. The rule applies to every user on the machine
+who does not hold the right, at the seat or over SSH, and `root` is not asked. Two things stay as
+NetworkManager's own policy has them: a user may scan for Wi-Fi networks and switch a radio on or off, and
+the distribution's own rule admits a member of the group `sudo` or `netdev` at the seat to change system
+connections without a password. A member of either group can therefore do what the list above describes;
+give those groups only to people who may hold the right.
 
 A converge removes a saved netplan connection that names the uplink, or states a VLAN, a veth peer or a
 port list on it. Nothing else a holder set up is undone by one, a saved macvlan on the uplink included.
@@ -154,7 +159,14 @@ lab port free, its console or BMC at hand, as root unless said. Record commit, r
    connection delete d`.
 7. On a bond uplink: `nmcli device delete <bond>`, then within ten seconds `networkctl status <bond>`
    is `routable` again with both members.
-8. As a user without the right at the seat: note what step 4 answers.
+8. As a user in none of the group of `network-admin`, `sudo` and `netdev`, in a terminal of the desktop
+   session at the seat, with a lab port that has a cable: `nmcli connection add type ethernet ifname
+   <lab port> con-name hc connection.autoconnect no connection.permissions user:$USER`, `nmcli device
+   disconnect <lab port>` and `nmcli networking off` each make the desktop ask for an administrator's
+   password; cancelled, each fails with an authorization error, `nmcli connection show hc` finds no
+   connection and the lab port stays up. Over SSH as the same user the three fail without a dialog. Enter
+   an administrator's password once to see that the action then runs (`nmcli connection delete hc`
+   afterwards; `nmcli networking on` if it was switched off). Note the wording of the failure.
 9. On Debian: `readlink /etc/resolv.conf` points into `/run/systemd/resolve`, and names resolve.
 10. The desktop: what its network menu and a program that asks NetworkManager (a software updater, a
     browser) make of a machine NetworkManager calls disconnected.

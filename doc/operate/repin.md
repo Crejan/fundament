@@ -669,6 +669,7 @@ its console at hand first and run
 | name servers of another port | asked for that port's search domains only |
 | a mesh client's or VPN's resolver set to take every lookup | shares them with the uplink's server |
 | `network-admin` | no longer the uplink, the host name or NetworkManager's global DNS; what it still reaches: [../network.md#what-network-admin-reaches](../network.md#what-network-admin-reaches) |
+| a user without `network-admin` | asks an administrator's password for a connection of their own, joining a Wi-Fi, connecting or disconnecting a device, and switching networking off; `root` and holders are not asked |
 | a saved netplan connection with a VLAN, a veth peer or a port list on the uplink | goes |
 | the resolver | `systemd-resolved`; on Debian `/etc/resolv.conf` becomes its link |
 | autoconfigured IPv6 address, DHCPv6 identity | may differ from before |
