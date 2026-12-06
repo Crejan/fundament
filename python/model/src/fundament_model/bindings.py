@@ -3346,7 +3346,9 @@ def _units_regex(units: Any) -> str:
 def _targets(site: Site) -> list[Any]:
     from .query import scrape_targets
 
-    return scrape_targets(site)
+    # The metrics server scrapes what is installed; a planned host's target would be down
+    # until its installation, and its flows stay in the rule set (`derived._scrapes`).
+    return [t for t in scrape_targets(site) if not site.hosts[t.host].planned]
 
 
 def _mountstats_target(site: Site, t: Any) -> bool:
@@ -3742,7 +3744,8 @@ def bind_vuln_scan(site: Site, host: str) -> dict[str, Any]:
 
     hosts = [{"name": h, **entry(path.dial), "presence": presence(site, h),
               "jump": entry(pull_path(site, host, path.jump).dial) if path.jump else None}
-             for h in inventory_hosts(site) if not (path := pull_path(site, host, h)).why]
+             for h in inventory_hosts(site) if not site.hosts[h].planned
+             and not (path := pull_path(site, host, h)).why]
     # One `target` label per target: a host named as a pin would merge two scans.
     clash = sorted({h["name"] for h in hosts} & {p["target"] for p in pins})
     return {

@@ -550,8 +550,8 @@ def _roaming(c: Check, raw: Any, where: str) -> RoamingUplink | None:
 HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes",
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
-             "os", "kernel", "console", "resolver", "realm", "serial", "board_serial", "note",
-             "roaming_uplink", "part")
+             "planned", "os", "kernel", "console", "resolver", "realm", "serial", "board_serial",
+             "note", "roaming_uplink", "part")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -624,7 +624,8 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
                             ("flavour", "isolated_cpus", "cmdline")),
         login=_login(c, data.get("login"), where),
         reach=_reach(c, data.get("reach"), where),
-        parked=c.flag(data, "parked", where), cloud=cloud,
+        parked=c.flag(data, "parked", where), planned=c.flag(data, "planned", where),
+        cloud=cloud,
         os=c.text(data, "os", where, default=None, pattern=OS_KEY), console_via=console_via,
         resolver=c.text(data, "resolver", where, default=None, pattern=NAME),
         realm_name=realm_name, reenrol=reenrol,
@@ -644,6 +645,22 @@ def _serial(c: Check, data: dict, key: str, where: str) -> str | None:
         c.add(f"{where}: {key} is a non-empty string; quote it")
         return None
     return value
+
+
+def validate_planned(c: Check, site: Site) -> None:
+    """A planned host is one that is not there yet, so nothing that is reached may depend on
+    it to be reached: not a parked or a device host (the states exclude each other), and no
+    host reached through it (a guest's node, a play target's carrier) installed before it."""
+    for host in site.hosts.values():
+        if host.planned and host.parked:
+            c.add(f"host {host.name}: planned and parked; a host is one or the other "
+                  "(parked: kept out of every derived set, planned: kept in them)")
+        if host.planned and host.kind == "device":
+            c.add(f"host {host.name}: a device is no host of a run, so it is never planned")
+        carrier = host.placement.parent if host.placement is not None else host.reach
+        if carrier in site.hosts and site.hosts[carrier].planned and not host.planned:
+            c.add(f"host {host.name}: reached through {carrier}, which is planned; plan "
+                  f"{host.name} too, or install {carrier} first")
 
 
 def validate_consoles(c: Check, site: Site) -> None:

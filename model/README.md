@@ -474,6 +474,12 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   is in the inventory group `parked` only, has no tier, role list or hubs,
   is no provider of a class-provided service and in no derived host set, and
   a declared flow from it is refused.
+- `planned` (false): in the model and every derived set, not installed yet. Its services,
+  flows, addresses and role list derive as for a managed host, so the rules other hosts render
+  for it and `policy.lock` do not change when it is installed; no run reaches it. It is in the
+  inventory group `planned` only. A `--limit` naming it is refused. Removing the word installs
+  it. Not with `parked`, never a device, and a host reached through a planned one is planned too
+  ([../doc/model/inventory.md#planned-hosts](../doc/model/inventory.md#planned-hosts)).
 - `part`: the part of the site the host belongs to, a file of `parts/`: the
   site's load leaves the host out, that part's load takes it
   ([A part of a site](#a-part-of-a-site)).
@@ -1497,13 +1503,13 @@ function of the site: sorted hosts, groups and keys.
   tags}]`), `fundament_hardware`, `fundament_parent`, `fundament_os` (`{name, family,
   release, distributions}`, managed hosts), `fundament_params`
   (`<role>.<option>` -> `{value, level}`) and every resolved value again under
-  the role's own option name, the role input itself. A parked host carries
+  the role's own option name, the role input itself. A parked or planned host carries
   `fundament_host` and `fundament_kind` only.
 - Groups, every one created even when empty: `kind_<kind>`, `class_<class>`
   (implication followed), `profile_<profile>`, `hw_<row>`, `parent_<host>`
-  (a host that carries or may carry guests), `managed`, `parked`; characters
+  (a host that carries or may carry guests), `managed`, `parked`, `planned`; characters
   outside `[A-Za-z0-9_]` become `_`, and two names mapping to one group are
-  refused at load, as is a host named `managed`, `parked`, `all` or
+  refused at load, as is a host named `managed`, `parked`, `planned`, `all` or
   `ungrouped` (a pattern for the group would match the host).
 - `all_vars`: interpreter discovery, pipelining, `IdentitiesOnly`.
 - The projection is byte-stable: the same files give the same output in any

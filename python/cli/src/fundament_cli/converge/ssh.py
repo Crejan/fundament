@@ -124,7 +124,7 @@ def resolve_tools(path: str | None = None) -> dict[str, str]:
 def play_targets(site, managed: tuple[str, ...]) -> frozenset[str]:
     """Hosts with a login that the converge does not manage (decision 36 C5)."""
     return frozenset(h for h, host in site.hosts.items()
-                     if host.login is not None and h not in managed and not host.parked)
+                     if host.login is not None and h not in managed and host.reached)
 
 
 def ssh_hosts(inv) -> dict[str, dict]:

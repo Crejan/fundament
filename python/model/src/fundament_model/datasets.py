@@ -187,9 +187,24 @@ def prompt_guests(site: Site, node: str) -> list[str]:
     return [h.name for h in sorted(guests, key=rank)]
 
 
+def source_hosts(site: Site, entry: BackupEntry) -> set[str]:
+    """The hosts the entry's source is on: the owners of its pools, the providers of its
+    service."""
+    kind, value = entry.source
+    if kind == "service":
+        from .query import providers
+
+        return set(providers(site, value))
+    names = {root.split("/")[0] for root in value}
+    return {p.host for p in site.storage.pools.values() if p.name in names}
+
+
 def backups_on(site: Site, host: str) -> list[BackupEntry]:
+    """The entries the host runs: not those whose source is only on planned hosts, where the
+    host would pull from what is not installed (`planned.waiting_backups` says so)."""
     _host(site, host)
-    return [e for e in site.backups.entries.values() if e.host == host]
+    return [e for e in site.backups.entries.values() if e.host == host
+            and not ((src := source_hosts(site, e)) and all(site.hosts[h].planned for h in src))]
 
 
 def restorable(site: Site, service: str) -> Restorable | None:

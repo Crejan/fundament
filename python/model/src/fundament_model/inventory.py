@@ -32,6 +32,7 @@ from .pack import created_targets
 from .params import SECRET_PLUGIN
 from .part import part_findings
 from .people import converged, directory_services, full_root, passwordless_grants, realm_member
+from .planned import planned_findings
 from .policy import idle_peer_routes, routed_segments, unadmitted_forwards
 from .profile_table import (
     CARRIER_KEY,
@@ -63,9 +64,10 @@ PCT_CONNECTION = "community.proxmox.proxmox_pct_remote"
 PCT_VMID = "proxmox_vmid"
 SECRET_LOOKUP = SECRET_PLUGIN
 PARKED = "parked"
+PLANNED = "planned"
 # Ansible's own groups and the projection's fixed ones: a host of one of these names
 # would match a pattern meant for the group.
-FIXED_GROUPS = ("all", "ungrouped", MANAGED, PARKED)
+FIXED_GROUPS = ("all", "ungrouped", MANAGED, PARKED, PLANNED)
 # Names Ansible resolves to its implicit localhost (C.LOCALHOST, a core test holds the
 # superset) and the loopback names of /etc/hosts: an inventory host so named takes over
 # every `localhost` pattern and delegation, reached over ssh at the site's address
@@ -125,7 +127,7 @@ def hubs_of(site: Site, host: str) -> tuple[Hub, ...]:
     servers serving its segments, the routers of its routed segments, the directory if
     it is a realm member, the hosts running backup entries whose source is on it."""
     h = require_host(site, host)
-    if h.parked:
+    if not h.reached:
         return ()
     addrs = site_addresses(site)
     segments = {a.segment for a in host_addresses(addrs, host)}
@@ -199,12 +201,13 @@ def _groups(site: Site) -> tuple[dict[str, list[str]], list[str]]:
             declare("parent", host)
     declare("", MANAGED)
     declare("", PARKED)
+    declare("", PLANNED)
     for host in sorted(site.hosts):
         h = site.hosts[host]
         if h.kind == "device":
             continue
-        if h.parked:
-            out[PARKED].append(host)
+        if h.parked or h.planned:
+            out[PARKED if h.parked else PLANNED].append(host)
             continue
         classes = expand_classes(cat, h.classes)
         member = [group_name("kind", h.kind)]
@@ -399,7 +402,7 @@ def inventory(site: Site) -> Inventory:
         h = site.hosts[host]
         if h.kind == "device":
             continue
-        if h.parked:
+        if not h.reached:
             hosts[host] = {"fundament_host": host, "fundament_kind": h.kind}
             continue
         hosts[host], mine, why = _host_vars(site, host)
@@ -416,7 +419,7 @@ def inventory(site: Site) -> Inventory:
 def _target(site: Site, host: str) -> bool:
     """A host a converge or a play runs against: managed, or a play target."""
     h = site.hosts[host]
-    return h.kind != "device" and not h.parked and (
+    return h.kind != "device" and h.reached and (
         h.login is not None or MANAGED in expand_classes(site.catalogue, h.classes))
 
 
@@ -442,7 +445,7 @@ def check_inventory(site: Site) -> list[str]:
         "host" for host in sorted(set(site.hosts) & RESERVED_HOSTS)]
     for host in sorted(site.hosts):
         h = site.hosts[host]
-        if h.kind == "device" or h.parked:
+        if h.kind == "device" or not h.reached:
             continue
         found = _transport(site, host)[0]
         for key, value in (("ansible_host", found.get("ansible_host")),
@@ -466,7 +469,7 @@ def refused_inputs(site: Site) -> dict[str, dict[str, str]]:
     out = {}
     for host in sorted(site.hosts):
         h = site.hosts[host]
-        if h.kind != "device" and not h.parked and (found := input_refusals(site, host)):
+        if h.kind != "device" and h.reached and (found := input_refusals(site, host)):
             out[host] = found
     return out
 
@@ -492,7 +495,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`pack.created_targets`), the hosts a vulnerability scanner has no path
     to (`vulns.unpulled_findings`), the slots nothing on the site reads
     (`slot_reads.unread_slots`) and the delivered appliances without business firmware
-    (`slot_reads.unkeyed_appliances`). One fact a role refuses several of its inputs
+    (`slot_reads.unkeyed_appliances`) and what the planned hosts leave out of a site that goes
+    live in steps (`planned.planned_findings`). One fact a role refuses several of its inputs
     for, or a binding refuses with a finding's own text, is one line. The sources are
     `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
@@ -516,7 +520,7 @@ def carrier_key_findings(site: Site) -> dict[str, str]:
     out = {}
     for host in sorted(site.hosts):
         targets = carried_targets(site, host)
-        if targets and host not in site.carrier_keys:
+        if targets and site.hosts[host].reached and host not in site.carrier_keys:
             rel = f"public/host/{host}/{CARRIER_KEY}.pub"
             out[host] = (f"host {host}: {rel} is missing; `fundament secret init "
                          f"host/{host}/{CARRIER_KEY}` writes it; commit it and add its line to "
@@ -525,14 +529,14 @@ def carrier_key_findings(site: Site) -> dict[str, str]:
 
 
 def host_key_findings(site: Site) -> dict[str, str]:
-    """Managed, converged hosts that are not parked and whose generated host key has no
+    """Managed, converged hosts a run reaches and whose generated host key has no
     public half in the site: `ssh_host_key` does not run there (its row's predicate), so the
     host keeps a key nothing pins until the half is committed."""
     from .secret_slots import host_keys
 
     keys = host_keys(site)
     return {h: host_key_missing(site, h) for h in sorted(site.hosts)
-            if converged(site, h) and not site.hosts[h].parked and h in keys
+            if converged(site, h) and site.hosts[h].reached and h in keys
             and keys[h].public and h not in site.host_key_public}
 
 
@@ -544,4 +548,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    firewall_findings,
                    class_port_surplus, passwordless_grants, approvals_serve_nobody,
                    part_findings, created_targets, unpulled_findings, unread_slots,
-                   unkeyed_appliances)
+                   unkeyed_appliances, planned_findings)

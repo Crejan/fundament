@@ -6,7 +6,7 @@ How the model becomes the run's inventory ([The projection](#the-projection)):
 which hosts a play reaches and how, which groups exist, which hosts a limited
 converge adds as hubs. Schema:
 [model/README.md#hostshostyml](../../model/README.md#hostshostyml)
-(`login`, `reach`, `parked`),
+(`login`, `reach`, `parked`, `planned`),
 [model/README.md#the-inventory-projection](../../model/README.md#the-inventory-projection).
 Queries: `inventory.py`; connection `guests.py`; host keys `secret_slots.py`.
 
@@ -59,6 +59,38 @@ service and is no access or grant host; a declared flow from it is refused.
 Taking it out of the derived host sets, rather than filtering each consumer,
 is what makes "parked" one switch instead of a check every consumer must
 remember.
+
+## Planned hosts
+
+`planned: true` is a host in the model that is not installed yet, for a site that goes live in
+steps. `parked` leaves every derived set; `planned` does the opposite: the host keeps its
+services, flows, addresses, role list and every derived set, so the rules other hosts render
+for it and `policy.lock` are the same before and after its installation, and installing it is
+removing the word. What changes is that no run reaches it. A planned host is in the group
+`planned` only, with name and kind, so it is in no tier, class or `managed` group, and a play
+that targets one of those never matches it. A parked host cannot also be planned, a device is
+never planned, and a host reached through a planned host (a guest's node, a play target's
+carrier) is planned too, else the load refuses.
+
+What a run does for a host other than itself, and what each does with a planned one:
+
+| Follow-up work | A planned host | Why |
+|---|---|---|
+| a converge or a play, with or without `--limit` | never reached; a limit naming it is refused | nothing answers there |
+| a hub of a limited run (`hubs_of`) | named in the report as planned and not refreshed; `hubs_of` of a planned host is empty | a hub refresh is a run against the hub |
+| the metrics server's scrape targets | left out | the target would be down until the installation; the flow that admits the scrape stays |
+| the scanner's inventory pulls | left out | nothing to pull |
+| a backup entry whose source is on planned hosts alone | the installed host that would run it runs none | its job would pull from a host that is not there |
+| the directory's join entry for a realm member | kept, and its join password asked | the entry belongs to the directory's run; the member joins with it at its installation |
+| a firewall rule on another host naming it, a DNS record, a lease, a route | kept | the model's own facts, which do not change at the installation |
+
+`fundament check` says what an installed host would wait on from planned hosts, one line per
+kind ([findings.md#finding-planned-service-waits](findings.md#finding-planned-service-waits),
+[findings.md#finding-planned-backup-waits](findings.md#finding-planned-backup-waits)), and
+leaves out the findings that are about running the host itself (a refused input, no connection,
+a host key's missing half, a delivered appliance's firmware): they come with the installation.
+A cluster member's or a seat's host key line that a planned host's binding needs is a refused
+input on the installed host until the half is committed; plan the cluster whole.
 
 ## Host keys
 
@@ -141,7 +173,7 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
   id variable are `community.proxmox`'s, which the core collection
   declares as a dependency (`galaxy.yml`, with the version range and why).
 - `fundament_os`, `{name, family, release, distributions}`, is on managed hosts
-  only, a parked one without it, read from the merged OS table: the one input of the converge's gate
+  only, a parked or planned one without it, read from the merged OS table: the one input of the converge's gate
   ([../converge/index.md#the-os-gate](../converge/index.md#the-os-gate)). No role
   reads it; a role reads the host's facts.
 - Each resolved role value appears twice: under `fundament_params` with its
@@ -182,7 +214,7 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
   to one group after character replacement are refused at load
   (`check_inventory`), and so is a host named like a fixed group
   (`inventory.FIXED_GROUPS`: Ansible's `all` and `ungrouped`, the
-  projection's `managed` and `parked`), whose pattern would match the group
+  projection's `managed`, `parked` and `planned`), whose pattern would match the group
   and the host at once. A computed `<axis>_<name>` group cannot collide
   with a host: a host name is a slug without `_`. A host named like the
   controller is refused as well

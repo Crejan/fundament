@@ -346,6 +346,24 @@ the community firmware for good acknowledges the line with that reason. A mirror
 empty slot is no finding: every run of the appliance's converge says that there is no key.
 Listed only.
 
+<a id="finding-planned-service-waits"></a>
+### A service only planned hosts provide
+
+`planned.waiting_services`: one line per service type with a service whose providers are all
+planned, not installed yet ([hosts.md#the-states](hosts.md#the-states)). What an installed host
+needs of that type is not there until one of the providers is installed; the rules for it are
+rendered already, so nothing changes at the installation but the service coming up. Not a
+failure of a run. Listed only: acknowledge the line while the site is live in steps, or install
+the host.
+
+<a id="finding-planned-backup-waits"></a>
+### Backup entries whose source is not installed
+
+`planned.waiting_backups`: one line for the entries an installed host would run against a
+source (a pool, a service) on planned hosts alone. The host runs none of them
+(`datasets.backups_on`), so its job does not fail every night against a host that is not there;
+installing the source host puts them back. Listed only.
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

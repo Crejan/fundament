@@ -66,7 +66,7 @@ def unkeyed_appliances(site: Site) -> list[str]:
     out = []
     mirror = f"{_CONVERGE}_firmware_mirror"
     for host in sorted(site.hosts):
-        if site.hosts[host].parked or site.hosts[host].kind != "appliance":
+        if not site.hosts[host].reached or site.hosts[host].kind != "appliance":
             continue
         params = params_for(site, host)
         slot = params.get(f"{_CONVERGE}_subscription_slot")

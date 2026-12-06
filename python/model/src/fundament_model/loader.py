@@ -71,6 +71,7 @@ from .load_net import (
     segments_of,
     validate_consoles,
     validate_hosts,
+    validate_planned,
     with_default_os,
 )
 from .load_ops import check_ops, jobs_of, maintenance_of, observability_of, vulnerabilities_of
@@ -704,6 +705,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
     site = with_default_os(c, site)  # before anything reads a host's os
     validate_hosts(c, site)
     validate_consoles(c, site)
+    validate_planned(c, site)
     c.problems += check_notes(site, site_dir)
     addresses, problems = resolve_addresses(site)
     c.problems += problems

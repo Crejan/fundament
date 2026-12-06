@@ -297,10 +297,11 @@ def test_the_slots_of_a_limited_run(site):
 
     refs = set(run_slots(site, ["anchor1"]))
     assert {"host/anchor1/ssh-host-key", "host/anchor1/wireguard-wgn"} <= refs
-    # command accounts it carries; identity accounts, people and the site always
+    # command accounts it carries, and the key the runner connects with
     assert {"account/anchor-sync/ssh-key", "account/diag-agent/ssh-key"} <= refs
-    assert {"account/svc-bind/password", "person/bob/certificate", "site/automation-key"} \
-        <= refs
+    assert "site/automation-key" in refs
+    # no identity account, person or site slot that no host of the run reads
+    assert not {r for r in refs if r.startswith("person/") or r == "account/svc-bind/password"}
     # nothing of another host, its services or its command accounts
     assert not {r for r in refs if r.startswith("host/") and not r.startswith("host/anchor1/")}
     # but for the boot service's install passphrase, which a machine replaces at enrolment

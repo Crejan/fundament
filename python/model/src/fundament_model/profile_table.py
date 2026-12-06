@@ -698,7 +698,8 @@ def carried_targets(site: Site, carrier: str) -> tuple[str, ...]:
     if carrier not in site.hosts or not converged(site, carrier):
         return ()
     return tuple(h for h in sorted(site.hosts) if site.hosts[h].reach == carrier
-                 and site.hosts[h].login is not None and site_role_list(site, h))
+                 and site.hosts[h].login is not None and site.hosts[h].reached
+                 and site_role_list(site, h))
 
 
 @per_site

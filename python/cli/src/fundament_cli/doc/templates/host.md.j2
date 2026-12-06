@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| Kind | {{ h.kind }}{% if h.parked %} (parked){% endif %}{% if h.disposable %}, disposable{% endif %} |
+| Kind | {{ h.kind }}{% if h.parked %} (parked){% endif %}{% if h.planned %} (planned){% endif %}{% if h.disposable %}, disposable{% endif %} |
 {% if h.travelling %}
 | Site | a travelling machine of site {{ h.travelling }}, which converges it; the part never does |
 {% endif %}

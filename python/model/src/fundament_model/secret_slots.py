@@ -825,12 +825,15 @@ def host_slots(site: Site, host: str) -> frozenset[str]:
 def run_slots(site: Site, targets: Iterable[str],
               hubs: Iterable[str] = ()) -> tuple[str, ...]:
     """The slots a converge of `targets` and its hub-only `hubs` gates: each host's
-    `host_slots`, pointers resolved to their owner, plus the site-wide ones (`site/*`,
-    every person, every identity account), less the setup codes. A `site/` slot the controller
-    plays read (`controller_reads`) is no site-wide one: it reaches a converge through a host
-    that reads it, or as a `generate` slot, which the gate makes. Nor is a slot a converge
-    writes (`written_slots`): the run gates it only where a target writes or reads it, a hub
-    running no role. One function for the runner and the pre-flight, which compare it."""
+    `host_slots`, pointers resolved to their owner, and, only where the run reaches every
+    installed host (a whole-site run), the site-wide ones (`site/*`, every person, every
+    identity account), less the setup codes and those only planned hosts read. A `site/` slot
+    the controller plays read (`controller_reads`) is no site-wide one: it reaches a converge
+    through a host that reads it, or as a `generate` slot, which the gate makes. Nor is a slot
+    a converge writes (`written_slots`): the run gates it only where a target writes or reads
+    it, a hub running no role. A limited run asks for what its hosts read and no more: the
+    lookup renders a ref for a host from its own set alone, so a slot no target reads is no
+    use to it. One function for the runner and the pre-flight, which compare it."""
     from .controller_reads import controller_refs  # mesh -> derived -> people read this one
 
     slots, shared, _ = derive(site)
@@ -839,7 +842,7 @@ def run_slots(site: Site, targets: Iterable[str],
     made = {d.ref for d in slots if d.slot.gate == "generate"}
     written = {w.ref: w.host for w in written_slots(site)}
     targets = set(targets)
-    out = {ref for ref, host in written.items() if host in targets}
+    out = {ref for ref, host in written.items() if host in targets} | runner_slots(site)
     for host in targets | set(hubs):
         # A carrier's converge gates nothing of the play targets behind it, a node's nothing
         # of its containers: a guest key its gate made would come too late for the guest the
@@ -848,6 +851,15 @@ def run_slots(site: Site, targets: Iterable[str],
         if host not in targets:
             refs -= written.keys()
         out |= {str(shared.get(ref, ref)) for ref in refs}
+    # A value only a planned host's converge can write does not exist yet: no gate asks for it.
+    unwritten = {ref for ref, host in written.items() if site.hosts[host].planned}
+    if not installed_hosts(site) <= targets:
+        return tuple(sorted(out - unwritten))
+    # What a planned host alone reads waits for its installation; a slot no host reads is
+    # asked as ever.
+    waiting = {str(shared.get(ref, ref)) for host in sorted(site.hosts)
+               if site.hosts[host].planned and converged(site, host)
+               for ref in _read_by_host(site, host, (slots, shared), carried=False)} - out
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
@@ -856,17 +868,35 @@ def run_slots(site: Site, targets: Iterable[str],
         if (ns == SITE and (ref not in played or ref in made)) or ns == "person" or (
                 ns == "account" and entity in map(ref_entity, identity)):
             out.add(str(shared.get(ref, ref)))  # plain text: it is written into run vars
-    return tuple(sorted(out))
+    return tuple(sorted(out - waiting - unwritten))
+
+
+def runner_slots(site: Site) -> set[str]:
+    """The `site/` slots the runner reads itself in every run, whoever the targets are: a
+    class slot that states `read_by: the runner` (the automation key it connects with), for a
+    class a host has."""
+    used = active_classes(site)
+    return {f"{SITE}/{cs.slot.key}" for name, cls in site.catalogue.classes.items()
+            if name in used for cs in cls.secrets
+            if cs.ns == SITE and cs.read_by == "the runner"}
+
+
+def installed_hosts(site: Site) -> set[str]:
+    """The hosts a whole-site converge targets: converged, and not parked or planned."""
+    return {h for h in site.hosts if site.hosts[h].kind != "device" and site.hosts[h].reached
+            and converged(site, h)}
 
 
 def awaited_slots(site: Site, targets: Iterable[str]) -> dict[str, str]:
     """Of the run's slots, those a target reads and a host that is no target writes -> that
-    host: the gate asks for such a value as for any missing one, naming the writer."""
+    host: the gate asks for such a value as for any missing one, naming the writer. A planned
+    writer is none: nothing can write the value before it is installed, and the check says
+    what waits on it."""
     slots, shared, _ = derive(site)
     targets = set(targets)
     read = {ref for host in targets for ref in _read_by_host(site, host, (slots, shared))}
     return {w.ref: w.host for w in written_slots(site)
-            if w.host not in targets and w.ref in read}
+            if w.host not in targets and w.ref in read and not site.hosts[w.host].planned}
 
 
 def converge_waves(site: Site) -> tuple[dict[str, int], list[str]]:

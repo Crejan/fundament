@@ -37,7 +37,7 @@ from . import runs
 
 DEFAULT_OUT = Path(".cache", "overview.html")
 # The tiers no converge reaches (`handbook.host_groups`).
-UNCONVERGED = ("play target", "not converged", "parked")
+UNCONVERGED = ("play target", "not converged", "parked", "planned")
 TIME = "%Y-%m-%d %H:%M UTC"
 
 

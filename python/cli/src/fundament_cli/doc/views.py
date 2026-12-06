@@ -455,6 +455,9 @@ def host_commands(site: Site, name: str, link: Linker) -> list[str]:
     ssh = f"`fundament ssh --site {where} {name}`"
     if h.parked:
         return ["parked: kept in the model, never converged or logged in to by the product"]
+    if h.planned:
+        return ["planned: not installed yet, so no run and no session reaches it; remove "
+                "`planned` from its host file to install it"]
     if h.travelling:
         return [f"a travelling machine of site {site.part.site}: not converged here; its site "
                 "converges it"]
@@ -478,7 +481,7 @@ def host_logins(site: Site, name: str) -> list[str]:
     """The identity groups whose members log in on the host: those the access entries admit
     on its classes; none on a host no converge sets up."""
     h = site.hosts[name]
-    if h.parked or h.travelling or not converged(site, name):
+    if not h.reached or h.travelling or not converged(site, name):
         return []
     return sorted(admitted(site, name))
 
@@ -525,7 +528,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "name": name, "note": h.note, "kind": h.kind, "classes": sorted(h.classes),
         "implied": sorted(classes_of(site, name) - set(h.classes)), "os": h.os or "",
         "os_defaulted": h.os_defaulted,
-        "parked": h.parked, "disposable": h.disposable,
+        "parked": h.parked, "planned": h.planned, "disposable": h.disposable,
         "travelling": site.part.site if h.travelling else None,
         "twin": site.part.site if h.twin else None,
         "hardware": {"name": h.hardware, "manufacturer": hw.manufacturer, "model": hw.model,
@@ -550,7 +553,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "names": [{"fqdn": n.fqdn, "address": n.address, "public": n.public,
                    "retired": n.retired} for n in names(site, name)],
         "roles": [{"role": r.role, "phase": r.phase} for r in roles],
-        "converged": converged(site, name) and not h.parked,
+        "converged": converged(site, name) and h.reached,
         "services": services_on(site, name),
         "flows_in": inbound, "flows_out": outbound,
         "mounts": [{"share": m.share, "server": m.server, "export": m.export, "path": m.path,
@@ -575,7 +578,7 @@ def host_rows(site: Site) -> list[dict[str, Any]]:
                     "parent": h.placement.parent if h.placement else "",
                     "addresses": ", ".join(a.address for a in addresses(site, name)
                                            if not a.retired),
-                    "parked": h.parked})
+                    "parked": h.parked, "planned": h.planned})
     return out
 
 

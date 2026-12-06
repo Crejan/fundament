@@ -42,6 +42,8 @@ class Targets:
     # Managed hubs no connection derives for, with why: reported before any play and
     # left out, so they never surface as an unreachable host mid-run.
     unreached: dict[str, dict[str, Any]] = field(default_factory=dict, compare=False)
+    # Hubs of the model that are planned, not installed yet: reported, never reached.
+    planned: dict[str, dict[str, list[str]]] = field(default_factory=dict, compare=False)
 
 
 def targets(site, inv, limits: list[str], no_hubs: bool = False,
@@ -49,7 +51,9 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False,
     """Without a limit every managed host; a limit names model hosts or classes, never a
     pattern, and adds the managed hubs of what it names unless `no_hubs`; a hub that is not
     managed is dropped and named, never reached by a play, and so is a managed hub no
-    connection derives for, with the finding that says why."""
+    connection derives for, with the finding that says why, and a hub that is planned, not
+    installed yet. Without a limit the targets are the managed hosts, which a planned host is
+    not."""
     managed = set(inv.groups.get(MANAGED, ()))
     if not limits:
         return Targets(tuple(sorted(managed)), ())
@@ -71,6 +75,9 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False,
             if site.hosts[name].travelling:
                 raise Refused(f"--limit {name}: a travelling machine of site {site.part.site}, "
                               "a device here; its site converges it, the part never does")
+            if site.hosts[name].planned:
+                raise Refused(f"--limit {name}: planned, not installed yet; remove `planned` "
+                              "from its host file to install it")
             if name not in inv.hosts or site.hosts[name].parked:
                 raise Refused(f"--limit {name}: a parked host or a device is never converged")
             chosen.add(name)
@@ -88,10 +95,11 @@ def targets(site, inv, limits: list[str], no_hubs: bool = False,
     rows = {h: {k: sorted(v) for k, v in e.items()} for h, e in sorted(hubs.items())}
     findings = unreachable_targets(site) if rows else {}
     kept = {h: e for h, e in rows.items() if h in managed and h not in findings}
+    waiting = {h: e for h, e in rows.items() if site.hosts[h].planned}
     return Targets(tuple(sorted(chosen)), tuple(kept), kept,
-                   {h: e for h, e in rows.items() if h not in managed},
+                   {h: e for h, e in rows.items() if h not in managed and h not in waiting},
                    {h: {**e, "why": findings[h].line} for h, e in rows.items()
-                    if h in managed and h in findings})
+                    if h in managed and h in findings}, waiting)
 
 
 def _merge(lists: list[tuple[RoleEntry, ...]], tier: str) -> tuple[RoleEntry, ...]:

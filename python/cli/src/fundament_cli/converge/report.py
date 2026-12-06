@@ -87,6 +87,9 @@ def text(report: dict[str, Any]) -> str:
     for hub, entry in report.get("dropped", {}).items():
         lines.append(f"hub {hub} dropped: {', '.join(entry['reasons'])} (for "
                      f"{', '.join(entry['for'])}); not managed, its refresh is not this run's")
+    for hub, entry in report.get("planned", {}).items():
+        lines.append(f"hub {hub} dropped: {', '.join(entry['reasons'])} (for "
+                     f"{', '.join(entry['for'])}); planned, not installed yet")
     for hub, entry in report.get("unreached", {}).items():
         lines.append(f"hub {hub} dropped: {', '.join(entry['reasons'])} (for "
                      f"{', '.join(entry['for'])}); no connection derives ({entry['why']})")

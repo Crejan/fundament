@@ -329,7 +329,7 @@ A run refuses these hosts as targets until the model gives them a connection:
 
 - desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (192.0.2.84: no rule on desk1 admits it; 2001:db8:0:20::84: no rule on desk1 admits it)
 
-No run reaches [acme1](hosts/acme1.md), [old1](hosts/old1.md), [sw1](hosts/sw1.md), [ups1](hosts/ups1.md), [vm1](hosts/vm1.md): parked, a device, or without the `managed` class.
+No run reaches [acme1](hosts/acme1.md), [old1](hosts/old1.md), [sw1](hosts/sw1.md), [ups1](hosts/ups1.md), [vm1](hosts/vm1.md): parked, planned, a device, or without the `managed` class.
 
 ## Plays outside the converge
 

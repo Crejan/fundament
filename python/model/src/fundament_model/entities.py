@@ -727,6 +727,9 @@ class Host:
     login: dict[str, str] | None = None  # {user, become}
     reach: str | None = None  # the carrier host
     parked: bool = False  # kept in the model, reached by no converge
+    # In the model and its derived sets, not installed yet: no run reaches it, and nothing a
+    # run does for another host (a scrape, a pull) takes it in; removing the word installs it.
+    planned: bool = False
     cloud: CloudPlacement | None = None  # a cloud_vm's booking
     # An OS definition's key: the host file's, on a managed host without one the site's
     # `default_os`; None: only on a host without `managed`.
@@ -756,6 +759,12 @@ class Host:
     # the site converges; a guest of the site the part runs a twin of, converged here.
     travelling: bool = False
     twin: bool = False
+
+    @property
+    def reached(self) -> bool:
+        """Whether a run may reach the host: neither parked nor planned. A device is no host
+        of a run by its kind."""
+        return not (self.parked or self.planned)
 
 
 @dataclass(frozen=True)

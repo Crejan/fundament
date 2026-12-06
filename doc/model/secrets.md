@@ -412,9 +412,15 @@ its binding probes the quota (`bindings.backup_reads`).
 
 `run_slots(site, targets, hubs)` gives the slots a converge of its targets
 and hub-only hosts gates, sorted, each pointer resolved to its owner: what
-every host of the run reads and its converge writes, plus, whatever the
-hosts, every `site/` ref but a [written one](#a-slot-a-converge-writes), every `person/` ref (people are the
-directory's, not a host's) and the refs of every identity account. One
+every host of the run reads and its converge writes, plus the slots the
+runner itself reads (the automation key: a class slot that states
+`read_by: the runner`) and, where the run reaches every installed host,
+every `site/` ref but a [written one](#a-slot-a-converge-writes), every `person/` ref
+(people are the directory's, not a host's) and the refs of every identity account,
+less those only planned hosts read ([inventory.md#planned-hosts](inventory.md#planned-hosts)):
+they wait for the installation. A limited run gates none of the site-wide ones that no host of
+it reads: a lookup renders a ref for a host from its own scope alone, so one more would be of
+no use to it. A slot only a planned host's converge writes is gated by no run. One
 scope for both, so what the gate creates and what a lookup may read
 cannot drift apart. A provider slot a controller play reads
 (`controller_refs`: the mesh's management token, a cloud account's or the

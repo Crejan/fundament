@@ -1291,13 +1291,17 @@ Around a release upgrade the gate refuses rather than warns:
 
 ## Targets and hubs
 
-- No `--limit`: every managed host.
+- No `--limit`: every managed host that is installed. A host with `planned: true` is not
+  installed yet and is none of them
+  ([../model/inventory.md#planned-hosts](../model/inventory.md#planned-hosts)), so a site that
+  goes live in steps runs its installed part with the one plain command, without `--limit` and
+  without `--no-hubs`.
 - `--limit NAME`, repeatable: a model host or a class, never a pattern. A name that is both
-  or neither, a parked host and an empty class are refused.
+  or neither, a parked or planned host and an empty class are refused.
 - Every limit adds the managed hosts `hubs_of` names as `hub_only`, unless `--no-hubs`. A hub
   the product does not manage is dropped and reported. So is a managed hub no connection derives
   for, with the finding that says why: the summary names it before any play runs, never
-  as an unreachable host mid-run. A hub-only host runs no role yet, so leaving it out loses no
+  as an unreachable host mid-run. A hub that is planned is dropped and reported as planned. A hub-only host runs no role yet, so leaving it out loses no
   refresh. The summary's `hub <name>: <reasons> (for <targets>)` line says each added hub and why.
 - A container guest of presence `on-demand` is the operator's to run. Each tier play asks
   its node first (`incus info` or `pct status`, before facts are gathered): a guest that is stopped
@@ -1306,6 +1310,14 @@ Around a release upgrade the gate refuses rather than warns:
   unreachable; a run whose only target it is fails with that line. Asked in the play, not by the
   pre-flight: the node's tier in the same run may just have created and started it, and only the
   node holds the state. The node is a contacted host of the run.
+
+The secret gate asks a run for the slots its hosts read (`secret_slots.run_slots`): each
+target's and hub's own, the runner's (the automation key), and no other. A converge that
+reaches every installed host asks, besides, for every site-wide slot (`site/...` but a provider
+slot only controller plays read, every enabled person's, every identity account's), less those
+only planned hosts read, which wait for their installation. A limited run asks for none of
+them: the lookup renders a ref for a host from that host's own set, so a slot no target reads
+would be no use to it. A slot a planned host's converge writes is asked of no run.
 
 `targets.tier_roles` gives per tier one role order that every managed host's role list is a
 subsequence of, computed over the whole site so a limited run has the same order; ties break

@@ -34,7 +34,7 @@ refused.
 ### The states
 
 Whether a run reaches a host is a state, not a kind: it follows from the host's
-classes, `login`, `parked` and the kind `device`. Managed and converged name one
+classes, `login`, `parked`, `planned` and the kind `device`. Managed and converged name one
 state (`people.converged`).
 
 | State | Which host | Reached by | Runs roles | Tier | Slots | In the inventory |
@@ -43,6 +43,7 @@ state (`people.converged`).
 | unmanaged | no `managed`, no `login`, not parked, no device | the connection the projection carries, where one derives; a whole-site converge leaves it out | not by a whole-site converge, which targets the group `managed`; by a playbook `fundament play` runs against it, as the appliance's own ([../network.md#the-appliance](../network.md#the-appliance)) | `fundament_tier` is projected; a tier play reaches it only through a `--limit` naming it | its classes', its services', its interfaces' and BMC's; no host key | yes, its axis groups, not `managed` |
 | play target | `login` (and optionally `reach`), no `managed` | ssh with its own login, through its carrier where it names one ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)) | not by a whole-site converge; its site roles run on its carrier (`fundament play linux.site_roles`), never in a tier play | `fundament_tier` is projected; a tier play reaches it only through a `--limit` naming it | `ssh-host-key` (gate `stop`, its key lines, imported), `become-password` with `sudo-password` | yes, with its login; none derives: a check finding |
 | parked | `parked: true` | nothing; a `--limit` naming it is refused | none: its role list is empty | none | its host rows still derive (a managed one keeps its `ssh-host-key`); none of its classes', since it leaves every derived host set | only in the group `parked`, with name and kind ([inventory.md#parked-hosts](inventory.md#parked-hosts)) |
+| planned | `planned: true` | nothing; a `--limit` naming it is refused, and a limit's hub that is planned is reported and left out | none: no run reaches it, though its role list derives as for any managed host | none | its own, which the run that installs it asks for; a slot only it reads is no other run's | only in the group `planned`, with name and kind ([inventory.md#planned-hosts](inventory.md#planned-hosts)) |
 | device | kind `device` | nothing; a `--limit` naming it is refused | none | none projected | what its classes, interfaces or hardware row declare (a BMC) | never |
 
 ### Guests and placement
@@ -343,7 +344,7 @@ family, which has no consumer.
 their meaning is the README's. `params` (the host's role values, any
 option its roles declare and no binding writes, the first level) is
 [roles.md#parameter-values](roles.md#parameter-values);
-`login`, `reach` and `parked` are
+`login`, `reach`, `parked` and `planned` are
 [inventory.md](inventory.md); a cloud VM's `placement` is
 [cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement).
 

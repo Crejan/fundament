@@ -94,6 +94,8 @@ def reach(site, inv, host: str, site_dir: Path | None = None) -> Reach:
                       f"{inv.unreachable[host]}")
     if site.hosts[host].parked:
         raise Refused(f"{host}: parked; a parked host has no connection")
+    if site.hosts[host].planned:
+        raise Refused(f"{host}: planned, not installed yet; it has no connection")
     if variables.get("ansible_connection") == PCT_CONNECTION:
         return Reach(variables["fundament_parent"], int(variables[PCT_VMID]))
     if not variables.get("ansible_host") or variables.get("ansible_connection"):

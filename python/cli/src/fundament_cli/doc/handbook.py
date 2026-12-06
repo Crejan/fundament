@@ -33,7 +33,7 @@ from fundament_model.people import converged
 from fundament_model.policy_lock import LOCK_FILE, lock_finding, proposed_finding
 from fundament_model.profile_table import PREDICATES, carried_targets, input_roles
 from fundament_model.secret_site import view
-from fundament_model.secret_slots import host_slots, run_slots
+from fundament_model.secret_slots import host_slots, installed_hosts, run_slots
 from fundament_model.vulns import FILE as VULNS_FILE
 from fundament_model.vulns import active as active_acknowledgements
 from fundament_secrets.generators import generator
@@ -127,6 +127,8 @@ def _tier(site: Site, host: str) -> str:
     h = site.hosts[host]
     if h.parked:
         return "parked"
+    if h.planned:
+        return "planned"
     if h.kind == "appliance":
         return "appliance"
     if not converged(site, host):
@@ -134,7 +136,7 @@ def _tier(site: Site, host: str) -> str:
     return tier_of(site, host) or "not converged"
 
 
-TIER_ORDER = (*TIERS, "play target", "not converged", "parked")
+TIER_ORDER = (*TIERS, "play target", "not converged", "parked", "planned")
 # One line per heading of the start page's host groups (roles.md, Tiers).
 TIER_WORDS = {
     "appliance": "hosts of kind appliance, the network's firewall and router.",
@@ -148,7 +150,9 @@ TIER_WORDS = {
            "run on a host refreshes them.",
     "play target": "hosts no converge runs; a play reaches them with their own login.",
     "not converged": "hosts no run reaches: devices, or hosts without the class `managed`.",
-    "parked": "hosts kept in the model that no converge reaches."}
+    "parked": "hosts kept in the model that no converge reaches.",
+    "planned": "hosts in the model and its derived sets that are not installed yet; no run "
+               "reaches them."}
 
 
 def host_groups(site: Site) -> list[dict[str, Any]]:
@@ -270,7 +274,7 @@ def secrets(site: Site, site_dir: Path, link: Linker) -> dict[str, Any]:
     for play, refs in sorted(controller_refs(site).items()):
         for ref in refs:
             plays.setdefault(ref, []).append(f"`{play}`")
-    site_wide = set(run_slots(site, ()))
+    site_wide = set(run_slots(site, installed_hosts(site)))
     pointers: dict[str, list[str]] = {}
     for pointer, owner in sorted(slots_view.shared.items()):
         pointers.setdefault(owner, []).append(pointer)
@@ -381,7 +385,7 @@ def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, di
     guest play where a guest's run is the operator's, and one that names no profile role and
     targets no type, of a collection the site runs. Never the pack of a part: its command
     starts it."""
-    live = [h for h in sorted(site.hosts) if not site.hosts[h].parked]
+    live = [h for h in sorted(site.hosts) if site.hosts[h].reached]
     types = {s.type for s in site.services.values() if providers(site, s.name)}
     used = {_collection(r.role) for h in live for r in input_roles(site, h)}
     profile_roles = _profile_roles(site)
@@ -415,7 +419,7 @@ def operations(site: Site, site_dir: Path, playbooks: dict[str, dict[str, Any]],
     site by what they do."""
     name = site_dir.name
     unreached = unreachable_targets(site)
-    managed = {h for h in site.hosts if converged(site, h) and not site.hosts[h].parked}
+    managed = {h for h in site.hosts if converged(site, h) and site.hosts[h].reached}
 
     def hubs(host: str) -> tuple[list[str], list[str]]:
         kept, left = [], []
@@ -445,7 +449,7 @@ def operations(site: Site, site_dir: Path, playbooks: dict[str, dict[str, Any]],
                   if any(r.role == views.APPLIANCE_ROLE for r in role_list(site, h))]
     carried = [{"target": t, "carrier": c} for c in sorted(managed)
                for t in carried_targets(site, c)]
-    guests = [h for h in sorted(site.hosts) if not site.hosts[h].parked
+    guests = [h for h in sorted(site.hosts) if site.hosts[h].reached
               and operator_run(site, site.hosts[h])]
     kinds = [kind for kind, _ in PLAY_KINDS] + [LIFECYCLE]
     plays = [(kind, of_kind) for kind in kinds if (of_kind := [
@@ -457,7 +461,7 @@ def operations(site: Site, site_dir: Path, playbooks: dict[str, dict[str, Any]],
             "guests": guests, "plays": plays, "release": site.info.release,
             "lock_file": LOCK_FILE, "lock": lock, "proposed": proposed,
             "elsewhere": [link("host", h) for h in sorted(site.hosts) if _tier(site, h)
-                          in ("not converged", "parked")]}
+                          in ("not converged", "parked", "planned")]}
 
 
 # --- findings ------------------------------------------------------------------------------
@@ -514,6 +518,10 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
     "unread_slots": (("Secret slots nothing reads", "slot-unread", None),),
     "unkeyed_appliances": (("Delivered appliances without business firmware",
                             "appliance-no-subscription", None),),
+    "planned_findings": (
+        ("Backup entries whose source is not installed", "planned-backup-waits",
+         "backup entries "),
+        ("A service only planned hosts provide", "planned-service-waits", None)),
 }
 
 

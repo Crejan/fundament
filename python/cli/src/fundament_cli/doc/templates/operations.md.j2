@@ -31,7 +31,7 @@ A run refuses these hosts as targets until the model gives them a connection:
 {% endif %}
 {% if o.elsewhere %}
 
-No run reaches {{ o.elsewhere | join(", ") }}: parked, a device, or without the `managed` class.
+No run reaches {{ o.elsewhere | join(", ") }}: parked, planned, a device, or without the `managed` class.
 {% endif %}
 {% if o.appliances or o.carried or o.guests %}
 

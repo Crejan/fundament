@@ -88,7 +88,7 @@ def ref_text(site: Site, ref: Ref, link: Linker) -> str:
 
 
 def _targets(site: Site) -> list[str]:
-    return [h for h in sorted(site.hosts) if not site.hosts[h].parked
+    return [h for h in sorted(site.hosts) if site.hosts[h].reached
             and site.hosts[h].kind != "device"
             and (converged(site, h) or site.hosts[h].login is not None)]
 

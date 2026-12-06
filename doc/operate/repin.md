@@ -806,6 +806,20 @@ The seat's NVIDIA driver is the pinned one unless the hand test moves it
 ([../workstation.md#nvidia_desktop](../workstation.md#nvidia_desktop)); `desktop_kiosk`, `kde_desktop` and
 `cloud_node_image` are not changed for 26.04 yet and keep their GDM and GNOME Shell settings.
 
+### A host that is not installed yet stays in the model
+
+From the release with `planned: true` in a host file ([../model/inventory.md#planned-hosts](../model/inventory.md#planned-hosts)).
+A site that goes live in steps writes it on each host of a later step instead of parking it, and
+removes it at the installation. A site that has nothing to install in steps writes nothing, and
+the pin moves with no change here. What moves with the release at every site:
+
+| File or step | Change |
+|---|---|
+| `hosts/<host>.yml`, `planned: true` | for each host the site does not install yet; the host keeps its services, flows and derived sets, and no run reaches it. A host that was `parked` only to stay out of a run is planned instead; the services its class provides and the flows from it then load as they do for any host. Remove the word to install |
+| `fundament secret slots` | a limited converge no longer asks for every site-wide slot: it asks for the slots its hosts read and the automation key; a converge of every installed host still asks for all, less those only planned hosts read |
+| `fundament check` | a line per kind for what an installed host would wait on from planned hosts: acknowledge it in `acknowledged.yml` with its reason while the step lasts |
+| `fundament converge` | with no `--limit` and no `--no-hubs`: exactly the installed hosts |
+
 ### A tunnel is rendered from the model and its key slots
 
 From the release where `fundament.network.wireguard` renders every wireguard interface of a managed host

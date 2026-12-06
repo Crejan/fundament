@@ -51,9 +51,11 @@ fundament converge --limit <host or class> --no-hubs
 ```
 
 - `--limit` names a model host or a class, repeatable, never a pattern. Without `--limit` the run
-  takes every managed host: one not yet installed fails as unreachable (exit 1) while the others
-  go on, and the gate has written its host key's half before it was ever reached
-  ([question b](#b-what-trust-does-a-first-contact-get)).
+  takes every managed host that is not `planned`: one not yet installed and not planned fails as
+  unreachable (exit 1) while the others go on, and the gate has written its host key's half
+  before it was ever reached ([question b](#b-what-trust-does-a-first-contact-get)). A site that
+  goes live in steps plans the hosts that are not there ([A site that goes live in
+  steps](#a-site-that-goes-live-in-steps)).
 - A chat server of the site writes bots that other hosts read: converge its host before them, or
   in one run with them ([The chat server's bots](#the-chat-servers-bots)).
 - `--no-hubs` keeps out the hubs a limit adds. Use it until the hubs exist ([question a](#a-skipping-the-hubs-before-the-monitoring-hub-exists)).
@@ -71,7 +73,7 @@ the public halves of the last one are uncommitted) and the store `usable`.
 
 | Run | May start when | Leaves |
 |---|---|---|
-| Any converge | every `stop` slot of the run imported: the targets' own (`host/<target>/...`) and, from the first run on, every site-wide one (`site/...` but a provider slot only controller plays read, every enabled person's, every identity account's: `secret_slots.run_slots`); a chat bot its chat server's converge writes only where a target reads it and that server is no target, naming the server; else exit 3 naming them all. The targets load without a refused input (`fundament check` shows none for them), else the pre-flight refuses with exit 2 | public halves to commit (`commit:` lines) |
+| Any converge | every `stop` slot of the run imported: the targets' own and the hubs' (`host/<target>/...`), the one the runner connects with (`site/automation-key`) and what the targets read of the site-wide ones; a run that reaches every installed host asks for every site-wide one (`site/...` but a provider slot only controller plays read, every enabled person's, every identity account's), less those only a planned host reads (`secret_slots.run_slots`); a chat bot its chat server's converge writes only where a target reads it and that server is no target, naming the server; else exit 3 naming them all. The targets load without a refused input (`fundament check` shows none for them), else the pre-flight refuses with exit 2 | public halves to commit (`commit:` lines) |
 | The appliance's play | the box installed (by hand, or a router VM its node's converge created); its slots filled by `init` or `put`; its host key imported where it is a play target | the policy on the box |
 | A hypervisor's first converge | the machine installed with the automation key in root's key file | its half and its generated slots; the guests it creates, absent before |
 | A cluster member's first converge | `public/host/<member>/cluster-key.pub` and `public/host/<member>/ssh-host-key.pub` committed, the quorum device's half too: the cluster binding refuses the member without them ([../virt.md#proxmox_cluster](../virt.md#proxmox_cluster)). A half that is not the host's live key makes the probe refuse it ([question b](#b-what-trust-does-a-first-contact-get)): adopt the live key instead (`fundament secret put host/<member>/ssh-host-key --from-file <its private key file>`), or plan the `--rekey` run | |
@@ -180,6 +182,25 @@ The appliance is not converged. Its plays take `-e fundament_firewall=<host>`
   pair a hand-installed box made. A play target's host key is imported before its play; missing,
   the run scans it, names the fingerprint and the ref, and exits 3
   ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
+
+## A site that goes live in steps
+
+The model holds the whole site, and a first step installs part of it. Mark each host of a later
+step `planned: true` in its host file ([../model/hosts.md#the-states](../model/hosts.md#the-states)):
+it keeps its services, flows and every derived set, so the rules the installed hosts render for
+it and `policy.lock` are what they will be, and no run reaches it. Not `parked`: that leaves the
+host out of every derived set, so the services its class provides and the flows from it stop
+loading and its rules leave `policy.lock`, to come back at the installation.
+
+- `fundament converge`, with no `--limit` and no `--no-hubs`, reaches exactly the installed
+  hosts. A hub of a limited run that is planned is named in the summary and left out.
+- The gate asks the run for what its hosts read. A slot only planned hosts read is asked of
+  no run until the host is installed.
+- `fundament check` says once per kind what an installed host would wait on from the planned
+  ones ([../model/findings.md#finding-planned-service-waits](../model/findings.md#finding-planned-service-waits)).
+  Acknowledge the line while the step lasts, or install the host.
+- Installing a host is removing `planned: true`: commit, then converge it as
+  [The order of the first hosts](#the-order-of-the-first-hosts) says. Nothing else in the site changes.
 
 ## Three questions
 

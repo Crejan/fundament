@@ -133,6 +133,8 @@ def _hosts(site: Site, login: str, person: Person | None) -> list[Holder]:
     out = []
     for name in sorted(site.hosts):
         host = site.hosts[name]
+        if host.planned:
+            continue  # nothing of the person is there until a converge installs the host
         if host.kind == "appliance":
             out.append(Holder("root key", name, detail="an appliance's root keys are seeded "
                               "once; no converge rewrites them",
@@ -300,7 +302,7 @@ def _network(site: Site, login: str) -> list[Holder]:
                                   detail="the session is the party's",
                                   do="end the person's session at the relying party"))
     for name in sorted(site.hosts):
-        if not site.hosts[name].parked and converged(site, name) and any(
+        if site.hosts[name].reached and converged(site, name) and any(
                 e.role == HYPERVISOR_ROLE for e in role_list(site, name)):
             out.append(Holder("hypervisor GUI", name, detail="its web interface has logins of "
                               "its own realm, which no role writes",
@@ -312,7 +314,7 @@ def _data(site: Site, login: str, person: Person | None) -> list[Holder]:
     """What a converge or a hand takes away, and what only a hand knows of."""
     out = []
     for name in sorted(site.hosts):
-        if site.hosts[name].parked or not converged(site, name):
+        if not site.hosts[name].reached or not converged(site, name):
             continue
         if exports := sorted(s.export for s in scratch_shares_on(site, name)):
             out.append(_asked("scratch", name, "scratch", login, login, {"exports": exports}))
