@@ -151,7 +151,7 @@ Proposed, not decided. Nothing is built.
    GNOME session left on Xorg, and the kiosk's lock keys are the ones it reads.
 3. Its display manager is LightDM with `lightdm-gtk-greeter`. It keeps greeter and session on the
    one system server, which is what a console session captures, and both login modes with it; the
-   claim's preselection carries over. This is the operator's to weigh ([below](#the-operators-to-weigh)).
+   claim's preselection carries over. Chosen on 2026-12-06 ([below](#the-display-manager)).
 4. A 26.04 seat offers X sessions only. A Wayland session chosen at the greeter would leave the
    console session with nothing it can show.
 5. The application set stays: the profile's `ubuntu-desktop` metapackage is still installed, and
@@ -161,7 +161,7 @@ Proposed, not decided. Nothing is built.
    under which DCV does not work, by SDDM under the same desktop. Nothing is built for a fallback
    before it is needed.
 
-### The operator's to weigh
+### The display manager
 
 The vendor's supported display manager cannot give the 26.04 seat its password greeter.
 
@@ -171,7 +171,12 @@ The vendor's supported display manager cannot give the 26.04 seat its password g
 | B. GDM only | the vendor's display manager. Automatic login only: a realm member types no password, gets no ticket and cannot use a home mounted with Kerberos; `password_greeter` ends on 26.04 and nothing replaces it yet |
 | C. The seats stay on 24.04 | nothing to build; they mount no NFS share over TLS until they move |
 
-Recommended: A. B takes away what the site's realm members have today.
+Chosen on 2026-12-06: A, LightDM, SDDM if it fails. The mayor chose it on the merits, under the
+operator's standing word to choose the best-suited option and say which, and reported it to the
+operator. B takes away what the site's realm members have today. C is what the operator decided
+against: their direction of 2026-12-06 has the 26.04 seat built for the hand test. The record
+stays proposed; the hand test decides, and what it shows turns it into the accepted record or into
+another candidate.
 
 ## Consequences
 
