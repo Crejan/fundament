@@ -1,0 +1,20 @@
+# Managed by fundament.network.network_interfaces: loads the table netdev fundament_uplink_egress
+# before any link is configured, so the uplink is never up without it. No ExecStop: a stopped
+# unit keeps the filter.
+[Unit]
+Description=fundament uplink egress filter (nft table netdev fundament_uplink_egress)
+DefaultDependencies=no
+{% set devices = network_interfaces_egress.ports | map('replace', '-', '\\x2d') | map('regex_replace', '^(.*)$', 'sys-subsystem-net-devices-\\1.device') | join(' ') %}
+Wants=network-pre.target {{ devices }}
+After=nftables.service {{ devices }}
+Before=network-pre.target systemd-networkd.service NetworkManager.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/fundament/uplink-egress.nft
+ExecReload=/usr/sbin/nft -f /etc/fundament/uplink-egress.nft
+
+[Install]
+WantedBy=sysinit.target

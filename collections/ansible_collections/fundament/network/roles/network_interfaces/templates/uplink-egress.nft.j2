@@ -1,0 +1,20 @@
+#!/usr/sbin/nft -f
+# Managed by fundament.network.network_interfaces: nothing tagged and nothing with a source MAC
+# but the uplink's leaves the uplink. A VLAN or a macvlan that a user of NetworkManager puts on
+# top of it shows up here as one or the other. Replaces its own table alone, never a flush
+# ruleset.
+
+table netdev fundament_uplink_egress
+delete table netdev fundament_uplink_egress
+
+table netdev fundament_uplink_egress {
+{% for port in network_interfaces_egress.ports %}
+	chain egress_{{ loop.index }} {
+		type filter hook egress device {{ port | to_json }} priority 0; policy accept;
+		ether type { 8021q, 8021ad } counter drop
+		# A bond's member sends LACP and LLDP with its own address.
+		ether type { 0x8809, 0x88cc } accept
+		ether saddr != {{ network_interfaces_egress.mac }} counter drop
+	}
+{% endfor %}
+}

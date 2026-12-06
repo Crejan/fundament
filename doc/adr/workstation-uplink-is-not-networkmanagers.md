@@ -326,3 +326,54 @@ polkit having been off; the udev rule of 2.7; Ubuntu 22.04, Ubuntu 26.04 and Deb
 
 15. NetworkManager, `nm_auth_manager_check_authorization` ("succeeding for root"):
     <https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/1.52.1/src/core/nm-auth-manager.c>
+
+- 2026-12-06: items 2.1 and 2.6 stated limits that are **closed**. The requirement of the right stands as
+  decided; what changes are two verdicts. The mayor chose to close both on the operator's words quoted
+  under "The operator's decision" ("Close what goes beyond the lab interfaces where the product's
+  configuration can").
+  - **2.1 a device on top of the uplink.** The statement that a filter on what leaves the uplink "would be
+    a new mechanism" and that "neither is built" is wrong now: the role `network_interfaces` loads an
+    nftables table `netdev fundament_uplink_egress` on the egress of each port the uplink leaves by (the
+    port, or a bond's members), from `fundament-uplink-egress.service`, ordered before networkd and
+    NetworkManager. It drops a frame with a VLAN tag and a frame whose source MAC is not the uplink's,
+    but a bond member's LACP and LLDP. A VLAN or a macvlan on the uplink can still be created through
+    NetworkManager and sends nothing; one on a lab port is untouched. The verdict is closed, with the kernel
+    needed as the stated limit: the hook is the kernel's from 5.16, so on an older running kernel the role
+    says so and loads nothing, and the item stays a limit there.
+  - **2.6 a member of `sudo` or `netdev`.** The product's rule returns `auth_admin_keep` for
+    `settings.modify.system` too to everyone without the right, and its file name sorts before the
+    distribution's. In the table of the first correction the last row now reads: `settings.modify.system`
+    an administrator for every user without the right, a member of `sudo` or `netdev` at the seat
+    included; `reload`, `checkpoint-rollback`, `settings.modify.hostname` and `settings.modify.global-dns`
+    as NetworkManager's policy has them.
+
+  Measured on 2026-12-06 on a Debian 13 guest, kernel 6.17.2, nftables 1.1.3, in a user and network
+  namespace of the test's own (a veth pair, a bond of two veth ends in active-backup, a VLAN and a macvlan
+  on top, a raw socket for the control frames; counters of the table's rules and the sender's errno):
+  - untagged frames of the uplink's own address pass; a VLAN child's frames and a macvlan's are dropped
+    and counted, a plain port as a bond uplink hooked on its members (the hook on the bond device and on a
+    member both drop the VLAN child's frames, the tag being the frame's metadata at the hook);
+  - a frame with a foreign source MAC and an IP ethertype is dropped and refused to the sender (ENOBUFS);
+    the same frame with the LLDP or the slow-protocol ethertype passes. Without that exemption an
+    802.3ad bond's member's LACPDUs, sent with the member's permanent address, hit the source rule
+    (five in four seconds, with a peer bond on a veth);
+  - the hook returns when a deleted port is created again under its name (counters rose after);
+  - `nft -c -f` of the rendered file passes with the port present and absent, and loading the file twice
+    gives the same table;
+  - polkit reads the rule files "in lexical order based on the basename of each file", both directories
+    together (`polkit(8)` of `polkitd` 126-2, Debian 13); the distribution's rule is
+    `org.freedesktop.NetworkManager.rules` (`network-manager` 1.52.1-1), so `50-network.rules` is first.
+    The rendered rule and that file were evaluated together for a holder, a user in no group, and a member
+    of `sudo`, of `netdev` and of both `sudo` and the holder's group, over every action of the first
+    correction's table and three of the actions left alone: a user without the right gets
+    `auth_admin_keep` for the four asked actions, a holder `yes` for all but the two on the machine, the
+    others unchanged. That evaluation runs the two rules' JavaScript in node against a stand-in for
+    polkit's `addRule`, `Result` and the first-answer rule; the packages' files came from Debian's signed
+    archive and were unpacked into a scratch directory, nothing installed.
+
+  Not verified: any real workstation; the filter on a real NIC and its driver (offloads); the boot order,
+  that the unit loads before networkd takes the uplink; a bond with LACP against a switch; the unit and
+  the converge's first run and a pinned rename; NetworkManager under the
+  filter; polkit and NetworkManager themselves for `settings.modify.system` (this session ran neither, nor
+  the distribution's rule beyond reading it); Ubuntu 22.04, 24.04 and 26.04, and Debian 12, for the kernel
+  (the version only) and for `CONFIG_NETFILTER_EGRESS`.

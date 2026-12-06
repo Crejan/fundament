@@ -4,7 +4,8 @@ argument_specs:
     short_description: Stable interface names and the netplan of a host
     description:
       - Pins the host's physical ports, writes the netplan rendered from the model, gives the
-        uplink to networkd and keeps NetworkManager off it, and applies on change with the
+        uplink to networkd and keeps NetworkManager off it, lets nothing tagged or foreign leave the
+        uplink, and applies on change with the
         session surviving the apply. Ports the model declares nothing for stay out of netplan,
         left to self-service.
     options:
@@ -20,6 +21,11 @@ argument_specs:
         type: str
         required: true
         description: The uplink's interface name. Bound.
+      network_interfaces_egress:
+        type: dict
+        required: true
+        description: The ports the uplink leaves by (`ports`, a bond's members or the uplink
+          itself) and the one source MAC its frames carry (`mac`). Bound.
       network_interfaces_unmanage_bmc_nic:
         type: bool
         default: false

@@ -4,11 +4,14 @@
 // two actions stay with NetworkManager's own default.
 // Everyone else asks an administrator for what changes a connection or a device: NetworkManager
 // lets any user at the machine keep connections of their own and connect or disconnect devices,
-// which reaches beyond the ports that are the holders'.
+// and the distribution's own rule lets a member of sudo or netdev at the seat change system
+// connections; both reach beyond the ports that are the holders'. This rule is read before the
+// distribution's and the first answer stands.
 polkit.addRule(function(action, subject) {
     var machine = ["org.freedesktop.NetworkManager.settings.modify.hostname",
                    "org.freedesktop.NetworkManager.settings.modify.global-dns"];
     var holders_only = ["org.freedesktop.NetworkManager.settings.modify.own",
+                        "org.freedesktop.NetworkManager.settings.modify.system",
                         "org.freedesktop.NetworkManager.network-control",
                         "org.freedesktop.NetworkManager.enable-disable-network"];
     if (action.id.indexOf("org.freedesktop.NetworkManager.") != 0) {

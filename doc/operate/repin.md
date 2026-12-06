@@ -686,6 +686,28 @@ its console at hand first and run
 | autoconfigured IPv6 address, DHCPv6 identity | may differ from before |
 | a boot with the uplink's cable out | waits for networkd's wait-online |
 
+### Nothing tagged or foreign leaves a workstation's uplink
+
+From the release where `network_interfaces` loads an nftables filter on the egress of the ports a
+workstation's uplink leaves by ([../network.md#interfaces](../network.md#interfaces)), and
+`workstation_network` asks an administrator for `settings.modify.system` of everyone without
+`network-admin`. No site file changes, with one exception: the uplink port needs a `mac` (the load
+refuses a port that leases without one already; a static address on a flagged uplink did not need
+one). Run `fundament converge --check` first. The hand check
+([../network.md#hand-check-the-uplink-of-a-workstation](../network.md#hand-check-the-uplink-of-a-workstation),
+steps 9 to 11) on one workstation with its console at hand covers what no test here could.
+
+| What | Change |
+|---|---|
+| the next converge of each workstation | installs `nftables`, writes `/etc/fundament/uplink-egress.nft` and `fundament-uplink-egress.service`, and loads the filter before the netplan is applied |
+| a frame leaving the uplink with a VLAN tag, or with a source MAC but the uplink's | dropped. LACP and LLDP of a bond's member pass |
+| a VLAN or macvlan on top of the uplink, made through NetworkManager | can still be created, sends nothing |
+| a VLAN or macvlan on a lab port | as before |
+| a workstation whose kernel is older than 5.16 | the converge says so and loads nothing; Ubuntu 22.04 on its first kernel is one |
+| a workstation whose model `mac` for the uplink differs from the port's | the converge refuses before the filter loads; correct the model |
+| a port a pinned rename has not named yet | the filter loads at the boot that renames it |
+| a member of `sudo` or `netdev` without `network-admin` | asks for an administrator's password to add or change a system connection (was: no password at the seat) |
+
 ### smartd stays on where no SMART warning reaches a receiver
 
 From the release where `smart_exporter` switches smartd off only on a host a metrics server

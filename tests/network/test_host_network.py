@@ -6,15 +6,22 @@ from __future__ import annotations
 import base64
 import configparser
 import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import textwrap
 from dataclasses import replace
 from pathlib import Path
 
+import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
 from fundament_model.entities import Interface
-from fundament_model.netconfig import netplan, pins
+from fundament_model.netconfig import netplan, pins, uplink_egress
 from fundament_model.profile_table import bound_values
 
 BOND = {"mode": "802.3ad"}
@@ -135,6 +142,142 @@ def test_a_workstations_uplink_is_not_networkmanagers(site):
 
     tasks = (INTERFACES / "tasks/main.yml").read_text()
     assert "system-connections" not in tasks and ".nmconnection" not in tasks
+
+
+def _interfaces(workstation):
+    values, problems = bound_values(workstation, "desk1")
+    assert problems == []
+    prefix = "fundament.network.network_interfaces."
+    return {k.removeprefix(prefix): p.value for k, p in values.items() if k.startswith(prefix)}
+
+
+def test_the_uplink_leaves_by_its_ports_with_one_source_mac(site):
+    assert uplink_egress(site, "desk1") == {"ports": ["lan0"], "mac": "02:00:00:00:03:01"}
+    assert uplink_egress(_bonded(site), "desk1") == {"ports": ["m0", "m1"],
+                                                     "mac": "02:00:00:00:03:01"}
+    # The egress filter lets nothing through that the netplan does not state; a device the
+    # netplan began to put on the uplink would be dropped until the filter derives its exemption.
+    assert set(netplan(site, "desk1", BOND)) <= {"version", "renderer", "ethernets", "bonds"}
+
+
+def test_the_filters_unit_waits_for_each_port_and_comes_before_the_network(site):
+    # A dash is escaped in a unit's name; the model's port names allow one.
+    unit = _render("uplink-egress.service.j2",
+                   {"network_interfaces_egress": {"ports": ["wan-0"], "mac": "02:00:00:00:03:01"}})
+    assert "After=nftables.service sys-subsystem-net-devices-wan\\x2d0.device" in unit
+    assert "Before=network-pre.target systemd-networkd.service NetworkManager.service" in unit
+    assert "ExecStop=" not in unit
+    bonded = _render("uplink-egress.service.j2", _interfaces(_bonded(site)))
+    assert "sys-subsystem-net-devices-m0.device sys-subsystem-net-devices-m1.device" in bonded
+
+
+# What the hook sees is measured in a network namespace of the test's own: no host, no root. The
+# bond's mode is no matter to it, active-backup stands in for 802.3ad, which has no partner here.
+_IN_NAMESPACE = textwrap.dedent(r"""
+    import json, socket, struct, subprocess, sys
+
+    ruleset, mode = sys.argv[1:]
+    def sh(*argv):
+        subprocess.run(argv, check=True, capture_output=True)
+    def ping(dev, target):
+        subprocess.run(["ping", "-c1", "-W1", "-I", dev, target], capture_output=True)
+    def dropped():
+        out = json.loads(subprocess.run(["nft", "-j", "list", "table", "netdev",
+                                         "fundament_uplink_egress"], check=True,
+                                        capture_output=True, text=True).stdout)
+        counts = {"tagged": 0, "foreign": 0}
+        for item in out["nftables"]:
+            rule = item.get("rule")
+            if rule:
+                packets = [e["counter"]["packets"] for e in rule["expr"] if "counter" in e]
+                if packets:
+                    kind = "tagged" if "8021q" in json.dumps(rule["expr"]) else "foreign"
+                    counts[kind] += packets[0]
+        return counts
+
+    if mode == "plain":
+        sh("ip", "link", "add", "lan0", "type", "veth", "peer", "name", "p0")
+        sh("ip", "link", "set", "lan0", "address", "02:00:00:00:03:01")
+        ports = ["lan0"]
+        sh("ip", "link", "set", "p0", "up")
+    else:
+        sh("ip", "link", "add", "bond0", "type", "bond", "mode", "active-backup")
+        sh("ip", "link", "set", "bond0", "address", "02:00:00:00:03:01")
+        for i, port in enumerate(("m0", "m1")):
+            sh("ip", "link", "add", port, "type", "veth", "peer", "name", f"p{i}")
+            sh("ip", "link", "set", port, "address", f"02:00:00:00:03:0{i + 1}")
+            sh("ip", "link", "set", port, "master", "bond0")
+            sh("ip", "link", "set", f"p{i}", "up")
+        sh("ip", "link", "set", "bond0", "name", "lan0")
+        ports = ["m0", "m1"]
+    sh("ip", "link", "set", "lan0", "up")
+    for port in ports:
+        sh("ip", "link", "set", port, "up")
+    sh("nft", "-f", ruleset)
+
+    sh("ip", "addr", "add", "192.0.2.1/24", "dev", "lan0")
+    ping("lan0", "192.0.2.9")
+    # LACP and LLDP leave a member with its own address; the same address on IP does not.
+    own = bytes.fromhex("020000000302" if mode == "bond" else "020000000377")
+    def frame(kind):
+        return b"\x01\x80\xc2\x00\x00\x0e" + own + struct.pack("!H", kind) + bytes(46)
+    s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
+    s.bind((ports[-1], 0))
+    s.send(frame(0x88cc)); s.send(frame(0x8809))
+    plain = dropped()
+    try:
+        s.send(frame(0x0800))
+    except OSError:  # a frame the hook drops is refused to the sender
+        pass
+    after_ip = dropped()
+
+    sh("ip", "link", "add", "link", "lan0", "name", "lan0.10", "type", "vlan", "id", "10")
+    sh("ip", "link", "set", "lan0.10", "up")
+    sh("ip", "addr", "add", "198.51.100.1/24", "dev", "lan0.10")
+    ping("lan0.10", "198.51.100.9")
+    after_vlan = dropped()
+    sh("ip", "link", "add", "link", "lan0", "name", "mv0", "type", "macvlan")
+    sh("ip", "link", "set", "mv0", "up")
+    sh("ip", "addr", "add", "203.0.113.1/24", "dev", "mv0")
+    ping("mv0", "203.0.113.9")
+    print(json.dumps([plain, after_ip, after_vlan, dropped()]))
+""")
+
+
+# nft and ip live in sbin, which an unprivileged shell often has off its path.
+_PATH = os.environ.get("PATH", "") + ":/usr/sbin:/sbin"
+
+
+def _namespace_works():
+    needs = [shutil.which(tool, path=_PATH) for tool in ("unshare", "nft", "ip", "ping")]
+    if not all(needs):
+        return "needs unshare, nft, ip and ping"
+    probe = subprocess.run([needs[0], "-Urn", needs[2], "link", "add", "probe0", "type", "dummy"],
+                           capture_output=True)
+    return None if probe.returncode == 0 else "no user and network namespace for this user"
+
+
+@pytest.mark.skipif((_why := _namespace_works()) is not None, reason=str(_why))
+def test_nothing_tagged_or_foreign_leaves_a_workstations_uplink(site, tmp_path):
+    kernel = subprocess.run(["uname", "-r"], capture_output=True, text=True).stdout
+    if tuple(int(n) for n in kernel.split("-")[0].split(".")[:2]) < (5, 16):
+        pytest.skip(f"kernel {kernel.strip()} has no nftables egress hook")
+    (tmp_path / "namespace.py").write_text(_IN_NAMESPACE)
+    for mode, workstation in (("plain", site), ("bond", _bonded(site))):
+        ruleset = tmp_path / f"{mode}.nft"
+        ruleset.write_text(_render("uplink-egress.nft.j2", _interfaces(workstation)))
+        ran = subprocess.run(
+            ["unshare", "-Urn", sys.executable, "-I", str(tmp_path / "namespace.py"),
+             str(ruleset), mode], capture_output=True, text=True, env={**os.environ, "PATH": _PATH})
+        assert ran.returncode == 0, ran.stderr
+        own, ip_from_foreign, vlan, macvlan = json.loads(ran.stdout)
+        # The uplink's own frames, and a member's LACP and LLDP, are let out.
+        assert own == {"tagged": 0, "foreign": 0}
+        # The same foreign source address is dropped as soon as it is no link-layer control frame.
+        assert ip_from_foreign == {"tagged": 0, "foreign": 1}
+        # A VLAN on top of the uplink is dropped, a macvlan with its own address likewise.
+        assert vlan["tagged"] > 0 and vlan["foreign"] == 1
+        assert macvlan["foreign"] > vlan["foreign"]
 
 
 def _watchdog():

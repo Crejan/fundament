@@ -3,7 +3,7 @@
 - name: Install network management tools
   ansible.builtin.apt:
     name: >-
-      {{ ['network-manager', 'isc-dhcp-client', 'netplan.io', 'iproute2']
+      {{ ['network-manager', 'isc-dhcp-client', 'netplan.io', 'iproute2', 'nftables']
          + (['systemd-resolved'] if ansible_facts['distribution_version'] != '22.04' else []) }}
     state: present
     update_cache: true
@@ -102,6 +102,91 @@
       [network_interfaces_uplink].critical | default(false) | bool
     fail_msg: "Refusing the netplan: uplink {{ network_interfaces_uplink }} is not marked critical."
     quiet: true
+
+# NetworkManager puts a VLAN or a macvlan on a device it does not manage, so the uplink's cable
+# would reach whatever the switch port carries. The egress hook needs kernel 5.16; the filter
+# stands before networkd takes the uplink, and a stopped unit keeps it.
+- name: Say that the kernel has no egress hook
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: kernel {{ ansible_facts['kernel'] }} is older than 5.16 and has no nftables egress
+      hook: a VLAN or macvlan on top of the uplink is not stopped on this host
+  when: ansible_facts['kernel'].split('-')[0] is version('5.16', '<')
+
+- name: Keep tagged and foreign frames off the uplink
+  when: ansible_facts['kernel'].split('-')[0] is version('5.16', '>=')
+  vars:
+    network_interfaces_names: "{{ network_interfaces_existing.files | map(attribute='path') | map('basename') | list }}"
+    network_interfaces_here: "{{ network_interfaces_egress.ports | select('in', network_interfaces_names) | list }}"
+    network_interfaces_port_macs: >-
+      {{ network_interfaces_macs.results | selectattr('content', 'defined')
+         | selectattr('item.path', 'in', network_interfaces_egress.ports | map('regex_replace', '^', '/sys/class/net/') | list)
+         | map(attribute='content') | map('b64decode') | map('trim') | map('lower') | list }}
+  block:
+    # The filter lets no other source MAC leave: a wrong one cuts the host off, and the next
+    # converge could not reach it.
+    - name: Guard against a source MAC the uplink's ports do not carry
+      ansible.builtin.assert:
+        that: network_interfaces_egress.mac in network_interfaces_port_macs
+        fail_msg: >-
+          Refusing the uplink's egress filter: the model says the uplink's MAC is
+          {{ network_interfaces_egress.mac }}, its ports carry {{ network_interfaces_port_macs | join(', ') }}.
+        quiet: true
+      when: network_interfaces_here == network_interfaces_egress.ports
+
+    - name: Make the directory of the filter
+      ansible.builtin.file:
+        path: /etc/fundament
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    # nft -c does not need the ports to exist: a port a pinned rename has not named yet is hooked
+    # at the boot that renames it.
+    - name: Write the filter
+      ansible.builtin.template:
+        src: uplink-egress.nft.j2
+        dest: /etc/fundament/uplink-egress.nft
+        owner: root
+        group: root
+        mode: '0644'
+        validate: /usr/sbin/nft -c -f %s
+      register: network_interfaces_egress_file
+      when: not (ansible_check_mode and network_interfaces_install is changed)
+
+    - name: Write the unit that loads it
+      ansible.builtin.template:
+        src: uplink-egress.service.j2
+        dest: /etc/systemd/system/fundament-uplink-egress.service
+        owner: root
+        group: root
+        mode: '0644'
+      register: network_interfaces_egress_unit
+
+    - name: Say what the real run does after the install
+      ansible.builtin.debug:
+        msg: "check mode: nftables or the filter's unit is not on the host yet; the real run loads the filter before networkd takes the uplink"
+      when: ansible_check_mode and (network_interfaces_install is changed or network_interfaces_egress_unit is changed)
+
+    # Restarting a oneshot with no ExecStop replaces the table in one transaction.
+    - name: Enable the unit, and load the filter where the ports have their names
+      ansible.builtin.systemd:
+        name: fundament-uplink-egress.service
+        enabled: true
+        state: >-
+          {{ omit if network_interfaces_here != network_interfaces_egress.ports
+             else 'restarted' if network_interfaces_egress_file is changed or network_interfaces_egress_unit is changed
+             else 'started' }}
+        daemon_reload: true
+      when: not (ansible_check_mode and (network_interfaces_install is changed or network_interfaces_egress_unit is changed))
+
+    - name: Say what waits for the boot
+      ansible.builtin.debug:
+        msg: >-
+          {{ network_interfaces_egress.ports | difference(network_interfaces_names) | join(', ') }}
+          has not its pinned name yet: the filter loads at the boot that renames it
+      when: network_interfaces_here != network_interfaces_egress.ports
 
 # netplan merges every file into one definition, and Ubuntu's NetworkManager writes and deletes
 # netplan files for its clients, the product's definitions among them. A unit in /etc wins over

@@ -60,6 +60,39 @@ NetworkManager's. The role makes that hold:
   rules of NetworkManager's profiles alone.
 - A udev rule has networkd rebuild a bond uplink that was removed.
 
+**Nothing tagged or foreign leaves the uplink.** NetworkManager puts a VLAN or a macvlan on a device it
+does not manage, so a holder of `network-admin` would reach further addresses on the uplink's cable and
+the VLANs its switch port carries. The nft table `netdev fundament_uplink_egress`
+(`/etc/fundament/uplink-egress.nft`), loaded by `fundament-uplink-egress.service`, hooks the egress of
+each port the uplink leaves by, the port itself or a bond's members, and drops
+
+- every frame with a VLAN tag (802.1Q or 802.1ad), and
+- every frame whose source MAC is not the uplink's (the model's `mac` of the uplink port, or of the bond),
+  but for LACP and LLDP, which a bond's member sends with its own address.
+
+The unit is ordered before `network-pre.target`, networkd and NetworkManager, and wants the ports' device
+units, so the uplink is never up without it; a stopped unit keeps the filter, and a port that disappears
+and comes back is hooked again. What a device on top of the uplink sends is dropped, so a default route
+through one cuts the machine off from the network, as a route through a lab port can (below). Lab ports
+are not hooked: VLANs and macvlans there stay possible. The model states no VLAN, bridge or guest port on
+a workstation's uplink, and the netplan the product renders has none, so there is nothing to exempt; a
+device the netplan began to put on the uplink would be dropped until the filter derives its exemption
+from the model (a test holds the netplan's keys).
+
+It needs kernel 5.16 or later, the first with the nftables egress hook, and an `nft` that knows the hook;
+it ran only with Debian 13's nftables 1.1.3 on kernel 6.17. By the releases' kernels, not run on any of
+them: Debian 13 (6.12) and Debian 12 (6.1) have it;
+Ubuntu 24.04 (6.8) has it; Ubuntu 22.04 has it only on a hardware-enablement kernel, its first being 5.15;
+Ubuntu 26.04 was not read. Where the running kernel is older the role says so in the converge output and
+loads nothing: a VLAN or macvlan on the uplink then stays a limit, as it was before. Where the kernel is
+new enough but built without the hook, the unit fails and the converge stops there.
+
+`netconfig.uplink_egress` derives the ports and the MAC. The uplink port needs a `mac`; a bond's is
+pinned to member 0's already. Before it loads the filter the converge compares the model's MAC with the
+ports' own and refuses where they differ: a wrong MAC would cut the machine off with nothing to reach it
+again. After a NIC is replaced, change the model's `mac` first. The drops are counted:
+`nft list table netdev fundament_uplink_egress`.
+
 The role removes every other file in `/etc/netplan`, so that an installer's or cloud-init's cannot fight
 the product's. It keeps what NetworkManager saved: on Ubuntu 24.04 a connection a user saves lives as
 `/etc/netplan/90-NM-<uuid>.yaml` and nowhere else; the NetworkManager of Debian 12 and 13 and of Ubuntu
@@ -73,9 +106,12 @@ its MAC only, stays; NetworkManager cannot bring it up on the uplink.
 `workstation_network` grants the NetworkManager actions to the group of the entitlement
 `network-admin` ([model/groups.md#entitlements](model/groups.md#entitlements)) and, on a directory site,
 to the roles that [hold](model/groups.md#what-a-role-holds) it, but for the two on the machine's host
-name and global DNS settings, which still ask for an administrator.
+name and global DNS settings, which still ask for an administrator. Everyone else asks an
+administrator for `settings.modify.own`, `settings.modify.system`, `network-control` and
+`enable-disable-network`, a member of `sudo` or `netdev` included: the rule is read before the
+distribution's, which would admit them to `settings.modify.system` at the seat.
 
-Inputs. `network_interfaces`, bound by `bind_network_interfaces`: `_pins`, `_netplan`, `_uplink`; by level:
+Inputs. `network_interfaces`, bound by `bind_network_interfaces`: `_pins`, `_netplan`, `_uplink`, `_egress`; by level:
 `_bond_parameters`, `_unmanage_bmc_nic`. `interface_pinning`: `_pins` (bound by `bind_interface_pinning` on
 a hypervisor, passed by `network_interfaces` otherwise), `_match_type`, `_remove_installer_links`,
 `_rebuild_initramfs`. `workstation_network`: `_groups`, bound by
@@ -112,8 +148,9 @@ own configuration is root's: no connection changes its addresses, routes or name
 network menu nor "networking off" takes it down. These go beyond the lab ports all the same, so give the
 right only to someone you trust with the machine's traffic:
 
-- **A VLAN or macvlan on top of the uplink.** A holder can put further addresses on the uplink's cable,
-  reach the VLANs its switch port carries, and send the machine's traffic through such a device.
+- **A VLAN or macvlan on top of the uplink** can still be made, but the uplink's egress filter drops
+  what it sends: no further address on the uplink's cable, no VLAN of its switch port. A default route
+  through such a device sends the machine's traffic into the filter.
 - **A bridge or veth pair with no port.** It carries whatever addresses and routes its connection states.
 - **Routes through a lab port.** A connection there can state a default route that beats the uplink's, a
   route for any network, the uplink's and the controller's among them, and routing rules of its own. The
@@ -124,14 +161,14 @@ right only to someone you trust with the machine's traffic:
 - **Removing a bond uplink** (`nmcli device delete`). It is built again within moments, with the uplink
   down meanwhile, as often as it is asked for.
 
-A user without the right can no longer do any of this without an administrator's password: keep a
-connection of their own (joining a Wi-Fi among them), connect or disconnect a device, remove a bond
-uplink (`nmcli device delete`), or switch networking off. The rule applies to every user on the machine
-who does not hold the right, at the seat or over SSH, and `root` is not asked. Two things stay as
-NetworkManager's own policy has them: a user may scan for Wi-Fi networks and switch a radio on or off, and
-the distribution's own rule admits a member of the group `sudo` or `netdev` at the seat to change system
-connections without a password. A member of either group can therefore do what the list above describes;
-give those groups only to people who may hold the right.
+A user without the right can not do any of this without an administrator's password: add or change a
+connection, system or of their own (joining a Wi-Fi among them), connect or disconnect a device, remove a
+bond uplink (`nmcli device delete`), or switch networking off. That includes a member of the group `sudo`
+or `netdev` at the seat, whom the distribution's own rule would let change system connections without
+one; a member of `sudo` is asked for a password, which is what `sudo` asks anyway. The rule applies to
+every user on the machine who does not hold the right, at the seat or over SSH, and `root` is not asked.
+What stays as NetworkManager's own policy has it: a user may scan for Wi-Fi networks and switch a radio
+on or off.
 
 A converge removes a saved netplan connection that names the uplink, or states a VLAN, a veth peer or a
 port list on it. Nothing else a holder set up is undone by one, a saved macvlan on the uplink included.
@@ -167,8 +204,23 @@ lab port free, its console or BMC at hand, as root unless said. Record commit, r
    connection and the lab port stays up. Over SSH as the same user the three fail without a dialog. Enter
    an administrator's password once to see that the action then runs (`nmcli connection delete hc`
    afterwards; `nmcli networking on` if it was switched off). Note the wording of the failure.
-9. On Debian: `readlink /etc/resolv.conf` points into `/run/systemd/resolve`, and names resolve.
-10. The desktop: what its network menu and a program that asks NetworkManager (a software updater, a
+9. The egress filter, as root: `systemctl is-enabled fundament-uplink-egress.service` is `enabled`,
+   `systemctl is-active` is `active`, and `nft list table netdev fundament_uplink_egress` has one chain per
+   port the uplink leaves by with `hook egress device "<port>"`. `systemd-analyze critical-chain
+   systemd-networkd.service` lists the unit before networkd. After the reboot of step 3 the table is
+   there. On a bond uplink `cat /proc/net/bonding/<bond>` still shows both members aggregated with the
+   switch as partner, and neither counter of the table's `ether saddr` rule has moved.
+10. As a holder of `network-admin` at the seat: `nmcli connection add type vlan ifname v10 dev <uplink>
+    id 10 ipv4.method manual ipv4.addresses 192.0.2.77/24 && nmcli connection up v10`, then `ping -c2 -I
+    v10 <an address of that VLAN>` gets no answer and the first counter of `nft list table netdev
+    fundament_uplink_egress` rises. Likewise `nmcli connection add type macvlan ifname mv9 dev <uplink>
+    macvlan.mode bridge ...`: the second counter rises. `nmcli connection delete` both. The same on a lab
+    port works, answers included.
+11. As a member of `sudo` or `netdev` who holds no `network-admin`, at the seat: `nmcli connection add
+    type ethernet ifname <lab port> con-name hc` asks for an administrator's password and, cancelled,
+    fails with an authorization error.
+12. On Debian: `readlink /etc/resolv.conf` points into `/run/systemd/resolve`, and names resolve.
+13. The desktop: what its network menu and a program that asks NetworkManager (a software updater, a
     browser) make of a machine NetworkManager calls disconnected.
 
 ## ptp

@@ -123,7 +123,7 @@ from .idp import (
 )
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
 from .masquerade import host_rules, ssh_arrivals
-from .netconfig import netplan, pins
+from .netconfig import netplan, pins, uplink_egress
 from .operations import install_layout, presence
 from .people import (
     active_accounts,
@@ -2969,11 +2969,12 @@ def bind_network_interfaces(site: Site, host: str) -> dict[str, Any]:
         why = Refusal(f"host {host}: no uplink (no lease and no interface marked uplink); the "
                       "netplan would bring it up off the network")
         return {"network_interfaces_pins": why, "network_interfaces_netplan": why,
-                "network_interfaces_uplink": why}
+                "network_interfaces_uplink": why, "network_interfaces_egress": why}
     bond = _level_value(site, host, f"{_INTERFACES}.network_interfaces_bond_parameters")
     return {"network_interfaces_pins": pins(site, host),
             "network_interfaces_netplan": netplan(site, host, bond),
-            "network_interfaces_uplink": up}
+            "network_interfaces_uplink": up,
+            "network_interfaces_egress": uplink_egress(site, host)}
 
 
 def bind_interface_pinning(site: Site, host: str) -> dict[str, Any]:

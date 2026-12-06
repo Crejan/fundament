@@ -136,6 +136,21 @@ def netplan(site: Site, host: str, bond_parameters: dict[str, Any]) -> dict[str,
     return out
 
 
+def uplink_egress(site: Site, host: str) -> dict[str, Any]:
+    """The ports the uplink leaves by, a bond's members or the port itself, and the one source
+    MAC its frames carry: the bond's, pinned to member 0's, or the port's. The netplan states no
+    VLAN, bridge or guest port on the uplink, so nothing else leaves it."""
+    h = _table(site, host)
+    up = uplink_of(h, site_addresses(site))
+    row = next((i for i in h.interfaces or () if i.name == up), None)
+    if row is None:
+        raise ModelError([f"{host}: no uplink interface; the host would come up off the network"])
+    if not row.mac:
+        raise ModelError([f"{host}: uplink {up} has no mac; the egress filter lets no other "
+                          "source MAC leave it, say the port's"])
+    return {"ports": list(row.members) or [up], "mac": row.mac.lower()}
+
+
 def address_cidr(value: str) -> str | None:
     """Why `value` is not an interface address with its prefix length, or None."""
     if "/" not in value:
