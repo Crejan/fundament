@@ -1,0 +1,6 @@
+---
+# The ktls-utils of Ubuntu from 26.04 keeps its configuration in a directory of its own; the
+# tlshd of the releases before reads /etc/tlshd.conf alone.
+nfs_tls_config: >-
+  {{ '/etc/tlshd/config' if ansible_facts['distribution'] == 'Ubuntu'
+     and ansible_facts['distribution_version'] is version('26.04', '>=') else '/etc/tlshd.conf' }}

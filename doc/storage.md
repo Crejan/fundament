@@ -117,7 +117,8 @@ Traps:
 ## nfs_tls
 
 RPC-with-TLS for an `xprtsec` share, on its server and every client: `tlshd` from ktls-utils and
-`/etc/tlshd.conf`, on the host's key, certificate and site CA certificate under
+its configuration (`/etc/tlshd/config` on Ubuntu 26.04, `/etc/tlshd.conf` before), on the host's
+key, certificate and site CA certificate under
 `/etc/fundament/tls/`, which [`fundament.linux.host_tls`](linux.md#host_tls) installs and renews
 before this role (an end of an xprtsec share is a `host_tls` host). One certificate per host,
 server and client usage, both ends of tlshd; host_tls restarts tlshd when it changes. The export
@@ -129,26 +130,29 @@ With a `ca` service (step-ca, [identity.md](identity.md#the-online-signer-step_c
 writes `x509.crl` in tlshd's server section and keeps the online signer's CRL there: the file
 fetched at converge and by `fundament-crl-fetch.timer` (`nfs_tls_crl_interval`, default hourly)
 with the kit's `fundament-crl-fetch`, which keeps the old file on a failed fetch and restarts
-tlshd on a new one. **On no operating system the catalogue defines does tlshd read that key, so
-no NFS server this role configures refuses a revoked certificate.** tlshd ignores the key without
-a word, and the fetch, the timer and the CRL's expiry alert work all the same.
+tlshd on a new one. **Of the operating systems the catalogue defines, only the tlshd of
+`ubuntu-26.04-server` reads that key: a server on any other refuses no revoked certificate.** On
+those tlshd ignores the key without a word, and the fetch, the timer and the CRL's expiry alert
+work all the same.
 
 | OS | ktls-utils | `x509.crl` | `x509.truststore` |
 |---|---|---|---|
+| `ubuntu-26.04-server` | 1.3.0 (universe) | read, in the server's section ([hand check](#hand-check-a-2604-nfs-server-refuses-a-revoked-client-certificate)) | read |
 | `debian-13`, `debian-13-proxmox` | 1.0.0 | not read | read |
 | `ubuntu-24.04-server` | 0.9 | not read | not read: the system trust store, at both ends, which its unit hides |
 | `debian-12`, `ubuntu-22.04-server` | no package | | |
 
-Read in the source of the distributions' packages (1.0.0-1, 0.9-2build2); tlshd itself was not
-run. ktls-utils reads `x509.crl` from 1.2.0 on.
+Read in the source of the distributions' packages (1.3.0-2, 1.0.0-1, 0.9-2build2); tlshd itself
+was not run. ktls-utils reads `x509.crl` from 1.2.0 on.
 
-A certificate with client usage that should no longer be trusted therefore stays good at a
-server until it expires: after `host_days` for a host's under daemon renewal and `vpn_days` for a
-person's from the signer (both default 30; the signer renews neither once it is revoked), after
-`host_tls_days` (default 365) for a host's under converge renewal, which nothing revokes. What
-else holds it off is the export's client list, by address alone: a host that `clients` names by
-itself, through a group or through a class can be taken out of it and the server converged; one
-inside a segment's prefix cannot.
+At a server on any other release than 26.04, a certificate with client usage that should no longer
+be trusted therefore stays good until it expires: after `host_days` for a host's under daemon
+renewal and `vpn_days` for a person's from the signer (both default 30; the signer renews neither
+once it is revoked), after `host_tls_days` (default 365) for a host's under converge renewal,
+which nothing revokes, on any release. What else holds it off is the export's client list, by
+address alone: a host that `clients` names by itself, through a group or through a class can be
+taken out of it and the server converged; one inside a segment's prefix cannot. A client checks no
+revocation of its server on any release: the role writes the CRL in the server's section only.
 
 Traps:
 
@@ -158,15 +162,57 @@ Traps:
 - The CRL covers what the online signer issued; a certificate the controller signed has no CRL,
   whatever tlshd reads.
 - tlshd takes the system trust store, which a certificate of any public CA passes, when the file
-  of `x509.truststore` is missing (ktls-utils 1.0.0 of Debian 13, and 1.4.0). A drop-in of
-  `tlshd.service` closes that: `InaccessiblePaths=/etc/ssl/certs` leaves tlshd no system trust
-  store ([adr/tlshd-sees-no-system-trust-store.md](adr/tlshd-sees-no-system-trust-store.md)), so
-  a handshake without `/etc/fundament/tls/ca.pem` fails, also in a tlshd already running when the
-  file goes; `AssertPathExists=` refuses a start or restart without the file, and the unit is
-  then inactive, not failed.
+  of `x509.truststore` is missing (ktls-utils 1.0.0 of Debian 13, 1.3.0 of Ubuntu 26.04, and
+  1.4.0). A drop-in of `tlshd.service` closes that: `InaccessiblePaths=/etc/ssl/certs` leaves tlshd
+  no system trust store
+  ([adr/tlshd-sees-no-system-trust-store.md](adr/tlshd-sees-no-system-trust-store.md)), so a
+  handshake without `/etc/fundament/tls/ca.pem` fails, also in a tlshd already running when the
+  file goes; `AssertPathExists=` refuses a start or restart without the file, and the unit is then
+  inactive, not failed.
 - On Ubuntu 24.04, whose tlshd ignores the `x509.truststore` of `/etc/tlshd.conf` and takes the
   system trust store, the drop-in leaves it no root at all, so every handshake there fails, at
-  both ends, whatever somebody added to that store by hand.
+  both ends, whatever somebody added to that store by hand. A 26.04 server therefore serves no
+  24.04 client over TLS.
+- 26.04's tlshd still takes `/etc/tlshd.conf` where that exists, over `/etc/tlshd/config`; the role
+  writes only the latter there, so a file of that name made by hand replaces the role's.
+- Revocation is judged at a handshake: a connection already up stays until it ends.
+
+### Hand check: a 26.04 NFS server refuses a revoked client certificate
+
+Property `a_revoked_client_certificate_is_refused`; nothing of this runs in CI. It holds for the
+commit it was run at. Needed: a site with a `ca` service; `S`, an `ubuntu-26.04-server` host with
+an `xprtsec: mtls` share; `C`, a client of it under daemon renewal (the class `tls-host`, since a
+certificate the controller signed is on no CRL), one whose certificate may be revoked and made
+anew; `M`, the share's mount point on `C`. Commands on `S` and `C` as root, the controller's in
+the site checkout.
+
+1. On the controller: `fundament converge --site <site> --limit S,C`. See: no failed task.
+2. On `S`: `ls /etc/tlshd.conf`: no such file. `grep x509.crl /etc/tlshd/config` names
+   `/etc/fundament/tls/crl.pem`.
+3. On `C`: have the signer issue its certificate:
+   `step ca renew --force --ca-url <ca_url> --root /etc/fundament/tls/ca.pem /etc/fundament/tls/host.pem /etc/fundament/tls/host.key`,
+   with `<ca_url>` as `systemctl cat fundament-cert-renew.service` shows it, then
+   `/usr/local/sbin/fundament-host-tls-renewed`.
+4. On `C`: `openssl x509 -in /etc/fundament/tls/host.pem -noout -issuer -serial`: the issuer is
+   the signer's intermediate, not the site root. Note the serial, `<hex>`; `<decimal>` is
+   `python3 -c 'print(int("<hex>", 16))'`.
+5. On `C`: `umount` every mount from `S`, then `mount M`. See: it mounts, and
+   `grep ' M ' /proc/mounts` shows `xprtsec=mtls`. `umount M` again.
+6. On the controller: `fundament ca revoke --site <site> <decimal>`. See: `revoked` with the
+   serial.
+7. On `S`: `systemctl start fundament-crl-fetch.service`, then
+   `openssl crl -in /etc/fundament/tls/crl.pem -noout -text | grep -i <hex>`. See: the serial.
+8. On `C`: `mount M`. See: it does not mount (interrupt it after two minutes if it hangs), and on
+   `S` `journalctl -u tlshd.service --since -5min` shows the refused handshake. A mount that comes
+   up is the property broken.
+9. Make `C` whole: on `C` `rm /etc/fundament/tls/host.pem`; on the controller
+   `fundament converge --site <site> --limit C`; on `C`
+   `systemctl restart fundament-cert-renew.service`, then `mount M`. See: it mounts again, which
+   also shows that step 8 failed for the certificate alone.
+
+Where an NFS server of the site is a privileged container, run it with that one as `S`. Record:
+the property, the date, the commit, the OS of `S` and of `C`, whether `S` is a container, the
+result.
 
 ## backup
 

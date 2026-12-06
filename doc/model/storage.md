@@ -217,8 +217,8 @@ finding adds that `xprtsec: mtls` closes it.
 `bindings.tls_shares(site, host)` gives the xprtsec shares a host serves and mounts;
 `bind_host_tls` the names of its one certificate, a server's with every name its clients mount
 it by (`share_server`), since tlshd on the client checks the server's certificate against that
-name; `bind_nfs_tls` the CRL a server is given for its clients, which no supported
-distribution's tlshd reads ([../storage.md#nfs_tls](../storage.md#nfs_tls)).
+name; `bind_nfs_tls` the CRL a server is given for its clients, which of the supported
+distributions only Ubuntu 26.04's tlshd reads ([../storage.md#nfs_tls](../storage.md#nfs_tls)).
 
 ## Backups
 

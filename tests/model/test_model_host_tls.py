@@ -116,6 +116,7 @@ def test_tlshd_verifies_both_its_ends_by_that_root_file(second):
     is the file held to the site's root above."""
     for host in ENDS:
         conf = configparser.ConfigParser()
-        conf.read_string(_written(NFS_TLS, "/etc/tlshd.conf", second, host))
+        conf.read_string(_written(NFS_TLS, "{{ nfs_tls_config }}", second, host,
+                                  nfs_tls_config="/etc/tlshd.conf"))
         assert {conf[f"authenticate.{end}"]["x509.truststore"]
                 for end in ("client", "server")} == {_root_file()}

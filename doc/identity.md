@@ -239,8 +239,8 @@ thirds.
 every revocation), served at `<url>/1.0/crl`. It is delivered to every relying party the model
 knows: the appliance's `trust` area imports it at converge onto the signer's authority, which the
 IPsec responder checks client certificates by ([network.md](network.md#the-appliance)); the
-NFS-over-TLS servers fetch it at converge and by a timer, but the tlshd of no supported
-distribution reads it ([storage.md#nfs_tls](storage.md#nfs_tls)). A relying party past the
+NFS-over-TLS servers fetch it at converge and by a timer, and of the supported distributions only
+Ubuntu 26.04's tlshd reads it ([storage.md#nfs_tls](storage.md#nfs_tls)). A relying party past the
 CRL's nextUpdate alerts (`CrlStale`, [observability.md](observability.md)).
 `fundament ca revoke <serial|login>` runs `identity.ca_revoke` on the signer's host; the
 offboarding (`identity.offboard`) revokes every certificate still valid issued to the person.
