@@ -128,6 +128,11 @@ client:
   # An external issuer issues the client and its secret: imported.
   - {ns: service, key: oidc-client-secret, kind: text, gate: stop, when: {issuer: external}}
 
+client-id:
+  # An external issuer assigns a gate's or sso client's id: imported beside the secret, also
+  # for a public client. Under the site's own IdP the id is the client's name.
+  - {ns: service, key: oidc-client-id, kind: text, gate: stop, when: {issuer: external}}
+
 gate:
   # An OIDC gate's session cookie, beside its client's secret.
   - {ns: service, key: cookie-secret, kind: text, gate: generate, generator: token}

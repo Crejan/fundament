@@ -131,7 +131,9 @@ derives; the finding lists it and the site acknowledges the line with that use. 
   console, imported (WHEN `ldap_client`: a converged host of such a site that does not run
   [without the directory client](people.md#a-host-without-the-directory-client);
   [people.md#a-hosted-directory](people.md#a-hosted-directory)); with an external
-  issuer every OIDC client secret is imported instead of generated (WHEN `issuer`), and
+  issuer every OIDC client secret is imported instead of generated (WHEN `issuer`), each gate's
+  and `sso` client's id is imported beside it as `service/<s>/oidc-client-id`
+  (`slots.yml` entity `client-id`), and
   an `oidc-issuer` provider with `groups_api: google` has its service account key
   `site/provider/<name>/service-account`, imported, read by the gating hosts; a
   `hosted-ldap` provider has the controller's Admin SDK key `site/provider/<name>/admin-key`

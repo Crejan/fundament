@@ -9,10 +9,11 @@ made on this host that signs revocation tokens and no certificate). Renewal by m
 step-ca's own. The CRL is on; `/usr/local/sbin/fundament-ca-revoke` revokes a serial or a
 person's certificates.
 
-Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_acme`, `_revoke_provisioner`,
-`_vpn_days`, `_host_days`, `_crl_hours`, `_intermediate_days`, `_intermediate_renew_days`,
-`_kit_prefix`; `step_ca_version`, `step_ca_apt_uri`, `step_ca_apt_key_url`. State under
-`/etc/step-ca` (configuration, certificates, keys) and `/var/lib/step-ca/db`.
+Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_login_client_id`,
+`_login_secret`, `_acme`, `_revoke_provisioner`, `_vpn_days`, `_host_days`, `_crl_hours`,
+`_intermediate_days`, `_intermediate_renew_days`, `_kit_prefix`; `step_ca_version`,
+`step_ca_apt_uri`, `step_ca_apt_key_url`. State under `/etc/step-ca` (configuration,
+certificates, keys) and `/var/lib/step-ca/db`.
 
 Traps: a root made with path length 0 signs no intermediate: `fundament play
 identity.ca_root` re-issues it first. The person revoke reads the signer's journal (JSON

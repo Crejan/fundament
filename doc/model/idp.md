@@ -43,17 +43,48 @@ provider of type `oidc-issuer` with its `issuer` URL, and no `idp` service (both
 are refused: one issuer per site). `idp_issuer(site)` is that URL, with no account
 console and no realm. The clients derive as below, but nothing converges them: the
 operator registers them by hand at the provider from `fundament clients`, which
-prints each client's id, redirect URIs, origins, logout URIs and secret slot. Every client
-secret is then imported (gate `stop`) instead of generated; a gate's cookie secret stays
-the site's own. No `idp-federation` or `oidc-<service>` flow derives: the issuer is
-outside the site.
+prints each client's name, redirect URIs, origins, logout URIs and the slots its id and
+secret go into. Every client secret is then imported (gate `stop`) instead of generated;
+a gate's cookie secret stays the site's own. No `idp-federation` or `oidc-<service>` flow
+derives: the issuer is outside the site.
+
+**The id lies with the secret.** The issuer may assign a client's id, as Google does, so the
+name is not it. The id of a `gate` and of an `sso` client is imported into
+`service/<service>/oidc-client-id` (a one-line text, gate `stop`), beside the secret, and
+every role that signs in reads it from there. No render carries the name as the id, also at an
+issuer that lets the operator choose one, and `site.yml` has no place to state it
+([../adr/external-issuer-client-id-lies-with-its-secret.md](../adr/external-issuer-client-id-lies-with-its-secret.md)).
+`fundament secret check` and the converge's secret gate treat a missing id as a missing
+secret. Under the site's own IdP the id is the client's name and no such slot derives. A
+relying party keeps `client_id` in `identity.yml`. A type whose program signs in at the
+product's IdP alone (`sso.own_idp_only`: the seat manager) is no client here: it derives no
+slot, `fundament clients` does not list it, and its host is refused.
+
+**By hand, for each client** `fundament clients` lists, a portal apart (below):
+
+1. Create it at the provider, with the redirect URIs and origins listed.
+2. Put the id and the secret the provider shows into a file of one line each, and import them:
+   `fundament secret --site DIR put service/<service>/oidc-client-id --from-file FILE`, then
+   the same for `oidc-client-secret`. Delete the files; commit the site.
+3. Converge the service's host.
+
+A new secret on the same client keeps the id. A client made anew has a new id and a new
+secret: import both with `--replace`, then converge. In the site's `secrets-sources.md` each
+slot has its row ([../operate/site-pages.md](../operate/site-pages.md#the-format-of-secrets-sourcesmd)):
+
+```
+| Ref | Source |
+|---|---|
+| `service/chat/oidc-client-id` | Google Cloud console, the OAuth client for chat: its client id |
+| `service/chat/oidc-client-secret` | the same client: its client secret, shown once at creation |
+```
 
 **Clients stay by hand.** Google offers no supported API to create the OAuth clients of "Sign in
 with Google": the IAP OAuth admin API covered only IAP's own clients and is deprecated, and
 `gcloud iam oauth-clients` belongs to workforce identity federation, not to these. The operator
 creates each one in the Google Cloud console (APIs and Services, Credentials, Create credentials,
 OAuth client ID, type Web application), pastes the redirect URIs and origins `fundament clients`
-prints, and imports the secret into the slot it names.
+prints, and imports the client id and the secret into the slots it names.
 
 **Services that sign in themselves.** Under an external issuer with `groups_api: google`:
 
@@ -75,9 +106,12 @@ prints, and imports the secret into the slot it names.
 token carries no groups, nothing between the provider and the appliance's OIDC plugin can check
 a group, so the portal admits every account of the issuer's domain, enforced at the provider: its
 OAuth client is an Internal app (`fundament clients` prints `user type Internal`), and a guest gets
-a free account in the domain through onboarding. A portal `sso` with `groups` on such an issuer
-is refused at load; a site that ever needs a group check there puts Dex in front of the provider.
-With the site's own IdP, `groups` names the identity groups the portal's client admits.
+a free account in the domain through onboarding. Its id and secret are entered on the appliance by
+hand: nothing the product renders reads the id, so it has no slot and the portal's row carries an
+empty `client_id`; the secret keeps its slot `site/portal/<segment>/oidc-client-secret`. A portal
+`sso` with `groups` on such an issuer is refused at load; a site that ever needs a group check there
+puts Dex in front of the provider. With the site's own IdP, `groups` names the identity groups the
+portal's client admits.
 
 A provider whose ID token carries no groups states `groups_api: google`, `admin_email`
 (the admin the lookup acts as) and `group_domain`. A gate with `auth: {oidc: {groups}}`
@@ -113,7 +147,8 @@ A service account authenticates with a secret, so `public` beside
 `service_account` is refused. Its roles must be among the `idp` type's
 `clients.service_account_roles`, product data that admits read roles only:
 the admin roles are no service's, and a manage role is added to the list
-when a type needs one.
+when a type needs one. `own_idp_only` marks a type whose program signs in at
+the product's IdP alone ([above](#an-external-issuer)).
 
 An `sso` type or a portal `sso` on a site without an IdP is inert, not
 refused: a type ships its block to every site, and only a site with an IdP
@@ -127,10 +162,13 @@ none of them:
 
 | Client | One per | Redirects |
 |---|---|---|
-| gate | service with an `auth: oidc` publication (id: the service) | every gated name's gate callback (`idp.GATE_CALLBACK`) |
+| gate | service with an `auth: oidc` publication (name: the service) | every gated name's gate callback (`idp.GATE_CALLBACK`) |
 | service | service of a type with `sso` | its first publication's canonical name and path with the type's callback, or a wildcard where the type allows one |
 | portal | segment whose portal has `sso` (`portal-<segment>`) | the portal's origin |
 | relying party | `identity.yml` `relying_parties` entry | the party's own |
+
+The name of a gate or service client is its id under the site's own IdP; under an external
+issuer the id lies in the store ([above](#an-external-issuer)).
 
 Each carries `MANAGED_MARKER`, so the IdP converge tells its own clients
 from ones made by hand and removes only its own. Refused: two clients with
@@ -195,7 +233,9 @@ Client secrets are generated slots held by the consumer, so the consumer's
 converge reads its own secret and the IdP reads the same ref:
 `service/<service>/oidc-client-secret` per confidential `sso` service and
 per gating proxy; `site/portal/<segment>/oidc-client-secret` per portal,
-which no service owns; an OIDC relying party's imported secret.
+which no service owns; an OIDC relying party's imported secret. Under an external issuer the
+client secrets are imported, and `service/<service>/oidc-client-id` derives per `sso` service
+and per gating proxy, imported as well.
 [secrets.md#entity-slots](secrets.md#entity-slots).
 
 ## What a site provides
@@ -208,7 +248,7 @@ which no service owns; an OIDC relying party's imported secret.
   the engine's built-in clients.
 - `sso` on a guest portal that signs in through the IdP.
 - With an external issuer: the `oidc-issuer` provider, each client registered at it by
-  hand, its secret imported; with `groups_api`, the service account key imported and
+  hand, its id and secret imported; with `groups_api`, the service account key imported and
   granted domain-wide delegation of the group read scope.
 
 Not built: no IdP converge reads the clients. The gate callback path is the

@@ -102,7 +102,14 @@ from .hostnet import (
     routes,
     uplink_of,
 )
-from .idp import idp_clients, idp_federation, idp_issuer, idp_noninteractive, idp_service
+from .idp import (
+    client_id_ref,
+    idp_clients,
+    idp_federation,
+    idp_issuer,
+    idp_noninteractive,
+    idp_service,
+)
 from .machine import boot_line, carries_guests, isolated_cpus, kernel_row
 from .masquerade import host_rules, ssh_arrivals
 from .netconfig import netplan, pins
@@ -704,6 +711,13 @@ def bind_dkms_signing(site: Site, host: str) -> dict[str, Any]:
             "dkms_signing_certificate_ref": f"host/{host}/{DKMS_CERT}"}
 
 
+def _client_id(site: Site, service: str) -> str | Lookup:
+    """The id a gate or sso service signs in with: its name, or the stored one an external
+    issuer assigned."""
+    ref = client_id_ref(site, service)
+    return Lookup(ref) if ref else service
+
+
 # site-roles: the chat server.
 def bind_zulip(site: Site, host: str) -> dict[str, Any]:
     """The server's name (its first `via: self` publication, else the host's), the host's one
@@ -732,7 +746,7 @@ def bind_zulip(site: Site, host: str) -> dict[str, Any]:
         "zulip_luks_mapper_name": vol.name if vol else no_vol,
         "zulip_luks_key": Lookup(f"host/{host}/luks-{vol.name}") if vol else no_vol,
         "zulip_oidc_issuer": idp_issuer(site).url if idp else "",
-        "zulip_oidc_client_id": svc.name if idp else "",
+        "zulip_oidc_client_id": _client_id(site, svc.name) if idp else "",
         "zulip_oidc_secret": Lookup(f"service/{svc.name}/oidc-client-secret") if idp else "",
         "zulip_bots": [{"ref": w.ref, "name": w.bot, "full_name": w.title}
                        for w in written_slots(site) if w.host == host],
@@ -2055,7 +2069,7 @@ def bind_docs_portal(site: Site, host: str) -> dict[str, Any]:
         "docs_portal_http_port": port,
         "docs_portal_releases_keep": svc.params["sites"][sites[0]].get("keep_releases", 3),
         "docs_portal_oidc_issuer": idp_issuer(site).url if gated else "",
-        "docs_portal_client_id": svc.name if gated else "",
+        "docs_portal_client_id": _client_id(site, svc.name) if gated else "",
         "docs_portal_client_secret": (
             Lookup(f"service/{svc.name}/oidc-client-secret") if gated else ""),
         "docs_portal_cookie_secret": Lookup(f"service/{svc.name}/cookie-secret") if gated else "",
@@ -2412,7 +2426,7 @@ def bind_meshcentral(site: Site, host: str) -> dict[str, Any]:
             _certificate(site, host), "delivery", None) == "share",
         "meshcentral_oidc_enabled": idp,
         "meshcentral_oidc_issuer": idp_issuer(site).url if idp else "",
-        "meshcentral_oidc_client_id": svc.name,
+        "meshcentral_oidc_client_id": _client_id(site, svc.name),
         "meshcentral_oidc_secret": (
             Lookup(f"service/{svc.name}/oidc-client-secret") if idp else ""),
         "meshcentral_oidc_admin_groups": (
@@ -2703,7 +2717,7 @@ def bind_place(site: Site, host: str) -> dict[str, Any]:
         "place_http_port": _port(svc, "http"),
         "place_server_name": f"{pub.names[0]}.{site.info.base_domain}" if gated else no_gate,
         "place_oidc_issuer": idp_issuer(site).url if gated else no_gate,
-        "place_client_id": svc.name if gated else no_gate,
+        "place_client_id": _client_id(site, svc.name) if gated else no_gate,
         "place_client_secret": secret("oidc-client-secret"),
         "place_cookie_secret": secret("cookie-secret"),
         "place_oauth2_provider": "google" if google else "oidc",
@@ -3084,11 +3098,14 @@ def _portal_rows(site: Site, host: str) -> dict[str, Any]:
         if portal is None or "sso" not in portal:
             continue
         origin = portal["sso"]["origin"]
-        client = f"portal-{seg}"
+        external = external_issuer(site) is not None
+        # An external issuer assigns the id, which goes onto the appliance by hand with the
+        # secret; the uploaded page reads none.
+        client = "" if external else f"portal-{seg}"
         deauth = f"{origin}/?do=deauth"
         # google-sso: an external issuer offers no RP-initiated logout; the portal goes
         # straight to its network teardown.
-        logout = deauth if external_issuer(site) else (
+        logout = deauth if external else (
             f"{idp_issuer(site).url}/protocol/openid-connect/logout?client_id={client}"
             f"&post_logout_redirect_uri={quote(deauth, safe='/')}")
         out[portal["template"]] = {
@@ -3343,7 +3360,7 @@ def bind_grafana(site: Site, host: str) -> dict[str, Any]:
         "grafana_oauth_provider": provider if client else "",
         "grafana_oauth_hosted_domain": site.info.base_domain if client and google else "",
         "grafana_oauth_realm_url": idp_issuer(site).url if client and not external else "",
-        "grafana_oauth_client_id": client.id if client else "",
+        "grafana_oauth_client_id": _client_id(site, svc.name) if client else "",
         "grafana_oauth_client_secret": Lookup(client.secret_ref)
         if client and client.secret_ref else "",
         "grafana_oauth_role_attribute_path": path if client else "",
@@ -3858,12 +3875,14 @@ def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
         raise ModelError([f"host {host}: provides no ca service"])
     params = site.services[found.service].params
     login: dict[str, Any] = {}
+    client_id: Lookup | str = ""
     secret: Lookup | str = ""
     if params["oidc"] and has_issuer(site):
         client = next(c for c in clients(site)[0] if c.id == found.service)
+        client_id = _client_id(site, client.id)
         secret = Lookup(client.secret_ref) if client.secret_ref else ""
         login = {
-            "name": LOGIN_PROVISIONER, "client_id": client.id,
+            "name": LOGIN_PROVISIONER,
             "configuration_endpoint":
                 f"{idp_issuer(site).url}/.well-known/openid-configuration",
             "listen_address": site.catalogue.service_types["ca"].sso["loopback"],
@@ -3876,7 +3895,8 @@ def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
             f"host {host}: the signer chains to the site CA and public/site/ca/x509.pub is "
             "missing; run the secret gate and commit the public half"),
         "step_ca_login": login,
-        # A secret input stands alone: a map holds no lookup.
+        # A lookup stands alone: a map holds none.
+        "step_ca_login_client_id": client_id,
         "step_ca_login_secret": secret,
         "step_ca_acme": {"name": ACME_PROVISIONER,
                          "challenges": list(params["acme_challenges"])},

@@ -54,7 +54,7 @@ def test_the_login_provisioner_admits_the_vpn_members(copy_two):
     login = bound["step_ca_login"]
     assert login["configuration_endpoint"] == (
         "https://login.example.net/.well-known/openid-configuration")
-    assert login["client_id"] == "signer"
+    assert bound["step_ca_login_client_id"] == Lookup("service/signer/oidc-client-id")
     assert bound["step_ca_login_secret"] == Lookup("service/signer/oidc-client-secret")
     assert login["admitted"] == {"carol@example.net": "carol", "dave@example.net": "dave"}
 

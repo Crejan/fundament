@@ -39,7 +39,8 @@ argument_specs:
       docs_portal_client_id:
         type: str
         default: ""
-        description: The gate's client id, the service's name. Bound; empty without a gate.
+        description: The gate's client id, the service's name; under an external issuer the
+          stored one, slot service/<service>/oidc-client-id. Bound; empty without a gate.
       docs_portal_client_secret:
         type: str
         default: ""

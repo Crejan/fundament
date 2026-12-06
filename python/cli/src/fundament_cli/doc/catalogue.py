@@ -195,6 +195,7 @@ def service_types(cat: Catalogue) -> list[dict[str, Any]]:
             ("is the directory", st.directory is not None),
             ("reads the realm CA", st.realm_ca is not None),
             ("signs in at the IdP", st.sso is not None),
+            ("at the site's own IdP only", bool(st.sso and st.sso["own_idp_only"])),
             ("has a restore", st.restore is not None),
             ("receives a certificate", st.certificate is not None)) if on]
         facts = [(label, text) for label, text in (

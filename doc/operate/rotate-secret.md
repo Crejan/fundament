@@ -183,7 +183,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 | Slot | Run | By hand |
 |---|---|---|
 | `service/SERVICE/oidc-client-secret`, own IdP | new value, converge the service's host and the IdP's in one run: `fundament converge --limit HOST,IDPHOST` | none; logins fail between the two |
-| the same, external issuer (`stop`) | import, converge the service's host | make the new secret at the issuer first, remove the old one there last |
+| the same, external issuer (`stop`) | import, converge the service's host | make the new secret at the issuer first, remove the old one there last. A client made anew has a new id too: import `service/SERVICE/oidc-client-id` in the same run |
 | `site/portal/SEGMENT/oidc-client-secret` (own IdP) | new value, converge the IdP: `keycloak` sets the client's secret from it | enter it on the appliance's portal by hand (read the value; not described by the product: gap). With an external issuer the slot is a `stop` one: import the issuer's secret, and enter it on the appliance by hand; nothing in the product reads it |
 | `site/relying-party/NAME/client-secret` (own IdP only) | import, converge the IdP: `keycloak` sets the client's secret from it | the party issues it; tell the party |
 

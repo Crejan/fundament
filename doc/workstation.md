@@ -118,7 +118,9 @@ keytab every 8 h.
 
 The binding takes the account, the entitlement group and the trusted segments from the service's
 params, the OIDC client from the site's IdP (callback `/auth/callback` under the publication), the
-metrics server's URL, and binds `dcv_server_manager_account` on every seat to the same account.
+metrics server's URL, and binds `dcv_server_manager_account` on every seat to the same account. It
+signs in at the site's own IdP only: under an external issuer the type derives no client and no
+client slot, and its host is refused ([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)).
 
 Traps: the controller needs make, tar, git and Node with npm. The URL prefix and the dashboard
 template are baked into the frontend at build time. The provider must be a realm member: the
@@ -214,7 +216,7 @@ publication naming them. Slots, in the site directory:
 |---|---|
 | `account/place-dcv/ssh-key` | `fundament secret init account/place-dcv/ssh-key`, then commit `public/account/place-dcv/ssh-key.pub` |
 | `service/<service>/cookie-secret` | `fundament secret init service/<service>/cookie-secret` |
-| `service/<service>/oidc-client-secret` | with an external issuer, the secret of the client registered there: `fundament secret put service/<service>/oidc-client-secret --from-file FILE` |
+| `service/<service>/oidc-client-id`, `oidc-client-secret` | with an external issuer, the id and the secret of the client registered there: `fundament secret put service/<service>/oidc-client-id --from-file FILE`, the same for the secret ([model/idp.md](model/idp.md#an-external-issuer)) |
 | `site/provider/<issuer>/service-account` | with `groups_api: google`: the group lookup's service account key, with domain-wide delegation of the group read scope |
 
 The model derives the flow from `place`'s host to each seat's `sshd` (a `command-account` flow of

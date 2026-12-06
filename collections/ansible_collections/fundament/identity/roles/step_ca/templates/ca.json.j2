@@ -3,7 +3,7 @@
 {%- if step_ca_login | length > 0 -%}
 {%- set _ = provisioners.append({
       "type": "OIDC", "name": step_ca_login.name,
-      "clientID": step_ca_login.client_id, "clientSecret": step_ca_login_secret,
+      "clientID": step_ca_login_client_id, "clientSecret": step_ca_login_secret,
       "configurationEndpoint": step_ca_login.configuration_endpoint,
       "listenAddress": step_ca_login.listen_address,
       "claims": {"defaultTLSCertDuration": (step_ca_vpn_days * 24) ~ "h",

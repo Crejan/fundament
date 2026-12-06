@@ -51,7 +51,8 @@ argument_specs:
         default: ''
       grafana_oauth_client_id:
         type: str
-        description: The OIDC client. Bound.
+        description: The OIDC client's id, the service's name; under an external issuer the
+          stored one, slot service/<service>/oidc-client-id. Bound.
         default: ''
       grafana_oauth_client_secret:
         type: str

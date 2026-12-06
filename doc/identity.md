@@ -226,7 +226,7 @@ everything that trusts it (the people's VPN profiles too) before the signer issu
 
 | Name | Type | What |
 |---|---|---|
-| `login` | OIDC | a person's first VPN certificate: signed in at the site's issuer (own IdP or external), client id the service's name, redirect `http://127.0.0.1:10000` (the person's step CLI). The template (`files/vpn-client.tpl`) admits a mail the model maps to a login (every enabled person a vpn segment's `members` admits, as `vpn_client_cert`), subject the login, SAN the mail, client usage only; anyone else gets no certificate. Off with `oidc: false`. |
+| `login` | OIDC | a person's first VPN certificate: signed in at the site's issuer (own IdP or external), client id the service's name, or under an external issuer the stored one (`service/<service>/oidc-client-id`), redirect `http://127.0.0.1:10000` (the person's step CLI). The template (`files/vpn-client.tpl`) admits a mail the model maps to a login (every enabled person a vpn segment's `members` admits, as `vpn_client_cert`), subject the login, SAN the mail, client usage only; anyone else gets no certificate. Off with `oidc: false`. |
 | `acme` | ACME | on, unused until a client points at it; `acme_challenges` (default `http-01`, `dns-01`, `tls-alpn-01`). A site whose device management attests devices adds `device-attest-01` to the list and gives the provisioner its attestation roots by hand. |
 | `revoke` | JWK | a key made on the signer's host that signs revocation tokens; its template makes no certificate. |
 
@@ -268,7 +268,8 @@ command: `fundament ca client-config ` prints JSON with `ca_url`, `root_fingerpr
 
 **Order of the first run**: `fundament play identity.ca_root` where the root predates this
 unit, `fundament play identity.ca_intermediate`, commit `public/site/ca/`, register the
-client at an external issuer by hand (`fundament clients`), converge. The controller path
+client at an external issuer by hand (`fundament clients`) and import its id and secret
+([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)), converge. The controller path
 (`site_ca_sign`, `vpn_client_cert`) stays for sites without a `ca` service and for bootstrap.
 
 ## The approval broker (approval_broker)

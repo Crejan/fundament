@@ -42,6 +42,24 @@ major.minor moves no pin: where the site adapts to one all the same, its commit 
 
 What a release asks of a site beyond the table above, by the change that brought it.
 
+### An external issuer's client ids lie in the store
+
+From the release where the id of a client at an external issuer is imported beside its secret
+([../model/idp.md#an-external-issuer](../model/idp.md#an-external-issuer)). A site whose
+`site.yml` names a provider of type `oidc-issuer` changes this; a site with its own IdP nothing.
+Until it has, `fundament check` lists the new slots' missing rows and a converge of a host with
+such a sign-in stops at the secret gate.
+
+| File or step | Change |
+|---|---|
+| `fundament clients` | per `gate` and `sso` client a line `id service/<service>/oidc-client-id` |
+| at the issuer, for each such client | read the id it assigned. A client registered under the service's name, at an issuer that let the operator choose, keeps it |
+| the store, for each such client | `fundament secret --site DIR put service/<service>/oidc-client-id --from-file FILE`, one line holding the id; delete the file, commit the site |
+| the site's `secrets-sources.md` | a row per new slot: `service/<service>/oidc-client-id`, where the id is read |
+| a `seat-manager` service | no client and no `service/<service>/oidc-client-secret` slot any more: drop its `secrets-sources.md` row, remove a stored value (`fundament secret rm`) and delete the client at the issuer. Its host stays refused; a `place` service can stand where it did ([below](#place-can-stand-where-the-seat-manager-did)) |
+| a captive portal | nothing: id and secret are on the appliance, entered by hand |
+| the converge | every host with a gate, the dashboards, the remote console, the chat server or the signer |
+
 ### A role holds groups
 
 From the release where a role group's row may list `holds`

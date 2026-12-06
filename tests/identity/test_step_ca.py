@@ -30,8 +30,9 @@ def _render(**variables) -> dict:
 
 def _bound(site_dir: Path) -> dict:
     bound = bind_step_ca(load_site(site_dir), "hv2")
-    secret = bound["step_ca_login_secret"]
+    client_id, secret = bound["step_ca_login_client_id"], bound["step_ca_login_secret"]
     return {**yaml.safe_load((ROLE / "vars" / "main.yml").read_text()), **bound,
+            "step_ca_login_client_id": "assigned-id" if client_id else "",
             "step_ca_login_secret": "s3cret" if secret else "",
             "step_ca_revoke_key": REVOKE_KEY}
 
@@ -48,7 +49,7 @@ def test_ca_json_with_a_login_provisioner(tmp_path):
     ca = _render(**_bound(site))
     login, acme, revoke = ca["authority"]["provisioners"]
     assert (login["type"], login["name"], login["clientID"], login["clientSecret"]) == (
-        "OIDC", "login", "signer", "s3cret")
+        "OIDC", "login", "assigned-id", "s3cret")
     assert login["claims"]["maxTLSCertDuration"] == "720h"
     assert login["listenAddress"] == "127.0.0.1:10000"
     assert login["options"]["x509"]["templateFile"] == "/etc/step-ca/templates/vpn-client.tpl"

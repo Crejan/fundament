@@ -712,10 +712,12 @@ refused); one per site.
 A type's `sso` block: `{protocol: oidc, callback, backchannel_logout,
 logout_return?, groups = false, group_params = [], public = false,
 service_account?: {roles}, wildcard_redirect = false, session_revoke?: {by:
-mail|login}}`; `session_revoke` is stated exactly where
+mail|login}, own_idp_only = false}`; `session_revoke` is stated exactly where
 `backchannel_logout` is false (the offboard ends sessions by one of them); a
 `service_account` needs a confidential client (`public` refused beside it)
-and its roles come from the `idp` type's `service_account_roles`.
+and its roles come from the `idp` type's `service_account_roles`; an
+`own_idp_only` type signs in at the product's IdP alone and derives no client
+under an external issuer.
 `identity.yml relying_parties: name -> {protocol: saml|oidc, client_id,
 attributes: [{name, source}], groups: [group] | all, redirect_uris?, acs?,
 entity_id?, name_id?, signed_requests = false}`: a SAML party states `acs`
@@ -729,7 +731,10 @@ service with an `auth: oidc` publication (redirects to each published name's
 `/oauth2/callback`), a client per service of a type with `sso` (its first
 publication's canonical name and path with the type's callback, or `/*`
 where the type allows a wildcard), one per portal with `sso`
-(`portal-<segment>`), one per relying party. Refused: two clients of one id,
+(`portal-<segment>`), one per relying party. A gate's and an `sso` client's
+name is its id under the site's own IdP; under an external issuer the id is
+the stored one (`client_id_ref(site, service)`, a client's `id_ref`), and no
+`site.yml` or `services.yml` key states it. Refused: two clients of one id,
 an `auth: oidc` publication on a site without an IdP, an `sso` service
 without a publication, a wildcard where no type declares one. Without an IdP
 no client derives. `idp_issuer(site)` (`https://<public name>/realms/<realm>`
@@ -739,10 +744,12 @@ list), `idp_noninteractive(site)` (every account). Derived flows:
 `idp-federation` (the IdP to the directory's `ldaps`) and `oidc-<service>`
 (each confidential client's host to the IdP's public front, the proxy that
 publishes it). Slot entities `client` (`service/<s>/oidc-client-secret`,
-token, per confidential `sso` service and per gating proxy), `portal`
-(`site/portal/<segment>/oidc-client-secret`) and `relying-party`
+token, per confidential `sso` service and per gating proxy; imported under an
+external issuer), `client-id` (`service/<s>/oidc-client-id`, text, imported,
+per `sso` service and per gating proxy, under an external issuer only),
+`portal` (`site/portal/<segment>/oidc-client-secret`) and `relying-party`
 (`site/relying-party/<name>/client-secret`, an OIDC party's, imported), while
-the site has an IdP.
+the site has an issuer.
 
 ### dns-records.yml
 

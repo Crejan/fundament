@@ -97,7 +97,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Network](network/index.md) | 2 segments |
 | [Services](services.md) | 5 services |
 | [Flows](flows/index.md) | 1 flow |
-| [Secrets](secrets.md) | 20 slots |
+| [Secrets](secrets.md) | 23 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Providers](providers.md) | 2 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 1 pool, 2 datasets, 2 shares |
@@ -338,8 +338,11 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `host/desk1/dkms-mok-key` | blob | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/desk1/ldap-client` | record | yes | [desk1](hosts/desk1.md) | no source stated |
 | `host/docs/ldap-client` | record | yes | [docs](hosts/docs.md) | no source stated |
+| `service/chat/oidc-client-id` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/chat/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
+| `service/dashboards/oidc-client-id` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/dashboards/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
+| `service/handbook/oidc-client-id` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/handbook/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `site/portal/guest/oidc-client-secret` | text | yes | every converge | no source stated |
 | `site/provider/workspace-ldap/admin-key` | text | no | `identity.offboard`, `identity.onboard`, `identity.person_status` | no source stated |

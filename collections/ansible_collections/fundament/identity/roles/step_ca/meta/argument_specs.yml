@@ -25,8 +25,14 @@ argument_specs:
       step_ca_login:
         type: dict
         default: {}
-        description: The OIDC provisioner, {name, client_id, configuration_endpoint,
-          listen_address, admitted (mail -> login)}; empty for none. Bound.
+        description: The OIDC provisioner, {name, configuration_endpoint, listen_address,
+          admitted (mail -> login)}; empty for none. Bound.
+      step_ca_login_client_id:
+        type: str
+        default: ""
+        description: Its client's id at the issuer, the service's name; under an external
+          issuer the stored one, slot service/<service>/oidc-client-id. Bound; empty without
+          a login.
       step_ca_login_secret:
         type: str
         default: ""

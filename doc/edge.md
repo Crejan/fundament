@@ -134,7 +134,8 @@ resolved path. An unchanged tree is a no-op that burns no retention slot.
 
 The binding takes the one site of the service without a `target`; two are refused, since a built
 `site_url` assumes the root. A site with a `target` is the `web-hosting` driver's, not this role's.
-The gate's client id is the service's name, its redirect URI `https://<name>/oauth2/callback`
+The gate's client id is the service's name (under an external issuer the stored
+`service/<service>/oidc-client-id`), its redirect URI `https://<name>/oauth2/callback`
 ([model/idp.md](model/idp.md#derived-clients)). With an external issuer whose token carries no
 groups (`groups_api: google`), the gate runs oauth2-proxy's `google` provider: `google_groups` are
 the publication's groups as `<group>@<group_domain>`, looked up as `admin_email` with the service
@@ -185,8 +186,8 @@ only says what it would make. Not run on a real Zulip.
 
 Bound by `bind_zulip`: the name (the first `via: self` publication, else the host's), the volume's
 size, mount, name, slot `host/<host>/luks-<volume>` and `device` where stated, and the issuer, client
-id (the service name) and secret `service/<service>/oidc-client-secret` where the site has an IdP or
-an external issuer; without one Zulip keeps its own login. A host with no volume or more than one is
+id (the service name; under an external issuer the stored `service/<service>/oidc-client-id`) and
+secret `service/<service>/oidc-client-secret` where the site has an IdP or an external issuer; without one Zulip keeps its own login. A host with no volume or more than one is
 refused. Bound as well: `zulip_bots`, the slots this server writes. Site values: `zulip_admin_email`,
 `zulip_organization_name`, `zulip_organization_owner` (`{email, full_name}`, the address the
 sign-in at the issuer states), `zulip_version` (in lockstep with the live server: a restore installs
@@ -268,4 +269,5 @@ Traps:
 | `auth: {oidc: {groups: [...]}}` on the publication | `services.yml` | Identity groups the gate admits; none of it, no gate |
 | `auth: {network: {segments: [...], foreign: [...]}}` on the publication | `services.yml` | The sources the proxy allows, as segments of the site and foreign rows of `policy.yml` (a mesh's prefixes), at least one of them |
 | `service/<service>/oidc-client-secret`, `service/<service>/cookie-secret` (generated) | secret store | The gate's two secrets; `fundament secret init` fills them, the IdP reads the first by pointer |
+| with an external issuer: `service/<service>/oidc-client-id` and `oidc-client-secret` (imported) | secret store | The client registered there ([model/idp.md](model/idp.md#an-external-issuer)) |
 | `docs_portal_cookie_name` (str, default `_fundament_docs`), `docs_portal_cookie_expire` (str, default 8h), `docs_portal_oauth2_version`, `_sha256` | class | Session cookie and gate binary |

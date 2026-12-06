@@ -331,7 +331,9 @@ SSO_KEYS = ("logout_return", "groups", "group_params", "public", "service_accoun
             # google-sso: where the type receives the answer through its google provider
             "google_callback",
             # step-ca: a native client answers on the person's own loopback, no publication
-            "loopback")
+            "loopback",
+            # the type's program speaks the product's IdP alone: no external issuer
+            "own_idp_only")
 
 
 def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
@@ -371,6 +373,7 @@ def _sso(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
             "public": c.flag(raw, "public", here), "service_account": account,
             "wildcard_redirect": c.flag(raw, "wildcard_redirect", here),
             "loopback": c.text(raw, "loopback", here, default=None),
+            "own_idp_only": c.flag(raw, "own_idp_only", here),
             "backchannel_logout": backchannel, "session_revoke": revoke}
 
 

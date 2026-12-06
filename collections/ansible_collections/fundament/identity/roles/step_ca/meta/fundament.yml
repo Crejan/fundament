@@ -4,6 +4,7 @@ bound:
 - step_ca_port
 - step_ca_root
 - step_ca_login
+- step_ca_login_client_id
 - step_ca_login_secret
 - step_ca_acme
 - step_ca_revoke_provisioner

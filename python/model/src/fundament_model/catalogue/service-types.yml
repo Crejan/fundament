@@ -701,7 +701,7 @@ seat-manager:
   trusts_proxy: true
   tls_front: true
   sso: {protocol: oidc, callback: /auth/callback, groups: true, backchannel_logout: false,
-        session_revoke: {by: login}}
+        session_revoke: {by: login}, own_idp_only: true}
   leaver: {do: "nothing ends one person's session or frees a seat they hold: a new
     service/<service>/secret-key ends everyone's (doc/operate/rotate-secret.md)"}
   params:

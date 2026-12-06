@@ -52,7 +52,8 @@ argument_specs:
       zulip_oidc_client_id:
         type: str
         default: ""
-        description: The client the IdP derives for this service, its service name. Bound.
+        description: The id of this service's client, the service's name; under an external
+          issuer the stored one, slot service/<service>/oidc-client-id. Bound.
       zulip_oidc_secret:
         type: str
         default: ""

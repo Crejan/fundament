@@ -51,8 +51,8 @@ from .yamlio import read_yaml
 ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wireguard": ("host",),
              "bmc": ("host", "site"), "repository": ("site",),
              "provider": ("site",), "cloud-account": ("site",), "estate": ("site",),
-             "client": ("service",), "gate": ("service",), "portal": ("site",),
-             "relying-party": ("site",),
+             "client": ("service",), "client-id": ("service",), "gate": ("service",),
+             "portal": ("site",), "relying-party": ("site",),
              "receiver": ("site",), "person": ("person",),
              "account": ("account",), "command-account": ("account",),
              "certificate": ("site",), "site-ca": ("site",), "ca": ("site",)}
@@ -389,6 +389,10 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
     if has_issuer(site):
         for name in (*sso_services(site, confidential=True), *gate_services(site)):
             for row in rows.get("client", ()):
+                if _applies(site, row, None):
+                    add("service", name, _keyed(row, name), f"client {name}")
+        for name in (*sso_services(site), *gate_services(site)):
+            for row in rows.get("client-id", ()):
                 if _applies(site, row, None):
                     add("service", name, _keyed(row, name), f"client {name}")
         for name in gate_services(site):

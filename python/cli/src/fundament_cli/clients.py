@@ -2,9 +2,9 @@
 
 With the site's own IdP the converge makes them; with an external issuer (a `site.yml`
 provider of type `oidc-issuer`) nothing can, so this is the list the operator registers by
-hand at the provider: per client its id, redirect URIs, web origins, logout return URIs and
-the imported slot its secret goes into. One block per client on stdout; exit 0, or 2 when the
-site does not load.
+hand at the provider: per client its name, redirect URIs, web origins, logout return URIs and
+the imported slots the assigned id and the secret go into. The store is not opened, so no id
+is printed. One block per client on stdout; exit 0, or 2 when the site does not load.
 """
 
 from __future__ import annotations
@@ -53,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
                               ("logout", c.post_logout_uris)):
             for value in values:
                 print(f"  {label} {value}")
+        if c.id_ref:
+            print(f"  id {c.id_ref}")
         if c.secret_ref:
             print(f"  secret {c.secret_ref}")
     return OK

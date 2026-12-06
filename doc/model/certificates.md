@@ -143,3 +143,6 @@ the timers of the services for agents and a person's device against the online s
 - `hosts/<host>.yml`: the class `tls-host`, or a site class that implies it.
 - `identity.yml`: `certificates` and the realm's `cert_profiles` on a directory site;
   `public/realm-ca.pem`.
+- The store, where a `ca` service signs persons in at an external issuer: the id and the
+  secret of the signer's client, `service/<service>/oidc-client-id` and
+  `oidc-client-secret` ([idp.md#an-external-issuer](idp.md#an-external-issuer)).

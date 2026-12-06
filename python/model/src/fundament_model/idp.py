@@ -5,6 +5,8 @@ Clients derive, none is declared but an external relying party: (a) a proxy that
 publication with `auth: oidc`, (b) a service whose type declares `sso`, (c) a guest
 segment's portal with `sso`, (d) `identity.yml` relying parties. Every client carries
 the product-managed marker so the IdP's converge removes only what the product made.
+A gate's and an sso client's name is its id under the site's own IdP; an external issuer
+assigns the id, which the store holds beside the secret.
 """
 
 from __future__ import annotations
@@ -51,7 +53,7 @@ class Federation:
 
 @dataclass(frozen=True)
 class Client:
-    id: str
+    id: str  # the client's name; the id it signs in with where `id_ref` is None
     kind: str  # gate, sso, portal, relying-party
     protocol: str  # oidc or saml
     confidential: bool
@@ -64,6 +66,7 @@ class Client:
     service_account_roles: tuple[str, ...]
     attributes: dict[str, str] = field(default_factory=lambda: {MANAGED_MARKER: "true"})
     saml: dict[str, Any] | None = None  # acs, entity_id, name_id, signed_requests, mappers
+    id_ref: str | None = None  # `client_id_ref` of a gate or sso client
 
 
 def idp_service(site: Site) -> Service | None:
@@ -75,6 +78,12 @@ def idp_service(site: Site) -> Service | None:
 def has_issuer(site: Site) -> bool:
     """The site signs in at an issuer: its own IdP or an external one (hosted-dir)."""
     return idp_service(site) is not None or external_issuer(site) is not None
+
+
+def client_id_ref(site: Site, service: str) -> str | None:
+    """The slot of the id a gate or sso service signs in with: an external issuer assigns it.
+    None under the site's own IdP, whose converge makes the client under the service's name."""
+    return f"service/{service}/oidc-client-id" if external_issuer(site) else None
 
 
 def idp_recovery_group(site: Site) -> str | None:
@@ -146,12 +155,15 @@ def gate_services(site: Site) -> list[str]:
 
 
 def sso_services(site: Site, confidential: bool = False) -> list[str]:
-    """The services whose type declares `sso` (only confidential clients when asked)."""
+    """The services whose type declares `sso` (only confidential clients when asked); under
+    an external issuer without the types that sign in at the site's own IdP only."""
     cat = site.catalogue
+    external = external_issuer(site) is not None
     return sorted(s.name for s in site.services.values()
-                  if s.type in cat.service_types and cat.service_types[s.type].sso
+                  if s.type in cat.service_types and (sso := cat.service_types[s.type].sso)
                   and providers(site, s.name)
-                  and not (confidential and cat.service_types[s.type].sso["public"]))
+                  and not (external and sso["own_idp_only"])
+                  and not (confidential and sso["public"]))
 
 
 def _origin(url: str) -> str:
@@ -182,7 +194,7 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
             redirect_uris=tuple(f"https://{n}{GATE_CALLBACK}" for n in dict.fromkeys(names)),
             web_origins=tuple(f"https://{n}" for n in dict.fromkeys(names)),
             post_logout_uris=(), root_url=f"https://{names[0]}", groups_claim=True,
-            service_account_roles=()))
+            service_account_roles=(), id_ref=client_id_ref(site, gate)))
     if not has_idp:
         # Without an IdP no client derives; a gate that needs one is the one refusal.
         return [], problems
@@ -197,7 +209,8 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
                 id=name, kind="sso", protocol="oidc", confidential=not sso["public"],
                 secret_ref=None if sso["public"] else f"service/{name}/oidc-client-secret",
                 redirect_uris=(loop, f"{loop}/*"), web_origins=(), post_logout_uris=(),
-                root_url=None, groups_claim=sso["groups"], service_account_roles=()))
+                root_url=None, groups_claim=sso["groups"], service_account_roles=(),
+                id_ref=client_id_ref(site, name)))
             continue
         if not svc.publish:
             problems.append(f"service {name}: its type declares sso, but it has no "
@@ -217,7 +230,8 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
             redirect_uris=(redirect,), web_origins=(origin,),
             post_logout_uris=(f"{origin}{sso['logout_return']}",) if sso["logout_return"]
             else (), root_url=base, groups_claim=sso["groups"],
-            service_account_roles=tuple(account["roles"]) if account else ()))
+            service_account_roles=tuple(account["roles"]) if account else (),
+            id_ref=client_id_ref(site, name)))
     for seg in site.segments.values():
         sso = (seg.portal or {}).get("sso")
         if sso is None:
