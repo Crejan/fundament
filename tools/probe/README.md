@@ -75,3 +75,59 @@ and must still leave the commit pending, never forced.
 | a | | |
 | b | | |
 | d | | |
+
+## Seat on Ubuntu 26.04
+
+`seat_2604.py`: the hand test of [the proposed seat record](../../doc/adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md#the-hand-test-on-one-workstation),
+steps 0 to 7, all in ONE log file. Each step has its number, every command with its output, and `as expected`
+or `DIFFERS` with the line; a step that differs stops the run and names what to try next. People answer what
+only a screen shows, and their answers are logged. Connect tokens, passwords and tickets are cut from every
+line, the license is never read and `dcv.conf` is not dumped; the log still names users, hosts and versions.
+
+What it needs:
+
+- **One workstation of a site**, installed with Ubuntu 26.04 and converged with the product commit that holds
+  the seat units (`fundament converge` for the host, from the Mac, as for any host), with its seat GPU, the
+  NVIDIA driver loaded and `dcvserver` running. Run the test **after a fresh boot**: step 1 reads what the boot
+  made.
+- **A person at the workstation's own screen and keyboard** (steps 2, 3 and 5) and **a DCV client** on another
+  machine that reaches the seat (steps 3, 4 and 5).
+- **Two accounts that are members of the seat group**: the one that logs in, and a second whose claim must be
+  refused. Passwords are typed at the greeter, never into the script.
+- On the workstation: `sudo apt install mesa-utils` (the script says so if `glxinfo` is missing; `xhost` comes with
+  the role).
+- The seat's manager account on the host, the value of `FUNDAMENT_MANAGER_ACCOUNT` in `/etc/fundament/seat.conf`
+  (empty: a seat that has no manager account cannot take steps 5, 5a and 5r through this script).
+
+Run it:
+
+1. On the Mac, in the product's checkout, copy the script to the workstation:
+   `scp tools/probe/seat_2604.py <workstation>:/tmp/seat-hand-test/seat_2604.py` (make the directory first with
+   `ssh <workstation> mkdir -p /tmp/seat-hand-test`).
+2. On the workstation, as an administrator, in `/tmp/seat-hand-test`:
+
+   ```
+   sudo python3 seat_2604.py --user <login> --second-user <other login> --manager <manager account> \
+       --commit <the product commit the site is pinned to> --bundle-url <the bundle URL of the converge> \
+       [--ticket] [--nfs-sec <flavour>] [--site-step <program for step 7>]
+   ```
+
+   `--ticket` where the seat's users are realm members (step 5 then expects a ticket), `--nfs-sec` the flavour
+   step 6 must find in the home's mount options (`krb5p`, for example), `--site-step` a program of the site run
+   as that user (a GPU program of its own, the camera SDK's viewer); without it step 7 is logged as not run.
+3. Answer what it asks, at the screen or at the client. It stops at the first step that differs.
+4. Step 5 runs in the seat's own login mode; `5a` runs it again in the other one by changing the seat's
+   `FUNDAMENT_LOGIN_MODE` in `/etc/fundament/seat.conf` for that cycle and restoring it afterwards. After the
+   run, reboot the workstation and run `sudo python3 seat_2604.py <the same options> --steps 5r`: the claim and
+   release once more after a reboot, appended to the same log.
+
+What to expect: the end of each step reads `step <n>: as expected`; a refusal or a stop reads `DIFFERS: ...` and
+`STOPPED at step <n>. Next: ...`, with the log's last section holding the journals of LightDM, `dcvserver` and the
+user's session units and the tails of LightDM's, Xorg's and DCV's logs. `--steps 0,1` runs a part
+(default `0,1,2,3,4,5,5a,6,7`).
+
+Send back the one file `/tmp/seat-hand-test/seat-2604-<hostname>.log`. Before sending, look at
+`grep -i -E 'password|token|ticket' <log>`: the question that tells you not to type a password matches, and every
+other hit must show `[cut]` where a value would stand; a value there is a defect of the script, to report with
+the file left unsent. Nothing else of the host is copied. The mount of the user's home and the account names are
+in the log.
