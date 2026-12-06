@@ -1,0 +1,31 @@
+---
+# Console sessions need the real Xorg server. From Ubuntu 26.04 the seat's display manager is
+# LightDM (GDM 50's greeter is Wayland only), the same expression as gnome_desktop's.
+dcv_server_display_manager: >-
+  {{ 'lightdm' if ansible_facts['distribution'] == 'Ubuntu'
+     and ansible_facts['distribution_version'] is version('26.04', '>=') else 'gdm3' }}
+
+# The vendor's bundle follows the distribution release. The 24.04 URL is a third party's mirror
+# without a checksum; the 26.04 one is the vendor's own, its checksum the vendor's published
+# `.sha256sum` of that file. `packages` is what the bundle must leave installed: the install is
+# skipped when all are there, so an installed host is never upgraded by a new URL.
+dcv_server_bundle_row: "{{ '26.04' if dcv_server_display_manager == 'lightdm' else '24.04' }}"
+dcv_server_bundles:
+  "24.04":
+    url: https://cdn.ni-sp.com/dcv-ubuntu2404-x86_64.2025.0.tgz
+    sha256: ""
+    packages: [nice-dcv-server, nice-xdcv]
+  "26.04":
+    url: https://d1uj6qtbmh3dt5.cloudfront.net/2026.0/Servers/nice-dcv-2026.0-25174-ubuntu2604-x86_64.tgz
+    sha256: 92765147dc09f1b2a6c08c7d35fc81f7cad810dcd43d0a5fb6c8cc244094afde
+    packages: [nice-dcv-server]
+dcv_server_bundle_url: "{{ dcv_server_package_url or dcv_server_bundles[dcv_server_bundle_row].url }}"
+# A site that names its own URL names its own checksum; the row's belongs to the row's URL.
+dcv_server_bundle_sha256: >-
+  {{ dcv_server_package_sha256 or ('' if dcv_server_package_url else dcv_server_bundles[dcv_server_bundle_row].sha256) }}
+dcv_server_bundle_packages: "{{ dcv_server_bundles[dcv_server_bundle_row].packages }}"
+
+# What is installed of the bundle's packages, from dpkg-query's `<package> <status>` lines.
+dcv_server_installed_packages: >-
+  {{ dcv_server_installed.stdout_lines | select('search', ' ii ?$') | map('split', ' ') | map('first')
+     | map('regex_replace', ':amd64$', '') | list }}

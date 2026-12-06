@@ -4,8 +4,9 @@ argument_specs:
   main:
     short_description: The NICE DCV server
     description:
-      - Installs NICE DCV, writes dcv.conf, couples it with gdm, runs the local token verifier and
-        ships the host half of the seat protocol (claim and release helpers).
+      - Installs NICE DCV, writes dcv.conf, couples it with the display manager (GDM before Ubuntu
+        26.04, LightDM from it), runs the local token verifier and ships the host half of the seat
+        protocol (claim and release helpers).
     options:
       dcv_server_license_endpoint:
         type: str
@@ -51,12 +52,14 @@ argument_specs:
           automatic session; empty on a claimed seat.
       dcv_server_package_url:
         type: str
-        default: https://cdn.ni-sp.com/dcv-ubuntu2404-x86_64.2025.0.tgz
-        description: The DCV bundle.
+        default: ""
+        description: The DCV bundle; empty takes the role's for the host's release, a third party's
+          mirror of the 2025.0 bundle on 24.04, the vendor's 2026.0 C(ubuntu2604) bundle on 26.04.
       dcv_server_package_sha256:
         type: str
         default: ""
-        description: The bundle's checksum; empty checks nothing.
+        description: The bundle's checksum; empty takes the role's for its own bundle (the vendor's
+          published one on 26.04, none on 24.04) and checks nothing for a URL a site names.
       dcv_server_token_verifier_port:
         type: int
         default: 9999

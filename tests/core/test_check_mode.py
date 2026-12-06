@@ -140,6 +140,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "getent ships with the base system",
     ("workstation.dcv_server", "dcv_server: restart gdm"):
         "gdm3 is the desktop role's, installed before this one",
+    ("workstation.dcv_server", "dcv_server: restart lightdm"):
+        "lightdm is the desktop role's, installed before this one",
     ("workstation.nvidia_desktop", "List the installed packages"):
         "dpkg-query ships with the base system",
     ("workstation.nvidia_desktop", "Ask which driver is installed"):

@@ -1,5 +1,5 @@
 ---
-# Install, dcv.conf, the verifier, the seat helpers, the coupling with gdm.
+# Install, dcv.conf, the verifier, the seat helpers, the coupling with the display manager.
 
 # seat.conf is sourced by root's helpers, and the names reach sudoers.
 - name: Refuse inputs out of grammar
@@ -20,14 +20,14 @@
 
 - name: Ask whether DCV is installed
   ansible.builtin.command:
-    argv: [dpkg-query, -W, "-f=${db:Status-Abbrev}\\n", nice-dcv-server, nice-xdcv]
+    argv: [dpkg-query, -W, "-f=${binary:Package} ${db:Status-Abbrev}\\n", nice-dcv-server, nice-xdcv]
   register: dcv_server_installed
   changed_when: false
   failed_when: false
   check_mode: false
 
 - name: Install DCV
-  when: dcv_server_installed.stdout_lines | select('match', '^ii') | list | length != 2
+  when: dcv_server_bundle_packages | difference(dcv_server_installed_packages) | length > 0
   block:
     - name: Create the download directory
       ansible.builtin.file:
@@ -39,9 +39,9 @@
 
     - name: Download the DCV bundle
       ansible.builtin.get_url:
-        url: "{{ dcv_server_package_url }}"
+        url: "{{ dcv_server_bundle_url }}"
         dest: /tmp/dcv/dcv.tgz
-        checksum: "{{ ('sha256:' + dcv_server_package_sha256) if dcv_server_package_sha256 else omit }}"
+        checksum: "{{ ('sha256:' + dcv_server_bundle_sha256) if dcv_server_bundle_sha256 else omit }}"
         mode: "0600"
       register: dcv_server_bundle
 
@@ -64,7 +64,7 @@
         msg: >-
           apt-get install -y
           {{ dcv_server_debs.files | map(attribute='path') | map('basename') | join(' ')
-             or 'the .deb files of ' ~ dcv_server_package_url ~ ' (not downloaded in a dry run)' }}
+             or 'the .deb files of ' ~ dcv_server_bundle_url ~ ' (not downloaded in a dry run)' }}
       when: ansible_check_mode
       changed_when: true
 
@@ -116,6 +116,7 @@
     mode: "0644"
   notify: "dcv_server: restart dcvserver"
 
+# LightDM's user list is hidden by gnome_desktop's lightdm.conf, which has to be the last file read.
 - name: Hide the gdm user list at the greeter
   ansible.builtin.lineinfile:
     path: /etc/gdm3/greeter.dconf-defaults
@@ -126,18 +127,22 @@
     group: root
     mode: "0644"
   notify: "dcv_server: restart gdm"
+  when: dcv_server_display_manager == 'gdm3'
 
 - name: Install what the token verifier and the claim CLI use
   ansible.builtin.apt:
     name: [jq, openssl]
     state: present
 
-# gdm_autologin: the claim helper sets gdm's AutomaticLogin with it.
+# autologin under GDM: the claim helper sets gdm's AutomaticLogin with it. LightDM's is a drop-in
+# file the helper writes whole.
 - name: Install crudini for autologin seat claims
   ansible.builtin.apt:
     name: crudini
     state: present
-  when: dcv_server_login_mode == 'gdm_autologin'
+  when:
+    - dcv_server_login_mode == 'gdm_autologin'
+    - dcv_server_display_manager == 'gdm3'
 
 - name: Deploy the token verifier
   ansible.builtin.copy:
@@ -261,8 +266,8 @@
   when: dcv_server_seat_sudoers
 
 - name: Deploy the recovery script
-  ansible.builtin.copy:
-    src: fix_dcv.sh
+  ansible.builtin.template:
+    src: fix_dcv.sh.j2
     dest: /usr/local/bin/fix_dcv.sh
     owner: root
     group: root
@@ -313,23 +318,60 @@
     owner: root
     group: root
     mode: "0755"
-  loop: [gdm3, dcvserver]
+  loop: ["{{ dcv_server_display_manager }}", dcvserver]
 
 # After an unclean stop the sockets stay and the next X server cannot take :0.
-- name: Clean the X11 sockets before gdm starts
+- name: Clean the X11 sockets before the display manager starts
   ansible.builtin.copy:
-    src: gdm-cleanup.conf
-    dest: /etc/systemd/system/gdm3.service.d/cleanup.conf
+    src: display-manager-cleanup.conf
+    dest: "/etc/systemd/system/{{ dcv_server_display_manager }}.service.d/cleanup.conf"
     owner: root
     group: root
     mode: "0644"
   notify: "dcv_server: reload systemd"
 
-- name: Stop and start dcvserver with gdm
+# The drop-in keeps its name per display manager, so a 24.04 seat's file is the one it had.
+- name: Stop and start dcvserver with the display manager
   ansible.builtin.copy:
-    src: gdm-dependency.conf
-    dest: /etc/systemd/system/dcvserver.service.d/gdm-dependency.conf
+    src: "{{ dcv_server_display_manager | replace('gdm3', 'gdm') }}-dependency.conf"
+    dest: "/etc/systemd/system/dcvserver.service.d/{{ dcv_server_display_manager | replace('gdm3', 'gdm') }}-dependency.conf"
     owner: root
     group: root
     mode: "0644"
   notify: "dcv_server: reload systemd"
+
+# GDM's own init hook gave the dcv user the X server; LightDM has no such hook, so a script the
+# seat configuration names does it at every X server start.
+- name: Install what grants the dcv user the X server
+  ansible.builtin.apt:
+    name: x11-xserver-utils
+    state: present
+  when: dcv_server_display_manager == 'lightdm'
+
+- name: Deploy the display setup script
+  ansible.builtin.copy:
+    src: lightdm-display-setup
+    dest: /usr/local/lib/fundament/lightdm-display-setup
+    owner: root
+    group: root
+    mode: "0755"
+  when: dcv_server_display_manager == 'lightdm'
+
+- name: Create LightDM's drop-in directory
+  ansible.builtin.file:
+    path: /etc/lightdm/lightdm.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: dcv_server_display_manager == 'lightdm'
+
+- name: Name the display setup script in LightDM's configuration
+  ansible.builtin.copy:
+    src: lightdm-dcv.conf
+    dest: /etc/lightdm/lightdm.conf.d/50-fundament-dcv.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "dcv_server: restart lightdm"
+  when: dcv_server_display_manager == 'lightdm'

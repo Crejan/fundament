@@ -1,0 +1,5 @@
+#!/bin/sh
+# LightDM runs this as root when it starts an X server, with DISPLAY and XAUTHORITY set. DCV's
+# console session runs as the dcv user and needs the server; nothing grants it under LightDM.
+# A failure is logged and does not stop the greeter, which would leave no screen to read it on.
+xhost +SI:localuser:dcv || logger -t fundament-dcv "xhost: the dcv user has no access to $DISPLAY"

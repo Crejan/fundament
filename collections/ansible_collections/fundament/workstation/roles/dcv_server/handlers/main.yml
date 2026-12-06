@@ -20,3 +20,8 @@
 - name: "dcv_server: reload systemd"
   ansible.builtin.systemd_service:
     daemon_reload: true
+
+- name: "dcv_server: restart lightdm"
+  ansible.builtin.systemd_service:
+    name: lightdm
+    state: restarted

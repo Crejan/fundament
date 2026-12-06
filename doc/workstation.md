@@ -53,14 +53,15 @@ collapses to 1280x800.
 
 ## dcv_server
 
-Installs the bundle when `nice-dcv-server` and `nice-xdcv` are not both there, so an installed host is never
-upgraded by a new URL. `dcv.conf` is written whole; the source edited it by key, which needs an ini tool the
+Installs the bundle when its packages are not all there (`nice-dcv-server` and `nice-xdcv` on 24.04,
+`nice-dcv-server` on 26.04), so an installed host is never upgraded by a new URL. `dcv.conf` is written whole; the source edited it by key, which needs an ini tool the
 controller does not have. The vendor's file holds only comments for what this leaves unset.
 
 Traps:
 
-- `dcvserver` is `PartOf=gdm3`: a gdm restart ends the console session (`custom.conf`, `xorg.conf`, an EDID
-  rollout, the release helper). What heals uses `start`, never `restart`.
+- `dcvserver` is `PartOf=` the display manager's unit (`gdm3`, `lightdm` from 26.04): a restart of it ends
+  the console session (`custom.conf`, `lightdm.conf`, `xorg.conf`, an EDID rollout, the release helper).
+  What heals uses `start`, never `restart`.
 - A `dcv.conf` change restarts `dcvserver`, dropping every session and leaving the seat claimed and empty, as
   the source's did.
 - An unresolvable license endpoint surfaces only at `dcv create-session`, as RLM -17, the code of a dead
@@ -70,6 +71,31 @@ Traps:
   without a password need autologin, and `desktop_kiosk_lock_idle_seconds: 0`, or the screen locks with
   nothing to unlock it.
 - QUIC's throughput is window over round-trip time: set `dcv_server_disable_quic` on a public path.
+
+### On Ubuntu 26.04
+
+Proposed, built for the hand test ([the record](adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md)).
+The role follows the host's release; a 24.04 seat renders what it rendered.
+
+- **The bundle follows the release.** `dcv_server_package_url` and `_sha256` empty take the release's row:
+  on 24.04 a third party's mirror of the 2025.0 bundle without a checksum, as before; on 26.04 the vendor's
+  2026.0 `ubuntu2604` bundle with the checksum the vendor publishes beside it (the `.sha256sum` of that
+  file, read, the bundle itself not fetched). A site that names a URL names its checksum, or none is
+  checked. The install check asks for what the release's bundle must leave installed.
+- **The coupling follows the display manager.** The drop-ins sit on `lightdm.service` (X socket cleanup) and
+  `dcvserver.service` (`lightdm-dependency.conf`, `PartOf=lightdm.service`), and a change of
+  `/etc/lightdm/lightdm.conf.d/50-fundament-dcv.conf` restarts LightDM. The user list is `gnome_desktop`'s
+  `lightdm.conf`, not this role's.
+- **The `dcv` user gets the X server.** GDM's init hook did it on 24.04; LightDM has none, so the drop-in
+  names a `display-setup-script` that runs `xhost +SI:localuser:dcv` as root at each X server start
+  (`x11-xserver-utils`). A failure goes to the journal and does not stop the greeter. `fix_dcv` stops and
+  starts the seat's display manager.
+
+Not verified (nothing of DCV or 26.04 ran): what the `ubuntu2604` bundle holds, whether `nice-xdcv` is
+among it (the install check does not ask), whether its packages already give the `dcv` user the server
+under LightDM (the script is then redundant, not wrong), whether `dcvserver` follows a restart of LightDM,
+whether the server accepts the site's license. The vendor's guide names LightDM as not supported for
+22.04 and 24.04 and does not list it for 26.04: a fault on such a seat may get no help from the vendor.
 
 ### The seat protocol, host half
 
@@ -369,7 +395,7 @@ spelled out.
 | Members of the entitlement `place-admin`'s group, `ent-place-admin`, or of a role that holds it | directory or `persons.yml` | Who administers `place` and every desktop; a site with a group of its own maps it in `identity.yml` |
 | `seat_manager_checkout` (path, required) | host or class | The seat manager's checkout on the controller |
 | `seat_manager_dashboard_url_template` (str, default empty) | host or class | A seat's dashboard link, `{instance}` and `{hostname}` substituted in the browser; empty hides it |
-| `dcv_server_package_url`, `_sha256` (str) | class | A local copy of the bundle; the default URL is a third party's, with no checksum |
+| `dcv_server_package_url`, `_sha256` (str, default empty) | class | A local copy of the bundle; empty takes the release's bundle: on 24.04 a third party's URL with no checksum, on 26.04 the vendor's with its published checksum |
 | `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome` (bool) | class | Desktop size, Chrome |
 | `desktop_kiosk_lock_idle_seconds` (int, default 7200) | class | Idle lock; 0 without passwords |
 | `nvidia_desktop_seat_force` (bool, default false) | host, for one converge | Change the driver on a busy seat |

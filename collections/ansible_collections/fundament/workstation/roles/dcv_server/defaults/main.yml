@@ -7,7 +7,7 @@ dcv_server_manager_key: ""
 dcv_server_manager_from: ""
 dcv_server_manager_expiry_days: 365
 dcv_server_session_owner: ""
-dcv_server_package_url: https://cdn.ni-sp.com/dcv-ubuntu2404-x86_64.2025.0.tgz
+dcv_server_package_url: ""
 dcv_server_package_sha256: ""
 dcv_server_token_verifier_port: 9999
 dcv_server_token_ttl: 28800
