@@ -6,6 +6,7 @@
 # Security-relevant logs only.
 auth,authpriv.* {{ sink }}
 if $programname == 'sshd' then {{ sink }}
+if $programname == 'sshd-session' then {{ sink }}
 if $programname == 'sudo' then {{ sink }}
 if $programname == 'fail2ban' then {{ sink }}
 if $programname startswith 'audit' then {{ sink }}

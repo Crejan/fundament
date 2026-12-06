@@ -6,18 +6,23 @@
     name: [smartmontools, jq]
     state: present
 
-- name: Find smartd
+# Ubuntu 26.04 and Debian 13 ship the daemon's unit as smartmontools.service alone, 24.04
+# beside a smartd.service of its own, the RedHat family as smartd.service.
+- name: Find the units of smartd
   ansible.builtin.stat:
-    path: /usr/lib/systemd/system/smartd.service
+    path: "/usr/lib/systemd/system/{{ item }}"
+  loop: [smartmontools.service, smartd.service]
   register: smart_exporter_smartd
 
 # The timer and the rules replace smartd's local mail.
 - name: Disable smartd
   ansible.builtin.systemd_service:
-    name: smartd.service
+    name: "{{ item.item }}"
     enabled: false
     state: stopped
-  when: smart_exporter_smartd.stat.exists
+  loop: "{{ smart_exporter_smartd.results | selectattr('stat.exists') }}"
+  loop_control:
+    label: "{{ item.item }}"
 
 - name: Deploy the exporter
   ansible.builtin.template:
