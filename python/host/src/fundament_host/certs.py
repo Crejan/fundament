@@ -9,10 +9,11 @@ The parsing is openssl's and ssh-keygen's: these programs only run them and shap
   is a sample of its own, never a missing one.
 - `fundament-ca-revoke` (the signer's host) revokes a serial, or every certificate still
   valid that the signer issued to a login. The signer logs each issued certificate as one
-  JSON line (serial, subject, valid-to); the journal is the ledger, so it must keep at
-  least the longest validity the signer issues. Which of them are revoked the signer's CRL
-  says, asked of the signer itself: it keeps no file of it. `--list` drops those and fails
-  where the CRL cannot be read.
+  JSON line (serial, subject, valid-to, the certificate); the journal is the ledger, so it
+  must keep at least the longest validity the signer issues. Which of them are revoked the
+  signer's CRL says, asked of the signer itself: it keeps no file of it. `--list` drops
+  those and `--issued` marks them, with the mail-form names of each; both fail where the CRL
+  cannot be read.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ _OPENSSL_TIME = "%b %d %H:%M:%S %Y GMT"
 # Where step-ca serves its CRL; `?pem` answers PEM instead of DER.
 CRL_PATH = "/1.0/crl?pem"
 _REVOKED = re.compile(r"^\s*Serial Number:\s*([0-9A-F]+)\s*$", re.M)
+_MAIL_NAME = re.compile(r"\bemail:([^,\s]+)")
 
 Runner = Callable[[list[str]], Result]
 
@@ -146,24 +148,45 @@ def revoked_serials(pem: str) -> tuple[set[str], str]:
     return {str(int(found, 16)) for found in _REVOKED.findall(result.stdout)}, ""
 
 
-def issued(lines: list[str], login: str, now: float) -> list[str]:
-    """The serials still valid that the signer's log names for `login` as the subject."""
-    out: list[str] = []
+def ledger(lines: list[str], now: float) -> list[dict[str, str]]:
+    """The certificates still valid that the signer's log names, in its order, each once:
+    {serial, login (the subject), valid_to, certificate (base64 DER, "" where not logged)}."""
+    out: dict[str, dict[str, str]] = {}
     for line in lines:
         try:
             entry = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(entry, dict) or entry.get("subject") != login:
+        if not isinstance(entry, dict) or not entry.get("subject"):
             continue
         serial, valid_to = entry.get("serial"), entry.get("valid-to")
         try:
             end = datetime.datetime.fromisoformat(str(valid_to)).timestamp()
         except ValueError:
             continue
-        if serial and end > now and serial not in out:
-            out.append(str(serial))
-    return out
+        if serial and end > now:
+            out.setdefault(str(serial), {
+                "serial": str(serial), "login": str(entry["subject"]),
+                "valid_to": str(valid_to), "certificate": str(entry.get("certificate") or "")})
+    return list(out.values())
+
+
+def issued(lines: list[str], login: str, now: float) -> list[str]:
+    """The serials still valid that the signer's log names for `login` as the subject."""
+    return [e["serial"] for e in ledger(lines, now) if e["login"] == login]
+
+
+def mail_names(certificate: str) -> tuple[list[str], str]:
+    """(the e-mail form alternative names of a base64 DER certificate, "") as openssl reads
+    them, or (nothing, why it cannot)."""
+    if not certificate:
+        return [], "the log holds no certificate"
+    body = "\n".join(certificate[i:i + 64] for i in range(0, len(certificate), 64))
+    result = run(["openssl", "x509", "-noout", "-ext", "subjectAltName"], timeout=TIMEOUT_SEC,
+                 input=f"-----BEGIN CERTIFICATE-----\n{body}\n-----END CERTIFICATE-----\n")
+    if not result.ok:
+        return [], f"openssl cannot read the certificate: {result.stderr.strip()}"
+    return _MAIL_NAME.findall(result.stdout), ""
 
 
 # The journal is the ledger of what was issued. Where it holds nothing of the signer from before
@@ -182,9 +205,30 @@ def journal_reaches_back(unit: str, days: int) -> bool:
     return older.ok and bool(older.stdout.strip())
 
 
+def _print_issued(args: argparse.Namespace, entries: list[dict[str, str]],
+                  reaches: bool) -> int:
+    gone: set[str] = set()
+    why = ""
+    if entries:
+        body, why = fetch_crl(args.ca_url + CRL_PATH, args.root)
+        if not why:
+            gone, why = revoked_serials(body)
+    if why:
+        print(why, file=sys.stderr)
+        return 1
+    found = []
+    for entry in entries:
+        names, unread = mail_names(entry.pop("certificate"))
+        found.append({**entry, "names": names, "unread": unread,
+                      "revoked": entry["serial"] in gone})
+    short = "" if reaches else NO_REACH.format(days=args.days)
+    print(json.dumps({"certificates": found, "short": short}), flush=True)
+    return 0
+
+
 def revoke_main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fundament-ca-revoke", description=__doc__)
-    who = parser.add_mutually_exclusive_group(required=True)
+    who = parser.add_mutually_exclusive_group()
     who.add_argument("--serial", help="one certificate's serial, decimal")
     who.add_argument("--person", help="a login: every certificate still valid issued to it")
     parser.add_argument("--ca-url", required=True)
@@ -197,9 +241,16 @@ def revoke_main(argv: list[str] | None = None) -> int:
     parser.add_argument("--list", action="store_true",
                         help="with --person: print the serials still valid and not on the "
                              "signer's CRL, revoke none")
+    parser.add_argument("--issued", action="store_true",
+                        help="print as JSON every certificate still valid, of --person where "
+                             "given, with its names and whether it is revoked; revoke none")
     args = parser.parse_args(argv)
     if args.list and not args.person:
         parser.error("--list goes with --person")
+    if args.issued and (args.serial or args.list):
+        parser.error("--issued goes alone or with --person")
+    if not args.issued and not (args.serial or args.person):
+        parser.error("one of --serial, --person and --issued")
     reaches = True
     if args.serial:
         serials = [args.serial]
@@ -209,8 +260,12 @@ def revoke_main(argv: list[str] | None = None) -> int:
         if not log.ok:
             print(f"cannot read the signer's journal: {log.stderr.strip()}", file=sys.stderr)
             return 1
-        serials = issued(log.stdout.splitlines(), args.person, time.time())
+        entries = [e for e in ledger(log.stdout.splitlines(), time.time())
+                   if args.person in (None, e["login"])]
+        serials = [e["serial"] for e in entries]
         reaches = journal_reaches_back(args.unit, args.days)
+    if args.issued:
+        return _print_issued(args, entries, reaches)
     if args.list:
         if serials:
             body, why = fetch_crl(args.ca_url + CRL_PATH, args.root)

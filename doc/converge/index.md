@@ -932,7 +932,7 @@ Outputs go to `<output>/<run-id>/` and are kept: `ansible.log`, `play.json`,
 ### The run lock
 
 `settings.RunLock` is a flock on `<state>/lock`: one run per site and controller, for
-`converge`, `play` and `ca revoke` alike. Once the lock is taken the runner writes its
+`converge`, `play`, `ca list` and `ca revoke` alike. Once the lock is taken the runner writes its
 holder into the file, and adds the child's pid when `ansible-playbook` starts:
 
 ```
@@ -957,7 +957,7 @@ time, by the operator's rule ([../operate/new-controller.md#two-controllers-one-
 
 ## The store refresh
 
-Every run (`converge`, `play`, `ca revoke`, `--check` included, since the secret gate writes
+Every run (`converge`, `play`, `ca list`, `ca revoke`, `--check` included, since the secret gate writes
 there) brings the store's clones to their remotes' tips right after it opens the store, before
 the host-key slots, the automation key and the secret gate read it (`cli.refresh_store`,
 `Store.refresh`). Without it a controller that last pulled before another wrote would deploy an
@@ -992,7 +992,7 @@ every report then has the line `store refresh: skipped: store_refresh = false in
 
 A write that stays in one controller's clone is read by no other controller. So every run that
 opened the store ends by saying which commits the clone holds and its remote lacks
-(`cli.run_verb`, `Store.unpushed`): `converge`, `play`, `ca revoke` and the plays of
+(`cli.run_verb`, `Store.unpushed`): `converge`, `play`, `ca list`, `ca revoke` and the plays of
 `person status` and `person offboard`, each run of `part build` its own; failed runs and
 `--check` too. A run refused before it opens the store has nothing to check. Nothing is
 fetched: the answer is what the remote lacked at the clone's last fetch or push, so it is given

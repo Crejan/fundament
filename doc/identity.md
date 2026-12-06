@@ -44,7 +44,7 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `offboard` | `person` | ends what the person holds at the approval broker (a block), the hosted directory or the directory, the directory's CA, the IdP, the online signer and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
 | `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode (the read of the directory's CA keeps an admin ticket on its host while it lasts); `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |
-| `ca_revoke` | `cert_serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
+| `ca_revoke` | `cert_serial` or `person` | revokes at the online signer, takes the list to the appliances and ends the person's live tunnels (`fundament ca revoke`) |
 
 No test runs a role of this collection in a play: the checks read its files or render one, and the
 bindings are tested against the fixture sites. Which roles have run on a site's host is not recorded
@@ -248,13 +248,30 @@ segment admits gets none.
 | directory at an external issuer, hosted directory | none: the token names no group of the directory. No provisioner, no client and no secret slot derive |
 
 **Revocation.** step-ca's CRL is on (`crl_hours`, default 24, regenerated at two thirds and on
-every revocation), served at `<url>/1.0/crl`. The appliance's `trust` area imports it at
-converge onto the signer's authority, which the IPsec responder checks client certificates by
+every revocation), served at `<url>/1.0/crl`. The appliance's `trust` area imports it onto the
+signer's authority, at converge and in the run of a revocation
 ([network.md](network.md#the-appliance)). `fundament ca revoke <serial|login>` runs
-`identity.ca_revoke` on the signer's host; the offboarding (`identity.offboard`) revokes every
-certificate still valid issued to the person. `fundament-ca-revoke --person <login> --list`
-prints those still valid that the signer's CRL, asked of the signer itself, does not name; a CRL
-it cannot read fails it, and status shows `not asked`. A person's certificates are found in the
+`identity.ca_revoke`: it revokes on the signer's host, then, on every appliance that takes
+persons, imports the list and ends the person's live tunnels, each by itself, and reads them
+again. The run fails naming whatever did not answer or still holds a tunnel, an appliance that
+keeps its own IPsec included. A revoked serial ends every tunnel of its person; another
+certificate of theirs connects again. The offboarding (`identity.offboard`) does the same as two
+holders, the signer and the appliance's tunnels. That the appliance then refuses a new tunnel is
+a check by hand ([network.md#the-first-vpn-of-a-site](network.md#the-first-vpn-of-a-site)).
+`fundament-ca-revoke --person <login> --list` prints a person's certificates still valid that
+the signer's CRL, asked of the signer itself, does not name; a CRL it cannot read fails it, and
+status shows `not asked`.
+
+**The list.** `fundament ca list [LOGIN] [--json]` (`network.vpn_list`, reads only; the
+operator's) prints every certificate the signer issued that is still valid: serial, login, end,
+revoked or not, the segments it names. For each listed person it asks the holder of the
+memberships now and names the segments that no longer admit them, which is where a membership
+that ended shows, since the signer renews without asking; it is ended by a revocation. It prints
+the date of each appliance's revocation list and the revoked serials that list lacks. Exit 0
+only where every holder answered, no appliance lacks a revocation and no valid certificate names
+a segment that no longer admits its person.
+
+A person's certificates are found in the
 signer's journal (one JSON line per issued certificate): journald on that host must keep at least
 the longest validity it issues. A signer whose journal holds nothing of it from before that
 window (vacuumed, or younger than the validity) is not asked: `fundament-ca-revoke` exits 3 and

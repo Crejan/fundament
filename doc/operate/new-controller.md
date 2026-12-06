@@ -126,7 +126,7 @@ An agent may run `fundament ssh-config`, which prints what a session pins and re
 is per controller, and nothing in the product keeps two controllers apart yet: two runs at once
 write the same files, units and firewall rules interleaved, and with two commits a host ends up a
 mix of two models. Finish the run on one controller, then start on the other. This holds for
-`converge`, `play` and `ca revoke`, `--check` included (the secret gate writes in check mode).
+`converge`, `play`, `ca list` and `ca revoke`, `--check` included (the secret gate writes in check mode).
 
 What the product does between runs on two controllers:
 

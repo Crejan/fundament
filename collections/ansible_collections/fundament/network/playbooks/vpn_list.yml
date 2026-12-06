@@ -1,0 +1,101 @@
+---
+# The online signer's valid certificates, the revocation list each appliance holds, and the
+# listed persons' groups, asked now. Reads only; `fundament ca list [LOGIN]` shows it.
+# fundament play network.vpn_list [-e person=<login>]
+- name: List what the online signer issued
+  hosts: type_ca
+  gather_facts: false
+  tasks:
+    - name: Read the signer's journal and its revocation list
+      ansible.builtin.command:
+        argv: >-
+          {{ ['/usr/local/sbin/fundament-ca-revoke', '--issued']
+             + (['--person', person] if person | default('') else []) }}
+      register: vpn_issued
+      changed_when: false
+      check_mode: false
+
+    - name: State what was issued
+      ansible.builtin.set_stats:
+        per_host: true
+        data:
+          vpn_issued: ["{{ vpn_issued.stdout | from_json }}"]
+
+    - name: Read from the model whom to ask about the persons listed
+      ansible.builtin.set_fact:
+        vpn_asked: >-
+          {{ lookup('fundament.identity.model', 'vpn_list',
+                    (vpn_issued.stdout | from_json).certificates | map(attribute='login') | list) }}
+
+    - name: Choose the controller where it asks the hosted directory
+      ansible.builtin.add_host:
+        name: localhost
+        groups: vpn_list_hosted
+        vpn_asked: "{{ vpn_asked }}"
+      changed_when: false
+      when: vpn_asked.kind == 'hosted'
+
+    - name: Choose the directory's host
+      ansible.builtin.add_host:
+        name: "{{ vpn_asked.host }}"
+        groups: vpn_list_directory
+        vpn_asked: "{{ vpn_asked }}"
+      changed_when: false
+      when: vpn_asked.kind == 'directory'
+
+    - name: Choose the appliances whose list is read
+      ansible.builtin.add_host:
+        name: "{{ item.host }}"
+        groups: vpn_list_appliances
+      loop: "{{ lookup('fundament.identity.model', 'vpn_appliances') | selectattr('managed') | list }}"
+      loop_control:
+        label: "{{ item.host }}"
+      changed_when: false
+
+- name: Ask the hosted directory
+  hosts: vpn_list_hosted
+  gather_facts: false
+  tasks:
+    - name: Ask about each person
+      ansible.builtin.include_tasks: tasks/vpn_member_hosted.yml
+      loop: "{{ vpn_asked.logins }}"
+      loop_control:
+        loop_var: vpn_login
+
+- name: Ask the directory
+  hosts: vpn_list_directory
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Ask about each person
+      ansible.builtin.include_tasks: tasks/vpn_member_directory.yml
+      loop: "{{ vpn_asked.logins }}"
+      loop_control:
+        loop_var: vpn_login
+
+- name: Read the revocation list each appliance holds
+  hosts: vpn_list_appliances
+  gather_facts: false
+  tasks:
+    - name: Read and state it
+      block:
+        - name: Read the list
+          ansible.builtin.include_role:
+            name: fundament.network.opnsense_converge
+            tasks_from: crl_read
+
+        - name: State the list
+          ansible.builtin.set_stats:
+            per_host: true
+            data:
+              vpn_appliance_crl:
+                - text: "{{ opnsense_converge_crl_held.json.crl.text | default('') }}"
+      rescue:
+        - name: State why the list was not read
+          ansible.builtin.set_stats:
+            per_host: true
+            data:
+              vpn_appliance_crl:
+                - failed: >-
+                    {{ ansible_failed_task.name }} failed: {{ ansible_failed_result.msg
+                       | default('no message') }}

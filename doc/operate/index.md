@@ -46,7 +46,7 @@ sequenceDiagram
 | Commit halves | operator | `git commit public/` | the report lists the public halves the gate wrote; the next run is refused until they are committed |
 
 The agent never runs `fundament secret` other than `slots`, `converge`, `play`, `part`,
-`controller`, `ssh`, `cp`, `adopt`, `discover`, `boot`, `iso` or `ca revoke`: they open the store,
+`controller`, `ssh`, `cp`, `adopt`, `discover`, `boot`, `iso`, `ca list` or `ca revoke`: they open the store,
 reach hosts or write outside the site files ([../secret-store/index.md#the-agent-boundary](../secret-store/index.md#the-agent-boundary)).
 It writes the operator each command complete: the directory, the command, what to expect.
 
@@ -135,7 +135,7 @@ nothing names it. `part` takes the path of a part of a site there, `--site SITE/
 | `fundament secret [--site DIR] slots` | the slots the model derives; no store | agent |
 | `fundament secret [--site DIR] <op>` | every other store operation ([../secret-store/cli.md#subcommands](../secret-store/cli.md#subcommands)) | operator |
 | `fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]` | converge the site from its model | operator |
-| `fundament play [--site DIR] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff]`, `fundament play --list` | a lifecycle playbook | operator; the plays that act on a person, issue or revoke a credential or read a provider's token (`fundament play --list`: `identity.onboard`, `offboard`, `person_status`, `recovery_window`, `issue_certificate`, `rotate_certificate`, `hbac_enforce`, `restore_directory`, `ca_*`, `network.vpn_client_cert`, `network.mesh_inventory`) and the pack of a part (`storage.pack_part`) are refused in an agent session, `--check` included, as `fundament ca revoke` is; the refusal stops a mistake and is no boundary, a sandboxed agent cannot read the store |
+| `fundament play [--site DIR] COLLECTION.PLAYBOOK [-e KEY=VALUE]... [--check] [--diff]`, `fundament play --list` | a lifecycle playbook | operator; the plays that act on a person, issue or revoke a credential or read a provider's token (`fundament play --list`: `identity.onboard`, `offboard`, `person_status`, `recovery_window`, `issue_certificate`, `rotate_certificate`, `hbac_enforce`, `restore_directory`, `ca_*`, `network.vpn_client_cert`, `network.vpn_list`, `network.mesh_inventory`) and the pack of a part (`storage.pack_part`) are refused in an agent session, `--check` included, as `fundament ca list` and `ca revoke` are; the refusal stops a mistake and is no boundary, a sandboxed agent cannot read the store |
 | `fundament part build --site SITE/<part>` | the converges and plays that build a part of a site at home, in order; stops where a human must act and goes on when run again ([build-part.md](build-part.md)) | operator |
 | `fundament part pack --site SITE/<part> [--overwrite NAME]... [--check]` | what a part travels with, sent from the site before departure and never back: the newest directory archive, its homes and shares ([pack-part.md](pack-part.md)) | operator; refused in an agent session |
 | `fundament controller [--site DIR] check`, `fundament controller [--site DIR] import-known-hosts FILE` | whether this controller can converge the site, one line per prerequisite; another controller's carried `known_hosts` merged in | operator |
@@ -145,7 +145,7 @@ nothing names it. `part` takes the path of a part of a site there, `--site SITE/
 | `fundament discover [--site DIR]` | unreserved leases on the segments a new machine lands on, over SSH to the DHCP provider | operator |
 | `fundament adopt [--site DIR] --class CLASS [--apply]` | a new BMC machine into the model; reads the store | operator |
 | `fundament boot [--site DIR] HOST [--to pxe\|bios\|shell] [--list]` | one boot of a host through its BMC | operator |
-| `fundament ca client-config [--site DIR]`, `fundament ca revoke [--site DIR] <serial\|person>` | the online signer's enrolment contract (JSON); a revocation through `identity.ca_revoke` | agent; operator |
+| `fundament ca client-config [--site DIR]`, `fundament ca list [--site DIR] [LOGIN] [--json]`, `fundament ca revoke [--site DIR] <serial\|person>` | the online signer's enrolment contract (JSON); its valid certificates and the appliances' revocation lists ([../identity.md](../identity.md#the-online-signer-step_ca)); a revocation at the signer and the appliances | agent; operator; operator |
 | `fundament person invite [--site DIR] LOGIN [--days N] [--out DIR]` | a one-time code on the terminal and the site bundle for a person's machine ([add-person.md](add-person.md#approval-keys)) | operator; refused in an agent session |
 | `fundament person offboard [--site DIR] LOGIN [--check] [--json]` | ends what a person holds at the directory and its CA, the IdP, the signer and the dashboards, then status; exit code is status's ([offboard-person.md](offboard-person.md#the-command)) | operator; refused in an agent session |
 | `fundament person status [--site DIR] LOGIN [--json]` | what a person still holds, one row per holder, from every holder whatever their profile says; changes no state of the site or of a holder ([offboard-person.md](offboard-person.md#what-a-person-still-holds)) | operator; refused in an agent session |

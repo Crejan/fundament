@@ -54,6 +54,10 @@
       ansible.builtin.include_tasks: leaver/scratch.yml
       when: ask.file == 'scratch'
 
+    - name: Ask the holder (vpn)
+      ansible.builtin.include_tasks: leaver/vpn.yml
+      when: ask.file == 'vpn'
+
     - name: State what the holder answered
       ansible.builtin.set_stats:
         per_host: true

@@ -55,6 +55,7 @@ OPERATOR_PLAYS = {
     "identity.offboard": "it ends a person's access at the directory, the IdP, the signer and "
                          "the services",
     "identity.onboard": "it sets a person's first password from the store",
+    "network.vpn_list": "it reads the signer's journal and a person's groups at their holder",
     "identity.person_status": "it reads a person's accounts at the store's providers and on "
                               "every host that holds something of them",
     "identity.recovery_window": "it opens or closes a person's recovery access",

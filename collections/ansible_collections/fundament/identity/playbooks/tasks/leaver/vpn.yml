@@ -1,0 +1,63 @@
+---
+# An appliance that takes persons over IKEv2. In the offboarding and in a revocation
+# (`leaver_end`) the online signer's revocation list goes onto it, then the person's live tunnels
+# are ended, each IKE SA by itself: the sessions API ends a connection whole, everyone on it. So
+# the sessions are read and ended on the box, with its own configctl and swanctl. Then they are
+# read again. A list that did not arrive is kept in `offboard_undone` and fails the holder after
+# the tunnels were ended all the same. `ask.identities` are the names a client of the person may
+# show.
+- name: Take the signer's revocation list to the appliance
+  when: (leaver_end | default(false)) and opnsense_converge_crl | default({}) | length > 0
+  become: false
+  block:
+    - name: Import the revocation list
+      ansible.builtin.include_role:
+        name: fundament.network.opnsense_converge
+        tasks_from: converge_crl
+  rescue:
+    - name: Keep why the list did not arrive
+      ansible.builtin.set_fact:
+        offboard_undone: >-
+          {{ offboard_undone | default([]) + ['the revocation list did not arrive: '
+             ~ ansible_failed_task.name ~ ' failed: ' ~ ansible_failed_result.msg
+             | default('no message')] }}
+
+- name: Read the live tunnels
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/configctl, ipsec, list, status]
+  register: leaver_vpn_before
+  become: false
+  changed_when: false
+  check_mode: false
+  when: leaver_end | default(false)
+
+- name: End the person's live tunnels
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/swanctl, --terminate, --ike-id, "{{ item.id }}"]
+  loop: "{{ leaver_vpn_before.stdout | default('{}') | fundament.network.opnsense_ipsec_sessions(ask.identities) }}"
+  loop_control:
+    label: "{{ item.peer }} on {{ item.connection }}"
+  become: false
+  changed_when: true
+  when: leaver_end | default(false)
+
+- name: Read what is live now
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/configctl, ipsec, list, status]
+  register: leaver_vpn_live
+  become: false
+  changed_when: false
+  check_mode: false
+
+- name: Fail where the revocation list did not arrive
+  ansible.builtin.fail:
+    msg: "{{ offboard_undone | join('; ') }}"
+  when: (leaver_end | default(false)) and offboard_undone | default([]) | length > 0
+
+- name: Answer for the appliance
+  ansible.builtin.set_fact:
+    leaver_answer:
+      held: >-
+        {{ leaver_vpn_live.stdout | fundament.network.opnsense_ipsec_sessions(ask.identities)
+           | map(attribute='peer') | map('regex_replace', '^', 'a tunnel of ') | list }}
+      notes: []

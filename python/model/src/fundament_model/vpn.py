@@ -13,12 +13,15 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
+from cryptography import x509
+
 from .entities import Person, Site
 from .errors import ModelError
 from .hosted import admin_key_ref, group_mail, hosted_ldap, primary_mail
 from .people import backend, directory_services, realm, standing_groups
 
 DOMAIN_LABEL = "vpn"
+NOT_ASKED = "the holder of the memberships gave no answer"
 # An IPsec segment's name stands as one label in its identities' domain.
 LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 
@@ -156,6 +159,74 @@ def hosted_ask(site: Site, login: str) -> dict[str, Any]:
     return {"key_ref": admin_key_ref(hosted.name), "admin_email": hosted.admin_email,
             "primary_email": primary_mail(site, login),
             "groups": {g: group_mail(site, g) for g in asked_groups(site)}}
+
+
+def appliances(site: Site) -> list[dict[str, Any]]:
+    """Every appliance that takes persons over IKEv2; `managed` where the product's converge
+    writes its connections (area ipsec), so its revocation list and its sessions are the
+    product's to reach."""
+    from .profile_table import converge_areas  # it imports opnsense, which imports us
+
+    return [{"host": host, "managed": "ipsec" in (converge_areas(site, host) or [])}
+            for host in sorted(site.hosts) if box_segments(site, host)]
+
+
+def peer_identities(site: Site, login: str) -> list[str]:
+    """Every identity a client of the person may have authenticated with: one per segment that
+    takes certificates, and the mail. A login without a row has the default mail."""
+    person = site.persons.get(login)
+    mail = vpn_mail(site, person) if person else f"{login}@{site.info.base_domain}"
+    return [*(identity(site, login, s) for s in certificate_segments(site)), mail]
+
+
+def list_ask(site: Site, logins: Collection[str]) -> dict[str, Any]:
+    """Who is asked for the groups of the persons a certificate list names: those of them that
+    are enabled; of anyone else the model knows that no segment admits them."""
+    asked = sorted(p for p in set(logins) if p in site.persons and site.persons[p].enabled)
+    if not asked or backend(site) == "local":
+        return {"kind": "local", "host": "", "logins": []}
+    return {**holder_ask(site, asked[0]), "logins": asked}
+
+
+def listing(site: Site, certificates: list[dict[str, Any]],
+            answers: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each certificate the signer issued with the segments its names open and, of those, the
+    ones that no longer admit its person. `answers` is what the holder of the memberships
+    said now, {login, member_of} or {login, failed}; a person it was asked about and did not
+    answer for is `not_confirmed`, never admitted."""
+    said = {a["login"]: a for a in answers}
+    suffix = f".{vpn_domain(site)}".lower()
+    out = []
+    for cert in certificates:
+        login = cert["login"]
+        domains = (n.rpartition("@")[2].lower() for n in cert["names"])
+        named = [d.removesuffix(suffix) for d in domains if d.endswith(suffix)]
+        admits: tuple[str, ...] | None = None
+        why = cert.get("unread", "")
+        person = site.persons.get(login)
+        if person is None or not person.enabled:
+            admits = ()
+        elif backend(site) == "local":
+            admits = admitting(site, login)
+        elif "member_of" in said.get(login, {}):
+            admits = admitting(site, login, said[login]["member_of"])
+        else:
+            why = why or said.get(login, {}).get("failed") or NOT_ASKED
+        out.append({"serial": cert["serial"], "login": login, "valid_to": cert["valid_to"],
+                    "revoked": cert["revoked"], "segments": named,
+                    "no_longer": [s for s in named if admits is not None and s not in admits],
+                    "not_confirmed": why})
+    return out
+
+
+def crl_held(pem: str, revoked: Collection[str]) -> dict[str, Any]:
+    """The revocation list an appliance holds: when it was made, when the next is due and which
+    of the signer's `revoked` serials (decimal) it does not name."""
+    crl = x509.load_pem_x509_crl(pem.encode("ascii"))
+    return {"made": crl.last_update_utc.isoformat(),
+            "next": crl.next_update_utc.isoformat() if crl.next_update_utc else "",
+            "lacks": sorted(s for s in revoked
+                            if crl.get_revoked_certificate_by_serial_number(int(s)) is None)}
 
 
 def check_vpn(site: Site) -> list[str]:

@@ -316,6 +316,12 @@ fundament play --site example-two network.opnsense_converge -e fundament_firewal
 fundament play --site example-two network.opnsense_converge -e fundament_firewall=fw -e opnsense_converge_target_confirmed=fw
 ```
 
+Its other plays, each run with `--check` first:
+
+| Playbook | Kind | What it does | Command |
+|---|---|---|---|
+| network.vpn_list | lifecycle | The online signer's valid certificates, the revocation list each appliance holds, and the listed persons' groups, asked now. | `fundament play --site example-two network.vpn_list` |
+
 ## Playbooks
 
 The playbooks that apply to this site, as `fundament play --list` names them: one whose roles
@@ -346,10 +352,11 @@ controller-side one of a collection the site runs. Each runs as
 |---|---|
 | enroll.pxe_disarm | Remove a host's armed files and per-host user-data; the same tasks enroll runs first. |
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
-| identity.ca_revoke | Revoke at the online signer: one serial, or every certificate still valid of a person. |
+| identity.ca_revoke | Revoke at the online signer, one serial or every certificate still valid of a person, and on the appliances in the same run: the revocation list onto them, the person's tunnels ended. |
 | identity.offboard | Ends what a person holds, at every holder the site has that a task file can end. |
 | identity.person_status | What a person still holds, asked of every holder of the site that can be asked. |
 | network.mesh_inventory | A read-only inventory of the mesh provider's account. |
+| network.vpn_list | The online signer's valid certificates, the revocation list each appliance holds, and the listed persons' groups, asked now. |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 
 ## The release pin

@@ -60,6 +60,8 @@
   tasks:
     - name: Read the person's groups
       ansible.builtin.include_tasks: tasks/vpn_directory.yml
+      vars:
+        vpn_login: "{{ person }}"
 
     - name: Sign the request
       ansible.builtin.include_tasks: tasks/vpn_sign.yml

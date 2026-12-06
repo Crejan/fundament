@@ -110,10 +110,11 @@ that is to accept a `tls: internal-ca` name has to be given the root by the site
 
 - The controller's signing has no revocation: a certificate it signed stays valid until it
   expires.
-- The online signer serves a CRL. The appliance's `trust` area imports it at each converge
+- The online signer serves a CRL. The appliance's `trust` area imports it at each converge.
+  `fundament ca revoke <serial|login>` revokes, takes the list to the appliance in the same
+  run and ends the person's live tunnels; offboarding does the same; `fundament ca list` names
+  every certificate of the signer that is valid
   ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)).
-  `fundament ca revoke <serial|login>` revokes; offboarding revokes the certificates the
-  signer issued to the person.
 - The directory revokes what the realm CA issued
   ([../identity.md#ipa_cert](../identity.md#ipa_cert)).
 

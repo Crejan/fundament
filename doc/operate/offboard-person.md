@@ -50,7 +50,8 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 | 3 | directory certificate | on one directory server, revokes the person's certificates at the directory's CA that it does not say are revoked (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder) | the CA, with the admin's ticket; a CA that cannot answer for a serial is `not asked`, and so is, [for now](#the-directory-ca-and-a-deleted-or-preserved-entry), a person without a live entry |
 | 4 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
 | 5 | online signer | revokes every certificate still valid issued to the person | the signer's journal and its revocation list; a signer whose journal does not reach back, or whose list cannot be read, is `not asked` |
-| 6 | dashboards | ends the sessions through the admin API, disables the user ([below](#applications-with-a-session-of-their-own)) | the admin API |
+| 6 | appliance | where the appliance's IPsec is the product's: imports the signer's revocation list and ends the person's live tunnels, one by one, on the box (`VPN tunnels`) | the box's own list of sessions |
+| 7 | dashboards | ends the sessions through the admin API, disables the user ([below](#applications-with-a-session-of-their-own)) | the admin API |
 
 Not ended by the command, and named by status with their step: on a local site the account and the
 key files of each host, which the next converge of that host locks and removes (`fundament converge
@@ -166,9 +167,9 @@ The IdP row also says whether its federation filters locked users out of the rea
 Asked: the account and the key files of each converged host, the approval broker, the directory,
 the directory's CA (the person's certificates it does not say are revoked), the IdP, the online
 signer (the serials its journal names as still valid and its revocation list does not name), the
-dashboards, the scratch shares, the hosted directory, the store's slots and an open invitation.
+appliance's live tunnels, the dashboards, the scratch shares, the hosted directory, the store's slots and an open invitation.
 Named with their hand step: the chat, the remote console, the seat manager, `place`, booking, file
-shares, an appliance's root keys and identity list, the root keys of a host without the directory
+shares, an appliance's root keys and hand-made IPsec, the root keys of a host without the directory
 client, a mesh, a gate's cookie, shared passwords, the
 administrator's own access.
 A site's own type with `own_auth` adds one `leaver` line
@@ -211,8 +212,8 @@ the organisation's first owner, so give them another owner before that person is
   is deleted.
 - **A VPN certificate from the controller** (`network.vpn_client_cert`, no `ca` service): no
   revocation; it stays valid until it expires ([../network.md#vpn-client-certificates](../network.md#vpn-client-certificates)).
-  From the online signer: revoked by the command; the appliance learns it with the CRL at its
-  next converge.
+  From the online signer: revoked by the command, which then takes the list to the appliance
+  and ends the person's tunnels. An appliance that keeps its own IPsec is a hand step.
 - **VPN membership.** `vpn_identities` and the online signer's `login` provisioner admit enabled
   persons only: the person gets no new certificate.
 - **Scratch.** The share server's next converge removes `<export>/<login>` of a disabled person

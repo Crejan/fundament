@@ -7,7 +7,7 @@ VPN CA signs on the controller (`fundament.core.site_ca_sign` kind `intermediate
 the site's issuer, where the sign-in can say whom a vpn segment admits), and `revoke` (a JWK key
 made on this host that signs revocation tokens and no certificate). Renewal by mTLS is step-ca's
 own. The CRL is on; `/usr/local/sbin/fundament-ca-revoke` revokes a serial or a person's
-certificates.
+certificates, and with `--issued` prints those still valid (`fundament ca list`).
 
 Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_login_client_id`,
 `_login_secret`, `_revoke_provisioner`, `_vpn_days`, `_crl_hours`, `_intermediate_days`,

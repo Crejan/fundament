@@ -23,6 +23,7 @@ from typing import Any
 
 from ._check import LOGIN, ref_entity
 from .approvals import SETUP_CODE
+from .ca import signer
 from .datasets import scratch_shares_on
 from .entities import LEAVER_ASKS, Person, Site
 from .errors import ModelError
@@ -40,6 +41,7 @@ from .people import (
 )
 from .profile_table import role_list
 from .query import providers
+from .vpn import appliances, peer_identities
 
 NOTHING, HELD, LAPSES, NOT_ASKED = STATES = ("nothing", "held", "lapses", "not asked")
 NO_ANSWER = "no answer"
@@ -70,6 +72,8 @@ ENDS = {
     "idp": "fundament person offboard {login}: the user cache, the local user, its "
            "passkeys, sessions and grants",
     "ca": "fundament person offboard {login}",
+    "vpn": "fundament person offboard {login}: the signer's revocation list onto the "
+           "appliance, their live tunnels ended",
     "dashboards": "fundament person offboard {login}: ends the sessions, disables the "
                   "user through its admin API",
     "scratch": "fundament converge --limit {host}: nfs_scratch removes the directory of a "
@@ -78,10 +82,11 @@ ENDS = {
 assert set(ENDS) == LEAVER_ASKS
 # The order the offboarding ends the holders in: the approval broker, whose block refuses requests
 # that wait (its place is no contract); then the identity system (no new sign-in) and its CA, the
-# IdP's own (passkeys, sessions) after the directory it asks, then the signer's certificates, then
-# the applications. The account, key files and scratch are a converge's: nothing here ends them.
+# IdP's own (passkeys, sessions) after the directory it asks, then the signer's certificates and,
+# once those are revoked, the appliance's tunnels, then the applications. The account, key
+# files and scratch are a converge's: nothing here ends them.
 END_ORDER = ("approval_broker", "hosted_directory", "directory", "directory_certificate",
-             "idp", "ca", "dashboards")
+             "idp", "ca", "vpn", "dashboards")
 
 
 @dataclass(frozen=True)
@@ -239,19 +244,34 @@ def _types(site: Site, login: str, person: Person | None) -> list[Holder]:
     return out
 
 
-def _network(site: Site) -> list[Holder]:
+def _network(site: Site, login: str) -> list[Holder]:
     """VPN, mesh and the sessions an issuer's clients keep that no type declares."""
     out = []
     vpn = sorted(s.name for s in site.services.values()
                  if s.type in VPN_TYPES and providers(site, s.name))
-    if any(site.services[s].type == "ikev2" for s in vpn):
+    taking = {a["host"]: a["managed"] for a in appliances(site)}
+    if taking and signer(site) is None:
         out.append(Holder(
             "VPN certificate", state=LAPSES,
-            detail="a client certificate the controller issued (network.vpn_client_cert) is on "
-                   "no record and cannot be revoked: up to 365 days from its issue",
-            do="take the person off the appliance's identity list"))
+            detail="a certificate the controller signed (network.vpn_client_cert) is on no "
+                   "record and cannot be revoked: it ends by itself, after 60 days unless "
+                   "issued otherwise",
+            do="until then end their tunnels at the appliance as they come; sooner only a new "
+               "VPN CA, which ends everyone's (doc/operate/rotate-secret.md)"))
+    for host, managed in taking.items():
+        if managed:
+            out.append(_asked("VPN tunnels", host, "vpn", login, login,
+                              {"identities": peer_identities(site, login)}))
+        else:
+            out.append(Holder(
+                "VPN tunnels", host, detail="the appliance keeps its own IPsec: its "
+                "revocation list and its live tunnels are by hand",
+                do="on the appliance: import the signer's revocation list and end the "
+                   "person's tunnels"))
     for name in vpn:
         for host in providers(site, name):
+            if site.services[name].type == "ikev2" and host in taking:
+                continue
             out.append(Holder(
                 f"VPN {name}", host, detail="the appliance's identity list and its live "
                 "tunnels are by hand; a tunnel rekeys unseen",
@@ -329,7 +349,7 @@ def holders(site: Site, login: str) -> list[Holder]:
     what stands beside it, the services, the network, then data and what a hand knows."""
     person = person_of(site, login)
     return [*_hosts(site, login, person), *_identity(site, login, person),
-            *_types(site, login, person), *_network(site), *_data(site, login, person)]
+            *_types(site, login, person), *_network(site, login), *_data(site, login, person)]
 
 
 def asks(site: Site, login: str) -> list[dict[str, Any]]:

@@ -12,6 +12,7 @@ get<Item>/<uuid> returns an option field as a map of every choice with a
 import base64
 import io
 import ipaddress
+import json
 import re
 import zipfile
 from xml.etree import ElementTree
@@ -125,6 +126,32 @@ def _detail(result):
             return str(safe)[:200]
     content = result.get("content")
     return str(content)[:200] if content else "no body"
+
+
+def opnsense_ipsec_sessions(status, identities):
+    """The IKE SAs whose peer is one of `identities`, of what `configctl ipsec list status`
+    prints on the box: [{id, peer, connection}]. The sessions API sums a connection and ends
+    it whole; the box's own listing names each peer. An answer of another shape fails: no
+    session found has to mean none is there."""
+    try:
+        found = json.loads(status)
+    except ValueError:
+        raise AnsibleFilterError("configctl ipsec list status answered no JSON") from None
+    if not isinstance(found, dict):
+        raise AnsibleFilterError("configctl ipsec list status answered no connections")
+    wanted = {name.lower() for name in identities}
+    out = []
+    for connection, entry in found.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("sas"), list):
+            raise AnsibleFilterError(f"connection {connection}: no list of its sessions")
+        for sa in entry["sas"]:
+            peer = sa.get("remote-eap-id") or sa.get("remote-id")
+            if not peer or not sa.get("uniqueid"):
+                raise AnsibleFilterError(f"connection {connection}: a session without "
+                                         "remote-id or uniqueid")
+            if peer.lower() in wanted:
+                out.append({"id": str(sa["uniqueid"]), "peer": peer, "connection": connection})
+    return out
 
 
 def opnsense_current_map(items, results, key):
@@ -695,6 +722,7 @@ class FilterModule:
     def filters(self):
         return {
             "opnsense_current_map": opnsense_current_map,
+            "opnsense_ipsec_sessions": opnsense_ipsec_sessions,
             "opnsense_uuid": opnsense_uuid,
             "opnsense_diff": opnsense_diff,
             "same_value": same_value,

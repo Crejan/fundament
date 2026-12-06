@@ -1,33 +1,107 @@
 ---
-# Revoke at the online signer: one serial, or every certificate still valid of a person.
+# Revoke at the online signer, one serial or every certificate still valid of a person, and on
+# the appliances in the same run: the revocation list onto them, the person's tunnels ended.
 # fundament play identity.ca_revoke -e cert_serial=<decimal> | -e person=<login> [--check]
-# The CRL the signer regenerates reaches the appliance at its next converge and the NFS
-# servers by their timer.
+
+# `fundament ca revoke` runs it. Whatever does not answer is named and fails the run.
 - name: Revoke at the online signer
   hosts: type_ca
   gather_facts: false
   tasks:
     - name: Refuse a run without exactly one of cert_serial and person
       ansible.builtin.assert:
-        that: (cert_serial | default('') | length > 0) != (person | default('') | length > 0)
+        that: (cert_serial | default('') | string | length > 0) != (person | default('') | length > 0)
         fail_msg: "-e cert_serial=<decimal> or -e person=<login>, one of them"
         quiet: true
 
+    - name: Read whose certificate the serial is
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/fundament-ca-revoke, --issued]
+      register: ca_revoke_issued
+      changed_when: false
+      check_mode: false
+      when: cert_serial | default('') | string | length > 0
+
+    - name: Name the person whose tunnels end
+      ansible.builtin.set_fact:
+        ca_revoke_login: >-
+          {{ person | default('', true)
+             or ((ca_revoke_issued.stdout | from_json).certificates
+                 | selectattr('serial', 'eq', cert_serial | string)
+                 | map(attribute='login') | first | default('')) }}
+
+    # 3: what the journal holds was revoked, and it does not reach back as far as a certificate
+    # lives. The appliances still take that; the last play fails the run.
     - name: Revoke one serial
       ansible.builtin.command:
         argv: [/usr/local/sbin/fundament-ca-revoke, --serial, "{{ cert_serial }}"]
       register: ca_revoke_serial
       changed_when: "'revoked ' in ca_revoke_serial.stdout"
-      when: not ansible_check_mode and cert_serial | default('') | length > 0
+      failed_when: ca_revoke_serial.rc != 0
+      when: not ansible_check_mode and cert_serial | default('') | string | length > 0
 
     - name: Revoke a person's certificates
       ansible.builtin.command:
         argv: [/usr/local/sbin/fundament-ca-revoke, --person, "{{ person }}"]
       register: ca_revoke_person
       changed_when: "'revoked ' in ca_revoke_person.stdout"
+      failed_when: ca_revoke_person.rc not in [0, 3]
       when: not ansible_check_mode and person | default('') | length > 0
 
     - name: Say what was revoked
       ansible.builtin.debug:
         msg: "{{ (ca_revoke_serial.stdout_lines | default([]))
-                 + (ca_revoke_person.stdout_lines | default([])) or ['nothing revoked'] }}"
+                 + (ca_revoke_person.stdout_lines | default([]))
+                 + (ca_revoke_person.stderr_lines | default([])) or ['nothing revoked'] }}"
+
+    - name: Give each appliance the revocation
+      ansible.builtin.add_host:
+        name: "{{ item.host }}"
+        groups: ca_revoke_appliances
+        ca_revoke_login: "{{ ca_revoke_login }}"
+        ca_revoke_managed: "{{ item.managed }}"
+      loop: "{{ lookup('fundament.identity.model', 'vpn_appliances') }}"
+      loop_control:
+        label: "{{ item.host }}"
+      changed_when: false
+      when: ca_revoke_login | length > 0
+
+- name: Take the revocation to the appliances
+  hosts: ca_revoke_appliances
+  gather_facts: false
+  tasks:
+    - name: Say where the appliance's IPsec is not the product's
+      ansible.builtin.fail:
+        msg: >-
+          {{ inventory_hostname }} keeps its own IPsec: import the signer's revocation list
+          there and end the tunnels of {{ ca_revoke_login }} by hand
+      when: not (ca_revoke_managed | bool)
+
+    - name: Take the list there and end the person's tunnels
+      ansible.builtin.include_tasks: tasks/leaver/vpn.yml
+      vars:
+        leaver_end: true
+        ask:
+          by: "{{ ca_revoke_login }}"
+          identities: "{{ lookup('fundament.identity.model', 'vpn_peers', ca_revoke_login) }}"
+
+    - name: Say what the appliance still holds
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }} still holds {{ leaver_answer.held | join(', ') }}"
+      when: not ansible_check_mode and leaver_answer.held | length > 0
+
+- name: Say where the revocation is incomplete
+  hosts: type_ca
+  gather_facts: false
+  tasks:
+    - name: Fail where nobody knows whose tunnels to end
+      ansible.builtin.fail:
+        msg: >-
+          the signer's journal holds no certificate of serial {{ cert_serial }} that is still
+          valid: whose tunnels to end is not known; end them on the appliance by hand
+      when: ca_revoke_login | length == 0
+
+    - name: Fail where the journal does not reach back
+      ansible.builtin.fail:
+        msg: "{{ ca_revoke_person.stderr | trim }}"
+      when: ca_revoke_person.rc | default(0) == 3

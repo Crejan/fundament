@@ -1,8 +1,9 @@
 ---
 # step-ca: the online signer's CRL onto its authority. Fetched from the signer where the API
 # calls run, checked against the VPN CA's root, and imported (`existing`) only when it
-# differs from the one the box holds; the trust store reconfigures itself on a set, and the
-# IPsec responder reads it from there.
+# differs from the one the box holds; the trust store reconfigures itself on a set. That the
+# IPsec responder then refuses a revoked certificate is a check by hand
+# (doc/network.md#the-first-vpn-of-a-site).
 - name: Make a file for the VPN CA's root
   ansible.builtin.tempfile:
     state: file
@@ -46,19 +47,7 @@
     quiet: true
 
 - name: Read the CRL the box holds
-  ansible.builtin.uri:
-    url: "{{ opnsense_converge_url }}/api/trust/crl/get/{{ opnsense_converge_crl.caref }}"
-    method: GET
-    user: "{{ opnsense_converge_api_key }}"
-    password: "{{ opnsense_converge_api_secret }}"
-    force_basic_auth: true
-    validate_certs: "{{ opnsense_converge_validate_certs }}"
-    timeout: "{{ opnsense_converge_timeout }}"
-  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
-  check_mode: false
-  changed_when: false
-  no_log: true
-  register: opnsense_converge_crl_held
+  ansible.builtin.include_tasks: crl_read.yml
 
 - name: Say what the CRL needs
   ansible.builtin.debug:

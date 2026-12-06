@@ -1,7 +1,8 @@
 ---
 # The person's entry, read over ldapi as root on the directory's host, as the offboarding reads
 # it: no admin password and no ticket. A person without an entry, or with a locked one, is
-# refused. `vpn_asked.realm` names the socket, `vpn_asked.users` is the users' base.
+# refused. `vpn_login` is the person; `vpn_asked.realm` names the socket, `vpn_asked.users` is
+# the users' base.
 - name: Read the entry
   ansible.builtin.command:
     argv:
@@ -15,7 +16,7 @@
       - "ldapi://%2Frun%2Fslapd-{{ vpn_asked.realm | replace('.', '-') }}.socket"
       - -b
       - "{{ vpn_asked.users }}"
-      - "(uid={{ person }})"
+      - "(uid={{ vpn_login }})"
       - nsAccountLock
       - memberOf
   register: vpn_entry
@@ -30,7 +31,7 @@
       - >-
         vpn_entry.stdout_lines | select('match', '(?i)^nsAccountLock: TRUE\Z')
         | list | length == 0
-    fail_msg: "{{ person }}: no entry in the directory, or a locked one"
+    fail_msg: "{{ vpn_login }}: no entry in the directory, or a locked one"
     quiet: true
 
 # Only the entries of groups: a rule of the same name is none.

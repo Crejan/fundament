@@ -1,0 +1,25 @@
+---
+# One listed person's groups, stated; no answer, or no usable entry, is stated as that and
+# the next person is asked all the same.
+- name: Ask about {{ vpn_login }}
+  block:
+    - name: Read the person's groups
+      ansible.builtin.include_tasks: vpn_directory.yml
+
+    - name: State the answer
+      ansible.builtin.set_stats:
+        per_host: true
+        data:
+          vpn_member_of:
+            - login: "{{ vpn_login }}"
+              member_of: "{{ vpn_member_of }}"
+  rescue:
+    - name: State that there is none
+      ansible.builtin.set_stats:
+        per_host: true
+        data:
+          vpn_member_of:
+            - login: "{{ vpn_login }}"
+              failed: >-
+                {{ ansible_failed_task.name }} failed: {{ ansible_failed_result.msg
+                   | default('no message') }}

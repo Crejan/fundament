@@ -1,0 +1,17 @@
+---
+# The signer's CRL as the box holds it, under the authority it hangs off: read by the converge
+# before it writes and by the certificate list (network.vpn_list).
+- name: Read the CRL the box holds
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}/api/trust/crl/get/{{ opnsense_converge_crl.caref }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  no_log: true
+  register: opnsense_converge_crl_held

@@ -687,16 +687,48 @@ and client usage only. Off a local site the play first reads the person's groups
 directory or at Google, and without that answer it signs nothing. It writes the certificate to
 `dest` and `site-ca.pem` beside it, the CA the device verifies the server by. Re-running with
 the same `dest` keeps a certificate that is still good; it lasts `days` (default 60) and is
-renewed within `renew_days` (default 20). The controller path has no revocation: a departed
-person's certificate stays valid until it expires, so keep `days` short.
+renewed within `renew_days` (default 20). The controller path has no revocation and keeps no
+record: a departed person's certificate stays valid until it expires, so keep `days` short, and
+`fundament ca list` does not know it.
 
 A site whose appliance keeps hand-made IPsec leaves `trust` and `ipsec` out of
 `opnsense_converge_areas` and imports the VPN CA by hand (System, Trust, Authorities, without
 its key). Where it moves to the product's, people get their certificates first, then the areas
 go on and the hand-made connection is removed in the same sitting: the converge removes
-nothing. The online signer's CRL reaches the box at each converge only: converge at least once
-within `crl_hours` (default 24), or a revocation waits for the next one; no timer on the box
-refreshes it, and nothing alerts on the box's copy.
+nothing. The online signer's CRL reaches the box at each converge and in the run of a
+revocation ([identity.md](identity.md#the-online-signer-step_ca)). The list the box holds is
+good for `crl_hours` (default 24): converge at least that often; no timer on the box refreshes
+it, and nothing alerts on the box's copy.
+
+### The first VPN of a site
+
+Four properties rest on what the appliance and the Mac do, which no test runs. Check them by
+hand at a site's first VPN under the product, before persons use it, and keep the date, the
+product commit, the environment and the result in the site's decisions file; the result holds
+for that commit. `<A>` and `<B>` are two vpn segments of the appliance that have `members`,
+`<name>` its public name, `<throwaway>` an enabled person in the members group of `<A>` and not
+of `<B>`, with a VPN certificate on a Mac.
+
+Setup, on the Mac: an IKEv2 VPN configuration with server address and remote ID `<name>`,
+certificate authentication with the throwaway's certificate, the site CA trusted, and local ID
+`<throwaway>@<A>.vpn.<base domain>`.
+
+1. **macOS sends the profile's local identifier.** On the Mac: connect. On the appliance: VPN,
+   IPsec, Status Overview. See: a session whose remote identity is exactly the local ID.
+2. **The appliance selects the connection by it.** Same session. See: it stands on the
+   connection `IKEv2 <A>`, and the Mac's tunnel address lies in the prefix of `<A>`.
+3. **A certificate of one segment gets no address of another's pool.** On the Mac: change the
+   local ID to `<throwaway>@<B>.vpn.<base domain>`, connect; then to the throwaway's mail,
+   connect. See: both fail, and the appliance's IPsec log names no connection that accepts the
+   peer.
+4. **A revoked person's tunnel ends.** On the Mac: the local ID of `<A>` again, connected. On
+   the controller: `fundament ca revoke --site <site> <throwaway>`. See: `revoked <serial>`, a
+   changed task `End the person's live tunnels` on the appliance, exit 0, and the Mac
+   disconnected. On the Mac: connect again. See: it fails. Then on the controller `fundament ca
+   list --site <site> <throwaway>`: the certificate `revoked`, and the appliance's revocation
+   list dated by this run. Whether OPNsense hands an imported revocation list to its IPsec
+   responder is not established: a Mac that connects again is a defect of the product, and
+   until it is mended a revocation holds at the signer only.
 
 ## What a site provides
 

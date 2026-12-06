@@ -387,7 +387,7 @@ call's value is committed in the checkout and only the push is owed,
 
 ### The refresh before a run
 
-Reads never fetch; a converge, a play and `ca revoke` call `refresh` before anything of the run
+Reads never fetch; a converge, a play, `ca list` and `ca revoke` call `refresh` before anything of the run
 reads the store ([../converge/index.md#the-store-refresh](../converge/index.md#the-store-refresh)).
 It is steps 1, 2 and 4 of the transaction: the lock (operation `refresh`), the clean tree, the
 fetch, then the rebase under the marker, which on a clone without commits of its own is a

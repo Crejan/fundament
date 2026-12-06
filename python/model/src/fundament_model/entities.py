@@ -190,7 +190,7 @@ REVOKE_BY = frozenset({"mail", "login"})  # what a consumer's session revoke add
 # the identity collection's playbooks/tasks/leaver/.
 LEAVER_ASKS = frozenset({"account", "approval_broker", "ca", "dashboards", "directory",
                          "directory_certificate", "hosted_directory", "idp", "key_files",
-                         "scratch"})
+                         "scratch", "vpn"})
 # The attribute on every realm client the product created: removal touches only those
 # (decision 1, fixed product names).
 MANAGED_MARKER = "fundament.managed"
