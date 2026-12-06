@@ -139,6 +139,20 @@
   loop: "{{ cloud_hub_firewall_wg_ports }}"
   notify: Save iptables
 
+# The IKEv2 responder's endpoints (IKE, NAT traversal, ESP) as the model's flows to its
+# service state them; the responder role renders its own forward chain.
+- name: Input - allow the IKEv2 responder's listeners
+  ansible.builtin.iptables:
+    chain: INPUT
+    protocol: "{{ item.0.proto }}"
+    destination_port: "{{ item.0.port | default(omit) }}"
+    source: "{{ item.1 }}"
+    jump: ACCEPT
+  loop: "{{ cloud_hub_firewall_listeners | subelements('from') }}"
+  loop_control:
+    label: "{{ item.0.proto }} {{ item.0.port | default('') }} from {{ item.1 }}"
+  notify: Save iptables
+
 - name: Input - allow ICMP (ping / PMTU discovery)
   ansible.builtin.iptables:
     chain: INPUT

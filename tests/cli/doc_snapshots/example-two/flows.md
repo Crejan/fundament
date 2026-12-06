@@ -1,7 +1,7 @@
 <!-- flows/ca.md -->
 # Flows: Certificate authority
 
-The people of the segments that take VPN certificates to the online signer.
+The people of the segments that take VPN certificates, and a Linux responder fetching its revocation list, to the online signer.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -281,7 +281,7 @@ A flow's ends read as their kind and name: a segment, host, service, class or so
 this site; `internet`, every address outside the site's prefixes; `foreign <name>`, a set of
 prefixes outside the site that `policy.yml` names, another site's network for instance.
 
-- [Certificate authority](ca.md) (1 flow): The people of the segments that take VPN certificates to the online signer.
+- [Certificate authority](ca.md) (1 flow): The people of the segments that take VPN certificates, and a Linux responder fetching its revocation list, to the online signer.
 - [DHCP](dhcp.md) (3 flows): A segment's DHCP clients to the provider that leases on it.
 - [DNS zones](dns-zone.md) (2 flows): Every resolver host to each DNS zone's server.
 - [Internet egress](egress.md) (3 flows): A routed segment with `egress: allow` to the internet.

@@ -56,7 +56,8 @@ def test_the_product_table(site):
         "fundament.workstation.player", "fundament.identity.porter"] + [
         f"fundament.enroll.{r}" for r in ("pxe_server", "meshcentral")] + [
         "fundament.edge.zulip", "fundament.cloud.booking", "fundament.cloud.node_anchor",
-        "fundament.workstation.seat_manager", "fundament.workstation.place",
+        "fundament.network.ikev2_responder", "fundament.workstation.seat_manager",
+        "fundament.workstation.place",
         "fundament.edge.cert_receive",
         "fundament.enroll.bmc_setup"]
     assert [r.role for r in cat.profiles["directory-client"]] == [

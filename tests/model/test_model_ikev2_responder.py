@@ -1,0 +1,216 @@
+"""The IKEv2 responder on a managed Linux host (fundament.network.ikev2_responder): the same
+identities, the same VPN CA and the same revocation as the appliance's. What strongSwan does with
+the rendered files, and a Mac against it, is a check by hand (doc/network.md, "The first VPN of a
+site"): no test here stands in for the daemon."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import jinja2
+import pytest
+import yaml
+
+from fundament_model.bindings import bind_host_tls, bind_ikev2_responder
+from fundament_model.leaver import holders
+from fundament_model.vpn import appliances, vpn_identity
+
+ROLE = Path(__file__).resolve().parents[2] / (
+    "collections/ansible_collections/fundament/network/roles/ikev2_responder")
+PLAYBOOKS = ROLE.parents[2] / "identity" / "playbooks"
+
+
+def _linux_responder(copy):
+    """example-two with the roam pool terminated by a Linux host instead of the appliance: an
+    `ipsec` interface of its own holds the gateway row, the host provides the `ike` service, and
+    it holds an address on the office, which the pool's files flow reaches."""
+    copy.write("hosts/gw.yml", {
+        "kind": "machine", "os": "debian-12", "classes": ["managed", "cloud-hub"],
+        "default_route": "uplink",
+        "interfaces": [{"name": "eth0", "type": "ethernet", "mac": "02:00:00:00:0b:01"},
+                       {"name": "ipsec0", "type": "ipsec"}],
+        "names": [{"name": "remote-gw", "at": "uplink", "public": True}]})
+    copy.write("attachments/roam.yml", {1: {"owner": "gw", "interface": "ipsec0",
+                                            "static": True}})
+    copy.write("attachments/uplink.yml", {
+        1: {"owner": "fw", "interface": "wan0", "static": True},
+        3: {"owner": "gw", "interface": "eth0", "static": True}})
+    copy.write("attachments/office.yml", {
+        **copy.data("attachments/office.yml"),
+        40: {"owner": "gw", "interface": "eth0", "static": True}})
+    # A segment no appliance gateways states no egress: what a pool reaches is its flows'.
+    copy.replace("segments.yml", "  members: family\n  egress: deny\n  role: vpn\n"
+                 "  prefix: 192.0.2.128/27", "  members: family\n  role: vpn\n"
+                 "  prefix: 192.0.2.128/27")
+    copy.replace("segments.yml", "uplink:\n  role: public", "uplink:\n  egress: deny\n"
+                 "  role: public")
+    copy.replace("services.yml", "ike:\n  type: ikev2\n  provided_by: {host: fw}",
+                 "ike:\n  type: ikev2\n  provided_by: {host: gw}")
+    copy.replace("services.yml", "segment: [guest, office, roam]", "segment: [guest, office]")
+    copy.replace("hosts/fw.yml", "  - {name: ipsec0, type: ipsec, key: enc0}\n", "")
+
+
+def _second_pool(copy):
+    """A second pool of another group on the same host, which may also reach the internet."""
+    copy.append("segments.yml", "ops:\n  members: team\n  role: vpn\n"
+                                "  prefix: 198.51.100.192/27\n  gateway: 1\n")
+    copy.write("attachments/ops.yml", {1: {"owner": "gw", "interface": "ipsec0",
+                                           "static": True}})
+    copy.append("policy.yml", "")
+    policy = copy.data("policy.yml")
+    policy["groups"]["operators"] = {"segments": ["ops"]}
+    policy["flows"]["ops-internet"] = {"from": "operators", "to": "internet", "action": "allow"}
+    copy.write("policy.yml", policy)
+
+
+def _render(template: str, **inputs) -> str:
+    environment = jinja2.Environment(trim_blocks=True, undefined=jinja2.StrictUndefined)
+    return environment.from_string((ROLE / "templates" / template).read_text()).render(**inputs)
+
+
+def _parse(text: str) -> dict:
+    """swanctl.conf's grammar: `name { key = value ... }` nested, `#` comments."""
+    stack: list[dict] = [{}]
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.endswith("{"):
+            stack.append({})
+            stack[-2][line[:-1].strip()] = stack[-1]
+        elif line == "}":
+            stack.pop()
+        elif "=" in line:
+            key, _, value = line.partition("=")
+            stack[-1][key.strip()] = value.strip()
+    assert len(stack) == 1
+    return stack[0]
+
+
+def _conf(site, host="gw") -> dict:
+    bound = bind_ikev2_responder(site, host)
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    return _parse(_render("swanctl.conf.j2", **{**defaults, **bound}))
+
+
+def test_ikev2_on_a_linux_host_admits_only_the_vpn_ca(copy_two):
+    """A client is admitted by the VPN CA and the online signer under it; the site CA, which
+    signed the server's certificate, is no authority a connection names or the host holds, so
+    a certificate the site CA signed for a host opens no pool."""
+    _linux_responder(copy_two)
+    site = copy_two.load()
+    bound = bind_ikev2_responder(site, "gw")
+    pems = {a["name"]: a["pem"] for a in bound["ikev2_responder_authorities"]}
+    assert pems == {"fundament-vpn-ca": site.site_ca_vpn,
+                    "fundament-vpn-signer": site.site_ca_intermediate}
+    assert site.site_ca_cert not in pems.values() and site.site_ca_vpn != site.site_ca_cert
+    conf = _conf(site)
+    [connection] = conf["connections"].values()
+    assert connection["remote"]["auth"] == "pubkey"
+    assert connection["remote"]["cacerts"] == "fundament-vpn-ca.pem,fundament-vpn-signer.pem"
+    # The server's own certificate is the host's, a file apart from the authorities.
+    assert connection["local"]["certs"] == "fundament-server.pem"
+    assert connection["local"]["certs"] not in connection["remote"]["cacerts"]
+    # macOS sends no certificate request: without `always` the server sends no certificate.
+    assert connection["send_cert"] == "always"
+    # The server's certificate names what a client dials: host_tls carries the host's names.
+    assert connection["local"]["id"] == "remote-gw.example.net"
+    assert "remote-gw.example.net" in bind_host_tls(site, "gw")["host_tls_names"]
+    # Nothing the model leaves out is admitted: a lost VPN CA refuses the run.
+    (copy_two.root / "public/site/ca/vpn.pub").unlink()
+    refused = bind_ikev2_responder(copy_two.load(), "gw")["ikev2_responder_authorities"]
+    assert "public/site/ca/vpn.pub is missing" in refused.why
+
+
+def test_ikev2_connection_on_a_linux_host_is_selected_by_the_segment_identity(copy_two):
+    """One connection per pool, each taking the identity of its own segment alone and offering
+    its own pool: a certificate opens the pools of the segments it names and no other."""
+    _linux_responder(copy_two)
+    _second_pool(copy_two)
+    site = copy_two.load()
+    conf = _conf(site)
+    opens = {}
+    for name, connection in conf["connections"].items():
+        assert connection["version"] == "2" and connection["unique"] == "replace"
+        pool = conf["pools"][connection["pools"]]["addrs"]
+        opens[name] = (connection["remote"]["id"], pool, connection["children"][
+            connection["pools"]].get("local_ts", ""))
+    assert {name: pool for name, (_, pool, _) in opens.items()} == {
+        "ikev2-roam": "192.0.2.128/27", "ikev2-ops": "198.51.100.192/27"}
+    assert opens["ikev2-roam"][0] == "*@roam.vpn.example.net"
+    assert opens["ikev2-ops"][0] == "*@ops.vpn.example.net"
+    # What a tunnel carries is what the policy lets its pool reach: the internet only for ops.
+    assert "0.0.0.0/0" in opens["ikev2-ops"][2] and "0.0.0.0/0" not in opens["ikev2-roam"][2]
+
+    def admitted(names):
+        suffix = {name: ident[1:] for name, (ident, _, _) in opens.items()}
+        return {name.removeprefix("ikev2-") for name, tail in suffix.items()
+                if any(n.endswith(tail) for n in names)}
+
+    for login in ("carol", "dave"):
+        who = vpn_identity(site, login)
+        assert admitted(who.names) == set(who.segments)
+        # The person's mail, the one name every certificate has, opens nothing.
+        assert admitted([who.mail]) == set()
+    assert vpn_identity(site, "carol").segments != vpn_identity(site, "dave").segments
+    # Outside the pools nothing crosses the host: the rows end in a drop the template adds, and
+    # what is forwarded is what a flow from a pool states.
+    nft = _render("forward.nft.j2", ikev2_responder_table="fundament_ikev2",
+                  **{k: v for k, v in bind_ikev2_responder(site, "gw").items()})
+    assert re.search(r"ip saddr \{ 192\.0\.2\.128/27, 198\.51\.100\.192/27 \} drop", nft)
+    assert re.search(r"ip saddr \{ 198\.51\.100\.192/27 \} ip daddr != \{ .* \} accept "
+                     r'comment "ops-internet"', nft)
+    assert "masquerade" in nft and "198.51.100.192/27" in nft.split("postrouting", 1)[1]
+
+
+def test_revoked_vpn_certificate_reaches_the_linux_responder(copy_two):
+    """The signer's list is delivered to the host at each converge and in the run of `ca revoke`
+    (the same task file), and the person's sessions on it end: the model names the host a
+    managed responder of the engine strongswan, the binding fetches the signer's list under the
+    VPN CA, the offboarding holder carries the engine, and the sessions of the person's
+    identities are read from what swanctl lists."""
+    _linux_responder(copy_two)
+    site = copy_two.load()
+    assert {a["host"]: (a["engine"], a["managed"]) for a in appliances(site)} == {
+        "gw": ("strongswan", True)}
+    crl = bind_ikev2_responder(site, "gw")["ikev2_responder_crl"]
+    assert crl == {"url": "https://hv2.admin.example.net/1.0/crl?pem", "root": site.site_ca_vpn}
+    [held] = [h for h in holders(site, "carol") if h.ask == "vpn"]
+    assert held.host == "gw" and held.inputs["engine"] == "strongswan"
+    assert held.inputs["identities"] == ["carol@roam.vpn.example.net", "carol@example.net"]
+
+    # The converge and the revocation play place the list with one task file.
+    main = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    assert any(t.get("ansible.builtin.include_tasks") == "converge_crl.yml" for t in main)
+    leaver = yaml.safe_load((PLAYBOOKS / "tasks/leaver/vpn.yml").read_text())
+    placed = [t for t in leaver if "when" in t and "block" in t and any(
+        b.get("ansible.builtin.include_role", {}).get("name") == "fundament.network."
+        "ikev2_responder" and b["ansible.builtin.include_role"]["tasks_from"] == "converge_crl"
+        for b in t["block"])]
+    assert len(placed) == 1 and "strongswan" in placed[0]["when"]
+    ended = [t for t in leaver if t.get("ansible.builtin.command", {}).get("argv", [])[:2]
+             == ["swanctl", "--terminate"]]
+    assert len(ended) == 1 and "swanctl_sessions" in ended[0]["loop"]
+    # The sessions to end are picked by the peer's identity, never by the pool.
+    from collection_loader import init_collections
+
+    init_collections()
+    from ansible_collections.fundament.network.plugins.filter.strongswan import (
+        swanctl_sessions,
+    )
+
+    listing = (
+        "ikev2-roam: #3, ESTABLISHED, IKEv2, 1c2d_i 7a1b_r*\n"
+        "  local  'remote-gw.example.net' @ 192.0.2.1[4500]\n"
+        "  remote 'carol@roam.vpn.example.net' @ 198.51.100.7[4500] [192.0.2.130]\n"
+        "  AES_CBC-256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048\n"
+        "    roam: #5, reqid 1, INSTALLED, TUNNEL, ESP:AES_CBC-256/HMAC_SHA2_256_128\n"
+        "ikev2-ops: #4, ESTABLISHED, IKEv2, 9e8f_i 3d4c_r*\n"
+        "  local  'remote-gw.example.net' @ 192.0.2.1[4500]\n"
+        "  remote 'Dave@ops.vpn.example.net' @ 198.51.100.8[4500] [198.51.100.194]\n")
+    assert swanctl_sessions(listing, ["carol@roam.vpn.example.net", "carol@example.net"]) == [
+        {"id": "3", "peer": "carol@roam.vpn.example.net", "connection": "ikev2-roam"}]
+    assert [s["id"] for s in swanctl_sessions(listing, ["dave@ops.vpn.example.net"])] == ["4"]
+    assert swanctl_sessions("", ["carol@example.net"]) == []
+    for unreadable in ("no sessions here\n", "ikev2-roam: #3, ESTABLISHED, IKEv2\n"):
+        with pytest.raises(Exception, match="swanctl --list-sas"):
+            swanctl_sessions(unreadable, ["carol@example.net"])

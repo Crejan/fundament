@@ -183,6 +183,7 @@ from .query import (
     require_host,
     resolver_choice,
     resolver_owner,
+    services_on,
     share_server,
     shares_for_class,
 )
@@ -1659,6 +1660,25 @@ def hub_forward_paths(site: Site, host: str) -> list[dict[str, Any]]:
     return _hub_forwards(site, host, node_tunnel(site, estate.name) if estate else None)
 
 
+IKEV2_TYPE = "ikev2"
+
+
+def _listeners(site: Site, host: str, kind: str) -> list[dict[str, Any]]:
+    """The IPv4 listeners of the services of a type the host provides, as the flows to them
+    state them: protocol, port (none for ESP) and the prefixes that may reach it."""
+    mine = {s for s in services_on(site, host) if site.services[s].type == kind}
+    rows: dict[tuple[str, str], set[str]] = {}
+    for r in host_rules(site, host):
+        if r.service in mine and r.action == "allow" and r.family == 4:
+            port = "" if r.ports is None else (
+                str(r.ports.first) if r.ports.first == r.ports.last
+                else f"{r.ports.first}:{r.ports.last}")
+            rows.setdefault((r.proto, port), set()).update(r.sources)
+    return [{"proto": proto, **({"port": port} if port else {}),
+             "from": sorted(sources, key=ipaddress.ip_network)}
+            for (proto, port), sources in sorted(rows.items())]
+
+
 def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
@@ -1686,6 +1706,7 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
             f"host {host}: no estate anchors on this host; the node pool has no prefix"),
         "cloud_hub_firewall_admin_sources": [p for p in admin_sources(site) if ":" not in p],
         "cloud_hub_firewall_forward_allow": hub_forward_paths(site, host),
+        "cloud_hub_firewall_listeners": _listeners(site, host, IKEV2_TYPE),
         "cloud_hub_firewall_metrics_sources": sorted(p for p in sources if ":" not in p),
     }
 
@@ -3955,13 +3976,22 @@ HOST_TLS_ROLE = "fundament.linux.host_tls"
 TLS_HOST_CLASS = "tls-host"
 
 
+def ikev2_responder(site: Site, host: str) -> bool:
+    """A Linux host that terminates IKEv2 for a vpn segment that takes certificates
+    (fundament.network.ikev2_responder)."""
+    from .vpn import box_segments
+
+    return site.hosts[host].kind != "appliance" and bool(box_segments(site, host))
+
+
 def host_tls(site: Site, host: str) -> bool:
     """A converged host that holds a TLS certificate from the site's authority: one of the
-    class tls-host, an end of an xprtsec share, whose tlshd presents it, or a provider of an
-    approval service, which listens with it."""
+    class tls-host, an end of an xprtsec share, whose tlshd presents it, a provider of an
+    approval service, which listens with it, or an IKEv2 responder, whose server certificate
+    it is."""
     return converged(site, host) and (
         TLS_HOST_CLASS in classes_of(site, host) or any(tls_shares(site, host))
-        or bool(approval_tls_units(site, host)))
+        or bool(approval_tls_units(site, host)) or ikev2_responder(site, host))
 
 
 def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
@@ -3986,6 +4016,37 @@ def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
                                     *mounted_by]))
     return {"host_tls_names": names,
             "host_tls_reload": ["tlshd.service"] if served or mounted else []}
+
+
+def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
+    """The IKEv2 responder's connections (one per vpn segment that takes certificates), its
+    identity, the authorities it admits clients by (the VPN CA and the online signer under it:
+    never the site CA, whose certificate is the server's), where the signer's CRL is fetched,
+    the forward rows of the pools' flows and the sources it translates."""
+    from . import responder
+    from .ca import crl_url, signer
+
+    require_host(site, host)
+    held = [("fundament-vpn-ca", site.site_ca_vpn, "public/site/ca/vpn.pub is missing; run the "
+                                                   "secret gate")]
+    if signer(site) is not None:
+        held.append(("fundament-vpn-signer", site.site_ca_intermediate,
+                     "public/site/ca/intermediate.pub is missing; run `fundament play "
+                     "identity.ca_intermediate`"))
+    missing = [why for _, pem, why in held if pem is None]
+    authorities: Any = [{"name": name, "pem": pem} for name, pem, _ in held]
+    if missing:
+        authorities = Refusal(f"host {host}: the responder admits clients by the VPN CA and "
+                              f"{missing[0]}, and commit the public half")
+    return {
+        "ikev2_responder_server_id": responder.server_id(site, host),
+        "ikev2_responder_connections": responder.connections(site, host),
+        "ikev2_responder_authorities": authorities,
+        "ikev2_responder_crl": {"url": crl_url(site), "root": site.site_ca_vpn or ""}
+        if signer(site) is not None else {},
+        "ikev2_responder_forward": responder.forward_rows(site, host),
+        "ikev2_responder_masquerade": responder.masqueraded(site, host),
+    }
 
 
 # --- dns-zone: names a source fills, served by the zone's host, forwarded by the resolvers ---

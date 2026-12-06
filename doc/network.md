@@ -758,6 +758,10 @@ renewed within `renew_days` (default 20). The controller path has no revocation 
 record: a departed person's certificate stays valid until it expires, so keep `days` short, and
 `fundament ca list` does not know it.
 
+The certificates are the same whichever host terminates IKEv2, the appliance or a Linux host
+([The IKEv2 responder of a Linux host](#the-ikev2-responder-of-a-linux-host)); the revocation
+list reaches either at each converge and in the run of a revocation.
+
 A site whose appliance keeps hand-made IPsec leaves `trust` and `ipsec` out of
 `opnsense_converge_areas` and imports the VPN CA by hand (System, Trust, Authorities, without
 its key). Where it moves to the product's, people get their certificates first, then the areas
@@ -833,11 +837,12 @@ second hand check.
 
 ### The first VPN of a site
 
-Six properties rest on what the appliance, the signer and the Mac do, which no test runs. Check them by
-hand at a site's first VPN under the product, before persons use it, and keep the date, the
-product commit, the environment and the result in the site's decisions file; the result holds
-for that commit. `<A>` and `<B>` are two vpn segments of the appliance that have `members`,
-`<name>` its public name, `<throwaway>` an enabled person in the members group of `<A>` and not
+Six properties rest on what the responder and the Mac do, which no test runs. They hold for
+the appliance and for a Linux host alike; where the steps name the appliance's GUI, the Linux
+host's commands follow in brackets (`sudo` on the host). Check them by hand at a site's first
+VPN under the product, before persons use it, and keep the date, the product commit, the
+environment and the result in the site's decisions file; the result holds for that commit. `<A>`
+and `<B>` are two vpn segments of the responder that have `members`, `<name>` its public name, `<throwaway>` an enabled person in the members group of `<A>` and not
 of `<B>`, with a VPN certificate on a Mac.
 
 Setup, on the Mac: an IKEv2 VPN configuration with server address and remote ID `<name>`,
@@ -845,21 +850,25 @@ certificate authentication with the throwaway's certificate, the site CA trusted
 `<throwaway>@<A>.vpn.<base domain>`.
 
 1. **macOS sends the profile's local identifier.** On the Mac: connect. On the appliance: VPN,
-   IPsec, Status Overview. See: a session whose remote identity is exactly the local ID.
+   IPsec, Status Overview (Linux host: `swanctl --list-sas`). See: a session whose remote
+   identity is exactly the local ID.
 2. **The appliance selects the connection by it.** Same session. See: it stands on the
-   connection `IKEv2 <A>`, and the Mac's tunnel address lies in the prefix of `<A>`.
+   connection `IKEv2 <A>` (Linux host: `ikev2-<A>`), and the Mac's tunnel address lies in the
+   prefix of `<A>` (Linux host: the address in brackets on the `remote` line).
 3. **A certificate of one segment gets no address of another's pool.** On the Mac: change the
    local ID to `<throwaway>@<B>.vpn.<base domain>`, connect; then to the throwaway's mail,
-   connect. See: both fail, and the appliance's IPsec log names no connection that accepts the
-   peer.
+   connect. See: both fail, and the appliance's IPsec log (Linux host: `journalctl -u strongswan`)
+   names no connection that accepts the peer.
 4. **A revoked person's tunnel ends.** On the Mac: the local ID of `<A>` again, connected. On
    the controller: `fundament ca revoke --site <site> <throwaway>`. See: `revoked <serial>`, a
-   changed task `End the person's live tunnels` on the appliance, exit 0, and the Mac
-   disconnected. On the Mac: connect again. See: it fails. Then on the controller `fundament ca
-   list --site <site> <throwaway>`: the certificate `revoked`, and the appliance's revocation
-   list dated by this run. Whether OPNsense hands an imported revocation list to its IPsec
-   responder is not established: a Mac that connects again is a defect of the product, and
-   until it is mended a revocation holds at the signer only.
+   changed task `End the person's live tunnels` on the appliance (on the Linux host: `... on the
+   Linux responder`), exit 0, and the Mac disconnected. On the Mac: connect again. See: it fails. Then on the controller `fundament ca
+   list --site <site> <throwaway>`: the certificate `revoked`, and the responder's revocation
+   list dated by this run (Linux host: `swanctl --list-certs --type x509_crl`). Whether OPNsense
+   hands an imported revocation list to its IPsec responder is not established, and nor is it that
+   strongSwan applies the list the role places under `x509crl` to a client's certificate: a Mac
+   that connects again is a defect of the product, and until it is mended a revocation holds at
+   the signer only.
 5. **A certificate signed at enrolment renews at the signer.** On the Mac, with the throwaway
    enrolled: `step ca renew` against `<signer URL>` with the root's fingerprint, the certificate
    and its key (or `pledge`'s renewal when built). See: a certificate with the same key and
@@ -867,7 +876,86 @@ certificate authentication with the throwaway's certificate, the site CA trusted
    certificate alone. On the signer's host: `journalctl -u step-ca` names the `enrol`
    provisioner for the first certificate and for the renewal.
 6. **The IKE proposals meet.** Step 1 connecting at all shows it; if it does not connect, the
-   appliance's IPsec log names the proposals macOS sent and the ones it holds.
+   responder's IPsec log (Linux host: `journalctl -u strongswan`) names the proposals macOS sent
+   and the ones it holds.
+
+## The IKEv2 responder of a Linux host
+
+A site's IKEv2 responder may be a managed Linux host, a cloud VM, instead of the appliance
+([adr/ikev2-responder-may-run-on-a-linux-host.md](adr/ikev2-responder-may-run-on-a-linux-host.md)).
+`fundament.network.ikev2_responder` renders strongSwan (swanctl, `charon-systemd`) from the same
+model words as the appliance's `ipsec` area, so a profile on a Mac works against either: the VPN
+CA, the identity `<login>@<segment>.vpn.<base domain>`, one connection per pool, the signer's
+revocation list.
+
+What a site writes:
+
+- the service `ikev2` `provided_by` the host, on the segment it is reached on, and a flow from
+  `any` to it (the derived `listener` flow states it);
+- an interface `{name: ipsec0, type: ipsec}` on the host, with no `key` and no MAC, and the gateway
+  row of each vpn segment on it (`attachments/<segment>.yml`, `owner: <host>, interface: ipsec0`);
+  no address is configured on the host for it;
+- `members` on each such vpn segment (without it the segment has no connection), and no `egress`:
+  the loader takes it from a segment an appliance gateways, so what a pool reaches is its flows';
+- a public name of the host (`names`, `public: true`, `vpn: true` where it has more than one): the
+  server certificate's name and the IKE identity. The host has `host_tls`'s pair, which the role
+  uses;
+- the files `public/site/ca/vpn.pub` and, with a `ca` service, `intermediate.pub`, committed;
+- a host whose firewall leaves forwarding to the responder: the class `cloud-hub` (raw iptables,
+  `FORWARD` open; the hub's role admits IKE, NAT traversal and ESP from the flows to the service).
+  A host behind ufw is refused at the load. A host that carries guests passes it, and what its
+  hypervisor's firewall does with forwarded traffic is not read here.
+
+What it derives, in `fundament_model.responder`:
+
+| What | From |
+|---|---|
+| connection `ikev2-<segment>`, pool | a vpn segment with `members` whose gateway row is on the host's `ipsec` interface: its prefix, the resolvers it reaches (pushed to the client) |
+| `remote` | `auth = pubkey`, `id = *@<segment>.vpn.<base domain>`, `cacerts` the VPN CA and the online signer under it; never the site CA, which signed the server's certificate; `revocation = relaxed` |
+| `local` | the host's certificate (`host_tls`, the site CA's) and the first public name as the identity; `send_cert = always`, which macOS needs |
+| child `local_ts` | the destinations that pool's flows allow, every address where a flow reaches the internet; empty (the host alone) where the pool has no flow |
+| forward chain | an nftables table `inet fundament_ikev2`: the pool's flows in order, then a drop for the rest to and from a pool. Destinations are the segments the host holds an address on and those its WireGuard peers are routed (`allowed`), and the internet |
+| NAT | a pool's traffic to the internet leaves translated to the host's address; toward the site's segments nothing is, so each destination routes the pool back |
+| the signer's CRL | fetched by the host from the signer's https endpoint (checked against the VPN CA), placed under `x509crl` at each converge and in the run of `fundament ca revoke`, which ends the person's live tunnels (`swanctl --terminate`, per IKE SA) |
+
+The connection offers, in this order: IKE `aes256-sha256-modp2048`, ESP `aes256-sha256` with an
+optional DH group (`modpnone`), then strongSwan's own default sets. Read from strongSwan's
+documentation for Apple clients, which lists what macOS offers by default without a profile
+naming any: IKE `AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048`, ESP
+`AES_CBC_256/HMAC_SHA2_256_128`, and that the client sends no certificate request. The profile
+pledge writes names no proposal, and Apple's own defaults for the profile were not read; whether
+a Mac completes the exchange is the hand check
+([The first VPN of a site](#the-first-vpn-of-a-site)), also for step 5 there: connected, the
+Linux host's `swanctl --list-sas` names the IKE and ESP algorithms the Mac used.
+
+Traps:
+
+- strongSwan's default sends no certificate to a client that sends no request; the role sets
+  `send_cert = always` and the load of the file must not lose it.
+- The default revocation policy, `relaxed`, fails a certificate only where a list names it. A list
+  that lapsed (the signer's `crl_hours`) names nothing again: converge at least that often, as on
+  the appliance; the option `ikev2_responder_revocation: strict` fails every client instead when no
+  valid list is held.
+- The forward chain cannot override another firewall's drop: only the hub's `FORWARD` policy
+  `ACCEPT` lets it work, hence the refusal of ufw.
+- The host must route each pool back: a destination that answers to the pool through its default
+  route, not through the host, never completes a flow. A WireGuard spoke behind the host takes the
+  pool in its peer entry for the host's tunnel.
+- A segment no flow reaches from a pool still gets its resolvers pushed; a client's queries to them
+  cross the tunnel only where the child's selectors hold their addresses.
+- strongSwan matches a revocation list to the authority by its authority key identifier. A list
+  without that extension is loaded and listed, yet `relaxed` reads "certificate status is not
+  available" and lets the revoked certificate in. The signer's list must carry it; check it once
+  per signer (`openssl crl -in <list> -noout -text` shows `Authority Key Identifier`).
+- Read in a scratch run of strongSwan 6.0.1 (Debian 13's packages, unpacked, one user and network
+  namespace, throwaway keys, the rendered `swanctl.conf`): the file loads; a certificate of the
+  VPN CA under the identity of its segment is admitted, the bare mail, a certificate of the site
+  CA and a certificate under another segment's identity are not; a revoked certificate is refused
+  once the list carries the authority key identifier, and one that is not revoked is admitted.
+  The ESP child and the forward rules did not run there.
+- Not verified: a Mac against it, a real tunnel, the ESP traffic and the nftables table, whether
+  the online signer's list carries the authority key identifier, and the strongSwan packages' names
+  on the catalogue's Ubuntu releases (read on Debian 13: `strongswan-swanctl`, `charon-systemd`).
 
 ## What a site provides
 
@@ -910,6 +998,8 @@ certificate authentication with the throwaway's certificate, the site CA trusted
 | `public/site/ca/x509.pub` | site, committed | file | the authority the IKEv2 server's certificate stands under; `trust` imports it |
 | `public/site/ca/vpn.pub` | site, committed | file | the authority IPsec takes persons from; `trust` imports it |
 | `members` on a vpn segment gatewayed on an `ipsec` interface | `segments.yml` | group | who gets a certificate that opens its pool; without it the pool has no connection |
+| an `ipsec` interface without a `key` on a managed Linux host that provides `ikev2`, the gateway row of each vpn segment it terminates | `hosts/<host>.yml`, `attachments/` | interface | the responder of [a Linux host](#the-ikev2-responder-of-a-linux-host); its firewall must leave forwarding to the role (class `cloud-hub`) |
+| `ikev2_responder_revocation`, `_ike_proposals`, `_esp_proposals` | level | str | strongSwan's revocation policy and the proposals the connections offer |
 | `opnsense_converge_cert_days`, `_cert_renew_days` | level | int | the server certificate's validity and renewal |
 | `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |

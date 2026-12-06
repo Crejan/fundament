@@ -1,6 +1,7 @@
 ---
 # Revoke at the online signer, one serial or every certificate still valid of a person, and on
-# the appliances in the same run: the revocation list onto them, the person's tunnels ended.
+# the appliances and Linux responders in the same run: the revocation list onto them, the person's
+# tunnels ended.
 # fundament play identity.ca_revoke -e cert_serial=<decimal> | -e person=<login> [--check]
 
 # `fundament ca revoke` runs it. Whatever does not answer is named and fails the run.
@@ -54,12 +55,13 @@
                  + (ca_revoke_person.stdout_lines | default([]))
                  + (ca_revoke_person.stderr_lines | default([])) or ['nothing revoked'] }}"
 
-    - name: Give each appliance the revocation
+    - name: Give each appliance and responder the revocation
       ansible.builtin.add_host:
         name: "{{ item.host }}"
         groups: ca_revoke_appliances
         ca_revoke_login: "{{ ca_revoke_login }}"
         ca_revoke_managed: "{{ item.managed }}"
+        ca_revoke_engine: "{{ item.engine }}"
       loop: "{{ lookup('fundament.identity.model', 'vpn_appliances') }}"
       loop_control:
         label: "{{ item.host }}"
@@ -83,6 +85,7 @@
         leaver_end: true
         ask:
           by: "{{ ca_revoke_login }}"
+          engine: "{{ ca_revoke_engine }}"
           identities: "{{ lookup('fundament.identity.model', 'vpn_peers', ca_revoke_login) }}"
 
     - name: Say what the appliance still holds

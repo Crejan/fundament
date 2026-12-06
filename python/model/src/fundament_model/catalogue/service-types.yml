@@ -391,9 +391,11 @@ firewall-gui:
   units: []
 
 # The appliance's own listeners on an uplink it does not gateway: a flow to one renders on
-# its interface there (opnsense_converge).
+# its interface there (opnsense_converge). `ikev2` may also be a managed Linux host's, whose
+# vpn segments with `members` it gateways on an `ipsec` interface (ikev2_responder).
 ikev2:
-  description: The appliance's IKEv2 responder; IKE, NAT traversal and ESP.
+  description: The site's IKEv2 responder, the appliance's or a managed Linux host's (strongSwan);
+    IKE, NAT traversal and ESP.
   user_text: "The site's VPN: your computer connects with a client certificate the site issues you."
   endpoints:
     ike: {port: 500, proto: udp}

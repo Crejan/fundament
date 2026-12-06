@@ -73,7 +73,7 @@ ENDS = {
            "passkeys, sessions and grants",
     "ca": "fundament person offboard {login}",
     "vpn": "fundament person offboard {login}: the signer's revocation list onto the "
-           "appliance, their live tunnels ended",
+           "responder (the appliance or the Linux host), their live tunnels ended",
     "dashboards": "fundament person offboard {login}: ends the sessions, disables the "
                   "user through its admin API",
     "scratch": "fundament converge --limit {host}: nfs_scratch removes the directory of a "
@@ -249,7 +249,7 @@ def _network(site: Site, login: str) -> list[Holder]:
     out = []
     vpn = sorted(s.name for s in site.services.values()
                  if s.type in VPN_TYPES and providers(site, s.name))
-    taking = {a["host"]: a["managed"] for a in appliances(site)}
+    taking = {a["host"]: a for a in appliances(site)}
     if taking and signer(site) is None:
         out.append(Holder(
             "VPN certificate", state=LAPSES,
@@ -258,10 +258,11 @@ def _network(site: Site, login: str) -> list[Holder]:
                    "issued otherwise",
             do="until then end their tunnels at the appliance as they come; sooner only a new "
                "VPN CA, which ends everyone's (doc/operate/rotate-secret.md)"))
-    for host, managed in taking.items():
-        if managed:
+    for host, found in taking.items():
+        if found["managed"]:
             out.append(_asked("VPN tunnels", host, "vpn", login, login,
-                              {"identities": peer_identities(site, login)}))
+                              {"identities": peer_identities(site, login),
+                               "engine": found["engine"]}))
         else:
             out.append(Holder(
                 "VPN tunnels", host, detail="the appliance keeps its own IPsec: its "

@@ -18,3 +18,7 @@ Traps:
   never flushes `INPUT` and never matches a rule carrying that role's comment tag.
 - A published container port needs a `forward_allow` row: a packet DNAT'd by a proxy device is forwarded
   and never traverses `INPUT`.
+- A host that is also the site's IKEv2 responder (`fundament.network.ikev2_responder`) has its IKE, NAT
+  traversal and ESP admitted here from what the flows to its `ikev2` service state; the responder's own
+  forward chain (a drop for what a pool's flows do not allow) is an nftables table of its role and needs
+  `FORWARD` to stay `ACCEPT`, as this role leaves it.

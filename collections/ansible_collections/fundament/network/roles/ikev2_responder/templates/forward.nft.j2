@@ -1,0 +1,27 @@
+# Written from the site model; an edit here is overwritten by the next converge.
+# One transaction: the table is replaced whole.
+table inet {{ ikev2_responder_table }}
+delete table inet {{ ikev2_responder_table }}
+{% set pools = ikev2_responder_connections | map(attribute='pool') | list %}
+table inet {{ ikev2_responder_table }} {
+    chain forward {
+        type filter hook forward priority filter; policy accept;
+        # Only what a flow from a pool allows crosses; the rest to and from a pool is dropped.
+        ct state established,related ip saddr { {{ pools | join(', ') }} } accept
+        ct state established,related ip daddr { {{ pools | join(', ') }} } accept
+{% for row in ikev2_responder_forward %}
+        ip saddr { {{ row.sources | join(', ') }} }{% if row.destinations %} ip daddr { {{ row.destinations | join(', ') }} }{% endif %}{% if row.exclude %} ip daddr != { {{ row.exclude | join(', ') }} }{% endif %}{% if row.proto in ['tcp', 'udp'] %} {{ row.proto }}{% if row.ports %} dport {{ row.ports }}{% endif %}{% elif row.proto != 'any' %} ip protocol {{ row.proto }}{% endif %}{% if row.icmp_types %} icmp type { {{ row.icmp_types | join(', ') }} }{% endif %}{% if row.log %} log prefix "ikev2 {{ row.flow }}: "{% endif %} {{ row.action }} comment "{{ row.flow }}"
+{% endfor %}
+        ip saddr { {{ pools | join(', ') }} } drop
+        ip daddr { {{ pools | join(', ') }} } drop
+    }
+{% if ikev2_responder_masquerade %}
+
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+{% for row in ikev2_responder_masquerade %}
+        ip saddr { {{ row.sources | join(', ') }} } ip daddr != { {{ row.exclude | join(', ') }} } masquerade
+{% endfor %}
+    }
+{% endif %}
+}

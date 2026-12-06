@@ -383,6 +383,35 @@ No converge is forced. The plain-NFS finding of a site without a directory now e
 `no such finding any more`, and the new lines are acknowledged again
 ([read-findings.md](read-findings.md)).
 
+### A site's VPN gateway can be a Linux host
+
+From this release a service of type `ikev2` may be provided by a managed Linux host, a cloud VM
+([../adr/ikev2-responder-may-run-on-a-linux-host.md](../adr/ikev2-responder-may-run-on-a-linux-host.md),
+[../network.md#the-ikev2-responder-of-a-linux-host](../network.md#the-ikev2-responder-of-a-linux-host)).
+A site that keeps its appliance's responder changes nothing. A site that moves its gateway writes,
+in one commit:
+
+1. `hosts/<gateway>.yml`: an interface `{name: ipsec0, type: ipsec}` (no `key`), a public name
+   (`names`, `public: true`, `vpn: true` if it has several), the class `cloud-hub` where it is the
+   site's tunnel hub, or a host whose firewall leaves forwarding open;
+2. `attachments/<segment>.yml` for each pool: the row at the segment's gateway index moves to
+   `owner: <gateway>, interface: ipsec0`, and the pool segment loses `egress`, which a segment no
+   appliance gateways does not state: what it reaches is its flows' (a flow `{from: <pool>, to:
+   internet}` where it should);
+3. `services.yml`: the `ikev2` service `provided_by: {host: <gateway>}`, on the segments the gateway
+   is reached on;
+4. `hosts/<fw>.yml`: the appliance's `ipsec0` interface goes, and `trust` and `ipsec` leave
+   `opnsense_converge_areas` unless the appliance still terminates another pool. The appliance is
+   then a spoke of the star that dials out: its WireGuard peer entry for the gateway (`allowed`)
+   states what the gateway routes to it, and the gateway's for the appliance what lies behind it;
+5. the gateway's `host_tls` certificate carries the public name from its next converge.
+
+Persons' certificates stay valid: they name the segment and the VPN CA, neither of which moves.
+Their profiles name the new server address and, as remote ID, the gateway's public name; the site
+CA still signs the server's certificate. Converge the gateway, then run the first-VPN hand check
+([../network.md#the-first-vpn-of-a-site](../network.md#the-first-vpn-of-a-site)) before the
+appliance's area is removed.
+
 ### Who left is locked
 
 From the release where a leaver's account is locked whoever made it

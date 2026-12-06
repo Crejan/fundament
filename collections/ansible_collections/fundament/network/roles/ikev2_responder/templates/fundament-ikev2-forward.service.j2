@@ -1,0 +1,17 @@
+# Written from the site model; an edit here is overwritten by the next converge.
+# The file is one nft transaction that replaces the table, so a reload leaves no gap in which a
+# pool's traffic is not dropped.
+[Unit]
+Description=Forward rules of the IKEv2 responder
+After=network-pre.target
+Before=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/fundament/ikev2-forward.nft
+ExecReload=/usr/sbin/nft -f /etc/fundament/ikev2-forward.nft
+ExecStop=/usr/sbin/nft delete table inet {{ ikev2_responder_table }}
+
+[Install]
+WantedBy=multi-user.target

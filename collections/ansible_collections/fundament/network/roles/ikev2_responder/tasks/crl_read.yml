@@ -1,0 +1,13 @@
+---
+# The revocation list the host holds, as text in `ikev2_responder_crl_text` (empty where none
+# is placed): `fundament ca list` compares it with the signer's.
+- name: Read the CRL the host holds
+  ansible.builtin.slurp:
+    src: "/etc/swanctl/x509crl/{{ ikev2_responder_crl_name }}"
+  register: ikev2_responder_crl_slurped
+  failed_when: false
+  check_mode: false
+
+- name: Say it as text
+  ansible.builtin.set_fact:
+    ikev2_responder_crl_text: "{{ (ikev2_responder_crl_slurped.content | default('')) | b64decode }}"

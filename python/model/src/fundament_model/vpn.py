@@ -19,9 +19,12 @@ from cryptography import x509
 from .entities import Person, Site
 from .errors import ModelError
 from .hosted import admin_key_ref, group_mail, hosted_ldap, primary_mail
-from .people import backend, directory_services, realm, standing_groups
+from .people import backend, converged, directory_services, realm, standing_groups
+from .query import services_on
+from .resolve import router, site_addresses
 
 DOMAIN_LABEL = "vpn"
+IKEV2 = "ikev2"  # the service type of the site's IKEv2 responder, on either kind of host
 NOT_ASKED = "the holder of the memberships gave no answer"
 # An IPsec segment's name stands as one label in its identities' domain.
 LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
@@ -54,24 +57,46 @@ def vpn_mail(site: Site, person: Person) -> str:
     return person.mail or f"{person.login}@{site.info.base_domain}"
 
 
-def ipsec_boxes(site: Site) -> list[str]:
-    """The appliances that terminate IPsec for a vpn segment."""
-    from .opnsense import ipsec_segments  # it derives the connections from this module
+def responder_segments(site: Site, host: str) -> list[str]:
+    """The vpn segments a managed Linux host terminates over IKEv2: it provides an `ikev2`
+    service, and a segment's gateway row is on one of its `ipsec` interfaces."""
+    h = site.hosts[host]
+    if h.kind == "appliance" or not any(site.services[s].type == IKEV2
+                                        for s in services_on(site, host)):
+        return []
+    table = {i.name: i for i in h.interfaces or ()}
+    addrs = site_addresses(site)
+    out = []
+    for name, seg in site.segments.items():
+        rec = router(site, addrs, name)
+        if (seg.role == "vpn" and rec is not None and rec.owner == host
+                and rec.interface in table and table[rec.interface].type == "ipsec"):
+            out.append(name)
+    return out
 
-    return [h for h in sorted(site.hosts)
-            if any(i.type == "ipsec" for i in site.hosts[h].interfaces or ())
-            and ipsec_segments(site, h)]
 
-
-def box_segments(site: Site, host: str) -> list[str]:
-    """The vpn segments of an appliance that take certificates: with `members`, and gatewayed
-    on one of its `ipsec` interfaces, whoever configures its IPsec. A segment without members
-    admits nobody."""
+def terminated(site: Site, host: str) -> list[str]:
+    """The vpn segments a host terminates over IPsec, with or without members: an appliance's
+    gateway rows on its `ipsec` interface, a Linux host's as `responder_segments` says."""
     from .opnsense import ipsec_segments  # it derives the connections from this module
 
     if not any(i.type == "ipsec" for i in site.hosts[host].interfaces or ()):
         return []
-    return [s for s in ipsec_segments(site, host) if site.segments[s].members is not None]
+    if site.hosts[host].kind == "appliance":
+        return ipsec_segments(site, host)
+    return responder_segments(site, host)
+
+
+def ipsec_boxes(site: Site) -> list[str]:
+    """The hosts that terminate IPsec for a vpn segment."""
+    return [h for h in sorted(site.hosts) if terminated(site, h)]
+
+
+def box_segments(site: Site, host: str) -> list[str]:
+    """The vpn segments of a host that take certificates: with `members`, and gatewayed on
+    one of its `ipsec` interfaces, whoever configures its IPsec. A segment without members
+    admits nobody."""
+    return [s for s in terminated(site, host) if site.segments[s].members is not None]
 
 
 def certificate_segments(site: Site) -> list[str]:
@@ -203,12 +228,16 @@ def hosted_ask(site: Site, login: str) -> dict[str, Any]:
 
 
 def appliances(site: Site) -> list[dict[str, Any]]:
-    """Every appliance that takes persons over IKEv2; `managed` where the product's converge
-    writes its connections (area ipsec), so its revocation list and its sessions are the
-    product's to reach."""
+    """Every host that takes persons over IKEv2, with its `engine`: `opnsense` for an
+    appliance, `strongswan` for a Linux host. `managed` where the product's converge writes its
+    connections (area ipsec on an appliance, always on a Linux host), so its revocation list
+    and its sessions are the product's to reach."""
     from .profile_table import converge_areas  # it imports opnsense, which imports us
 
-    return [{"host": host, "managed": "ipsec" in (converge_areas(site, host) or [])}
+    return [{"host": host,
+             "engine": "opnsense" if site.hosts[host].kind == "appliance" else "strongswan",
+             "managed": site.hosts[host].kind != "appliance"
+             or "ipsec" in (converge_areas(site, host) or [])}
             for host in sorted(site.hosts) if box_segments(site, host)]
 
 
@@ -270,10 +299,52 @@ def crl_held(pem: str, revoked: Collection[str]) -> dict[str, Any]:
                             if crl.get_revoked_certificate_by_serial_number(int(s)) is None)}
 
 
+def _check_responders(site: Site) -> list[str]:
+    """A Linux host that terminates IKEv2: it is managed (the role is the product's), has a
+    public name a client dials, gateways a segment with members on an `ipsec` interface that
+    holds no key, and its firewall leaves forwarding to the responder's rules (ufw's forward
+    policy drops the pools' traffic, which only the raw iptables of the class cloud-hub
+    leaves open)."""
+    from .opnsense import public_names
+    from .profile_table import host_firewall
+
+    problems = []
+    for host in sorted(site.hosts):
+        h = site.hosts[host]
+        if h.kind == "appliance":
+            continue
+        provides = any(site.services[s].type == IKEV2 for s in services_on(site, host))
+        tunnels = [i for i in h.interfaces or () if i.type == "ipsec"]
+        problems += [f"host {host}: interface {i.name} has a key; an `ipsec` interface of a "
+                     "Linux host is the gateway row of a vpn segment and nothing the "
+                     "appliance's `enc0` names" for i in tunnels if i.key is not None]
+        if tunnels and not provides:
+            problems.append(f"host {host}: an `ipsec` interface is the gateway row of a vpn "
+                            "segment the host terminates, and it provides no service of type "
+                            f"{IKEV2}")
+        if not provides:
+            continue
+        if not converged(site, host):
+            problems.append(f"host {host}: provides a service of type {IKEV2} and is not "
+                            "managed; the responder is a role of the product's")
+        elif not box_segments(site, host):
+            problems.append(f"host {host}: provides a service of type {IKEV2} and terminates no "
+                            "vpn segment that takes certificates: a segment of role vpn with "
+                            f"`members` whose gateway row is on an `ipsec` interface of {host}")
+        elif not public_names(site, host):
+            problems.append(f"host {host}: terminates IKEv2 and has no public name; a client "
+                            "checks the server's certificate against the name it dials")
+        elif host_firewall(site, host):
+            problems.append(f"host {host}: terminates IKEv2 behind ufw, whose forward policy "
+                            "drops what the pools send; give the host the class cloud-hub, "
+                            "whose raw iptables leave forwarding to the responder")
+    return problems
+
+
 def check_vpn(site: Site) -> list[str]:
     """No person's mail reads as a segment's identity, every IPsec segment's name is a label
     of one, and the model says which public name of an appliance a VPN client dials."""
-    from .opnsense import ipsec_segments, public_names
+    from .opnsense import public_names
 
     problems = []
     domain = vpn_domain(site).lower()
@@ -282,6 +353,7 @@ def check_vpn(site: Site) -> list[str]:
         if at == domain or at.endswith(f".{domain}"):
             problems.append(f"person {login}: mail under {domain} would read as a VPN "
                             "segment's identity")
+    problems += _check_responders(site)
     boxes = ipsec_boxes(site)
     for host in sorted(site.hosts):
         marked = [e for e in site.hosts[host].names if e.vpn]
@@ -296,5 +368,5 @@ def check_vpn(site: Site) -> list[str]:
     for box in boxes:
         problems += [f"segment {s}: an IPsec segment's name is a label of its identities' "
                      "domain: a-z, 0-9 and inner hyphens, at most 63"
-                     for s in ipsec_segments(site, box) if not LABEL.fullmatch(s)]
+                     for s in terminated(site, box) if not LABEL.fullmatch(s)]
     return problems

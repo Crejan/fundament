@@ -1,0 +1,164 @@
+---
+- name: Install strongSwan
+  ansible.builtin.apt:
+    name: "{{ ikev2_responder_packages }}"
+    state: present
+    update_cache: true
+  register: ikev2_responder_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: strongSwan is not installed yet; the real run places the credentials and loads the connections"
+  when: ansible_check_mode and ikev2_responder_install is changed
+
+# The pools' traffic is routed, so the host forwards. A drop-in: Debian 13 no longer reads
+# /etc/sysctl.conf at boot.
+- name: Place the IPv4 forwarding drop-in
+  ansible.builtin.copy:
+    src: 90-ikev2-forward.conf
+    dest: /etc/sysctl.d/90-ikev2-forward.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: ikev2_responder_forwarding
+
+- name: Say that the real run applies the forwarding drop-in
+  ansible.builtin.debug:
+    msg: "sysctl -p /etc/sysctl.d/90-ikev2-forward.conf: IPv4 forwarding on now, not only from the next boot"
+  when: [ansible_check_mode, &forwarding_when ikev2_responder_forwarding is changed]
+  changed_when: true
+
+- name: Enable IPv4 forwarding now
+  ansible.builtin.command:
+    argv: [sysctl, -p, /etc/sysctl.d/90-ikev2-forward.conf]
+  changed_when: true
+  when: *forwarding_when
+
+# A client is admitted by these and no other authority: the site CA that signed the server's
+# certificate is not among them.
+- name: Place the authorities a client is admitted by
+  ansible.builtin.copy:
+    content: "{{ item.pem | trim }}\n"
+    dest: "/etc/swanctl/x509ca/{{ item.name }}.pem"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: "{{ ikev2_responder_authorities }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: ikev2_responder_cas
+
+# Links, so a renewal of the host's certificate is the next load's, never a stale copy. The
+# key stays where host_tls keeps it.
+- name: Link the host's certificate as the server's
+  ansible.builtin.file:
+    src: "{{ ikev2_responder_tls_cert }}"
+    dest: /etc/swanctl/x509/fundament-server.pem
+    state: link
+    force: true
+  register: ikev2_responder_cert_link
+
+- name: Link the host's key as the server's
+  ansible.builtin.file:
+    src: "{{ ikev2_responder_tls_key }}"
+    dest: /etc/swanctl/private/fundament-server.key
+    state: link
+    force: true
+  register: ikev2_responder_key_link
+
+- name: Write the connections and pools
+  ansible.builtin.template:
+    src: swanctl.conf.j2
+    dest: /etc/swanctl/conf.d/fundament-ikev2.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: ikev2_responder_conf
+
+- name: Place the online signer's revocation list
+  ansible.builtin.include_tasks: converge_crl.yml
+  when: ikev2_responder_crl | length > 0
+
+- name: Write the forward rules
+  ansible.builtin.template:
+    src: forward.nft.j2
+    dest: /etc/fundament/ikev2-forward.nft
+    owner: root
+    group: root
+    mode: '0644'
+  register: ikev2_responder_rules
+
+- name: Install the forward rules' unit
+  ansible.builtin.template:
+    src: fundament-ikev2-forward.service.j2
+    dest: /etc/systemd/system/fundament-ikev2-forward.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: ikev2_responder_unit
+
+- name: Reload systemd for the unit
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: ikev2_responder_unit is changed and not ansible_check_mode
+
+- name: Enable and start the forward rules
+  ansible.builtin.systemd:
+    name: fundament-ikev2-forward.service
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and ikev2_responder_install is changed)
+
+# Not a handler: it would fire at play end. A table that changed under a running unit is
+# replaced in one transaction.
+- name: Replace the forward rules where they changed
+  ansible.builtin.systemd:
+    name: fundament-ikev2-forward.service
+    state: reloaded
+  when:
+    - ikev2_responder_rules is changed
+    - not (ansible_check_mode and ikev2_responder_install is changed)
+
+- name: Enable and start strongSwan
+  ansible.builtin.systemd:
+    name: strongswan
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and ikev2_responder_install is changed)
+
+# Credentials, then pools and connections; a connection the model no longer states is
+# unloaded. Only on a change: a load does not end the live tunnels.
+- name: Say that the real run loads the credentials, pools and connections
+  ansible.builtin.debug:
+    msg: "swanctl --load-all: the credentials, pools and connections are loaded"
+  when:
+    - ansible_check_mode
+    - &load_when >-
+      ikev2_responder_conf is changed or ikev2_responder_cert_link is changed
+      or ikev2_responder_key_link is changed or ikev2_responder_cas.changed
+  changed_when: true
+
+- name: Load the credentials, pools and connections
+  ansible.builtin.command:
+    argv: [swanctl, --load-all]
+  changed_when: true
+  when: *load_when
+
+- name: Read the loaded connections
+  ansible.builtin.command:
+    argv: [swanctl, --list-conns]
+  register: ikev2_responder_loaded
+  changed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and ikev2_responder_install is changed)
+
+# A configuration the daemon did not take is no responder: say so rather than leave it.
+- name: Check that every connection is loaded
+  ansible.builtin.assert:
+    that: "('ikev2-' ~ item.name ~ ':') in ikev2_responder_loaded.stdout"
+    fail_msg: "swanctl lists no connection ikev2-{{ item.name }}; read `journalctl -u strongswan`"
+    quiet: true
+  loop: "{{ ikev2_responder_connections }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not (ansible_check_mode and ikev2_responder_install is changed)

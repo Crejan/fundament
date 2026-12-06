@@ -160,9 +160,9 @@ def check_ca(site: Site) -> list[str]:
 
 def flows(site: Site) -> list[tuple[str, dict]]:
     """Who reaches the signer on https: the people of the segments that take certificates
-    (a first certificate, renewal). The appliance fetches its CRL itself, and its own traffic
-    leaves it unfiltered."""
-    from .vpn import certificate_segments
+    (a first certificate, renewal). An appliance fetches its CRL itself, and its own traffic
+    leaves it unfiltered; a Linux responder does too, and the signer's firewall admits it."""
+    from .vpn import box_segments, certificate_segments
 
     found = signer(site)
     if found is None:
@@ -173,4 +173,11 @@ def flows(site: Site) -> list[tuple[str, dict]]:
             source=Ref("segment", segment), target=Ref("service", found.service),
             origin=CA_TYPE, hosts=(found.host,), endpoints=("https",),
             description=f"{segment} reaches the signer {found.service}.")))
+    # A Linux responder fetches its CRL itself, over the host's own address.
+    for host in sorted(site.hosts):
+        if site.hosts[host].kind != "appliance" and host != found.host and box_segments(site, host):
+            out.append((f"{CA_TYPE}-{found.service}-{host}", dict(
+                source=Ref("host", host), target=Ref("service", found.service),
+                origin=CA_TYPE, hosts=(found.host,), endpoints=("https",),
+                description=f"{host} fetches the signer's revocation list.")))
     return out

@@ -1,0 +1,48 @@
+# Written from the site model; an edit here is overwritten by the next converge.
+connections {
+{% for c in ikev2_responder_connections %}
+    # A certificate opens the pool of the segment its identity names, and no other.
+    ikev2-{{ c.name }} {
+        version = 2
+        mobike = yes
+        unique = replace
+        # macOS sends no certificate request; the default (ifasked) would then send none and the
+        # Mac fails with no certificate payload received. Never reset to the default.
+        send_cert = always
+        proposals = {{ ikev2_responder_ike_proposals }}
+        pools = {{ c.name }}
+        local {
+            auth = pubkey
+            certs = fundament-server.pem
+            id = {{ ikev2_responder_server_id }}
+        }
+        remote {
+            auth = pubkey
+            id = {{ c.identity }}
+            cacerts = {{ ikev2_responder_authorities | map(attribute='name') | join('.pem,') }}.pem
+            revocation = {{ ikev2_responder_revocation }}
+        }
+        children {
+            {{ c.name }} {
+{% if c.local_ts %}
+                local_ts = {{ c.local_ts | join(',') }}
+{% endif %}
+                mode = tunnel
+                start_action = none
+                esp_proposals = {{ ikev2_responder_esp_proposals }}
+            }
+        }
+    }
+{% endfor %}
+}
+
+pools {
+{% for c in ikev2_responder_connections %}
+    {{ c.name }} {
+        addrs = {{ c.pool }}
+{% if c.dns %}
+        dns = {{ c.dns | join(',') }}
+{% endif %}
+    }
+{% endfor %}
+}

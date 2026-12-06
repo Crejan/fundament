@@ -320,7 +320,7 @@ Its other plays, each run with `--check` first:
 
 | Playbook | Kind | What it does | Command |
 |---|---|---|---|
-| network.vpn_list | lifecycle | The online signer's valid certificates, the revocation list each appliance holds, and the listed persons' groups, asked now. | `fundament play --site example-two network.vpn_list` |
+| network.vpn_list | lifecycle | The online signer's valid certificates, the revocation list each appliance and Linux responder holds, and the listed persons' groups, asked now. | `fundament play --site example-two network.vpn_list` |
 
 ## Playbooks
 
@@ -352,12 +352,12 @@ controller-side one of a collection the site runs. Each runs as
 |---|---|
 | enroll.pxe_disarm | Remove a host's armed files and per-host user-data; the same tasks enroll runs first. |
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
-| identity.ca_revoke | Revoke at the online signer, one serial or every certificate still valid of a person, and on the appliances in the same run: the revocation list onto them, the person's tunnels ended. |
+| identity.ca_revoke | Revoke at the online signer, one serial or every certificate still valid of a person, and on the appliances and Linux responders in the same run: the revocation list onto them, the person's tunnels ended. |
 | identity.offboard | Ends what a person holds, at every holder the site has that a task file can end. |
 | identity.person_status | What a person still holds, asked of every holder of the site that can be asked. |
 | network.mesh_inventory | A read-only inventory of the mesh provider's account. |
 | network.vpn_groups | One person's groups at the holder of the memberships, stated as `vpn_member_of`; the enrolment asks it before anything is signed. |
-| network.vpn_list | The online signer's valid certificates, the revocation list each appliance holds, and the listed persons' groups, asked now. |
+| network.vpn_list | The online signer's valid certificates, the revocation list each appliance and Linux responder holds, and the listed persons' groups, asked now. |
 | network.vpn_sign | Has the online signer sign one person's VPN request, for the identities the model names: the request in base64 DER (`csr`), the identities space separated (`names`). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 | storage.nfs_crl | Signs the site CA's CRL of the revoked host certificates anew and takes it to every NFS-over-TLS host, without a converge. |

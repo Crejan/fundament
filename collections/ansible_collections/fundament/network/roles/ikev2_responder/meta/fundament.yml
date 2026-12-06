@@ -1,0 +1,8 @@
+---
+bound:
+  - ikev2_responder_server_id
+  - ikev2_responder_connections
+  - ikev2_responder_authorities
+  - ikev2_responder_crl
+  - ikev2_responder_forward
+  - ikev2_responder_masquerade

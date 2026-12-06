@@ -137,7 +137,9 @@ Load-bearing rules:
   MAC: the host dials it itself. On an appliance it takes a `key` like a port
   and its attachment is the VPN segment's gateway row, so the policy can name
   the segment with nothing cabled; a placeholder port with an invented MAC is
-  the wrong shape. On a guest the attachment is the guest's own
+  the wrong shape. An `ipsec` interface of a managed Linux host takes no `key`: it is the gateway
+  row of the vpn segments the host terminates as the provider of an `ikev2` service, and the load
+  refuses one without the service ([../network.md](../network.md#the-ikev2-responder-of-a-linux-host)). On a guest the attachment is the guest's own
   (`hostnet.tunnel_interfaces`): the placement check asks the parent for no
   address and no bridge on that segment, and the guest gets no NIC for it. A
   MAC on one is refused; `listen_port` and `peers` stay WireGuard's.

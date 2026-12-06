@@ -1,0 +1,154 @@
+---
+argument_specs:
+  main:
+    short_description: The IKEv2 responder of a managed Linux host, rendered from the model
+    description:
+      - Installs strongSwan (swanctl, charon-systemd), writes one connection per vpn segment that
+        takes certificates, selected by the remote identity C(<login>@<segment>.vpn.<base domain>),
+        admits clients by the VPN CA alone, delivers the online signer's revocation list and
+        loads the configuration. Its forward chain is an nftables table of its own. The server's
+        certificate is the host's (C(fundament.linux.host_tls)). Never generates a key.
+    options:
+      ikev2_responder_server_id:
+        type: str
+        required: true
+        description: The responder's IKE identity, the public name a client dials, which the
+          server's certificate carries. Bound.
+      ikev2_responder_connections:
+        type: list
+        elements: dict
+        required: true
+        description: One entry per vpn segment that takes certificates. Bound.
+        options:
+          name:
+            type: str
+            required: true
+            description: The segment; the connection is C(ikev2-<name>), its pool C(<name>).
+          identity:
+            type: str
+            required: true
+            description: The remote identity the connection takes, C(*@<segment>.vpn.<base domain>).
+          pool:
+            type: str
+            required: true
+            description: The segment's prefix, handed to clients.
+          dns:
+            type: list
+            elements: str
+            default: []
+            description: The resolvers the clients reach, pushed to them.
+          local_ts:
+            type: list
+            elements: str
+            default: []
+            description: The destinations the tunnel carries; empty leaves strongSwan's
+              C(dynamic), the host alone.
+      ikev2_responder_authorities:
+        type: list
+        elements: dict
+        required: true
+        description: The certificates a client is admitted by, the VPN CA and the online signer
+          under it, each C(name) and C(pem), written to x509ca. Never the site CA. Bound.
+        options:
+          name:
+            type: str
+            required: true
+            description: The file's name without C(.pem).
+          pem:
+            type: str
+            required: true
+            description: The certificate.
+      ikev2_responder_crl:
+        type: dict
+        default: {}
+        description: The online signer's CRL, C(url) and the C(root) it is fetched by; empty for
+          none. Fetched by the host itself. Bound.
+      ikev2_responder_forward:
+        type: list
+        elements: dict
+        default: []
+        description: The forward chain's rows for the pools, in order. Bound.
+        options:
+          flow:
+            type: str
+            required: true
+            description: The flow the row states, written as a comment.
+          action:
+            type: str
+            required: true
+            choices: [accept, drop]
+            description: What the row does.
+          proto:
+            type: str
+            required: true
+            description: tcp, udp, icmp, esp or any.
+          ports:
+            type: str
+            default: ""
+            description: A port or a range C(first-last); empty for every port.
+          sources:
+            type: list
+            elements: str
+            required: true
+            description: The pool prefixes the row matches.
+          destinations:
+            type: list
+            elements: str
+            default: []
+            description: The destination prefixes; empty for any.
+          exclude:
+            type: list
+            elements: str
+            default: []
+            description: Prefixes taken out of the destinations (the site's own, for the
+              internet).
+          icmp_types:
+            type: list
+            elements: str
+            default: []
+            description: The ICMP types of an icmp row; empty for all.
+          log:
+            type: bool
+            default: false
+            description: Whether the flow logs.
+      ikev2_responder_masquerade:
+        type: list
+        elements: dict
+        default: []
+        description: The sources translated to the host's address, each C(sources) and
+          C(exclude) (what they are not translated toward). Bound.
+        options:
+          sources:
+            type: list
+            elements: str
+            required: true
+            description: The pool prefixes.
+          exclude:
+            type: list
+            elements: str
+            required: true
+            description: The destinations that are not translated toward.
+      ikev2_responder_packages:
+        type: list
+        elements: str
+        default: [strongswan-swanctl, charon-systemd]
+        description: The distribution's strongSwan packages.
+      ikev2_responder_ike_proposals:
+        type: str
+        default: aes256-sha256-modp2048,default
+        description: The IKE proposals, strongSwan's syntax; the first is what macOS offers by
+          default, C(default) adds strongSwan's own set.
+      ikev2_responder_esp_proposals:
+        type: str
+        default: aes256-sha256-modp2048-modpnone,default
+        description: The ESP proposals; the DH group is optional, for a client that asks PFS.
+      ikev2_responder_revocation:
+        type: str
+        default: relaxed
+        choices: [relaxed, ifuri, strict]
+        description: strongSwan's revocation policy for a client's certificate. C(relaxed) fails
+          only where a list names the certificate; C(strict) also where no valid list is held.
+      ikev2_responder_timeout:
+        type: int
+        default: 30
+        description: Seconds the fetch of the CRL waits.

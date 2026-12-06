@@ -129,6 +129,10 @@ profiles:
       - {role: fundament.cloud.node_anchor, phase: service, when: node_anchor,
          os: [debian, ubuntu], bind: node_anchor, after: [fundament.linux.host_kit],
          why: "both programs are kit programs"}
+      # fundament.network: the IKEv2 responder of a vpn segment, on a Linux host; its server
+      # certificate is the host's (host_tls, identity phase).
+      - {role: fundament.network.ikev2_responder, phase: service, when: ikev2_responder,
+         os: [debian, ubuntu], bind: ikev2_responder}
       # fundament.workstation: the seat manager, where a seat-manager service row says.
       - {role: fundament.workstation.seat_manager, phase: service, when: seat_manager_provider,
          os: [debian, ubuntu], bind: seat_manager,

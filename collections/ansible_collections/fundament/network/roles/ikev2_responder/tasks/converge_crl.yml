@@ -1,0 +1,52 @@
+---
+# The online signer's CRL onto the host: fetched by the host itself from the signer over
+# https, checked against the VPN CA's root, and loaded when it differs from the one held. The
+# play of `fundament ca revoke` includes this file too, so a revocation does not wait for a
+# converge. A list that did not arrive fails the run.
+# The VPN CA's root is the authority the signer's own certificate stands under; it is placed
+# first, so a revocation run does not wait for a converge to have placed it.
+- name: Place the VPN CA's root the fetch checks the signer by
+  ansible.builtin.copy:
+    content: "{{ ikev2_responder_crl.root | trim }}\n"
+    dest: /etc/swanctl/x509ca/fundament-vpn-ca.pem
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Fetch the CRL from the online signer
+  ansible.builtin.uri:
+    url: "{{ ikev2_responder_crl.url }}"
+    ca_path: /etc/swanctl/x509ca/fundament-vpn-ca.pem
+    return_content: true
+    timeout: "{{ ikev2_responder_timeout }}"
+  check_mode: false
+  register: ikev2_responder_crl_fetched
+
+- name: Refuse an answer that is no CRL
+  ansible.builtin.assert:
+    that: "'-----BEGIN X509 CRL-----' in ikev2_responder_crl_fetched.content"
+    fail_msg: "{{ ikev2_responder_crl.url }} answered no PEM CRL"
+    quiet: true
+
+# PEM or DER, either loads from x509crl.
+- name: Place the CRL
+  ansible.builtin.copy:
+    content: "{{ ikev2_responder_crl_fetched.content | trim }}\n"
+    dest: "/etc/swanctl/x509crl/{{ ikev2_responder_crl_name }}"
+    owner: root
+    group: root
+    mode: '0644'
+  register: ikev2_responder_crl_placed
+
+# --clear: a list that replaces an older one must not leave the older one loaded.
+- name: Say that the real run loads the list
+  ansible.builtin.debug:
+    msg: "swanctl --load-creds --clear: the revocation list is loaded"
+  when: [ansible_check_mode, &load_when ikev2_responder_crl_placed is changed]
+  changed_when: true
+
+- name: Load the list
+  ansible.builtin.command:
+    argv: [swanctl, --load-creds, --clear]
+  changed_when: true
+  when: *load_when

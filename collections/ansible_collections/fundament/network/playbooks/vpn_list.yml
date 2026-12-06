@@ -1,5 +1,5 @@
 ---
-# The online signer's valid certificates, the revocation list each appliance holds, and the
+# The online signer's valid certificates, the revocation list each appliance and Linux responder holds, and the
 # listed persons' groups, asked now. Reads only; `fundament ca list [LOGIN]` shows it.
 # fundament play network.vpn_list [-e person=<login>]
 - name: List what the online signer issued
@@ -47,6 +47,7 @@
       ansible.builtin.add_host:
         name: "{{ item.host }}"
         groups: vpn_list_appliances
+        vpn_list_engine: "{{ item.engine }}"
       loop: "{{ lookup('fundament.identity.model', 'vpn_appliances') | selectattr('managed') | list }}"
       loop_control:
         label: "{{ item.host }}"
@@ -79,17 +80,27 @@
   tasks:
     - name: Read and state it
       block:
-        - name: Read the list
+        - name: Read the list the appliance holds
           ansible.builtin.include_role:
             name: fundament.network.opnsense_converge
             tasks_from: crl_read
+          when: vpn_list_engine == 'opnsense'
+
+        - name: Read the list the Linux responder holds
+          ansible.builtin.include_role:
+            name: fundament.network.ikev2_responder
+            tasks_from: crl_read
+          become: true
+          when: vpn_list_engine == 'strongswan'
 
         - name: State the list
           ansible.builtin.set_stats:
             per_host: true
             data:
               vpn_appliance_crl:
-                - text: "{{ opnsense_converge_crl_held.json.crl.text | default('') }}"
+                - text: >-
+                    {{ (opnsense_converge_crl_held.json.crl.text | default(''))
+                       if vpn_list_engine == 'opnsense' else ikev2_responder_crl_text }}
       rescue:
         - name: State why the list was not read
           ansible.builtin.set_stats:

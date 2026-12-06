@@ -1,0 +1,37 @@
+# ikev2_responder
+
+The IKEv2 responder of a managed Linux host (strongSwan, swanctl), the Linux counterpart of the
+appliance's (`opnsense_converge`, areas `trust` and `ipsec`): the same segments, identities and VPN
+CA, so a profile on a Mac works against either. One connection `ikev2-<segment>` per vpn segment
+that takes certificates (`members`), selected by the remote identity
+`<login>@<segment>.vpn.<base domain>`; its pool is the segment's prefix; the clients get the
+segment's resolvers. A client is admitted by the VPN CA and the online signer under it, never the
+site CA. The server's certificate is the host's (`host_tls`, the site CA's, for its public name).
+
+Inputs: bound `ikev2_responder_server_id`, `_connections`, `_authorities`, `_crl`, `_forward`,
+`_masquerade`; `ikev2_responder_packages`, `_ike_proposals`, `_esp_proposals`, `_revocation`,
+`_timeout`.
+
+Traps:
+
+- macOS sends no certificate request, so `send_cert` is `always`; strongSwan's default sends none
+  and the Mac fails with "No certificate payload received". Never reset it.
+- The signer's CRL is fetched by the host itself at each converge and in the run of `fundament ca
+  revoke` (`converge_crl.yml`), where the person's live tunnels end too. The default revocation
+  policy `relaxed` fails only a certificate a list names: a list that lapsed (`crl_hours` of the
+  signer) names nothing again, so converge at least that often. Nothing refreshes it between runs.
+- The forward chain is an nftables table `inet fundament_ikev2` of this role: what a flow from a pool
+  allows, then a drop for the rest to and from a pool. It cannot override a drop of another
+  firewall, so the host's must leave `FORWARD` open (the class `cloud-hub`; ufw's drops, and the load
+  refuses the pair). A pool's traffic to the internet leaves translated to the host's address; toward
+  the site's own segments it is not, and the destination routes the pool back.
+- The tunnel carries what the policy lets a pool reach; with no flow from the pool, only the host
+  (`local_ts` is left at strongSwan's `dynamic`).
+- The host's certificate and key are linked, not copied: a renewal by `host_tls` is the next load's.
+  A load (`swanctl --load-all`) runs on a change only and does not end live tunnels; a connection the
+  model no longer states is unloaded, its sessions stay until they end.
+- The pool is IPv4; `prefix6` is not handed out. The segment's gateway row sits on an `ipsec`
+  interface and no address is configured on the host.
+- Offered, read from strongSwan's page for Apple clients: IKE `aes256-sha256-modp2048` (what macOS
+  offers), ESP `aes256-sha256` with an optional DH group, then strongSwan's defaults. The profile
+  pledge writes names none. Apple's own defaults were not read; the Mac connecting is a hand check.

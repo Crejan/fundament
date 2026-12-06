@@ -7,3 +7,4 @@ bound:
   - cloud_hub_firewall_admin_sources
   - cloud_hub_firewall_forward_allow
   - cloud_hub_firewall_metrics_sources
+  - cloud_hub_firewall_listeners

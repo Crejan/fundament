@@ -32,6 +32,13 @@ argument_specs:
         default: []
         description: The paths through the hub, each C(dest) (an address) and C(from) (a list of
           prefixes). Bound.
+      cloud_hub_firewall_listeners:
+        type: list
+        elements: dict
+        default: []
+        description: The public listeners of the services the host provides besides WireGuard
+          (the IKEv2 responder's IKE, NAT traversal and ESP), each C(proto), C(port) (absent
+          for ESP) and C(from) (a list of prefixes). Bound.
       cloud_hub_firewall_metrics_sources:
         type: list
         elements: str

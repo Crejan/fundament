@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ipaddress
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, replace
 
 from .derived import DERIVED_ORDER, rendered_flows
@@ -397,6 +398,28 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
                 continue
             rules += _rules(site, flow, sources, _crossing(flow, dests, interface, own), entry)
         rules += _masqueraded(site, flow, by_interface, dests, own, routed, behind, tunnels)
+    return _ordered(site, rules)
+
+
+def flows_from_pools(site: Site, host: str, pools: Collection[str],
+                     reach: Collection[str]) -> list[Rule]:
+    """The forward rule set of a Linux host that terminates IKEv2 for the vpn segments
+    `pools`: every flow from a pool, narrowed to the destinations the host reaches (`reach`,
+    the segments it holds an address on or routes into, and the internet), one rule per family
+    and port. A destination on a pool, and the host itself, never cross the forward chain: the
+    first stays inside the pool, the second is the host's own firewall's."""
+    rules: list[Rule] = []
+    for flow in rendered_flows(site):
+        if AT_ROUTER not in flow.at:
+            continue
+        found = destinations(site, flow)
+        if any(d.anywhere for d in found):
+            continue  # a port without an address: only its host's firewall can match it
+        sources = [s for s in flow_sources(site, flow) if s.segment in pools]
+        dests = [d for d in found if d.host != host and d.segment not in pools
+                 and (d.segment in reach or d.segment == INTERNET)]
+        if sources and dests:
+            rules += _rules(site, flow, sources, dests, None)
     return _ordered(site, rules)
 
 
