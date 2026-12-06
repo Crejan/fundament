@@ -2,3 +2,13 @@
 gnome_desktop_packages:
   full: [ubuntu-desktop, gnome-session, dbus-x11]
   minimal: [ubuntu-desktop-minimal, dbus-x11]
+
+# DCV's console session captures the real Xorg server. GNOME's own session dropped X11 in 26.04;
+# GNOME Flashback is the one GNOME session left on Xorg, and GDM 50's greeter is Wayland only, so
+# from 26.04 the seat's display manager is LightDM (doc/adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md).
+gnome_desktop_display_manager: >-
+  {{ 'lightdm' if ansible_facts['distribution'] == 'Ubuntu'
+     and ansible_facts['distribution_version'] is version('26.04', '>=') else 'gdm3' }}
+gnome_desktop_session_packages:
+  gdm3: []
+  lightdm: [gnome-session-flashback]

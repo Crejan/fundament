@@ -203,6 +203,10 @@ desktops:
     - {names: [desktops], via: web, endpoint: http, auth: {oidc: {groups: [engineers]}}}
 ```
 
+`sessions` names files under `/usr/share/xsessions` of the seats: `ubuntu-xorg` on 24.04,
+`gnome-flashback-metacity` on 26.04 ([gnome_desktop on 26.04](#gnome_desktop-on-ubuntu-2604)); a service
+whose seats are of both releases offers a name only one has to the other, which refuses the claim.
+
 Beside it the site holds: a reverse proxy to publish through (`web` above), a `prometheus` service, a
 `dcv` service on the seats, `dcv_server_seat_group` per seat class, a zoned segment under each seat (its
 name is what `place` and the viewer reach), and the issuer's client for the service
@@ -293,6 +297,32 @@ A single-user seat: no logout, no user switch, a lock on idle only, since the un
 mints a fresh ticket. GNOME Online Accounts loads no provider: it enrols a FILE ccache as an account and, once that
 ticket expires, appends to it until sssd stops renewing. The dconf database compiles on every run, never by a handler
 a failed run would lose. `custom.conf` is written whole with Wayland and autologin off.
+
+### gnome_desktop on Ubuntu 26.04
+
+Proposed, built for the hand test ([the record](adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md),
+status `proposed`). Before 26.04 the role is as above. From 26.04 GNOME's own session has no Xorg
+variant and GDM 50's greeter is Wayland only, while DCV's console session needs the real Xorg server.
+The role installs GNOME Flashback (`gnome-session-flashback`, session `gnome-flashback-metacity`) beside
+the profile's metapackage, LightDM with `lightdm-gtk-greeter`, and makes LightDM the display manager:
+`/etc/X11/default-display-manager` names it, GDM is stopped and disabled (the metapackage keeps it
+installed), `display-manager.service` is LightDM's.
+
+`/etc/lightdm/lightdm.conf` is written whole: LightDM reads it after `lightdm.conf.d`, which is why it, not a
+drop-in, wins over the packaged setting that hides the user list (the Ubuntu file shows it). It hides the
+user list, offers a manual login, makes `gnome-flashback-metacity` the default session and sets
+`sessions-directory` to the X session directories, so no Wayland session is offered at the greeter. A change
+restarts LightDM, which ends the console session. The file holds no autologin: the seat helpers keep it in
+a drop-in of their own ([dcv_server](#dcv_server)).
+
+A site with seats of both releases behind one [place](#place) service: `ubuntu-xorg` does not exist on
+26.04, and `gnome-flashback-metacity` exists on 24.04 only where a site installs that package. A session
+name in `sessions` is a file under `/usr/share/xsessions` of every seat it is offered on; the seats of one
+release get a service of their own, or a name both have.
+
+Not verified (nothing of 26.04 ran): that Flashback starts, that the greeter offers the manual login the
+file asks for, that LightDM reads the file after every drop-in as its documentation says. The hand test
+settles them ([step 1 and 2](adr/ubuntu-26-04-seats-run-gnome-flashback-on-xorg.md#the-hand-test-on-one-workstation)).
 
 ## realtime_limits, rt_tools, realtime_tuning, ethercat_cap
 

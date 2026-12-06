@@ -1,9 +1,16 @@
 # gnome_desktop
 
-GNOME under GDM on Xorg, Firefox and optionally Chrome: the session DCV's console captures.
+GNOME on Xorg, Firefox and optionally Chrome: the session DCV's console captures. Before Ubuntu
+26.04 that is GNOME under GDM; from 26.04 GNOME Flashback with Metacity under LightDM and
+`lightdm-gtk-greeter`, X sessions only, the user list hidden.
 
-Inputs: `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome`; class values.
+Inputs: `gnome_desktop_profile` (`full`, `minimal`), `gnome_desktop_chrome`; class values. The
+display manager follows the host's release, no input.
 
-Traps: `custom.conf` is written whole, with Wayland off and autologin off; a change restarts gdm,
-which ends the console session (`dcvserver` is `PartOf=gdm3`) and, on an autologin node, drops the
-autologin the seat helper set.
+Traps: `custom.conf` (GDM) is written whole, with Wayland off and autologin off; a change restarts
+gdm, which ends the console session (`dcvserver` is `PartOf=gdm3`) and, on an autologin node, drops
+the autologin the seat helper set. On 26.04 `lightdm.conf` is written whole and holds no autologin:
+the seat helpers keep that in a drop-in of their own. GDM stays installed there (the metapackage
+needs it), disabled. A session of a 26.04 seat is a file under `/usr/share/xsessions`;
+`gnome-flashback-metacity` is the one this role installs, and 24.04 has no such file unless a site
+installs the package.

@@ -1,0 +1,53 @@
+---
+# Ubuntu from 26.04: GNOME Flashback on LightDM, X sessions only. The desktop metapackage brings
+# GDM along: it stays installed, disabled and stopped.
+- name: Install LightDM
+  ansible.builtin.apt:
+    name: [lightdm, lightdm-gtk-greeter]
+    state: present
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: gnome_desktop_lightdm_install
+
+- name: Say what the real run does after the install
+  ansible.builtin.debug:
+    msg: "check mode: LightDM is not installed yet; the real run enables and starts it"
+  when: ansible_check_mode and gnome_desktop_lightdm_install is changed
+
+- name: Write the LightDM configuration
+  ansible.builtin.copy:
+    src: lightdm.conf
+    dest: /etc/lightdm/lightdm.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "gnome_desktop: restart lightdm"
+
+- name: Set the default display manager
+  ansible.builtin.copy:
+    src: lightdm-default-display-manager
+    dest: /etc/X11/default-display-manager
+    owner: root
+    group: root
+    mode: "0644"
+
+# Two display managers cannot both own display-manager.service, and the one that is disabled is
+# the one whose alias link must go first.
+- name: Say what the real run does with GDM3
+  ansible.builtin.debug:
+    msg: "check mode: the desktop is not installed yet; the real run stops and disables GDM3, which the metapackage brings"
+  when: ansible_check_mode and gnome_desktop_install is changed
+
+- name: Stop and disable GDM3
+  ansible.builtin.systemd_service:
+    name: gdm3
+    enabled: false
+    state: stopped
+  when: not (ansible_check_mode and gnome_desktop_install is changed)
+
+- name: Enable and start LightDM
+  ansible.builtin.systemd_service:
+    name: lightdm
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and gnome_desktop_lightdm_install is changed)

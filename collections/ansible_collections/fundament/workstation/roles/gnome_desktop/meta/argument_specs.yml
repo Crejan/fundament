@@ -4,7 +4,8 @@ argument_specs:
   main:
     short_description: The GNOME desktop
     description:
-      - GNOME under GDM on Xorg, Firefox and optionally Chrome.
+      - GNOME on Xorg, Firefox and optionally Chrome. GDM before Ubuntu 26.04; from 26.04 GNOME
+        Flashback under LightDM, the one GNOME session left on Xorg.
     options:
       gnome_desktop_profile:
         type: str
