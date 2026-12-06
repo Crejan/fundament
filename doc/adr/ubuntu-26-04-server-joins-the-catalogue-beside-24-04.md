@@ -1,8 +1,8 @@
 ---
 id: ubuntu-26-04-server-joins-the-catalogue-beside-24-04
 title: Ubuntu 26.04 server joins the catalogue beside 24.04, and each role follows the host's release
-date: 2026-12-04
-status: proposed
+date: 2026-12-06
+status: accepted
 ---
 
 # Ubuntu 26.04 server joins the catalogue beside 24.04, and each role follows the host's release
@@ -12,9 +12,9 @@ status: proposed
 The operator's direction of 2026-12-04, after the findings on NFS over TLS
 ([../storage.md#nfs_tls](../storage.md#nfs_tls)): the product gets no mechanism for a server whose
 tlshd cannot enforce revocation or ignores the site's trust store, and no package of its own; a
-site that needs both moves to Ubuntu 26.04, whose ktls-utils is newer. This record is the draft of
-what it takes. Nothing is built. Two points are left to the operator
-([Questions](#questions-to-the-operator)): the seats' remote desktop and `cset`.
+site that needs both moves to Ubuntu 26.04, whose ktls-utils is newer. This record says what that
+takes. Its facts and tables describe the product before anything of it was built. The seats'
+remote desktop and `cset` were the operator's to choose ([What was weighed](#what-was-weighed)).
 
 ### How the facts were read
 
@@ -131,7 +131,7 @@ known": a new major version or behaviour that only a run settles.
 | `workstation.dcv_server`, `workstation.gnome_desktop`, `workstation.desktop_kiosk`, `workstation.kde_desktop`, `workstation.nvidia_desktop`, `workstation.place` | console session on Xorg; GNOME 46 to 50, Plasma 5.27 to 6.6; GNOME Online Accounts 3.58 no longer reads the `whitelisted-providers` key the kiosk sets (dropped in 3.56); NVIDIA's installer against the kernel; `place`'s session ids | differs: [Seats](#seats). The pinned driver 580.178.04 against kernel 7.0: not known (the archive's 580 package is 580.196.07) | C, I, V |
 | `workstation.dcv_license_server` | the licence manager's tarball | not known | T |
 | `workstation.seat_manager` | builds `gssapi` on the host | not known: under Python 3.14 | I |
-| `workstation.realtime_tuning` | `cpuset` 1.6.2, `cpufrequtils` (universe) | differs: `cset` mounts the cgroup v1 `cpuset` filesystem and knows nothing else, and the 26.04 kernels are built without `CONFIG_CPUSETS_V1`, so it cannot work ([Questions](#questions-to-the-operator)) | P (not run) |
+| `workstation.realtime_tuning` | `cpuset` 1.6.2, `cpufrequtils` (universe) | differs: `cset` mounts the cgroup v1 `cpuset` filesystem and knows nothing else, and the 26.04 kernels are built without `CONFIG_CPUSETS_V1`, so it cannot work ([Decision](#decision)) | P (not run) |
 | `workstation.ethercat_cap` | sudoers rules with globs in arguments | same with classic sudo | P, R |
 | `workstation.user_proxy` | Squid 6.14 to 7.7, `date` in its exporter | same: the example configuration parses; `date` reads the same input | I, R |
 | `workstation.developer`, `gige_camera`, `rt_tools`, `workstation_tools`, `realtime_limits` | packages (`libglu1-mesa-dev` is now universe), vendor repositories | same | I, R |
@@ -314,9 +314,28 @@ Only a real host shows, so these become hand checks:
 8. Pinned interface names survive a reboot.
 9. With the seats: the GPU driver builds and a session starts on the hardware.
 
+### What was weighed
+
+**Seats on 26.04.** DCV supports on 26.04 only virtual sessions on Wayland with GNOME; the
+product's seat is a console session on Xorg.
+
+| Option | Consequence |
+|---|---|
+| A. Seats stay on 24.04; everything else may move | nothing to design now; the seats mount no NFS share over TLS until they move. 24.04's standard support ends 2029-05-31 (`distro-info-data`) |
+| B. Seats move, as virtual Wayland sessions | vendor-supported; no console session, GNOME only (the KDE and Xfce choice goes); the seat protocol is designed anew; applications that need X11 run under Xwayland or not at all |
+| C. Seats move, with a console session on an X11 desktop from `universe` (Plasma X11 or Xfce) | keeps the seat protocol's shape; no GNOME seat; the vendor does not list it for 26.04, and only a real workstation shows whether it works |
+
+**`cset` on 26.04 realtime hosts.** `realtime_tuning` installed `cpuset` and let every login run
+`cset` through sudo. It cannot work on the 26.04 kernels.
+
+| Option | Consequence |
+|---|---|
+| A. Drop it on 26.04: `chrt`, `taskset` and the boot-time isolation stay | smallest; a script that calls `cset` fails there |
+| B. Put a replacement in its place over cgroup v2 (for instance systemd's `AllowedCPUs` on a slice) | a new mechanism, with the use it must cover stated by the site |
+
 ## Decision
 
-Proposed. What reading decides:
+Accepted by the operator on 2026-12-06. What reading decides:
 
 1. `ubuntu-26.04-server` is a product row of family `ubuntu`, beside 24.04. No profile row is
    chosen by release; a role that differs branches on the host's facts, as
@@ -335,7 +354,13 @@ Proposed. What reading decides:
 8. A host moves by reinstall. The boot service serves one medium per Ubuntu release the site has
    an iso row for, and arming takes the host's.
 
-Not decided here: the seats and `cset`.
+`cset` is dropped on 26.04. In the operator's words: "Q3 A, cset goes on 26.04."
+
+The seats get a record of their own before anything is built for them. The operator's direction,
+a console session on Xorg from an X11 desktop of `universe`, GNOME if at all possible, decided by
+a hand test, in their words: "Q2 C, with GNOME if at all possible: DCV needs X11 (the console
+session on the real Xorg server). [...] The hand test on one workstation decides, as a script with
+one log, once the 26.04 install is built."
 
 ## Consequences
 
@@ -353,43 +378,22 @@ that is mended first, apart from this record.
 | 4 | `syslog_client` forwards `sshd-session`; `smart_exporter` disables `smartmontools.service` | a login on 26.04 arrives at the aggregator; the daemon is off |
 | 5 | `nfs_tls` path, the support table and README | hand check 4 passes |
 | 6 | Install path: user-data and ISO builder for 26.04, `clevis-dracut` in `disk_encryption`, memtest86+ 8, one medium per release | a 26.04 VM installs and converges; hand check 1 passes |
-| 7 | `realtime_tuning` as the operator answers on `cset` | a converge of a 26.04 realtime host succeeds and installs nothing that cannot work |
+| 7 | `realtime_tuning` without `cset` on 26.04 | a converge of a 26.04 realtime host succeeds and installs nothing that cannot work |
 | 8 | Converge the non-seat hosts of the acceptance site on 26.04; mend what breaks, settle the "not known" rows, write the hand checks into the pages | each "not known" row outside the seats has a result |
-| 9 | Seats, as the operator answers: a record of its own before any build | the record is accepted |
+| 9 | Seats: a record of their own before any build | the record is accepted |
 
-Proposed as durable criteria, for the operator to confirm:
+### Durable criteria
+
+Confirmed by the operator on 2026-12-06, in their words: "Q4: all four criteria durable."
 
 - `a_model_time_source_counts_without_nts`: where the model gives a host a time source, the chrony
   configuration the product writes lets it be selected with no authenticated source reachable.
 - `sudo_grants_mean_the_same_on_every_release`: every sudoers file the product writes is read by
   classic sudo on every release of the catalogue.
-- `a_second_converge_changes_nothing` on a 26.04 directory member (hand check).
-- `a_revoked_client_certificate_is_refused` by a 26.04 NFS server (hand check).
-
-### Questions to the operator
-
-**1. Seats on 26.04.** DCV supports on 26.04 only virtual sessions on Wayland with GNOME; the
-product's seat is a console session on Xorg.
-
-| Option | Consequence |
-|---|---|
-| A. Seats stay on 24.04; everything else may move | nothing to design now; the seats mount no NFS share over TLS until they move. 24.04's standard support ends 2029-05-31 (`distro-info-data`) |
-| B. Seats move, as virtual Wayland sessions | vendor-supported; no console session, GNOME only (the KDE and Xfce choice goes); the seat protocol is designed anew; applications that need X11 run under Xwayland or not at all |
-| C. Seats move, with a console session on an X11 desktop from `universe` (Plasma X11 or Xfce) | keeps the seat protocol's shape; no GNOME seat; the vendor does not list it for 26.04, and only a real workstation shows whether it works |
-
-Recommendation: A now, with one workstation tried by hand under B and C before a choice; the
-sources cannot say whether the seats' applications work in either. Blocked: build unit 9, and the
-move of every seat.
-
-**2. `cset` on 26.04 realtime hosts.** `realtime_tuning` installs `cpuset` and lets every login run
-`cset` through sudo. It cannot work on the 26.04 kernels. Does anything or anybody use it?
-
-| Option | Consequence |
-|---|---|
-| A. Drop it on 26.04: `chrt`, `taskset` and the boot-time isolation stay | smallest; a script that calls `cset` fails there |
-| B. Put a replacement in its place over cgroup v2 (for instance systemd's `AllowedCPUs` on a slice) | a new mechanism, with the use it must cover stated by the site |
-
-Recommendation: A, unless a use is named. Blocked: build unit 7.
+- `a_second_converge_changes_nothing` on a 26.04 directory member
+  ([hand check](../linux.md#hand-check-a-second-converge-of-a-2604-directory-member)).
+- `a_revoked_client_certificate_is_refused` by a 26.04 NFS server
+  ([hand check](../storage.md#hand-check-a-2604-nfs-server-refuses-a-revoked-client-certificate)).
 
 ### Not verified
 
@@ -398,3 +402,12 @@ Recommendation: A, unless a use is named. Blocked: build unit 7.
 - Every row "not known" above.
 - Ubuntu Pro's archive; DCV on any 26.04 host; the cloud provider's images.
 - Third-party binaries on 26.04 beyond their repositories' signatures.
+
+## Corrections
+
+- 2026-12-06: decision 5 takes the `sssd` user's existence to mean that SSSD runs as it. The
+  packages create that user also where SSSD runs as root (the `sssd-common` scripts of 24.04 and
+  Debian 13), and 24.04's SSSD 2.9.4 refuses an `sssd.conf` that is not `root:root` 0600. The files
+  therefore follow the release's SSSD and its unit, the client key with them
+  ([the table](../linux.md#sssd-files-by-release)). Debian 13's unit, not read when this record
+  was written, gives them back to `root:root`, group-readable.
