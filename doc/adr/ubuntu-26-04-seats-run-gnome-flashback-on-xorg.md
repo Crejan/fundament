@@ -25,8 +25,9 @@ for everyone else.
 ### How the facts were read
 
 On 2026-12-06. The tree was read at commit 964e8f15; what landed up to 227cdaa5 touches no seat
-role. Nothing of Ubuntu 26.04 ran: no system, no X server, no display manager, no desktop. No DCV
-package was downloaded or read.
+role. Nothing of Ubuntu 26.04 ran: no system, no X server, no display manager, no desktop. When the
+record was drafted no DCV package had been read; on the same day the vendor's bundle was
+([what the bundle holds](#what-the-20260-bundle-holds)).
 
 | Mark | Source |
 |---|---|
@@ -35,6 +36,7 @@ package was downloaded or read.
 | P | files of a binary or source package downloaded from the archive and checked against the index |
 | T | the role, page or code of this tree |
 | V | Amazon DCV's guide, the page linked |
+| B | a file of the vendor's `ubuntu2604` bundle of 2026.0, read in a scratch directory (unpacked with `tar` and `dpkg-deb`, nothing run, nothing installed, removed afterwards). The archive's sha256 matched the vendor's `.sha256sum`, both fetched from the vendor's CDN; neither the archive nor the four packages carry a signature (no `_gpgorigin` member, no detached file), so the checksum guards the transfer and not the origin |
 
 ### Desktops that give a session on Xorg
 
@@ -111,7 +113,27 @@ What that means for the product's seat:
 Not listed for 26.04: a console session, X11, GNOME Flashback or another desktop, a display manager
 besides GDM. Not readable from the guide: whether the `ubuntu2604` server does a console session on
 Xorg at all, whether the `ubuntu2404` packages install on 26.04, and how DCV's packages give the
-`dcv` user access to the X server under a display manager other than GDM.
+`dcv` user access to the X server under a display manager other than GDM. The bundle answers the last
+one, and part of the first.
+
+### What the 2026.0 bundle holds
+
+All from B.
+
+| Question | Answer |
+|---|---|
+| Packages | `nice-dcv-server` 2026.0.25174, `nice-dcv-web-viewer`, `nice-dcv-gnome-shell-extension` 2026.0.81 (depends on `gnome-shell`), `nice-dcv-simple-external-authenticator` (the EnginFrame integration; no postinst, its unit is not enabled). No `nice-xdcv`, no `nice-dcv-gl`, no `Xdcv` anywhere in the files |
+| Does it ship `nice-xdcv`? | No. The role's 26.04 row asks for `nice-dcv-server` alone, which is right |
+| Do the packages give the `dcv` user the X server? | No, under no display manager. The server's postinst and prerm run the vendor's `dcvxgrantaccessinstaller` only where `VERSION_ID` is below 26, and the bundle does not ship that program. No `xhost`, `xauth` or Xorg snippet in any package. The LightDM display-setup script stays the one thing that grants it. Whether the console session needs the grant is open: the agent starts in the user's own session (below) |
+| What hooks into a display manager? | Nothing writes into LightDM, SDDM, GDM or an X start-up file. The server's postinst on 26 enables `dcvagentlauncher.service` globally for every user manager (`WantedBy=graphical-session.target`, runs `dcvxdgagentlauncher`); that launcher starts the agent of a console session in the account's own session and reads the active logind session's class (greeter or user). What is GDM's alone: the launcher's calls on `org.gnome.DisplayManager`, the server's PAM service `gdm-ovirtcred` for the greeter's sign-on (`EnforceGdmAuthentication`), and the shell extension with its `gdm` dconf database |
+| Console sessions on X | The server contains an NvFBC reader that says it works for a console session, and the line "Wayland console sessions are not supported". The session launcher has one virtual-session handler, Wayland; `dcvsessionstarter` still names `/usr/bin/Xdcv`, which is absent. So a console session can only be the real Xorg one, as this record assumes, and a virtual session cannot be X |
+| Dependencies | libraries only (`libgtk-4-1`, `libei1`, `libpipewire-0.3-0t64`, `libx11-6` and the like); no display manager, no X server, no desktop. Suggests `v4l2loopback-dkms` |
+
+What it leaves open for the hand test: whether the console agent starts in the LightDM greeter. Under
+GDM the greeter is a GNOME session that reaches `graphical-session.target`; `lightdm-gtk-greeter` is
+not known to. If the unit does not run there, DCV has no agent at the greeter and step 3's first
+question ("you see the greeter") differs; the user's own session, under Flashback, is the same
+question for `gnome-session`. The script logs the unit's state in every user manager for this.
 
 ### Xorg and the NVIDIA module
 
@@ -188,7 +210,7 @@ come before the hand test, 5 to 7 after it. Each brings its pages along.
 | # | Unit | Done when |
 |---|---|---|
 | 1 | `gnome_desktop` on 26.04: the profile's metapackage, `gnome-session-flashback`, `lightdm` and `lightdm-gtk-greeter` as default display manager, no purge of LightDM; user list hidden in a way that wins over the packaged `lightdm.conf`; `sessions-directory` without Wayland sessions | a converge of a 26.04 seat leaves LightDM as `display-manager.service`, offers `gnome-flashback-metacity` and no Wayland session, and a second run changes nothing |
-| 2 | `dcv_server` install and coupling on 26.04: bundle and checksum by release (`ubuntu2604` until the hand test says otherwise), the install check asks for what that bundle ships; drop-ins, handlers, user list and `fix_dcv.sh` follow the display manager; the `dcv` user's access to the X server where DCV's packages do not grant it | DCV installs, a second converge reinstalls nothing, `dcvserver` follows a restart of the display manager, `xhost` lists the `dcv` user |
+| 2 | `dcv_server` install and coupling on 26.04: bundle and checksum by release (`ubuntu2604` until the hand test says otherwise), the install check asks for what that bundle ships; drop-ins, handlers, user list and `fix_dcv.sh` follow the display manager; the `dcv` user's access to the X server, which DCV's packages do not grant (done: the display-setup script) | DCV installs, a second converge reinstalls nothing, `dcvserver` follows a restart of the display manager, `xhost` lists the `dcv` user |
 | 3 | Seat helpers on 26.04: automatic login, start, restart and release through LightDM; the login mode `gdm_autologin` gets a name that fits both releases | claim and release work in both login modes, a claim's `--session` is preselected at the greeter, and a release leaves the greeter and no session |
 | 4 | `nvidia_desktop`: the handler restarts the seat's display manager; the pinned driver moves if it does not build or load | the driver builds against 7.0 and Xorg runs with its module |
 | 5 | `desktop_kiosk` on 26.04: online accounts off through `/etc/goa.conf`; the lock settings under Flashback | the lock settings take effect in the session, and no online account gives a seat user mail, calendar or files |
@@ -209,7 +231,7 @@ with the seat's GPU. In order; a step that fails stops the run.
 | 0. Install | the pinned NVIDIA driver builds against 7.0 and loads; the `ubuntu2604` DCV bundle installs; the server accepts the site's licence | driver: another pin. Bundle: the `ubuntu2404` one |
 | 1. Xorg | after a boot LightDM is the display manager, an Xorg server runs on `:0` with the NVIDIA module, the greeter is a session of type `x11` | SDDM |
 | 2. Desktop | a login at the local greeter into `gnome-flashback-metacity` gives an `x11` session with Metacity, panel and Flashback running; OpenGL renders on the NVIDIA GPU; lock and unlock work | Cinnamon on the same display manager; after it MATE, Xfce, Plasma |
-| 3. Console session | `dcv create-session --type=console` succeeds; the `dcv` user has access to `:0`; a client sees the greeter, logs in through it, sees the desktop, and after a logout the greeter again | the other bundle if not yet tried; then SDDM; and as a control GDM 50 with automatic login into the same session, which tells whether the fault is the display manager's |
+| 3. Console session | `dcv create-session --type=console` succeeds; the `dcv` user has access to `:0`; `dcvagentlauncher` is active in the user manager of the greeter's account and of the user's (the log shows it in every snapshot); a client sees the greeter, logs in through it, sees the desktop, and after a logout the greeter again | the other bundle if not yet tried; then SDDM; and as a control GDM 50 with automatic login into the same session, which tells whether the fault is the display manager's |
 | 4. Capture and encoding | while a client is connected the server captures the frames from the GPU and encodes with NVENC, as its log and `nvidia-smi` show; a GPU program renders in the session | as step 3 |
 | 5. Claim and release | `password_greeter`: a claim with `--session`, the greeter preselects it, the login yields a ticket; a second user's claim is refused; a release ends desktop and DCV session. The same with automatic login, and once more after a reboot. The local screen is blank while a client is connected and locked after it leaves | a fault of the helpers is mended; under SDDM the preselection is built first |
 | 6. NFS home over TLS | the realm user's home is mounted with `xprtsec=mtls` and the site's security flavour; the session starts on it and writes into it | not a question of the desktop: mended in storage |
@@ -239,8 +261,9 @@ The one log, one file for the whole run, each step under its own heading with it
 
 - Nothing ran. That Flashback starts, that LightDM or SDDM work with DCV, that DCV does a console
   session on 26.04 at all, NVENC and frame capture, the NVIDIA installer on kernel 7.0.
-- DCV's packages: their dependencies on 26.04, their hooks into display managers, whether 2026.0
-  needs another licence than the site holds.
+- DCV's packages: whether 2026.0 needs another licence than the site holds; whether the console
+  agent starts in the greeter and in the Flashback session (the bundle's files say how it is
+  started, not that it is).
 - GNOME Online Accounts under `/etc/goa.conf`: whether it also keeps an account from being added.
 - The cloud provider's 26.04 image.
 - The site's applications.

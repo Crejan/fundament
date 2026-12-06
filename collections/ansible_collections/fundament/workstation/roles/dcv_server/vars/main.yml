@@ -7,8 +7,10 @@ dcv_server_display_manager: >-
 
 # The vendor's bundle follows the distribution release. The 24.04 URL is a third party's mirror
 # without a checksum; the 26.04 one is the vendor's own, its checksum the vendor's published
-# `.sha256sum` of that file. `packages` is what the bundle must leave installed: the install is
-# skipped when all are there, so an installed host is never upgraded by a new URL.
+# `.sha256sum` of that file (the archive matched it when read). `packages` is what the bundle must
+# leave installed: the install is skipped when all are there, so an installed host is never
+# upgraded by a new URL. The 26.04 bundle holds server, web viewer, GNOME shell extension and the
+# EnginFrame authenticator, and no nice-xdcv.
 dcv_server_bundle_row: "{{ '26.04' if dcv_server_display_manager == 'lightdm' else '24.04' }}"
 dcv_server_bundles:
   "24.04":

@@ -40,9 +40,9 @@ PACKAGES = [
     "gnome-settings-daemon",
     "xserver-xorg-core",
     "nice-dcv-server",
-    "nice-xdcv",
     "nice-dcv-web-viewer",
-    "nice-dcv-gl",
+    "nice-dcv-gnome-shell-extension",
+    "nice-dcv-simple-external-authenticator",
 ]
 LOGS = [
     "/var/log/lightdm/lightdm.log",
@@ -211,6 +211,21 @@ def snapshot(step: str) -> None:
         LOG.write("  loginctl session: " + " ".join(f"{k}={v}" for k, v in s.items()))
     run(["dcv", "list-sessions"])
     LOG.write("  xhost: " + "; ".join(xhost_lines()))
+    # The 26.04 bundle starts DCV's agent for a console session from this user unit, in the user
+    # manager of whoever owns the screen, the greeter's account included.
+    for name in sorted({s.get("Name", "") for s in sessions()} - {""}):
+        state = run(
+            [
+                "systemctl",
+                f"--machine={name}@.host",
+                "--user",
+                "is-active",
+                "dcvagentlauncher.service",
+                "graphical-session.target",
+            ],
+            show=False,
+        )
+        LOG.write(f"  user manager of {name}: " + " ".join(state.stdout.split() or ["none"]))
 
 
 def tail(path: str) -> None:
@@ -269,6 +284,11 @@ def step0(a: argparse.Namespace) -> None:
     )
     expect(query.returncode == 0 and " ii" in query.stdout, "nice-dcv-server is installed")
     expect(out(["systemctl", "is-active", "dcvserver"]) == "active", "dcvserver is active")
+    # The bundle's postinst does this from 26.04 on; nothing else starts the console agent.
+    expect(
+        out(["systemctl", "--global", "is-enabled", "dcvagentlauncher.service"]) == "enabled",
+        "dcvagentlauncher.service is enabled for every user manager",
+    )
     if BUNDLE.is_file():
         LOG.raw(
             "bundle sha256 (the file the role downloaded): "

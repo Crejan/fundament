@@ -296,11 +296,13 @@
     validate: /usr/sbin/visudo -cf %s
   when: dcv_server_session_owner | length > 0
 
+# 26.04's bundle ships no Xdcv and its session launcher knows only Wayland virtual sessions, so an
+# XFCE init script has nothing to run in.
 - name: Install XFCE for virtual sessions
   ansible.builtin.apt:
     name: [xfce4, xfce4-terminal]
     state: present
-  when: dcv_server_install_xfce
+  when: dcv_server_install_xfce and dcv_server_bundle_row == '24.04'
 
 - name: Deploy the XFCE init script
   ansible.builtin.template:
@@ -309,7 +311,7 @@
     owner: root
     group: root
     mode: "0755"
-  when: dcv_server_install_xfce
+  when: dcv_server_install_xfce and dcv_server_bundle_row == '24.04'
 
 - name: Create the unit drop-in directories
   ansible.builtin.file:

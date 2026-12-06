@@ -91,22 +91,31 @@ The role follows the host's release; a 24.04 seat renders what it rendered.
 - **The bundle follows the release.** `dcv_server_package_url` and `_sha256` empty take the release's row:
   on 24.04 a third party's mirror of the 2025.0 bundle without a checksum, as before; on 26.04 the vendor's
   2026.0 `ubuntu2604` bundle with the checksum the vendor publishes beside it (the `.sha256sum` of that
-  file, read, the bundle itself not fetched). A site that names a URL names its checksum, or none is
+  file; the archive matched it when read on 2026-12-06, and neither it nor its packages are signed). A site that names a URL names its checksum, or none is
   checked. The install check asks for what the release's bundle must leave installed.
 - **The coupling follows the display manager.** The drop-ins sit on `lightdm.service` (X socket cleanup) and
   `dcvserver.service` (`lightdm-dependency.conf`, `PartOf=lightdm.service`), and a change of
   `/etc/lightdm/lightdm.conf.d/50-fundament-dcv.conf` restarts LightDM. The user list is `gnome_desktop`'s
   `lightdm.conf`, not this role's.
-- **The `dcv` user gets the X server.** GDM's init hook did it on 24.04; LightDM has none, so the drop-in
-  names a `display-setup-script` that runs `xhost +SI:localuser:dcv` as root at each X server start
-  (`x11-xserver-utils`). A failure goes to the journal and does not stop the greeter. `fix_dcv` stops and
+- **The `dcv` user gets the X server.** GDM's init hook did it on 24.04; LightDM has none, and the 26.04
+  bundle grants nothing for any display manager (its postinst skips the grant installer there, and the
+  installer is not shipped), so the drop-in names a `display-setup-script` that runs
+  `xhost +SI:localuser:dcv` as root at each X server start (`x11-xserver-utils`). A failure goes to the journal and does not stop the greeter. `fix_dcv` stops and
   starts the seat's display manager.
+- **What the bundle holds** (read as files on 2026-12-06): `nice-dcv-server`, the web viewer, the GNOME shell
+  extension and the EnginFrame authenticator. No `nice-xdcv`, no `Xdcv`, no `nice-dcv-gl`: the session
+  launcher's only virtual-session handler is Wayland, so the role installs no XFCE for virtual sessions
+  there. Its postinst enables `dcvagentlauncher` as a user unit for every user manager
+  (`graphical-session.target`); that unit starts the console session's agent. The launcher and the server
+  name GDM's `org.gnome.DisplayManager` and its PAM service `gdm-ovirtcred` for the greeter's single sign-on. Nothing in the bundle writes
+  into LightDM, SDDM or any X start-up file. The server states that Wayland console sessions are not supported.
 
-Not verified (nothing of DCV or 26.04 ran): what the `ubuntu2604` bundle holds, whether `nice-xdcv` is
-among it (the install check does not ask), whether its packages already give the `dcv` user the server
-under LightDM (the script is then redundant, not wrong), whether `dcvserver` follows a restart of LightDM,
-whether the server accepts the site's license. The vendor's guide names LightDM as not supported for
-22.04 and 24.04 and does not list it for 26.04: a fault on such a seat may get no help from the vendor.
+Not verified (nothing of DCV or 26.04 ran): whether the console agent starts in the LightDM greeter's and in
+Flashback's user manager (no GDM there to reach `graphical-session.target`; the hand test logs both),
+whether the `dcv` user needs the server at all with the agent in the user's session (the script is then
+redundant, not wrong), whether `dcvserver` follows a restart of LightDM, whether the server accepts the
+site's license. The vendor's guide names LightDM as not supported for 22.04 and 24.04 and does not list it
+for 26.04: a fault on such a seat may get no help from the vendor.
 
 ### The seat protocol, host half
 
@@ -409,7 +418,7 @@ spelled out.
 | `dcv_server_idle_timeout` (int, default 1080) | class | Minutes before an idle client drops |
 | `dcv_server_host_mode` (`fqdn`, `public_ip`) | class | What the connect URL names |
 | `dcv_server_disable_quic` (bool, default false) | class | TCP only over a public path |
-| `dcv_server_install_xfce` (bool, default true) | class | XFCE for virtual sessions |
+| `dcv_server_install_xfce` (bool, default true) | class | XFCE for virtual sessions, 24.04 only |
 | `dcv_server_session_owner` (str, default empty) | host | A named console owner, sudo for `dcv` |
 | Service of type `seat-manager` with `params: {account, entitled_group, trusted_segments, shared_account}` | `services.yml` | The seat manager's host, its account (an identity account with `auth: [keytab]` whose groups the seats' access admits), who may reserve, whose sources its verify endpoints trust; published through the proxy, which derives its OIDC client |
 | Directory sudo rule for the seat manager's account | `identity.yml` grants | Runs `/usr/local/sbin/_fundament-server-claim-helper` and the release helper as root without a password, on the seats' class |

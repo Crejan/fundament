@@ -89,4 +89,4 @@ argument_specs:
       dcv_server_install_xfce:
         type: bool
         default: true
-        description: Install XFCE for virtual sessions.
+        description: Install XFCE for virtual sessions; not on 26.04, whose bundle has no Xdcv.
