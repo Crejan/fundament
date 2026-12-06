@@ -78,10 +78,25 @@ def _stanza(iface: Any, address: dict[str, str] | None) -> dict[str, Any]:
     return out
 
 
+def _uplink() -> dict[str, Any]:
+    """What the uplink's stanza states so that networkd does what NetworkManager did with it."""
+    # networkd refuses override blocks that differ; two dicts, or the dump writes an alias.
+    def overrides() -> dict[str, Any]:
+        # 90 stays ahead of another wired port (100) and of Wi-Fi, behind a VPN (50).
+        return {"route-metric": 90, "use-domains": True}
+
+    # Reservations go by MAC, networkd's own identifier is a DUID; and it would ignore
+    # advertisements on a host that forwards IPv6.
+    return {"renderer": "networkd", "dhcp4": True, "dhcp6": True, "critical": True,
+            "dhcp-identifier": "mac", "accept-ra": True,
+            "dhcp4-overrides": overrides(), "dhcp6-overrides": overrides()}
+
+
 def netplan(site: Site, host: str, bond_parameters: dict[str, Any]) -> dict[str, Any]:
-    """The `network` key of the host's netplan. The uplink, a NIC or a bond, leases on both
-    families and is critical. Every other port gets a stanza only when the model says so, then
-    `optional`: an unplugged cable must not hold the boot, and a port without one stays the
+    """The `network` key of the host's netplan. The uplink, a NIC or a bond, and a bond's
+    members are networkd's, out of NetworkManager's reach; it leases on both families and is
+    critical. Every other port is NetworkManager's and gets a stanza only when the model says so,
+    then `optional`: an unplugged cable must not hold the boot, and a port without one stays the
     user's, since a declared NIC gets a profile a user's nmcli would fight with."""
     h = _table(site, host)
     rows = {i.name: i for i in h.interfaces or () if i.name != BMC_INTERFACE}
@@ -112,7 +127,9 @@ def netplan(site: Site, host: str, bond_parameters: dict[str, Any]) -> dict[str,
     uplink = bonds.get(up, ethernets.get(up))
     if uplink is None:
         raise ModelError([f"{host}: uplink {up} is neither a physical port nor a bond"])
-    uplink.update({"dhcp4": True, "dhcp6": True, "critical": True})
+    uplink.update(_uplink())
+    for member in uplink.get("interfaces", ()):
+        ethernets[member] = {"renderer": "networkd"}
     out: dict[str, Any] = {"version": 2, "renderer": "NetworkManager", "ethernets": ethernets}
     if bonds:
         out["bonds"] = bonds

@@ -1,11 +1,10 @@
 ---
+# Ubuntu 22.04 ships systemd-resolved inside the systemd package.
 - name: Install network management tools
   ansible.builtin.apt:
-    name:
-      - network-manager
-      - isc-dhcp-client
-      - netplan.io
-      - iproute2
+    name: >-
+      {{ ['network-manager', 'isc-dhcp-client', 'netplan.io', 'iproute2']
+         + (['systemd-resolved'] if ansible_facts['distribution_version'] != '22.04' else []) }}
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -25,6 +24,35 @@
     group: root
   when: network_interfaces_unmanage_bmc_nic
   notify: Reload NetworkManager
+
+- name: Make the directory of networkd's own settings
+  ansible.builtin.file:
+    path: /etc/systemd/networkd.conf.d
+    state: directory
+    mode: '0755'
+  register: network_interfaces_networkd_dir
+
+- name: Keep networkd from removing the routing rules of NetworkManager's profiles
+  ansible.builtin.copy:
+    src: networkd-foreign-rules.conf
+    dest: /etc/systemd/networkd.conf.d/50-fundament.conf
+    mode: '0644'
+  register: network_interfaces_networkd_conf
+  when: not (ansible_check_mode and network_interfaces_networkd_dir is changed)
+
+# netplan's generator enables networkd only while netplan holds a definition for it.
+- name: Enable the daemons that bring the uplink up and resolve names
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+  loop: [systemd-networkd.service, systemd-resolved.service]
+  when: not (ansible_check_mode and network_interfaces_install is changed)
+
+- name: Start the resolver
+  ansible.builtin.systemd:
+    name: systemd-resolved.service
+    state: started
+  when: not (ansible_check_mode and network_interfaces_install is changed)
 
 - name: Get list of existing network interfaces
   ansible.builtin.find:
@@ -65,6 +93,54 @@
   vars:
     interface_pinning_pins: "{{ network_interfaces_pins }}"
 
+# A non-critical uplink lets NetworkManager drop the lease during the apply, and the host is
+# off the network with no console.
+- name: Guard against a netplan without a critical uplink
+  ansible.builtin.assert:
+    that: >-
+      ((network_interfaces_netplan.bonds | default({})) | combine(network_interfaces_netplan.ethernets))
+      [network_interfaces_uplink].critical | default(false) | bool
+    fail_msg: "Refusing the netplan: uplink {{ network_interfaces_uplink }} is not marked critical."
+    quiet: true
+
+# netplan merges every file into one definition, and Ubuntu's NetworkManager writes and deletes
+# netplan files for its clients, the product's definitions among them. A unit in /etc wins over
+# netplan's of the same name in /run, so networkd reads the product's rendering of the product's
+# netplan alone. Before /etc/netplan changes: `netplan generate` reloads systemd, which renders
+# /etc/netplan into /run, and the apply tells from /run what NetworkManager is to let go of.
+- name: Pin the units of what is networkd's
+  when: not ansible_check_mode   # rendered by netplan on the host
+  block:
+    - name: Make the scratch root netplan renders the product's file in
+      ansible.builtin.file:
+        path: /run/fundament-netplan/etc/netplan
+        state: directory
+        mode: '0700'
+      changed_when: false
+
+    - name: Put the product's netplan there, and nothing else
+      ansible.builtin.template:
+        src: netplan.yaml.j2
+        dest: /run/fundament-netplan/etc/netplan/01-network.yaml
+        mode: '0600'
+      changed_when: false
+
+    - name: Render its units
+      ansible.builtin.command:
+        argv: [netplan, generate, --root-dir, /run/fundament-netplan]
+      changed_when: false
+
+    - name: Install them where netplan does not write
+      ansible.builtin.copy:
+        remote_src: true
+        src: "/run/fundament-netplan/run/systemd/network/{{ item }}"
+        dest: "/etc/systemd/network/{{ item }}"
+        mode: '0644'
+        owner: root
+        group: root
+      loop: "{{ _network_interfaces_units }}"
+      register: network_interfaces_units
+
 - name: Find existing netplan configurations
   ansible.builtin.find:
     paths: /etc/netplan
@@ -92,16 +168,6 @@
                 | fundament.network.netplan_users(network_interfaces_netplan)) }}
   register: network_interfaces_cleanup
 
-# A non-critical uplink lets NetworkManager drop the lease during the apply, and the host is
-# off the network with no console.
-- name: Guard against a netplan without a critical uplink
-  ansible.builtin.assert:
-    that: >-
-      ((network_interfaces_netplan.bonds | default({})) | combine(network_interfaces_netplan.ethernets))
-      [network_interfaces_uplink].critical | default(false) | bool
-    fail_msg: "Refusing the netplan: uplink {{ network_interfaces_uplink }} is not marked critical."
-    quiet: true
-
 - name: Deploy the netplan
   ansible.builtin.template:
     src: netplan.yaml.j2
@@ -109,27 +175,89 @@
     mode: '0600'
   register: network_interfaces_config
 
-# Root's file is no guard against workstation_network's group, which changes it through
-# NetworkManager. Skipped on a bond: the profile assumes a physical DHCP NIC.
-- name: Create the uplink connection
+- name: Say that the real run pins the uplink's units
+  ansible.builtin.debug:
+    msg: >-
+      the real run renders the netplan and installs in /etc/systemd/network:
+      {{ _network_interfaces_units | join(', ') }}
+  when: [ansible_check_mode, network_interfaces_config is changed]
+  changed_when: true
+
+- name: Make the drop-in directory of the uplink's unit
+  ansible.builtin.file:
+    path: "/etc/systemd/network/10-netplan-{{ network_interfaces_uplink }}.network.d"
+    state: directory
+    mode: '0755'
+  register: network_interfaces_dropin_dir
+
+- name: Keep lookups, advertised routes and the search list with the uplink
+  ansible.builtin.copy:
+    src: networkd-uplink.conf
+    dest: "/etc/systemd/network/10-netplan-{{ network_interfaces_uplink }}.network.d/50-fundament.conf"
+    mode: '0644'
+  register: network_interfaces_dropin
+  when: not (ansible_check_mode and network_interfaces_dropin_dir is changed)
+
+- name: Find the units pinned before
+  ansible.builtin.find:
+    paths: /etc/systemd/network
+    patterns: '10-netplan-*'
+    file_type: any
+  register: network_interfaces_pinned
+
+- name: Remove the units of an earlier uplink
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ network_interfaces_pinned.files | map(attribute='path')
+       | reject('in', (_network_interfaces_units
+                       + ['10-netplan-' ~ network_interfaces_uplink ~ '.network.d'])
+                      | map('regex_replace', '^', '/etc/systemd/network/')) }}
+  register: network_interfaces_unpinned
+
+- name: Have networkd rebuild a bond uplink that was removed
   ansible.builtin.template:
-    src: uplink.nmconnection.j2
-    dest: "/etc/NetworkManager/system-connections/{{ network_interfaces_uplink }}.nmconnection"
-    mode: '0600'
+    src: uplink-bond.rules.j2
+    dest: /etc/udev/rules.d/90-fundament-uplink-bond.rules
+    mode: '0644'
+  when: network_interfaces_uplink in network_interfaces_netplan.bonds | default({})
+
+- name: Remove that rule where the uplink is no bond
+  ansible.builtin.file:
+    path: /etc/udev/rules.d/90-fundament-uplink-bond.rules
+    state: absent
+  when: network_interfaces_uplink not in network_interfaces_netplan.bonds | default({})
+
+# Last before the apply, and no handler: NetworkManager reading it before netplan has handed the
+# uplink to networkd would leave the uplink to nobody. The apply restarts both daemons.
+- name: Keep NetworkManager off the uplink and off the virtual devices that sit on no port
+  ansible.builtin.template:
+    src: nm-uplink.conf.j2
+    dest: /etc/NetworkManager/conf.d/zz-fundament-uplink.conf
+    mode: '0644'
     owner: root
     group: root
-  when: network_interfaces_uplink not in (network_interfaces_netplan.bonds | default({}))
-  notify: Reload NetworkManager
+  register: network_interfaces_nm_conf
 
 # The block below runs outside check mode only; this says, on its condition, what it does.
 - name: Say that the real run applies netplan
   ansible.builtin.debug:
     msg: >-
-      netplan apply and a NetworkManager restart, async (the SSH session drops), for
+      netplan apply and a restart of networkd and NetworkManager, async (the SSH session drops), for
       {{ ((['link files'] if interface_pinning_link_files.changed else [])
           + (['removed files'] if network_interfaces_cleanup.changed else [])
-          + (['netplan config'] if network_interfaces_config.changed else [])) | join(', ') }}
-  when: [ansible_check_mode, &netplan_apply_when interface_pinning_link_files.changed or network_interfaces_cleanup.changed or network_interfaces_config.changed]
+          + (['netplan config'] if network_interfaces_config.changed else [])
+          + (['daemon settings'] if network_interfaces_nm_conf.changed or network_interfaces_networkd_conf.changed else [])
+          + (['uplink units'] if network_interfaces_dropin.changed or network_interfaces_unpinned.changed else [])) | join(', ') }}
+  when:
+    - ansible_check_mode
+    - &netplan_apply_when >-
+      interface_pinning_link_files.changed or network_interfaces_cleanup.changed
+      or network_interfaces_config.changed or network_interfaces_nm_conf.changed
+      or network_interfaces_networkd_conf.changed or network_interfaces_dropin.changed
+      or network_interfaces_unpinned.changed
+      or network_interfaces_units | default({}) is changed
   changed_when: true
 
 - name: Apply netplan configuration
@@ -144,7 +272,7 @@
         sleep 1
         netplan apply
         sleep 2
-        systemctl restart NetworkManager
+        systemctl restart systemd-networkd NetworkManager
       async: 60
       poll: 0
       changed_when: true

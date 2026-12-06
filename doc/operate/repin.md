@@ -652,6 +652,28 @@ a running container holds hides them until its next start: plan that converge as
 file server and restart it. A mount at another path than `<mount path>/<login>` is named and left.
 An existing home with no refquota gets none: set it by hand with the command the run prints.
 
+### A workstation's uplink leaves NetworkManager
+
+From the release where the uplink of a host whose netplan the product writes is systemd-networkd's
+([../network.md#interfaces](../network.md#interfaces)). No site file changes. The next converge of
+each such host installs `systemd-resolved`, rewrites the netplan and applies it, the SSH session
+surviving as at any netplan change. Run `fundament converge --check` first. Take one workstation with
+its console at hand first and run
+[the hand check](../network.md#hand-check-the-uplink-of-a-workstation) on it.
+
+| What | Change |
+|---|---|
+| the network menu, programs that ask NetworkManager | the uplink is unmanaged: no wired connection to show, and with no other connection NetworkManager reports the machine disconnected |
+| a VPN that is a NetworkManager plugin (OpenVPN, IPsec) | does not start over the uplink alone; over another port with a default route, its server gets the lookups of its search domains unless its connection asks for all |
+| WireGuard, dummy and loopback connections of NetworkManager | do not come up, for anyone, saved ones included; `wg-quick` run by root is untouched |
+| name servers of another port | asked for that port's search domains only |
+| a mesh client's or VPN's resolver set to take every lookup | shares them with the uplink's server |
+| `network-admin` | no longer the uplink, the host name or NetworkManager's global DNS; what it still reaches: [../network.md#what-network-admin-reaches](../network.md#what-network-admin-reaches) |
+| a saved netplan connection with a VLAN, a veth peer or a port list on the uplink | goes |
+| the resolver | `systemd-resolved`; on Debian `/etc/resolv.conf` becomes its link |
+| autoconfigured IPv6 address, DHCPv6 identity | may differ from before |
+| a boot with the uplink's cable out | waits for networkd's wait-online |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

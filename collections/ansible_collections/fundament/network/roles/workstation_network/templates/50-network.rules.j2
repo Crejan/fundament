@@ -1,7 +1,12 @@
 // Members of {{ workstation_network_groups | join(', ') }} take every NetworkManager action
-// without authentication, on every device NetworkManager manages, the uplink included.
+// without authentication, to change the machine's other ports; the uplink is not
+// NetworkManager's. The host name and the DNS settings of the whole machine are no port's: those
+// two actions stay with NetworkManager's own default.
 polkit.addRule(function(action, subject) {
+    var machine = ["org.freedesktop.NetworkManager.settings.modify.hostname",
+                   "org.freedesktop.NetworkManager.settings.modify.global-dns"];
     if (action.id.indexOf("org.freedesktop.NetworkManager.") == 0 &&
+        machine.indexOf(action.id) < 0 &&
         ({% for group in workstation_network_groups %}subject.isInGroup({{ group | to_json }}){% if not loop.last %} || {% endif %}{% endfor %})) {
         return polkit.Result.YES;
     }

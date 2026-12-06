@@ -1,16 +1,16 @@
 ---
 id: workstation-uplink-is-not-networkmanagers
 title: A workstation's uplink is not NetworkManager's
-date: 2026-12-04
-status: proposed
+date: 2026-12-06
+status: accepted
 ---
 
 # A workstation's uplink is not NetworkManager's
 
 ## Context
 
-The context describes the product as read on 2026-12-04 at commit 8175136d; "today" means that
-state.
+The context describes the product before this decision, as read on 2026-12-04 at commit 8175136d;
+"today" means that state.
 
 - `fundament.network.workstation_network` answers yes to every `org.freedesktop.NetworkManager.*`
   action for one group, that of the entitlement `network-admin`
@@ -29,30 +29,48 @@ state.
 
 ### How the facts were read
 
-On 2026-12-04, by reading only: the product; the sources of NetworkManager 1.46.0 and netplan 1.1.2
-(upstream tags); the polkit rule and actions in Debian's `network-manager` 1.52.1; the manual and
-the polkit actions of systemd 257; the pages named below. Nothing ran on a host. The earlier
-repository of [one site] was not available: how it kept its uplink out of NetworkManager was not
-read, and the operator's sentence is all that is known of it.
+For the draft, on 2026-12-04, by reading only: the product; the sources of NetworkManager 1.46.0 and
+netplan 1.1.2 (upstream tags); the polkit rule and actions in Debian's `network-manager` 1.52.1; the
+manual and the polkit actions of systemd 257; the pages named below. The earlier repository of
+[one site] was not available: how it kept its uplink out of NetworkManager was not read, and the
+operator's sentence is all that is known of it.
+
+For the build, on 2026-12-06: the sources of Ubuntu 24.04's `network-manager` 1.46.0-1ubuntu2.9,
+`netplan.io` 1.1.2-8ubuntu1~24.04.3 and `systemd` 255.4-1ubuntu8.19, and of Debian 13's
+`network-manager` 1.52.1-1, `netplan.io` 1.1.2-7 and `systemd` 257.13-1~deb13u1, each from its
+distribution's signed archive. "Measured" below is a run in a user and network namespace of a Debian
+13 machine: both NetworkManagers, each with its netplan, from the unpacked packages, with polkit
+switched off, on virtual Ethernet pairs; networkd and `systemd-resolved` 257.13. Nothing ran on a
+workstation. Ubuntu 22.04, Ubuntu 26.04 and Debian 12 were not read.
 
 ## Decision
 
-### The operator's decision, 2026-12-04
+### The operator's decision
 
-In the operator's words; what stands in brackets replaces a name:
+On 2026-12-04, asking for the draft; what stands in brackets replaces a name:
 
 > Q1: write the short draft that keeps the uplink out of what ent-network-admin may change through
 > NetworkManager, as at [one site] where lan0 was not managed by NetworkManager.
 
-Everything below is proposed. This record builds nothing.
+On 2026-12-06, answering it:
 
-### 1. The ways
+> the uplink is fixed; network-admin may change only the lab interfaces. So a, the uplink leaves
+> NetworkManager. Take those words as the requirement of the right: what the draft lists as still
+> open (a VLAN or other virtual device on the uplink, a route or name server that takes over the
+> host's default path through a lab port) is measured against them. Close what goes beyond the lab
+> interfaces where the product's configuration can; where it cannot, the docs state it as a limit.
+> Bring a question only if closing it costs something the operator should weigh. Q2 a, durable.
+
+**The requirement of the right.** A holder of `network-admin` changes the lab interfaces, every
+port but the uplink and a bond uplink's members, and nothing else.
+
+### 1. The way
 
 | | A: the uplink is not NetworkManager's | B: a narrower polkit rule | C: a profile the holder cannot modify |
 |---|---|---|---|
 | Changes on the host | networkd brings the uplink up; NetworkManager is told never to manage it | the rule grants fewer actions, or fewer devices | the uplink's profile lists who may use it, or lies in a read-only directory |
 | The uplink afterwards | no change through NetworkManager by anyone but root | no device or connection can be told apart | can still be taken down, and may not come up |
-| Judgement | recommended | not possible | does not hold |
+| Judgement | taken | not possible | does not hold |
 
 **B.** A polkit rule sees the action, the subject, and the variables the asking program passes
 (`action.lookup`) [3]. NetworkManager passes none: it calls polkit with empty details [4]. A rule
@@ -73,58 +91,132 @@ not hold:
 - a profile in a read-only directory protects a file. The device actions and a second profile for
   the port are untouched by it.
 
-**A in detail.**
+**What is built.**
 
 1. The netplan gives the uplink, and the member ports of a bond uplink, `renderer: networkd`. The
-   network as a whole stays `NetworkManager`, so every other port is as today [6].
-2. A file of the role names them in `[keyfile] unmanaged-devices+=interface-name:<port>`. Netplan's
+   network as a whole stays `NetworkManager`, so every other port is as before [6].
+2. A file of the role names them in `[keyfile] unmanaged-devices+=interface-name:=<port>`, with the
+   device types of 2.2. Netplan's
    own mark is not enough: for a networkd port it writes a udev rule `NM_UNMANAGED=1` [7], which
    NetworkManager lets a client overrule by setting the device managed or activating a profile on
    it. A device on the keyfile list cannot be made managed [8][9]. The BMC file sets the same key
-   with `=`, which, read later, would replace the list; it appends too.
-3. No NetworkManager profile for the uplink: the template and its task go. A file an earlier
-   converge left names an unmanaged port and does nothing.
+   and appends too: set with `=` and read later, it would replace the list.
+3. No NetworkManager profile for the uplink. A file an earlier converge left names an unmanaged port
+   and does nothing.
 4. DNS: networkd hands the uplink's servers to `systemd-resolved`, which the role installs and
-   runs (Debian's netplan package only suggests it), and which NetworkManager is to use for its
-   ports too.
+   enables (on Ubuntu 22.04 it is part of the `systemd` package), and which NetworkManager is told to
+   use for its ports too.
 5. The uplink's stanza states what must not change with the renderer:
    - `dhcp-identifier: mac`. Reservations go by MAC; networkd's default identifier is built from a
      DUID [6].
    - `accept-ra: true`. networkd's default ignores advertisements on a host that forwards IPv6 [10].
-   - a route metric of 90, in both DHCP override blocks, and the same for advertised routes by a
-     drop-in on netplan's networkd unit, since netplan has no key for it. No longer seeing the
-     uplink, NetworkManager gives a wired port the metric 100 [11], which netplan's networkd
-     default for DHCP equals and networkd's for advertisements, 1024 [10], loses against. With 90
-     the uplink stays ahead of another wired port and of Wi-Fi (600), and behind a VPN and
-     WireGuard (50), as today [11].
+   - in both DHCP override blocks, `use-domains: true`, so the search domain of the lease keeps
+     applying, and a route metric of 90; for advertisements the same two by a drop-in on netplan's
+     networkd unit, since netplan has no keys for them. No longer seeing the uplink, NetworkManager
+     gives a wired port the metric 100 [11], which netplan's networkd default for DHCP equals and
+     networkd's for advertisements, 1024 [10], loses against. With 90 the uplink stays ahead of
+     another wired port and of Wi-Fi (600), and behind a VPN and WireGuard (50) [11].
+6. The same drop-in gives the uplink every lookup that no other port's search domain claims
+   (`Domains=~.`). NetworkManager, seeing no default route of its own, has `systemd-resolved` ask
+   every other port's name servers for all names as well: measured, the server of a lab port with
+   no default route was asked for every lookup; with the line, only for its search domain. A VPN or
+   another port with a default route gets its search domains likewise, unless its profile asks for
+   more (2.4).
+7. networkd's units of the uplink are pinned: the role has netplan render the product's file alone
+   in a scratch root and installs the uplink's units in `/etc/systemd/network`, where they win over
+   netplan's of the same name under `/run`. netplan merges every file into one definition, and
+   Ubuntu's NetworkManager writes and deletes netplan files for its clients [14], the product's
+   definitions among them (2.8).
+8. networkd keeps the routing rules it did not make: restarted with its default, it removed the rule
+   of a NetworkManager profile on another port (measured).
 
-The polkit rule stays as it is. The protection is not in the rule, so it holds for one group, for a
-list of role groups, and against a user in none. After it, `nmcli` cannot manage the uplink,
-activate a profile on it or make it a port of a bridge [2], switching networking off leaves it
-alone, and networkd's own polkit actions ask for an administrator.
+A saved connection that puts a device on the uplink or on a bond member goes at the next converge,
+where netplan states it: a file of Ubuntu's NetworkManager with such a `link`, `peer` or port list.
+One netplan only carries through to NetworkManager, a macvlan for one, stays.
 
-### 2. What a holder can still change: it stays
+### 2. What the requirement reaches
 
-Through any other port (a second NIC, Wi-Fi, a USB adapter, a phone's tether):
+Measured against "the lab interfaces and nothing else". **Closed** means the product's
+configuration refuses it or undoes it; a **limit** is what a holder can still do, in plain words on
+[../network.md#what-network-admin-reaches](../network.md#what-network-admin-reaches).
 
-- a default route with a metric below the uplink's, a route for any prefix, the uplink's subnet and
-  the controller's among them, and routing rules of the profile's own [12];
-- name servers that take every lookup, by a negative DNS priority or the search domain `~.` [12].
+| Item | Verdict |
+|---|---|
+| 2.1 a device on top of the uplink: VLAN, macvlan | limit; closing by NetworkManager costs the lab ports |
+| 2.2 a virtual device of its own with routes or name servers | WireGuard, dummy, loopback closed; the rest limit |
+| 2.3 routes and routing rules through a lab port | limit |
+| 2.4 name servers that ask for every lookup | they share them with the uplink, no more: limit; closing costs the lab ports |
+| 2.5 the host name and NetworkManager's global DNS | closed |
+| 2.6 a user in no group | limit; closing costs every user without the right |
+| 2.7 removing a bond uplink | undone within moments; the interruption is a limit |
+| 2.8 NetworkManager's netplan files reaching the uplink's definition | closed for what brings the uplink up |
 
-No second port is needed. A WireGuard or dummy profile carries routes and name servers, and a VLAN
-or macvlan profile on top of the uplink puts further addresses on its wire: NetworkManager creates
-such a child on a present parent without asking whether it manages the parent [2]. The host name
-and NetworkManager's global DNS settings stay in the grant as well (1.46.0 does not hand the latter
-to `systemd-resolved` [13]).
+**2.1 A device on top of the uplink. Limit.** NetworkManager creates a child on a parent it does not
+manage [2]; no setting refuses a profile by its parent. Measured: a VLAN and a macvlan on the
+unmanaged uplink activate, the VLAN with a default route of metric 1. So a holder can put further
+addresses on the uplink's wire, reach the VLANs the switch port carries, and send the host's traffic
+through such a device. Listing the types `vlan` and `macvlan` as unmanaged would refuse it and every
+VLAN and macvlan on a lab port with it. A filter of the product's own on what leaves the uplink
+would be a new mechanism (an nftables egress rule on the parent dropped both children's frames,
+measured on kernel 6.17; the hook needs kernel 5.16). Neither is built.
 
-So a holder can still redirect the host's traffic and names, and cut it off from the controller,
-across a reboot; then no converge reaches it and it is mended at the console. Part of this is open
-to a user in no group too, by NetworkManager's default for a profile of their own
-(`settings.modify.own`) [1]. This record does not close that. Configuring routes and name servers of
-connections **is** the right, and polkit cannot tell one connection from another (B). What A gives:
-the uplink's link, its addresses and what its DHCP and router hand out are changed by root alone,
-and neither a slip in the network menu nor "networking off" takes the machine off its network. It
-does not make the right safe to give to someone who must not be trusted with the host's traffic.
+**2.2 A virtual device of its own.** WireGuard, dummy and loopback sit on no port and are **closed**:
+their types stand on the unmanaged list, and a profile of them does not come up (measured on both
+releases). The price lies outside the lab ports: no WireGuard connection through NetworkManager on
+such a host for anyone; a tunnel `wg-quick` brings up for root is none of NetworkManager's.
+**Limit:** a bridge is how lab ports are bridged, and with no port it still comes up with its
+addresses and routes (measured on 1.52.1: the routes enter the table marked `linkdown`, which the
+kernel uses unless told otherwise); so does a veth pair, which listing would not help while the
+bridge stays. A VPN that is a NetworkManager plugin runs over a lab port with the routes it brings.
+
+**2.3 Routes and routing rules through a lab port. Limit.** A profile states a default route with a
+metric below the uplink's, a route for any prefix, the uplink's subnet and the controller's among
+them, and routing rules with a priority of their own [12] (measured: metric 1 and priority 0 enter
+the kernel). A default in NetworkManager's configuration applies only where a profile says nothing
+[8]. A rule or table pinned outside NetworkManager can prefer the uplink for destinations the product
+knows, but a more specific route beats a default, and which prefixes lie behind a lab port the model
+does not say: no configuration tells a route a lab device needs from one that takes the host's
+traffic. The metric of 90 keeps a lab port's own default route behind the uplink's: it guards against
+accident, not intent.
+
+**2.4 Name servers that take every lookup. Limit.** With the uplink claiming every lookup (item 6
+of the way above) no profile takes them from it. A profile with a negative DNS priority or the search
+domain `~.` still has `systemd-resolved` ask its servers for every lookup as well [12] (measured),
+and an answer of theirs counts. A profile's own value beats NetworkManager's defaults. Closing it
+means NetworkManager never configuring the resolver, so that no name server of a lab port or a VPN
+is used at all. Not built. The uplink's claim has the same effect the other way round: a resolver
+meant to take every lookup alone, a mesh client's or a VPN's, now shares them with the uplink's.
+
+**2.5 The host name and the global DNS settings. Closed.** The polkit rule grants every action of
+NetworkManager but `settings.modify.hostname` and `settings.modify.global-dns`, which stay with
+NetworkManager's default, an administrator's authentication [1] (not measured: polkit was off).
+
+**2.6 A user in no group. Limit.** By NetworkManager's own polkit policy a user of a local session
+keeps connections of their own (`settings.modify.own`), which can do what 2.1 to 2.4 describe, and
+may connect, disconnect and reapply devices (`network-control`) [1] (by reading). The uplink is
+closed to them as to a holder. Closing the rest means the product's rule demands an administrator's
+authentication for those two actions from everyone without the right: no connection of one's own, no
+joining a Wi-Fi, no connecting or disconnecting without it. Not built.
+
+**2.7 Removing a bond uplink.** A bond is a software device, and NetworkManager's request to delete
+one asks for `network-control` alone, not whether the device is managed [9] (measured on both
+releases: `nmcli device delete` removed an unmanaged bond). Nothing in NetworkManager's
+configuration refuses it. A udev rule of the role has networkd reload and take the members again
+when the bond uplink goes (measured: those two commands rebuild it with networkd 257; the udev rule
+itself has not run). **Limit:** the uplink is down until then, and again as often as it is asked for.
+A plain uplink is a physical port and cannot be deleted.
+
+**2.8 NetworkManager's netplan files. Closed** for what brings the uplink up. Ubuntu 24.04's
+NetworkManager takes a connection file named `netplan-<id>` for netplan's definition `<id>` and
+deletes that definition with it, and it imports a virtual device under its interface name. Measured
+with 1.46.0: adding an unsaved connection named `netplan-<uplink>` and deleting it removed the
+uplink's definition from the product's file, and a bond connection on a bond uplink's name hands the
+definition to NetworkManager at the next `netplan generate`. With the units pinned in `/etc` networkd brings the uplink up regardless
+(measured for the removed definition), and NetworkManager's list still names it; the next converge
+restores the file. A saved connection that makes `netplan generate` fail by taking the uplink's name
+does not stop the boot, and the converge removes it. A saved connection with an MTU or wake-on-LAN
+for the uplink's name makes netplan write a `.link` under `/run`, which udev would read only for a
+port whose kernel name is already that name; not tried on a host.
 
 ### 3. Which hosts, and what a site states
 
@@ -138,68 +230,31 @@ does not make the right safe to give to someone who must not be trusted with the
 
 ### 4. At a site's repin
 
-Nothing to edit. The next converge rewrites the netplan and applies it, with the session surviving
-as at any netplan change. From then on, on every such host:
-
-- NetworkManager does not count the uplink and, with no other connection of its own, reports the
-  machine as disconnected [2]: its network menu has no wired connection to show, and a program
-  that asks NetworkManager may take the machine as offline;
-- a VPN that is a NetworkManager plugin (OpenVPN, IPsec) does not start while no connection of
-  NetworkManager's carries a default route [2]. A WireGuard profile does;
-- the host's autoconfigured IPv6 address and its DHCPv6 identity may differ from before;
-- a boot with the uplink's cable out waits for networkd's wait-online.
-
-### Questions for the operator
-
-**Q1. Does the uplink leave NetworkManager, at this price?**
-About: today the holders of `network-admin`, and for part of it any user at the machine, can
-change a workstation's uplink. Where: `network_interfaces` and `netconfig.netplan`, sections 1, 2
-and 4.
-Options: (a) A, on every host whose netplan the product writes; routes and names stay changeable
-through other ports and virtual devices, and the entitlement's texts say so. (b) Nothing changes:
-the right goes on including the uplink.
-Recommendation: (a). It is the one way of the three that holds.
-Consequence of (a): nobody but root changes the uplink through NetworkManager; the desktop shows
-the machine without its wired connection and some programs may think it offline; plugin VPNs do
-not start over the uplink alone; and a holder can still redirect the host's traffic, which matters
-where a whole role holds the right.
-Blocked: building it.
-
-**Q2. Is the check durable?**
-About: the check the build writes. Where: the netplan and the NetworkManager files of a host.
-Options: (a) `a_workstations_uplink_is_not_networkmanagers`: on every host whose netplan the
-product writes, the netplan gives the uplink and a bond's members to networkd, the unmanaged list
-names each of them, and no NetworkManager profile for them is written. (b) None.
-Recommendation: (a). Consequence: it is a check of the derived files; that a real NetworkManager
-refuses the holder stays a check by hand. Blocked: nothing; no test now.
+Nothing to edit. The next converge rewrites the netplan and applies it, the SSH session surviving as
+at any netplan change. What a site sees from then on:
+[../operate/repin.md#a-workstations-uplink-leaves-networkmanager](../operate/repin.md#a-workstations-uplink-leaves-networkmanager).
 
 ## Consequences
 
-Under A, to build: `netconfig.netplan` (renderer and the keys of item 5); `network_interfaces`
-(the unmanaged file, the BMC file's `+=`, the metric drop-in, `systemd-resolved`, the profile's
-template and task gone); the `description` and `user_text` of `network-admin` in the catalogue, the
-rule's comment, both role READMEs, [../network.md#interfaces](../network.md#interfaces),
-[../model/groups.md#entitlements](../model/groups.md#entitlements), the router advertisement text
-of [../model/hosts.md#router-advertisements](../model/hosts.md#router-advertisements) and the
-snapshots. The sentence of the roles record that nothing keeps the uplink out of NetworkManager
-then describes the past.
-
-Proposed text for `user_text`: "You may change network connections without a password. The
-machine's own wired connection is not among them, but what you set up can still redirect the
-machine's traffic and name lookups."
+- The check `a_workstations_uplink_is_not_networkmanagers` (`tests/network/test_host_network.py`)
+  holds the derived files: the netplan gives the uplink and a bond's members to networkd, the
+  unmanaged list names each and is only ever appended to, and the role writes no NetworkManager
+  profile. That a real host refuses a holder is a check by hand
+  ([../network.md#hand-check-the-uplink-of-a-workstation](../network.md#hand-check-the-uplink-of-a-workstation)).
+- The sentence of [roles-and-entitlements-follow-one-naming](roles-and-entitlements-follow-one-naming.md)
+  that nothing keeps the uplink out of NetworkManager describes the past.
+- The right is still not safe to give to someone who must not be trusted with the host's traffic:
+  2.1 and 2.3 redirect it or cut it off from the controller, across a reboot, after which no converge
+  reaches the host and it is mended at the console; 2.4 answers its lookups.
 
 ### Not verified
 
-No host, NetworkManager, netplan, networkd or resolver ran. Every statement about what is refused or
-still possible is read from source or manual, of the versions named. What Ubuntu or Debian patch was
-not read, apart from Debian's one polkit rule (groups `sudo` and `netdev` of an active local session
-change system connections without a password); NetworkManager newer than 1.46.0 was read for that
-rule and the actions' defaults only, and systemd older than 257 not at all. Open until tried on a
-host: that the uplink comes up under networkd with the same lease and routes, alone and as a bond;
-that the switch on a running host keeps it reachable; that both daemons share `systemd-resolved` on
-Debian; that no netplan file Ubuntu's NetworkManager writes for a connection a holder makes [14]
-reaches the uplink's networkd definition; what the desktop and its programs do with a disconnected
-NetworkManager; the refusals of section 1, as a user at the seat and as a holder.
+No workstation ran this. Open until tried on one: that the uplink comes up under networkd with the
+same lease and routes, alone and as a bond (the DHCP lease was not obtained in the runs; the
+advertised IPv6 address and route were); that the switch on a running host keeps it reachable; that
+both daemons share `systemd-resolved` on Debian; what the desktop and its programs do with a
+disconnected NetworkManager; every refusal and permission as a user at the seat and as a holder,
+polkit having been off; the udev rule of 2.7; Ubuntu 22.04, Ubuntu 26.04 and Debian 12 altogether.
 
 1. NetworkManager, the polkit actions:
    <https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/1.46.0/data/org.freedesktop.NetworkManager.policy.in.in>
@@ -216,7 +271,7 @@ NetworkManager; the refusals of section 1, as a user at the seat and as a holder
 7. netplan, `netplan_state_finish_nm_write`: <https://github.com/canonical/netplan/blob/1.1.2/src/nm.c>
 8. NetworkManager.conf, `unmanaged-devices`, `managed` and `+=`:
    <https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/1.46.0/man/NetworkManager.conf.xml>
-9. NetworkManager, `_get_managed_by_flags`:
+9. NetworkManager, `_get_managed_by_flags` and `impl_device_delete`:
    <https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/blob/1.46.0/src/core/devices/nm-device.c>
 10. systemd 257, `systemd.network(5)`, `IPv6AcceptRA=` and `[IPv6AcceptRA] RouteMetric=`:
     <https://www.freedesktop.org/software/systemd/man/257/systemd.network.html>

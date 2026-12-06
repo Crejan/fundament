@@ -24,7 +24,7 @@ Options of each role: `ansible-doc -t role`; the traps are in each role's README
 | `mesh_inventory.yml` | the mesh account read (GET only) and classified, a report in the run's output directory; the operator's alone | `mesh_provider` (a site with several) |
 
 Filters: `opnsense.py` (comparing intended policy with what the API reports, takeover), `netbird.py`
-(a mesh account against the model), `ptp.py`, `netplan.py` (the saved connections that stay a
-user's). Module: `netbird_info` (the account, read). Lookup: `model` (`mesh`, `mesh_wanted`).
+(a mesh account against the model), `ptp.py`, `netplan.py` (what of a netplan is networkd's, and the
+saved connections that stay a user's). Module: `netbird_info` (the account, read). Lookup: `model` (`mesh`, `mesh_wanted`).
 Derivations live in `fundament_model.netconfig`, `fundament_model.opnsense` and
 `fundament_model.mesh`.

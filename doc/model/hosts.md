@@ -207,7 +207,10 @@ other interface takes none. Off turns them off everywhere, a `slaac`
 segment included. Every renderer that writes RA settings reads this one
 function; today that is the hypervisor's `/etc/network/interfaces`
 (`fundament.virt.proxmox`), which turns RAs and autoconf off on a bridge
-with ports outside the list.
+with ports outside the list. The netplan the product writes for other hosts
+does not read it: its uplink takes advertisements whatever the switch says,
+and its drop-in keeps their routes at the metric of the uplink's leases
+([../network.md#interfaces](../network.md#interfaces)).
 
 `slaac` is the segment's fact that its router (a device, say a consumer
 router announcing the provider's delegated prefix) announces prefixes. It

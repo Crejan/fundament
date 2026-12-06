@@ -7,7 +7,7 @@ argument_specs:
         type: list
         elements: str
         required: true
-        description: The groups whose members take every NetworkManager action without
+        description: The groups whose members take the NetworkManager actions without
           authentication, the group of the entitlement bringing the right network-connections
           and on a directory site the roles that hold it; their members are the directory's
           or the host's. Bound.

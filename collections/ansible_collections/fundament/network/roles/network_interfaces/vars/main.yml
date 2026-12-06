@@ -1,0 +1,5 @@
+---
+# The units netplan writes for what is networkd's in this netplan.
+_network_interfaces_units: >-
+  {{ network_interfaces_netplan | fundament.network.netplan_networkd
+     | dict2items | map(attribute='value') | flatten }}

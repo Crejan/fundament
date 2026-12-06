@@ -44,20 +44,36 @@ else the one lease) with DHCP on both families and `critical`; a bond with its p
 on one port fails the binding. A host with no uplink is a refusal. A port with no stanza stays the
 user's.
 
+**The uplink is not NetworkManager's**
+([adr/workstation-uplink-is-not-networkmanagers.md](adr/workstation-uplink-is-not-networkmanagers.md)).
+The uplink, and the member ports of a bond uplink, are `renderer: networkd`; every other port is
+NetworkManager's. The role makes that hold:
+
+- `/etc/NetworkManager/conf.d/zz-fundament-uplink.conf` names them in `unmanaged-devices`, which no
+  client of NetworkManager can overrule, with the types `wireguard`, `dummy` and `loopback`. Any other
+  file that sets that key appends (`+=`), or it replaces the list.
+- Their networkd units are rendered from the product's netplan file alone and pinned in
+  `/etc/systemd/network`, where no netplan file a client of NetworkManager writes or deletes reaches
+  them. The uplink's drop-in keeps its advertised routes ahead of another wired port (metric 90, as its
+  DHCP routes), its advertised search list, and every lookup no other port's search domain claims.
+- `systemd-resolved` resolves for networkd and NetworkManager alike, and networkd leaves the routing
+  rules of NetworkManager's profiles alone.
+- A udev rule has networkd rebuild a bond uplink that was removed.
+
 The role removes every other file in `/etc/netplan`, so that an installer's or cloud-init's cannot fight
 the product's. It keeps what NetworkManager saved: on Ubuntu 24.04 a connection a user saves lives as
 `/etc/netplan/90-NM-<uuid>.yaml` and nowhere else; the NetworkManager of Debian 12 and 13 and of Ubuntu
 22.04 keeps it under `/etc/NetworkManager`, which the role does not clear. A saved file goes all the same
 when a definition in it bears the name of a port with a stanza (the uplink, a bond and its members, a port
-the model gives an address, `dhcp` or `mtu`) or matches that name: a user's change to such a port, or a
-further connection for it, lasts until the next converge. A saved connection that names no port, or names
-one by its MAC only, stays, and NetworkManager may bring it up on any port it fits, the uplink included.
+the model gives an address, `dhcp` or `mtu`) or matches that name, or puts a device on the uplink or a
+bond member (a VLAN there, a peer or port list naming it): a user's change to such a port, or a further
+connection for it, lasts until the next converge. A saved connection that names no port, or names one by
+its MAC only, stays; NetworkManager cannot bring it up on the uplink.
 
-`workstation_network` grants every NetworkManager action to the group of the entitlement
+`workstation_network` grants the NetworkManager actions to the group of the entitlement
 `network-admin` ([model/groups.md#entitlements](model/groups.md#entitlements)) and, on a directory site,
-to the roles that [hold](model/groups.md#what-a-role-holds) it. The grant is not limited to
-such ports: NetworkManager renders the netplan, the uplink included, so a holder can change the uplink too,
-and its root-owned profile file does not stop them.
+to the roles that [hold](model/groups.md#what-a-role-holds) it, but for the two on the machine's host
+name and global DNS settings, which still ask for an administrator.
 
 Inputs. `network_interfaces`, bound by `bind_network_interfaces`: `_pins`, `_netplan`, `_uplink`; by level:
 `_bond_parameters`, `_unmanage_bmc_nic`. `interface_pinning`: `_pins` (bound by `bind_interface_pinning` on
@@ -73,17 +89,75 @@ Traps:
   serial. A stale `10-<old>.link` matching the MAC outranks the new pin, so orphans go.
 - A typo in a MAC renders a `.link` udev ignores, and the netplan names a NIC that never appears: refused.
   A driver not yet loaded is no failure.
-- A non-critical uplink lets NetworkManager drop the lease during the apply. `netplan apply` drops the
-  session: async, reset, wait, read the job; check mode skips it.
+- A non-critical uplink can lose its lease during the apply. `netplan apply` drops the session: async,
+  reset, wait, read the job; check mode skips it.
+- NetworkManager reading its unmanaged list before netplan has handed the uplink to networkd would
+  leave the uplink to nobody: the file notifies no reload, the apply restarts both daemons.
+- `wg-quick` and other tunnels set up by root are untouched; a WireGuard connection of NetworkManager
+  does not come up on such a host, for anyone.
 - A file removed from `/etc/netplan` takes its connection with it at the next apply or boot, a saved Wi-Fi
   key included: NetworkManager's profile under `/run` is generated from it.
 - A secondary stanza is `optional`, or an unplugged cable holds the boot. `dhcp` there is IPv4 only: an
   advertisement on an experiment port must not add a default route.
-- Router advertisements: the netplan writes no `accept-ra`; the uplink's `dhcp6` (NetworkManager's
-  `auto`) takes them, as on a segment with `slaac: true` (`model/README.md`, segments). An address a host
+- Router advertisements: the netplan writes `accept-ra: true` on the uplink, which takes them, as on a
+  segment with `slaac: true` (`model/README.md`, segments). An address a host
   autoconfigures there is no model address: no DNS record, no firewall rule, no flow follows from it
   ([model/hosts.md#router-advertisements](model/hosts.md#router-advertisements)).
 - A cutover of the uplink to a bond wants a dead man's switch (an `at` job restoring the old netplan).
+
+### What network-admin reaches
+
+The right is meant for the lab ports: every port but the uplink and a bond uplink's members. The uplink's
+own configuration is root's: no connection changes its addresses, routes or name servers, and neither the
+network menu nor "networking off" takes it down. These go beyond the lab ports all the same, so give the
+right only to someone you trust with the machine's traffic:
+
+- **A VLAN or macvlan on top of the uplink.** A holder can put further addresses on the uplink's cable,
+  reach the VLANs its switch port carries, and send the machine's traffic through such a device.
+- **A bridge or veth pair with no port.** It carries whatever addresses and routes its connection states.
+- **Routes through a lab port.** A connection there can state a default route that beats the uplink's, a
+  route for any network, the uplink's and the controller's among them, and routing rules of its own. The
+  machine's traffic then leaves through that port, or goes nowhere; a converge may no longer reach it.
+- **A VPN that is a NetworkManager plugin**, over a lab port, with the routes it brings.
+- **Name servers.** The uplink's server is asked for every name. A connection can have its own server
+  asked for every name too (a negative DNS priority, the search domain `~.`), and its answer counts.
+- **Removing a bond uplink** (`nmcli device delete`). It is built again within moments, with the uplink
+  down meanwhile, as often as it is asked for.
+
+Without the right, a user at the machine keeps what NetworkManager grants anyone there: connections of
+their own, which can do the same through a lab port or on top of the uplink, and connecting and
+disconnecting devices, removing a bond uplink among them.
+
+A converge removes a saved netplan connection that names the uplink, or states a VLAN, a veth peer or a
+port list on it. Nothing else a holder set up is undone by one, a saved macvlan on the uplink included.
+
+### Hand check: the uplink of a workstation
+
+What only a workstation shows: nothing of the above ran on one. On a converged test workstation with a
+lab port free, its console or BMC at hand, as root unless said. Record commit, release and result.
+
+1. `networkctl status <uplink>`: `routable`, the network file under `/etc/systemd/network` with the
+   drop-in `50-fundament.conf`. `nmcli device status`: the uplink (and each bond member) `unmanaged`.
+2. `ip route show default` and `ip -6 route show default`: via the uplink, metric 90. `ip -4 addr show
+   <uplink>`: the reserved address. `resolvectl status`: the uplink with the lease's server and search
+   domain and `~.`.
+3. Reboot: the same, and `systemctl --failed` names no wait-online unit.
+4. As a holder of `network-admin` at the seat: `nmcli device set <uplink> managed yes`, then `nmcli
+   device status`: still `unmanaged`. `nmcli connection add type ethernet ifname <uplink> con-name t &&
+   nmcli connection up t` fails; `nmcli connection delete t`. `nmcli networking off`: the uplink keeps
+   its address; `nmcli networking on`. `nmcli general hostname test` asks for an administrator.
+5. As the holder: a connection with an address on the lab port comes up without a password and survives
+   `systemctl restart systemd-networkd` with its routes. With a DHCP server there that states a name
+   server: `resolvectl query <a public name>` is answered by the uplink's link.
+6. As the holder: `nmcli connection add type dummy ifname d9 con-name d ipv4.method manual
+   ipv4.addresses 192.0.2.9/32 && nmcli connection up d` fails, the device being unmanaged; `nmcli
+   connection delete d`.
+7. On a bond uplink: `nmcli device delete <bond>`, then within ten seconds `networkctl status <bond>`
+   is `routable` again with both members.
+8. As a user without the right at the seat: note what step 4 answers.
+9. On Debian: `readlink /etc/resolv.conf` points into `/run/systemd/resolve`, and names resolve.
+10. The desktop: what its network menu and a program that asks NetworkManager (a software updater, a
+    browser) make of a machine NetworkManager calls disconnected.
 
 ## ptp
 

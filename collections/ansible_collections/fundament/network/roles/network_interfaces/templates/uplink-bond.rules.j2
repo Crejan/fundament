@@ -1,0 +1,3 @@
+# Managed by fundament. NetworkManager removes a bond on request, one it does not manage
+# included; networkd builds it again only when told to.
+ACTION=="remove", SUBSYSTEM=="net", KERNEL=="{{ network_interfaces_uplink }}", RUN+="/usr/bin/networkctl reload", RUN+="/usr/bin/networkctl reconfigure {{ network_interfaces_netplan.bonds[network_interfaces_uplink].interfaces | join(' ') }}"

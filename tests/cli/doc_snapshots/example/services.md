@@ -15,7 +15,7 @@ names, service inputs, entitlements, certificate and person profiles, accounts.
 | <a id="identity-admins"></a>admins | role |  |  | yes | Operators of the site | may log in on every host; may log in on classes `hypervisor`, `workstation`, `bastion`; sudo grants `journal`, `wiki-admin`; VPN segment [remote](network/remote.md) |
 | <a id="identity-directory-admins"></a>directory-admins | builtin |  | 1500 |  |  |  |
 | <a id="identity-ent-cloud"></a>ent-cloud | entitlement | named by the site | 1600 |  | May book cloud nodes and log in on them | person profile `staff` |
-| <a id="identity-ent-network-admin"></a>ent-network-admin | entitlement | product entitlement network-admin |  |  | Take every NetworkManager action without authentication, on the uplink too. | entitlement `network-admin` |
+| <a id="identity-ent-network-admin"></a>ent-network-admin | entitlement | product entitlement network-admin |  |  | Change the network connections of a machine's other ports through NetworkManager without authentication; the uplink is not NetworkManager's. | entitlement `network-admin` |
 | <a id="identity-ent-realtime-use"></a>ent-realtime-use | entitlement | product entitlement realtime-use |  |  | Run realtime-scheduled code - RT priorities, locked memory, negative nice. | entitlement `realtime-use` |
 | <a id="identity-ent-recovery"></a>ent-recovery | entitlement | named by the site |  | yes | An open passkey recovery window | service [login](services.md#service-login), input `recovery_group` |
 | <a id="identity-ent-remote"></a>ent-remote | entitlement | named by the site |  | yes | A remote access certificate may be issued | certificate profile `remote` |
@@ -28,7 +28,7 @@ names, service inputs, entitlements, certificate and person profiles, accounts.
 
 | Entitlement | From | Group | What a holder gets | Brings | Lands on |
 |---|---|---|---|---|---|
-| network-admin | product | [ent-network-admin](#identity-ent-network-admin) | You may take every NetworkManager action without a password, on the machine's own network connection too. | right network-connections | [desk1](hosts/desk1.md) |
+| network-admin | product | [ent-network-admin](#identity-ent-network-admin) | You may change network connections without a password. The machine's own wired connection is not among them, but what you set up can still redirect the machine's traffic and name lookups. | right network-connections | [desk1](hosts/desk1.md) |
 | realtime-use | product | [ent-realtime-use](#identity-ent-realtime-use) | You may run realtime-scheduled code - realtime priorities, locked memory, a negative nice value. | limits rtprio 90, nice -20, memlock unlimited | [desk1](hosts/desk1.md) |
 
 ## Who logs in where

@@ -1,0 +1,7 @@
+# Managed by fundament. The uplink is networkd's. A device on this list cannot be made managed
+# through NetworkManager; the types on it are virtual devices that sit on no port.
+[main]
+dns=systemd-resolved
+
+[keyfile]
+unmanaged-devices+={% for port in network_interfaces_netplan | fundament.network.netplan_networkd %}interface-name:={{ port }},{% endfor %}type:wireguard,type:dummy,type:loopback
