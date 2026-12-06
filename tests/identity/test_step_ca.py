@@ -10,7 +10,7 @@ from pathlib import Path
 import yaml
 
 from fundament_model import load_site
-from fundament_model.bindings import bind_step_ca
+from fundament_model.bindings import Lookup, bind_step_ca
 
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / "collections" / "ansible_collections" / "fundament" / "identity" / "roles" / "step_ca"
@@ -63,6 +63,23 @@ def test_ca_json_with_a_login_provisioner(tmp_path):
                          "renewPeriod": "16h"}
     assert ca["logger"] == {"format": "json"}
     assert ca["dnsNames"][0] == "hv2.admin.example.net" and ca["address"] == ":443"
+
+
+def test_external_issuer_render_carries_no_client_name_as_id(tmp_path):
+    """The issuer assigns the id: the render carries the stored value, never the client's
+    name (`signer`) the site's own IdP would sign in under."""
+    site = tmp_path / "example-two"
+    shutil.copytree(SITES / "example-two", site)
+    text = (site / "site.yml").read_text().replace("providers:\n", (
+        "providers:\n  sso-issuer:\n    type: oidc-issuer\n"
+        "    issuer: https://login.example.net\n"))
+    (site / "site.yml").write_text(text)
+    services = (site / "services.yml").read_text().replace("  params: {oidc: false}\n", "")
+    (site / "services.yml").write_text(services)
+    assert bind_step_ca(load_site(site), "hv2")["step_ca_login_client_id"] == Lookup(
+        "service/signer/oidc-client-id")
+    login, _revoke = _render(**_bound(site))["authority"]["provisioners"]
+    assert login["clientID"] == "assigned-id"
 
 
 def test_ca_json_without_an_issuer():

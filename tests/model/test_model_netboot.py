@@ -99,7 +99,7 @@ def two_releases(copy):
     return copy.load()
 
 
-def test_the_boot_service_serves_one_medium_per_release_and_arms_the_hosts_own(copy):
+def test_the_boot_service_arms_a_host_with_its_releases_medium(copy):
     both = replace(two_releases(copy), automation_public="ssh-ed25519 AAAA x")
     bound = bind_pxe_server(both, "hv1")
     assert [(m["release"], m["version"]) for m in bound["pxe_server_ubuntu_media"]] == [
@@ -116,7 +116,7 @@ def test_the_boot_service_serves_one_medium_per_release_and_arms_the_hosts_own(c
     assert menu.count("/autoinstall/\" ") == 2
 
 
-def test_two_media_of_one_release_are_refused_naming_both(copy):
+def test_one_medium_per_ubuntu_release(copy):
     add_image(copy, "  second-installer: {kind: iso, os: ubuntu-24.04-server, arch: amd64, "
               'source: "http://images.example.org/other.iso", version: "24.04.4", '
               "cloud_init: none}\n")

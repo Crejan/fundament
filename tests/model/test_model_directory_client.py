@@ -9,7 +9,7 @@ import pytest
 
 from fundament_model import ModelError, monitored_units, role_list
 from fundament_model.bindings import bind_admin_keys
-from fundament_model.leaver import HAND_KEYS, NOT_ASKED, holders
+from fundament_model.leaver import HAND_KEYS, NOT_ASKED, holders, report
 from fundament_model.people import grants_on, realm_member
 from fundament_model.policy import flows_to
 from fundament_model.secret_slots import derive, host_slots
@@ -50,7 +50,7 @@ def bench(copy_hosted):
     return copy_hosted
 
 
-def test_a_host_without_the_directory_client_gets_no_client_and_no_slot_of_it(bench):
+def test_host_without_directory_client_gets_no_client_and_no_directory_secret(bench):
     site = bench.load()
     roles = {e.role.rpartition(".")[2] for e in role_list(site, "bench1")}
     assert "admin_keys" in roles
@@ -62,7 +62,7 @@ def test_a_host_without_the_directory_client_gets_no_client_and_no_slot_of_it(be
     assert "sssd.service" not in monitored_units(site, "bench1")
 
 
-def test_the_product_writes_no_holder_there(bench):
+def test_host_without_directory_client_gets_no_holder_from_the_product(bench):
     """Root's keys are the administrator's, placed by hand: no `root` person's key and no
     group's grant reaches the host, the automation key and a command account's grant do, and
     sshd keeps reading /root/.ssh/authorized_keys."""
@@ -77,14 +77,17 @@ def test_the_product_writes_no_holder_there(bench):
     assert not bind_admin_keys(site, "desk1")["admin_keys_no_directory_client"]
 
 
-def test_person_status_says_it_does_not_reach_the_hand_placed_keys(bench):
+def test_hand_keyed_root_is_never_reported_as_ended(bench):
     rows = {h.host: h for h in holders(bench.load(), "ann") if h.holder == HAND_KEYS}
     assert sorted(rows) == ["bench1", "bench2"]
     assert rows["bench1"].state == NOT_ASKED and rows["bench1"].ask is None
+    # No holder asks the hand-keyed root, so the report never says "nothing" for it.
+    reported = report(holders(bench.load(), "ann"), [])
+    assert {r["state"] for r in reported if r["holder"] == HAND_KEYS} == {NOT_ASKED}
     assert "/root/.ssh/authorized_keys" in rows["bench1"].do
 
 
-def test_the_class_gives_its_hosts_one_mok_pair_of_their_own(bench):
+def test_class_mok_pair_never_resolves_to_the_fleets(bench):
     site = bench.load()
     for key in MOK:
         shared = derive(site)[1]

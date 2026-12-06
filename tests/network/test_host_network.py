@@ -77,7 +77,7 @@ def _saved(section, name, port=None, **keys):
         name: {"renderer": "NetworkManager", **match, **keys}}}})
 
 
-def test_a_users_saved_connection_survives_and_an_installers_file_goes(site):
+def test_a_users_saved_connection_survives_a_converge(site):
     saved = {
         "wifi": _saved("wifis", "NM-1", "wl0"),
         "free-port": _saved("ethernets", "NM-2", "tp0"),

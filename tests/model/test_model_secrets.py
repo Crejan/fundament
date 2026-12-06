@@ -202,6 +202,27 @@ def test_the_store_checks_the_fixture_site(copy):
     assert "site/provider/dns-host/token" in gate.missing
 
 
+def test_external_issuer_missing_client_id_stops_the_converge(copy_hosted):
+    """Under an external issuer a gate's client id is a stop slot of the store: the gate names
+    a missing id as it names a missing secret, and nothing is changed."""
+    from secret_fakes import MemoryProvider
+
+    from fundament_secrets import Store
+
+    copy_hosted.append("site.yml", "secrets: {type: git-crypt}\n")
+    view = load_view(copy_hosted.root)
+    provider = MemoryProvider(type_="git-crypt")
+    store = Store(view, {"git-crypt": provider})
+    for d in view.slots:
+        if d.slot.required:
+            provider.data[d.ref] = b"x"
+    assert "service/chat/oidc-client-id" in provider.data and store.gate().missing == []
+    del provider.data["service/chat/oidc-client-id"]
+    before = dict(provider.data)
+    assert store.gate().missing == ["service/chat/oidc-client-id"]
+    assert provider.data == before
+
+
 @pytest.mark.parametrize("spec, problem", [
     ("{kind: service, auth: [password], shell: /bin/bash}",
      "account x-acct: a service account has no slot for auth password (slots.yml account "

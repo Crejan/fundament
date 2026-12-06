@@ -196,3 +196,43 @@ def test_a_site_role_that_takes_secrets_gets_no_inner_diff(diff_mode, takes_secr
         site_role_stage="/s", site_role_log="/l", site_role_remote=False,
         ansible_diff_mode=diff_mode, site_role_copy={"takes_secrets": takes_secrets})
     assert ("[diff]\nalways = True" in text) is diffs
+
+
+@pytest.mark.parametrize(("takes_secrets", "shown"), [(False, True), (True, False)],
+                         ids=["a_role_without_secrets_shows_it", "a_role_with_a_secret_shows_none"])
+def test_a_site_role_with_a_secret_shows_no_inner_debug_message(tmp_path, takes_secrets, shown):
+    """The real outer and inner run. The converge decides by the words `since it takes
+    secrets` in the play line site_role's template writes, so the role's own template writes
+    the inner play, and the debug message of a role held to no_log by nobody stays off the
+    terminal."""
+    stage = tmp_path / "stage"
+    (stage / "roles" / "inner" / "tasks").mkdir(parents=True)
+    (stage / "roles" / "inner" / "tasks" / "main.yml").write_text(yaml.safe_dump([
+        {"name": "Say it", "ansible.builtin.debug": {"msg": "INNER-DEBUG-MESSAGE"}}]))
+    templates = SITE_ROLE / "templates"
+    values = {"site_role_name": "inner", "site_role_short": "inner", "site_role_stage": str(stage),
+              "site_role_log": str(stage / "inner.log"), "site_role_remote": False,
+              "ansible_diff_mode": True, "site_role_copy": {"takes_secrets": takes_secrets}}
+    for name in ("play.yml", "ansible.cfg"):
+        (stage / name).write_text(jinja2.Environment(trim_blocks=True).from_string(
+            (templates / f"{name}.j2").read_text()).render(**values))
+    argv, env, run, _out = converge_playbook(tmp_path, {"tasks": [{
+        "name": "Run the role", "vars": {"fundament_inner_run": True},
+        "ansible.builtin.command": {"argv": [sys.executable, "-I", "-m", "ansible", "playbook",
+                                             "-i", "alpha,", "-c", "local", "play.yml"],
+                                    "chdir": str(stage)},
+        "environment": {"ANSIBLE_CONFIG": str(stage / "ansible.cfg")},
+        "changed_when": False}]})
+    for stream in (False, True):
+        if stream:
+            code, said = on_a_terminal(argv, env, run)
+        else:
+            done = subprocess.run(argv, env=env, cwd=run, capture_output=True, text=True,
+                                  check=False, timeout=300)
+            code, said = done.returncode, done.stdout + done.stderr
+        if "Local RPC server did not start" in said:
+            pytest.skip("ansible-playbook cannot start in the sandbox")
+        assert code == 0, said
+        # An ok task alone is one mark on a terminal, one line in a pipe.
+        assert ("TASK [Run the role]" in said) is (shown or not stream), said
+        assert ("INNER-DEBUG-MESSAGE" in said) is shown, said

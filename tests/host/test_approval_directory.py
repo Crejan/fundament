@@ -98,7 +98,7 @@ def test_hosted_a_person_is_active_who_is_found_in_a_group(directory):
     assert (env["LDAPTLS_CERT"], env["LDAPTLS_KEY"]) == ("/c.crt", "/c.key")
 
 
-def test_a_holding_roles_members_count_as_the_groups_and_a_role_gone_changes_nothing(directory):
+def test_a_held_group_reaches_every_reader_of_it_in_the_directory_sync(directory):
     settings, out, answers, _fail, _calls = directory
     cfg = settings("freeipa", groups=["operators"], holders={"operators": ["team"]})
     assert approval_directory.main(["--settings", cfg]) == 0

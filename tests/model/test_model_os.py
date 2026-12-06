@@ -87,10 +87,13 @@ def test_the_table_refuses(copy, families, definitions, problem):
     fails(copy, problem)
 
 
+def test_managed_host_without_os_or_default_is_refused(copy):
+    copy.replace("hosts/anchor1.yml", "os: debian-12\n", "")
+    fails(copy, "machine anchor1: managed, so it states os: <definition> in its host file or "
+                "takes default_os: <definition> of site.yml, which states none")
+
+
 @pytest.mark.parametrize("host, old, new, problem", [
-    ("anchor1", "os: debian-12\n", "",
-     "machine anchor1: managed, so it states os: <definition> in its host file or takes "
-     "default_os: <definition> of site.yml, which states none"),
     ("anchor1", "os: debian-12\n", "os: plan-9\n",
      "machine anchor1: os plan-9 is no definition (there are debian-12"),
     ("anchor1", "os: debian-12\n", "os: duskos-99\n", "os duskos-99 is no definition"),
@@ -159,7 +162,7 @@ def test_a_local_sites_bastion_on_rhel_runs_no_identity_row(copy_two):
     assert not set(IDENTITY) & set(roles(site, "jump"))
 
 
-def test_a_host_without_os_takes_the_sites_default_and_a_stated_os_wins(copy_two):
+def test_managed_host_without_os_takes_site_default(copy_two):
     # The fixture states `default_os: debian-12`; desk1 and quorum name no os of their own.
     site = copy_two.load()
     for host in ("desk1", "quorum"):
@@ -167,12 +170,15 @@ def test_a_host_without_os_takes_the_sites_default_and_a_stated_os_wins(copy_two
     assert inventory(site).hosts["desk1"]["fundament_os"]["name"] == "debian-12"
     assert guest(site, "quorum").image.os == "debian-12"
     assert os_of(site, "lab1") is None  # not managed: nothing is given to it
+
+
+def test_stated_host_os_wins_over_site_default(copy_two):
     copy_two.replace("hosts/desk1.yml", "kind: machine\n", "kind: machine\nos: debian-13\n")
     site = copy_two.load()
     assert (os_of(site, "desk1").name, site.hosts["desk1"].os_defaulted) == ("debian-13", False)
 
 
-def test_a_default_never_picks_a_guest_an_image_of_another_os(copy_two):
+def test_site_default_never_gives_guest_image_of_another_os(copy_two):
     copy_two.replace("site.yml", "default_os: debian-12\n", "default_os: debian-13\n")
     fails(copy_two, "container quorum: os debian-13 (site.yml default_os): no image of virt.yml")
     copy_two.replace("hosts/quorum.yml", "  vmid: 250\n",
