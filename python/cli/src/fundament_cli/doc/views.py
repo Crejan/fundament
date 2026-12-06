@@ -34,7 +34,7 @@ from fundament_model import (
     shares_for_class,
     wireguard_peers,
 )
-from fundament_model.bindings import Refusal, bind_opnsense_converge, smart_scraped
+from fundament_model.bindings import Refusal, bind_opnsense_converge, smart_alerted, smart_scraped
 from fundament_model.derived import ADMITS, APPLIED, COVERED, OFF, implicit_flows
 from fundament_model.edge import is_proxy, publications
 from fundament_model.entities import AT_HOST, Flow, Ref, Site
@@ -499,6 +499,13 @@ def host_serves(site: Site, name: str, link: Linker) -> dict[str, list[dict[str,
 SMART_ROLE = "fundament.observability.smart_exporter"
 
 
+def _smart_row(site: Site, name: str) -> str:
+    """Which of the two things a SMART warning needs is missing; empty where smartd is off."""
+    if smart_alerted(site, name):
+        return ""
+    return "no_receiver" if smart_scraped(site, name) else "unscraped"
+
+
 def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
     h = site.hosts[name]
     hw = site.catalogue.hardware.get(h.hardware or "")
@@ -553,7 +560,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "firewall": name in (pages := firewall_hosts(site))[0] or name in pages[1],
         "unenforced": firewall_state(site, name),
         "vulnerabilities": [{"scanner": s, "file": f} for s, f in findings_files(site, name)],
-        "smart_unread": any(r.role == SMART_ROLE for r in roles) and not smart_scraped(site, name),
+        "smart": _smart_row(site, name) if any(r.role == SMART_ROLE for r in roles) else "",
         "logins": host_logins(site, name), "commands": host_commands(site, name, link),
         "hand_keyed": name in hand_keyed(site),
         "serves": host_serves(site, name, link),

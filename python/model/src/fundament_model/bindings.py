@@ -3329,6 +3329,16 @@ def _mails(site: Site, logins: Any) -> list[str]:
             if p in site.persons and site.persons[p].enabled and site.persons[p].mail]
 
 
+def _chat_stream(chat: Any) -> str | Refusal:
+    """The stream of the chat receiver; empty without one."""
+    if chat is None:
+        return ""
+    stream: str | Refusal = str(chat.settings.get("stream", "")) if chat.driver == "zulip" else (
+        Refusal(f"receiver {chat.name}: driver {chat.driver} has no bridge; the product ships "
+                "zulip"))
+    return Refusal(f"receiver {chat.name}: settings carry no stream") if stream == "" else stream
+
+
 def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
     """The receivers, each off unless declared: "no receiver" is silence (decision 23 (1))."""
     require_host(site, host)
@@ -3336,12 +3346,7 @@ def bind_alertmanager(site: Site, host: str) -> dict[str, Any]:
     domain = site.info.base_domain
     digest = obs.receivers.get((obs.digest or {}).get("receiver", ""))
     chat, issues = alert_receiver(site, "chat"), alert_receiver(site, "issues")
-    stream: str | Refusal = ""
-    if chat is not None:
-        stream = str(chat.settings.get("stream", "")) if chat.driver == "zulip" else Refusal(
-            f"receiver {chat.name}: driver {chat.driver} has no bridge; the product ships zulip")
-        if stream == "":
-            stream = Refusal(f"receiver {chat.name}: settings carry no stream")
+    stream = _chat_stream(chat)
     subscribers: list[str] = []
     if chat is not None:
         group = [p.login for p in site.persons.values() if chat.group in (p.groups or ())]
@@ -3433,12 +3438,29 @@ def smart_scraped(site: Site, host: str) -> bool:
         for t in _targets(site))
 
 
+def smart_alert_delivered(site: Site) -> bool:
+    """Whether a warning of the `smart` pack reaches a receiver: an alerting service that is
+    not parked, and a chat stream or a digest mail with a person and the relay. The routes of
+    the alertmanager role send every warning to those and to nothing else."""
+    obs = site.observability
+    digest = obs.receivers.get((obs.digest or {}).get("receiver", ""))
+    chat = isinstance(stream := _chat_stream(alert_receiver(site, "chat")), str) and stream != ""
+    mail = bool(obs.relay) and digest is not None and bool(_mails(site, digest.persons))
+    return any(not site.hosts[a].parked for a in providers_of(site, "alerting")) and (chat or mail)
+
+
+def smart_alerted(site: Site, host: str) -> bool:
+    """Whether the host's SMART warnings reach someone through the metrics: scraped, and the
+    alert has a receiver. Only there smartd is switched off."""
+    return smart_scraped(site, host) and smart_alert_delivered(site)
+
+
 def bind_smart_exporter(site: Site, host: str) -> dict[str, Any]:
-    """The kit's textfile directory, where the disk health metrics land, and whether a metrics
-    server reads them: smartd goes only there."""
+    """The kit's textfile directory, where the disk health metrics land, and whether the
+    warnings of the `smart` pack reach a receiver: smartd goes only there."""
     require_host(site, host)
     return {"smart_exporter_textfile_dir": _level_value(site, host, TEXTFILE_DIR),
-            "smart_exporter_scraped": smart_scraped(site, host)}
+            "smart_exporter_alerted": smart_alerted(site, host)}
 
 
 def bind_psu_exporter(site: Site, host: str) -> dict[str, Any]:

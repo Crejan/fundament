@@ -686,20 +686,29 @@ its console at hand first and run
 | autoconfigured IPv6 address, DHCPv6 identity | may differ from before |
 | a boot with the uplink's cable out | waits for networkd's wait-online |
 
-### smartd stays on where nothing reads the SMART metrics
+### smartd stays on where no SMART warning reaches a receiver
 
 From the release where `smart_exporter` switches smartd off only on a host a metrics server
-scrapes ([../observability.md#smart-warnings](../observability.md#smart-warnings)). No site file
-changes. The next converge of each host of kind `machine` does one of two things:
+scrapes, and only where the `smart` pack's alerts reach a receiver
+([../observability.md#smart-warnings](../observability.md#smart-warnings)). No site file
+changes. The pack gains alerts for the drive's overall health, pending and offline-uncorrectable
+sectors, the error log, the NVMe critical warning, NVMe media errors and wear. The next converge
+of each host of kind `machine` does one of two things:
 
 | The host | The converge | Then |
 |---|---|---|
-| a `prometheus` provider of the site is not parked and the host provides `node-exporter` | stops and disables smartd, as before | the `smart` pack and the SMART dashboard are the warning |
+| a `prometheus` provider of the site is not parked, the host provides `node-exporter`, the site has an `alerting` provider that is not parked, and observability.yml gives a chat receiver with a stream, or a digest receiver with a person who has a mail address and a `relay` | stops and disables smartd, as before | the `smart` pack is the warning, and sends it to that receiver |
 | any other | enables and starts smartd, also where an earlier converge switched it off; says `Say that smartd stays` | smartd's mail is the warning |
+
+What a site sees: a site with a metrics server, an alerting service and a receiver keeps smartd
+off and gets the new alerts. A site with a metrics server but no alerting service or no
+receiver, which had smartd off and nothing in its place for these warnings, gets smartd back.
+A site without a metrics server is as before.
 
 | What | Change |
 |---|---|
-| `fundament doc` | the page of each such host has a `SMART warnings` row |
+| `fundament doc` | the page of each such host has a `SMART warnings` row, which says whether no metrics server reads the host or the alerts reach no receiver |
+| the metrics server | `smartmon_error_log_count` is new in the exporter's file; the alerts `SmartHealthFailed`, `SmartPendingSectors`, `SmartOfflineUncorrectable`, `SmartErrorLogGrowing`, `SmartNvmeCriticalWarning`, `SmartNvmeMediaErrors` and `SmartNvmeWearHigh` are new, the last with the pack parameter `smart_nvme_percentage_used_warn` (default 90) |
 | each such host, `command -v mail` | no `/usr/bin/mail` means smartd's warning stays in the journal; install `bsd-mailx` or `mailutils` and route root's mail, or accept that |
 | `fundament converge --check` | smartd's units listed as changed on a host an earlier converge switched off |
 | a host where smartd finds no disk to monitor | the converge fails at `Keep smartd on` on that host |

@@ -43,8 +43,10 @@
 {% for v in h.vulnerabilities %}
 | Vulnerabilities | scanned daily on {{ link("host", v.scanner) }}, which lists every finding in `{{ v.file }}` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="{{ h.name }}"}` |
 {% endfor %}
-{% if h.smart_unread %}
+{% if h.smart == "unscraped" %}
 | SMART warnings | leave this host by smartd's mail only, if the host can send it: no metrics server of the site scrapes the host's SMART metrics, so smartd stays on |
+{% elif h.smart == "no_receiver" %}
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: a Prometheus server of the site reads the host's disk health, but the `smart` pack's alerts reach no receiver (the site needs an alerting service that is not parked, and a chat stream or a digest mail with its relay and a person), so smartd stays on |
 {% endif %}
 {% if h.firewall %}
 | Firewall | [rule set](../firewall/{{ h.name }}.md){% if h.unenforced %}, not enforced: {{ h.unenforced }}{% endif %} |

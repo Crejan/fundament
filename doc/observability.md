@@ -148,26 +148,60 @@ Rendering and syntax checks only, on a copy of the fixture with every service de
 
 A drive's warning leaves a host by one of two ways. The packaged daemon, smartd, watches the
 drive and mails what it finds. `smart_exporter` publishes the drive's metrics to the node
-exporter's textfile directory and runs the self-test timers; the `smart` pack and the SMART
-dashboard read what it publishes. The role switches smartd off only where something reads that
-file:
+exporter's textfile directory and runs the self-test timers; the `smart` pack alerts on what it
+publishes, and the SMART dashboard shows it. The role switches smartd off only where both hold:
+something reads that file, and the pack's alerts reach someone.
 
 | Host | smartd | A SMART warning leaves the host by |
 |---|---|---|
-| a metrics server of the site scrapes it (the site has a `prometheus` provider that is not parked, and the host provides `node-exporter`) | stopped and disabled | the `smart` pack: a failed self-test, or none for `smart_selftest_max_power_on_hours` ([pack parameters](#pack-parameters)) |
+| a metrics server of the site scrapes it (the site has a `prometheus` provider that is not parked, and the host provides `node-exporter`), and the pack's alerts reach a receiver (below) | stopped and disabled | the `smart` pack ([alerts](#what-the-smart-pack-alerts-on)) |
+| a metrics server scrapes it, and no receiver would get the alerts | enabled and started, as the package sets it up | smartd's mail |
 | any other host of kind `machine` | enabled and started, as the package sets it up | smartd's mail |
 
-A host an earlier converge switched off gets smartd back at the next converge where it is not
-scraped. Where a release ships both `smartmontools.service` and `smartd.service` (Ubuntu 24.04),
-the first is enabled, which makes the second its alias. The play says that smartd stays
-(`Say that smartd stays`), and the host's page carries a `SMART warnings` row. It is no
-finding ([model/findings.md](model/findings.md)): a site without a metrics server is a state it
-may choose. The self-test timers run either way; smartd's default configuration
-reports a failed self-test.
+The alerts reach a receiver where the site has an `alerting` service whose host is not parked
+and observability.yml gives a chat receiver with a stream (the `zulip` driver), or a digest
+receiver with a person who has a mail address and a `relay`. The alertmanager role sends every
+`warning` and `critical` alert to those and to nothing else; a site without either has the
+alerts fall to the receiver that sends nothing, which is why smartd then stays.
 
-What the `smart` pack does not cover, smartd's mail did: the drive's overall health, usage
-attributes, the error log, pending and uncorrectable sectors, NVMe critical warnings. The SMART
-dashboard shows the health and the NVMe counters; no alert stands on them.
+A host an earlier converge switched off gets smartd back at the next converge where its
+warnings do not reach a receiver. Where a release ships both `smartmontools.service` and
+`smartd.service` (Ubuntu 24.04), the first is enabled, which makes the second its alias. The
+play says that smartd stays (`Say that smartd stays`), and the host's page carries a `SMART
+warnings` row that says which of the two holds: no metrics server scrapes the host, or the
+alerts reach no receiver. It is no finding ([model/findings.md](model/findings.md)): a site
+without a metrics server or an alerting receiver is a state it may choose. The self-test timers
+run either way; smartd's default configuration reports a failed self-test.
+
+The check `a_host_keeps_a_smart_warning_someone_reads` reads the route off the alertmanager
+role's own template: for every host that runs the role, smartd stays, or every alert of the
+pack leaves the routing tree for a receiver other than the discarding one.
+
+### What the smart pack alerts on
+
+What smartd's default configuration (`-a`) reports, as far as the exporter exposes it:
+
+| Alert | Fires when | Severity | smartd's check |
+|---|---|---|---|
+| `SmartSelfTestFailed` | `smartmon_selftest_last_failed == 1` for 30m | warning | self-test log |
+| `SmartSelfTestOverdue` | no self-test for `smart_selftest_max_power_on_hours` | warning | none; the timers' health |
+| `SmartHealthFailed` | `smartmon_device_smart_healthy == 0` for 5m | critical | `-H` |
+| `SmartPendingSectors` | `smartmon_current_pending_sector > 0` for 1h | warning | `-C 197` |
+| `SmartOfflineUncorrectable` | `smartmon_offline_uncorrectable > 0` for 1h | warning | `-U 198` |
+| `SmartErrorLogGrowing` | `delta(smartmon_error_log_count[1d]) > 0` | warning | `-l error` |
+| `SmartNvmeCriticalWarning` | `smartmon_nvme_critical_warning > 0` for 5m | critical | NVMe critical warning |
+| `SmartNvmeMediaErrors` | `increase(smartmon_nvme_media_errors[1d]) > 0` | warning | NVMe media errors |
+| `SmartNvmeWearHigh` | `smartmon_nvme_percentage_used >= smart_nvme_percentage_used_warn` for 1h | warning | none; wear, near its end |
+
+`smartmon_error_log_count` is the ATA error count from `smartctl -l error`, or the NVMe error
+information log's entry count from the health log. A day's window on the growth alerts keeps them
+up past the slow tier's period; they end when the count stops moving. The alerts of severity
+`critical` also open an issue where the site has an issues receiver.
+
+What the exporter cannot give, and so no alert stands on: smartd's usage-attribute failure
+(`-f`, an attribute at or under its threshold now), and the changes of attribute values it logs
+(`-t`). Reallocated sectors and UDMA CRC errors are exposed and shown on the
+SMART dashboard; smartd's default does not alert on them either.
 
 ### Where smartd's mail goes
 
@@ -429,6 +463,7 @@ A service left out leaves its role out. "Default" is what applies when the row i
 | `updates` | `overdue_seconds` | 2592000 | 30 days |
 | `certificates` | `cert_warn_days`, `cert_critical_days` | 21, 7 | a converge-time leaf renews 30 days out, a short-lived one at two thirds: 21 left is a renewal that did not run, 7 an outage within the week |
 | `smart` | `smart_selftest_max_power_on_hours` | 336 | several weekly tests, in power-on hours |
+| `smart` | `smart_nvme_percentage_used_warn` | 90 | the vendor's endurance estimate; the replacement is planned before 100 |
 | `psu` | `psu_redundancy_for`, `psu_multiple_feeds_for`, `psu_failure_for`, `psu_collector_failing_for` | 5m, 2m, 5m, 1h | rides out a reseat; several feeds are a circuit |
 | `ups` | `ups_onbattery_for`, `ups_onbattery_critical_for` | 2m, 5m | a missed sample; past that a cut |
 | `ups` | `ups_fault_flag_regex` | `ALARM\|OFF\|BYPASS\|CAL` | no protection, or the UPS says so |

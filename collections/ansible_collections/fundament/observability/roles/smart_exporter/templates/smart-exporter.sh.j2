@@ -31,10 +31,11 @@ for line in "${DEVS[@]:-}"; do
   typ=${line#*$'\t'}
   [ -z "$dev" ] && continue
   smartctl -j -H -A -i "$dev" -d "$typ" > "$WORK/$N.json" 2>/dev/null
-  # Self-test capability (-c) and log (-l selftest) in a SEPARATE query on
-  # purpose: a device that refuses either must not be able to take the health
-  # query down with it. An empty file here costs only the selftest_* metrics.
-  smartctl -j -c -l selftest "$dev" -d "$typ" > "$WORK/$N.st.json" 2>/dev/null
+  # Self-test capability (-c) and the logs (-l selftest, -l error) in a SEPARATE
+  # query on purpose: a device that refuses any of them must not be able to take
+  # the health query down with it. An empty file here costs only the selftest_*
+  # and error log metrics.
+  smartctl -j -c -l selftest -l error "$dev" -d "$typ" > "$WORK/$N.st.json" 2>/dev/null
   NAMES[$N]=$(basename "$dev")
   TYPES[$N]=$typ
   JSONS[$N]="$WORK/$N.json"
@@ -65,6 +66,20 @@ emit_st() {
     v=$(jqv "$path" "${STJSONS[$d]}")
     [ -n "$v" ] && printf 'smartmon_%s{device="%s"} %s\n' \
       "$metric" "$(prom_escape "${NAMES[$d]}")" "$v"
+  done
+}
+
+# The error log's entry count, which smartd's default watches for growth: ATA's
+# summary count from the log query, NVMe's counter from the health log.
+emit_error_log_count() {
+  local d v
+  echo "# HELP smartmon_error_log_count Entries of the drive's error log (ATA error count, NVMe error information log entries)."
+  echo "# TYPE smartmon_error_log_count gauge"
+  for ((d = 0; d < N; d++)); do
+    v=$(jqv '.ata_smart_error_log.summary.count' "${STJSONS[$d]}")
+    [ -n "$v" ] || v=$(jqv '.nvme_smart_health_information_log.num_err_log_entries' "${JSONS[$d]}")
+    [ -n "$v" ] && printf 'smartmon_error_log_count{device="%s"} %s\n' \
+      "$(prom_escape "${NAMES[$d]}")" "$v"
   done
 }
 
@@ -153,6 +168,8 @@ JQ_SELFTEST_FAILED='(if (.ata_smart_self_test_log.standard.table[0] // null) != 
     'NVMe media and data-integrity errors.'
   emit_num nvme_critical_warning gauge '.nvme_smart_health_information_log.critical_warning' \
     'NVMe critical-warning bitmask (0=ok).'
+
+  emit_error_log_count
 
   emit_st selftest_supported gauge "$JQ_SELFTEST_SUPPORTED" \
     'Device accepts SMART self-tests (1) or does not (0).'

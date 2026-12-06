@@ -40,6 +40,8 @@ managed:
         params:
           # Several times the weekly short test's interval, in the drive's power-on hours.
           smart_selftest_max_power_on_hours: {type: int, default: 336}
+          # The vendor's estimate of the endurance spent; the replacement is planned before 100.
+          smart_nvme_percentage_used_warn: {type: int, default: 90}
       - id: psu
         params:
           # Rides out a supply being reseated and the BMC re-reading it.

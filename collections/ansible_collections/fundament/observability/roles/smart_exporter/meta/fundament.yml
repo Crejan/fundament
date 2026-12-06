@@ -1,4 +1,4 @@
 ---
 bound:
 - smart_exporter_textfile_dir
-- smart_exporter_scraped
+- smart_exporter_alerted

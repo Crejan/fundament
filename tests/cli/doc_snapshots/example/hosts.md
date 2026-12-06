@@ -44,6 +44,7 @@
 | Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit anchor1`; `fundament ssh --site <site-dir> anchor1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/anchor1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="anchor1"}` |
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: a Prometheus server of the site reads the host's disk health, but the `smart` pack's alerts reach no receiver (the site needs an alerting service that is not parked, and a chat stream or a digest mail with its relay and a person), so smartd stays on |
 | Firewall | [rule set](../firewall/anchor1.md) |
 
 ## Interfaces
@@ -108,6 +109,7 @@
 | Who logs in | members of [admins](../people.md#identity-admins), [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit desk1`; `fundament ssh --site <site-dir> desk1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/desk1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="desk1"}` |
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: a Prometheus server of the site reads the host's disk health, but the `smart` pack's alerts reach no receiver (the site needs an alerting service that is not parked, and a chat stream or a digest mail with its relay and a person), so smartd stays on |
 | Firewall | [rule set](../firewall/desk1.md) |
 
 ## Interfaces
@@ -327,6 +329,7 @@ The one hypervisor; its guests stop with it.
 | Who logs in | members of [admins](../people.md#identity-admins), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit hv1`; `fundament ssh --site <site-dir> hv1` |
 | Vulnerabilities | scanned daily on [store](store.md), which lists every finding in `/var/lib/fundament-vuln-scan/findings/hv1.tsv` there; a fix only Ubuntu Pro carries (`esm`) and no fix at all (`none`) raise no alert, and are listed only there and counted in `fundament_vuln_open{target="hv1"}` |
+| SMART warnings | leave this host by smartd's mail only, if the host can send it: a Prometheus server of the site reads the host's disk health, but the `smart` pack's alerts reach no receiver (the site needs an alerting service that is not parked, and a chat stream or a digest mail with its relay and a person), so smartd stays on |
 | Firewall | [rule set](../firewall/hv1.md), not enforced: the firewall is off |
 
 ## Interfaces

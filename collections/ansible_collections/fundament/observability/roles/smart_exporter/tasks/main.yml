@@ -14,8 +14,8 @@
   loop: [smartmontools.service, smartd.service]
   register: smart_exporter_smartd
 
-# Where a metrics server reads the exporter's file, the rules and the dashboard replace
-# smartd's mail.
+# Where a metrics server reads the exporter's file and the pack's alerts reach a receiver,
+# they replace smartd's mail.
 - name: Disable smartd
   ansible.builtin.systemd_service:
     name: "{{ item.item }}"
@@ -24,7 +24,7 @@
   loop: "{{ smart_exporter_smartd.results | selectattr('stat.exists') }}"
   loop_control:
     label: "{{ item.item }}"
-  when: smart_exporter_scraped
+  when: smart_exporter_alerted
 
 # Only the first unit found: where a release ships both files, enabling smartmontools.service
 # makes smartd.service its alias, which systemd then refuses to enable.
@@ -36,14 +36,15 @@
   loop: "{{ (smart_exporter_smartd.results | selectattr('stat.exists') | list)[:1] }}"
   loop_control:
     label: "{{ item.item }}"
-  when: not smart_exporter_scraped
+  when: not smart_exporter_alerted
 
 - name: Say that smartd stays
   ansible.builtin.debug:
     msg: >-
-      no metrics server scrapes this host: smartd stays on, and SMART warnings leave the host
-      by smartd's mail only, if the host can send it
-  when: not smart_exporter_scraped
+      no SMART warning of this host reaches a receiver through the metrics (no metrics server
+      scrapes it, or the site's alerting has no receiver): smartd stays on, and the warnings
+      leave the host by smartd's mail only, if the host can send it
+  when: not smart_exporter_alerted
 
 - name: Deploy the exporter
   ansible.builtin.template:

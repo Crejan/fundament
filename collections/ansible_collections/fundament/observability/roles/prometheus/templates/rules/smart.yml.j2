@@ -1,9 +1,12 @@
 # Rule pack smart.
 #
-# Metrics come from roles/smart_exporter (smartmon.prom textfile). These rules
-# cover the SELF-TEST surface only: whether the drive was asked to re-read its
-# own media recently, and what it found. Attribute thresholds (reallocated
-# sectors, NVMe wear) live with the disk-health panels, not here.
+# Metrics come from roles/smart_exporter (smartmon.prom textfile). The self-test group asks
+# whether the drive was asked to re-read its own media recently and what it found. The warning
+# group alerts on what smartd's default (-a) mailed and the exporter exposes: overall health,
+# pending and offline-uncorrectable sectors, the error log, the NVMe critical warning and
+# media errors. smartd is switched off only where these reach a receiver (smart_exporter). Not
+# exposed, so not alerted: smartd's usage-attribute failure (-f), which needs each attribute's
+# threshold and flag.
 
 groups:
   - name: smart_selftest_alerts
@@ -43,3 +46,97 @@ groups:
             this device. Check `systemctl status smart-selftest-short.timer` and
             the journal of smart-selftest@short.service on
             {{ '{{ $labels.instance }}' }}.
+
+  - name: smart_warning_alerts
+    rules:
+      - alert: SmartHealthFailed
+        # The drive's own verdict that it is failing or about to; what smartd's -H mailed.
+        expr: smartmon_device_smart_healthy == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smarthealthfailed"
+          summary: "SMART overall health failed on {{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }})"
+          description: >-
+            Run `smartctl -a /dev/{{ '{{ $labels.device }}' }}` on
+            {{ '{{ $labels.instance }}' }}; replace the drive.
+
+      - alert: SmartPendingSectors
+        # smartd's -C 197 reports any nonzero count; a sector the drive could not read
+        # waits for a rewrite or a reallocation.
+        expr: smartmon_current_pending_sector > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smartpendingsectors"
+          summary: '{{ '{{ printf "%.0f" $value }}' }} pending sectors on {{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }})'
+          description: >-
+            The drive could not read these sectors. Check `smartctl -a /dev/{{ '{{ $labels.device }}' }}`
+            on {{ '{{ $labels.instance }}' }} and plan a replacement if the count stays or grows.
+
+      - alert: SmartOfflineUncorrectable
+        # smartd's -U 198: sectors the offline scan could not correct.
+        expr: smartmon_offline_uncorrectable > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smartofflineuncorrectable"
+          summary: '{{ '{{ printf "%.0f" $value }}' }} uncorrectable sectors on {{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }})'
+          description: >-
+            Check `smartctl -a /dev/{{ '{{ $labels.device }}' }}` on {{ '{{ $labels.instance }}' }}
+            and plan a replacement.
+
+      - alert: SmartErrorLogGrowing
+        # smartd mails when the error log count rises. A day's window keeps the alert up
+        # past the slow tier's period; it ends by itself when the count stops moving. The
+        # count is a gauge: the log can be cleared.
+        expr: delta(smartmon_error_log_count[1d]) > 0
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smarterrorloggrowing"
+          summary: 'The error log of {{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }}) grew by {{ '{{ printf "%.0f" $value }}' }} in a day'
+          description: >-
+            Read it with `smartctl -l error /dev/{{ '{{ $labels.device }}' }}` on
+            {{ '{{ $labels.instance }}' }}.
+
+      - alert: SmartNvmeCriticalWarning
+        # The controller's own bitmask: spare below threshold, temperature, reliability
+        # degraded, read-only, volatile memory backup failed. smartd reports any bit.
+        expr: smartmon_nvme_critical_warning > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smartnvmecriticalwarning"
+          summary: 'NVMe critical warning {{ '{{ printf "%.0f" $value }}' }} on {{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }})'
+          description: >-
+            The value is the controller's bitmask (1 spare below threshold, 2 temperature,
+            4 reliability degraded, 8 read-only, 16 volatile memory backup failed). Run
+            `smartctl -a /dev/{{ '{{ $labels.device }}' }}` on {{ '{{ $labels.instance }}' }}.
+
+      - alert: SmartNvmeMediaErrors
+        expr: increase(smartmon_nvme_media_errors[1d]) > 0
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smartnvmemediaerrors"
+          summary: "{{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }}) logged media or data-integrity errors in the last day"
+          description: >-
+            Run `smartctl -a /dev/{{ '{{ $labels.device }}' }}` on {{ '{{ $labels.instance }}' }};
+            media errors that keep coming mean a replacement.
+
+      - alert: SmartNvmeWearHigh
+        # Percentage used is the vendor's estimate of the endurance spent; it may pass 100.
+        expr: smartmon_nvme_percentage_used >= {{ item.value.smart_nvme_percentage_used_warn }}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ prometheus_runbook_base }}/runbooks/hosts/disk-failing.md#smartnvmewearhigh"
+          summary: '{{ '{{ $labels.device }}' }} ({{ '{{ $labels.instance }}' }}) has used {{ '{{ printf "%.0f" $value }}' }}% of its endurance'
+          description: >-
+            Plan the replacement before the drive reaches its rated endurance.
