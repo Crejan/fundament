@@ -184,7 +184,7 @@ def test_person_slots_by_backend(site, second):
 
 
 def test_vpn_identities(site, second):
-    assert vpn_identities(site, "remote") == ("admins", None)  # the converge expands it
+    assert vpn_identities(site, "remote") == ("admins", None)  # the directory holds it
     assert vpn_identities(second, "remote") == ("family", ("carol", "dave"))
     with pytest.raises(ModelError, match="segment office: no vpn segment with members"):
         vpn_identities(site, "office")

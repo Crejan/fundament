@@ -3055,18 +3055,25 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
     tag, prefix = value("tag"), value("seed_prefix")
     areas = opnsense.written_areas(site, value("areas"))
     items: Any = opnsense.items(site, host, tag, prefix, areas)
-    # The CA's public half is read after the load's checks: a site that has not run the gate
-    # loads, and the run is refused.
-    if "trust" in areas and site.site_ca_cert is None:
-        items = Refusal(f"host {host}: the trust area imports the site CA and "
-                        "public/site/ca/x509.pub is missing; run the secret gate and commit "
-                        "the public half")
-    from .ca import signer
+    # The CAs' public halves are read after the load's checks: a site that has not run the
+    # gate loads, and the run is refused.
+    if "trust" in areas:
+        from .ca import signer
+        from .vpn import box_segments
 
-    if "trust" in areas and signer(site) is not None and site.site_ca_intermediate is None:
-        items = Refusal(f"host {host}: the trust area imports the online signer and "
-                        "public/site/ca/intermediate.pub is missing; run `fundament play "
-                        "identity.ca_intermediate` and commit the public half")
+        takes = bool(box_segments(site, host))
+        for needed, half, label, run in (
+                (True, site.site_ca_cert, "the site CA", "x509.pub is missing; run the secret "
+                 "gate"),
+                (takes, site.site_ca_vpn, "the VPN CA", "vpn.pub is missing; run the secret "
+                 "gate"),
+                (takes and signer(site) is not None, site.site_ca_intermediate,
+                 "the online signer", "intermediate.pub is missing; run `fundament play "
+                 "identity.ca_intermediate`")):
+            if needed and half is None:
+                items = Refusal(f"host {host}: the trust area imports {label} and "
+                                f"public/site/ca/{run} and commit the public half")
+                break
     return {
         "opnsense_converge_url": _api_url(site, host, value("delegate")),
         "opnsense_converge_api_key": Lookup(f"host/{host}/api-key"),
@@ -3077,7 +3084,7 @@ def bind_opnsense_converge(site: Site, host: str) -> dict[str, Any]:
         "opnsense_converge_patches": opnsense.patches(site, host, areas),
         "opnsense_converge_subnets": opnsense.subnet_prefixes(site, host, prefix),
         "opnsense_converge_owned": opnsense.owned(site, host, prefix),
-        "opnsense_converge_crl": opnsense.signer_crl(site, tag, prefix, areas),
+        "opnsense_converge_crl": opnsense.signer_crl(site, host, tag, prefix, areas),
         "opnsense_converge_timezone": site.info.timezone,
         "opnsense_converge_subscription_slot":
             f"host/{host}/firmware-subscription" if h.placement is None else "",

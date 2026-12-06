@@ -1,9 +1,9 @@
 ---
 # step-ca: the online signer's CRL onto its authority. Fetched from the signer where the API
-# calls run, checked against the site CA's root, and imported (`existing`) only when it
+# calls run, checked against the VPN CA's root, and imported (`existing`) only when it
 # differs from the one the box holds; the trust store reconfigures itself on a set, and the
 # IPsec responder reads it from there.
-- name: Make a file for the site CA's root
+- name: Make a file for the VPN CA's root
   ansible.builtin.tempfile:
     state: file
     suffix: .pem
@@ -12,7 +12,7 @@
   changed_when: false
   register: opnsense_converge_crl_root
 
-- name: Write the site CA's root the fetch checks the signer by
+- name: Write the VPN CA's root the fetch checks the signer by
   ansible.builtin.copy:
     content: "{{ opnsense_converge_crl.root }}"
     dest: "{{ opnsense_converge_crl_root.path }}"

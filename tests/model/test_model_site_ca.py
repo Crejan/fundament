@@ -56,17 +56,6 @@ def test_no_mtls_client_where_a_person_has_root(copy_two):
     fails(copy_two, "share family-nfs: desk1 mounts it, but grant desk-root gives a person root")
 
 
-def with_ipsec(copy_two):
-    """The fixture's fw leaves ipsec out of its areas; the role's default holds it."""
-    copy_two.replace("hosts/fw.yml", "kea_general, trust]", "kea_general, trust, ipsec]")
-
-
-def test_a_host_certificate_is_no_vpn_credential(copy_two):
-    with_ipsec(copy_two)
-    fails(copy_two, "host fw: the ipsec area admits every certificate of the site CA")
-
-
 def test_an_ipsec_appliance_without_a_public_name_does_not_load(copy_two):
-    with_ipsec(copy_two)
     copy_two.replace("hosts/fw.yml", "  - {name: vpn, at: uplink, public: true}\n", "")
     fails(copy_two, "host fw: terminates IPsec and has no public name")

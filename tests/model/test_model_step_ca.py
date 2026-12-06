@@ -79,12 +79,13 @@ def test_a_hosted_directory_gets_no_sign_in_at_the_signer(copy_hosted):
 
 def test_the_crl_reaches_the_appliance(second):
     assert crl_url(second) == "https://hv2.admin.example.net/1.0/crl?pem"
-    crl = signer_crl(second, "[t]", "", ["trust", "ipsec"])
+    crl = signer_crl(second, "fw", "[t]", "", ["trust", "ipsec"])
     authorities = items(second, "fw", "[t]", "", ["trust", "ipsec"])["ca"]
     assert [a["fields"]["crt_payload"] for a in authorities] == [
-        second.site_ca_cert, second.site_ca_intermediate]
-    assert crl["caref"] == authorities[1]["fields"]["refid"]
-    assert signer_crl(second, "[t]", "", ["rule"]) == {}
+        second.site_ca_cert, second.site_ca_vpn, second.site_ca_intermediate]
+    assert crl["caref"] == authorities[2]["fields"]["refid"]
+    assert crl["root"] == second.site_ca_vpn
+    assert signer_crl(second, "fw", "[t]", "", ["rule"]) == {}
 
 
 def test_who_reaches_the_signer(second):

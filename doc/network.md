@@ -547,19 +547,18 @@ first snapshot. Not verified on an appliance.
 | `subnet4` | the segments it gateways with `dhcp`: `dhcp_pool`, `dhcp_options` |
 | `reservation` | the leasing attachments on those segments, a static row's outside the pool |
 | `unbound_general`, `kea_general` | the served interface keys, wan and `enc0` left out |
-| `ca` (area `trust`) | the site CA's certificate, `public/site/ca/x509.pub`, without its key; with a `ca` service also the online signer's, `public/site/ca/intermediate.pub` (a run before it exists is refused) |
-| CRL (area `trust`, with a `ca` service) | the online signer's CRL, fetched from it where the API calls run (checked against the root) and imported (`existing`) onto its authority when it changed |
+| `ca` (area `trust`) | the site CA's certificate, `public/site/ca/x509.pub`, without its key; on a box that takes persons over IKEv2 also the VPN CA's, `public/site/ca/vpn.pub`, and with a `ca` service the online signer's under it, `public/site/ca/intermediate.pub`; a run before a half exists is refused |
+| CRL (area `trust`, such a box with a `ca` service) | the online signer's CRL, fetched from it where the API calls run (checked against the VPN CA) and imported (`existing`) onto its authority when it changed |
 | `cert` (area `trust`) | the IKEv2 server's request: a key made on the box, the box's public names |
-| `ipsec_pool` | a vpn segment gatewayed on an `ipsec` interface: its prefix, the resolvers it reaches |
-| `ipsec_connection`, `_local`, `_remote`, `_child` | one IKEv2 connection over every such pool: local by the server certificate and the first public name, remote by the site CA, the child's selectors the destinations the pools' flows allow (every address where a flow reaches the internet) |
+| `ipsec_pool` | a vpn segment with `members` gatewayed on an `ipsec` interface: its prefix, the resolvers it reaches |
+| `ipsec_connection`, `_local`, `_remote`, `_child` | per such pool an IKEv2 connection of its own: local by the server certificate and the first public name; remote a certificate under the VPN CA that names the segment's identity, `*@<segment>.vpn.<base domain>`; the child's selectors the destinations that pool's flows allow (every address where a flow reaches the internet) |
 
 `opnsense_converge_areas` names what the model owns; `trust` and `ipsec` stand for the rows above
 and need OPNsense 25.7 or later, which a read of the IPsec remote's defaults checks before any
 write. Every site has its CA, so they derive wherever an appliance's areas name them, and the
-run is refused until `public/site/ca/x509.pub` is committed; an appliance that keeps its own IPsec
-and trust store leaves both out of its areas. An IPsec segment on an appliance without a public
-name does not load, and neither does one under `ipsec` where a host of the site holds a
-certificate of the site CA ([linux.md](linux.md#host_tls)): the connection below would admit it.
+run is refused until `public/site/ca/x509.pub` is committed, on a box that takes persons also
+`public/site/ca/vpn.pub`; an appliance that keeps its own IPsec and trust store leaves both out
+of its areas. An IPsec segment on an appliance without a public name does not load.
 `outbound` and `forward` need OPNsense
 26.1 or later (source NAT's mode on the API, the port forwards' controller), which a read of the source
 NAT settings checks before any search. An appliance whose converge leaves `outbound` out, or runs no role, configures no source NAT: where the model still derives tunnel NAT rows for it, a check finding says so and the rules that admit its tunnel address rest on a hand-made state. Without `subnet4` the subnets are hand-made: found by
@@ -664,14 +663,15 @@ Traps:
 - Policy-based IPsec arrives on the IPsec group, `enc0`, which needs no assignment: the `ipsec`
   interface takes `key: enc0` and the vpn segment's rules land there. An assigned `opt<N>` works
   too where a site assigned it by hand.
-- Who gets in is who holds a certificate of the site CA: the members group is checked at issuance
-  (`vpn_client_cert`). The connection does not tell persons apart, so two IPsec vpn segments share
-  it and a client takes an address from the pools in order. The pool is IPv4; `prefix6` is not
-  handed out.
-- A host's certificate carries the client usage under the same authority, so on a site with one
-  its key would be a VPN credential with no revocation on the controller's path. Until the VPN
-  has an authority of its own, the load refuses `ipsec` there for a box that terminates an IPsec
-  segment.
+- A certificate opens the pools of the segments it names and no other: each connection takes
+  only a certificate under the VPN CA that carries its segment's identity, and whom a
+  certificate names is asked when it is issued
+  ([model/people.md#vpn-identities](model/people.md#vpn-identities)). A client sends one such
+  identity as its local identifier, so a person of two segments holds one certificate and two
+  VPN profiles to the same server. A segment without `members` admits nobody and gets no
+  connection. The pool is IPv4; `prefix6` is not handed out.
+- Nothing is pruned: the connection of a segment that is gone, or lost its `members`, stays on
+  the box and goes on taking the certificates that name it, until deleted by hand.
 
 ## VPN client certificates
 
@@ -692,7 +692,9 @@ person's certificate stays valid until it expires, so keep `days` short.
 
 A site whose appliance keeps hand-made IPsec leaves `trust` and `ipsec` out of
 `opnsense_converge_areas` and imports the VPN CA by hand (System, Trust, Authorities, without
-its key). The online signer's CRL reaches the box at each converge only: converge at least once
+its key). Where it moves to the product's, people get their certificates first, then the areas
+go on and the hand-made connection is removed in the same sitting: the converge removes
+nothing. The online signer's CRL reaches the box at each converge only: converge at least once
 within `crl_hours` (default 24), or a revocation waits for the next one; no timer on the box
 refreshes it, and nothing alerts on the box's copy.
 
@@ -733,8 +735,10 @@ refreshes it, and nothing alerts on the box's copy.
 | class `firewall`, `kind: appliance` | `hosts/<fw>.yml` | class | the appliance |
 | `key` on every interface that gateways a segment | interface | `wan`, `lan`, `opt<N>` | a missing one fails the load |
 | a `wireguard` or `ipsec` interface with a `key`, no MAC | `hosts/<fw>.yml` | interface | the gateway row of a VPN segment the appliance terminates; `enc0` on an `ipsec` one |
-| a `public: true` name of the appliance | `hosts/<fw>.yml` `names` | model | what IKEv2 clients dial and the server certificate's names; the first is its identity |
-| `public/site/ca/x509.pub` | site, committed | file | the authority `trust` imports and IPsec admits by |
+| a `public: true` name of the appliance | `hosts/<fw>.yml` `names` | model | what IKEv2 clients dial and the server certificate's names; its identity is the only one, or the one marked `vpn: true` |
+| `public/site/ca/x509.pub` | site, committed | file | the authority the IKEv2 server's certificate stands under; `trust` imports it |
+| `public/site/ca/vpn.pub` | site, committed | file | the authority IPsec takes persons from; `trust` imports it |
+| `members` on a vpn segment gatewayed on an `ipsec` interface | `segments.yml` | group | who gets a certificate that opens its pool; without it the pool has no connection |
 | `opnsense_converge_cert_days`, `_cert_renew_days` | level | int | the server certificate's validity and renewal |
 | `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |

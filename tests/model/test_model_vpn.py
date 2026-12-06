@@ -13,7 +13,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from fundament_model import ModelError
 from fundament_model.bindings import bind_step_ca
-from fundament_model.opnsense import server_certificates
+from fundament_model.opnsense import items, server_certificates
 from fundament_model.vpn import holder_ask, vpn_identity
 from fundament_secrets import decode
 from fundament_secrets.generators import generator
@@ -123,6 +123,43 @@ def test_a_person_outside_the_segments_group_gets_no_vpn_identity(sites_dir, cop
         _sign(copy.root, store, login, member_of=["team"])
     for group in ("ent-vpn", "admins"):
         assert vpn_identity(site, login, [group]).segments == ("roam",)
+
+
+def test_a_certificate_opens_only_the_pools_of_the_segments_it_names(copy_two):
+    """The derived connections: each takes only a certificate under the VPN CA that names its
+    own segment, offers that pool alone and carries only what the policy lets that pool
+    reach. That the appliance enforces them is a check by hand."""
+    copy_two.append("segments.yml", "ops:\n  members: team\n  egress: allow\n  role: vpn\n"
+                                    "  prefix: 198.51.100.192/27\n  gateway: 1\n")
+    copy_two.write("attachments/ops.yml", {1: {"owner": "fw", "interface": "ipsec0",
+                                               "static": True}})
+    site = copy_two.load()
+    derived = items(site, "fw", "[t]", "", ["trust", "ipsec"])
+    by_uuid = {area: {i["uuid"]: i["fields"] for i in derived[area]} for area in derived}
+    [authority] = [f for f in by_uuid["ca"].values() if f["crt_payload"] == site.site_ca_vpn]
+
+    opens = {}
+    for conn in by_uuid["ipsec_connection"]:
+        [remote], [child] = ([i for i in by_uuid[area].values() if i["connection"] == conn]
+                             for area in ("ipsec_remote", "ipsec_child"))
+        assert remote["cacerts"] == authority["refid"]
+        assert remote["id"].startswith("*@")
+        pool = by_uuid["ipsec_pool"][by_uuid["ipsec_connection"][conn]["pools"]]
+        opens[pool["name"]] = (remote["id"][1:], pool["addrs"], child["local_ts"])
+    assert {name: pool for name, (_, pool, _) in opens.items()} == {
+        "roam": "192.0.2.128/27", "ops": "198.51.100.192/27"}
+    assert "0.0.0.0/0" in opens["ops"][2] and "0.0.0.0/0" not in opens["roam"][2]
+
+    def admitted(names):
+        return {segment for segment, (suffix, _, _) in opens.items()
+                if any(n.endswith(suffix) for n in names)}
+
+    for login in ("carol", "dave"):
+        who = vpn_identity(site, login)
+        assert admitted(who.names) == set(who.segments)
+        # The person's mail, the one name every certificate has, opens nothing.
+        assert admitted([who.mail]) == set()
+    assert vpn_identity(site, "carol").segments != vpn_identity(site, "dave").segments
 
 
 def test_no_mail_reads_as_a_segments_identity(copy_two):

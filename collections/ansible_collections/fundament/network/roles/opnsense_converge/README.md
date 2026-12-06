@@ -56,10 +56,12 @@ subnet of one prefix), its reservations kept; the first rewrite is a takeover.
 
 `trust` and `ipsec` need OPNsense 25.7 or later (the remote's `cacerts`); an older box is refused
 before any write (`tasks/probe.yml`). A box that keeps its own IPsec leaves both out of its
-areas. `trust` imports the site CA as an authority and gives the
+areas. `trust` imports the site CA as an authority, on a box that takes persons over IKEv2 also
+the VPN CA and the online signer's, and gives the
 IKEv2 server its certificate: the box makes the key and a request (`external`), the site CA signs
 it on the controller (`fundament.core.site_ca_sign`), the box takes it back (`import_csr`). The key
 never leaves the appliance; renewal is the next run inside `_cert_renew_days`. A trust item's
-`refid` is derived like its uuid, so IPsec names it unread. `ipsec` writes one IKEv2 connection
-(pools, local by the server certificate, remote by the site CA, one child), switches the service on
+`refid` is derived like its uuid, so IPsec names it unread. `ipsec` writes an IKEv2 connection
+per vpn segment with members (its pool, local by the server certificate, remote a certificate
+under the VPN CA naming the segment's identity, one child), switches the service on
 through the connections controller (the settings `enabled` ignores a write) and reconfigures once.

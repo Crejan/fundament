@@ -59,14 +59,21 @@ def ipsec_boxes(site: Site) -> list[str]:
             and ipsec_segments(site, h)]
 
 
-def certificate_segments(site: Site) -> list[str]:
-    """The vpn segments that take certificates, in the site's order: with `members`, and
-    gatewayed on an `ipsec` interface of an appliance, whoever configures its IPsec."""
-    from .opnsense import ipsec_segments
+def box_segments(site: Site, host: str) -> list[str]:
+    """The vpn segments of an appliance that take certificates: with `members`, and gatewayed
+    on one of its `ipsec` interfaces, whoever configures its IPsec. A segment without members
+    admits nobody."""
+    from .opnsense import ipsec_segments  # it derives the connections from this module
 
-    served = {s for box in ipsec_boxes(site) for s in ipsec_segments(site, box)}
-    return [name for name, seg in site.segments.items()
-            if name in served and seg.members is not None]
+    if not any(i.type == "ipsec" for i in site.hosts[host].interfaces or ()):
+        return []
+    return [s for s in ipsec_segments(site, host) if site.segments[s].members is not None]
+
+
+def certificate_segments(site: Site) -> list[str]:
+    """The vpn segments that take certificates, in the site's order."""
+    served = {s for host in site.hosts for s in box_segments(site, host)}
+    return [name for name in site.segments if name in served]
 
 
 def segment_groups(site: Site, segment: str) -> list[str]:

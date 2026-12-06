@@ -123,14 +123,16 @@ def test_a_portal_is_bound_from_its_segment(site):
     assert portals["welcome"]["client_id"] == "portal-guest"
 
 
-# trust and ipsec: the site CA, the IKEv2 server's certificate, one connection
+# trust and ipsec: the CAs, the IKEv2 server's certificate, a connection per segment
 
 def test_ipsec_names_its_certificates_by_derived_reference(second):
     items = model.items(second, "fw", "[t]", "", ["trust", "ipsec"])
     ca, cert = items["ca"][0]["fields"], items["cert"][0]["fields"]
     assert ca["crt_payload"] == second.site_ca_cert and "prv_payload" not in ca
     assert items["ipsec_local"][0]["fields"]["certs"] == cert["refid"]
-    assert items["ipsec_remote"][0]["fields"]["cacerts"] == ca["refid"]
+    vpn = next(a["fields"] for a in items["ca"]
+               if a["fields"]["refid"] == items["ipsec_remote"][0]["fields"]["cacerts"])
+    assert vpn["crt_payload"] == second.site_ca_vpn
     assert re.fullmatch(r"[0-9a-f]{13}", ca["refid"])
     # The key is made on the box: the request carries no key and asks for one.
     assert cert["action"] == "external" and items["cert"][0]["names"] == ["vpn.example.net"]

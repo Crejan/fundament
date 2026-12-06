@@ -188,7 +188,7 @@ opnsense_converge_ipsec:
   enabled_path: /api/ipsec/connections/is_enabled
   enable_path: /api/ipsec/connections/toggle/1
   apply_path: /api/ipsec/service/reconfigure
-  # The remote authentication's `cacerts`, which limits the clients to the site CA's, came
+  # The remote authentication's `cacerts`, which limits the clients to the VPN CA's, came
   # with 25.7; an older IPsec answers this read without it.
   probe_path: /api/ipsec/connections/get_remote
   probe_field: cacerts

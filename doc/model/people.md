@@ -523,9 +523,8 @@ from the directory
 
 A `vpn` segment may name `members`, an identity group.
 `vpn_identities(site, segment)` is that group with its persons on a local
-site, and the group with None on a directory site, where the converge
-expands it from the directory. One membership home per backend, as for
-persons.
+site, and the group with None elsewhere, where the directory or Google holds
+the memberships. One membership home per backend, as for persons.
 
 **Who gets a certificate** (`fundament_model.vpn`). A segment *takes certificates* when it
 names `members` and is gatewayed on an `ipsec` interface of an appliance, whoever configures

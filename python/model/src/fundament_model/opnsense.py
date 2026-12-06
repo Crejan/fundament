@@ -27,6 +27,7 @@ from .query import dhcp_pool, live_names
 from .query import names as names_of
 from .resolve import host_addresses, router, site_addresses
 from .servers import dhcp_options, segment_resolvers
+from .vpn import box_segments, segment_domain
 
 _ACTIONS = {"allow": "pass", "deny": "block", "reject": "reject"}
 _PROTOS = {"tcp": "TCP", "udp": "UDP", "tcp/udp": "TCP/UDP", "icmp": "ICMP",
@@ -534,6 +535,10 @@ def ca_ref(prefix: str) -> str:
     return opnsense_refid(f"{prefix}ca-site")
 
 
+def vpn_ca_ref(prefix: str) -> str:
+    return opnsense_refid(f"{prefix}ca-vpn")
+
+
 def cert_ref(prefix: str) -> str:
     return opnsense_refid(f"{prefix}cert-ipsec")
 
@@ -548,39 +553,43 @@ def written_areas(site: Site, areas: list[str]) -> list[str]:
     return [a for a in areas if a != "trust"] if site.part is not None else areas
 
 
-def signer_crl(site: Site, tag: str, prefix: str, areas: list[str]) -> dict[str, Any]:
+def signer_crl(site: Site, host: str, tag: str, prefix: str,
+               areas: list[str]) -> dict[str, Any]:
     """step-ca: the online signer's CRL, fetched from it on the controller at converge and
     imported onto its authority, which the IPsec responder checks client certificates by.
-    Empty without a ca service or a trust area."""
+    Empty without a ca service, a trust area or a segment of the box that takes
+    certificates."""
     from .ca import crl_url, signer
 
-    if "trust" not in areas or signer(site) is None:
+    if "trust" not in areas or signer(site) is None or not box_segments(site, host):
         return {}
     return {"caref": intermediate_ref(prefix), "url": crl_url(site),
-            "root": site.site_ca_cert or "", "descr": f"{tag} online signer CRL"}
+            "root": site.site_ca_vpn or "", "descr": f"{tag} online signer CRL"}
 
 
-def trust_authorities(site: Site, tag: str, prefix: str) -> list[dict[str, Any]]:
-    """The site CA's certificate as an authority, without its key. `existing` is what the
-    appliance reads back for an authority with a certificate, so it compares clean."""
-    # The public half is read after the load's checks; the binding refuses a run without it.
-    if site.site_ca_cert is None:
-        return []
+def trust_authorities(site: Site, host: str, tag: str, prefix: str) -> list[dict[str, Any]]:
+    """The authorities the box holds, certificates without keys: the site CA, under which its
+    own server certificate stands, and where it takes persons' certificates the VPN CA and the
+    online signer under that. `existing` is what the appliance reads back for an authority
+    with a certificate, so it compares clean."""
     from .ca import signer
 
-    description = f"{tag} site CA"
-    out = [{"uuid": opnsense_uuid(f"{prefix}ca-site"), "description": description,
-            "fields": {"descr": description, "refid": ca_ref(prefix), "action": "existing",
-                       "crt_payload": site.site_ca_cert}}]
-    # step-ca: the online signer under it, which issues the people's VPN certificates and
-    # signs the CRL; the binding refuses a run before its certificate exists.
-    if signer(site) is not None and site.site_ca_intermediate is not None:
-        description = f"{tag} online signer"
-        out.append({"uuid": opnsense_uuid(f"{prefix}ca-intermediate"),
-                    "description": description,
-                    "fields": {"descr": description, "refid": intermediate_ref(prefix),
-                               "action": "existing",
-                               "crt_payload": site.site_ca_intermediate}})
+    # The public halves are read after the load's checks; the binding refuses a run without.
+    held = [("ca-site", ca_ref(prefix), "site CA", site.site_ca_cert)]
+    if box_segments(site, host):
+        held.append(("ca-vpn", vpn_ca_ref(prefix), "VPN CA", site.site_ca_vpn))
+        # step-ca: the online signer issues persons' certificates and signs their CRL.
+        if signer(site) is not None:
+            held.append(("ca-intermediate", intermediate_ref(prefix), "online signer",
+                         site.site_ca_intermediate))
+    out = []
+    for seed, ref, label, certificate in held:
+        if certificate is None:
+            continue
+        description = f"{tag} {label}"
+        out.append({"uuid": opnsense_uuid(f"{prefix}{seed}"), "description": description,
+                    "fields": {"descr": description, "refid": ref, "action": "existing",
+                               "crt_payload": certificate}})
     return out
 
 
@@ -589,10 +598,10 @@ _CERT_KEY = {"key_type": "prime256v1", "digest": "sha256", "cert_type": "server_
 
 
 def server_certificates(site: Site, host: str, tag: str, prefix: str) -> list[dict[str, Any]]:
-    """The IKEv2 server's certificate, where the box terminates IPsec: its key and request
+    """The IKEv2 server's certificate, where the box takes persons over IKEv2: its key and request
     are made on the appliance (`external`), the site CA signs the request on the controller
     for the box's public names. `fields` is the request; `names` what the signature carries."""
-    if not ipsec_segments(site, host):
+    if not box_segments(site, host):
         return []
     names = public_names(site, host)
     if not names:
@@ -602,16 +611,16 @@ def server_certificates(site: Site, host: str, tag: str, prefix: str) -> list[di
     return [{"uuid": opnsense_uuid(f"{prefix}cert-ipsec"), "description": description,
              "names": names,
              "fields": {"descr": description, "refid": cert_ref(prefix), "action": "external",
-                        **_CERT_KEY, "commonname": names[0], "altnames_dns": "\n".join(names)}}]
+                        **_CERT_KEY, "commonname": names[0], "altnames_dns": names}}]
 
 
-def _traffic_selectors(site: Site, host: str, segments: list[str]) -> str:
-    """What a client's tunnel carries: the destinations the policy lets the pools reach,
+def _traffic_selectors(site: Site, host: str, segment: str) -> str:
+    """What a tunnel from this pool carries: the destinations the policy lets the pool reach,
     every address where a flow reaches the internet."""
-    pools = [site.segments[s].prefix for s in segments]
+    pools = [site.segments[s].prefix for s in ipsec_segments(site, host)]
     out: list[str] = []
     for rule in flows_between_segments(site, own=host):
-        if rule.interface not in segments or rule.action != "allow":
+        if rule.interface != segment or rule.action != "allow":
             continue
         if rule.exclude or not rule.destinations:
             out.append("0.0.0.0/0" if rule.family == 4 else "::/0")
@@ -625,59 +634,44 @@ def _traffic_selectors(site: Site, host: str, segments: list[str]) -> str:
 
 
 def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[str, Any]]]:
-    """One IKEv2 connection for the vpn segments the box terminates: a pool per segment (its
+    """One IKEv2 connection per segment of the box that takes certificates: its pool (its
     prefix, the resolvers its clients reach), the server's certificate as local
-    authentication, client certificates of the site CA as remote, one child. Who is admitted
-    is who holds a certificate: the issuance (vpn_client_cert) checks the members group."""
-    segments = ipsec_segments(site, host)
+    authentication, as remote a certificate under the VPN CA that names this segment's
+    identity, and a child with what the policy lets this pool reach. So a certificate opens
+    the pools of the segments it names and no other; whom it names is asked when it is
+    issued (fundament_model.vpn)."""
+    segments = box_segments(site, host)
     if not segments:
         return {}
     names = public_names(site, host)
-    conn = opnsense_uuid(f"{prefix}ipsec-connection")
-    pools = []
+    out: dict[str, list[dict[str, Any]]] = {
+        area: [] for area in ("ipsec_pool", "ipsec_connection", "ipsec_local",
+                              "ipsec_remote", "ipsec_child")}
     for seg in segments:
-        pools.append({"uuid": opnsense_uuid(f"{prefix}ipsec-pool-{seg}"), "description": seg,
-                      "fields": {"enabled": "1", "name": seg,
-                                 "addrs": str(site.segments[seg].prefix),
-                                 "dns": ",".join(segment_resolvers(site, seg))}})
-
-    def child_item(what: str, fields: dict[str, Any]) -> dict[str, Any]:
-        return _item(f"{prefix}ipsec-{what}", tag, f"IKEv2 {what}",
-                     {"enabled": "1", "connection": conn, **fields})
-
-    # send_cert: macOS sends no certificate request, and by default the box then sends none.
-    return {
-        "ipsec_pool": pools,
-        "ipsec_connection": [_item(f"{prefix}ipsec-connection", tag, "IKEv2", {
+        pool = {"uuid": opnsense_uuid(f"{prefix}ipsec-pool-{seg}"), "description": seg,
+                "fields": {"enabled": "1", "name": seg,
+                           "addrs": str(site.segments[seg].prefix),
+                           "dns": ",".join(segment_resolvers(site, seg))}}
+        # send_cert: macOS sends no certificate request, and by default the box then sends
+        # none.
+        connection = _item(f"{prefix}ipsec-connection-{seg}", tag, f"IKEv2 {seg}", {
             "enabled": "1", "version": "2", "mobike": "1", "unique": "replace",
             "send_cert": "always", "local_addrs": "", "remote_addrs": "",
-            "pools": ",".join(p["uuid"] for p in pools)})],
-        "ipsec_local": [child_item("local", {
-            "round": "0", "auth": "pubkey", "id": names[0] if names else "",
-            "certs": cert_ref(prefix)})],
-        "ipsec_remote": [child_item("remote", {
-            "round": "0", "auth": "pubkey", "cacerts": ca_ref(prefix)})],
-        "ipsec_child": [child_item("child", {
-            "mode": "tunnel", "start_action": "none",
-            "local_ts": _traffic_selectors(site, host, segments)})],
-    }
-
-
-def check_ipsec(site: Site) -> list[str]:
-    """No IKEv2 responder of the model's where a host holds a certificate of the site CA: the
-    connection admits whatever that authority signed, and a host's certificate carries the
-    client usage. Goes when the VPN has an authority of its own."""
-    from .bindings import host_tls  # it imports the profile table, which imports us
-    from .profile_table import converge_areas
-
-    holders = [h for h in sorted(site.hosts) if host_tls(site, h)]
-    if not holders:
-        return []
-    return [f"host {box}: the ipsec area admits every certificate of the site CA, host "
-            f"certificates too (held by {', '.join(holders)}), so such a key is a VPN "
-            "credential; leave ipsec out of its opnsense_converge_areas"
-            for box in sorted(site.hosts)
-            if "ipsec" in (converge_areas(site, box) or []) and ipsec_segments(site, box)]
+            "pools": pool["uuid"]})
+        out["ipsec_pool"].append(pool)
+        out["ipsec_connection"].append(connection)
+        for what, fields in (
+                ("local", {"round": "0", "auth": "pubkey", "id": names[0] if names else "",
+                           "certs": cert_ref(prefix)}),
+                ("remote", {"round": "0", "auth": "pubkey",
+                            "id": f"*@{segment_domain(site, seg)}",
+                            "cacerts": vpn_ca_ref(prefix)}),
+                ("child", {"mode": "tunnel", "start_action": "none",
+                           "local_ts": _traffic_selectors(site, host, seg)})):
+            out[f"ipsec_{what}"].append(_item(
+                f"{prefix}ipsec-{what}-{seg}", tag, f"IKEv2 {what} {seg}",
+                {"enabled": "1", "connection": connection["uuid"], **fields}))
+    return out
 
 
 def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dict[str, Any]:
@@ -696,11 +690,11 @@ def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dic
              "reservation": reservations(site, host, tag, prefix)}
     every["alias"] = list(shared.values())
     out = {area: every[area] for area in areas if area in every}
-    if "ipsec" in areas and ipsec_segments(site, host) and "trust" not in areas:
+    if "ipsec" in areas and box_segments(site, host) and "trust" not in areas:
         raise ModelError([f"host {host}: the ipsec area needs the trust area (its "
                           "certificates)"])
     if "trust" in areas:
-        grouped = {"ca": trust_authorities(site, tag, prefix),
+        grouped = {"ca": trust_authorities(site, host, tag, prefix),
                    "cert": server_certificates(site, host, tag, prefix)
                    if "ipsec" in areas else []}
         out.update({k: v for k, v in grouped.items() if v})

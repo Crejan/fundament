@@ -620,8 +620,8 @@ def estate_persons(site: Site, estate: str) -> tuple[ProjectedPerson, ...] | Non
 
 
 def vpn_identities(site: Site, segment: str) -> tuple[str, tuple[str, ...] | None]:
-    """A vpn segment's identity group and the persons it admits; None for the persons
-    on a directory site, where the converge expands the group (people 9)."""
+    """A vpn segment's identity group and, on a local site, the persons who hold it; None
+    for the persons where the directory or Google holds the memberships."""
     seg = site.segments.get(segment)
     if seg is None or seg.members is None:
         raise ModelError([f"segment {segment}: no vpn segment with members in site "

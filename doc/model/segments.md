@@ -155,7 +155,9 @@ A VPN segment's gateway row sits on a tunnel interface of the appliance (`wiregu
 ([hosts.md#interfaces](hosts.md#interfaces)). WireGuard peers route segments and single
 addresses ([policy.md#one-address-of-a-host](policy.md#one-address-of-a-host)); who may
 connect is the segment's `members`
-([people.md#vpn-identities](people.md#vpn-identities)); the collection side is
+([people.md#vpn-identities](people.md#vpn-identities)). Each `ipsec` segment with `members` is
+an IKEv2 connection of its own, which takes only a certificate naming that segment; one without
+`members` admits nobody. The collection side is
 [../network.md#tunnels](../network.md#tunnels). A `node-tunnel` segment carries booked cloud
 nodes, whose addresses the booking service allocates at run time
 ([cloud.md#the-node-tunnel](cloud.md#the-node-tunnel)).
