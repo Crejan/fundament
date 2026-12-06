@@ -1,0 +1,144 @@
+"""The VPN: whom a segment's certificate admits and what it names, and the public name a
+client dials."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+
+from fundament_model import ModelError
+from fundament_model.bindings import bind_step_ca
+from fundament_model.opnsense import server_certificates
+from fundament_model.vpn import holder_ask, vpn_identity
+from fundament_secrets import decode
+from fundament_secrets.generators import generator
+
+
+def fails(copy, expected: str) -> None:
+    with pytest.raises(ModelError, match=re.escape(expected)):
+        copy.load()
+
+
+class _Vpn:
+    """The store the signing action reads: the VPN CA and nothing else."""
+
+    def __init__(self):
+        self.ca = decode("record", generator("x509-ca").generate()[0])
+
+    def derived(self, ref):
+        assert ref == "site/ca/vpn"
+
+    def get(self, ref, kind):
+        assert ref == "site/ca/vpn"
+        return self.ca
+
+
+def _sign(root, store, person, member_of=None):
+    from collection_loader import init_collections
+
+    init_collections()
+    from ansible_collections.fundament.core.plugins.action import site_ca_sign
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    csr = (x509.CertificateSigningRequestBuilder()
+           .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "x")]))
+           .sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM).decode())
+    args = {"kind": "x509", "person": person, "member_of": member_of, "names": [],
+            "common_name": "", "csr": csr, "current": "", "dest": "", "usage": ["server", "client"],
+            "days": 60, "renew_days": 20, "with_key": False}
+    plugin = site_ca_sign.ActionModule
+    action = plugin.__new__(plugin)
+    return action.act(store, args, {"fundament_site_dir": str(root)})
+
+
+def _emails(pem: str) -> list[str]:
+    cert = x509.load_pem_x509_certificate(pem.encode())
+    san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    return san.get_values_for_type(x509.RFC822Name)
+
+
+def _without_the_signer(copy):
+    copy.replace("services.yml", "signer:\n  type: ca\n  provided_by: {host: hv2}\n"
+                                 "  segments: [admin]\n  params: {oidc: false}\n", "")
+
+
+def _directory_pool(copy):
+    """The directory site with an IPsec pool whose group a role holds."""
+    copy.replace("hosts/fw.yml", "interfaces:\n",
+                 "interfaces:\n  - {name: ipsec0, type: ipsec, key: enc0}\n")
+    copy.append("segments.yml", "roam:\n  members: ent-vpn\n  egress: deny\n  role: vpn\n"
+                                "  prefix: 198.51.100.96/27\n  gateway: 1\n")
+    copy.write("attachments/roam.yml", {1: {"owner": "fw", "interface": "ipsec0",
+                                            "static": True}})
+    copy.replace("identity.yml", "  admins: {tier: role,",
+                 "  ent-vpn: {tier: entitlement, description: Remote access}\n"
+                 "  admins: {holds: [ent-vpn], tier: role,")
+
+
+def test_a_person_outside_the_segments_group_gets_no_vpn_identity(sites_dir, copy_two, copy):
+    """No way of issue names a segment whose group does not hold the person, and none issues
+    without the answer: the model, the controller's signature and what the sign-in's template
+    is rendered from."""
+    # A local site: persons.yml answers. dave is not in the pool's group.
+    copy_two.replace("segments.yml", "roam:\n  members: family", "roam:\n  members: team")
+    copy_two.replace("site.yml", "providers:\n", "providers:\n  sso-issuer:\n"
+                     "    type: oidc-issuer\n    issuer: https://login.example.net\n")
+    copy_two.replace("services.yml", "  params: {oidc: false}\n", "")
+    site = copy_two.load()
+    assert vpn_identity(site, "carol").names == (
+        "carol@example.net", "carol@roam.vpn.example.net")
+    with pytest.raises(ModelError, match="no vpn segment that takes certificates admits"):
+        vpn_identity(site, "dave")
+    data = bind_step_ca(site, "hv2")["step_ca_login"]["data"]
+    assert data["persons"] == {"carol@example.net": "carol"}
+    assert [s["logins"] for s in data["segments"]] == [["carol"]]
+    # With the signer the controller signs for nobody; without it, for carol alone.
+    store = _Vpn()
+    assert "the controller signs none" in _sign(sites_dir / "example-two", store, "carol")["msg"]
+    copy_two.replace("services.yml", "signer:\n  type: ca\n  provided_by: {host: hv2}\n"
+                                     "  segments: [admin]\n", "")
+    signed = _sign(copy_two.root, store, "carol")
+    assert _emails(signed["certificate"]) == ["carol@example.net", "carol@roam.vpn.example.net"]
+    cert = x509.load_pem_x509_certificate(signed["certificate"].encode())
+    cert.verify_directly_issued_by(x509.load_pem_x509_certificate(store.ca["certificate"].encode()))
+    assert list(cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value) == [
+        ExtendedKeyUsageOID.CLIENT_AUTH]
+    with pytest.raises(ModelError, match="no vpn segment"):
+        _sign(copy_two.root, store, "dave")
+
+    # A directory site: the directory answers, and a role that holds the group admits.
+    _directory_pool(copy)
+    site = copy.load()
+    login = next(p.login for p in site.persons.values() if p.enabled)
+    assert holder_ask(site, login)["kind"] == "directory"
+    for unasked in (lambda: vpn_identity(site, login), lambda: _sign(copy.root, store, login)):
+        with pytest.raises(ModelError, match="was not asked"):
+            unasked()
+    with pytest.raises(ModelError, match="no vpn segment"):
+        _sign(copy.root, store, login, member_of=["team"])
+    for group in ("ent-vpn", "admins"):
+        assert vpn_identity(site, login, [group]).segments == ("roam",)
+
+
+def test_no_mail_reads_as_a_segments_identity(copy_two):
+    copy_two.replace("persons.yml", "mail: dave@example.net", "mail: dave@roam.vpn.example.net")
+    fails(copy_two, "person dave: mail under vpn.example.net would read as a VPN segment's "
+                    "identity")
+
+
+def test_an_appliance_with_two_public_names_says_which_one_a_client_dials(copy_two):
+    """The first public name is the responder's identity, so none is picked by its letters."""
+    second_name = "  - {name: dial, at: uplink, public: true}\n"
+    copy_two.replace("hosts/fw.yml", "  - {name: vpn, at: uplink, public: true}\n",
+                     "  - {name: vpn, at: uplink, public: true}\n" + second_name)
+    fails(copy_two, "mark the one a VPN client dials with `vpn: true`")
+    copy_two.replace("hosts/fw.yml", "{name: vpn, at: uplink, public: true}",
+                     "{name: vpn, at: uplink, public: true, vpn: true}")
+    [server] = server_certificates(copy_two.load(), "fw", "[t]", "")
+    assert server["names"] == ["vpn.example.net", "dial.example.net"]
+    assert server["fields"]["commonname"] == "vpn.example.net"

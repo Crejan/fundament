@@ -18,12 +18,25 @@ class ActionModule(SecretAction):
     def act(self, store, args, task_vars):
         from fundament_model import load_site
         from fundament_model.hosted import offboard_inputs, onboard_inputs
+        from fundament_model.vpn import hosted_ask
 
         site = load_site(site_dir(task_vars))
         login = args["person"]
-        inputs = (onboard_inputs if args["action"] == "onboard" else offboard_inputs)(site, login)
+        asks = {"onboard": onboard_inputs, "vpn_groups": hosted_ask}
+        inputs = asks.get(args["action"], offboard_inputs)(site, login)
         if problem := self.scope_refusal(task_vars, inputs["key_ref"]):
             return {"failed": True, "msg": f"workspace_person: {problem}"}
+        if args["action"] == "vpn_groups":
+            try:
+                svc = workspace.directory(store.get(inputs["key_ref"], "text"),
+                                          inputs["admin_email"], workspace.WRITE_SCOPES)
+                return {"member_of": workspace.member_of(svc, inputs), "changed": False}
+            except Exception as exc:
+                return {"failed": True,
+                        "msg": "workspace_person: the hosted directory did not answer for "
+                               f"{inputs['primary_email']}: "
+                               f"{describe(store, inputs['key_ref'], exc)}",
+                        **exit_code(exc)}
         if args["action"] == "status":
             svc = workspace.directory(store.get(inputs["key_ref"], "text"),
                                       inputs["admin_email"], workspace.WRITE_SCOPES)

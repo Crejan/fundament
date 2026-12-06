@@ -47,14 +47,14 @@ def test_ca_json_with_a_login_provisioner(tmp_path):
     services = (site / "services.yml").read_text().replace("  params: {oidc: false}\n", "")
     (site / "services.yml").write_text(services)
     ca = _render(**_bound(site))
-    login, acme, revoke = ca["authority"]["provisioners"]
+    login, revoke = ca["authority"]["provisioners"]
     assert (login["type"], login["name"], login["clientID"], login["clientSecret"]) == (
         "OIDC", "login", "assigned-id", "s3cret")
-    assert login["claims"]["maxTLSCertDuration"] == "720h"
+    assert login["claims"]["maxTLSCertDuration"] == "1440h"
     assert login["listenAddress"] == "127.0.0.1:10000"
     assert login["options"]["x509"]["templateFile"] == "/etc/step-ca/templates/vpn-client.tpl"
-    assert login["options"]["x509"]["templateData"]["admitted"]["carol@example.net"] == "carol"
-    assert acme["type"] == "ACME" and acme["challenges"] == ["http-01", "dns-01", "tls-alpn-01"]
+    assert login["options"]["x509"]["templateData"] == bind_step_ca(
+        load_site(site), "hv2")["step_ca_login"]["data"]
     # The revoke key signs tokens; its template makes no certificate, and it renews nothing.
     assert revoke["type"] == "JWK" and revoke["key"] == REVOKE_KEY
     assert revoke["claims"]["disableRenewal"] is True
@@ -67,7 +67,7 @@ def test_ca_json_with_a_login_provisioner(tmp_path):
 
 def test_ca_json_without_an_issuer():
     ca = _render(**_bound(SITES / "example-two"))
-    assert [p["name"] for p in ca["authority"]["provisioners"]] == ["acme", "revoke"]
+    assert [p["name"] for p in ca["authority"]["provisioners"]] == ["revoke"]
 
 
 def test_the_offboarding_revokes_at_the_signer():

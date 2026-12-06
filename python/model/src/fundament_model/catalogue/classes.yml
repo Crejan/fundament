@@ -180,7 +180,7 @@ file-server:
   implies: [directory-client]
 
 # A host whose services listen with TLS for clients that verify them by the site root: its
-# certificate for its DNS name, renewed at the online signer (fundament.linux.host_tls).
+# certificate for its DNS name, renewed at converge (fundament.linux.host_tls).
 tls-host:
   description: Holds a TLS certificate for its DNS name from the site's authority.
   implies: [managed]

@@ -21,6 +21,7 @@ from fundament_secrets.slots import DerivedSlot, Slot, parse_slot, slot_ref
 
 from ._check import Check, ref_entity
 from .approvals import SETUP_CODE
+from .ca import CA_TYPE
 from .catalogue import PRODUCT
 from .chat import bot_server
 from .datasets import replicas
@@ -44,6 +45,7 @@ from .people import (
     realm_member,
 )
 from .query import active_classes, active_types, alert_receiver, hosts_with_class, providers
+from .vpn import certificate_segments
 from .yamlio import read_yaml
 
 # The entities slots.yml keys rows by, and the namespaces each derives in: `host` per host,
@@ -55,7 +57,8 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
              "portal": ("site",), "relying-party": ("site",),
              "receiver": ("site",), "person": ("person",),
              "account": ("account",), "command-account": ("account",),
-             "certificate": ("site",), "site-ca": ("site",), "ca": ("site",)}
+             "certificate": ("site",), "site-ca": ("site",), "vpn-ca": ("site",),
+             "ca": ("site",)}
 # Keyed by provider type, account kind, receiver kind.
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
@@ -414,8 +417,13 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
     if site.part is None:  # a part has no CA
         for row in rows.get("site-ca", ()):
             add(SITE, None, row.slot, "site CA")
-    # step-ca: the online signer's slot, while a ca service exists.
-    if any(s.type == "ca" for s in site.services.values()):
+    # step-ca: the online signer's slot, while a ca service exists; the VPN CA's, which it
+    # stands under, also while a segment takes certificates the controller signs.
+    signs = any(s.type == CA_TYPE for s in site.services.values())
+    if site.part is None and (signs or certificate_segments(site)):
+        for row in rows.get("vpn-ca", ()):
+            add(SITE, None, row.slot, "VPN CA")
+    if signs:
         for row in rows.get("ca", ()):
             add(SITE, None, row.slot, "online signer")
     for person in site.persons.values():

@@ -1,15 +1,12 @@
-"""Certificates on a host: their expiry as textfile metrics, the signer's CRL fetched, and a
-person's certificates revoked at the signer.
+"""Certificates on a host: their expiry as textfile metrics, and a person's certificates
+revoked at the signer.
 
 The parsing is openssl's and ssh-keygen's: these programs only run them and shape the answer.
 
 - `fundament-cert-expiry` (a slow-tier collector) reads every `*.paths` under the watch
   directory, one path per line, which the roles that install a certificate drop: an X.509
-  certificate's notAfter, an OpenSSH certificate's end of validity, a CRL's nextUpdate.
-  A path it cannot read is a sample of its own, never a missing one.
-- `fundament-crl-fetch` fetches the CRL over TLS checked against the site CA, replaces the
-  file only when it changed and restarts the units that read it. A failed fetch keeps the
-  old file and fails the job.
+  certificate's notAfter or an OpenSSH certificate's end of validity. A path it cannot read
+  is a sample of its own, never a missing one.
 - `fundament-ca-revoke` (the signer's host) revokes a serial, or every certificate still
   valid that the signer issued to a login. The signer logs each issued certificate as one
   JSON line (serial, subject, valid-to); the journal is the ledger, so it must keep at
@@ -38,7 +35,6 @@ from .process import Result, run
 
 WATCH_DIR = "/etc/fundament/certs.d"
 NOT_AFTER = "fundament_cert_not_after_seconds"
-NEXT_UPDATE = "fundament_crl_next_update_seconds"
 UNREADABLE = "fundament_cert_unreadable"
 TIMEOUT_SEC = 30.0
 _OPENSSL_TIME = "%b %d %H:%M:%S %Y GMT"
@@ -79,15 +75,11 @@ def _ssh_valid_to(text: str) -> float | None:
 
 
 def read_one(path: str, runner: Runner = _run) -> tuple[str, float] | None:
-    """(kind, time) of one file: x509 notAfter, ssh end of validity, crl nextUpdate."""
+    """(kind, time) of one file: x509 notAfter, ssh end of validity."""
     try:
         head = Path(path).read_text(encoding="ascii", errors="replace")[:4096]
     except OSError:
         return None
-    if "BEGIN X509 CRL" in head:
-        result = runner(["openssl", "crl", "-noout", "-nextupdate", "-in", path])
-        when = _openssl_time(result.stdout, "nextUpdate") if result.ok else None
-        return ("crl", when) if when is not None else None
     if "BEGIN CERTIFICATE" in head:
         result = runner(["openssl", "x509", "-noout", "-enddate", "-in", path])
         when = _openssl_time(result.stdout, "notAfter") if result.ok else None
@@ -109,8 +101,7 @@ def watched(directory: str) -> list[tuple[str, str]]:
 
 
 _HELP = {NOT_AFTER: "Unix time a certificate on the host stops being valid",
-         NEXT_UPDATE: "Unix time a CRL on the host is due for its next update",
-         UNREADABLE: "A watched certificate or CRL that cannot be read (1)"}
+         UNREADABLE: "A watched certificate that cannot be read (1)"}
 
 
 def expiry_metrics(directory: str, runner: Runner = _run) -> list[Metric]:
@@ -120,8 +111,6 @@ def expiry_metrics(directory: str, runner: Runner = _run) -> list[Metric]:
         found = read_one(path, runner)
         if found is None:
             out.append(metric(UNREADABLE, _HELP[UNREADABLE], 1, labels))
-        elif found[0] == "crl":
-            out.append(metric(NEXT_UPDATE, _HELP[NEXT_UPDATE], found[1], labels))
         else:
             out.append(metric(NOT_AFTER, _HELP[NOT_AFTER], found[1],
                               {**labels, "kind": found[0]}))
@@ -140,7 +129,7 @@ def expiry_main(argv: list[str] | None = None) -> int:
 
 
 def fetch_crl(url: str, root: str) -> tuple[str, str]:
-    """(the CRL's PEM, "") over TLS checked against the site CA, or ("", why there is none)."""
+    """(the CRL's PEM, "") over TLS checked against the signer's root, or ("", why not)."""
     context = ssl.create_default_context(cafile=root)
     answer = http_request(url, timeout=TIMEOUT_SEC, context=context, max_bytes=16 << 20)
     body = answer.body.decode("ascii", errors="replace") if answer.ok else ""
@@ -155,35 +144,6 @@ def revoked_serials(pem: str) -> tuple[set[str], str]:
     if not result.ok:
         return set(), f"openssl cannot read the CRL: {result.stderr.strip()}"
     return {str(int(found, 16)) for found in _REVOKED.findall(result.stdout)}, ""
-
-
-def crl_main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="fundament-crl-fetch", description=__doc__)
-    parser.add_argument("--url", required=True, help="the signer's CRL, PEM")
-    parser.add_argument("--root", required=True, help="the site CA's certificate")
-    parser.add_argument("--dest", required=True, help="the CRL file the relying party reads")
-    parser.add_argument("--restart", action="append", default=[],
-                        help="a unit that reads the file; repeatable")
-    args = parser.parse_args(argv)
-    body, why = fetch_crl(args.url, args.root)
-    if why:
-        print(f"{why}; {args.dest} kept", file=sys.stderr)
-        return 1
-    try:
-        held = Path(args.dest).read_text(encoding="ascii")
-    except OSError:
-        held = ""
-    if held.strip() == body.strip():
-        print("unchanged", flush=True)
-        return 0
-    atomic_write(args.dest, body.strip() + "\n")
-    for unit in args.restart:
-        result = run(["systemctl", "try-restart", unit], timeout=TIMEOUT_SEC)
-        if not result.ok:
-            print(f"cannot restart {unit}: {result.stderr.strip()}", file=sys.stderr)
-            return 1
-    print(f"wrote {args.dest}", flush=True)
-    return 0
 
 
 def issued(lines: list[str], login: str, now: float) -> list[str]:

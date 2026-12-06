@@ -684,19 +684,3 @@ def passwordless_grants(site: Site) -> list[str]:
                            f"use it; sudo asks for a password (add !authenticate to the "
                            "grant, or give the person a password login)")
     return out
-
-
-def vpn_identity(site: Site, login: str) -> tuple[str, list[str]]:
-    """site-ca: a VPN client certificate's subject and names for an enabled person: the
-    login, and the mail address the IPsec peer identifies the person by (the person's own,
-    else `<login>@<base domain>`). Refused for anyone else, a departed person included, and
-    on a local site for a person no vpn segment's identity group admits."""
-    found = [p for p in site.persons.values() if p.login == login]
-    if not found or not found[0].enabled:
-        raise ModelError([f"no enabled person {login} in site {site.info.name}"])
-    # Where the directory holds the members (None), the router's identity list decides.
-    admitted = [s.name for s in site.segments.values() if s.members is not None
-                and ((admits := vpn_identities(site, s.name)[1]) is None or login in admits)]
-    if not admitted:
-        raise ModelError([f"person {login}: no vpn segment admits them (a segment's members)"])
-    return login, [found[0].mail or f"{login}@{site.info.base_domain}"]

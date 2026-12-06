@@ -180,11 +180,16 @@ public halves once:
   `public/site/ca/ssh.pub` is the known_hosts line `@cert-authority * <key>`, read at load
   into `Site.ssh_ca_public` (the key part).
 
-The `x509-ca` generator makes the root with path length 1: one intermediate below it. A `ca`
-service (step-ca) derives a third slot (`slots.yml` `ca`): `site/ca/intermediate`, a mint
-`record` of `key` and `certificate` that `site_ca_sign` kind `intermediate` writes, with its
-public half `public/site/ca/intermediate.pub`, read at load into `Site.site_ca_intermediate`
-([../identity.md](../identity.md#the-online-signer-step_ca)).
+Persons' VPN certificates have a root of their own (`slots.yml` `vpn-ca`): `site/ca/vpn`, a
+`record` from the same generator, derived on a site with a vpn segment that takes certificates
+([people.md#vpn-identities](people.md#vpn-identities)) or with a `ca` service, its public half
+`public/site/ca/vpn.pub`, read at load into `Site.site_ca_vpn`.
+
+The `x509-ca` generator makes a root with path length 1: one intermediate below it. A `ca`
+service (step-ca) derives one more slot (`slots.yml` `ca`): `site/ca/intermediate`, a mint
+`record` of `key` and `certificate` that `site_ca_sign` kind `intermediate` writes, signed by
+the VPN CA, with its public half `public/site/ca/intermediate.pub`, read at load into
+`Site.site_ca_intermediate` ([../identity.md](../identity.md#the-online-signer-step_ca)).
 
 The approvals CA is no part of this: a site that binds an `approval-broker` derives
 `site/ca/approvals` (an Ed25519 key from the `ssh-key` generator, `pinned`, its public half

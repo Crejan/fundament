@@ -660,6 +660,8 @@ class ExtraName:
     # home-fix-a2: the name lands under the zone of its attachment's segment, like the
     # attachment's own name; off, it lands under the base domain (a realm's CA name).
     zoned: bool = False
+    # The public name a VPN client dials, on an appliance with more than one.
+    vpn: bool = False
 
 
 @dataclass(frozen=True)
@@ -1566,8 +1568,11 @@ class Site:
     # the store has not written them yet.
     site_ca_cert: str | None = None
     ssh_ca_public: str | None = None
-    # step-ca: the online signer's certificate (public/site/ca/intermediate.pub), written by
-    # fundament.core.site_ca_sign when it mints the signer; None until then.
+    # The VPN CA's certificate (public/site/ca/vpn.pub), the root of persons' VPN
+    # certificates; None where the store has not written it.
+    site_ca_vpn: str | None = None
+    # step-ca: the online signer's certificate (public/site/ca/intermediate.pub), under the
+    # VPN CA, written by fundament.core.site_ca_sign when it mints the signer; None until then.
     site_ca_intermediate: str | None = None
     # The approvals CA's key line (public/site/ca/approvals.pub) and the broker's signing
     # key's (public/service/<broker>/signing-key.pub); None until the store writes them.

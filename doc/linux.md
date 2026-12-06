@@ -1234,46 +1234,31 @@ Predicate `host_tls`, binding `bind_host_tls`.
 | `/etc/fundament/tls/host.pem` | `root:root` 0644 | the certificate, server and client usage, subject the host's DNS name |
 | `/etc/fundament/tls/ca.pem` | `root:root` 0644 | the site root alone (`public/site/ca/x509.pub`), what a client verifies the host's listeners by |
 
-Where daemon renewal
-keeps the certificate and nothing is signed, the file's first block, which a signing wrote, stands
-for the site root, and what follows it goes; the renewal daemon, which reads it at its start only,
-restarts on a change. On an NFS end, tlshd would take the system trust store in place of a missing
-`ca.pem`, so its unit sees no such store and does not start without the file
+On an NFS end, tlshd would take the system trust store in place of a missing `ca.pem`, so its
+unit sees no such store and does not start without the file
 ([storage.md#nfs_tls](storage.md#nfs_tls)).
 
-The first certificate is signed on the controller (`fundament.core.site_ca_sign`). Renewal,
-`host_tls_renewal`: `daemon`, the class `tls-host`'s value, leaves it to `step ca renew --daemon`
-at the online signer ([identity.md](identity.md#the-online-signer-step_ca)), at two thirds of the
-signer's `host_days`, no converge needed; `converge`, the default for an NFS end, re-signs it on
-the controller within `host_tls_renew_days`. Either way `fundament-cert-expiry` watches it and
-alerts at 21 and 7 days ([observability.md](observability.md)), since a service does not judge
-its own certificate's dates.
+The certificate is signed on the controller (`fundament.core.site_ca_sign`) and signed again
+by a converge within `host_tls_renew_days`; no host renews without one. `fundament-cert-expiry`
+watches it and alerts at 21 and 7 days ([observability.md](observability.md)), since a service
+does not judge its own certificate's dates.
 
 A service reads the pair as files, its account a member of `host_tls_group` (default
 `fundament-tls`, a system group the role makes; the service's role adds the account), or takes it
 by systemd `LoadCredential=`, which copies the key at the unit's start. A service that re-reads
-the files on its own needs nothing on renewal; one that reads them only at start, or takes the key
-as a credential, is restarted on a new pair, by one of two bound inputs:
-
-| Input | Units | At converge | After a renewal outside a converge |
-|---|---|---|---|
-| `host_tls_reload` | `tlshd.service` on an NFS end | the handler, `systemctl try-restart` | the renewal hook, `systemctl try-restart` |
-| `host_tls_reload_renewal` | `page.service`, `p-layer-agents.service` on an approval service's provider | not this role: the unit's own role, behind its check | the renewal hook, `systemctl try-restart` |
-
-A unit whose role checks its files before every restart is in the second: at converge that role,
-later in the run, finds the pair newer than the unit's start and notifies its own chain, so the
-unit restarts once and never onto files the check refuses
-([model/approvals.md#tls-from-the-site-ca](model/approvals.md#tls-from-the-site-ca)). After a
-renewal by the daemon no role runs, so the hook restarts it, without that check.
+the files on its own needs nothing on renewal. One that reads them only at start, or takes the
+key as a credential, is restarted on a new pair: `tlshd.service` on an NFS end by this role's
+handler (`host_tls_reload`, `systemctl try-restart`); a unit whose role checks its files before
+every restart, `page.service` and `p-layer-agents.service` on an approval service's provider, by
+that role, which later in the run finds the pair newer than the unit's start and notifies its own
+chain, so the unit restarts once and never onto files the check refuses
+([model/approvals.md#tls-from-the-site-ca](model/approvals.md#tls-from-the-site-ca)).
 
 Refusals, not half values: `host_tls_names` on a `tls-host` or an approval service's provider
-without a DNS name (an NFS end without one keeps its model name as subject);
-`host_tls_ca_url` under `daemon` renewal on a site without a `ca` service.
+without a DNS name (an NFS end without one keeps its model name as subject).
 
-Traps: the renewal hook (`/usr/local/sbin/fundament-host-tls-renewed`) restores the
-certificate's mode, since what step writes back is not the converge's concern. A converge that
-`--tags` limits to this role renews the pair and leaves a unit of `host_tls_reload_renewal` on the
-old one until a run includes the unit's role.
+Traps: a converge that `--tags` limits to this role renews the pair and leaves a unit another
+role restarts on the old one until a run includes that role.
 
 ## apt_source
 

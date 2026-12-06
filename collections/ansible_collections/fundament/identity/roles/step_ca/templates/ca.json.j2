@@ -10,18 +10,13 @@
                  "maxTLSCertDuration": (step_ca_vpn_days * 24) ~ "h",
                  "enableSSHCA": false},
       "options": {"x509": {"templateFile": "/etc/step-ca/templates/vpn-client.tpl",
-                           "templateData": {"admitted": step_ca_login.admitted}}}}) -%}
+                           "templateData": step_ca_login.data}}}) -%}
 {%- endif -%}
-{%- set _ = provisioners.append({
-      "type": "ACME", "name": step_ca_acme.name, "challenges": step_ca_acme.challenges,
-      "claims": {"defaultTLSCertDuration": (step_ca_host_days * 24) ~ "h",
-                 "maxTLSCertDuration": (step_ca_host_days * 24) ~ "h",
-                 "enableSSHCA": false}}) -%}
 {%- set _ = provisioners.append({
       "type": "JWK", "name": step_ca_revoke_provisioner, "key": step_ca_revoke_key,
       "claims": {"disableRenewal": true, "enableSSHCA": false},
       "options": {"x509": {"templateFile": "/etc/step-ca/templates/refuse.tpl"}}}) -%}
-{%- set longest = ([step_ca_vpn_days, step_ca_host_days] | max) * 24 -%}
+{%- set longest = step_ca_vpn_days * 24 -%}
 {{ {
   "root": "/etc/step-ca/certs/root_ca.crt",
   "crt": "/etc/step-ca/certs/intermediate_ca.crt",
@@ -35,7 +30,7 @@
           "renewPeriod": ((step_ca_crl_hours * 2) // 3) ~ "h"},
   "authority": {
     "claims": {"minTLSCertDuration": "5m", "maxTLSCertDuration": longest ~ "h",
-               "defaultTLSCertDuration": (step_ca_host_days * 24) ~ "h",
+               "defaultTLSCertDuration": longest ~ "h",
                "disableRenewal": false, "allowRenewalAfterExpiry": false},
     "provisioners": provisioners},
   "tls": {"minVersion": 1.2, "maxVersion": 1.3, "renegotiation": false}

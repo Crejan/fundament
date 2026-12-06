@@ -109,7 +109,7 @@ def test_a_play_on_the_site_ca_or_a_directory_is_listed_where_the_site_has_it(si
     collections = ROOT / "collections"
     plays = doc.handbook.site_plays(site, doc.handbook.playbook_lines(
         doc.play.playbooks(collections), collections))
-    assert "identity.ca_root" in plays
+    assert "identity.ca_intermediate" in plays
     assert ("identity.onboard" in plays) == (backend(site) != "local")
 
 

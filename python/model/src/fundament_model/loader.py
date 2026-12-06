@@ -119,6 +119,7 @@ from .resolve import resolve_addresses, resolve_names
 from .secret_slots import converge_waves, derive
 from .servers import check_resolvers, check_servers
 from .site_roles import COLLECTIONS, SITE_ROLES, shared_root
+from .vpn import check_vpn
 from .yamlio import MAX_BYTES, load_budget, read_yaml
 
 # The managed class's slot whose public half the runner's agent and root's key file share.
@@ -304,6 +305,8 @@ def _realm_ca(c: Check, site_dir: Path) -> tuple[str, ...] | None:
 SITE_CA_X509 = "site/ca/x509"
 SITE_CA_SSH = "site/ca/ssh"
 SITE_CA_INTERMEDIATE = "site/ca/intermediate"
+# The root of persons' VPN certificates, which the IKEv2 responder alone trusts.
+SITE_CA_VPN = "site/ca/vpn"
 
 
 def _site_ca_cert(c: Check, site_dir: Path, ref: str = SITE_CA_X509,
@@ -698,6 +701,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         c.problems += check_resolvers(site)
         c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone
         c.problems += check_ca(site)  # step-ca
+        c.problems += check_vpn(site)
         if site.part is not None:
             c.problems += ca_problems(site) + directory_problems(site)
         c.problems += check_approvals(site)
@@ -745,6 +749,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
                    node_keys={name: key for name, key in node_keys.items() if key})
     if site.part is None:  # a part has no CA: it reads no half of one, its site's neither
         site = replace(site, site_ca_cert=_site_ca_cert(c, site_dir),
+                       site_ca_vpn=_site_ca_cert(c, site_dir, SITE_CA_VPN, "VPN CA certificate"),
                        site_ca_intermediate=_site_ca_cert(c, site_dir, SITE_CA_INTERMEDIATE,
                                                           "online signer certificate"),
                        ssh_ca_public=_ssh_ca_public(c, site_dir))

@@ -43,7 +43,6 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 | `onboard` | `person`, `seed_groups` | hosted-ldap: the person's user at the workspace ([people](#people-on-a-hosted-directory)); directory: the person's entry in the directory ([directory_person](#directory_person)); the operator's alone |
 | `offboard` | `person` | ends what the person holds at the approval broker (a block), the hosted directory or the directory, the directory's CA, the IdP, the online signer and the dashboards, in that order; every holder is attempted, and the run fails naming each one not ended; `fundament person offboard` starts it and asks again ([offboard-person](operate/offboard-person.md#the-command)) |
 | `ca_intermediate` | `days`, `renew_days` | mints or renews the online signer on the controller ([below](#the-online-signer-step_ca)) |
-| `ca_root` | | re-issues a path-length-0 site CA root with path length 1, same key |
 | `person_status` | `person` | what the person still holds at every holder, one row each; reads only, in check mode (the read of the directory's CA keeps an admin ticket on its host while it lasts); `fundament person status` starts it ([offboard-person](operate/offboard-person.md#what-a-person-still-holds)) |
 | `ca_revoke` | `cert_serial` or `person` | revokes at the online signer (`fundament ca revoke`) |
 
@@ -204,73 +203,79 @@ credential. The upgrade path is the source's: change `keycloak_version` and `key
 ## The online signer (step_ca)
 
 Every site signs its leaves with its own CA on the controller at converge
-([core.md#site_ca_sign](core.md#site_ca_sign)). A `ca` service adds an online signer: smallstep
-`step-ca` on the service's host, so a person's device can get and renew a short-lived certificate
-on its own and the site can revoke. One `ca` service per site, on one host; the load refuses a
-second one and `oidc: true` (the default) on a site without an issuer
-(neither an `idp` service nor an `oidc-issuer` provider).
+([core.md#site_ca_sign](core.md#site_ca_sign)). Persons' VPN certificates have a root of their
+own, the VPN CA, and a `ca` service adds an online signer under it: smallstep `step-ca` on the
+service's host, so a person's device can get and renew a short-lived certificate on its own and
+the site can revoke. It signs persons' VPN certificates and nothing else: a host's certificate
+is the site CA's, signed at converge. One `ca` service per site, on one host.
 
-**The chain.** The root is the site CA, `site/ca/x509`, and never leaves the controller. The
-signer's key and certificate are an intermediate (path length 0, key usage certificate and CRL
-signing) the root signs in the controller's process: `site_ca_sign` kind `intermediate`, its own
-mint slot `site/ca/intermediate`, its certificate in `public/site/ca/intermediate.pub`. The key is
-made once and kept: a renewal (inside `intermediate_renew_days`, default 180 of
-`intermediate_days`, default 1825) re-signs it, so a CRL the signer issued verifies against
-either certificate. `step_ca` mints it at converge and receives the key from the action alone; no
-host's lookup scope holds the slot. A root made before this unit has path length 0 and signs no
-intermediate a relying party accepts: `fundament play identity.ca_root` re-issues it with
-its key, subject and expiry and path length 1; commit `public/site/ca/x509.pub` and converge
-everything that trusts it (the people's VPN profiles too) before the signer issues.
+**The chain.** The root is the VPN CA, `site/ca/vpn`, a slot of its own that the secret gate
+generates on a site with a vpn segment that takes certificates
+([model/people.md#vpn-identities](model/people.md#vpn-identities)) or with a `ca` service; the
+site commits `public/site/ca/vpn.pub`, the one authority the IKEv2 responder takes persons'
+certificates from. The key never leaves the controller. The signer's key and certificate are an
+intermediate (path length 0, key usage certificate and CRL signing) the root signs in the
+controller's process: `site_ca_sign` kind `intermediate`, its own mint slot
+`site/ca/intermediate`, its certificate in `public/site/ca/intermediate.pub`. The key is made
+once and kept: a renewal (inside `intermediate_renew_days`, default 180 of `intermediate_days`,
+default 1825) re-signs it, so a CRL the signer issued verifies against either certificate. Only
+a signature reads the root's key; whether the signer is still current is asked of the public
+half. `step_ca` mints it at converge and receives the signer's key from the action alone; no
+host's lookup scope holds the slot.
 
 **Provisioners**, derived from the model, no site rule:
 
 | Name | Type | What |
 |---|---|---|
-| `login` | OIDC | a person's first VPN certificate: signed in at the site's issuer (own IdP or external), client id the service's name, or under an external issuer the stored one (`service/<service>/oidc-client-id`), redirect `http://127.0.0.1:10000` (the person's step CLI). The template (`files/vpn-client.tpl`) admits a mail the model maps to a login (every enabled person a vpn segment's `members` admits, as `vpn_client_cert`), subject the login, SAN the mail, client usage only; anyone else gets no certificate. Off with `oidc: false`. |
-| `acme` | ACME | on, unused until a client points at it; `acme_challenges` (default `http-01`, `dns-01`, `tls-alpn-01`). A site whose device management attests devices adds `device-attest-01` to the list and gives the provisioner its attestation roots by hand. |
+| `login` | OIDC | a person's first VPN certificate by their own sign-in at the site's issuer, redirect `http://127.0.0.1:10000` (the person's step CLI), client id the service's name or the stored one (`service/<service>/oidc-client-id`). Only where the sign-in can say whom a segment admits, [below](#who-the-sign-in-admits). |
 | `revoke` | JWK | a key made on the signer's host that signs revocation tokens; its template makes no certificate. |
 
 Renewal is step-ca's own: `step ca renew` with the certificate itself (mTLS) while it is valid,
-no login. Validity per profile, service params: `vpn_days` (default 30) for the login
-provisioner, `host_days` (default 30) for ACME and a host's self-renewal; the client renews at two
-thirds.
+no login; it keeps the names, so it asks nobody again. Validity is the service's `vpn_days`
+(default 60); the client renews at two thirds. After a certificate has lapsed the person gets a
+new one the way they got the first.
+
+### Who the sign-in admits
+
+The certificate names the person's mail and one identity per segment that admits them,
+`<login>@<segment>.vpn.<base domain>`, client usage only (`files/vpn-client.tpl`); a person no
+segment admits gets none.
+
+| Site | The sign-in |
+|---|---|
+| local, with an issuer | the memberships are `persons.yml`'s: the converge renders each segment's persons into the template, so a change reaches the sign-in at the next converge of the signer's host. A local site without an issuer states `oidc: false` |
+| directory, own IdP | the token's `groups` claim: a segment is named where the claim holds its members group or a role that holds it. A token without the claim gets no certificate |
+| directory at an external issuer, hosted directory | none: the token names no group of the directory. No provisioner, no client and no secret slot derive |
 
 **Revocation.** step-ca's CRL is on (`crl_hours`, default 24, regenerated at two thirds and on
-every revocation), served at `<url>/1.0/crl`. It is delivered to every relying party the model
-knows: the appliance's `trust` area imports it at converge onto the signer's authority, which the
-IPsec responder checks client certificates by ([network.md](network.md#the-appliance)); the
-NFS-over-TLS servers fetch it at converge and by a timer, and of the supported distributions only
-Ubuntu 26.04's tlshd reads it ([storage.md#nfs_tls](storage.md#nfs_tls)). A relying party past the
-CRL's nextUpdate alerts (`CrlStale`, [observability.md](observability.md)).
-`fundament ca revoke <serial|login>` runs `identity.ca_revoke` on the signer's host; the
-offboarding (`identity.offboard`) revokes every certificate still valid issued to the person.
-`fundament-ca-revoke --person <login> --list` prints those still valid that the signer's CRL, asked
-of the signer itself, does not name; a CRL it cannot read fails it, and status shows `not asked`.
-A person's certificates are found in the signer's journal (one JSON line per issued
-certificate): journald on that host must keep at least the longest validity it issues. A signer
-whose journal holds nothing of it from before that window (vacuumed, or younger than the
-validity) is not asked: `fundament-ca-revoke` exits 3 and says so, and status shows `not asked`.
+every revocation), served at `<url>/1.0/crl`. The appliance's `trust` area imports it at
+converge onto the signer's authority, which the IPsec responder checks client certificates by
+([network.md](network.md#the-appliance)). `fundament ca revoke <serial|login>` runs
+`identity.ca_revoke` on the signer's host; the offboarding (`identity.offboard`) revokes every
+certificate still valid issued to the person. `fundament-ca-revoke --person <login> --list`
+prints those still valid that the signer's CRL, asked of the signer itself, does not name; a CRL
+it cannot read fails it, and status shows `not asked`. A person's certificates are found in the
+signer's journal (one JSON line per issued certificate): journald on that host must keep at least
+the longest validity it issues. A signer whose journal holds nothing of it from before that
+window (vacuumed, or younger than the validity) is not asked: `fundament-ca-revoke` exits 3 and
+says so, and status shows `not asked`.
 
-**Expiry.** Every site-CA leaf on a host (SSH host certificate, host TLS certificate, the
-signer's own) is watched by `fundament-cert-expiry` and alerts at 21 and 7 days
+**Expiry.** Every site-CA leaf on a host (SSH host certificate, host TLS certificate) and the
+signer's own certificate are watched by `fundament-cert-expiry` and alert at 21 and 7 days
 ([observability.md](observability.md)).
 
-**A host's self-renewal**: `fundament.linux.host_tls_renewal: daemon` (the class `tls-host`'s
-value, a role option set per class or host) issues the first host certificate at converge and
-leaves it to `step ca renew --daemon` at the signer ([linux.md#host_tls](linux.md#host_tls)).
-SSH host certificates renew at converge only.
-
 **What a person's device does** (built outside the product): `step ca bootstrap` with the CA URL
-and the root's fingerprint, `step ca certificate --provisioner login` once, then `step ca renew`
-from a timer; the VPN profile references the keychain identity. The contract it relies on is one
-command: `fundament ca client-config ` prints JSON with `ca_url`, `root_fingerprint`,
-`provisioners` (`person`, `acme`), `vpn_days`, `renew_after` and `crl_url`.
+and the root's fingerprint, `step ca certificate --provisioner login` once where the sign-in
+derives, then `step ca renew` from a timer; the VPN profile references the keychain identity. The
+contract it relies on is one command: `fundament ca client-config` prints JSON with `ca_url`,
+`root_fingerprint` (the VPN CA's), `provisioners` (`person`, empty where no sign-in derives),
+`vpn_days`, `renew_after` and `crl_url`.
 
-**Order of the first run**: `fundament play identity.ca_root` where the root predates this
-unit, `fundament play identity.ca_intermediate`, commit `public/site/ca/`, register the
-client at an external issuer by hand (`fundament clients`) and import its id and secret
-([model/idp.md#an-external-issuer](model/idp.md#an-external-issuer)), converge. The controller path
-(`site_ca_sign`, `vpn_client_cert`) stays for sites without a `ca` service and for bootstrap.
+**Order of the first run**: the secret gate (`fundament secret init`) makes the VPN CA; commit
+`public/site/ca/vpn.pub`; `fundament play identity.ca_intermediate`; commit
+`public/site/ca/intermediate.pub`; register the client at the site's own issuer by converge;
+converge. On a site without a `ca` service the controller signs a person's VPN certificate
+instead (`network.vpn_client_cert`, [network.md#vpn-client-certificates](network.md#vpn-client-certificates)).
 
 ## The approval broker (approval_broker)
 

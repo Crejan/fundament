@@ -675,25 +675,24 @@ Traps:
 
 ## VPN client certificates
 
-`fundament.network.vpn_client_cert` (a controller play) issues an IKEv2 client certificate from
-the site CA for one person: `-e person=<login> -e csr=<path> -e dest=<path>`. The key is made on
-the person's device, so only its CSR reaches the controller; the certificate carries the
-person's login as subject, their mail address as the name the IPsec peer identifies them by,
-and client usage only. Only an enabled person whom a vpn segment's `members` group admits gets
-one ([core.md#site_ca_sign](core.md#site_ca_sign)). `site-ca.pem` beside `dest` is the CA
-certificate the device trusts the router by. Re-running with the same `dest` keeps a
-certificate that is still good.
+Persons' VPN certificates have a root of their own, the VPN CA (`site/ca/vpn`,
+`public/site/ca/vpn.pub`); the IKEv2 server's certificate stays the site CA's. On a site with a
+`ca` service the online signer issues them
+([identity.md](identity.md#the-online-signer-step_ca)). Without one,
+`fundament.network.vpn_client_cert` (a controller play) does: `-e person=<login>
+-e csr=<path> -e dest=<path>`. The key is made on the person's device, so only its CSR reaches
+the controller; the certificate carries the person's login as subject, their mail and one
+identity per segment that admits them ([model/people.md#vpn-identities](model/people.md#vpn-identities)),
+and client usage only. Off a local site the play first reads the person's groups at the
+directory or at Google, and without that answer it signs nothing. It writes the certificate to
+`dest` and `site-ca.pem` beside it, the CA the device verifies the server by. Re-running with
+the same `dest` keeps a certificate that is still good; it lasts `days` (default 60) and is
+renewed within `renew_days` (default 20). The controller path has no revocation: a departed
+person's certificate stays valid until it expires, so keep `days` short.
 
-The router's IPsec trusts the site CA's certificate, `public/site/ca/x509.pub`: the converge's
-`trust` area imports it and `ipsec` limits the IKEv2 clients to it
-([The appliance](#the-appliance)). A site whose appliance keeps hand-made IPsec leaves both
-out of `opnsense_converge_areas` and imports the CA by hand (System, Trust, Authorities,
-without its key); where a host holds a certificate of that CA, a hand-made connection that
-admits the CA admits the host too. The controller path has no revocation: a departed person's certificate stays
-valid until it expires, so keep `days` short. A site with a `ca` service issues short-lived
-certificates from the online signer instead ([identity.md](identity.md#the-online-signer-step_ca)):
-the `trust` area imports the signer's certificate and its CRL, which the IPsec responder checks
-client certificates by. The CRL reaches the box at each converge only: converge at least once
+A site whose appliance keeps hand-made IPsec leaves `trust` and `ipsec` out of
+`opnsense_converge_areas` and imports the VPN CA by hand (System, Trust, Authorities, without
+its key). The online signer's CRL reaches the box at each converge only: converge at least once
 within `crl_hours` (default 24), or a revocation waits for the next one; no timer on the box
 refreshes it, and nothing alerts on the box's copy.
 

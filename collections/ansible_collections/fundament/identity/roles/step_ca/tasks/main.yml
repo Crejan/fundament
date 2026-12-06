@@ -50,7 +50,7 @@
   loop_control:
     label: "{{ item.path }}"
 
-- name: Install the site CA's certificate
+- name: Install the VPN CA's certificate
   ansible.builtin.copy:
     content: "{{ step_ca_root }}"
     dest: "/etc/step-ca/certs/root_ca.crt"
@@ -59,7 +59,7 @@
     mode: '0644'
   notify: Restart step-ca
 
-# The root signs on the controller, in its own process; only the signer's key comes back.
+# The VPN CA signs on the controller, in its own process; only the signer's key comes back.
 - name: Mint or renew the online signer on the controller
   fundament.core.site_ca_sign:
     kind: intermediate

@@ -16,6 +16,9 @@ description:
     signs it out. A user the provider does not know has nothing to end and is no failure.
   - C(status) reads what the person still holds there (an active user, memberships, keys) and
     writes nothing, check mode or not.
+  - C(vpn_groups) asks, for each group that stands for the members of a vpn segment that takes
+    certificates, whether the person is a member now (C(members.hasMember)), and writes
+    nothing. A person without a user there, or a question the provider does not answer, fails.
   - Check mode lists the steps and writes nothing.
   - An action plugin; this module only documents it.
 options:
@@ -23,7 +26,7 @@ options:
     description: What to do.
     type: str
     required: true
-    choices: [onboard, offboard, status]
+    choices: [onboard, offboard, status, vpn_groups]
   person:
     description: The person's login, a row of persons.yml.
     type: str
@@ -48,6 +51,10 @@ held:
   elements: str
 notes:
   description: Status, and an offboard of an unknown user: what the provider says beside it.
+  type: list
+  elements: str
+member_of:
+  description: vpn_groups only, the groups the person is a member of, direct or indirect.
   type: list
   elements: str
 password_route:

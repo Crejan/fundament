@@ -265,7 +265,7 @@ hosts, which breaks keytabs. Cost: a multi-homed host whose wanted name is
 not on its first zoned attachment needs its segments reordered, until a
 declared attribute exists.
 
-A host's extra name (`names: [{name, at?, retired?, public?, zoned?}]`) lands
+A host's extra name (`names: [{name, at?, retired?, public?, zoned?, vpn?}]`) lands
 under the base domain, `<name>.<base domain>` (a dotted name is a relative
 part there: `pub.docs`); with `zoned: true` it lands under the zone of its
 attachment's segment, `<name>.<zone>.<base domain>`, exactly like the
@@ -279,7 +279,10 @@ publication the VM serves under that name derives no site name either (no
 appliance override, no principal); the VM's own names under its tunnel zone
 stay. A site that wants the name internal leaves `public` off, and loses the
 public record with it ([edge.md](edge.md#what-a-publication-contributes)). The
-realm's CA name stays unzoned, the directory's convention. Under a `dns`
+realm's CA name stays unzoned, the directory's convention. On an appliance
+that terminates IPsec, `vpn: true` marks the public name a VPN client dials,
+the responder's IKE identity: a box with two public names loads only with one
+marked ([network.md](../network.md#the-appliance)). Under a `dns`
 suffix every name answers as its first label
 ([services.md#names](services.md#names)).
 

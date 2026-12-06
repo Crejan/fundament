@@ -31,7 +31,6 @@ A host joins the rows with a class: `directory-server` for the provider of the `
 | `onboard` | `person`, `seed_groups` | create the person: hosted-ldap at the workspace (uid, POSIX account, keys, groups); directory: the entry, first password, keys, the profile's groups once, the recovery window; the operator's alone |
 | `offboard` | `person` | hosted-ldap: suspend, drop the groups, sign out, revoke the person's certificates at the online signer, end each service's sessions; every holder is attempted and the run fails naming each one not done |
 | `ca_intermediate` | `days`, `renew_days` | mint or renew the online signer on the controller |
-| `ca_root` | | re-issue a path-length-0 site CA root with path length 1 |
 | `ca_revoke` | `cert_serial` or `person` | revoke at the online signer |
 
 Plugin: `workspace_person` (the onboard and offboard steps through the Admin SDK), on the

@@ -261,12 +261,11 @@ def test_the_broker_takes_the_key_host_tls_makes_as_a_systemd_credential(tmp_pat
 
 
 def test_a_new_pair_reaches_the_broker_behind_its_check_and_by_one_restart(tmp_path):
-    """At converge host_tls leaves the broker's unit alone, and the role notifies its own chain
-    where the pair on disk is newer than the unit's copy of the key, made at its start: the
-    check comes before the one restart. After a renewal outside a converge the hook restarts
-    it, once."""
+    """host_tls leaves the broker's unit alone, and the role notifies its own chain where the
+    pair on disk is newer than the unit's copy of the key, made at its start: the check comes
+    before the one restart."""
     from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar, trust_as_template
+    from ansible.template import Templar
 
     from fundament_model.bindings import bind_host_tls
 
@@ -278,11 +277,6 @@ def test_a_new_pair_reaches_the_broker_behind_its_check_and_by_one_restart(tmp_p
     assert "page.service" not in bound["host_tls_reload"]
     [restart] = load(host_tls, "handlers/main.yml")
     assert restart["loop"] == "{{ host_tls_reload }}"
-    units = {k: bound[k] for k in ("host_tls_reload", "host_tls_reload_renewal")}
-    hook = Templar(loader=DataLoader(), variables={**units, "ansible_managed": "managed"}).template(
-        trust_as_template((host_tls / "templates" / "fundament-host-tls-renewed.j2").read_text()))
-    assert hook.count("systemctl try-restart 'page.service'") == 1
-
     task = next(t for t in load(ROLE, "tasks/main.yml") if t.get("name")
                 == "Restart a broker that holds an older TLS pair through the handlers")
     check = load(ROLE, "handlers/main.yml")[0]

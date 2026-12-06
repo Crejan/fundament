@@ -96,12 +96,17 @@ def _intermediate_args(**extra):
     return {"common_name": "", "days": 1825, "renew_days": 180, "with_key": False, **extra}
 
 
-def test_the_intermediate_is_path_length_0_under_the_root_and_kept(sign):
-    store = _Store()
+def _vpn_ca():
     ca = decode("record", generator("x509-ca").generate()[0])
-    first = sign._intermediate(store, ca, _intermediate_args(with_key=True), NOW, False)
+    return ca, x509.load_pem_x509_certificate(ca["certificate"].encode())
+
+
+def test_the_intermediate_is_path_length_0_under_the_vpn_ca_and_kept(sign):
+    store = _Store()
+    ca, root = _vpn_ca()
+    store.values["site/ca/vpn"] = ca
+    first = sign._intermediate(store, root, _intermediate_args(with_key=True), NOW, False)
     cert = x509.load_pem_x509_certificate(first["certificate"].encode())
-    root = x509.load_pem_x509_certificate(ca["certificate"].encode())
     cert.verify_directly_issued_by(root)
     constraints = cert.extensions.get_extension_for_class(x509.BasicConstraints).value
     usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
@@ -109,12 +114,18 @@ def test_the_intermediate_is_path_length_0_under_the_root_and_kept(sign):
     assert usage.key_cert_sign and usage.crl_sign
     assert first["changed"] and "key" in first
     assert store.halves["site/ca/intermediate"] == first["certificate"].encode()
-    again = sign._intermediate(store, ca, _intermediate_args(), NOW, False)
+    # A signer that is current is asked of the public half: the root's key is not read.
+    del store.values["site/ca/vpn"]
+    again = sign._intermediate(store, root, _intermediate_args(), NOW, False)
     assert not again["changed"] and "key" not in again
     # Due: re-signed with the same key, so its CRLs still verify.
-    later = sign._intermediate(store, ca, _intermediate_args(renew_days=4000), NOW, False)
+    store.values["site/ca/vpn"] = ca
+    later = sign._intermediate(store, root, _intermediate_args(renew_days=4000), NOW, False)
     renewed = x509.load_pem_x509_certificate(later["certificate"].encode())
     assert later["changed"] and renewed.public_key() == cert.public_key()
+    # A public half that is not the store's root signs nothing.
+    with pytest.raises(ValueError, match="commit the store's public half"):
+        sign._intermediate(store, _vpn_ca()[1], _intermediate_args(), NOW, False)
 
 
 def test_the_signers_key_goes_only_to_the_ca_host(sign):
@@ -132,29 +143,6 @@ def test_the_signers_key_goes_only_to_the_ca_host(sign):
                                   "inventory_hostname": "hv2"}) is None
 
 
-def test_a_path_length_0_root_is_reissued_first(sign):
-    store = _Store()
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "old root")])
-    old = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
-           .public_key(key.public_key()).serial_number(1).not_valid_before(NOW)
-           .not_valid_after(NOW + datetime.timedelta(days=3650))
-           .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-           .sign(key, hashes.SHA256()))
-    ca = {"key": key.private_bytes(serialization.Encoding.PEM,
-                                   serialization.PrivateFormat.PKCS8,
-                                   serialization.NoEncryption()).decode(),
-          "certificate": old.public_bytes(serialization.Encoding.PEM).decode()}
-    with pytest.raises(ValueError, match="path length 0"):
-        sign._intermediate(store, ca, _intermediate_args(), NOW, False)
-    out = sign._root(store, ca, False)
-    new = x509.load_pem_x509_certificate(out["certificate"].encode())
-    assert out["changed"] and new.public_key() == old.public_key()
-    assert new.subject == old.subject and new.not_valid_after_utc == old.not_valid_after_utc
-    assert new.extensions.get_extension_for_class(x509.BasicConstraints).value.path_length == 1
-    assert not sign._root(store, store.values["site/ca/x509"], False)["changed"]
-
-
 def _ssh_pub():
     return ed25519.Ed25519PrivateKey.generate().public_key().public_bytes(
         serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
@@ -163,7 +151,8 @@ def _ssh_pub():
 def _user_args(**extra):
     return {"kind": "ssh_user", "ca": "site/ca/approvals", "names": ["alice:confirmed"],
             "key_id": "alice-confirmed", "public_key": _ssh_pub(), "current": "",
-            "days": 90, "renew_days": 60, "person": "", "common_name": "", **extra}
+            "days": 90, "renew_days": 60, "person": "", "member_of": None, "common_name": "",
+            **extra}
 
 
 def test_a_user_certificate_needs_no_site_ca(sign):

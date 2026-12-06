@@ -61,6 +61,16 @@ def posix(record: dict[str, Any]) -> dict[str, Any] | None:
     return next((a for a in accounts if a.get("primary")), accounts[0] if accounts else None)
 
 
+def member_of(svc: Any, inputs: dict[str, Any]) -> list[str]:
+    """The groups of `inputs` (name -> address) the person is a member of now. Every question
+    is answered or the whole read fails: part of an answer admits to part of a certificate."""
+    email = inputs["primary_email"]
+    if user(svc, email) is None:
+        raise ValueError(f"no user {email} at the provider")
+    return [group for group, address in inputs["groups"].items()
+            if svc.members().hasMember(groupKey=address, memberKey=email).execute()["isMember"]]
+
+
 def used_uids(svc: Any) -> set[int]:
     users = _pages(svc.users().list, "users", customer="my_customer", projection="full",
                    maxResults=_PAGE, fields="users(posixAccounts(uid)),nextPageToken")

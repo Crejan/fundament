@@ -273,27 +273,31 @@ inside the same window.
 
 ## The site CAs
 
-Every site derives `site/ca/x509` and `site/ca/ssh`. There is no overlap: the new CA replaces the
+Every site derives `site/ca/x509` and `site/ca/ssh`, and one with a VPN `site/ca/vpn`. There is no overlap: the new CA replaces the
 old one, and what does not know it yet trusts nothing of the new one. Plan a window in which every
 host converges.
 
-- **`site/ca/x509`**, the root of every host TLS certificate, of NFS over TLS, of the appliance's
-  IKEv2 certificate and of the online signer.
+- **`site/ca/x509`**, the root of every host TLS certificate, of NFS over TLS and of the
+  appliance's IKEv2 server certificate.
+  1. Keep the old value; new value; commit the half.
+  2. `fundament converge`, then `fundament play network.opnsense_converge -e
+     fundament_firewall=FW`: every leaf is signed again, since the one in place is not this CA's.
+  3. By hand: every person's VPN profile gets the new certificate the device verifies the server
+     by; what else imported the old root.
+- **`site/ca/vpn`**, the root of persons' VPN certificates and of the online signer. Every
+  person's certificate ends with it.
   1. Keep the old value; new value; commit the half.
   2. With a `ca` service: `fundament play identity.ca_intermediate`, commit
-     `public/site/ca/intermediate.pub`.
-  3. `fundament converge`, then `fundament play network.opnsense_converge -e
-     fundament_firewall=FW`: every leaf is signed again, since the one in place is not this CA's.
-  4. By hand: the appliance's IPsec connections admit the new authority, the old one is removed
-     there; every person's VPN profile gets the new certificate and a new client certificate
-     (`network.vpn_client_cert`, or the signer's login); what else imported the old root.
+     `public/site/ca/intermediate.pub`, converge the signer's host.
+  3. `fundament play network.opnsense_converge -e fundament_firewall=FW`.
+  4. By hand: the connections of an appliance that keeps its own IPsec admit the new authority,
+     the old one is removed there; every person enrols for a new certificate.
 - **`site/ca/ssh`**, the host certificates' CA. By hand first: new value, and the new line of
   `public/site/ca/ssh.pub` into every client's `known_hosts` beside the old one. Commit the half,
   `fundament converge` (every host certificate is signed again), then remove the old line.
 - **`site/ca/intermediate`**, the online signer (mint, replace): `fundament play
   identity.ca_intermediate` renews the certificate inside its window and keeps the key. A new key:
-  `rm`, the play, commit the half, converge the `ca` service's host, then every NFS-over-TLS server
-  and the appliance. Certificates of the old key are checked against a CRL nothing renews: issue
+  `rm`, the play, commit the half, converge the `ca` service's host, then the appliance. Certificates of the old key are checked against a CRL nothing renews: issue
   them again.
 
 ## The approval keys

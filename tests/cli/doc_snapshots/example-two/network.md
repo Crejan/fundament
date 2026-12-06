@@ -231,7 +231,6 @@ The flows that name the segment: itself, an address on it, or a source group it 
 | Flow | From | To | Action | Ports | At |
 |---|---|---|---|---|---|
 | [ping-remote-fw](../flows/gateway-echo.md#flow-ping-remote-fw) | segment remote | segment remote | allow | icmp echo-request icmpv6 echo-request | router [fw](../hosts/fw.md) |
-| [ca-signer-remote](../flows/ca.md#flow-ca-signer-remote) | segment remote | service [signer](../services.md#service-signer) | allow | tcp/443 | router [fw](../hosts/fw.md) |
 | [egress-remote](../flows/egress.md#flow-egress-remote) | segment remote | internet | allow | any | router [fw](../hosts/fw.md) |
 
 ## Entries

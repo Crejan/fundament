@@ -65,7 +65,6 @@ def test_pyproject_contract():
         "fundament-anchor-sync": "fundament_host.anchor:sync_main",
         "fundament-anchor-apply": "fundament_host.anchor:apply_main",
         "fundament-cert-expiry": "fundament_host.certs:expiry_main",
-        "fundament-crl-fetch": "fundament_host.certs:crl_main",
         "fundament-ca-revoke": "fundament_host.certs:revoke_main",
         "fundament-nic-tune": "fundament_host.nictune:main",
         "fundament-seat-command": "fundament_host.seat_command:main",

@@ -4,19 +4,5 @@ argument_specs:
     short_description: RPC-with-TLS for NFS through tlshd
     description:
     - Installs ktls-utils and runs tlshd for both ends with the host's certificate and the
-      site CA certificate that fundament.linux.host_tls installs; a server checks its clients
-      against the online signer's CRL.
-    options:
-      nfs_tls_crl_url:
-        type: str
-        default: ""
-        description: step-ca, the online signer's CRL a server checks its clients against,
-          fetched at converge and by a timer; empty for none. Bound.
-      nfs_tls_kit_prefix:
-        type: str
-        default: ""
-        description: The host kit's prefix; the CRL fetch is its entry point. Bound.
-      nfs_tls_crl_interval:
-        type: str
-        default: 1h
-        description: How often the timer fetches the CRL; well inside its validity.
+      site CA certificate that fundament.linux.host_tls installs. It takes no input.
+    options: {}

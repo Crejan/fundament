@@ -1,0 +1,181 @@
+"""A person's VPN certificate: the segments that take one, whom each admits and the names it
+carries (doc/adr/vpn-segment-group-is-asked-at-issuance.md).
+
+Every way of issue asks here. On a local site the model answers who a segment's group holds;
+elsewhere the directory's or Google's answer is `member_of`, and without it nothing is
+answered, so a way of issue that forgets the question names no segment.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Collection
+from dataclasses import dataclass
+from typing import Any
+
+from .entities import Person, Site
+from .errors import ModelError
+from .hosted import admin_key_ref, group_mail, hosted_ldap, primary_mail
+from .people import backend, directory_services, realm, standing_groups
+
+DOMAIN_LABEL = "vpn"
+# An IPsec segment's name stands as one label in its identities' domain.
+LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
+
+
+@dataclass(frozen=True)
+class VpnIdentity:
+    """What a person's VPN certificate says."""
+    login: str  # the subject
+    mail: str
+    segments: tuple[str, ...]  # those that admit the person, in the site's order
+    names: tuple[str, ...]  # the mail, then one identity per segment
+
+
+def vpn_domain(site: Site) -> str:
+    """The domain of the segments' identities. No name of it is a mailbox."""
+    return f"{DOMAIN_LABEL}.{site.info.base_domain}"
+
+
+def segment_domain(site: Site, segment: str) -> str:
+    return f"{segment}.{vpn_domain(site)}"
+
+
+def identity(site: Site, login: str, segment: str) -> str:
+    """The name that opens a segment's pool, and no other's."""
+    return f"{login}@{segment_domain(site, segment)}"
+
+
+def vpn_mail(site: Site, person: Person) -> str:
+    return person.mail or f"{person.login}@{site.info.base_domain}"
+
+
+def ipsec_boxes(site: Site) -> list[str]:
+    """The appliances that terminate IPsec for a vpn segment."""
+    from .opnsense import ipsec_segments  # it derives the connections from this module
+
+    return [h for h in sorted(site.hosts)
+            if any(i.type == "ipsec" for i in site.hosts[h].interfaces or ())
+            and ipsec_segments(site, h)]
+
+
+def certificate_segments(site: Site) -> list[str]:
+    """The vpn segments that take certificates, in the site's order: with `members`, and
+    gatewayed on an `ipsec` interface of an appliance, whoever configures its IPsec."""
+    from .opnsense import ipsec_segments
+
+    served = {s for box in ipsec_boxes(site) for s in ipsec_segments(site, box)}
+    return [name for name, seg in site.segments.items()
+            if name in served and seg.members is not None]
+
+
+def segment_groups(site: Site, segment: str) -> list[str]:
+    """The groups that stand for a segment's members: the group, and every role that holds it."""
+    members = site.segments[segment].members
+    return standing_groups(site, members) if members is not None else []
+
+
+def asked_groups(site: Site) -> list[str]:
+    """Every group the holder of the memberships is asked about for one person."""
+    return list(dict.fromkeys(g for s in certificate_segments(site)
+                              for g in segment_groups(site, s)))
+
+
+def vpn_person(site: Site, login: str) -> Person:
+    found = site.persons.get(login)
+    if found is None or not found.enabled:
+        raise ModelError([f"no enabled person {login} in site {site.info.name}"])
+    return found
+
+
+def admitting(site: Site, login: str, member_of: Collection[str] | None = None
+              ) -> tuple[str, ...]:
+    """The segments that admit an enabled person now. `member_of` is the answer of the
+    directory or of Google, asked at this moment; a local site's answer is the model's."""
+    person = vpn_person(site, login)
+    if backend(site) == "local":
+        if member_of is not None:
+            raise ModelError([f"person {login}: a local site's memberships are persons.yml's; "
+                              "no other answer is taken"])
+        held: Collection[str] = person.groups or ()
+    elif member_of is None:
+        raise ModelError([f"person {login}: which segments admit them is the answer of the "
+                          "site's directory, and it was not asked"])
+    else:
+        held = member_of
+    return tuple(s for s in certificate_segments(site)
+                 if not set(segment_groups(site, s)).isdisjoint(held))
+
+
+def vpn_identity(site: Site, login: str, member_of: Collection[str] | None = None
+                 ) -> VpnIdentity:
+    """The subject and names of a person's VPN certificate: the login, the person's mail (else
+    `<login>@<base domain>`) and the identity of every segment that admits them. Refused for
+    anyone not enabled, a departed person included, and for a person no segment admits."""
+    segments = admitting(site, login, member_of)
+    if not segments:
+        raise ModelError([f"person {login}: no vpn segment that takes certificates admits them "
+                          "(a segment's members)"])
+    mail = vpn_mail(site, site.persons[login])
+    return VpnIdentity(login, mail, segments,
+                       (mail, *(identity(site, login, s) for s in segments)))
+
+
+def holder_ask(site: Site, login: str) -> dict[str, Any]:
+    """Who is asked for a person's memberships, and with what: nobody on a local site, the
+    directory's first server over its own socket, or the hosted directory from the
+    controller."""
+    vpn_person(site, login)
+    kind = backend(site)
+    if kind == "local":
+        return {"kind": "local", "host": ""}
+    if kind != "directory":
+        return {"kind": "hosted", "host": ""}
+    info = realm(site)
+    service = directory_services(site)[0]
+    spec = site.catalogue.service_types[site.services[service].type].directory
+    base = ",".join(f"dc={label}" for label in info.domain.split("."))
+    return {"kind": "directory", "host": info.servers[0], "realm": info.name,
+            "users": f"{spec['users']},{base}"}
+
+
+def hosted_ask(site: Site, login: str) -> dict[str, Any]:
+    """What the hosted directory is asked for a person: each standing group by its address."""
+    vpn_person(site, login)
+    hosted = hosted_ldap(site)
+    if hosted is None or not hosted.admin_email:
+        raise ModelError([f"site {site.info.name}: the memberships are read at the hosted "
+                          "directory as an admin; its provider states admin_email"])
+    return {"key_ref": admin_key_ref(hosted.name), "admin_email": hosted.admin_email,
+            "primary_email": primary_mail(site, login),
+            "groups": {g: group_mail(site, g) for g in asked_groups(site)}}
+
+
+def check_vpn(site: Site) -> list[str]:
+    """No person's mail reads as a segment's identity, every IPsec segment's name is a label
+    of one, and the model says which public name of an appliance a VPN client dials."""
+    from .opnsense import ipsec_segments, public_names
+
+    problems = []
+    domain = vpn_domain(site).lower()
+    for login in sorted(site.persons):
+        at = (site.persons[login].mail or "").rpartition("@")[2].lower()
+        if at == domain or at.endswith(f".{domain}"):
+            problems.append(f"person {login}: mail under {domain} would read as a VPN "
+                            "segment's identity")
+    boxes = ipsec_boxes(site)
+    for host in sorted(site.hosts):
+        marked = [e for e in site.hosts[host].names if e.vpn]
+        if marked and (host not in boxes or len(marked) > 1
+                       or not marked[0].public or marked[0].retired):
+            problems.append(f"host {host}: `vpn` marks the one public name a VPN client "
+                            "dials, on an appliance that terminates IPsec")
+        elif not marked and host in boxes and len(names := public_names(site, host)) > 1:
+            problems.append(f"host {host}: terminates IPsec and has the public names "
+                            f"{', '.join(names)}; mark the one a VPN client dials with "
+                            "`vpn: true`")
+    for box in boxes:
+        problems += [f"segment {s}: an IPsec segment's name is a label of its identities' "
+                     "domain: a-z, 0-9 and inner hyphens, at most 63"
+                     for s in ipsec_segments(site, box) if not LABEL.fullmatch(s)]
+    return problems

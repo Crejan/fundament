@@ -34,9 +34,8 @@ fundament-cert-receive = "fundament_host.cert_receive:main"
 # fundament.cloud: the node tunnel anchor's peer set, the forced command and its root half
 fundament-anchor-sync = "fundament_host.anchor:sync_main"
 fundament-anchor-apply = "fundament_host.anchor:apply_main"
-# step-ca: certificate expiry, the signer's CRL, revocation on the signer's host
+# step-ca: certificate expiry, revocation on the signer's host
 fundament-cert-expiry = "fundament_host.certs:expiry_main"
-fundament-crl-fetch = "fundament_host.certs:crl_main"
 fundament-ca-revoke = "fundament_host.certs:revoke_main"
 # fundament.workstation: with the seat manager's forced command and place's dcv adapter
 fundament-seat-command = "fundament_host.seat_command:main"

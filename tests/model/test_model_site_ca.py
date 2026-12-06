@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from fundament_model import ModelError, vpn_identity
+from fundament_model import ModelError
 from fundament_model.bindings import bind_host_tls, bind_nfs_client, bind_nfs_server
 from fundament_model.secret_slots import derive, host_slots
 
@@ -54,13 +54,6 @@ def test_no_mtls_client_where_a_person_has_root(copy_two):
                                     "    group: family\n    commands: [ALL]\n"
                                     "    hosts: [family-desk]\n")
     fails(copy_two, "share family-nfs: desk1 mounts it, but grant desk-root gives a person root")
-
-
-def test_vpn_identity(second):
-    assert vpn_identity(second, "carol") == ("carol", ["carol@example.net"])
-    assert vpn_identity(second, "dave") == ("dave", ["dave@example.net"])
-    with pytest.raises(ModelError, match="no enabled person nobody"):
-        vpn_identity(second, "nobody")
 
 
 def with_ipsec(copy_two):

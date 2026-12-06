@@ -1,5 +1,5 @@
 # Rule pack certificates. Producer: fundament-cert-expiry (every managed host), over the
-# certificates and CRLs the roles list in its watch directory.
+# certificates the roles list in its watch directory.
 groups:
   - name: certificates
     rules:
@@ -19,15 +19,6 @@ groups:
         annotations:
           runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
           summary: "{{ '{{ $labels.kind }}' }} certificate {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} expires in {{ '{{ $value | humanizeDuration }}' }}"
-      # A relying party past its CRL's nextUpdate: the fetch timer stopped, or the signer is down.
-      - alert: CrlStale
-        expr: time() > fundament_crl_next_update_seconds
-        for: 15m
-        labels:
-          severity: critical
-        annotations:
-          runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
-          summary: "CRL {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} is past its nextUpdate; revocations no longer reach it"
       - alert: CertificateUnreadable
         expr: fundament_cert_unreadable == 1
         for: 1h

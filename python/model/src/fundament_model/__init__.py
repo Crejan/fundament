@@ -117,7 +117,6 @@ from .people import (
     realm_member,
     root_keys,
     vpn_identities,
-    vpn_identity,
     watched_groups,
 )
 from .policy import (
@@ -171,6 +170,7 @@ from .resolve import Address, Name
 from .secret_slots import HostKey, awaited_slots, converge_waves, host_keys, host_slots, run_slots
 from .servers import DhcpOptions, dhcp_options, resolvers, search_list, time_servers
 from .site_roles import site_role_problems
+from .vpn import vpn_identity
 
 try:
     __version__ = version("fundament-model")

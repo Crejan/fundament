@@ -568,14 +568,15 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         c.add(f"{where}: names is a list of {{name, at}}")
         raw_names = []
     for entry in raw_names:
-        if c.mapping(entry, f"{where} names", ("name",), ("at", "retired", "public", "zoned")):
+        if c.mapping(entry, f"{where} names", ("name",), ("at", "retired", "public", "zoned",
+                                                       "vpn")):
             label = c.text(entry, "name", f"{where} names", pattern=DOTTED)
             if label:
                 here = f"{where} name {label}"
                 extra.append(ExtraName(label, c.text(entry, "at", here, default=None),
                                        c.flag(entry, "retired", here),
                                        c.flag(entry, "public", here),
-                                       c.flag(entry, "zoned", here)))
+                                       c.flag(entry, "zoned", here), c.flag(entry, "vpn", here)))
     placement = cloud = None
     if data.get("placement") is not None and data.get("kind") == "cloud_vm":
         cloud = cloud_placement_of(c, data["placement"], name, where)

@@ -217,8 +217,16 @@ site-ca:
   - {ns: site, key: ca/ssh, kind: blob, gate: generate, generator: ssh-ca,
      params: {comment: site-ca}, read_by: fundament.core.site_ca_sign}
 
+vpn-ca:
+  # The root of persons' VPN certificates, on a site with a vpn segment that takes them or
+  # with a ca service. It never leaves the controller: fundament.core.site_ca_sign signs with
+  # it. Its certificate (public/site/ca/vpn.pub) is the one authority the IKEv2 responder
+  # takes persons' certificates from.
+  - {ns: site, key: ca/vpn, kind: record, gate: generate, generator: x509-ca,
+     params: {name: fundament VPN CA}, read_by: fundament.core.site_ca_sign}
+
 ca:
-  # The online signer's key and certificate, signed by the root in the controller's
+  # The online signer's key and certificate, signed by the VPN CA in the controller's
   # process (fundament.core.site_ca_sign kind intermediate) and written back; its certificate
   # lands in public/site/ca/intermediate.pub. No host's scope holds it: the action hands the
   # key to the signer's role alone.

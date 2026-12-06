@@ -1,4 +1,2 @@
 ---
-nfs_tls_crl_url: ""
-nfs_tls_kit_prefix: ""
-nfs_tls_crl_interval: 1h
+# nfs_tls takes no input.

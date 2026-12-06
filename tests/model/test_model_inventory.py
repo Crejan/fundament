@@ -329,7 +329,7 @@ def test_a_bound_input_is_never_dropped_from_the_inventory(sites_dir, copy_two):
                 assert {f"{role.name}.{o}" for o in role.params} <= have, (found, host)
     # A value the bindings refuse that only a half brings is a load problem, named: the
     # loader and cryptography read a certificate with a space at a line's end.
-    half = copy_two.root / "public" / "site" / "ca" / "x509.pub"
+    half = copy_two.root / "public" / "site" / "ca" / "vpn.pub"
     half.write_text(half.read_text().replace("\n", " \n", 2))
     with pytest.raises(ModelError) as refused:
         copy_two.load()

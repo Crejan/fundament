@@ -387,7 +387,6 @@ controller-side one of a collection the site runs. Each runs as
 | edge.publish_docs | Publish a built static site: pack on the controller, unpack into the portal's incoming tree, call the promote program, which is what every other publisher must use too. |
 | enroll.pxe_disarm | Remove a host's armed files and per-host user-data; the same tasks enroll runs first. |
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
-| identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
 | identity.export_realm | Read-only capture of the live realm into `dest` on the controller, for a diff. |
 | identity.hbac_enforce | Turns the scoped HBAC rules into enforcement; never part of a converge. |
 | identity.issue_certificate | Issues one person's certificate: `host` the directory server, `person` the login. |
@@ -398,7 +397,6 @@ controller-side one of a collection the site runs. Each runs as
 | identity.restore_directory | Restores a full archive that already lies on this server's backup storage. |
 | identity.rotate_certificate | Revokes a person's live certificates (reason 4, superseded) and reissues. |
 | network.opnsense_portal | Upload the captive portal templates. |
-| network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 | storage.make_homes | Makes, mounts and gives the missing homes without a converge. |
 

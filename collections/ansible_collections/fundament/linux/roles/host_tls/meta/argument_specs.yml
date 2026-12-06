@@ -5,44 +5,20 @@ argument_specs:
     description:
     - Makes the host's P-256 key, has its certificate signed by the site CA on the
       controller, installs it with the site CA certificate under /etc/fundament/tls, and
-      keeps it current, at converge or by step ca renew at the online signer. The key is
-      readable by one group, the certificate and the root by everyone.
+      renews it at converge. The key is readable by one group, the certificate and the root
+      by everyone.
     options:
       host_tls_names:
         type: list
         elements: str
         required: true
         description: The certificate's names, first the subject, the host's DNS name. Bound.
-      host_tls_ca_url:
-        type: str
-        default: ""
-        description: The online signer's URL; empty without a ca service. Bound.
-      host_tls_ca_days:
-        type: int
-        default: 30
-        description: Validity of a first certificate under daemon renewal, the signer's host
-          validity (its renewals keep it). Bound.
       host_tls_reload:
         type: list
         elements: str
         default: []
-        description: Units that read the pair only at start, try-restarted when it changes,
-          at converge and after a renewal. Bound.
-      host_tls_reload_renewal:
-        type: list
-        elements: str
-        default: []
-        description: Units that read the pair only at start and whose own role restarts them
-          at converge, behind its check of their files. The renewal hook alone try-restarts
-          them, since no role runs then. Bound.
-      host_tls_renewal:
-        type: str
-        choices: [converge, daemon]
-        default: converge
-        description: step-ca, how the certificate renews. converge re-signs it on the
-          controller inside host_tls_renew_days; daemon issues a first one there and leaves
-          it to step ca renew --daemon at the online signer. Set per class or host; the
-          class tls-host sets daemon.
+        description: Units that read the pair only at start, try-restarted when it changes.
+          Bound.
       host_tls_group:
         type: str
         default: fundament-tls
@@ -52,16 +28,8 @@ argument_specs:
       host_tls_days:
         type: int
         default: 365
-        description: Validity of a new certificate under converge renewal.
+        description: Validity of a new certificate.
       host_tls_renew_days:
         type: int
         default: 30
         description: A certificate with fewer days left is renewed at converge.
-      host_tls_step_apt_uri:
-        type: str
-        default: https://packages.smallstep.com/stable/debian
-        description: smallstep's apt repository, for step-cli under daemon renewal.
-      host_tls_step_apt_key_url:
-        type: str
-        default: https://packages.smallstep.com/keys/apt/repo-signing-key.gpg
-        description: Its signing key.

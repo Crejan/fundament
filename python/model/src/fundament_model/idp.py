@@ -155,13 +155,17 @@ def gate_services(site: Site) -> list[str]:
 
 
 def sso_services(site: Site, confidential: bool = False) -> list[str]:
-    """The services whose type declares `sso` (only confidential clients when asked); under
+    """The services whose type declares `sso` (only confidential clients when asked); the ca
+    only where a sign-in at the signer derives (ca.login_kind); under
     an external issuer without the types that sign in at the site's own IdP only."""
+    from .ca import CA_TYPE, login_kind
+
     cat = site.catalogue
     external = external_issuer(site) is not None
     return sorted(s.name for s in site.services.values()
                   if s.type in cat.service_types and (sso := cat.service_types[s.type].sso)
                   and providers(site, s.name)
+                  and not (s.type == CA_TYPE and login_kind(site) is None)
                   and not (external and sso["own_idp_only"])
                   and not (confidential and sso["public"]))
 
@@ -198,6 +202,8 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
     if not has_idp:
         # Without an IdP no client derives; a gate that needs one is the one refusal.
         return [], problems
+    from .ca import CA_TYPE, login_kind
+
     for name in sso_services(site):
         svc = site.services[name]
         sso = cat.service_types[svc.type].sso
@@ -209,8 +215,10 @@ def clients(site: Site) -> tuple[list[Client], list[str]]:
                 id=name, kind="sso", protocol="oidc", confidential=not sso["public"],
                 secret_ref=None if sso["public"] else f"service/{name}/oidc-client-secret",
                 redirect_uris=(loop, f"{loop}/*"), web_origins=(), post_logout_uris=(),
-                root_url=None, groups_claim=sso["groups"], service_account_roles=(),
-                id_ref=client_id_ref(site, name)))
+                # The signer's template reads the segments' groups where the model has none.
+                root_url=None, groups_claim=sso["groups"] or (svc.type == CA_TYPE
+                                                              and login_kind(site) == "token"),
+                service_account_roles=(), id_ref=client_id_ref(site, name)))
             continue
         if not svc.publish:
             problems.append(f"service {name}: its type declares sso, but it has no "

@@ -523,9 +523,11 @@ def ipsec_segments(site: Site, host: str) -> list[str]:
 
 
 def public_names(site: Site, host: str) -> list[str]:
-    """The names the appliance answers on in public: what a VPN client dials and checks the
-    server's certificate against, the first being its IKE identity."""
-    return [n.fqdn for n in names_of(site, host) if n.public and not n.retired]
+    """The names the appliance answers on in public, what a VPN client checks the server's
+    certificate against; the first is the one a client dials and its IKE identity: the one
+    the model marks `vpn`, which a box with more than one has to (vpn.check_vpn)."""
+    found = [n for n in names_of(site, host) if n.public and not n.retired]
+    return [n.fqdn for n in sorted(found, key=lambda n: not n.vpn)]
 
 
 def ca_ref(prefix: str) -> str:
@@ -665,10 +667,10 @@ def check_ipsec(site: Site) -> list[str]:
     """No IKEv2 responder of the model's where a host holds a certificate of the site CA: the
     connection admits whatever that authority signed, and a host's certificate carries the
     client usage. Goes when the VPN has an authority of its own."""
-    from .ca import tls_hosts
-    from .profile_table import converge_areas  # it imports the catalogue, which imports us
+    from .bindings import host_tls  # it imports the profile table, which imports us
+    from .profile_table import converge_areas
 
-    holders = tls_hosts(site)
+    holders = [h for h in sorted(site.hosts) if host_tls(site, h)]
     if not holders:
         return []
     return [f"host {box}: the ipsec area admits every certificate of the site CA, host "

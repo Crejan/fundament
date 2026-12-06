@@ -1,0 +1,17 @@
+---
+# `vpn_member_of` is the answer read in this run; a local site has none and takes none.
+- name: Sign the request with the VPN CA and write the certificate
+  fundament.core.site_ca_sign:
+    kind: x509
+    person: "{{ person }}"
+    member_of: "{{ vpn_member_of | default(omit) }}"
+    csr: "{{ lookup('ansible.builtin.file', csr) }}"
+    current: "{{ lookup('ansible.builtin.file', dest, errors='ignore') | default('', true) }}"
+    dest: "{{ dest }}"
+    days: "{{ days | default(60) }}"
+    renew_days: "{{ renew_days | default(20) }}"
+  register: vpn_signed
+
+- name: Say which segments the certificate opens
+  ansible.builtin.debug:
+    msg: "{{ person }}: {{ vpn_signed.segments | join(', ') }}"

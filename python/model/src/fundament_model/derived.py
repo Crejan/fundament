@@ -87,7 +87,7 @@ ADMITS = {
     "idp-federation": "The IdP to the directory it federates, on ldaps.",
     "oidc": "Every confidential OIDC client and gate to the IdP's public front.",
     ZONE_TYPE: "Every resolver host to each DNS zone's server.",
-    CA_TYPE: "VPN segments' people and hosts with a host certificate to the online signer.",
+    CA_TYPE: "The people of the segments that take VPN certificates to the online signer.",
     "share": "A share's clients to the service that exports it.",
     "jump": "A guest's parent to the guest's ssh, where the controller's path does not "
             "route to it.",

@@ -46,6 +46,7 @@ class Name:
     address6: str | None
     retired: bool = False  # kept so nobody takes it; not answered
     public: bool = False  # also published as a public record
+    vpn: bool = False  # the public name a VPN client dials
     suffix: str | None = None  # the extra suffix of the `dns` service it answers under
 
 
@@ -183,13 +184,13 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
     out: list[Name] = []
 
     def add(fqdn: str, rec: Address, source: str, retired: bool = False,
-            public: bool = False) -> None:
+            public: bool = False, vpn: bool = False) -> None:
         other = homes.setdefault(fqdn.lower(), source)
         if other != source:
             problems.append(f"duplicate name {fqdn}: {other} and {source}")
             return
         out.append(Name(fqdn, rec.owner, rec.segment, rec.address, rec.address6, retired,
-                        public))
+                        public, vpn))
 
     zoned: set[str] = set()  # every attachment name on a zoned segment
     fqdns: dict[str, str] = {}  # a label's first zoned name (the host's FQDN) -> the label
@@ -249,7 +250,7 @@ def resolve_names(site: Site, addresses: list[Address]) -> tuple[list[Name], lis
             if fqdn is None:
                 problems.append(f"{where}: zoned, but segment {hits[0].segment} has no zone")
                 continue
-            add(fqdn, hits[0], where, extra.retired, extra.public)
+            add(fqdn, hits[0], where, extra.retired, extra.public, extra.vpn)
     for svc in site.services.values():
         for pub in svc.publish:
             host = svc.provider_host if pub.via == "self" else (

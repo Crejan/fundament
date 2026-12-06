@@ -1,11 +1,11 @@
-"""step-ca: the site's online signer under the site CA, as the model derives it.
+"""step-ca: the site's online signer of persons' VPN certificates, as the model derives it.
 
-One `ca` service per site, on one host, under the site's CA. Its provisioners derive:
-`login` (OIDC at the site's issuer, a person's first VPN certificate), renewal by mTLS
-(step-ca's own, nothing to state), `acme` (on, unused until a site points a client at it) and
-`revoke` (a key on the CA host that signs revocation tokens and nothing else). Its CRL reaches
-every relying party the model knows: the appliance's trust area at converge, the NFS-over-TLS
-servers by converge and a timer. A host certificate (fundament.linux.host_tls) renews there.
+One `ca` service per site, on one host: an intermediate under the VPN CA, the root of its own
+that the IKEv2 responder alone trusts, so nothing it issues passes as a host's or a service's
+certificate and no certificate of the site CA is a VPN credential. Its provisioners derive:
+`login` (a person's own sign-in, where the answer on their segments can travel with it),
+renewal by mTLS (step-ca's own, nothing to state) and `revoke` (a key on the CA host that
+signs revocation tokens and nothing else). Its CRL reaches the appliance at converge.
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ from .resolve import host_addresses, site_addresses
 CA_TYPE = "ca"
 # The provisioner names a client names: the contract `fundament ca client-config` prints.
 LOGIN_PROVISIONER = "login"
-ACME_PROVISIONER = "acme"
 REVOKE_PROVISIONER = "revoke"
 # step-ca serves its CRL here; `?pem` answers PEM instead of DER.
 CRL_PATH = "/1.0/crl"
@@ -68,44 +67,52 @@ def crl_url(site: Site) -> str:
     return f"{found.url}{CRL_PATH}?pem" if found else ""
 
 
-def admitted(site: Site) -> dict[str, str]:
-    """mail -> login of every person a VPN certificate may name: the same rule the
-    controller's issuance applies (vpn_identity), so the OIDC template refuses the rest."""
-    from .people import vpn_identity
+def login_kind(site: Site) -> str | None:
+    """How a sign-in at the signer says whom a segment admits: `model`, a local site, whose
+    memberships the converge renders; `token`, a directory site with its own IdP, whose token
+    names the groups; None where no sign-in derives: no ca service or `oidc: false`, no
+    issuer, a directory site at an external issuer, a hosted directory."""
+    from .hosted import external_issuer
+    from .idp import has_issuer, idp_service
+    from .people import backend
 
-    out: dict[str, str] = {}
-    for person in sorted(site.persons.values(), key=lambda p: p.login):
-        try:
-            login, mails = vpn_identity(site, person.login)
-        except ModelError:
-            continue
-        out[mails[0]] = login
-    return out
-
-
-def tls_hosts(site: Site) -> list[str]:
-    """Every host that holds a host certificate (fundament.linux.host_tls): the ones that may
-    renew at the signer (host_tls_renewal daemon, set per class)."""
-    from .bindings import host_tls
-
-    return [h for h in sorted(site.hosts) if host_tls(site, h)]
+    if not any(s.params["oidc"] and providers(site, s.name) for s in ca_services(site)):
+        return None
+    kind = backend(site)
+    if kind == "local":
+        return "model" if has_issuer(site) else None
+    if kind == "directory" and idp_service(site) is not None and external_issuer(site) is None:
+        return "token"
+    return None
 
 
-def crl_parties(site: Site) -> list[str]:
-    """The Linux hosts that check client certificates against the CRL: every NFS server of
-    an xprtsec share (the appliance takes it through its trust area)."""
-    from .bindings import tls_shares
+def login_data(site: Site) -> dict[str, Any]:
+    """What the sign-in's certificate template reads: `persons`, mail -> login of every
+    enabled person (on a local site, of those a segment admits), and `segments`, each that
+    takes certificates with its identities' domain and who it admits: `logins` where the
+    model answers, else `groups`, one of which the token must name."""
+    from .people import persons
+    from .vpn import admitting, certificate_segments, segment_domain, segment_groups, vpn_mail
 
-    if signer(site) is None:
-        return []
-    return [h for h in sorted(site.hosts) if tls_shares(site, h)[0]]
+    model = login_kind(site) == "model"
+    everyone = sorted(persons(site), key=lambda p: p.login)
+    held = {p.login: admitting(site, p.login) for p in everyone} if model else {}
+    return {
+        "persons": {vpn_mail(site, p): p.login for p in everyone
+                    if not model or held[p.login]},
+        "segments": [{
+            "domain": segment_domain(site, segment),
+            "logins": [login for login, admits in held.items() if segment in admits],
+            "groups": [] if model else segment_groups(site, segment),
+        } for segment in certificate_segments(site)],
+    }
 
 
 def root_fingerprint(site: Site) -> str:
-    """The root's SHA-256 over its DER, hex: what `step ca bootstrap --fingerprint` takes."""
-    if site.site_ca_cert is None:
+    """The VPN CA's SHA-256 over its DER, hex: what `step ca bootstrap --fingerprint` takes."""
+    if site.site_ca_vpn is None:
         return ""
-    cert = x509.load_pem_x509_certificate(site.site_ca_cert.encode("ascii"))
+    cert = x509.load_pem_x509_certificate(site.site_ca_vpn.encode("ascii"))
     return hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest()
 
 
@@ -119,10 +126,7 @@ def client_config(site: Site) -> dict[str, Any]:
     return {
         "ca_url": found.url,
         "root_fingerprint": root_fingerprint(site),
-        "provisioners": {
-            "person": LOGIN_PROVISIONER if params["oidc"] else "",
-            "acme": ACME_PROVISIONER,
-        },
+        "provisioners": {"person": LOGIN_PROVISIONER if login_kind(site) else ""},
         "vpn_days": params["vpn_days"],
         # step ca renew --daemon renews at two thirds of the lifetime by default.
         "renew_after": "2/3",
@@ -131,8 +135,10 @@ def client_config(site: Site) -> dict[str, Any]:
 
 
 def check_ca(site: Site) -> list[str]:
-    """One ca per site, on one host; a login provisioner needs an issuer."""
+    """One ca per site, on one host; on a local site a login provisioner needs an issuer.
+    Elsewhere a sign-in derives only where it can say whom a segment admits (login_kind)."""
     from .idp import has_issuer
+    from .people import backend
 
     problems: list[str] = []
     services = ca_services(site)
@@ -142,7 +148,7 @@ def check_ca(site: Site) -> list[str]:
         where = f"service {svc.name}"
         if len(providers(site, svc.name)) != 1:
             problems.append(f"{where}: one host provides a ca (provided_by: {{host: ...}})")
-        if svc.params["oidc"] and not has_issuer(site):
+        if svc.params["oidc"] and backend(site) == "local" and not has_issuer(site):
             problems.append(f"{where}: the login provisioner signs a person in at the site's "
                             "issuer and the site has none (an idp service or an oidc-issuer "
                             "provider); or set oidc: false")
@@ -150,20 +156,18 @@ def check_ca(site: Site) -> list[str]:
 
 
 def flows(site: Site) -> list[tuple[str, dict]]:
-    """Who reaches the signer on https: the vpn segments' people (first certificate,
-    renewal) and the hosts with a host certificate (the servers' CRL, a host's own renewal). The
-    appliance fetches its CRL itself, and its own traffic leaves it unfiltered."""
+    """Who reaches the signer on https: the people of the segments that take certificates
+    (a first certificate, renewal). The appliance fetches its CRL itself, and its own traffic
+    leaves it unfiltered."""
+    from .vpn import certificate_segments
+
     found = signer(site)
     if found is None:
         return []
-    sources: list[tuple[str, Ref]] = [
-        (seg.name, Ref("segment", seg.name)) for seg in site.segments.values()
-        if seg.members is not None]
-    sources += [(h, Ref("host", h)) for h in tls_hosts(site) if h != found.host]
     out = []
-    for label, source in sources:
-        out.append((f"{CA_TYPE}-{found.service}-{label}", dict(
-            source=source, target=Ref("service", found.service), origin=CA_TYPE,
-            hosts=(found.host,), endpoints=("https",),
-            description=f"{label} reaches the signer {found.service}.")))
+    for segment in certificate_segments(site):
+        out.append((f"{CA_TYPE}-{found.service}-{segment}", dict(
+            source=Ref("segment", segment), target=Ref("service", found.service),
+            origin=CA_TYPE, hosts=(found.host,), endpoints=("https",),
+            description=f"{segment} reaches the signer {found.service}.")))
     return out

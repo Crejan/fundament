@@ -15,7 +15,3 @@ x509.private_key=/etc/fundament/tls/host.key
 x509.truststore=/etc/fundament/tls/ca.pem
 x509.certificate=/etc/fundament/tls/host.pem
 x509.private_key=/etc/fundament/tls/host.key
-{% if nfs_tls_crl_url %}
-# The online signer's CRL: a revoked client certificate mounts nothing.
-x509.crl=/etc/fundament/tls/crl.pem
-{% endif %}

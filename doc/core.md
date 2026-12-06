@@ -80,8 +80,9 @@ login) and `opnsense_bootstrap` (seed: the API key).
 
 ## site_ca_sign
 
-`fundament.core.site_ca_sign` signs with the site CA in the controller process: `kind: x509`
-a CSR with `site/ca/x509` (names as subject alternative names, `usage` `server`/`client`),
+`fundament.core.site_ca_sign` signs with one of the site's CAs in the controller process:
+`kind: x509` a CSR with `site/ca/x509` (names as subject alternative names, `usage`
+`server`/`client`), a person's VPN certificate with `site/ca/vpn` (`person`, below),
 `kind: ssh` a public key with `site/ca/ssh` as a host certificate (names as principals), or
 `kind: ssh_user` a public key as a user certificate with the SSH CA in the slot `ca` names. It
 returns `certificate` and `ca`, the CA's public half; the CA key is read from the store into
@@ -105,20 +106,24 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
 - Idempotent: `current`, the target's certificate, is returned unchanged while it is the CA's,
   for the same key, names (and subject and usage; for SSH type, key id and no option or
   extension), with more than `renew_days` left.
-- `person` (x509 only): the model gives the subject (the login) and the name (the person's mail,
-  else `<login>@<base domain>`), and refuses anyone but an enabled person a vpn segment admits
-  (`vpn_identity`).
+- `person` (x509 only): a person's VPN certificate under the VPN CA, client usage alone. The
+  model gives the subject (the login) and the names, the person's mail and one identity per vpn
+  segment that admits them, and refuses anyone but an enabled person such a segment admits
+  ([model/people.md#vpn-identities](model/people.md#vpn-identities)). Off a local site
+  `member_of` is the person's groups at the directory or at Google, read in the same run, and
+  without it nothing is signed. On a site with a `ca` service the controller signs none. `dest`
+  writes the certificate on the controller, with the site CA's (`site-ca.pem`) beside it.
 - `kind: intermediate` (a `ca` service): mints or renews the online signer in
-  `site/ca/intermediate` (a mint slot), path length 0, signed by the root, its key made once and
-  re-signed on renewal (`days`, `renew_days`); writes `public/site/ca/intermediate.pub`;
-  `with_key: true` also returns the key, for `step_ca` alone: on any host but the ca service's
-  (`ca.signer`; the delegate where the task has one) it is refused before the store is read,
-  since the slot is in no host's scope. Refused while the root has path length 0
+  `site/ca/intermediate` (a mint slot), path length 0, signed by the VPN CA, its key made once
+  and re-signed on renewal (`days`, `renew_days`); writes `public/site/ca/intermediate.pub`.
+  Making the key and signing its certificate are two acts: whether the held certificate is
+  current is asked of `public/site/ca/vpn.pub`, and only a signature reads the VPN CA's key.
+  `with_key: true` also returns the signer's key, for `step_ca` alone: on any host but the ca
+  service's (`ca.signer`; the delegate where the task has one) it is refused before the store is
+  read, since the slot is in no host's scope
   ([identity.md](identity.md#the-online-signer-step_ca)).
-- `kind: root`: re-issues a root made with path length 0 with its key, subject and expiry and
-  path length 1 (`identity.ca_root`); a root that already allows an intermediate is left alone.
 - Refused when no slot derives the CA's ref: for `intermediate` on a site without a `ca`
-  service; for `ssh_user` when the slot `ca` names is not derived. `site/ca/x509` and
+  service; for `person` on a site without a vpn segment that takes certificates; for `ssh_user` when the slot `ca` names is not derived. `site/ca/x509` and
   `site/ca/ssh` derive on every site. No host scope holds the
   CA refs, so the lookup never renders them; any task may ask for a signature, which is the
   product's and the site roles' own code on the controller.

@@ -76,10 +76,6 @@
 | [fundament.linux.ssh_host_cert](../reference/roles/linux/ssh_host_cert.md) | harden |
 | [fundament.linux.auditd](../reference/roles/linux/auditd.md) | harden |
 
-## Flows
-
-- Out: [ca-signer-desk1](../flows/ca.md#flow-ca-signer-desk1)
-
 ## Mounts
 
 | Share | Server | Export | Path | Sec |
@@ -310,7 +306,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 
 ## Flows
 
-- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [ca-signer-desk1](../flows/ca.md#flow-ca-signer-desk1), [ca-signer-remote](../flows/ca.md#flow-ca-signer-remote), [ca-signer-roam](../flows/ca.md#flow-ca-signer-roam), [ca-signer-store](../flows/ca.md#flow-ca-signer-store), [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1), [dns-zone-lab-names-hv1](../flows/dns-zone.md#flow-dns-zone-lab-names-hv1), [mesh-ssh](../flows/general.md#flow-mesh-ssh)
+- In: [admin-ssh](../flows/general.md#flow-admin-ssh), [ca-signer-roam](../flows/ca.md#flow-ca-signer-roam), [dns-zone-cloud-names-hv1](../flows/dns-zone.md#flow-dns-zone-cloud-names-hv1), [dns-zone-lab-names-hv1](../flows/dns-zone.md#flow-dns-zone-lab-names-hv1), [mesh-ssh](../flows/general.md#flow-mesh-ssh)
 
 ## Datasets
 
@@ -577,7 +573,6 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 ## Flows
 
 - In: [roam-files](../flows/general.md#flow-roam-files), [share-family](../flows/share.md#flow-share-family), [share-family-nfs](../flows/share.md#flow-share-family-nfs)
-- Out: [ca-signer-store](../flows/ca.md#flow-ca-signer-store)
 
 ## Exports
 

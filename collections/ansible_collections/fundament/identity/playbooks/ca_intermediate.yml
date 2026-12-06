@@ -1,13 +1,14 @@
 ---
 # Mint or renew the online signer on the controller and write its certificate's public half.
 # fundament play identity.ca_intermediate [-e days=1825] [-e renew_days=180]
-# A site with a ca service runs it once before the first converge and commits
-# public/site/ca/intermediate.pub: the appliance's trust area imports it from the model.
+# A site with a ca service runs it once before the first converge, after the secret gate has
+# made the VPN CA and its public half is committed, and commits public/site/ca/intermediate.pub:
+# the appliance's trust area imports it from the model.
 - name: Mint the online signer
   hosts: localhost
   gather_facts: false
   tasks:
-    - name: Sign the signer with the site CA's root
+    - name: Sign the signer with the VPN CA
       fundament.core.site_ca_sign:
         kind: intermediate
         days: "{{ days | default(1825) }}"

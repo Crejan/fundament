@@ -1,7 +1,7 @@
 <!-- flows/ca.md -->
 # Flows: Certificate authority
 
-VPN segments' people and hosts with a host certificate to the online signer.
+The people of the segments that take VPN certificates to the online signer.
 
 Every flow of this category as the model renders it; a dotted edge with a cross is a block.
 "At" is where its rules are enforced: the appliance whose converge writes them (router), the
@@ -9,29 +9,18 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 ```mermaid
 flowchart LR
-  host_desk1["desk1<br/>host"]
-  host_store["store<br/>host"]
-  segment_remote["remote<br/>192.0.2.64/26"]
   segment_roam["roam<br/>192.0.2.128/27"]
   service_signer["signer<br/>ca on hv2"]
-  host_desk1 -->|"ca-signer-desk1: tcp/443"| service_signer
-  host_store -->|"ca-signer-store: tcp/443"| service_signer
-  segment_remote -->|"ca-signer-remote: tcp/443"| service_signer
   segment_roam -->|"ca-signer-roam: tcp/443"| service_signer
-  classDef host fill:#f5f5f4,stroke:#57534e
   classDef segment fill:#eef6ff,stroke:#3b82f6
   classDef service fill:#ecfdf5,stroke:#059669
-  class host_desk1,host_store host
-  class segment_remote,segment_roam segment
+  class segment_roam segment
   class service_signer service
 ```
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| <a id="flow-ca-signer-remote"></a>ca-signer-remote | segment [remote](../network/remote.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | router [fw](../hosts/fw.md) | ca | remote reaches the signer signer. |
 | <a id="flow-ca-signer-roam"></a>ca-signer-roam | segment [roam](../network/roam.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | router [fw](../hosts/fw.md) | ca | roam reaches the signer signer. |
-| <a id="flow-ca-signer-desk1"></a>ca-signer-desk1 | host [desk1](../hosts/desk1.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | router [fw](../hosts/fw.md) | ca | desk1 reaches the signer signer. |
-| <a id="flow-ca-signer-store"></a>ca-signer-store | host [store](../hosts/store.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | router [fw](../hosts/fw.md) | ca | store reaches the signer signer. |
 <!-- flows/dhcp.md -->
 # Flows: DHCP
 
@@ -245,10 +234,7 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | [ping-roam-fw](gateway-echo.md#flow-ping-roam-fw) | gateway-echo | segment [roam](../network/roam.md) | segment [roam](../network/roam.md) | icmp echo-request icmpv6 echo-request | Clients on roam ping their gateway. | auto | applied |
 | [dns-zone-cloud-names-hv1](dns-zone.md#flow-dns-zone-cloud-names-hv1) | dns-zone | host [hv1](../hosts/hv1.md) | service [cloud-names](../services.md#service-cloud-names) | tcp/53 udp/53 | The resolver on hv1 asks cloud-names for its zone. | auto | applied |
 | [dns-zone-lab-names-hv1](dns-zone.md#flow-dns-zone-lab-names-hv1) | dns-zone | host [hv1](../hosts/hv1.md) | service [lab-names](../services.md#service-lab-names) | tcp/53 udp/53 | The resolver on hv1 asks lab-names for its zone. | auto | applied |
-| [ca-signer-remote](ca.md#flow-ca-signer-remote) | ca | segment [remote](../network/remote.md) | service [signer](../services.md#service-signer) | tcp/443 | remote reaches the signer signer. | auto | applied |
 | [ca-signer-roam](ca.md#flow-ca-signer-roam) | ca | segment [roam](../network/roam.md) | service [signer](../services.md#service-signer) | tcp/443 | roam reaches the signer signer. | auto | applied |
-| [ca-signer-desk1](ca.md#flow-ca-signer-desk1) | ca | host [desk1](../hosts/desk1.md) | service [signer](../services.md#service-signer) | tcp/443 | desk1 reaches the signer signer. | auto | applied |
-| [ca-signer-store](ca.md#flow-ca-signer-store) | ca | host [store](../hosts/store.md) | service [signer](../services.md#service-signer) | tcp/443 | store reaches the signer signer. | auto | applied |
 | [share-family](share.md#flow-share-family) | share | segment [office](../network/office.md) | service [smbfiles](../services.md#service-smbfiles) | tcp/445 | The clients of family mount from store. | auto | applied |
 | [share-family-nfs](share.md#flow-share-family-nfs) | share | segment [office](../network/office.md) | service [nfsfiles](../services.md#service-nfsfiles) | tcp/2049 | The clients of family-nfs, scratch mount from store. | auto | applied |
 | [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | syslog | class managed | service [logs](../services.md#service-logs) | tcp/514 | The managed hosts deliver their logs to logs. | auto | applied |
@@ -295,7 +281,7 @@ A flow's ends read as their kind and name: a segment, host, service, class or so
 this site; `internet`, every address outside the site's prefixes; `foreign <name>`, a set of
 prefixes outside the site that `policy.yml` names, another site's network for instance.
 
-- [Certificate authority](ca.md) (4 flows): VPN segments' people and hosts with a host certificate to the online signer.
+- [Certificate authority](ca.md) (1 flow): The people of the segments that take VPN certificates to the online signer.
 - [DHCP](dhcp.md) (3 flows): A segment's DHCP clients to the provider that leases on it.
 - [DNS zones](dns-zone.md) (2 flows): Every resolver host to each DNS zone's server.
 - [Internet egress](egress.md) (3 flows): A routed segment with `egress: allow` to the internet.
@@ -314,10 +300,7 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 
 | Flow | Category | From | To | Action | Ports | Order | At |
 |---|---|---|---|---|---|---|---|
-| [ca-signer-remote](ca.md#flow-ca-signer-remote) | [Certificate authority](ca.md) | segment [remote](../network/remote.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
 | [ca-signer-roam](ca.md#flow-ca-signer-roam) | [Certificate authority](ca.md) | segment [roam](../network/roam.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
-| [ca-signer-desk1](ca.md#flow-ca-signer-desk1) | [Certificate authority](ca.md) | host [desk1](../hosts/desk1.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
-| [ca-signer-store](ca.md#flow-ca-signer-store) | [Certificate authority](ca.md) | host [store](../hosts/store.md) | service [signer](../services.md#service-signer) | allow | tcp/443 | normal | router [fw](../hosts/fw.md) |
 | [dhcp-admin-fw](dhcp.md#flow-dhcp-admin-fw) | [DHCP](dhcp.md) | segment [admin](../network/admin.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
 | [dhcp-office-fw](dhcp.md#flow-dhcp-office-fw) | [DHCP](dhcp.md) | segment [office](../network/office.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |
 | [dhcp-guest-fw](dhcp.md#flow-dhcp-guest-fw) | [DHCP](dhcp.md) | segment [guest](../network/guest.md) | service [dhcp](../services.md#service-dhcp) | allow | udp/67 | normal | router [fw](../hosts/fw.md) |

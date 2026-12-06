@@ -526,9 +526,28 @@ A `vpn` segment may name `members`, an identity group.
 site, and the group with None on a directory site, where the converge
 expands it from the directory. One membership home per backend, as for
 persons.
-`vpn_identity(site, login)` (site-ca) is the subject and name of a person's VPN client
-certificate: the login and the person's mail (else `<login>@<base domain>`), for an enabled
-person a vpn segment admits.
+
+**Who gets a certificate** (`fundament_model.vpn`). A segment *takes certificates* when it
+names `members` and is gatewayed on an `ipsec` interface of an appliance, whoever configures
+that appliance's IPsec. A person's certificate is for segments: it carries the person's mail
+(else `<login>@<base domain>`) and, for every segment that admits them, the identity
+`<login>@<segment>.vpn.<base domain>`. A segment admits an enabled person of `persons.yml` who
+is, now, in its members group or in a role that [holds](groups.md#what-a-role-holds) it:
+
+| Backend | Who answers |
+|---|---|
+| `local` | `persons.yml`: the model |
+| `directory` | the person's entry, read on the directory's first server in the same run; a person without an entry or with a locked one gets nothing |
+| `hosted-ldap` | `members.hasMember` per group at Google, in the same run; a person the provider does not know gets nothing |
+
+Off a local site nothing is signed without that answer, and a person no segment admits gets no
+certificate. Who asks: the controller (`network.vpn_client_cert`, on a site without a `ca`
+service) and the online signer's sign-in
+([../identity.md#who-the-sign-in-admits](../identity.md#who-the-sign-in-admits)).
+
+The load refuses a person's mail under `vpn.<base domain>`, which would read as a segment's
+identity, and an IPsec segment whose name is no label of that domain (a-z, 0-9 and inner
+hyphens, at most 63).
 
 ## Login fields
 

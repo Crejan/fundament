@@ -3813,16 +3813,6 @@ def tls_shares(site: Site, host: str) -> tuple[list[Any], list[Any]]:
     return served, mounted
 
 
-def bind_nfs_tls(site: Site, host: str) -> dict[str, Any]:
-    """tlshd on the host: a server checks its clients against the signer's CRL. The pair
-    is host_tls's."""
-    from .ca import crl_parties, crl_url
-
-    require_host(site, host)
-    return {"nfs_tls_crl_url": crl_url(site) if host in crl_parties(site) else "",
-            "nfs_tls_kit_prefix": _level_value(site, host, KIT_PREFIX)}
-
-
 # --- host-tls: the host's TLS certificate from the site's authority (fundament.linux.host_tls) ---
 HOST_TLS_ROLE = "fundament.linux.host_tls"
 TLS_HOST_CLASS = "tls-host"
@@ -3839,18 +3829,15 @@ def host_tls(site: Site, host: str) -> bool:
 
 def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
     """The certificate's names, the host's DNS name its subject (a server of an xprtsec
-    share adds what its clients mount it by); the signer a host renews at; the units that
-    read the pair at their start: tlshd where it runs, restarted on a new pair, and an
-    approval service's, whose key is a credential systemd copies at the start, restarted
-    by the renewal hook alone, since at converge its own role restarts it behind its check."""
-    from .ca import signer
-
+    share adds what its clients mount it by); the units that read the pair at their start:
+    tlshd where it runs. An approval service's unit, whose key systemd copies at the start,
+    is not listed: its own role restarts it behind its check."""
     require_host(site, host)
     dns = fqdn(site, host)
     served, mounted = tls_shares(site, host)
-    approvals = approval_tls_units(site, host)
     names: list[str] | Refusal
-    if dns is None and (TLS_HOST_CLASS in classes_of(site, host) or approvals):
+    if dns is None and (TLS_HOST_CLASS in classes_of(site, host)
+                        or approval_tls_units(site, host)):
         names = Refusal(f"host {host}: a listener's certificate names the host's DNS name, "
                         "the name its clients dial, and the host has none (an address on a "
                         "segment with a zone)")
@@ -3860,18 +3847,8 @@ def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
         mounted_by = [share_server(site, s) for s in served]
         names = list(dict.fromkeys([*([dns] if dns else []), *ca_names(site, host),
                                     *mounted_by]))
-    found = signer(site)
-    renewal = _level_value(site, host, f"{HOST_TLS_ROLE}.host_tls_renewal")
-    url: str | Refusal = found.url if found else ""
-    if renewal == "daemon" and found is None:
-        url = Refusal(f"host {host}: host_tls_renewal daemon renews at the site's ca service "
-                      "and the site has none")
     return {"host_tls_names": names,
-            "host_tls_ca_url": url,
-            "host_tls_ca_days": site.services[found.service].params["host_days"]
-            if found else 30,
-            "host_tls_reload": ["tlshd.service"] if served or mounted else [],
-            "host_tls_reload_renewal": approvals}
+            "host_tls_reload": ["tlshd.service"] if served or mounted else []}
 
 
 # --- dns-zone: names a source fills, served by the zone's host, forwarded by the resolvers ---
@@ -3907,14 +3884,15 @@ def bind_unbound_stub_zones(site: Site, host: str) -> dict[str, Any]:
         for z in zone_forwards(site, host)]}
 
 
-# --- step-ca: the online signer under the site CA (fundament.identity.step_ca) ---
+# --- step-ca: the online signer under the VPN CA (fundament.identity.step_ca) ---
 
 
 def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
-    """The signer's names and port, the root it chains to, its provisioners (the login one
-    with the issuer's client and the persons it may name), validity and CRL, the kit."""
-    from .ca import ACME_PROVISIONER, LOGIN_PROVISIONER, REVOKE_PROVISIONER, admitted, signer
-    from .idp import clients, has_issuer, idp_issuer
+    """The signer's names and port, the VPN CA it stands under, its provisioners (the login
+    one with the issuer's client and whom its certificates may name), validity and CRL, the
+    kit."""
+    from .ca import LOGIN_PROVISIONER, REVOKE_PROVISIONER, login_data, login_kind, signer
+    from .idp import clients, idp_issuer
 
     require_host(site, host)
     found = signer(site)
@@ -3924,7 +3902,7 @@ def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
     login: dict[str, Any] = {}
     client_id: Lookup | str = ""
     secret: Lookup | str = ""
-    if params["oidc"] and has_issuer(site):
+    if login_kind(site):
         client = next(c for c in clients(site)[0] if c.id == found.service)
         client_id = _client_id(site, client.id)
         secret = Lookup(client.secret_ref) if client.secret_ref else ""
@@ -3933,23 +3911,20 @@ def bind_step_ca(site: Site, host: str) -> dict[str, Any]:
             "configuration_endpoint":
                 f"{idp_issuer(site).url}/.well-known/openid-configuration",
             "listen_address": site.catalogue.service_types["ca"].sso["loopback"],
-            "admitted": admitted(site),
+            "data": login_data(site),
         }
     return {
         "step_ca_dns_names": list(dict.fromkeys([found.name, *ca_names(site, host)])),
         "step_ca_port": found.port,
-        "step_ca_root": site.site_ca_cert or Refusal(
-            f"host {host}: the signer chains to the site CA and public/site/ca/x509.pub is "
+        "step_ca_root": site.site_ca_vpn or Refusal(
+            f"host {host}: the signer chains to the VPN CA and public/site/ca/vpn.pub is "
             "missing; run the secret gate and commit the public half"),
         "step_ca_login": login,
         # A lookup stands alone: a map holds none.
         "step_ca_login_client_id": client_id,
         "step_ca_login_secret": secret,
-        "step_ca_acme": {"name": ACME_PROVISIONER,
-                         "challenges": list(params["acme_challenges"])},
         "step_ca_revoke_provisioner": REVOKE_PROVISIONER,
         "step_ca_vpn_days": params["vpn_days"],
-        "step_ca_host_days": params["host_days"],
         "step_ca_crl_hours": params["crl_hours"],
         "step_ca_intermediate_days": params["intermediate_days"],
         "step_ca_intermediate_renew_days": params["intermediate_renew_days"],

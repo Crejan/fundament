@@ -146,16 +146,15 @@ def test_the_approvals_ca_derives_from_the_broker_binding(copy):
 
     args = {"kind": "ssh_user", "ca": "site/ca/approvals", "names": ["alice:confirmed"],
             "key_id": "alice-confirmed", "public_key": _public(), "current": "", "days": 90,
-            "renew_days": 60, "person": "", "common_name": ""}
+            "renew_days": 60, "person": "", "member_of": None, "common_name": ""}
     out = site_ca_sign.ActionModule.act(None, Store(), args, {})
     assert out["changed"] and out["certificate"].startswith("ssh-ed25519-cert-v01@openssh.com")
 
 
 def test_an_approval_service_listens_with_the_host_certificate_from_the_site_ca(copy_two):
     """Each provider holds the host's certificate for the DNS name its clients dial. The unit
-    that listens, whose key systemd copies only at its start, is restarted by host_tls's
-    renewal hook alone: at converge host_tls leaves it to its own role, which checks the
-    unit's files before the restart."""
+    that listens, whose key systemd copies only at its start, is left to its own role, which
+    checks the unit's files before the restart."""
     from fundament_model.bindings import bind_host_tls
     from fundament_model.profile_table import role_list
     from fundament_model.query import fqdn
@@ -166,7 +165,6 @@ def test_an_approval_service_listens_with_the_host_certificate_from_the_site_ca(
         assert "fundament.linux.host_tls" in [e.role for e in role_list(site, host)]
         bound = bind_host_tls(site, host)
         assert bound["host_tls_names"][0] == fqdn(site, host)
-        assert bound["host_tls_reload_renewal"] == [unit]
         assert unit not in bound["host_tls_reload"]
 
 

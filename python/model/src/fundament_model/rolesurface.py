@@ -66,7 +66,6 @@ _UMASK = ("the umask wrapper sh -c 'umask 022 && exec \"$0\" \"$@\"': the script
 _HOST_KIT = "fundament.linux.host_kit"
 _CONVERGE = "ansible_collections/fundament/core/playbooks/converge.yml"
 _GUEST_STATE = "ansible_collections/fundament/virt/playbooks/guest_state.yml"
-_VPN_CERT = "ansible_collections/fundament/network/playbooks/vpn_client_cert.yml"
 _GUEST_NODE = ("the guest's node as the projection names it (fundament_operator_run.node, the "
                "model's placement parent, a model host name), never a site value or the "
                "controller: only the node holds the container's run state")
@@ -154,14 +153,6 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
             "b4b44c08e843b02e"),
            ("Read the run state of {{ inventory_hostname }} on its Proxmox node",
             "5527df037a50a2de"))},
-    # site-ca: the operator's paths on the controller, certificates and no apt text.
-    **{(_VPN_CERT, "vpn_client_cert.yml", "apt-insecure", task, digest,
-        f"templated key: {{{{ {var} }}}}"):
-       "a certificate the site CA signed, written to the operator's path on the controller"
-       for task, digest, var in (
-           ("Write the certificate", "bdec8798430937cf", "vpn_client_cert.certificate"),
-           ("Write the CA certificate the device trusts the router by", "7ed51dd11b2b40e1",
-            "vpn_client_cert.ca"))},
     **{(_GUEST_STATE, "guest_state.yml", "delegate", task, digest, "delegate_to"): _GUEST_NODE
        for task, digest in (
            ("Read the run state of {{ inventory_hostname }} on its Incus host",

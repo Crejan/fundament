@@ -190,7 +190,7 @@ profiles:
          bind: zfs_pool}
       # tlshd and the host's certificate before an export or a mount asks for TLS.
       - {role: fundament.storage.nfs_tls, phase: storage, when: nfs_tls, os: [debian, ubuntu],
-         bind: nfs_tls, after: [fundament.linux.host_tls], why: "tlshd reads the host's pair"}
+         after: [fundament.linux.host_tls], why: "tlshd reads the host's pair"}
       - {role: fundament.storage.nfs_server, phase: storage, when: nfs_server, os: [debian, ubuntu],
          bind: nfs_server, after: [fundament.linux.identity_client],
          why: "the Kerberos block needs the host joined"}
@@ -457,10 +457,6 @@ profiles:
          after: [fundament.linux.admin_keys, fundament.linux.host_kit],
          why: "sshd must read the key path, and the venv sits on the kit's interpreter"}
 classes:
-  # A listener's certificate renews at the online signer, no converge needed.
-  tls-host:
-    params:
-      fundament.linux.host_tls.host_tls_renewal: daemon
   # A workstation forwards only what security needs.
   workstation:
     params:

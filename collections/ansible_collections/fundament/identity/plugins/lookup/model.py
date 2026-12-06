@@ -12,6 +12,8 @@ description:
     file, the key and the task file's inputs.
   - C(ends <login>) gives C(fundament_model.leaver.ends), the same holders the offboarding ends,
     in the order it ends them, each with its C(rank); it refuses a person whose row is enabled.
+  - C(vpn_holder <login>) gives C(fundament_model.vpn.holder_ask), who is asked for the
+    memberships behind a VPN certificate of an enabled person, and with what.
   - The site comes from the play variable C(fundament_site_dir).
 options:
   _terms:
@@ -42,8 +44,9 @@ class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         from fundament_model import ModelError, load_site
         from fundament_model.leaver import asks, ends
+        from fundament_model.vpn import holder_ask
 
-        queries = {"leaver": asks, "ends": ends}
+        queries = {"leaver": asks, "ends": ends, "vpn_holder": holder_ask}
         if not terms or terms[0] not in queries:
             raise AnsibleLookupError(f"model: one of {', '.join(sorted(queries))}, got {terms}")
         try:

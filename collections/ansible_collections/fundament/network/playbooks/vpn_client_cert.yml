@@ -1,36 +1,65 @@
 ---
-# Issues an IKEv2 client certificate from the site CA for one person (site-ca). The key is
-# made on the person's device and never seen here: `csr` is the path of its signing request
-# on the controller, `dest` where the certificate is written beside it.
-# ansible-playbook fundament.network.vpn_client_cert -e person=<login> -e csr=<path> -e dest=<path>
-- name: Issue a VPN client certificate
+# Issues an IKEv2 client certificate under the VPN CA for one person, on a site without an
+# online signer. The key is made on the person's device and never seen here: `csr` is the path
+# of its signing request on the controller, `dest` where the certificate is written, with the
+# site CA's certificate as site-ca.pem beside it. Off a local site the person's memberships
+# are read first, at the directory's host or at the hosted directory, and without that answer
+# nothing is signed. The signature is a task of the host that holds the answer, since no play
+# reads another host's variables; it runs on the controller either way.
+# fundament play network.vpn_client_cert -e person=<login> -e csr=<path> -e dest=<path>
+- name: Issue a VPN client certificate where the controller holds the answer
   hosts: localhost
   gather_facts: false
   tasks:
     - name: Require the person, the request and the destination
       ansible.builtin.assert:
-        that: [person is defined, csr is defined, dest is defined]
-        fail_msg: "set person (a login), csr (a PEM request) and dest (the certificate's path)"
+        that:
+          - person | default('') | length > 0
+          - csr | default('') | length > 0
+          - dest | default('') | first | default('') == '/'
+        fail_msg: >-
+          set person (a login), csr (the path of a PEM request) and dest (the certificate's
+          absolute path)
         quiet: true
 
-    - name: Sign the request with the site CA
-      fundament.core.site_ca_sign:
-        kind: x509
-        person: "{{ person }}"
-        csr: "{{ lookup('ansible.builtin.file', csr) }}"
-        current: "{{ lookup('ansible.builtin.file', dest, errors='ignore') | default('', true) }}"
-        usage: [client]
-        days: "{{ days | default(365) }}"
-      register: vpn_client_cert
+    - name: Read whom to ask from the model
+      ansible.builtin.set_fact:
+        vpn_asked: "{{ lookup('fundament.identity.model', 'vpn_holder', person) }}"
 
-    - name: Write the certificate
-      ansible.builtin.copy:
-        content: "{{ vpn_client_cert.certificate }}"
-        dest: "{{ dest }}"
-        mode: '0644'
+    - name: Ask the hosted directory
+      when: vpn_asked.kind == 'hosted'
+      block:
+        - name: Read the person's groups at the hosted directory
+          fundament.identity.workspace_person:
+            action: vpn_groups
+            person: "{{ person }}"
+          register: vpn_hosted
+          check_mode: false
 
-    - name: Write the CA certificate the device trusts the router by
-      ansible.builtin.copy:
-        content: "{{ vpn_client_cert.ca }}"
-        dest: "{{ dest | dirname }}/site-ca.pem"
-        mode: '0644'
+        - name: Keep the hosted directory's answer
+          ansible.builtin.set_fact:
+            vpn_member_of: "{{ vpn_hosted.member_of }}"
+
+    - name: Choose the directory's host
+      ansible.builtin.add_host:
+        name: "{{ vpn_asked.host }}"
+        groups: vpn_directory
+        vpn_asked: "{{ vpn_asked }}"
+      when: vpn_asked.kind == 'directory'
+      changed_when: false
+
+    - name: Sign the request
+      ansible.builtin.include_tasks: tasks/vpn_sign.yml
+      when: vpn_asked.kind != 'directory'
+
+- name: Ask the directory and issue the certificate
+  hosts: vpn_directory
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Read the person's groups
+      ansible.builtin.include_tasks: tasks/vpn_directory.yml
+
+    - name: Sign the request
+      ansible.builtin.include_tasks: tasks/vpn_sign.yml

@@ -111,8 +111,8 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Hosts](hosts/index.md) | 12 hosts |
 | [Network](network/index.md) | 8 segments |
 | [Services](services.md) | 19 services |
-| [Flows](flows/index.md) | 32 flows |
-| [Secrets](secrets.md) | 46 slots |
+| [Flows](flows/index.md) | 29 flows |
+| [Secrets](secrets.md) | 47 slots |
 | [Operations](operations.md) | converge and play commands |
 | [Providers](providers.md) | 3 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 2 pools, 3 datasets, 3 shares, 1 backup |
@@ -347,11 +347,9 @@ controller-side one of a collection the site runs. Each runs as
 | enroll.pxe_disarm | Remove a host's armed files and per-host user-data; the same tasks enroll runs first. |
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
 | identity.ca_revoke | Revoke at the online signer: one serial, or every certificate still valid of a person. |
-| identity.ca_root | Re-issue the site CA's root with path length 1, its key, subject and expiry kept. |
 | identity.offboard | Ends what a person holds, at every holder the site has that a task file can end. |
 | identity.person_status | What a person still holds, asked of every holder of the site that can be asked. |
 | network.mesh_inventory | A read-only inventory of the mesh provider's account. |
-| network.vpn_client_cert | Issues an IKEv2 client certificate from the site CA for one person (site-ca). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 
 ## The release pin
@@ -418,11 +416,7 @@ on:
 | A client dials | vpn.example.net, udp, port not stated |
 | Who may connect | group [family](people.md#identity-family): [carol](people.md#person-carol), [dave](people.md#person-dave) |
 
-What its clients may reach:
-
-| Classes | Hosts | Ports |
-|---|---|---|
-| hypervisor | [hv2](hosts/hv2.md) | tcp/443 |
+No flow admits its clients to any service.
 
 ### roam
 
@@ -466,6 +460,7 @@ a public segment).
 - One controller location is modelled, not a machine: which machine it is, where its state and the store key live, and a second administrator's controller are not in the model.
 - No path from the controller to desk1: the controller reaches no ssh endpoint on it, and it is no container to reach through its node (198.51.100.84: no rule on desk1 admits it; 2001:db8:1:20::84: no rule on desk1 admits it) (the finding kind unreachable-host).
 - Who joins the mesh overlay, and with which address, is decided in the mesh provider's own management, not in the model.
+- VPN pool [remote](network/remote.md): no flow admits its clients to any service.
 - No ssh entry from outside is modelled (no forward or exposure of an ssh endpoint): from outside, an administrator comes in over a VPN or not at all.
 - The appliance [core](hosts/core.md) has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
 - The appliance [fw](hosts/fw.md) has no management service in the model (a `firewall-gui` service): where its console answers is not stated.
@@ -541,6 +536,7 @@ Where a run finds no value: the store makes the value.
 | `site/backup/far/key` | blob | ssh-key | yes | `public/site/backup/far/key.pub` missing | [hv1](hosts/hv1.md) |
 | `site/backup/far/password` | text | password | yes |  | [hv1](hosts/hv1.md) |
 | `site/ca/ssh` | blob | ssh-ca | yes | `public/site/ca/ssh.pub` committed | every converge |
+| `site/ca/vpn` | record | x509-ca | yes | `public/site/ca/vpn.pub` committed | every converge |
 | `site/ca/x509` | record | x509-ca | yes | `public/site/ca/x509.pub` committed | every converge |
 | `site/provider/far-box/probe-key` | blob | ssh-key | yes | `public/site/provider/far-box/probe-key.pub` missing | every converge |
 

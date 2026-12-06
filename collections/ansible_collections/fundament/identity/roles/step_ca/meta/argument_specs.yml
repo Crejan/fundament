@@ -1,12 +1,12 @@
 ---
 argument_specs:
   main:
-    short_description: step-ca, the site's online signer under the site CA
+    short_description: step-ca, the site's online signer of persons' VPN certificates
     description:
     - Installs step-ca and step-cli from smallstep's repository, mints or renews the online
-      signer (an intermediate the site CA's root signs on the controller,
-      fundament.core.site_ca_sign kind intermediate), renders ca.json with the login, acme
-      and revoke provisioners and the CRL, and runs step-ca under systemd as its own user.
+      signer (an intermediate the VPN CA signs on the controller,
+      fundament.core.site_ca_sign kind intermediate), renders ca.json with the login and
+      revoke provisioners and the CRL, and runs step-ca under systemd as its own user.
     options:
       step_ca_dns_names:
         type: list
@@ -21,12 +21,12 @@ argument_specs:
       step_ca_root:
         type: str
         required: true
-        description: The site CA's certificate, PEM. Bound.
+        description: The VPN CA's certificate, PEM, the root the signer stands under. Bound.
       step_ca_login:
         type: dict
         default: {}
         description: The OIDC provisioner, {name, configuration_endpoint, listen_address,
-          admitted (mail -> login)}; empty for none. Bound.
+          data (what files/vpn-client.tpl reads, persons and segments)}; empty for none. Bound.
       step_ca_login_client_id:
         type: str
         default: ""
@@ -38,10 +38,6 @@ argument_specs:
         default: ""
         no_log: true
         description: Its client's secret at the issuer; empty for a public client. Bound.
-      step_ca_acme:
-        type: dict
-        required: true
-        description: The ACME provisioner, {name, challenges}. Bound.
       step_ca_revoke_provisioner:
         type: str
         required: true
@@ -50,10 +46,6 @@ argument_specs:
         type: int
         required: true
         description: Validity of a person's VPN certificate. Bound.
-      step_ca_host_days:
-        type: int
-        required: true
-        description: Validity of a host's certificate (ACME, self-renewal). Bound.
       step_ca_crl_hours:
         type: int
         required: true
