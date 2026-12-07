@@ -1,0 +1,121 @@
+---
+# procession's preserve from its Linux archive. The controller fetches an url and the host takes
+# a copy: no host reaches the release's server.
+- name: Assert the pinned preserve has an archive for this architecture
+  ansible.builtin.assert:
+    that: ansible_facts['architecture'] in backup_preserve_release
+    fail_msg: "backups.yml preserve_release has no archive for {{ ansible_facts['architecture'] }}."
+    quiet: true
+
+- name: Name the pinned archive
+  ansible.builtin.set_fact:
+    _backup_preserve_pin: "{{ backup_preserve_release[ansible_facts['architecture']] }}"
+    _backup_preserve_name: >-
+      {{ (backup_preserve_release[ansible_facts['architecture']].path
+          or backup_preserve_release[ansible_facts['architecture']].url)
+         | urlsplit('path') | basename }}
+
+- name: Refuse a file that is not procession's archive for this host
+  ansible.builtin.assert:
+    that: >-
+      _backup_preserve_name is match('procession-[0-9a-f]{12}-'
+      ~ ansible_facts['architecture'] ~ '-linux[.]tar[.]gz\Z')
+    fail_msg: >-
+      {{ _backup_preserve_name }} is not
+      procession-<commit>-{{ ansible_facts['architecture'] }}-linux.tar.gz
+    quiet: true
+
+- name: Take procession's archive
+  ansible.builtin.include_role:
+    name: fundament.linux.release_archive
+  vars:
+    release_archive_release: "{{ _backup_preserve_pin }}"
+    release_archive_members: [BUILD-INFO, SHA256SUMS, bin/preserve]
+    release_archive_root: "/usr/local/lib/fundament-backup/preserve-{{ _backup_preserve_name.split('-')[1] }}"
+    release_archive_via_controller: true
+
+- name: Note whether a dry run can show what comes from the archive
+  ansible.builtin.set_fact:
+    _backup_preserve_unshown: "{{ ansible_check_mode and release_archive_new }}"
+
+- name: Say what the real run does with the new archive
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the archive is not on the host yet; the real run links its preserve as
+      /usr/local/bin/preserve and proves that it runs here
+  changed_when: true
+  when: _backup_preserve_unshown
+
+- name: Link and prove preserve
+  when: not _backup_preserve_unshown
+  block:
+    - name: Read the archive's digests
+      ansible.builtin.slurp:
+        src: "{{ release_archive_unpacked }}/SHA256SUMS"
+      register: _backup_preserve_sums
+
+    - name: Read the digest of the unpacked preserve
+      ansible.builtin.stat:
+        path: "{{ release_archive_unpacked }}/bin/preserve"
+        checksum_algorithm: sha256
+        get_mime: false
+      register: _backup_preserve_bin
+
+    - name: Refuse a preserve that is not the archive's build
+      ansible.builtin.assert:
+        that: >-
+          (_backup_preserve_sums.content | b64decode)
+          is search('(?m)^' ~ _backup_preserve_bin.stat.checksum ~ '  bin/preserve$')
+        fail_msg: >-
+          {{ release_archive_unpacked }}/bin/preserve is not the build its SHA256SUMS names:
+          remove that directory and converge again
+        quiet: true
+
+    - name: Read what the archive was built with
+      ansible.builtin.slurp:
+        src: "{{ release_archive_unpacked }}/BUILD-INFO"
+      register: _backup_preserve_info
+
+    - name: Refuse a preserve without its repository engine
+      ansible.builtin.assert:
+        that: >-
+          (_backup_preserve_info.content | b64decode)
+          is search('(?m)^binary: preserve [(].*features: .*engine-rustic')
+        fail_msg: >-
+          {{ _backup_preserve_name }} holds no preserve built with engine-rustic (BUILD-INFO):
+          it opens no repository. Pin a release that does.
+        quiet: true
+
+    - name: Put preserve on the path
+      ansible.builtin.file:
+        src: "{{ release_archive_unpacked }}/bin/preserve"
+        dest: /usr/local/bin/preserve
+        state: link
+        force: true
+      register: _backup_preserve_linked
+
+    # A dry run switches no link, so it has nothing to prove yet.
+    - name: Say what the real run does after linking it
+      ansible.builtin.debug:
+        msg: "check mode: preserve is not linked yet; the real run proves that it runs here"
+      when: ansible_check_mode and _backup_preserve_linked is changed
+
+    - name: Run preserve on this host
+      ansible.builtin.command:
+        argv: [/usr/local/bin/preserve, --version]
+      register: _backup_preserve_ran
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: not (ansible_check_mode and _backup_preserve_linked is changed)
+
+    - name: Refuse a host preserve does not run on
+      ansible.builtin.assert:
+        that: _backup_preserve_ran.rc == 0
+        fail_msg: >-
+          preserve does not run on this host (exit {{ _backup_preserve_ran.rc }}):
+          {{ _backup_preserve_ran.stderr | default('') or _backup_preserve_ran.msg | default('') }}.
+          The archive links the glibc of Debian 13 (2.41); a host whose libc is older cannot run
+          it.
+        quiet: true
+      when: not (ansible_check_mode and _backup_preserve_linked is changed)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 from ._check import NAME, Check, zpool_name_problem
 from ._parse import check_ref, named, ref_of, table
@@ -37,6 +38,7 @@ from .entities import (
 from .load_virt import mount_rows
 from .mac_backup import BLOCK, block_problems
 from .mac_backup import problems as mac_problems
+from .params import path_problem
 from .people import backend, root_grants
 from .query import share_clients
 
@@ -50,6 +52,9 @@ PRUNE_KEYS = ("schedule", "keep", "max_repack", "timeout", "stale_after")
 CHECK_KEYS = ("schedule", "read_groups", "timeout", "stale_after")
 VERIFY_KEYS = ("schedule", "datasets", "list_command", "timeout", "stale_after")
 ENTRY_SETTINGS = ("engine", "timeout", "stale_after", "lock_group", "upload_limit", "runbook")
+# The architectures `preserve_release` takes an archive for, as `uname -m` and the host's facts
+# name them.
+PRESERVE_ARCHES = ("x86_64", "aarch64")
 # What an offsite-backup provider of each kind states (backup.md 3.4).
 # The offsite fields naming the provider-side account the backup roles log in as.
 OFFSITE_LOGINS = ("admin_login", "account")
@@ -276,11 +281,41 @@ def _block(c: Check, raw: Any, where: str, keys: tuple[str, ...]) -> dict[str, A
     return dict(raw) if c.mapping(raw, where, ("schedule",), keys[1:]) else None
 
 
+def _preserve_release(c: Check, raw: Any) -> dict[str, dict[str, str]]:
+    """`preserve_release.<architecture>: {path | url, sha256}`, in shape only: the role takes
+    the archive and checks it. The file name is procession's: the commit names the directory
+    it is unpacked into, and an archive of another architecture would not run."""
+    out: dict[str, dict[str, str]] = {}
+    if raw is None or not c.mapping(raw, "backups.yml preserve_release", (), PRESERVE_ARCHES):
+        return out
+    for arch, pin in raw.items():
+        where = f"backups.yml preserve_release {arch}"
+        if arch not in PRESERVE_ARCHES or not c.mapping(pin, where, ("sha256",), ("path", "url")):
+            continue
+        path, url, sha256 = (c.text(pin, k, where, default="") or ""
+                             for k in ("path", "url", "sha256"))
+        if bool(path) == bool(url):
+            c.add(f"{where}: exactly one of path (on the controller) and url")
+            continue
+        if path and (why := path_problem(path)):
+            c.add(f"{where}: path {path!r}: {why}")
+        if url and not url.startswith("https://"):
+            c.add(f"{where}: url {url!r} is not an https address")
+        name = (path or urlsplit(url).path).rsplit("/", 1)[-1]
+        if not re.fullmatch(rf"procession-[0-9a-f]{{12}}-{arch}-linux\.tar\.gz", name):
+            c.add(f"{where}: {name!r} is not procession-<commit, 12 hex>-{arch}-linux.tar.gz")
+        if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+            c.add(f"{where}: sha256 is the archive's digest, 64 lowercase hex digits")
+        out[arch] = {"path": path, "url": url, "sha256": sha256}
+    return out
+
+
 def backups_of(c: Check, data: Any) -> Backups:
     out = Backups({}, {}, {}, {})
     if data is None or not c.mapping(data, "backups.yml", (), (
-            "defaults", "repositories", "pool_classes", "entries")):
+            "defaults", "repositories", "pool_classes", "entries", "preserve_release")):
         return out
+    out.preserve_release.update(_preserve_release(c, data.get("preserve_release")))
     defaults = data.get("defaults") or {}
     if c.mapping(defaults, "backups.yml defaults", (), BACKUP_DEFAULT_KEYS):
         out.defaults.update(defaults)

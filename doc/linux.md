@@ -1292,13 +1292,16 @@ One checksummed release archive on the host, for a role that installs from one: 
 includes `fundament.linux.release_archive` with `release_archive_release` (exactly one of a
 controller `path` and an https `url`, and the `sha256`) and the members it takes
 (`release_archive_members`). It refuses a malformed release, copies or fetches the archive into
-`/usr/local/lib/releases`, checks the sha256 on the host, unpacks it once into the directory named
+`/usr/local/lib/releases` (`release_archive_root`), checks the sha256 on the host, unpacks it once into the directory named
 like the archive (`BUILD-INFO` marks it unpacked) and refuses an archive without the members.
 `tasks_from: refuse` is the shape check alone, for a caller that refuses before anything else.
 It sets `release_archive_new` and `release_archive_unpacked`; the caller copies from that
 directory with its own handlers and guards those copies in check mode while the archive is new.
-Two roles on one host taking one archive share the copy and the unpack. Callers:
-`approval_broker`, `player`.
+Two roles on one host taking one archive share the copy and the unpack. With
+`release_archive_via_controller` the host never opens the `url`: the controller fetches it
+([core.md#controller_release](core.md#controller_release)), only where the host lacks the
+pinned archive, and the host takes a copy. Callers: `approval_broker`, `backup` (through the
+controller), `player`.
 
 ## resolver_file
 

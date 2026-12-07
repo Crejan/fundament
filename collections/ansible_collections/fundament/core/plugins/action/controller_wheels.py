@@ -22,9 +22,10 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 LIMIT = 64 << 20
 
 
-def release_wheel(release: dict) -> tuple[str, bytes]:
-    """The wheel a release record names, {path|url, sha256}: its file name and bytes, the
-    digest checked. A `url` is https and fetched here, on the controller."""
+def pinned_file(release: dict, pattern: re.Pattern[str], kind: str,
+                limit: int) -> tuple[str, bytes]:
+    """The file a release record names, {path|url, sha256}: its name and bytes, the digest
+    checked. A `url` is https and fetched here, on the controller."""
     path, url = str(release.get("path") or ""), str(release.get("url") or "")
     digest = str(release.get("sha256") or "")
     if bool(path) == bool(url) or not SHA256.fullmatch(digest):
@@ -33,20 +34,26 @@ def release_wheel(release: dict) -> tuple[str, bytes]:
     if url and not url.startswith("https://"):
         raise ValueError(f"{url}: not an https address")
     name = os.path.basename(path or urllib.parse.unquote(urllib.parse.urlsplit(url).path))
-    if not WHEEL.fullmatch(name):
-        raise ValueError(f"{path or url} names no wheel (<name>.whl, the installer reads its "
-                         "tags from the file name)")
+    if not pattern.fullmatch(name):
+        raise ValueError(f"{path or url} names no {kind}")
     if path:
         with open(path, "rb") as fh:
-            data = fh.read(LIMIT + 1)
+            data = fh.read(limit + 1)
     else:
         with open_url(url, timeout=60) as answer:
-            data = answer.read(LIMIT + 1)
-    if len(data) > LIMIT:
-        raise ValueError(f"{name} is larger than {LIMIT >> 20} MiB")
+            data = answer.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{name} is larger than {limit >> 20} MiB")
     if (found := hashlib.sha256(data).hexdigest()) != digest:
         raise ValueError(f"{name} has sha256 {found}, the release pins {digest}")
     return name, data
+
+
+def release_wheel(release: dict) -> tuple[str, bytes]:
+    """`pinned_file` of a wheel."""
+    return pinned_file(release, WHEEL,
+                       "wheel (<name>.whl, the installer reads its tags from the file name)",
+                       LIMIT)
 
 
 def lay(name: str, data: bytes, beside: list[dict[str, str]], root: str) -> str:

@@ -1,0 +1,17 @@
+---
+# No entry needs restic: it goes. Only what this role put there, which its download says: a
+# restic someone else installed stays.
+- name: Look for the restic this role installed
+  ansible.builtin.find:
+    paths: /usr/local/lib/fundament-backup
+    patterns: ['restic_*']
+  register: _backup_restic_left
+
+# The program first: a run cut short still finds the download and comes back for the rest.
+- name: Remove restic and its pin
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ ['/usr/local/bin/restic'] + _backup_restic_left.files | map(attribute='path') | sort
+       if _backup_restic_left.files else [] }}

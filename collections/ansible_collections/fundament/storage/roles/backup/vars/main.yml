@@ -1,0 +1,6 @@
+---
+# backup.json holds the kit's entries alone (preserve's are not in it), each with its engine.
+_backup_kit: "{{ backup_settings.backups | length > 0 }}"
+_backup_restic: >-
+  {{ backup_settings.backups.values() | selectattr('engine', 'equalto', 'restic') | list
+     | length > 0 }}

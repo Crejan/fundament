@@ -1022,17 +1022,19 @@ concerns a site with a `cloud_vm`.
 From the release where a backup entry takes `engine: preserve`
 ([../storage.md#preserve](../storage.md#preserve)). A site that writes the word nowhere changes
 nothing: its entries stay on `fundament-backup` and restic, with the same units and series. The
-release that has the word does not install preserve and does not reprovision its entries, so do
-not write it yet. Once a release does both:
+role installs preserve for such an entry and does not reprovision it yet, so do not write the word
+before a release does that too. Once it does:
 
 | File or step | Change |
 |---|---|
 | `backups.yml`, a `service` or `tree` entry whose repository no restic has written | `engine: preserve`; every entry of one repository, or none. An entry whose repository restic wrote keeps its engine |
+| `backups.yml` `preserve_release` | procession's x86_64 Linux archive, `url` (the release's asset, if the controller can fetch it without credentials) or `path` (downloaded onto the controller), and its line of the release's `SHA256SUMS`; a release whose `preserve` has its engine ([../storage.md#preserve](../storage.md#preserve)). Without it the host does not converge |
+| the host | glibc 2.41 or later (the archive is built on Debian 13), x86_64: the converge proves `preserve --version` and refuses an older one |
 | `backups.yml`, that entry's `prune.keep` | no `unlimited`, `within` in whole days, no count of 0: refused otherwise |
 | `backups.yml`, a service entry with `verify` | `list_command` stated |
 | `fundament check` | a `finding:` line per such entry that states an upload limit or its hours, `max_repack` or a check: preserve does not take them yet; acknowledge it where the entry may run so |
 | a tree with a `.backup_excludes` in its root | preserve does not read it yet: the tree is stored whole |
-| the site's pages for its operator | `preserve snapshots` and `preserve restore` for these entries, no `mount` |
+| the site's pages for its operator | `preserve snapshots` and `preserve restore` for these entries, no `mount`; a host whose entries are all preserve's has no `fundament-backup`, and one without a restic entry of the kit has no `restic` |
 
 ### A Mac's backup asks for a look at the pinned pledge
 

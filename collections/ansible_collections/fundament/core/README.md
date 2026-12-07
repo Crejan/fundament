@@ -14,6 +14,7 @@ only documents the action of its name.
 | `preflight` | action | `doc/converge/index.md#convergeyml` |
 | `controller_files` | action | `doc/core.md#controller_files` |
 | `controller_wheels` | action | `doc/core.md#controller_wheels` |
+| `controller_release` | action | `doc/core.md#controller_release` |
 | `site_ca_sign` | action | `doc/core.md#site_ca_sign` |
 | `report` | callback | `doc/converge/index.md#the-report` |
 | `compact` | callback | `doc/converge/index.md#the-output` |

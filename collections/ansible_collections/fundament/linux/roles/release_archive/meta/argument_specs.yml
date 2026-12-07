@@ -42,6 +42,12 @@ argument_specs:
         description: >-
           Where archives are kept and unpacked, one directory per archive; one place for every
           caller, so two roles taking one archive on a host share it.
+      release_archive_via_controller:
+        type: bool
+        default: false
+        description: >-
+          An `url` is fetched by the controller and copied, only where the host lacks the pinned
+          archive: for a host that must not reach the release's server.
   refuse:
     short_description: Refuse a malformed release, before the caller installs anything
     options:

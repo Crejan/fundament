@@ -134,6 +134,13 @@ def is_preserve(entry: BackupEntry) -> bool:
     return entry.settings.get("engine") == "preserve"
 
 
+def needs_restic(site: Site, host: str) -> bool:
+    """An entry of the host is the kit's restic engine: zfs_send and preserve run without it.
+    No check: it is asked of a site that has problems too."""
+    return any(e.settings.get("engine", ENGINE_OF_TARGET[e.target[0]]) == "restic"
+               for e in backups_on(site, host))
+
+
 def _target_label(entry: BackupEntry) -> str:
     return f"{entry.target[0]}:{entry.target[1]}"
 

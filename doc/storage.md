@@ -235,13 +235,20 @@ result.
 Every entry of `backups.yml` for the host. `fundament_model.backup_plan` is the one renderer: the
 settings file `/etc/fundament/backup.json` (paths and policy, no secret), preserve's file per entry
 on that engine ([below](#preserve)), the monitored jobs, the sanoid sections and the collector's lists, so the host and the monitor cannot expand an entry
-differently. The role installs the pinned restic, delivers each repository's key and password with
+differently. The role installs the pinned restic for the kit's restic entries and
+[preserve](#preserve) for its own, delivers each repository's key and password with
 `secret_file`, pins the providers' host keys in `/etc/fundament/backup/known_hosts`, links the kit's
-`fundament-backup` to `/usr/local/sbin`, reprovisions service entries, sets up sanoid and the status
+`fundament-backup` to `/usr/local/sbin`, reprovisions the kit's service entries, sets up sanoid and the status
 collector for ZFS sources, the restore-test register and the quota probe of a `zfs-host` provider
 with a `telemetry_command`, sweeps what no entry accounts for, and hands the jobs to
 `fundament.linux.monitored_job`. The units are in `operations.monitored_units`, so the failed-unit
 alert sees them.
+
+A host has only what its entries need. restic is for an entry of the kit's restic engine:
+zfs_send and preserve run without it, and where none is left the role removes
+`/usr/local/bin/restic` and the downloads it made (a restic it did not download stays).
+`fundament-backup` and `/etc/fundament/backup.json` are for any entry of the kit's, zfs_send
+included, and go where every entry is preserve's.
 
 `fundament-backup` verbs: `run`, `prune`, `check`, `verify`, `snapshots`, `restore`, `mount`,
 `unmount`, `unlock`, `reprovision`. The engine follows the target (restic for a repository,
@@ -309,9 +316,31 @@ engine is never a default: write it only for a repository no restic has written,
 writing and pruning beside what restic wrote is not shown to work. Every entry of one repository
 states it, or none does.
 
-**The role does not install preserve and does not reprovision its entries yet**: such an entry has
-its file and its units, nothing at converge makes or restores its repository, and `verify` is
-refused by a preserve that does not take `--register` yet.
+**The role does not reprovision such entries yet**: an entry has its file and its units, and
+nothing at converge makes or restores its repository.
+
+The role installs preserve from procession's Linux archive, which the site pins in `backups.yml`
+per architecture, `path` (on the controller) or `url`, and the `sha256` of the release's
+`SHA256SUMS`:
+
+```yaml
+preserve_release:
+  x86_64:
+    url: https://example.org/releases/procession-<commit>-x86_64-linux.tar.gz
+    sha256: <64 hex digits>
+```
+
+The file keeps procession's name (`<commit>`: its 12 characters). The controller fetches an
+`url`, only where the host lacks the archive, and the host takes a copy
+([linux.md#release_archive](linux.md#release_archive)): no host reaches the release's server. It
+is unpacked under `/usr/local/lib/fundament-backup/preserve-<commit>/` and linked as
+`/usr/local/bin/preserve` once the unpacked program is the build the archive's `SHA256SUMS`
+names and `BUILD-INFO` says it has its engine (`engine-rustic`); then `preserve --version` must
+run on the host. procession builds the archive on Debian 13 and for x86_64: a host with an older
+glibc fails there, after the link is switched, so pin back the release that ran. Without
+`preserve_release` a host with such an entry has a finding
+([model/findings.md#finding-refused-input](model/findings.md#finding-refused-input)) and does not
+converge.
 
 Per entry the role writes `/etc/fundament/backup/<entry>.toml` (root, 0644, no secret), in
 preserve's keys. Each unit names it:
@@ -556,6 +585,7 @@ Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. New with `nfs_scratch`:
 | `backups.yml` `entries.<name>` | `host`, `source`, `target`, `schedule`, `timeout`, `stale_after` | Every backup |
 | `entries.<name>.prune`, `check`, `verify` | `schedule`, `timeout`, `stale_after`; `keep`, `read_groups`, `datasets`, `list_command` | A scheduled verb |
 | `entries.<name>` | `engine` (`preserve`: [backup](#preserve)), `lock_group`, `upload_limit`, `runbook` | Optional |
+| `backups.yml` `preserve_release.<architecture>` | `path` or `url`, and `sha256`, of procession's Linux archive ([preserve](#preserve)) | A host with an entry on engine preserve |
 | `backups.yml` `defaults` | `lock_wait` and the other waits, `upload_limit_hours` as `<start>-<end>` | Optional, over `backup_plan.DEFAULTS` |
 | `repositories.<name>` | `provider`, `path`, `known_hosts` (the box's host key line, `ssh-keyscan -p <port> <host>`, recorded by the operator; the product pins and never scans) | Every restic target |
 | `repositories.<name>.account` | The login | Required unless the provider states `account` |

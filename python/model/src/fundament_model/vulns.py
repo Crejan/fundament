@@ -51,6 +51,8 @@ class Pin:
     role: str
     members: tuple[str, ...]  # what the unpacked archive must hold (release_archive)
     read: Callable[[Value], tuple[str, str, str]]  # (version, url, sha256)
+    # Where the role installs it on some of its hosts only: which.
+    on: Callable[[Site, str], bool] = lambda site, host: True
 
 
 def _record(option: str) -> Callable[[Value], tuple[str, str, str]]:
@@ -86,6 +88,12 @@ def _restic(value: Value) -> tuple[str, str, str]:
             value("backup_restic_sha256").get(_ARCH, ""))
 
 
+def _has_restic(site: Site, host: str) -> bool:
+    from .backup_plan import needs_restic  # backup_plan's imports lead back here
+
+    return needs_restic(site, host)
+
+
 # Artifact -> its pin: what a vulnerabilities.yml target names besides a host.
 PINS: dict[str, Pin] = {
     "prometheus": Pin("fundament.observability.prometheus", ("prometheus",),
@@ -99,7 +107,7 @@ PINS: dict[str, Pin] = {
     "uv": Pin("fundament.linux.host_kit", ("uv",), _uv),
     "keycloak": Pin("fundament.identity.keycloak", ("bin/kc.sh",), _keycloak),
     "oauth2-proxy": Pin("fundament.edge.docs_portal", ("oauth2-proxy",), _oauth2_proxy),
-    "restic": Pin("fundament.storage.backup", (), _restic),
+    "restic": Pin("fundament.storage.backup", (), _restic, on=_has_restic),
 }
 
 
@@ -125,7 +133,7 @@ def active_pins(site: Site) -> list[dict[str, Any]]:
     found: dict[tuple[str, str], dict[str, Any]] = {}
     for name, pin in PINS.items():
         for host in sorted(site.hosts):
-            if pin.role not in {e.role for e in role_list(site, host)}:
+            if pin.role not in {e.role for e in role_list(site, host)} or not pin.on(site, host):
                 continue
             version, url, sha256 = pin.read(_reader(level_values(site, host)[0], pin.role))
             archive = PurePosixPath(urlsplit(url).path).name

@@ -1,7 +1,15 @@
 ---
 - name: Install the pinned restic
   ansible.builtin.import_tasks: restic.yml
-  when: backup_repositories | length > 0
+  when: _backup_restic
+
+- name: Remove restic where no entry needs it
+  ansible.builtin.import_tasks: restic_gone.yml
+  when: not _backup_restic
+
+- name: Install preserve
+  ansible.builtin.include_tasks: preserve.yml
+  when: backup_preserve | length > 0
 
 - name: Ensure the settings and secret directories exist
   ansible.builtin.file:
@@ -65,6 +73,7 @@
     dest: /usr/local/sbin/fundament-backup
     state: link
     force: true
+  when: _backup_kit
 
 # Paths and policy only: keys and passwords stay in the files the settings name.
 - name: Render the settings
@@ -74,6 +83,15 @@
     owner: root
     group: root
     mode: '0644'
+  when: _backup_kit
+
+# preserve's entries run without the kit's program and settings.
+- name: Remove the kit's program and settings where no entry is the kit's
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: [/usr/local/sbin/fundament-backup, /etc/fundament/backup.json]
+  when: not _backup_kit
 
 # Before any unit exists and before the service's phase: a restored dump is in place when it
 # first comes up, and a backup never runs ahead of it.

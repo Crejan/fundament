@@ -207,7 +207,7 @@ A directory site's person has no password slot of use here; `ipa passwd LOGIN` o
 | Slot | Kind | What a converge does | Procedure |
 |---|---|---|---|
 | `site/backup/REPO/key` | product, with a hand step at the provider | `backup` replaces the key file on every host that writes REPO | keep the old value; new value; commit the half; put `public/site/backup/REPO/key.pub` into the account's `authorized_keys` at the provider (by hand) before the converge of every host that writes REPO; remove the old line there after |
-| `site/backup/REPO/password` | hand step | `backup` replaces the password file and adds no key to the repository, so a converge alone leaves a repository the file no longer opens | add the new password as a key of the repository at the restic tool by hand (not described by the product: gap), only then converge every host that writes REPO, and remove the old key. Keep the old value until the last |
+| `site/backup/REPO/password` | hand step | `backup` replaces the password file and adds no key to the repository, so a converge alone leaves a repository the file no longer opens | add the new password as a key of the repository at the restic tool by hand (not described by the product: gap; a host whose entries on REPO are preserve's has no restic, so from a machine that has one), only then converge every host that writes REPO, and remove the old key. Keep the old value until the last |
 | `site/provider/NAME/probe-key` (a `zfs-host` box) | product, with a hand step at the provider | `backup` replaces the quota probe's key file | new value; commit the half; put its line at the provider under the same forced command; converge the host that probes the quota; remove the old line |
 
 ## Provider credentials

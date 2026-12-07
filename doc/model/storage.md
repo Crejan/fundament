@@ -255,6 +255,11 @@ engine that does not fit ([../storage.md#backup](../storage.md#backup)). `engine
 without the word a restic target is the kit's. A repository takes
 `account`, its login, unless its provider states one.
 
+`preserve_release` pins the program such entries run: per architecture (`x86_64`, `aarch64`)
+procession's Linux archive as `{path, sha256}` or `{url, sha256}`, its file named as procession
+names it ([../storage.md#preserve](../storage.md#preserve)). It is checked in shape at load; a
+host with such an entry and no `preserve_release` has a refused input.
+
 Coverage is checked: every dataset with `backup: true` sits under an
 entry's zfs roots, so a dataset cannot be marked and silently missed.
 An `offsite-backup` provider states its `kind` (`zfs-host` or `sftp-box`)

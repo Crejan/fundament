@@ -277,7 +277,8 @@ two); the appliance's firmware is step three, a line of the appliance's play, no
 - **The pins.** The binding reads every pin of a role some host of the site runs, from the
   role's resolved params (`<role>_release`, the host kit's `host_kit_uv_*`, `keycloak_version`
   and `keycloak_sha256`, `docs_portal_oauth2_*`, `backup_restic_*`), so a level that sets a pin
-  is what is scanned. A `.tar.gz` goes through `release_archive` (fetched, its digest checked,
+  is what is scanned; restic's only of the hosts that have it (an entry on the kit's restic
+  engine). A `.tar.gz` goes through `release_archive` (fetched, its digest checked,
   unpacked) under `/var/lib/fundament-vuln-scan/artifacts`; restic's `.bz2` is decompressed and
   the GPU exporter's `.deb` unpacked beside it; whatever no pin names is pruned. The target label
   is the artifact's name (`prometheus`, `alertmanager`, `node_exporter`, `nvidia_gpu_exporter`,

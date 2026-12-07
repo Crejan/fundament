@@ -1,3 +1,4 @@
 # Mechanism defaults only; meta/argument_specs.yml describes each input.
 ---
 release_archive_root: /usr/local/lib/releases
+release_archive_via_controller: false

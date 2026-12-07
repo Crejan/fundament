@@ -17,6 +17,7 @@ collection. Options of each plugin: `ansible-doc`.
 | `preflight` | action | [converge/index.md#convergeyml](converge/index.md#convergeyml) |
 | `controller_files` | action | [below](#controller_files) |
 | `controller_wheels` | action | [below](#controller_wheels) |
+| `controller_release` | action | [below](#controller_release) |
 | `site_ca_sign` | action | [below](#site_ca_sign) |
 | `sha512_crypt` | filter | [below](#sha512_crypt) |
 | `site_params` | action | [model/site-roles.md#values-from-the-model](model/site-roles.md#values-from-the-model) |
@@ -64,6 +65,14 @@ the pinned one and a file name that is no `*.whl`, and lays the wheel beside the
 `beside` (read as controller_files reads) in one directory below the run's local
 temporary directory. It returns `dir`, which `fundament.linux.host_kit`'s environment task
 installs from. An `url` is https and fetched by the controller, not the host.
+
+## controller_release
+
+`fundament.core.controller_release(release)` takes a release archive a site pins,
+`{path|url, sha256}`, in the controller process, as controller_wheels takes a wheel: it refuses
+a digest that is not the pinned one and a file name that is no `*.tar.gz`, lays it below the
+run's local temporary directory and returns its `path`. For a host that must not reach the
+release's server: [linux.md#release_archive](linux.md#release_archive).
 
 ## sha512_crypt
 

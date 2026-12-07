@@ -2398,6 +2398,17 @@ def backup_reads(site: Site, host: str) -> frozenset[str]:
     return frozenset(refs | {_probe_key(probe)} if probe else refs)
 
 
+def _preserve_release(site: Site, host: str, entries: list[str]) -> Any:
+    """procession's archive where an entry of the host is preserve's, or the refusal that
+    names what the site has to write."""
+    if not entries:
+        return {}
+    if not site.backups.preserve_release:
+        return Refusal(f"host {host}: backups.yml states no preserve_release, which engine "
+                       f"preserve needs (backup {', '.join(entries)})")
+    return {arch: dict(pin) for arch, pin in site.backups.preserve_release.items()}
+
+
 def bind_backup(site: Site, host: str) -> dict[str, Any]:
     """The settings file, preserve's files and the jobs from the one renderer, the secrets of
     the repositories the host writes, and for ZFS sources the sanoid sections and the
@@ -2429,6 +2440,7 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
     return {
         "backup_settings": settings,
         "backup_preserve": preserve,
+        "backup_preserve_release": _preserve_release(site, host, sorted(preserve)),
         "backup_jobs": list(jobs.values()),
         "backup_repositories": repos,
         "backup_known_hosts": known_hosts,

@@ -1403,6 +1403,8 @@ class Backups:
     repositories: dict[str, Repository]
     pool_classes: dict[str, PoolClass]
     entries: dict[str, BackupEntry]
+    # procession's Linux archive per architecture, {path, url, sha256}; none stated: empty.
+    preserve_release: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
