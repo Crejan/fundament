@@ -1098,6 +1098,22 @@ no longer admits the tunnel address:
 
 Until the last step the hosts admit both, so the earlier steps close nothing.
 
+### The fallback door stands before a firewall shuts public SSH
+
+From the release where `fundament.network.wg_fallback_ssh` runs in phase `access`, before
+`cloud_hub_firewall` and `ufw_base`, and takes its first tick in the converge
+([first-install.md#a-converge-that-fails](first-install.md#a-converge-that-fails)). It concerns a
+site with a Linux IKEv2 responder or the class `wireguard-fallback`. A site that has not made its
+gateway yet changes nothing: its first converge is the new one.
+
+| File or step | Change |
+|---|---|
+| the model files | nothing |
+| a site profile row for `wg_fallback_ssh` | the load refuses it in `access` or later; the product's rows place the role, so drop the row |
+| the next converge of a host with the door | installs the backend's package where it is missing and fails at the door where a way in is lost and the firewall takes no rule |
+| the site's pages for its operator | a failed run is run again; what ends at the provider's console is [first-install.md#where-only-the-providers-console-helps](first-install.md#where-only-the-providers-console-helps), and any word that a first converge which stops part way leaves no way in goes |
+| a cloud VM behind the gateway | nothing happens by itself; whether it gets [a door of its own](first-install.md#a-spokes-own-door) is the site's choice |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

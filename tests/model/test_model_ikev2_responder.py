@@ -356,6 +356,52 @@ def test_a_cloud_vm_can_be_the_ikev2_responder_under_its_public_name(copy_two):
         copy_two.load()
 
 
+def _converge_tasks(site, host):
+    """The host's tasks as a converge runs them: the product's roles in order, each role's main
+    task file."""
+    out = []
+    for entry in role_list(site, host):
+        namespace, collection, role = entry.role.split(".")
+        if namespace != "fundament":
+            continue
+        tasks = ROLE.parents[2] / collection / "roles" / role / "tasks" / "main.yml"
+        out += [(entry, task) for task in yaml.safe_load(tasks.read_text())]
+    return out
+
+
+def _first(tasks, wanted):
+    return next(i for i, (_, task) in enumerate(tasks) if wanted(task))
+
+
+def _door_tick(task):
+    unit = task.get("ansible.builtin.systemd", {})
+    return unit.get("name") == "wg-fallback-ssh.service" and unit.get("state") == "started"
+
+
+def _default_drop(task):
+    return task.get("ansible.builtin.iptables", {}).get("policy") == "DROP"
+
+
+def _ufw_enable(task):
+    return task.get("ansible.builtin.command", {}).get("argv") == ["ufw", "--force", "enable"]
+
+
+def test_a_gateway_converge_that_fails_can_be_run_again_from_the_controller(copy_two):
+    """The fallback door's first tick is taken, and waited for, before the task that shuts public
+    SSH: the hub firewall's default-drop on a gateway, ufw's enable on a host behind one. A
+    converge that fails anywhere after it finds the door."""
+    _cloud_responder(copy_two)
+    copy_two.replace("hosts/desk1.yml", "classes: [family-desk]",
+                     "classes: [family-desk, wireguard-fallback]")
+    site = copy_two.load()
+    for host, shuts in (("gw", _default_drop), ("desk1", _ufw_enable)):
+        tasks = _converge_tasks(site, host)
+        assert _first(tasks, _door_tick) < _first(tasks, shuts), host
+    gateway = {entry.role: entry.phase for entry in role_list(site, "gw")}
+    assert gateway["fundament.network.wg_fallback_ssh"] == "access"
+    assert gateway["fundament.cloud.cloud_hub_firewall"] == "access"
+
+
 def _flow_of_both_pools(copy, **flows):
     """A group of the two pools, and the given flows of it (name: target)."""
     _linux_responder(copy)

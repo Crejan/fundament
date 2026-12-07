@@ -236,6 +236,18 @@ to the hosts' ssh (`{from: admin-sources, to: {service: sshd}}`), and on every o
   and no new connection opens at the public address.
 - A host behind an appliance, and the appliance itself, have no way through the gateway's door.
 
+### A converge that fails
+
+Run it again, with the same command and the same `--at`. The gateway's door is placed and opened in
+phase `access`, before its firewall drops anything, and the converge waits for it: a run that fails
+there or anywhere later leaves public SSH open while the responder does not run. A run that fails
+earlier has shut nothing yet. Where the door cannot be opened, the run fails at that step, before
+the firewall. A spoke with [a door of its own](#a-spokes-own-door) is shut between `ufw_base` and the
+door's next tick: wait a minute.
+
+Until the host's `sshd` policy has run (phase `harden`), the SSH the door leaves open is configured
+as the provider's image configured it, as it was before the first converge.
+
 ### The responder is down later
 
 strongSwan stopped, failed, or held back for want of a current revocation list (a signer away
@@ -252,10 +264,40 @@ files or the commands changes; run them off the VPN.
    for a missing list first the signer's host, through the gateway, then the gateway.
 4. Connect to the VPN again.
 
-- A responder that runs and that the controller cannot connect to keeps the door shut: the product
-  has no way in then. What is left is the provider's console, or the instance made anew.
-- Another cloud VM whose WireGuard tunnel to the gateway is down is reached through nothing: its
-  own firewall shuts its public side. Its console is the way.
+### A spoke's own door
+
+A cloud VM behind the gateway has no door unless the site gives it one: its firewall shuts its
+public side, and with its tunnel down the gateway cannot reach it either. A tunnel is down, for one,
+after the gateway was rebuilt on another address, until the spoke's tunnel restarts
+([../network.md#tunnels](../network.md#tunnels)). The door is the same one the gateway has, watching
+the handshake instead of the responder:
+
+| What | Value |
+|---|---|
+| class on the spoke | `wireguard-fallback` |
+| `wg_fallback_ssh_peer` | the gateway's public key, the content of `public/host/<gateway>/wireguard-<interface>.pub` |
+| `wg_fallback_ssh_backend` | `ufw` |
+| the spoke's peer entry for the gateway | with `keepalive`, or an idle tunnel reads as lost |
+| `wg_fallback_ssh_interface` | the spoke's tunnel, where it is not `wg0` |
+
+It opens public SSH, from any source and on keys only, while that handshake is absent or older than
+the grace (15 minutes). The controller then takes the spoke's first public name, or `--at`. Whether
+a spoke gets this is the site's choice: it is a second way in from the internet.
+
+### Where only the provider's console helps
+
+Nothing the product places on a host answers these. Find out before step 1 whether the provider
+offers a console; where it offers none, each ends in the instance made anew.
+
+- A gateway whose responder runs and that the controller cannot connect to (the network the
+  controller sits in drops IKE, a certificate or profile on the controller's side is wrong). The
+  door reads whether the responder runs, not whether anyone gets through, so it stays shut.
+- A cloud VM whose tunnel is down and that has no door of its own.
+- A tunnel that handshakes and carries nothing: a door that watches it stays shut.
+- A host whose `sshd` does not run, or that does not boot, or whose network does not come up.
+
+Step 3 above also reads the host key's fingerprint there. Without a console that first contact is
+trusted unverified.
 
 ## A site that goes live in steps
 

@@ -56,7 +56,9 @@ profiles:
       - {role: fundament.linux.monitored_job, phase: observe, when: host_jobs, bind: monitored_job,
          after: [fundament.linux.host_kit], why: "the job metric is a kit program"}
       # The firewall and the sshd policy before the jail: all three act on the management path.
-      - {role: fundament.linux.ufw_base, phase: harden, when: host_firewall, bind: ufw_base}
+      - {role: fundament.linux.ufw_base, phase: harden, when: host_firewall, bind: ufw_base,
+         after: [fundament.network.wg_fallback_ssh],
+         why: "a fallback door stands before public ssh is shut"}
       - {role: fundament.linux.ssh_server, phase: harden, when: sshd_policy, bind: ssh_server,
          after: [fundament.linux.admin_keys], why: "root's key source is final before sshd reloads"}
       # The SSH host certificate beside the policy whose reload picks it up.
@@ -145,7 +147,8 @@ profiles:
          why: "the revocation list's program is a kit program"}
       # The way in to a host whose responder ends the controller's own pool: public SSH opens
       # while the responder does not run, whether the class `wireguard-fallback` is there or not.
-      - {role: fundament.network.wg_fallback_ssh, phase: harden, when: ikev2_responder,
+      # In phase access, ahead of every firewall: a converge that fails later can be run again.
+      - {role: fundament.network.wg_fallback_ssh, phase: access, when: ikev2_responder,
          os: [debian, ubuntu], bind: wg_fallback_ssh, after: [fundament.linux.host_kit],
          why: "the watchdog runs on the kit's interpreter"}
       # fundament.workstation: the seat manager, where a seat-manager service row says.
@@ -309,13 +312,23 @@ profiles:
       - {role: fundament.identity.keycloak, phase: service, when: idp_provider,
          os: [debian, ubuntu], bind: keycloak, after: [fundament.linux.ca_trust],
          why: "the federation's TLS preflight needs the realm CA in the trust store"}
+  # fundament.network: the door that opens when the host's tunnel is lost. Ahead of cloud-hub in
+  # the table, so that in phase access it stands before the hub firewall's default-drop.
+  network-fallback:
+    description: "Public SSH that opens only while the tunnel is lost."
+    rows:
+      - {role: fundament.network.wg_fallback_ssh, phase: access, os: [debian, ubuntu],
+         bind: wg_fallback_ssh, after: [fundament.linux.host_kit],
+         why: "the watchdog runs on the kit's interpreter"}
   # fundament.cloud: the tunnel hub's firewall, before anything can listen beside it.
   cloud-hub:
     description: "The tunnel hub's own iptables firewall."
     rows:
       - {role: fundament.cloud.cloud_hub_firewall, phase: access, os: [debian, ubuntu],
          bind: cloud_hub_firewall,
-         after: [fundament.linux.admin_keys], why: "the default-drop policy lands with the management path final"}
+         after: [fundament.linux.admin_keys, fundament.network.wg_fallback_ssh],
+         why: "the default-drop policy lands with the management path final and a fallback door
+           standing"}
   # fundament.cloud: what a booked node is. The image's substrate in phase os, since its netplan pin
   # must precede the desktop's NetworkManager; the user layer is the update playbook's list.
   cloud-node:
@@ -397,13 +410,6 @@ profiles:
       - {role: fundament.network.workstation_network, phase: service, os: [debian, ubuntu],
          bind: workstation_network}
       - {role: fundament.network.ptp, phase: service, os: [debian, ubuntu], tags: [ptp]}
-  # The door that opens when that tunnel is lost.
-  network-fallback:
-    description: "Public SSH that opens only while the tunnel is lost."
-    rows:
-      - {role: fundament.network.wg_fallback_ssh, phase: harden, os: [debian, ubuntu],
-         bind: wg_fallback_ssh, after: [fundament.linux.host_kit],
-         why: "the watchdog runs on the kit's interpreter"}
   # The appliance's own rows run from the collection's playbooks, never in a converge: the class
   # is not `managed`. The rows carry the phase and the binding.
   firewall:

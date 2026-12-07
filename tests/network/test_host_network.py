@@ -334,7 +334,17 @@ esac
         w.Watchdog(settled).run()
         return door.exists()
 
+    tick.exit_code = lambda: w.main(str(tmp_path / "settings.json"))
+
     return tick
+
+
+def test_a_door_that_should_stand_and_does_not_fails_the_tick(tmp_path):
+    """The converge waits for one tick before a firewall role shuts public SSH: a firewall that
+    takes no rule stops it there instead of leaving the host with no way back."""
+    refusing = _stub(tmp_path / "refusing", "exit 1\n")
+    assert _door_on_a_gateway(tmp_path, iptables_command=refusing).exit_code() == 1
+    assert _door_on_a_gateway(tmp_path).exit_code() == 0
 
 
 def test_the_controller_reaches_a_gateway_host_whose_responder_is_down(tmp_path):

@@ -3,9 +3,10 @@
 The way in is a WireGuard tunnel, one peer's handshake, or the IKEv2 responder the host itself
 is, a systemd unit; a host names either or both and the door opens when any it names is lost.
 
-One caller, the timer, one execution context, root, and one interpreter: the host kit's,
-named by the unit. Every run reads the live state and re-decides; nothing is remembered
-across runs except what has already been logged.
+One unit, started by its timer and once by the converge before a later role shuts public SSH,
+one execution context, root, and one interpreter: the host kit's, named by the unit. Every run
+reads the live state and re-decides; nothing is remembered across runs except what has already
+been logged.
 
   tunnel state  `wg show <interface> latest-handshakes`, the age of the handshake with ONE
                 named peer. A missing interface, a missing peer or a peer that has never
@@ -25,7 +26,7 @@ A command that does not answer leaves the door reading as shut, which is the dir
 that opens it while the tunnel is down, and the next tick asks again.
 
 Settings come from the JSON file the role renders, named by WG_FALLBACK_SETTINGS in the
-unit; the three binaries are among them, because a tool is bound to its deadline before it
+unit; the binaries are among them, because a tool is bound to its deadline before it
 is used and refuses a relative path.
 """
 
@@ -197,6 +198,7 @@ class Watchdog:
         self.s = settings
         self.clock = clock
         self.published = True
+        self.shut_out = False
         timeout = float(self.s["command_timeout"])
         self.wg = tool(self.s["wg_command"], timeout=timeout)
         self.systemctl = tool(self.s["systemctl_command"], timeout=timeout)
@@ -287,6 +289,7 @@ class Watchdog:
             log.info("WG-FALLBACK-CLOSED: public SSH %s/tcp is shut again (%s).",
                      self.s["ssh_port"], self.s["backend"])
 
+        self.shut_out = LOST in (tunnel, responder) and not is_open
         self.publish(is_open, age)
         return action
 
@@ -328,12 +331,13 @@ class Watchdog:
 
 
 def main(settings: str = "") -> int:
-    """One caller, and it names the settings file in WG_FALLBACK_SETTINGS; the
-    parameter is there so a test can hand over its own."""
+    """One caller, the unit, and it names the settings file in WG_FALLBACK_SETTINGS; the
+    parameter is there so a test can hand over its own. A door that should stand and does not
+    fails the run: the converge that waits for the unit stops before a firewall role."""
     watchdog = Watchdog(load_settings(settings or env("WG_FALLBACK_SETTINGS",
                                                       DEFAULT_SETTINGS), SCHEMA))
     watchdog.run()
-    return 0 if watchdog.published else 1
+    return 0 if watchdog.published and not watchdog.shut_out else 1
 
 
 if __name__ == "__main__":

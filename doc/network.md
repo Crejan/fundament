@@ -17,7 +17,7 @@ phases, predicates and `after` reasons live in
 | `lldp` | `network-machine`, predicate `machine`, `observe` | [lldp](#lldp) |
 | `roaming_uplink` | `hypervisor`, predicate `roaming_uplink`, `os`, after `fundament.virt.proxmox` | [roaming_uplink](#roaming_uplink) |
 | `wireguard` | `base`, predicate `wireguard_interfaces`, `os`, after `fundament.linux.boot` | [Tunnels](#tunnels) |
-| `wg_fallback_ssh` | `network-fallback`, `harden`; `base`, predicate `ikev2_responder`, `harden` | [Tunnels](#tunnels) |
+| `wg_fallback_ssh` | `network-fallback`, `access`; `base`, predicate `ikev2_responder`, `access`; before `cloud_hub_firewall` and `ufw_base` | [Tunnels](#tunnels) |
 | `opnsense_bootstrap` | `firewall`, predicate `router_vm`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_converge` | `firewall`; playbook only | [The appliance](#the-appliance) |
 | `opnsense_captive_portal` | `firewall`, predicate `captive_portal`; playbook only | [The appliance](#the-appliance) |
@@ -334,6 +334,8 @@ runs on a VM or a container alike: the guest's attachment on its `wireguard` int
 bridge on the node ([model/virt.md](model/virt.md#placement)); a container's node loads the module
 ([virt.md](virt.md#lxc_container)). `wg_fallback_ssh` opens
 public SSH while one peer's handshake is absent, enforced on every tick against the firewall's own answer.
+It runs in phase `access`, before any firewall role, and takes its first tick there, waited for
+([operate/first-install.md](operate/first-install.md#a-converge-that-fails)).
 
 A cloud VM that is the centre of a star holds no address the model states: the provider's is assigned at
 the booking and changes with a rebuild. Its spokes dial it by one of its public names (`peers: [{host:
@@ -384,8 +386,12 @@ Traps:
   interface takes it with its next converge; a peer that is the appliance takes it by hand until the
   appliance is rendered.
 - One peer decides: a hub carries others. An empty key would hold the door open, so it is refused.
-- A role that deletes the `ufw` rule is survivable: the next tick reads the firewall back. The state stays on
+- A role that deletes the `ufw` rule is survivable: the next tick reads the firewall back. `ufw_base` is
+  one: after its run the door of a host whose way in is lost is shut until that tick. The state stays on
   `/run`, so a reboot re-derives the door. A command that does not answer reads as a shut door.
+- A deciding peer's handshake is all the door reads: give the host's peer entry a `keepalive`, or an
+  idle tunnel ages past the grace and reads as lost. A tunnel that handshakes and carries nothing keeps
+  the door shut.
 - A failed metric write fails the run: a stale `wg_fallback_open 0` would hide an open door.
 
 ## The mesh peer
@@ -1105,14 +1111,16 @@ start (a refused configuration), a start held back for want of a current revocat
 uses the door by itself, at the host's public name or the address `--at` states, and reaches what lies behind the host through it
 ([converge/index.md#the-way-to-a-cloud-vm](converge/index.md#the-way-to-a-cloud-vm);
 [operate/first-install.md#a-site-that-starts-in-the-cloud](operate/first-install.md#a-site-that-starts-in-the-cloud)). The first
-converge arrives at the provider's address; the role lands in phase `harden`, after the hub firewall's default-drop in
-`access` (a session that is open survives the policy), so a run that dies between the two leaves a
-host with neither the door nor the tunnel, as it does for the tunnel's door. SSH on keys only is the host's own `sshd` policy; the door adds no account and no source rule,
+converge arrives at the provider's address; the role runs in phase `access`, before the hub firewall's
+default-drop, installs `iptables`, takes the watchdog's first tick and waits for it, so a run that
+fails anywhere later is run again from the controller
+([operate/first-install.md#a-converge-that-fails](operate/first-install.md#a-converge-that-fails)).
+SSH on keys only is the host's own `sshd` policy; the door adds no account and no source rule,
 since the controller's public address is not a model value (the existing door is built so). The
 firewall's own state is the answer on every tick, so a role that removes the rule is survivable. The
 door is no way around the responder when it runs: closed, only the host's other admitted paths stay
-(the hub's tunnel). Not verified on a real host: that the first tick after a converge follows at once
-(the timer's boot-relative start has long elapsed, which systemd fires immediately). The
+(the hub's tunnel). Not verified on a real host: the converge's own tick and the door through a
+failed run; the order of the tasks is what is checked. The
 controller's way in while the responder runs is what a pool reaches on the host itself, above: run
 against a real ESP tunnel between two network namespaces and the role's own rules, not against
 strongSwan on a host.

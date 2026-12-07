@@ -16,7 +16,7 @@ Traps:
 - Rule order is task order; a `FORWARD` ACCEPT inserts, so an entry added later lands ahead of the DROP.
 - SSH is admitted on the tunnel interface only: the host's WireGuard interface on its tunnel segment. The
   public door belongs to the fallback role; this role never flushes `INPUT` and never matches a rule
-  carrying that role's comment tag.
+  carrying that role's comment tag. Where the host has that role, it runs before this one, in the same phase.
 - A published container port needs a `forward_allow` row: a packet DNAT'd by a proxy device is forwarded
   and never traverses `INPUT`.
 - A host that is also the site's IKEv2 responder (`fundament.network.ikev2_responder`) has its IKE, NAT

@@ -10,9 +10,15 @@ a cloud VM). Metrics: `wg_fallback_open{interface,port}`,
 Inputs: per host `wg_fallback_ssh_peer` and `wg_fallback_ssh_backend`; bound `_unit`, kit prefix and
 textfile directory; the tick, grace and rule identity by level.
 
+Order: phase `access`, ahead of every firewall role (the profile table's `after`). The role installs
+the backend's tool, takes one tick of the watchdog and waits for it, so the door stands before
+public SSH is shut and a converge that fails later can be run again. The tick fails the host where a
+way in is lost and the door cannot be opened.
+
 Traps: one peer decides, a hub also carries other peers. The desired state is enforced on every
 tick and read back from the firewall, so a role that removes the `ufw` rule is survivable. The
-state file stays on `/run`. A command that does not answer reads as a shut door, which is the
+state file stays on `/run`. `ufw_base` deletes an unscoped SSH rule, the `ufw` door among them: the
+next tick puts it back while the way in is lost. A command that does not answer reads as a shut door, which is the
 direction that opens it while the way in is down; `systemctl is-active` answering anything but
 `active`, or not at all, is a responder that does not run. The grace period applies to the handshake
 only: a responder that is not active opens the door on the next tick, since nothing blips a unit

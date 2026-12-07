@@ -16,6 +16,12 @@
     group: root
     mode: '0755'
 
+# The door runs before the firewall role that brings the tool on a hub, or enables it elsewhere.
+- name: Install the firewall tool the door is opened with
+  ansible.builtin.apt:
+    name: "{{ wg_fallback_ssh_backend }}"
+    state: present
+
 # The watchdog may run before the node exporter's role on a first bootstrap.
 - name: Ensure the textfile collector directory exists
   ansible.builtin.file:
@@ -40,6 +46,7 @@
     owner: root
     group: root
     mode: '0755'
+  register: wg_fallback_ssh_program
 
 - name: Deploy the watchdog units
   ansible.builtin.template:
@@ -51,7 +58,32 @@
   loop:
     - wg-fallback-ssh.service
     - wg-fallback-ssh.timer
+  register: wg_fallback_ssh_units
   notify: Restart the fallback watchdog timer
+
+# The timer's first tick comes when systemd gets to it, and a later role of this run shuts public
+# SSH. This one is waited for: the host fails here where the door should stand and does not. It is
+# the timer's own tick, so the run counts it as a change only where it placed the watchdog.
+- name: Say that the real run takes the watchdog's first tick at once
+  ansible.builtin.debug:
+    msg: >-
+      wg-fallback-ssh.service: public SSH is opened before the next role where a way in is lost
+  when: ansible_check_mode and wg_fallback_ssh_units is changed
+  changed_when: true
+
+- name: Take one tick of the watchdog now
+  ansible.builtin.systemd:
+    name: wg-fallback-ssh.service
+    state: started
+    daemon_reload: true
+  changed_when: wg_fallback_ssh_program is changed or wg_fallback_ssh_units is changed
+  when: not (ansible_check_mode and wg_fallback_ssh_units is changed)
+
+- name: Say that the real run enables the timer once its units are placed
+  ansible.builtin.debug:
+    msg: "wg-fallback-ssh.timer: enabled and started"
+  when: ansible_check_mode and wg_fallback_ssh_units is changed
+  changed_when: true
 
 - name: Enable and start the watchdog timer
   ansible.builtin.systemd:
@@ -59,3 +91,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and wg_fallback_ssh_units is changed)
