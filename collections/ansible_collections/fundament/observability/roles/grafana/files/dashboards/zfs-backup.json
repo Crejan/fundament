@@ -36,7 +36,7 @@
       "id": 2,
       "type": "stat",
       "title": "Off-site backup age",
-      "description": "Time since the last run of every backup entry whose target is at an off-site provider, one value per entry. An entry shows from its first run on; one that never published is the backup alert pack's. RED on stale (>9h) OR no data.",
+      "description": "Time since the last run of every backup entry whose target is at an off-site provider, one value per entry. An entry shows from its first run on; one that never published is the backup alert pack's. No colour for the age: each entry has its own schedule, and BackupPairStale judges it by the entry's stale_after. RED on no data.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
@@ -47,17 +47,17 @@
           "unit": "s",
           "noValue": "NO DATA",
           "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 14400 }, { "color": "red", "value": 32400 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] }
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "value_and_name" }
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "value_and_name" }
     },
     {
       "id": 3,
       "type": "stat",
-      "title": "USB backup age",
-      "description": "Age of the oldest last success of any source to a rotation pool. RED on stale (>49h) OR no data.",
+      "title": "Rotation backup age",
+      "description": "Age of the oldest last success of any source to a rotation pool. No colour for the age: BackupPairStale judges each entry by its stale_after. RED on no data.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
       "targets": [
@@ -68,11 +68,11 @@
           "unit": "s",
           "noValue": "NO DATA",
           "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 90000 }, { "color": "red", "value": 176400 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] }
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
     },
     {
       "id": 4,
@@ -156,7 +156,7 @@
     {
       "id": 8,
       "type": "stat",
-      "title": "Last USB run",
+      "title": "Last rotation run",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 4 },
       "targets": [
@@ -172,7 +172,7 @@
       "id": 9,
       "type": "table",
       "title": "Backup coverage per dataset (age since last)",
-      "description": "Local = newest sanoid snapshot. USB = last syncoid to an external pool. Off-site = newest success to any off-site repository. USB and Off-site are reported per dataset, children included; a source that is no dataset (a service dump, a tree) has its own row. Empty USB/Off-site cells mean that job has not run since the metric was added - they fill on the next run of the entry.",
+      "description": "Local = newest sanoid snapshot. Rotation = last syncoid to a rotation pool. Off-site = newest success to any off-site repository. Rotation and Off-site are reported per dataset, children included; a source that is no dataset (a service dump, a tree) has its own row. Empty Rotation/Off-site cells mean that job has not run since the metric was added - they fill on the next run of the entry. No colour for an age: the alerts judge it (ZfsSourceSnapshotStale, BackupPairStale).",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 14, "w": 24, "x": 0, "y": 8 },
       "targets": [
@@ -191,7 +191,7 @@
             "renameByName": {
               "dataset": "Dataset",
               "Value #LocalAge": "Local snapshot",
-              "Value #UsbAge": "USB",
+              "Value #UsbAge": "Rotation",
               "Value #ResticAge": "Off-site",
               "Value #Size": "Used"
             }
@@ -200,16 +200,17 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "custom": { "align": "auto", "cellOptions": { "type": "color-background", "mode": "basic" }, "filterable": true },
+          "custom": { "align": "auto", "cellOptions": { "type": "color-text" }, "filterable": true },
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] },
           "unit": "s",
           "noValue": "—",
           "mappings": [ { "type": "special", "options": { "match": "null+nan", "result": { "text": "— never", "color": "#808080", "index": 0 } } } ]
         },
         "overrides": [
           { "matcher": { "id": "byName", "options": "Dataset" }, "properties": [ { "id": "custom.cellOptions", "value": { "type": "auto" } }, { "id": "custom.width", "value": 320 } ] },
-          { "matcher": { "id": "byName", "options": "Local snapshot" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 7200 }, { "color": "red", "value": 90000 } ] } } ] },
-          { "matcher": { "id": "byName", "options": "USB" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 90000 }, { "color": "red", "value": 176400 } ] } } ] },
-          { "matcher": { "id": "byName", "options": "Off-site" }, "properties": [ { "id": "unit", "value": "s" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 14400 }, { "color": "red", "value": 32400 } ] } } ] },
+          { "matcher": { "id": "byName", "options": "Local snapshot" }, "properties": [ { "id": "unit", "value": "s" } ] },
+          { "matcher": { "id": "byName", "options": "Rotation" }, "properties": [ { "id": "unit", "value": "s" } ] },
+          { "matcher": { "id": "byName", "options": "Off-site" }, "properties": [ { "id": "unit", "value": "s" } ] },
           { "matcher": { "id": "byName", "options": "Used" }, "properties": [ { "id": "unit", "value": "bytes" }, { "id": "custom.cellOptions", "value": { "type": "auto" } } ] }
         ]
       },
@@ -234,7 +235,7 @@
       "id": 11,
       "type": "stat",
       "title": "Scrub age (data pools)",
-      "description": "Age of the oldest completed scrub. The trigger is the distribution's /etc/cron.d/zfsutils-linux (second Sunday). RED matches ZfsScrubOverdue at its default of 40d. A rotation pool is exported between runs, so that cron never sees one: the check of its backup entry scrubs it, its series name the pool class in target and are left out here, and ZfsUsbScrubOverdue watches them.",
+      "description": "Age of the oldest completed scrub. The trigger is the distribution's /etc/cron.d/zfsutils-linux (second Sunday). No colour for the age: ZfsScrubOverdue judges it by zfs_scrub_max_age_seconds. A rotation pool is exported between runs, so that cron never sees one: the check of its backup entry scrubs it, its series name the pool class in target and are left out here, and ZfsUsbScrubOverdue watches them.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 28 },
       "targets": [
@@ -245,17 +246,17 @@
           "unit": "s",
           "noValue": "NO DATA",
           "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 2592000 }, { "color": "red", "value": 3456000 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] }
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
     },
     {
       "id": 12,
       "type": "stat",
       "title": "Restore test age",
-      "description": "Time since the last successful quarterly restore test. RED matches RestoreTestOverdue at 100d. An untested restore path is an assumption, not a backup.",
+      "description": "Time since the last successful restore test. No colour for the age: RestoreTestOverdue judges it by restore_test_max_age_seconds. An untested restore path is an assumption, not a backup.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 28 },
       "targets": [
@@ -266,11 +267,11 @@
           "unit": "s",
           "noValue": "NEVER RUN",
           "mappings": [ { "type": "special", "options": { "match": "null+nan", "result": { "text": "NEVER RUN", "color": "red", "index": 0 } } } ],
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 6480000 }, { "color": "red", "value": 8640000 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] }
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
     },
     {
       "id": 13,
@@ -300,7 +301,7 @@
       "id": 14,
       "type": "stat",
       "title": "Highest quota usage",
-      "description": "Fullest the offsite store account as a fraction of its ZFS quota. Accounts with no quota (0 = unlimited) are excluded, matching RsyncnetQuotaHigh. YELLOW is that alert's threshold (0.8); once the quota is reached, that account's backups start failing.",
+      "description": "Fullest the offsite store account as a fraction of its ZFS quota. Accounts with no quota (0 = unlimited) are excluded, matching RsyncnetQuotaHigh. No colour for the level: that alert judges it by offsite_quota_warn_ratio; once the quota is reached, that account's backups start failing.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 28 },
       "targets": [
@@ -313,17 +314,17 @@
           "max": 1,
           "noValue": "NO QUOTA SET",
           "mappings": [ { "type": "special", "options": { "match": "null+nan", "result": { "text": "NO QUOTA SET", "color": "#808080", "index": 0 } } } ],
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.8 }, { "color": "red", "value": 0.95 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] }
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+      "options": { "colorMode": "value", "graphMode": "none", "textMode": "auto", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
     },
     {
       "id": 15,
       "type": "timeseries",
       "title": "Offsite store usage per account",
-      "description": "The reason the probe exists: a full quota otherwise announces itself as a failed backup. The slope here gives weeks of warning that RsyncnetQuotaHigh cannot - it only fires once 80% is already reached. A series that stops rising while the probe reports OK means that account stopped receiving backups. An account whose dataset is missing on the server drops out entirely and raises RsyncnetAccountMissing.",
+      "description": "The reason the probe exists: a full quota otherwise announces itself as a failed backup. The slope here gives weeks of warning that RsyncnetQuotaHigh cannot - it only fires once offsite_quota_warn_ratio is already reached. A series that stops rising while the probe reports OK means that account stopped receiving backups. An account whose dataset is missing on the server drops out entirely and raises RsyncnetAccountMissing.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 9, "w": 24, "x": 0, "y": 32 },
       "fieldConfig": {
@@ -349,7 +350,7 @@
       "id": 17,
       "type": "stat",
       "title": "Offsite store capacity left",
-      "description": "Free space in the whole booked account, not in any one quota. Per-account quotas divide this up; they cannot enlarge it. YELLOW and RED match RsyncnetSpaceLow and RsyncnetSpaceCritical - the remedy for both is a larger booking, so the warning is sized to cover the lead time on an order.",
+      "description": "Free space in the whole booked account, not in any one quota. Per-account quotas divide this up; they cannot enlarge it. No colour for the level: RsyncnetSpaceLow and RsyncnetSpaceCritical judge it by offsite_free_warn_bytes and offsite_free_critical_bytes - the remedy for both is a larger booking, with the lead time of an order.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 41 },
       "targets": [
@@ -360,11 +361,11 @@
           "unit": "bytes",
           "noValue": "NO DATA",
           "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "yellow", "value": 322122547200 }, { "color": "green", "value": 1099511627776 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] }
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
     },
     {
       "id": 18,
@@ -394,7 +395,7 @@
       "id": 16,
       "type": "table",
       "title": "Offsite store accounts: how full",
-      "description": "The question the graph above cannot answer at a glance: who is close to their quota. Sorted fullest first. Usage is red past 0.95 and yellow past offsite_quota_warn_ratio (0.8 by default), the same threshold RsyncnetQuotaHigh fires on, so a red row here and a firing alert always agree. Accounts with no quota (0 = unlimited) show no usage figure - they cannot fill up, only the pool can.",
+      "description": "The question the graph above cannot answer at a glance: who is close to their quota. Sorted fullest first. No colour for the usage: RsyncnetQuotaHigh judges it by offsite_quota_warn_ratio. Accounts with no quota (0 = unlimited) show no usage figure - they cannot fill up, only the pool can.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 12, "w": 24, "x": 0, "y": 45 },
       "targets": [
@@ -411,7 +412,7 @@
         "overrides": [
           { "matcher": { "id": "byName", "options": "Used" }, "properties": [ { "id": "unit", "value": "bytes" } ] },
           { "matcher": { "id": "byName", "options": "Quota" }, "properties": [ { "id": "unit", "value": "bytes" }, { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "unlimited", "color": "#808080", "index": 0 } } } ] } ] },
-          { "matcher": { "id": "byName", "options": "Usage" }, "properties": [ { "id": "unit", "value": "percentunit" }, { "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "noValue", "value": "—" }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 0.8 }, { "color": "red", "value": 0.95 } ] } } ] }
+          { "matcher": { "id": "byName", "options": "Usage" }, "properties": [ { "id": "unit", "value": "percentunit" }, { "id": "noValue", "value": "-" } ] }
         ]
       },
       "options": { "showHeader": true, "sortBy": [ { "displayName": "Usage", "desc": true } ] }

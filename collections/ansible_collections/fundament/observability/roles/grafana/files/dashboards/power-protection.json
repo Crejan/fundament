@@ -125,7 +125,7 @@
       "id": 2,
       "type": "stat",
       "title": "Mains",
-      "description": "`OL` from the UPS, and only while the query succeeded - a run that reached nothing publishes every flag as 0, which would otherwise read as ON BATTERY. This is the UPS's own view of its input, not the mains-fed supply: a tripped UPS breaker shows here while the hypervisor keeps running on PSU-B.",
+      "description": "`OL` from the UPS, and only while the query succeeded - a run that reached nothing publishes every flag as 0, which would otherwise read as ON BATTERY. This is the UPS's own view of its input, not the mains-fed supply: a tripped UPS breaker shows here while the host keeps running on a supply fed past the UPS.",
       "datasource": {
         "type": "prometheus",
         "uid": "000000001"
@@ -600,7 +600,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "UPS voltage",
-      "description": "Input is the mains as the UPS sees it; output is what reaches PSU-A. On battery the input collapses and the output holds - that divergence is the whole point of the device.",
+      "description": "Input is the mains as the UPS sees it; output is what reaches the supply behind it. On battery the input collapses and the output holds - that divergence is the whole point of the device.",
       "datasource": {
         "type": "prometheus",
         "uid": "000000001"

@@ -73,7 +73,7 @@
       "id": 4,
       "type": "stat",
       "title": "Oldest backup age",
-      "description": "Age of the least-recently-run off-site backup entry. RED when stale (>28h) OR no data.",
+      "description": "Age of the least-recently-run off-site backup entry. No colour for the age: each entry has its own schedule, and BackupPairStale judges it by the entry's stale_after. RED on no data.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
       "targets": [
@@ -84,11 +84,11 @@
           "unit": "s",
           "noValue": "NO DATA",
           "mappings": [ { "type": "special", "options": { "match": "null", "result": { "text": "NO DATA", "color": "red", "index": 0 } } } ],
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 90000 }, { "color": "red", "value": 100800 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] }
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+      "options": { "colorMode": "value", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
     },
     {
       "id": 5,
@@ -122,7 +122,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "custom": { "align": "auto", "cellOptions": { "type": "color-background", "mode": "basic" }, "filterable": true },
+          "custom": { "align": "auto", "cellOptions": { "type": "auto" }, "filterable": true },
           "noValue": "— never"
         },
         "overrides": [
@@ -135,8 +135,7 @@
             { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "basic" } }
           ] },
           { "matcher": { "id": "byName", "options": "Last backup (age)" }, "properties": [
-            { "id": "unit", "value": "s" },
-            { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 90000 }, { "color": "red", "value": 100800 } ] } }
+            { "id": "unit", "value": "s" }
           ] },
           { "matcher": { "id": "byName", "options": "Result" }, "properties": [
             { "id": "mappings", "value": [
@@ -167,7 +166,7 @@
         "defaults": {
           "unit": "s",
           "custom": { "drawStyle": "line", "lineInterpolation": "linear", "fillOpacity": 10, "showPoints": "never" },
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 100800 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] }
         },
         "overrides": []
       },

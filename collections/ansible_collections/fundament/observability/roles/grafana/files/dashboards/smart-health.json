@@ -94,7 +94,7 @@
       "id": 5,
       "type": "table",
       "title": "Self-test state per device",
-      "description": "Age is measured in the drive's own power-on hours, not wall clock, because that is what the self-test log records. RED at 336 h matches SmartSelfTestOverdue. Devices that do not support self-tests report supported=0 and are exempt from that alert.",
+      "description": "Age is measured in the drive's own power-on hours, not wall clock, because that is what the self-test log records. No colour for the age: SmartSelfTestOverdue judges it by smart_selftest_max_power_on_hours. Devices that do not support self-tests report supported=0 and are exempt from that alert.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 10, "w": 24, "x": 0, "y": 4 },
       "targets": [
@@ -110,7 +110,7 @@
       "fieldConfig": {
         "defaults": { "custom": { "align": "auto" } },
         "overrides": [
-          { "matcher": { "id": "byName", "options": "Test age (power-on h)" }, "properties": [ { "id": "unit", "value": "h" }, { "id": "custom.cellOptions", "value": { "type": "color-background" } }, { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 336 } ] } } ] },
+          { "matcher": { "id": "byName", "options": "Test age (power-on h)" }, "properties": [ { "id": "unit", "value": "h" } ] },
           { "matcher": { "id": "byName", "options": "Last test failed" }, "properties": [ { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "no", "color": "green", "index": 0 }, "1": { "text": "FAILED", "color": "red", "index": 1 } } } ] }, { "id": "custom.cellOptions", "value": { "type": "color-text" } } ] },
           { "matcher": { "id": "byName", "options": "SMART healthy" }, "properties": [ { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "UNHEALTHY", "color": "red", "index": 0 }, "1": { "text": "ok", "color": "green", "index": 1 } } } ] }, { "id": "custom.cellOptions", "value": { "type": "color-text" } } ] },
           { "matcher": { "id": "byName", "options": "Self-test supported" }, "properties": [ { "id": "mappings", "value": [ { "type": "value", "options": { "0": { "text": "no", "color": "#808080", "index": 0 }, "1": { "text": "yes", "index": 1 } } } ] } ] }

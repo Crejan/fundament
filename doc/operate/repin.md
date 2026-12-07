@@ -1114,6 +1114,19 @@ gateway yet changes nothing: its first converge is the new one.
 | the site's pages for its operator | a failed run is run again; what ends at the provider's console is [first-install.md#where-only-the-providers-console-helps](first-install.md#where-only-the-providers-console-helps), and any word that a first converge which stops part way leaves no way in goes |
 | a cloud VM behind the gateway | nothing happens by itself; whether it gets [a door of its own](first-install.md#a-spokes-own-door) is the site's choice |
 
+### The rotation pools' scrub alert reads the series' label
+
+From the release where the `zfs-backup` rule pack tells a rotation pool by the `target` label of
+its scrub series ([../observability.md#agreed-with-fundamentstorage](../observability.md#agreed-with-fundamentstorage)).
+The dashboards drop their threshold colours in the same release; the alerts keep the thresholds.
+
+| File or step | Change |
+|---|---|
+| `observability.yml`, `packs.zfs-backup.params` | delete `zfs_scrub_exclude_pool_regex`: the param is gone and the load refuses it as unknown |
+| a pool that regex matched and no pool class holds | `ZfsScrubOverdue` watches it now, while it is imported |
+| the converge | the backup host, then the metrics server and the dashboards' host |
+| once per entry on a pool class that states a `check`, after the converge | with a drive of the class attached, as root on the backup host: `systemctl start --no-block backup-<entry>-check.service` (a scrub, which takes hours), or wait for its next scheduled run. Until one has run, series written before lack the label: `ZfsUsbScrubOverdue` sees none of that class's pools |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

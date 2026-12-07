@@ -65,28 +65,31 @@ groups:
 
       - alert: ZfsUsbScrubOverdue
         # Per pool: one stale pool is one unverified copy, whatever another is
-        # doing. The series come from `fundament-backup check usb`, which scrubs
-        # each attached pool while it has it imported; the status collector
-        # cannot, because the pool is exported again by the time it runs.
+        # doing. The series come from the check of the entry on a pool class,
+        # which scrubs each attached pool while it has it imported (the status
+        # collector cannot: the pool is exported again by the time it runs).
+        # Their `target` label is what tells them from every other pool.
         # No scrub_in_progress guard, unlike ZfsScrubOverdue: the series is
         # written after the scrub has ended, and a scrub that was cancelled at
         # its deadline keeps the completion its pool had, so the pool ages into
         # this alert. A pool away on rotation ages too: bring it back inside
         # the threshold. A pool that never completed a scrub has no series;
-        # its failed check is MonitoredJobFailed.
+        # its failed check is SystemdServiceFailed.
         expr: |
-          (time() - zfs_pool_last_scrub_timestamp{instance="{{ item.value.host }}", pool=~"{{ item.value.zfs_scrub_exclude_pool_regex }}"}) > {{ item.value.zfs_usb_scrub_max_age_seconds }}
+          (time() - zfs_pool_last_scrub_timestamp{target=~"zpool_class:.*"}) > {{ item.value.zfs_usb_scrub_max_age_seconds }}
         for: 1h
         labels:
           severity: warning
         annotations:
           runbook_url: "{{ prometheus_runbook_base }}/runbooks/data/zfs-pool-degraded.md"
-          summary: "USB backup pool {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} has not been scrubbed in {{ (item.value.zfs_usb_scrub_max_age_seconds | int / 86400) | round | int }}+ days"
+          summary: "Rotation pool {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} has not been scrubbed in {{ (item.value.zfs_usb_scrub_max_age_seconds | int / 86400) | round | int }}+ days"
           description: >-
-            The scrub is `fundament-backup check usb`, monthly, for whichever pools
-            are attached. `journalctl -u backup-usb-check.service` says whether
-            it ran, was cancelled at its deadline ("did not finish inside"), or
-            the pool was away on rotation at the time.
+            The scrub is the check of the backup entry whose target is
+            {{ '{{ $labels.target }}' }}, for whichever pools of the class are
+            attached. `journalctl -u 'backup-*-check.service'` on
+            {{ '{{ $labels.instance }}' }} says whether it ran, was cancelled at
+            its deadline ("did not finish inside"), or the pool was away on
+            rotation at the time.
 
       # Absence guards: a vanished metric (exporter down, file unreadable)
       # yields no series, so the threshold alerts above can never fire. These
@@ -116,7 +119,7 @@ groups:
 
   - name: zfs_pool_alerts
     # Pool-level health from the zfs-status collector. Only IMPORTED pools
-    # produce series, so a rotated-out USB drive reports nothing rather than
+    # produce series, so a rotated-out drive reports nothing rather than
     # alerting.
     rules:
       - alert: ZfsPoolNotOnline
@@ -131,7 +134,7 @@ groups:
           summary: "ZFS pool {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} is not ONLINE"
           description: >-
             Run `zpool status -v {{ '{{ $labels.pool }}' }}`. Replace the failed
-            device before a second one goes - RAIDZ2 survives two, not three.
+            device before another one goes.
 
       - alert: ZfsPoolErrors
         # Any non-zero READ/WRITE/CKSUM counter. Warning, not critical: the pool
@@ -154,8 +157,10 @@ groups:
         # the "last completed" line, so the timestamp drops to 0 and would
         # otherwise alert for the whole duration of a healthy scrub.
         # A pool that has never been scrubbed reports 0 and fires immediately.
+        # `target=""`: a rotation pool's series name its pool class there, and
+        # ZfsUsbScrubOverdue watches those.
         expr: |
-          (time() - zfs_pool_last_scrub_timestamp{pool!~"{{ item.value.zfs_scrub_exclude_pool_regex }}"}) > {{ item.value.zfs_scrub_max_age_seconds }}
+          (time() - zfs_pool_last_scrub_timestamp{target=""}) > {{ item.value.zfs_scrub_max_age_seconds }}
           and on(pool, instance) zfs_pool_scrub_in_progress == 0
         for: 1h
         labels:
@@ -185,7 +190,7 @@ groups:
           summary: "Last scrub of {{ '{{ $labels.pool }}' }} on {{ '{{ $labels.instance }}' }} reported {{ '{{ $value }}' }} unrepairable error(s)"
           description: >-
             `zpool status -v {{ '{{ $labels.pool }}' }}` lists the affected
-            files. Restore them from USB or the offsite store.
+            files. Restore them from a backup.
 
   - name: offsite_quota_alerts
     # From the weekly offsite quota probe on {{ item.value.host }}.
@@ -306,8 +311,8 @@ groups:
           runbook_url: "{{ prometheus_runbook_base }}/tasks/services/restore-test.md"
           summary: "No successful restore test in the last {{ (item.value.restore_test_max_age_seconds | int / 86400) | round | int }} days on {{ '{{ $labels.instance }}' }}"
           description: >-
-            The quarterly restore test is overdue. Restore a dataset from USB
-            and from the offsite store, confirm the data, then append one line to
+            The quarterly restore test is overdue. Restore a dataset from each
+            backup target, confirm the data, then append one line to
             {{ item.value.restore_test_log_path }} on {{ '{{ $labels.instance }}' }}:
             "YYYY-MM-DD | what was restored | duration | ok | notes".
 

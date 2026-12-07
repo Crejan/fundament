@@ -93,9 +93,15 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
   label, and reads `settings.stale_after` and `settings.runbook`.
 - **Off-site on a dashboard.** A backup entry whose target is a repository labels its run's
   `fundament_job_*` series `offsite_provider=<provider>`; the dashboards select by it, never by
-  an entry's name, and show an entry from its first run on. A rotation pool's
-  `zfs_pool_last_scrub_*` series carry `target="zpool_class:<class>"`, which keeps them out of
-  the data pools' scrub age.
+  an entry's name, and show an entry from its first run on.
+- **Rotation pools.** A rotation pool's `zfs_pool_last_scrub_*` series carry
+  `target="zpool_class:<class>"`; every other pool's carry no `target`. By that label
+  `ZfsUsbScrubOverdue` and `ZfsScrubOverdue` divide the pools, and the data pools' scrub age
+  leaves the rotation pools out. No param names them.
+- **No verdict on a dashboard** where a schedule or a pack's param decides it: an age, a quota's
+  use, the capacity left and a certificate's time left have no threshold colour. Each alert
+  judges with the entry's `stale_after` or the param as the site set it; the grafana role copies
+  its dashboards and knows neither. A failed run and a panel without data stay red.
 - **Runner paths.** `/etc/node_exporter/collectors/{fast,slow}`,
   `/usr/local/bin/node-exporter-run-collectors`, `node-exporter-collectors@.service`,
   `node-exporter-collectors-{fast,slow}.timer`. The textfile directory is the kit's.
@@ -476,7 +482,7 @@ A service left out leaves its role out. "Default" is what applies when the row i
 | `ups` | `ups_stale_seconds`, `ups_decider_stale_seconds`, `ups_protection_exhausted_for` | 300, 600, 2m | shorter than the decider's own bound |
 | `ups` | `ups_input_voltage_min`, `ups_input_voltage_max` | 207, 253 | 230 V +/- 10%: **another supply sets its own band** |
 | `zfs-backup` | `zfs_dataset_quota_warn_ratio`, `zfs_scrub_max_age_seconds`, `zfs_usb_scrub_max_age_seconds` | 0.9, 3456000, 6048000 | the disk alert; 40 and 70 days |
-| `zfs-backup` | `zfs_scrub_exclude_pool_regex`, `home_dataset_regex` | empty: none | site names at the source |
+| `zfs-backup` | `home_dataset_regex` | empty: none | a site path at the source |
 | `zfs-backup` | `restore_test_max_age_seconds`, `restore_test_log_path` | 8640000, `/var/lib/fundament/restore-tests.log` | a quarter plus slack |
 | `zfs-backup` | `offsite_quota_warn_ratio`, `offsite_free_warn_bytes`, `offsite_free_critical_bytes`, `offsite_forecast_days`, `offsite_quota_stale_seconds` | 0.8, 1 TiB, 300 GiB, 30, 21600 | a month of growth; one restic run |
 | `directory-access` | `ipa_privileged_group_regex` | `admins` | **a site's privileged groups page instead of riding the digest** |

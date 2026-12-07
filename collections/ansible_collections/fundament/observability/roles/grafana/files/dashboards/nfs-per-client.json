@@ -209,7 +209,7 @@
       "id": 5,
       "type": "stat",
       "title": "ARC hit rate",
-      "description": "the hypervisor ARC. Normally >0.99. A collapse here is the only plausible way one client degrades reads for everyone on this hardware.",
+      "description": "the hypervisor ARC. Normally >0.99. A collapse here is the only plausible way one client degrades reads for everyone on shared storage.",
       "datasource": {
         "type": "prometheus",
         "uid": "000000001"
@@ -559,7 +559,7 @@
       "id": 12,
       "type": "timeseries",
       "title": "Metadata vs data ops (fleet)",
-      "description": "What the fleet is actually asking the server to do. GETATTR-dominated = an IDE indexer walking an NFS home.",
+      "description": "What the clients are actually asking the server to do. GETATTR-dominated = an indexer walking an NFS home.",
       "datasource": {
         "type": "prometheus",
         "uid": "000000001"
@@ -915,7 +915,7 @@
       "id": 20,
       "type": "timeseries",
       "title": "Retransmission ratio per mount",
-      "description": "Healthy is ~0 on this LAN. Sustained non-zero = the mount's timeo is firing under load.",
+      "description": "Healthy is ~0 on a local network. Sustained non-zero = the mount's timeo is firing under load.",
       "datasource": {
         "type": "prometheus",
         "uid": "000000001"
@@ -1025,7 +1025,7 @@
       "id": 22,
       "type": "timeseries",
       "title": "Delegations per client (server view)",
-      "description": "High is not inherently bad: a busy IDE legitimately holds >1000. It only matters when the backchannel is down and they cannot be recalled (see the table below), which is why there is no alert on this count.",
+      "description": "High is not inherently bad: a busy client legitimately holds >1000. It only matters when the backchannel is down and they cannot be recalled (see the table below), which is why there is no alert on this count.",
       "datasource": {
         "type": "prometheus",
         "uid": "000000001"

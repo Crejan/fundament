@@ -94,8 +94,6 @@ hypervisor:
           zfs_scrub_max_age_seconds: {type: int, default: 3456000}
           # Two missed monthly attempts plus slack.
           zfs_usb_scrub_max_age_seconds: {type: int, default: 6048000}
-          # Pools the backup program scrubs (exported, removable); empty: none.
-          zfs_scrub_exclude_pool_regex: {type: str, default: ""}
           # Per-user home datasets, which have their own rules; empty: none.
           home_dataset_regex: {type: str, default: ""}
           # A quarter plus slack, so a late restore test does not alert.
