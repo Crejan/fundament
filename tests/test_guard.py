@@ -104,22 +104,67 @@ def test_agent_branch_verbs_pass(guard, repo: Path):
 
 
 @pytest.mark.parametrize("city", ["", "ws-1"])
+def test_the_guard_refuses_a_pull_in_the_root_checkout_and_on_main(
+        guard, repo: Path, on_main: Path, city: str):
+    wt = repo / ".claude" / "worktrees" / "task"
+    for command in ("git pull", "git pull --rebase", "git pull --ff-only",
+                    "git pull origin agent/main", "git pull origin agent/main:agent/main"):
+        for cwd in (repo, on_main):
+            assert guard(command, cwd, city=city).returncode == 2, (command, cwd)
+        assert guard(f"git -C {repo} {command[4:]}", wt, city=city).returncode == 2, command
+        assert guard(f"git -C {on_main} {command[4:]}", wt, city=city).returncode == 2, command
+        assert guard(command, wt, city=city).returncode == 0, command
+
+
+@pytest.mark.parametrize("city", ["", "ws-1"])
 def test_root_checkout_stays_closed(guard, repo: Path, city: str):
     for command in ("git merge agent/task", "git merge --ff-only agent/task",
                     "git rebase agent/task", "git reset --hard", "git cherry-pick abc",
                     "git switch main", "git checkout -b x", "git branch -d agent/task",
-                    "git branch --delete agent/task", "git branch --move agent/task x"):
+                    "git branch --delete agent/task", "git branch --move agent/task x",
+                    "git branch -f agent/task HEAD", "git branch -C agent/task x",
+                    "git update-ref HEAD abc", "git update-ref refs/heads/agent/main abc",
+                    "git symbolic-ref HEAD refs/heads/agent/task",
+                    "git fetch . agent/task:other", "git filter-branch"):
         assert guard(command, repo, city=city).returncode == 2, command
+    for command in ("git symbolic-ref --short HEAD", "git fetch origin",
+                    "git fetch origin +refs/heads/agent/main:refs/remotes/origin/agent/main"):
+        assert guard(command, repo, city=city).returncode == 0, command
 
 
 def test_main_ref_is_protected_from_anywhere(guard, repo: Path):
     wt = repo / ".claude" / "worktrees" / "task"
     for command in ("git update-ref refs/heads/main abc", "git branch -f main abc",
-                    "git branch -D main", "git branch -m main old"):
-        assert guard(command, wt).returncode == 2, command
+                    "git branch -D main", "git branch -m main old",
+                    "git branch -qf main abc", "git branch -m -f other main",
+                    "git branch -C other main", "git checkout -B main abc",
+                    "git checkout -Bmain abc", "git switch -C main abc",
+                    "git switch --force-create=main abc", "git worktree add -B main ../x",
+                    "git fetch . agent/task:main", "git pull . agent/task:main",
+                    "git fetch origin +refs/heads/*:refs/heads/*",
+                    "git update-ref --stdin"):
+        for city in ("", "ws-1"):
+            assert guard(command, wt, city=city).returncode == 2, command
     for command in ("git branch -f other main", "git branch -D other",
-                    "git update-ref refs/heads/other abc"):
+                    "git branch -C main other", "git checkout -B other main",
+                    "git update-ref refs/heads/other abc", "git fetch . main:other"):
         assert guard(command, wt).returncode == 0, command
+
+
+def test_a_city_session_pushes_branches_and_never_onto_main(guard, repo: Path,
+                                                            on_main: Path):
+    wt = repo / ".claude" / "worktrees" / "task"
+    for command in ("git push . agent/task:main", "git push origin HEAD:refs/heads/main",
+                    "git push origin main 2>&1", "git push origin --delete main",
+                    "git push origin :main", "git push --mirror origin"):
+        assert guard(command, wt, city="ws-1").returncode == 2, command
+    for command in ("git push", "git push origin HEAD 2>&1"):
+        assert guard(command, on_main, city="ws-1").returncode == 2, command
+    # What the polecat's and the refinery's formulas push.
+    for command in ("git push", "git push origin HEAD 2>&1", "git push origin HEAD:agent/main",
+                    "git push origin HEAD:agent/task --force-with-lease",
+                    "git push origin --delete agent/task"):
+        assert guard(command, wt, city="ws-1").returncode == 0, command
 
 
 def test_cd_prefix_env_and_newlines_are_followed(guard, repo: Path, on_main: Path):

@@ -5,24 +5,30 @@ Reads the hook payload on stdin and exits 2 (block, reason on stderr) when
 the command would:
 
 - pass --no-verify;
-- commit, merge, rebase, reset, switch, checkout, cherry-pick, revert, am,
-  apply or stash inside the ROOT checkout, which stays on agent/main, or
-  delete or rename a branch there;
-- commit, merge, rebase, reset, cherry-pick, revert, am or switch branches
-  in any checkout whose current branch is main, or move or delete the main
-  ref (update-ref, symbolic-ref, branch -f/-d/-m) from anywhere;
+- commit, merge, pull, rebase, reset, switch, checkout, cherry-pick, revert, am,
+  apply, stash or filter-branch inside the ROOT checkout, which stays on
+  agent/main, or there move, delete or rename a branch (branch, update-ref,
+  symbolic-ref, a fetch refspec onto a local branch);
+- commit, merge, pull, rebase, reset, cherry-pick, revert, am, filter-branch or
+  switch branches in any checkout whose current branch is main;
+- from anywhere, write, delete or rename main: update-ref, symbolic-ref,
+  branch -f/-d/-m/-C, checkout -B, switch -C, worktree add -B, a fetch, pull or
+  push refspec onto it; or run update-ref --stdin, whose refs the guard cannot
+  see;
 - outside a Gas City session only: push, or add, remove, move, prune, lock or
   unlock a worktree.
 
-`cd <dir> &&` and `VAR=x`/`env` prefixes are followed, and newlines split
-commands. Subshells and `sh -c '...'` are not looked into: the guard is a
-tripwire, not a wall. A heredoc line that reads like a git command is inspected
-too: a false refusal is the safe direction.
+`cd <dir> &&` and `VAR=x`/`env` prefixes are followed, newlines split commands
+and redirections are dropped. Subshells, `sh -c '...'`, aliases, variables and
+`--git-dir` are not looked into, and the checked-out branch is the one before the
+command runs: the guard is a tripwire, not a wall. A heredoc line that reads like
+a git command is inspected too: a false refusal is the safe direction.
 
 A Gas City session (GC_SESSION_ID in the hook's environment) may push and change
-worktrees: a polecat works in a worktree of its own and pushes its branch to the
-guest-local origin, and the refinery lands it there from a worktree of its own.
-Nothing lands in the root checkout. The rest is refused to it too.
+worktrees, though not onto main: a polecat works in a worktree of its own and
+pushes its branch to the guest-local origin, and the refinery lands it there from
+a worktree of its own. Nothing lands in the root checkout. The rest is refused to
+it too.
 
 Everything else passes, and so does a hook payload that is no JSON: a guard that
 blocks on its own confusion wedges the session, and the worst a pass can do here
@@ -36,6 +42,7 @@ An empty answer is never read as "not this case".
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -45,12 +52,23 @@ import sys
 from pathlib import Path
 
 SPLIT_RE = re.compile(r"\s*(?:&&|\|\||;|\|)\s*")
-BRANCH_DROP = {"-d", "-D", "-m", "-M", "--delete", "--move"}
-BRANCH_FORCE = BRANCH_DROP | {"-f", "--force"}
+REDIRECT_RE = re.compile(r"\d*(?:>>?|<)(.*)")
+BRANCH_DELETE = {"-d", "-D", "--delete"}
+BRANCH_RENAME = {"-m", "-M", "--move"}
+BRANCH_COPY = {"-c", "-C", "--copy"}
+BRANCH_FORCE = {"-f", "--force"}
+# What moves, deletes or renames a branch that is there.
+BRANCH_MOVES = BRANCH_DELETE | BRANCH_RENAME | BRANCH_FORCE | {"-C"}
+# Short flags of `git branch` written as one, none of which takes a value.
+BRANCH_CLUSTER_RE = re.compile(r"-[acCdDfimMqrv]{2,}")
+# The option that resets a branch it names, whether or not the branch is there.
+FORCE_CREATE_RE = {"checkout": re.compile(r"-[qfm]*B(.*)"),
+                   "switch": re.compile(r"(?:-[qfm]*C|--force-create=?)(.*)"),
+                   "worktree": re.compile(r"-[qf]*B(.*)")}
 GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
-ROOT_ONLY_VERBS = {"commit", "merge", "rebase", "reset", "switch", "checkout",
-                   "cherry-pick", "stash", "am", "apply", "revert"}
-MAIN_BLOCKED = {"commit", "merge", "rebase", "reset", "cherry-pick", "revert", "am"}
+MAIN_BLOCKED = {"commit", "merge", "pull", "rebase", "reset", "cherry-pick", "revert",
+                "am", "filter-branch"}
+ROOT_ONLY_VERBS = MAIN_BLOCKED | {"switch", "checkout", "stash", "apply"}
 WORKTREE_BLOCKED = {"add", "remove", "move", "prune", "lock", "unlock"}
 INTEGRATION = "agent/main"
 
@@ -100,7 +118,7 @@ def switches_branch(verb: str, rest: list[str], repo: Path) -> bool:
         return True
     if verb != "checkout":
         return False
-    if any(a in ("-b", "-B", "--detach") for a in rest):
+    if any(a in ("--detach", "--orphan") or re.match(r"-[qfm]*[bB]", a) for a in rest):
         return True
     if "--" in rest:
         k = rest.index("--")
@@ -114,6 +132,104 @@ def is_commit(repo: Path, name: str) -> bool:
     """Exit 1 of --quiet is git's answer "no such commit"; any other failure is none."""
     return git(repo, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}",
                ok=(0, 1)).returncode == 0
+
+
+def positionals(args: list[str]) -> list[str]:
+    return [a for a in args if not a.startswith("-")]
+
+
+def full_ref(name: str) -> str:
+    """The ref a refspec's destination names."""
+    if name.startswith("refs/"):
+        return name
+    if name.startswith(("heads/", "remotes/", "tags/")):
+        return f"refs/{name}"
+    return f"refs/heads/{name}"
+
+
+def takes_in_main(ref: str) -> bool:
+    """True where a destination, a pattern perhaps, is or covers main."""
+    return fnmatch.fnmatchcase("refs/heads/main", full_ref(ref))
+
+
+def fetched_branches(rest: list[str]) -> list[str]:
+    """The local branches the refspecs of a fetch or pull write. The first
+    positional is the repository."""
+    specs = positionals(rest)[1:]
+    specs += [a.partition("=")[2] for a in rest if a.startswith("--refmap=")]
+    refs = [full_ref(dst) for src, _, dst in (s.partition(":") for s in specs)
+            if dst and not src.startswith("^")]
+    return [r for r in refs if r.startswith("refs/heads/") or takes_in_main(r)]
+
+
+def push_writes_main(rest: list[str], repo: Path) -> bool:
+    """True where a push writes or deletes main on the other side, whatever the remote."""
+    if {"--all", "--branches", "--mirror"} & set(rest):
+        return True
+    specs = positionals(rest)[1:]
+    if not specs:
+        return current_branch(repo) == "main"
+    for spec in specs:
+        src, colon, dst = spec.lstrip("+").partition(":")
+        if not colon:
+            dst = current_branch(repo) if src == "HEAD" else src
+        elif not src and not dst:
+            return True  # ":" pushes every branch both sides have, main among them
+        if dst and takes_in_main(dst):
+            return True
+    return False
+
+
+def branch_flags(rest: list[str]) -> set[str]:
+    flags = set()
+    for a in rest:
+        flags |= {f"-{c}" for c in a[1:]} if BRANCH_CLUSTER_RE.fullmatch(a) else {a}
+    return flags
+
+
+def branch_written(rest: list[str], repo: Path) -> list[str]:
+    """The branch names a `git branch` moves, deletes or renames."""
+    flags, names = branch_flags(rest), positionals(rest)
+    if flags & BRANCH_DELETE:
+        return names
+    if flags & BRANCH_RENAME:
+        # With one name it is the checked-out branch that is renamed to it.
+        return names + [current_branch(repo)] if len(names) == 1 else names
+    if flags & BRANCH_COPY:
+        return names[-1:]
+    return names[:1] if flags & BRANCH_FORCE else []
+
+
+def force_created(verb: str, rest: list[str]) -> list[str]:
+    """The branch names `checkout -B`, `switch -C` and `worktree add -B` reset."""
+    pattern = FORCE_CREATE_RE.get(verb)
+    names = []
+    for i, a in enumerate(rest):
+        if pattern and (m := pattern.fullmatch(a)):
+            names += [m[1]] if m[1] else rest[i + 1:i + 2]
+    return names
+
+
+def moves_a_ref(verb: str, rest: list[str]) -> bool:
+    """The plumbing and the fetch that move a branch of the checkout they run in."""
+    if verb == "update-ref":
+        return True
+    if verb == "symbolic-ref":  # one name reads, a second one or --delete writes
+        return len(positionals(rest)) > 1 or bool({"-d", "--delete"} & set(rest))
+    return verb == "fetch" and bool(fetched_branches(rest))
+
+
+def without_redirects(tokens: list[str]) -> list[str]:
+    """`2>&1` or `> file` is the shell's, not a name git is given."""
+    out, skip = [], False
+    for token in tokens:
+        if skip:
+            skip = False
+        elif m := REDIRECT_RE.fullmatch(token):
+            skip = not m[1]
+        else:
+            out.append(token)
+    return out
 
 
 def git_segments(command: str, cwd: Path) -> list[tuple[Path, list[str]]]:
@@ -137,7 +253,7 @@ def git_segments(command: str, cwd: Path) -> list[tuple[Path, list[str]]]:
             if target.is_dir():  # else keep the cwd: never lose the attribution
                 prev, cwd = cwd, target
         elif tokens and os.path.basename(tokens[0]) == "git":
-            out.append((cwd, tokens[1:]))
+            out.append((cwd, without_redirects(tokens[1:])))
     return out
 
 
@@ -163,30 +279,40 @@ def parse(args: list[str], cwd: Path) -> tuple[Path, str, list[str]]:
 def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
     reasons = []
     repo, verb, rest = parse(args, seg_cwd)
-    if verb == "push" and not city:
-        reasons.append("git push: only a Gas City session pushes; outside one the "
-                       "operator does")
+    if verb == "push":
+        if not city:
+            reasons.append("git push: only a Gas City session pushes; outside one the "
+                           "operator does")
+        elif push_writes_main(rest, repo):
+            reasons.append("git push onto main: main is the operator's; push a branch "
+                           "of your own")
     if "--no-verify" in args:
         reasons.append("--no-verify: the hooks are the contract, fix what they report")
     if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED and not city:
         reasons.append(f"git worktree {rest[0]}: only a Gas City session changes "
                        "worktrees; outside one the operator does")
-    if verb == "branch" and BRANCH_DROP & set(rest):
+    if verb == "branch" and BRANCH_MOVES & branch_flags(rest):
         if is_root_checkout(repo):
             reasons.append(f"git branch {rest[0]} in the root checkout: no branch is "
-                           "deleted or renamed from there")
+                           "moved, deleted or renamed from there")
     if verb in ("update-ref", "symbolic-ref") and (
             "refs/heads/main" in rest
             or ("HEAD" in rest and current_branch(repo) == "main")):
         reasons.append(f"git {verb} on main: main moves only by the operator's merge")
-    if verb == "branch" and BRANCH_FORCE & set(rest):
-        names = [a for a in rest if not a.startswith("-")]
-        names = names[:1] if {"-f", "--force"} & set(rest) else names
-        if "main" in names:
-            reasons.append("git branch on main: main moves only by the operator's merge")
+    if verb == "update-ref" and "--stdin" in rest:
+        reasons.append("git update-ref --stdin: the guard cannot see which refs it "
+                       "moves; name the ref on the command line")
+    if verb == "branch" and "main" in branch_written(rest, repo):
+        reasons.append("git branch on main: main moves only by the operator's merge")
+    if "main" in force_created(verb, rest):
+        reasons.append(f"git {verb} resets main: main moves only by the operator's merge")
+    if verb in ("fetch", "pull") and any(map(takes_in_main, fetched_branches(rest))):
+        reasons.append(f"git {verb} onto main: main moves only by the operator's merge")
     if verb in ROOT_ONLY_VERBS and is_root_checkout(repo):
         reasons.append(f"git {verb} in the root checkout: it stays on {INTEGRATION}; "
                        "work in a worktree on a branch of your own")
+    elif moves_a_ref(verb, rest) and is_root_checkout(repo):
+        reasons.append(f"git {verb} in the root checkout: no branch is moved from there")
     # Only the verbs that move a branch ask which one is checked out: git status and
     # the like never wait on git here.
     elif (verb in MAIN_BLOCKED or verb in ("switch", "checkout")) \
