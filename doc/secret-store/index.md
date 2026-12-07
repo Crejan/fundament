@@ -66,9 +66,11 @@ deny has two halves. A site repository carries this fragment in its
 ```
 
 `~/` anchors at home; a bare `**/secrets/**` resolves against the project root. `/**`
-covers the subtree. The fragment binds only where the operator's user settings enable
-the sandbox, and the product's allow list of read-capable shell commands is safe only
-with the sandbox on.
+covers the subtree. The product ships no settings file: a site, or a person in their own
+settings, adopts the fragment. It keeps shell commands out of the store only where the
+user settings of whoever runs the agents enable the sandbox, and an allow list of
+read-capable shell commands (`cat`, `grep`, `find`) beside it is safe only with the
+sandbox on.
 
 ### Boundary 2: the converge
 
