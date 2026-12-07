@@ -13,6 +13,7 @@ words); every answer, and the text of any dialog you report, goes into the one l
 Timings have a tolerance (--tolerance). Typed passphrases never reach the script: age asks on the
 terminal. The log's header is the record's environment (macOS, age, age-plugin-se, the release and
 the product commit); each property ends with a `RECORD:` line; the whole is valid for that commit.
+What runs as the controller gets a PATH of that account's own bin and the system's, not yours.
 """
 
 from __future__ import annotations
@@ -29,7 +30,15 @@ import tempfile
 import time
 from pathlib import Path
 
-from handlib import Hand, Stop, account_home, refuse_agent, unread
+from handlib import (
+    Hand,
+    Stop,
+    account_home,
+    own_path,
+    refuse_agent,
+    system_path_option,
+    unread,
+)
 
 CRYPT_HEADER = b"\x00GITCRYPT\x00"
 PROPERTIES = {
@@ -66,7 +75,8 @@ class Check:
     # -- running as the controller ---------------------------------------------------------
 
     def as_c(self, *argv: str, n: bool = False) -> list[str]:
-        return ["sudo", *(["-n"] if n else []), "-u", self.a.controller, "-H", *argv]
+        return ["sudo", *(["-n"] if n else []), "-u", self.a.controller, "-H", "env",
+                f"PATH={self.a.path}", *argv]
 
     def fundament(self, *args: str) -> list[str]:
         return self.as_c(self.a.fundament, *args)
@@ -323,8 +333,11 @@ class Check:
 def record_environment(hand: Hand, check: Check) -> None:
     hand.say("environment:")
     hand.run(["sw_vers"])
-    hand.run(["age", "--version"])
-    hand.run(["age-plugin-se", "--version"])
+    hand.say(f"the controller's PATH: {check.a.path}")
+    hand.run(check.as_c("sh", "-c", 'for p; do command -v "$p" || echo "$p: not found"; done',
+                        "sh", "git", "git-crypt", "age", "age-plugin-se", "ssh"))
+    hand.run(check.as_c("age", "--version"))
+    hand.run(check.as_c("age-plugin-se", "--version"))
     hand.run(check.fundament("--version"))
     here = Path(__file__).resolve().parent
     hand.run(["git", "-C", str(here), "rev-parse", "HEAD"])
@@ -334,15 +347,15 @@ def body(hand: Hand, check: Check, wanted: list[str]) -> None:
     a = check.a
     hand.begin("preconditions")
     hand.expect(os.geteuid() != 0, "run in the operator's own account")
-    hand.expect(shutil.which("sudo") is not None and shutil.which("age") is not None,
-                "sudo and age are on the PATH")
+    hand.expect(shutil.which("sudo") is not None, "sudo is on the PATH")
     hand.expect(a.checkout.is_absolute(), "--checkout is an absolute path", str(a.checkout))
+    home = account_home(hand, a.controller)
+    a.path = own_path(home, a.system_path)
     # The site's clone lies in the controller's home, which this account cannot look into.
     hand.say("sudo asks for your password here, on the terminal, if it asks at all")
     hand.expect(hand.terminal(check.as_c("test", "-d", str(a.site))) == 0,
                 "--site is a directory, as the controller account sees it", str(a.site))
-    a.fundament = a.fundament or str(account_home(hand, a.controller) / ".local" / "bin"
-                                     / "fundament")
+    a.fundament = a.fundament or str(home / ".local" / "bin" / "fundament")
     hand.say(f"the controller's fundament: {a.fundament}")
     record_environment(hand, check)
     for name in wanted:
@@ -371,6 +384,7 @@ def main() -> int:
     parser.add_argument("--open-wait", type=float, default=180.0,
                         help="seconds a person may take to touch (default %(default)s)")
     parser.add_argument("--log-dir", type=Path, help="default ~/Library/Logs/fundament")
+    system_path_option(parser)
     a = parser.parse_args()
     refuse_agent()
     wanted = a.properties.split(",")

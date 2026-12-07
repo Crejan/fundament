@@ -11,10 +11,14 @@ the log with `RESULT: PASS` (a note in parentheses where a dry run has one) or
 exit (an error, Ctrl-C, a TERM), and never writes a secret, a key or a passphrase into the log:
 what a person must see, such as the words age makes, appears on the terminal only (a child that
 inherits the terminal), and every line that is logged is cut of what looks like a value.
+
+What runs as the controller account gets a PATH of its own (`own_path`), never the caller's,
+which sudo can hand over: a program the caller can change would run as the controller.
 """
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import os
 import platform
@@ -31,6 +35,9 @@ from pathlib import Path
 # account's own use (store_closing.py runs there).
 SCRIPTS = ("handlib.py", "controller_account.py", "store_closing.py", "controller_check.py")
 LOG_DIR = Path("Library/Logs/fundament")
+# After the account's own bin: the system's directories, then Homebrew's, for what macOS has
+# none of (git-crypt, age, uv), so nothing there stands in for a system program.
+SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
 
 CUTS = [
     (
@@ -57,6 +64,16 @@ class Stop(Exception):
 def passwd_home() -> Path:
     """The account's own home, not $HOME: the store anchors at the passwd home too."""
     return Path(pwd.getpwuid(os.geteuid()).pw_dir)
+
+
+def own_path(home: Path, system: str = SYSTEM_PATH) -> str:
+    """The PATH of what runs in the account whose home is `home`."""
+    return f"{home / '.local' / 'bin'}{os.pathsep}{system}"
+
+
+def system_path_option(parser) -> None:
+    """For the scripts' tests, whose stand-ins lie in a directory of their own."""
+    parser.add_argument("--system-path", default=SYSTEM_PATH, help=argparse.SUPPRESS)
 
 
 def unread(argv: list[str], done: subprocess.CompletedProcess) -> Stop:
@@ -219,6 +236,11 @@ class Hand:
         code = proc.wait()
         self.say(f"  [exit {code}]")
         return code
+
+    def found(self, programs: list[str]) -> None:
+        """Where each program lies on this run's PATH."""
+        for name in programs:
+            self.say(f"found: {name}: {shutil.which(name) or 'not on the PATH'}")
 
     def out(self, argv: list[str], **kw) -> str:
         return self.run(argv, **kw).stdout.strip()

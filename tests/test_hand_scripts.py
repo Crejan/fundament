@@ -49,7 +49,8 @@ def product_repo(mac: Mac) -> tuple[Path, str]:
 def account_args(mac: Mac, *extra: str) -> list[str]:
     repo, commit = product_repo(mac)
     return ["--controller", "ctl", "--commit", commit, "--product-repo", str(repo),
-            "--log-dir", str(mac.log_dir), "--pam-file", str(mac.pam), *extra]
+            "--log-dir", str(mac.log_dir), "--pam-file", str(mac.pam),
+            "--system-path", mac.system_path, *extra]
 
 
 # -- all of them -----------------------------------------------------------------------------
@@ -189,7 +190,8 @@ def test_touch_id_for_sudo_is_written_only_with_its_flag(mac):
 
 def closing_args(mac: Mac, *extra: str) -> list[str]:
     return ["--key", "site.example.org", "--checkout", str(mac.checkout),
-            "--settings", str(mac.settings), "--log-dir", str(mac.log_dir), *extra]
+            "--settings", str(mac.settings), "--log-dir", str(mac.log_dir),
+            "--system-path", mac.system_path, "--home", str(mac.home), *extra]
 
 
 def closing_run(mac: Mac, *extra: str):
@@ -279,6 +281,47 @@ def test_a_refused_touch_leaves_no_wrapping_behind(mac):
     assert not list(mac.settings.parent.glob("*.key.se.age"))
 
 
+# -- whose programs they run -------------------------------------------------------------------
+
+
+def callers_programs(mac: Mac) -> tuple[Path, dict[str, str]]:
+    """A directory of the caller's first on the PATH, whose programs tell on themselves: what
+    an `sudo -i` hands over."""
+    theirs = mac.base / "callers-bin"
+    for name in ("fundament", "git", "git-crypt", "age", "age-plugin-se", "python3", "make"):
+        program = theirs / name
+        program.parent.mkdir(exist_ok=True)
+        program.write_text(f'#!/bin/sh\necho {name} >> "{theirs}/ran"\nexit 97\n')
+        program.chmod(0o755)
+    return theirs, {"PATH": f"{theirs}:{mac.env()['PATH']}"}
+
+
+def test_the_closing_runs_none_of_the_callers_programs_and_names_the_accounts_fundament(mac):
+    mac.store()
+    theirs, env = callers_programs(mac)
+    code, _, _ = mac.run(CLOSING, *closing_args(mac, "--site", str(mac.base)),
+                         answers=["", ""], env=env)
+    log = mac.last_log()
+    assert code == 0, log
+    assert not (theirs / "ran").exists() and str(theirs) not in log
+    own = mac.home / ".local" / "bin"
+    assert f"found: age: {mac.bin / 'age'}" in log
+    assert f"env PATH={own}:{mac.system_path} {own / 'fundament'} converge" in log
+
+
+def test_what_the_set_up_and_the_check_run_as_the_controller_gets_its_own_path(mac):
+    own = f"{mac.home / '.local' / 'bin'}:{mac.system_path}"
+    theirs = mac.base / "callers-bin"  # on the caller's PATH, holding nothing to run
+    theirs.mkdir()
+    env = {"PATH": f"{theirs}:{mac.env()['PATH']}"}
+    assert mac.run(ACCOUNT, *account_args(mac), env=env)[0] == 0, mac.last_log()
+    mac.store(passphrase_copy=True)
+    assert mac.run(CHECK, *check_args(mac, "2"), answers=["y"], env=env)[0] == 0, mac.last_log()
+    ran = [line for line in (mac.state / "sudo-calls").read_text().splitlines()
+           if not line.endswith("-H true") and "-u " in line]
+    assert ran and all(f"-H env PATH={own} " in line for line in ran), ran
+
+
 # -- the hand check ------------------------------------------------------------------------
 
 
@@ -287,7 +330,8 @@ def check_args(mac: Mac, properties: str, *extra: str) -> list[str]:
     site.mkdir(exist_ok=True)
     return ["--controller", "ctl", "--site", str(site), "--checkout", str(mac.checkout),
             "--fundament", str(mac.bin / "fundament"), "--properties", properties,
-            "--tolerance", "3", "--open-wait", "10", "--log-dir", str(mac.log_dir), *extra]
+            "--tolerance", "3", "--open-wait", "10", "--log-dir", str(mac.log_dir),
+            "--system-path", mac.system_path, *extra]
 
 
 def check_run(mac: Mac, properties: str, answers: list[str], *extra: str):

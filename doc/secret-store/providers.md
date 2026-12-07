@@ -601,8 +601,16 @@ every git call of the store (`gitcrypt.git_env`, `gitcrypt.git_config`):
 - commits as `fundament-secrets <secrets@<hostname>>`, so a store commit
   needs no identity from the operator's configuration.
 
-Identity, signing, helpers and ssh settings in the operator's global git
-configuration do not apply to the store. The git-crypt probe's `--clone`
+One thing of the account's own system and global configuration does apply,
+to the calls that contact a remote or name its URL (`gitcrypt.remote_env`):
+how the remote is reached. `url.<base>.insteadOf` and `pushInsteadOf`,
+`core.sshCommand` and `ssh.variant` are read as the account's git reads them
+(includes too) and handed to those calls, so a deploy key behind a host
+alias works for the store as it does for `git fetch` in the clone. They are
+the account's own files, as `~/.ssh/config` is, which ssh reads anyway.
+
+Identity, signing and credential helpers in the account's configuration do
+not apply to the store: an https remote that needs a helper is not reached. The git-crypt probe's `--clone`
 runs with a copy of the same environment and `-c` set and names the
 remote's programs the same way, and refuses a git older than the store's
 minimum (`tools/probe/gitcrypt.py`,
@@ -611,8 +619,9 @@ minimum (`tools/probe/gitcrypt.py`,
 ### Unattended git
 
 `GIT_TERMINAL_PROMPT=0`, and `GIT_SSH_COMMAND` is always set: the caller's
-`GIT_SSH_COMMAND`, else the caller's `GIT_SSH` quoted as a command, else
-`ssh -o BatchMode=yes`. `GIT_SSH_VARIANT` passes through: it tells git the
+`GIT_SSH_COMMAND`, else, on a call that contacts a remote, the account's
+`core.sshCommand` ([Hermetic git](#hermetic-git)), else the caller's
+`GIT_SSH` quoted as a command, else `ssh -o BatchMode=yes`. `GIT_SSH_VARIANT` passes through: it tells git the
 option syntax of a caller's ssh wrapper and runs nothing. A gate runs
 unattended, so git and ssh fail rather than ask for a password, a
 passphrase or a host key. Git ranks

@@ -2,7 +2,9 @@
 import-known-hosts [--site DIR] FILE`: a controller made ready to converge a site.
 
 `check` is read-only: one line per prerequisite, `ok:` or `finding:` with its fix. It reads
-no secret value (the automation key by `exists` only) and writes nothing. The network: one
+no secret value (the automation key by `exists` only) and writes nothing. Each program is
+named with where it was found, and is a finding where an account other than this one and root
+can change it or a directory on its way (`programs`), PATH's directories too. The network: one
 ls-remote of the store's remote and one of the site's, no connection to a host. The store's
 clone and the site checkout are two clones of two remotes; each is reported from its own
 configuration, neither derived from the other. Exit 0 ready, 1 findings, 2 refused (usage,
@@ -29,6 +31,7 @@ from typing import Any
 from fundament_secrets.errors import OperatorStep, SecretError, StoreDenied
 from fundament_secrets.site import add_site_option
 
+from . import programs
 from .converge import boundary, release, report, ssh
 from .converge.cli import shared_dirs, site_path
 from .converge.errors import FAILED, OK, UNAVAILABLE, USAGE, ConvergeError, Refused
@@ -123,7 +126,7 @@ def check(site_dir: Path) -> list[Line]:
                                      "nothing else is checked until then")]
     store = _open(site_dir)
     types = [] if isinstance(store, SecretError) else store.view.config.types
-    lines = [_release(site), _docs(), *_tools(types), *found]
+    lines = [_release(site), *_fundament(), _docs(), *_tools(types), _path(), *found]
     lines += _store(site_dir, store, settings)
     lines += _site(site_dir, top, product)
     if settings is not None:
@@ -150,12 +153,41 @@ def _release(site) -> Line:
                 f"{pinned}")
 
 
+def _program(what: str, path: str, shown: str | None = None,
+             also: tuple[str, ...] = ()) -> Line:
+    """The line of a program found at `path`, a finding where another account can change it,
+    or one of the files `also` handed to it."""
+    shown = shown or path
+    problem = next(filter(None, map(programs.changeable, (path, *also))), None)
+    if problem is None:
+        return Line(what, shown)
+    me = programs.account(os.geteuid())
+    return Line(what, f"{shown}: {problem}, so an account other than {me} and root chooses "
+                "what runs here", f"run one that only {me} and root can change, unless that "
+                "account is to be trusted with what a run here opens")
+
+
+def _fundament() -> list[Line]:
+    """The product itself: its command, its interpreter and its code; and what a bare
+    `fundament` finds, where that is another."""
+    command = (os.path.abspath(sys.argv[0]) if Path(sys.argv[0]).name == "fundament"
+               else str(Path(sys.executable).with_name("fundament")))
+    code = os.path.dirname(os.path.abspath(__file__))
+    lines = [_program("tool fundament", command, f"{command}, interpreter {sys.executable}, "
+                      f"code {code}", (sys.executable, code))]
+    other = shutil.which("fundament")
+    if other and os.path.realpath(other) != os.path.realpath(command):
+        lines.append(_program("tool fundament on PATH", os.path.abspath(other),
+                              f"{os.path.abspath(other)}, not the one running"))
+    return lines
+
+
 def _docs() -> Line:
     """The docs extra, which `fundament doc --serve` needs; no converge does."""
     found = release.zensical()
-    return Line("docs", f"zensical {found}, for fundament doc --serve") if found else Line(
-        "docs", "zensical, the docs extra, is neither beside fundament nor on PATH",
-        "install fundament-cli[docs]: make install in the product checkout does")
+    return _program("docs", found, f"zensical {found}, for fundament doc --serve") if found \
+        else Line("docs", "zensical, the docs extra, is neither beside fundament nor on PATH",
+                  "install fundament-cli[docs]: make install in the product checkout does")
 
 
 def _tools(types: list[str]) -> list[Line]:
@@ -163,15 +195,19 @@ def _tools(types: list[str]) -> list[Line]:
 
     def tool(name: str) -> Line:
         found = shutil.which(name)
-        return Line(f"tool {name}", found) if found else Line(
+        return _program(f"tool {name}", os.path.abspath(found)) if found else Line(
             f"tool {name}", "not found on PATH", "install it (OpenSSH's client, git-crypt) "
             "and put it on PATH")
 
     lines = [tool(name) for name in ssh.TOOLS]
+    # `fundament enrol` verifies a request with it; a converge needs none.
+    if shutil.which("ssh-keygen"):
+        lines.append(tool("ssh-keygen"))
     lines.append(_rsync())
-    found, want = git_version(), version_text(MIN_GIT)
-    text = f"{version_text(found)}, the store needs {want} or later"
-    lines.append(Line("tool git", text) if found is not None and found >= MIN_GIT else
+    found, want, where = git_version(), version_text(MIN_GIT), shutil.which("git")
+    text = f"{where}, {version_text(found)}, the store needs {want} or later"
+    lines.append(_program("tool git", os.path.abspath(where), text)
+                 if where and found is not None and found >= MIN_GIT else
                  Line("tool git", text, f"install git {want} or later"))
     if "git-crypt" in types:
         lines.append(tool("git-crypt"))
@@ -191,7 +227,48 @@ def _rsync() -> Line:
         version = "; ".join(r.stdout.strip().splitlines()[:2]) or "no version line"
     except (OSError, subprocess.TimeoutExpired) as exc:
         version = f"--version failed: {exc}"
-    return Line("tool rsync", f"{found} ({version}), for fundament cp")
+    return _program("tool rsync", os.path.abspath(found), f"{found} ({version}), for "
+                    "fundament cp")
+
+
+def _path() -> Line:
+    """The directories a bare name is looked up in: the programs above, and the ones a play
+    or a store's command starts without a line of their own."""
+    entries = dict.fromkeys(os.environ.get("PATH", os.defpath).split(os.pathsep))
+    bad = [f"{entry or '.'} ({problem})" for entry in entries
+           if (problem := programs.changeable(entry))]
+    if not bad:
+        return Line("PATH", f"only {programs.account(os.geteuid())} and root can change its "
+                    "directories")
+    return Line("PATH", f"another account can put a program into {', '.join(bad)}",
+                "start with a PATH of this account's own bin and the system's "
+                "(doc/operate/new-controller.md), without a directory of an account that is "
+                "not to be trusted with what a run here opens")
+
+
+def _named(provider) -> list[Line]:
+    """The programs the store's settings, its clone and the account's git configuration name,
+    and age with its plugin where the store closes between runs."""
+    try:
+        if not os.path.isdir(provider.root):
+            return []  # the clone's line says so
+        named = provider.programs()
+        closes = provider.closes_between_runs()
+    except SecretError as exc:
+        return [Line("store programs", str(exc), "the line names the repair")]
+    lines = []
+    for what, argv in named:
+        found = shutil.which(argv[0])
+        if found is None:
+            lines.append(Line(what, f"{argv[0]}: not found", "install it, or correct what "
+                              "names it"))
+            continue
+        files = tuple(a for a in argv[1:] if os.path.isabs(a) and os.path.isfile(a))
+        lines.append(_program(what, os.path.abspath(found), also=files))
+    if closes:
+        lines += [_program(f"tool {name}", os.path.abspath(found))
+                  for name in ("age", "age-plugin-se") if (found := shutil.which(name))]
+    return lines
 
 
 def _settings(site, site_dir: Path, outside: tuple[Path, ...]
@@ -234,6 +311,7 @@ def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Lin
             except SecretError as exc:  # changed under the check, or a setting it refuses
                 lines.append(Line("store clone", str(exc),
                                   f"fundament secret status --site {site_dir} names the cause"))
+            lines += _named(provider)
         else:
             lines.append(Line(f"store {type_}", f"{status.state} {status.detail}".strip(),
                               None if status.usable else

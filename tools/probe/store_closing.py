@@ -13,6 +13,7 @@ Two wrappings of the store's key, made in this order:
      file, and the `unlock` setting in it (a touch per run).
 It refuses where `key.passphrase.age` or an `unlock` setting is already there. --dry-run checks
 every precondition and says what it would do. One log under ~/Library/Logs/fundament/.
+Programs are looked up on a PATH of the account's own bin and the system's, not the caller's.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from handlib import Hand, passwd_home, refuse_agent
+from handlib import Hand, own_path, passwd_home, refuse_agent, system_path_option
 
 WRAPPED = "key.passphrase.age"
 ATTRIBUTES_LINE = f"{WRAPPED} !filter !diff"
@@ -73,6 +74,7 @@ def pipe(hand: Hand, checkout: Path, first: list[str], second: list[str]) -> Non
 def preconditions(hand: Hand, a, paths: dict[str, Path]) -> None:
     hand.begin("preconditions")
     hand.expect(os.geteuid() != 0, "not run as root")
+    hand.found(["git", "git-crypt", "age", "age-plugin-se"])
     missing = [p for p in ("git", "git-crypt", "age", "age-plugin-se") if shutil.which(p) is None]
     hand.expect(not missing, "git, git-crypt, age and age-plugin-se are on the PATH",
                 ", ".join(missing), "brew install " + " ".join(missing))
@@ -227,7 +229,8 @@ def next_steps(a, checkout: Path, fundament: str) -> list[str]:
     controller = getpass.getuser()
     check = shlex.join(["python3", "tools/probe/controller_check.py", "--controller", controller,
                         *(["--site", a.site] if a.site else []), "--checkout", str(checkout)])
-    run = shlex.join(["sudo", "-u", controller, "-H", fundament, "converge",
+    run = shlex.join(["sudo", "-u", controller, "-H", "env", f"PATH={os.environ['PATH']}",
+                      fundament, "converge",
                       *(["--site", a.site] if a.site else []), "--check"])
     add = "" if a.site else (", adding --site and the site directory of this account's clone "
                              "(`pwd` there prints it)")
@@ -240,12 +243,11 @@ def next_steps(a, checkout: Path, fundament: str) -> list[str]:
 
 def prove(hand: Hand, a, paths: dict[str, Path]) -> None:
     hand.begin("the store now", "closed between runs")
-    installed = passwd_home() / ".local" / "bin" / "fundament"
-    found = shutil.which("fundament") or (str(installed) if installed.is_file() else None)
-    fundament = found or str(installed)
-    if a.site and found and not hand.dry_run:
+    # The account's own, whatever else a PATH would find.
+    fundament = str(a.home / ".local" / "bin" / "fundament")
+    if a.site and Path(fundament).is_file() and not hand.dry_run:
         hand.say("a touch dialog follows; touch the sensor")
-        done = hand.run([found, "secret", "status", "--site", a.site])
+        done = hand.run([fundament, "secret", "status", "--site", a.site])
         hand.expect("closed between runs" in done.stdout, "status says closed between runs",
                     done.stdout.strip(), "the hand check names what to look at")
     else:
@@ -276,9 +278,13 @@ def main() -> int:
     parser.add_argument("--site", help="the site directory: the end proves the store with it")
     parser.add_argument("--dry-run", action="store_true", help="check, and say what would change")
     parser.add_argument("--log-dir", type=Path, help="default ~/Library/Logs/fundament")
+    system_path_option(parser)
+    parser.add_argument("--home", type=Path, help=argparse.SUPPRESS)
     a = parser.parse_args()
     refuse_agent()
-    base = passwd_home() / ".config" / "fundament" / "secrets"
+    a.home = a.home or passwd_home()
+    os.environ["PATH"] = own_path(a.home, a.system_path)
+    base = a.home / ".config" / "fundament" / "secrets"
     if not a.key and not (a.checkout and a.settings):
         found = sorted(path.stem for path in base.glob("*.toml"))
         if a.checkout or a.settings or len(found) != 1:
@@ -294,7 +300,8 @@ def main() -> int:
              "identity": settings.parent / f"{key}.se-identity",
              "wrapped": settings.parent / f"{key}.key.se.age"}
     hand = Hand("store-closing", a.log_dir, a.dry_run)
-    hand.header({"checkout": paths["checkout"], "settings": settings, "site": a.site})
+    hand.header({"checkout": paths["checkout"], "settings": settings, "site": a.site,
+                 "PATH": os.environ["PATH"]})
     return hand.main(lambda: body(hand, a, paths))
 
 

@@ -582,8 +582,10 @@ Code: `fundament_cli.controller`. The operator's verbs for a controller, a secon
 `check` is read-only: one line per prerequisite of a converge here, `ok:` or `finding:` with its
 fix. The release against the site's pin; zensical, the `docs` extra `fundament doc --serve`
 runs; `ssh`, `ssh-agent`, `ssh-add`, the rsync [fundament cp](#fundament-cp) finds (its path and
-version, as information, never a finding), `git` against the store's `MIN_GIT`, `git-crypt` where
-the store is one; the [controller settings](#controller-settings),
+version, as information), `git` against the store's `MIN_GIT`, `git-crypt` where the store is one,
+the programs the store names, and the `PATH`'s directories, each a finding where another account
+than this one and root can change it
+([../operate/new-controller.md#the-accounts-own-path](../operate/new-controller.md#the-accounts-own-path)); the [controller settings](#controller-settings),
 the store refresh setting and the run's socket path lengths; the store's clone (path, remote,
 upstream, behind, ahead or fresh against the remote's tip, unlocked, mode) and every other
 provider's status; the automation key by `exists` only, never its value; the site checkout's
@@ -594,10 +596,12 @@ The store's clone and the site checkout are two clones of two remotes, each repo
 configuration. A refusal that prints commands (a store, settings or a state under the bare site
 name) prints them below its finding, one per line; while a run is open on that state, nothing but
 the release and that finding is printed.
-Each freshness is one `ls-remote`, no fetch: the line says `(ls-remote)`. The
-site's remote is read from a configuration its worktrees share with agents, so only ssh and a
-local path are contacted, and a configuration that rewrites URLs or allows a protocol is not
-contacted at all. A site checkout without an upstream is stated, not checked. Exit 0 ready, 1
+Each freshness is one `ls-remote`, no fetch: the line says `(ls-remote)`. Both
+remotes are reached with the account's own URL rewrites and ssh command
+([../secret-store/providers.md#hermetic-git](../secret-store/providers.md#hermetic-git)), and the
+URL printed is the one contacted. The site's remote is read from a configuration its worktrees
+share with agents, so only ssh and a local path are contacted, and a checkout configuration that
+rewrites URLs or allows a protocol is not contacted at all. A site checkout without an upstream is stated, not checked. Exit 0 ready, 1
 findings, 2 refused (usage, the site path, the site does not load). The site's `make init` runs
 it, once `fundament` is on `PATH`.
 

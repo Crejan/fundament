@@ -25,13 +25,20 @@ import re
 import signal
 import stat
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from fundament_model.loader import layout_reads
-from fundament_secrets.gitcrypt import UPLOAD_PACK, git_config, git_env, relation
+from fundament_secrets.errors import SecretError
+from fundament_secrets.gitcrypt import (
+    UPLOAD_PACK,
+    git_config,
+    git_env,
+    relation,
+    remote_env,
+)
 
 from .errors import Refused
 from .settings import path_refusal
@@ -112,14 +119,16 @@ class Shared:
 
 
 def _git(cwd: str, *args: str, stdin: bytes | None = None, text: bool = True,
-         config: tuple[str, ...] = ()) -> subprocess.CompletedProcess:
+         config: tuple[str, ...] = (),
+         env: Mapping[str, str] | None = None) -> subprocess.CompletedProcess:
     """One git call of the check or the snapshot: hermetic, replace objects off, pinned
-    config (`config` adds pairs), its own process group and a deadline. `stdin` is fed as
+    config (`config` adds pairs, `env` variables), its own process group and a deadline.
+    `stdin` is fed as
     bytes; `text=False` returns stdout as bytes (blob contents)."""
     pinned = [arg for pair in (*CHECK_CONFIG, *config) for arg in ("-c", pair)]
     argv = ["git", *git_config(), *pinned, *args]
     # Its own process group: a program git started dies with it on the deadline.
-    child = subprocess.Popen(argv, cwd=cwd, env=git_env(os.environ),
+    child = subprocess.Popen(argv, cwd=cwd, env={**git_env(os.environ), **(env or {})},
                              stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              start_new_session=True)
@@ -417,16 +426,18 @@ def checked_commit(path: str | os.PathLike, role: str = "site", *,
 def freshness(path: str | os.PathLike) -> tuple[str, str | None]:
     """The checkout's `main` against its upstream, read with one ls-remote (network, no
     fetch, nothing written): the line and its fix, None when nothing is to fix. The remote is
-    the checkout's own, which its worktrees share with agents: only ssh (the hermetic ssh
-    command) or a local path is contacted, and a config that rewrites URLs or allows another
-    protocol is not contacted at all."""
+    the checkout's own, which its worktrees share with agents: only ssh or a local path is
+    contacted, and a checkout config that rewrites URLs or allows another protocol is not
+    contacted at all. The account's own URL rewrites and ssh command apply (`remote_env`)."""
     text = os.fspath(path)
     try:
         remote = _out(text, "config", "--get", f"branch.{BRANCH}.remote")
         merge = _out(text, "config", "--get", f"branch.{BRANCH}.merge")
         if not remote or not merge or remote == ".":
             return f"{BRANCH} has no upstream: freshness not checked", None
-        url = _out(text, "remote", "get-url", remote) or "no URL"
+        reach = remote_env(text, os.environ)
+        named = _git(text, "remote", "get-url", remote, env=reach)
+        url = (named.stdout.strip() if named.returncode == 0 else "") or "no URL"
         upstream = f"{remote}/{merge.removeprefix('refs/heads/')}"
         where = f"remote {url}, upstream {upstream}"
         listed = _git(text, "config", "--list", "-z")
@@ -434,7 +445,8 @@ def freshness(path: str | os.PathLike) -> tuple[str, str | None]:
         if found := [k for k in keys if k.lower().startswith(REMOTE_KEYS)]:
             return (f"{where}, not contacted: its config sets {found[0]}, which could make "
                     "the read run a program"), f"remove {found[0]} from the checkout's config"
-        tip = _git(text, "ls-remote", UPLOAD_PACK, remote, merge, config=REMOTE_CONFIG)
+        tip = _git(text, "ls-remote", UPLOAD_PACK, remote, merge, config=REMOTE_CONFIG,
+                   env=reach)
         head = _out(text, "rev-parse", "HEAD")
         if tip.returncode != 0 or head is None:
             return (f"{where}, not reached (ls-remote): {tip.stderr.strip()}",
@@ -444,6 +456,8 @@ def freshness(path: str | os.PathLike) -> tuple[str, str | None]:
         state = relation(lambda *args: _git(text, *args), head, tip.stdout.split()[0])
     except _Hung as exc:
         return f"freshness unknown: {exc}", "check the network and the remote"
+    except SecretError as exc:
+        return f"freshness unknown: {exc}", "correct this account's git configuration"
     line = f"{where}, {state} (ls-remote)"
     if state == "fresh":
         return line, None

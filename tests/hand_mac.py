@@ -271,6 +271,11 @@ class Mac:
         self.put("bin-dir", str(self.uv_bin))
         self.put("checkout", str(self.checkout))
 
+    @property
+    def system_path(self) -> str:
+        """What the scripts take for the system's directories: the stand-ins, then the real."""
+        return f"{self.bin}:/usr/bin:/bin"
+
     def put(self, key: str, text: str) -> None:
         (self.state / key).write_text(text + "\n")
 

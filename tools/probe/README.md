@@ -141,7 +141,8 @@ checks its preconditions before it changes anything, writes ONE log under
 <reason>`, cleans up on every exit, takes `--dry-run` where it changes something, and logs no
 secret, key or passphrase (age's ten words appear on the terminal only). The page
 [doc/operate/new-controller.md](../../doc/operate/new-controller.md) names each one's command and
-what to expect.
+what to expect. What they run as the controller account is found on that account's
+[own PATH](../../doc/operate/new-controller.md#the-accounts-own-path), never the caller's.
 
 | Script | Where | What |
 |---|---|---|

@@ -11,6 +11,8 @@ mode 0700, `sudo -u <account> -H true`, and shows the Touch ID line for sudo (wr
 --enable-touch-id-sudo). Then, as the controller account: the release installed at the commit the
 site pins, `git-crypt` and `age` present, the settings directory. It ends by printing what is
 left by hand. One log; no secret is asked for here except what sudo and macOS ask on the terminal.
+What runs as the controller gets the system's interpreter and a PATH of that account's own bin
+and the system's, nothing of the caller's.
 """
 
 from __future__ import annotations
@@ -26,7 +28,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-from handlib import Hand, Stop, dscl, install_scripts, refuse_agent, unread
+from handlib import (
+    Hand,
+    Stop,
+    dscl,
+    install_scripts,
+    own_path,
+    refuse_agent,
+    system_path_option,
+    unread,
+)
 
 PAM_LINE = "auth       sufficient     pam_tid.so"
 TOOLS = ["git", "make", "uv", "git-crypt", "age", "ssh", "ssh-agent", "ssh-add"]
@@ -149,9 +160,12 @@ def controller_half(hand: Hand, a, home: Path) -> str | None:
     os.chmod(scratch, 0o755)  # the controller must read it; no secret is in it
     for item in scratch.iterdir():
         os.chmod(item, 0o755)
-    argv = ["sudo", "-u", a.controller, "-H", "env", f"PATH={os.environ.get('PATH', '')}",
-            sys.executable, str(scratch / "controller_account.py"), "--as-controller",
-            "--controller", a.controller, "--commit", a.commit, "--home", str(home)]
+    # Neither the caller's PATH nor the interpreter this half runs under goes along.
+    python = shutil.which("python3", path=a.system_path) or "/usr/bin/python3"
+    argv = ["sudo", "-u", a.controller, "-H", "env", f"PATH={own_path(home, a.system_path)}",
+            python, str(scratch / "controller_account.py"), "--as-controller",
+            "--controller", a.controller, "--commit", a.commit, "--home", str(home),
+            "--system-path", a.system_path]
     if a.product_repo:
         local = Path(a.product_repo)
         argv += ["--product-repo", str(local.resolve()) if local.is_dir() else a.product_repo]
@@ -164,22 +178,27 @@ def controller_half(hand: Hand, a, home: Path) -> str | None:
     return next((line for line in hand.streamed if line.startswith("FUNDAMENT_BIN=")), None)
 
 
-def what_is_left(hand: Hand, a, bin_path: str) -> None:
+def what_is_left(hand: Hand, a, home: Path, bin_path: str) -> None:
     hand.begin("what is left by hand")
     hand_dir = f"/Users/{a.controller}/{HAND_DIR}"
+    path = own_path(home, a.system_path)
     for line in (
         f"1. The clones and the store, in a shell as the controller account (`sudo -u "
-        f"{a.controller} -H -i`): clone the site repository (`git clone` with the URL its git "
+        f"{a.controller} -H -i`, then `export PATH={shlex.quote(path)}`, which drops what "
+        f"your account handed over): clone the site repository (`git clone` with the URL its git "
         f"host shows) and go into the site directory. A first controller then runs "
         f"`{bin_path} secret init-store`, adding --remote and the URL of the empty repository "
         f"made for the store; a second one clones and unlocks the store as 'A second "
         f"controller' in doc/operate/new-controller.md says.",
         f"2. Close the store between runs, in that shell, in the site directory (the scripts "
-        f"were copied there): `python3 {hand_dir}/store_closing.py --site . --dry-run`, then "
+        f"were copied there): `/usr/bin/python3 {hand_dir}/store_closing.py --site . "
+        f"--dry-run`, then "
         f"again without --dry-run. Its end prints the commands of 3 and 4 with their values.",
         "3. The hand check, in your own account, in the product's checkout: the "
         "controller_check.py command that step 2 printed.",
-        "4. A run, from your own account: the converge command that step 2 printed.",
+        f"4. A run, from your own account: the converge command that step 2 printed. Any "
+        f"command from your own account takes the account's PATH and its own fundament: "
+        f"`sudo -u {a.controller} -H env PATH={shlex.quote(path)} {bin_path} ...`.",
     ):
         hand.say(line)
 
@@ -199,7 +218,7 @@ def without_account(hand: Hand, a) -> None:
                f"{a.commit}, make install")
     hand.would(f"as {a.controller}: mkdir {home / '.config/fundament/secrets'}, mode 0700")
     hand.would(f"as {a.controller}: copy the hand scripts to {home / HAND_DIR}")
-    what_is_left(hand, a, str(home / ".local/bin/fundament"))
+    what_is_left(hand, a, home, str(home / ".local/bin/fundament"))
     hand.note = f"dry run: the account {a.controller} would be created; nothing was changed"
 
 
@@ -214,7 +233,7 @@ def operator_half(hand: Hand, a) -> None:
     touch_id(hand, a)
     found = controller_half(hand, a, home)
     bin_path = found.split("=", 1)[1] if found else f"/Users/{a.controller}/.local/bin/fundament"
-    what_is_left(hand, a, bin_path)
+    what_is_left(hand, a, home, bin_path)
 
 
 # -- the controller account's half ---------------------------------------------------------
@@ -244,6 +263,8 @@ def controller_account_half(hand: Hand, a) -> None:
                 "$HOME is the account's home (sudo -H)", os.environ.get("HOME", ""))
 
     hand.begin("tools", "what the release's build and a run need on the PATH")
+    hand.say(f"PATH: {os.environ['PATH']}")
+    hand.found(TOOLS)
     missing = [t for t in TOOLS if shutil.which(t) is None]
     hand.expect(not missing, "git, make, uv, git-crypt, age, ssh, ssh-agent and ssh-add are on "
                 "the PATH", ", ".join(missing),
@@ -322,9 +343,11 @@ def main() -> int:
     parser.add_argument("--log-dir", type=Path, help="default ~/Library/Logs/fundament")
     parser.add_argument("--as-controller", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--home", help=argparse.SUPPRESS)
+    system_path_option(parser)
     a = parser.parse_args()
     refuse_agent()
     if a.as_controller:
+        os.environ["PATH"] = own_path(Path(a.home), a.system_path)
         hand = Hand("controller-account", dry_run=a.dry_run, to_file=False)
         return hand.main(lambda: controller_account_half(hand, a))
     hand = Hand("controller-account", a.log_dir, a.dry_run)

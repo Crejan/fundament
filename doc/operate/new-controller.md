@@ -71,17 +71,21 @@ What the script does:
    a checkout of the product at the commit, `make install`), checks that `git`, `make`, `uv`,
    `git-crypt`, `age` and the ssh tools are on the path (a missing one is named with its `brew
    install` for the operator's account), makes the settings directory, and copies the hand scripts
-   to `~/.local/share/fundament/hand/` there. A shell in it, from the operator's account:
-   `sudo -u <controller> -H -i`.
+   to `~/.local/share/fundament/hand/` there. What it runs there gets the system's `python3` and
+   the account's [own PATH](#the-accounts-own-path). A shell in it, from the operator's account,
+   is `sudo -u <controller> -H -i`, and its first line is that PATH:
+   ```
+   export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+   ```
 3. Do the rest of this page there: the store's clone, the site's clone, the settings, the
    closing of the store.
 4. A run is started from the operator's account as the controller account, one command per run:
    ```
-   sudo -u <controller> -H <controller's home>/.local/bin/fundament converge --site <site dir> --check
+   sudo -u <controller> -H env PATH=<controller's home>/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin <controller's home>/.local/bin/fundament converge --site <site dir> --check
    ```
-   The full path, here and for `fundament ssh` and `fundament cp` below: the operator's `PATH` does
-   not reach into a home of mode 0700, so the bare name is not found by `sudo` (the script prints
-   the path). Not verified on a Mac: which `PATH` `sudo` hands the command.
+   The `PATH` and the full path, here and for `fundament ssh` and `fundament cp` below
+   ([the account's own PATH](#the-accounts-own-path)); the store's closing prints the command with
+   its values.
    `-H` is needed: the store anchors at the passwd home and refuses a `$HOME` that names another.
    The passphrase prompt, where one comes, is on the operator's terminal. `sudo` asks for the
    operator's password; Touch ID instead is `auth sufficient pam_tid.so` in
@@ -89,13 +93,50 @@ What the script does:
    store's own touch or passphrase comes after it.
 5. The controller account has a clone of the site repository of its own, on `main`. The operator
    edits and commits in their own clone and pushes to the site's remote; before a run on a
-   controller that was idle, `sudo -u <controller> -H git -C <site dir> pull --ff-only`. The
+   controller that was idle, `sudo -u <controller> -H /usr/bin/git -C <site dir> pull --ff-only`. The
    operator's account cannot write that clone (the home is 0700), which is the point.
 6. Outputs and run records are read the same way (`sudo -u <controller> -H cat <output>/...`);
    `fundament ssh` and `fundament cp` run as the controller account too, with a terminal.
 
 An agent session on the Mac runs in the operator's account, and its path rule anchors at that
 home: it reaches nothing of the controller's.
+
+## The account's own PATH
+
+`sudo` can hand the caller's `PATH` over to the controller account. A program found on it that
+the operator's account can change then runs as the controller, with the store open. So whatever
+runs there gets a `PATH` of the account's own `~/.local/bin`, the system's directories and, last,
+Homebrew's (for `git-crypt`, `age` and `uv`, which macOS has none of), with nothing of the caller's:
+the `export` line in a shell, `env PATH=...` in a command from another account, and the hand
+scripts set it themselves.
+
+`fundament controller check` says where it found each program, and raises a finding where an
+account other than this one and root owns, or can write, the program or a directory on its way,
+links followed; the finding names the entry and the account. It reads owners and mode bits, not
+access control lists. Homebrew's prefix belongs to the account that installed it, so what lies
+there is a finding in the controller account: that account chooses what runs.
+
+What a converge and `fundament secret` start in the account, and the line that judges it:
+
+| Program | Found by | Line |
+|---|---|---|
+| `fundament`, its interpreter and its code | the command typed | `tool fundament`; `tool fundament on PATH` where the bare name finds another |
+| `git` | `PATH` | `tool git` |
+| `git-crypt` | `PATH`; the clone's filters name the path it had at the unlock | `tool git-crypt`, `store filter` |
+| the unlock command and its fallback, with the files they are handed | the store's settings | `unlock command`, `unlock fallback` |
+| `age`, `age-plugin-se` | `PATH` | `tool age`, `tool age-plugin-se` |
+| `ssh`, `ssh-agent`, `ssh-add`, `ssh-keygen`, `rsync` | `PATH` | `tool <name>` |
+| an ssh command of git's | the account's git configuration | `git's core.sshCommand` |
+| `zensical` (`fundament doc`) | beside `fundament`, else `PATH` | `docs` |
+| `ps`, and what a play runs on the controller (`make`, `git`, `bash`, `tar` and others) | `PATH` | `PATH`: its directories |
+
+Not judged: a directory a play's input names and runs from (a build checkout), the site checkout
+and, from source, the product checkout, and `/bin/sh`, which is the system's.
+
+A remote is reached the way the account's own git reaches it: its `url.<base>.insteadOf` and
+`pushInsteadOf` rewrites and its `core.sshCommand` apply to the store's fetch, push and
+`ls-remote` and to the check's read of the site's remote, and `~/.ssh/config` as always
+([../secret-store/providers.md#hermetic-git](../secret-store/providers.md#hermetic-git)).
 
 ## A first controller
 
@@ -184,8 +225,8 @@ set-up copied there; first `--dry-run`, which checks the store and every refusal
 would do:
 
 ```
-python3 ~/.local/share/fundament/hand/store_closing.py --key <site>.<base domain> [--site <site dir>] --dry-run
-python3 ~/.local/share/fundament/hand/store_closing.py --key <site>.<base domain> [--site <site dir>]
+/usr/bin/python3 ~/.local/share/fundament/hand/store_closing.py --key <site>.<base domain> [--site <site dir>] --dry-run
+/usr/bin/python3 ~/.local/share/fundament/hand/store_closing.py --key <site>.<base domain> [--site <site dir>]
 ```
 
 `--key` names the store's default paths (the checkout, the settings file); without it the one
@@ -279,8 +320,8 @@ The properties, and what each asks:
 1. `the_controller_account_is_closed_to_the_operators_account`: in the operator's account,
    `ls /Users/<controller>` is refused; `sudo -u <controller> -H true` asks for the presence
    check (password or Touch ID).
-2. `the_store_opens_by_touch_and_is_locked_after_the_run`: `sudo -u <controller> -H fundament
-   secret status --site <site dir>`: the touch dialog, then `git-crypt: usable <checkout>;
+2. `the_store_opens_by_touch_and_is_locked_after_the_run`: `fundament secret status --site
+   <site dir>` as the controller account (the command of [the controller account](#the-controller-account), step 4): the touch dialog, then `git-crypt: usable <checkout>;
    closed between runs`. Afterwards `sudo -u <controller> -H sh -c "head -c 10
    <checkout>/.fundament-store | od -c"` shows `\0 G I T C R Y P T \0`. Open question: whether the
    Secure Enclave dialog appears for a process started by `sudo -u` from another account. If it

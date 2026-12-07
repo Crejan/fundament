@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 from stand_in import stand_in
 
+from fundament_cli import controller
+from fundament_cli.converge import boundary
 from fundament_secrets import (
     LockBusy,
     NotPushed,
@@ -891,3 +893,45 @@ def test_two_runs_do_not_lock_the_store_under_each_other(closing, monkeypatch, f
         opened.process.kill()
         joined.process.kill()
     assert closed(closing.b)
+
+
+# What `ssh` does for a host name only the account knows: run the command beside the remote.
+ALIAS_SSH = '''#!/bin/sh
+for last; do :; done
+echo "$@" >> "$0.calls"
+cd "$(dirname "$0")" && exec sh -c "$last"
+'''
+
+
+@pytest.mark.parametrize("way", ["a path", "the account's ssh command"])
+def test_controller_check_reaches_a_remote_as_the_accounts_git_does(world, tmp_path,
+                                                                    monkeypatch, way):
+    """The checkouts name a URL nobody serves; only the account's git configuration leads from
+    it to the remote (url.insteadOf, and its ssh command). The controller check's two lines,
+    a converge's store refresh and a write's push all get there."""
+    named = "git@git.invalid:example/store.git"
+    for clone in (world.a, world.b):
+        world.git(clone, "remote", "set-url", "origin", named)
+    home = Path(os.environ["HOME"])
+    if way == "a path":
+        reached, extra = str(world.remote), ""
+    else:
+        ssh = Path(stand_in(world.remote.parent / "alias-ssh", ALIAS_SSH))
+        reached = f"deploy-alias:{world.remote.name}"
+        extra = f"[core]\n\tsshCommand = {ssh}\n[ssh]\n\tvariant = ssh\n"
+    (home / ".gitconfig").write_text(f'[url "{reached}"]\n\tinsteadOf = {named}\n{extra}')
+
+    a = world.provider(world.a)
+    line = str(controller._clone(a, a.status(), None))
+    assert line.startswith("ok: store clone:") and ", fresh," in line, line
+    assert f"remote {reached}," in line  # the URL that is contacted
+    a.put(R("site/new"), b"value")
+    b = world.provider(world.b)
+    assert "fast-forwarded" in b.refresh()
+    assert head(world, world.b) == world.tip()
+    assert a.status(remote=True).usable
+    text, fix = boundary.freshness(world.b)
+    assert fix is None and "fresh (ls-remote)" in text, text
+    if way != "a path":
+        calls = (world.remote.parent / "alias-ssh.calls").read_text()
+        assert "deploy-alias git-upload-pack" in calls and "git-receive-pack" in calls

@@ -91,7 +91,7 @@ BATCH_SSH = "ssh -o BatchMode=yes"
 # configured program (fsmonitor, a filter or credential helper, hooks, a signing program)
 # runs inside the operator's transaction; the repo config is a real file under the path
 # rule. Auto-gc is off so no detached gc races the expunge; the identity is fixed, the lock
-# names the pid.
+# names the pid. A call to a remote alone takes the account's way there too (`remote_env`).
 # GIT_NO_REPLACE_OBJECTS: git reads the objects a commit holds, never a refs/replace/
 # substitute, whatever the repository's config says (the store and the converge's check).
 GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
@@ -124,6 +124,47 @@ def git_env(environ: Mapping[str, str]) -> dict[str, str]:
     return {**env, **GIT_ENV}
 
 
+# What of the account's own configuration says how a remote is reached: where its URL leads
+# and which ssh goes there. Hermetic git takes nothing else of it.
+REACH_KEYS = r"^(url\..*\.(insteadof|pushinsteadof)|core\.sshcommand|ssh\.variant)$"
+# The scopes that are not the account's: the repository's own, which git reads anyway where
+# it may. Every other scope counts (Apple's git names a system file of its own `unknown`).
+_NOT_THE_ACCOUNTS = ("local", "worktree", "command")
+
+
+def account_reach(cwd: str | os.PathLike,
+                  environ: Mapping[str, str]) -> list[tuple[str, str]]:
+    """(key, value) of REACH_KEYS from the account's system and global configuration, as the
+    account's git reads them in `cwd` (includes apply); no GIT_* of the caller redirects it."""
+    env = {k: v for k, v in environ.items() if not k.startswith("GIT_")}
+    r = subprocess.run(["git", "config", "--show-scope", "-z", "--get-regexp", REACH_KEYS],
+                       cwd=cwd, env=env, capture_output=True, text=True, check=False)
+    if r.returncode not in (0, 1):  # 1: no such key
+        raise StoreDenied(f"{cwd}: git cannot read this account's configuration: "
+                          f"{r.stderr.strip()}")
+    fields = r.stdout.split("\0")
+    pairs = (entry.partition("\n") for entry in fields[1::2])
+    return [(key, value) for scope, (key, newline, value) in zip(fields[0::2], pairs,
+                                                                strict=False)
+            if newline and scope not in _NOT_THE_ACCOUNTS]
+
+
+def remote_env(cwd: str | os.PathLike, environ: Mapping[str, str]) -> dict[str, str]:
+    """What a git call in `cwd` that contacts a remote, or names the URL it would contact,
+    adds to `git_env(environ)`, so that it reaches the remote as the account's git does: the
+    account's URL rewrites, and its ssh command where the caller's environment names none."""
+    reach = account_reach(cwd, environ)
+    carried = [(key, value) for key, value in reach if key != "core.sshcommand"]
+    env = {"GIT_CONFIG_COUNT": str(len(carried))}
+    for n, (key, value) in enumerate(carried):
+        env[f"GIT_CONFIG_KEY_{n}"] = key
+        env[f"GIT_CONFIG_VALUE_{n}"] = value
+    commands = [value for key, value in reach if key == "core.sshcommand"]
+    if commands and commands[-1] and not environ.get("GIT_SSH_COMMAND"):
+        env["GIT_SSH_COMMAND"] = commands[-1]
+    return env
+
+
 # The remote's programs named on the command line: the repo config's remote.<r>.receivepack
 # and uploadpack would run them locally for a path remote, and git keeps the first value
 # of either, so a `-c` default loses to the repo config.
@@ -146,6 +187,10 @@ class _Git:
             err = r.stderr if not data else r.stderr.decode(errors="replace")
             raise StoreDenied(f"git {args[0]}: {err.strip()}")
         return r
+
+    def remote(self, *args: str) -> subprocess.CompletedProcess:
+        """A call that contacts a remote or names its URL, unchecked (`remote_env`)."""
+        return self.run(*args, check=False, env=remote_env(self.cwd, os.environ))
 
     def ok(self, *args: str, env: Mapping[str, str] | None = None) -> bool:
         return self.run(*args, check=False, env=env).returncode == 0
@@ -460,6 +505,30 @@ class GitCrypt(Provider):
             git.gitdir, self.root, wait=self.settings["lock_wait_sec"],
             unlock=self._unlock, note=lambda line: print(f"fundament: {line}", file=sys.stderr))
 
+    def programs(self) -> list[tuple[str, list[str]]]:
+        """(what names it, the argv) of every program this store's settings, its clone and the
+        account's git configuration name; the clone's filters are there while it is open, with
+        the path git-crypt wrote at the unlock."""
+        unlock, fallback = self._unlock_commands()
+        named = [(what, argv) for what, argv in (("unlock command", unlock),
+                                                 ("unlock fallback", fallback)) if argv]
+        git = self._git()
+        listed = git.run("config", "--local", "-z", "--get-regexp",
+                         r"^(filter\..*\.(clean|smudge|process)|diff\..*\.textconv)$",
+                         check=False).stdout
+        found = [("store filter", entry.partition("\n")[2]) for entry in listed.split("\0")]
+        found += [("git's core.sshCommand", value)
+                  for key, value in account_reach(self.root, os.environ)
+                  if key == "core.sshcommand"]
+        for what, command in found:
+            try:
+                words = shlex.split(command)
+            except ValueError:
+                words = [command]  # an unbalanced quote: named as it stands, found nowhere
+            if words and (what, words[:1]) not in named:
+                named.append((what, words[:1]))
+        return named
+
     def release(self) -> None:
         """Close the store now if this was the last process holding it; a command that holds
         it for a part of its run (a session that stays) says where."""
@@ -535,9 +604,8 @@ class GitCrypt(Provider):
         from the clone's own configuration and one ls-remote; reads, fetches nothing."""
         git, branch = self._ready()
         remote = self.settings["remote"]
-        url = git.run("remote", "get-url", remote, check=False).stdout.strip() or "no URL"
-        listed = git.run("ls-remote", "-q", UPLOAD_PACK, remote, f"refs/heads/{branch}",
-                         check=False)
+        url = git.remote("remote", "get-url", remote).stdout.strip() or "no URL"
+        listed = git.remote("ls-remote", "-q", UPLOAD_PACK, remote, f"refs/heads/{branch}")
         if listed.returncode != 0:
             where = f"unknown, git ls-remote failed: {listed.stderr.strip()}"
         elif not listed.stdout.split():
@@ -610,7 +678,7 @@ class GitCrypt(Provider):
                     "empty repository made for the store as its last argument; then git -C "
                     f"{root} push -u {remote} {BRANCH}")
         git.run("remote", "add", remote, remote_url)
-        pushed = git.run("push", "-q", "-u", RECEIVE_PACK, remote, f"HEAD:{BRANCH}", check=False)
+        pushed = git.remote("push", "-q", "-u", RECEIVE_PACK, remote, f"HEAD:{BRANCH}")
         if pushed.returncode != 0:
             raise StoreUnreachable(f"created {root} with remote {remote} = {remote_url}, but "
                                    f"the push failed: {pushed.stderr.strip()}; push by hand: "
@@ -756,14 +824,14 @@ class GitCrypt(Provider):
         return handle
 
     def _reachable(self, git: _Git) -> bool:
-        return git.ok("ls-remote", "-q", UPLOAD_PACK, self.settings["remote"])
+        return git.remote("ls-remote", "-q", UPLOAD_PACK, self.settings["remote"]).returncode == 0
 
     def _rebase(self, git: _Git, branch: str) -> bool:
         """`pull --rebase` as fetch, then a rebase onto the upstream (`_replay`)."""
         return self._fetch(git, branch).returncode == 0 and self._replay(git)
 
     def _fetch(self, git: _Git, branch: str) -> subprocess.CompletedProcess:
-        return git.run("fetch", "-q", UPLOAD_PACK, self.settings["remote"], branch, check=False)
+        return git.remote("fetch", "-q", UPLOAD_PACK, self.settings["remote"], branch)
 
     def _replay(self, git: _Git) -> bool:
         """The rebase onto the fetched upstream under the store's marker; a failure is
@@ -792,7 +860,8 @@ class GitCrypt(Provider):
     def _push(self, git: _Git, branch: str) -> str:
         """`pushed`, `conflict` (rebase failed), or `unpushed` (remote down or still refusing)."""
         for _ in range(PUSH_ATTEMPTS):
-            if git.ok("push", "-q", RECEIVE_PACK, self.settings["remote"], f"HEAD:{branch}"):
+            if git.remote("push", "-q", RECEIVE_PACK, self.settings["remote"],
+                          f"HEAD:{branch}").returncode == 0:
                 return "pushed"
             if not self._reachable(git):
                 return "unpushed"
@@ -900,7 +969,7 @@ class GitCrypt(Provider):
                                           "changed")
             fetched = self._fetch(git, branch)
             if fetched.returncode != 0:
-                url = git.run("remote", "get-url", remote, check=False).stdout.strip()
+                url = git.remote("remote", "get-url", remote).stdout.strip()
                 raise StoreUnreachable(f"the store's remote {remote} ({url or 'no URL'}): git "
                                        f"fetch failed: {fetched.stderr.strip()}")
             head, tip = git.out("rev-parse", "HEAD"), git.out("rev-parse", "@{upstream}")
