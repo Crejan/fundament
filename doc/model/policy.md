@@ -711,6 +711,17 @@ that one address only ([One address of a host](#one-address-of-a-host)). A route
 allow rule of the appliance crosses into, a segment or one address, is a check finding
 (`idle_peer_routes`).
 
+The appliance may be the spoke: its `wireguard` interface holds an address on a tunnel
+segment that a peer gateways (a Linux hub), and the entry of that peer names what lies behind
+the hub (the persons' pools, the hub's bridge, the booked nodes' tunnel). The same words hold,
+with the tunnel segment the appliance dials (`dialled_tunnels`) as the interface where the
+rules enter and leave. A declared flow from a segment behind the hub renders on that
+interface, where the source arrives; a flow toward what lies behind the hub, or toward an
+address on the tunnel segment, crosses into the tunnel. A source behind the hub is never
+passed toward another address on the tunnel: that traffic does not cross the appliance. The
+tunnel segment named in the entry's `allowed` is the dialled one itself, no segment behind
+the hub.
+
 A flow to a service the appliance itself provides on a segment it does not
 gateway (an uplink: the IKE, ESP and WireGuard listeners, types `ikev2` and
 `wireguard`) renders on the appliance's interface there, allow or block; a

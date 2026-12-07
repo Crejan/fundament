@@ -424,6 +424,16 @@ in one commit:
    the tunnel of each carries its destinations. A flow toward a host name (`{fqdn: ...}`) is the
    appliance's alone: the gateway host renders neither a forward row nor a selector for it, so a pool
    reaches that name only where a flow states its addresses (a `foreign` row, a segment).
+10. the appliance that is a spoke now, in `hosts/<fw>.yml`: the `allowed` of its peer entry for the
+   gateway names every segment behind the gateway that the site's flows state something from or to
+   (each pool, the gateway's bridge, the booked nodes' tunnel); the tunnel segment itself may stay in
+   the list and is ignored. `fundament flows` then shows the appliance's rules for a source in a pool on
+   the tunnel segment's interface (`router <fw> ... in <tunnel segment>`) and the passes toward the
+   bridge and the gateway's own tunnel address, and `fundament check` stops naming a host behind the
+   gateway as one the vulnerability scanner has no path to; the scanner's pull of such a host and the
+   derived flows it brings are in the lock. What no flow states renders nothing: a route admits
+   nothing, and a flow derived from behind the gateway (a container shipping its logs) renders none
+   on the appliance, so a site that wants one states it as a flow.
 
 Persons' certificates stay valid: they name the segment and the VPN CA, neither of which moves.
 Their profiles name the new server address and, as remote ID, the gateway's public name; the site

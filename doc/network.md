@@ -351,6 +351,10 @@ A peer's `allowed` is a route, never a pass. On the appliance's side it says whi
 that peer: a segment there that no appliance gateways (a hub's container bridge) is then reached by the
 flows toward it, its passes render, the tunnel NAT and the hub's forward chain follow, and nothing is
 derived back toward the site ([model/policy.md](model/policy.md#the-appliances-own-inbound-set)).
+The same holds where the appliance is the spoke: its entry for the hub that gateways the tunnel
+segment lists what lies behind the hub (the persons' pools, the hub's bridge), a declared flow from
+there is passed on the tunnel's interface, and the vulnerability scanner reaches a host there
+([model/operations.md](model/operations.md#vulnerabilities)).
 On a spoke's side it is what the spoke routes back into the tunnel. Beside segment names it takes
 `{host, segment}`, one host's address on one segment, the word a flow's `from` uses
 ([model/policy.md](model/policy.md#one-address-of-a-host)). The product does not render the

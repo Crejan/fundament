@@ -281,7 +281,9 @@ def routed_segments(site: Site) -> list[str]:
 
 def _peer_routes(site: Site) -> list[tuple[str, str, str, WireguardPeer]]:
     """(tunnel segment, appliance, interface, peer) of every peer entry on an appliance's
-    WireGuard interface that the appliance gateways the tunnel segment on."""
+    WireGuard interface: the tunnel segment the appliance gateways on that interface, or, for
+    a peer that gateways the tunnel segment the appliance holds an address on there, that one
+    (the appliance is a spoke that dials the hub)."""
     routed = set(routed_segments(site))
     addrs = site_addresses(site)
     out = []
@@ -289,23 +291,38 @@ def _peer_routes(site: Site) -> list[tuple[str, str, str, WireguardPeer]]:
         for iface in box.interfaces or ():
             if iface.type != "wireguard":
                 continue
-            tunnel = next((a.segment for a in addrs if a.owner == box.name
-                           and a.interface == iface.name and a.segment in routed
+            held = [a for a in addrs if a.owner == box.name and a.interface == iface.name]
+            tunnel = next((a.segment for a in held if a.segment in routed
                            and router(site, addrs, a.segment) == a), None)
-            if tunnel is not None:
-                out += [(tunnel, box.name, iface.name, peer) for peer in iface.peers]
+            for peer in iface.peers:
+                where = tunnel or next(
+                    (a.segment for a in held if (gate := router(site, addrs, a.segment))
+                     is not None and gate.owner == peer.host), None)
+                if where is not None:
+                    out.append((where, box.name, iface.name, peer))
     return out
+
+
+def dialled_tunnels(site: Site, own: str | None = None) -> frozenset[str]:
+    """The tunnel segments an appliance holds an address on without gatewaying them: its
+    WireGuard interface dials the hub that does. Only `own`'s, where given. The appliance
+    crosses toward them and takes the sources behind the hub's peer entry on them
+    (`peer_routed_segments`) as it does on a tunnel it gateways."""
+    routed = set(routed_segments(site))
+    return frozenset(t for t, box, _, _ in _peer_routes(site)
+                     if t not in routed and (own is None or box == own))
 
 
 def peer_routed_segments(site: Site) -> dict[str, str]:
     """Segment -> the tunnel segment it lies behind: a segment no appliance gateways that an
     appliance's WireGuard peer entry allows, reached through the tunnel the appliance gateways
-    on that interface. A route and a NAT hint, never a pass: flows decide what crosses."""
+    on that interface, or dials (`dialled_tunnels`). The tunnel segment itself is none. A route
+    and a NAT hint, never a pass: flows decide what crosses."""
     routed = set(routed_segments(site))
     out: dict[str, str] = {}
     for tunnel, _, _, peer in _peer_routes(site):
         for seg in peer.allowed:
-            if seg not in routed:
+            if seg not in routed and seg != tunnel:
                 out.setdefault(seg, tunnel)
     return out
 
@@ -354,6 +371,7 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     routed = set(routed_segments(site))
     behind = peer_routed_segments(site)
     one = peer_routed_addresses(site)
+    dialled = dialled_tunnels(site, own)
     addrs = site_addresses(site)
     mine = {s for s in routed if own is not None and router(site, addrs, s).owner == own}
     selves = _originated(site, addrs)
@@ -370,7 +388,8 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
         listening = [d for d in found if own is not None and d.host == own
                      and d.segment not in mine]
         dests = [d for d in found if d not in listening and (
-            d.segment in routed or d.segment in behind or d.network in one
+            d.segment in routed or d.segment in behind or d.segment in dialled
+            or d.network in one
             or d.segment == INTERNET
             or (d.segment == MULTICAST and own is not None)
             or (flow.action != "allow" and d.segment not in (None, MULTICAST)))]
@@ -394,9 +413,14 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
             for where, here in at.items():
                 rules += _rules(site, flow, sources, here, where)
             entry = behind.get(interface, interface) if interface is not None else None
-            if entry is not None and entry not in routed:
+            if entry is not None and entry not in routed and entry not in dialled:
                 continue
-            rules += _rules(site, flow, sources, _crossing(flow, dests, interface, own), entry)
+            crossing = _crossing(flow, dests, interface, own)
+            if entry in dialled:
+                # A source behind the hub the appliance dials reaches the hub's own tunnel
+                # segment without the appliance: only its own address there crosses it.
+                crossing = _crossing(flow, crossing, entry, own)
+            rules += _rules(site, flow, sources, crossing, entry)
         rules += _masqueraded(site, flow, by_interface, dests, own, routed, behind, tunnels)
     return _ordered(site, rules)
 

@@ -176,17 +176,20 @@ def _carriers(site: Site) -> list[str]:
 @per_site
 def _reached(site: Site, scanner: str) -> frozenset[str]:
     """The segments the scanner's packets reach without a hop: its own; every routed one where
-    it holds one; and through the gateway host of a masqueraded segment it holds, unless it
+    it holds one, with what lies behind a WireGuard peer of an appliance and the tunnels an
+    appliance dials (the pull's own flow crosses the appliance there as it does a routed
+    segment); and through the gateway host of a masqueraded segment it holds, unless it
     declares its default route on another, that host's own and, where the host's default
     route is on a routed one, every routed one (`policy.gateway_nat` translates the packet
     there)."""
     from .hostnet import default_of
-    from .policy import routed_segments
+    from .policy import dialled_tunnels, peer_routed_segments, routed_segments
 
     addrs = site_addresses(site)
     routed = set(routed_segments(site))
     own = {a.segment for a in host_addresses(addrs, scanner)}
-    out = own | (routed if own & routed else set())
+    out = own | (routed | set(peer_routed_segments(site)) | dialled_tunnels(site)
+                 if own & routed else set())
     declared = site.hosts[scanner].default_route
     for seg in own:
         if not site.segments[seg].masquerade or declared not in (None, seg):
