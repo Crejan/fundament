@@ -1149,7 +1149,7 @@ person sees no change. A site with one:
 | File or step | Change |
 |---|---|
 | `fundament check` | the two `finding:` lines of a Mac's backup read anew: acknowledged entries of the old text are stale |
-| the pinned `pledge` | one that sends `backup_key`, as [the finding's page](../model/findings.md#finding-mac-backup-release) says how to tell |
+| the pinned `pledge` | one that sends `backup_key`: built from the approval tools' commit `352ee842` or later, as [the finding's page](../model/findings.md#finding-mac-backup-release) says how to tell |
 | until the pinned `pledge` sends it | enrol nobody whose row has `mac_backup`; the rows stay, and each person sets up once, with the release that sends it. `fundament person enrol` refuses a request without the member, the four keys with it: `the request has no backup_key, and the bundle it answers has a backup member` |
 | a person with `mac_backup` and no `key` who was enrolled before | once that release is pinned and installed: `person invite` them again, their setup, `person enrol` |
 | a key line a person sends by hand | not entered any more |

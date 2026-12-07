@@ -171,7 +171,7 @@ the model in the enrolment request, never as a line sent or typed by hand.
 | Who | Do | Expect |
 |---|---|---|
 | operator | `persons.yml`: `mac_backup: {}` on the person's row; `fundament check`; commit | a `finding:` line, `mac_backup states no key`, until the key is in, and one that names the pinned `pledge` release |
-| operator | before the invite: check that the pinned release reads `backup` and sends `backup_key`, as [the finding](../model/findings.md#finding-mac-backup-release) says; pin another where it does not, else acknowledge the line | `git grep` exits 0; the line is `acknowledged:` |
+| operator | before the invite: check that the pinned release reads `backup` and sends `backup_key`, as [the finding](../model/findings.md#finding-mac-backup-release) says; pin another where it does not, else acknowledge the line | `git merge-base` exits 0; the line is `acknowledged:` |
 | operator | `fundament person invite <login>` as in [Approval keys](#approval-keys), for a person who is set up already too | the invite's closing lines say the bundle names the backup target |
 | person | `pledge setup <file>`: it keeps the target and makes the bound key (their yes) | `<login>-<site>.enrolment`, which carries the key's public half; they send it back |
 | operator | `fundament person enrol <file>` as in [Approval keys](#approval-keys); with `--in-person`, the fifth fingerprint, `mac_backup.key`, against what `pledge keys list` on the Mac shows for the backup program's bound key | the row's `mac_backup.key` is written, the finding for the person is gone; commit |

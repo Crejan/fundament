@@ -396,18 +396,18 @@ the entry may run so.
 `client_release` and an enabled person's row has `mac_backup`. That person's bundle carries the
 `backup` member. A `pledge` from before the member refuses the whole bundle at setup, and one that
 reads it but sends no `backup_key` has its request refused by `fundament person enrol`, the four
-keys with it. fundament cannot tell either: the pin is a tag, a digest and a url, and a release
-names its commit but no list of the members it reads or sends. So nothing is refused here; the
-line names the pinned tag, and the administrator answers it:
+keys with it. A release built from the approval tools' commit `352ee842` or later does both.
+fundament cannot tell either: the pin is a tag, a digest and a url, and a release names its commit
+but no list of the members it reads or sends. So nothing is refused here; the line names the pinned
+tag, and the administrator answers it:
 
 1. Get the pinned release's commit: `pledge --version` of that release prints
    `(release <tag>, built from <commit>)`.
-2. In a clone of the approval tools:
-   `git grep -qw backup_key <commit> -- crates/p-ledge/src/enrolment.rs`. Exit 0: the release
-   sends `backup_key`, and so reads `backup`; acknowledge the line with the commit as the reason
-   ([acknowledged findings](#acknowledged-findings)). Exit 1: it does not; pin a release that
-   does (`client_release`'s `tag`, `sha256` and `url`) before anyone with `mac_backup` is invited.
-   Any other exit: the clone does not have the commit; fetch and ask again.
+2. In a clone of the approval tools: `git merge-base --is-ancestor 352ee842 <commit>`. Exit 0:
+   the release sends `backup_key`, and so reads `backup`; acknowledge the line with the commit as
+   the reason ([acknowledged findings](#acknowledged-findings)). Exit 1: it does not; pin a release
+   that does (`client_release`'s `tag`, `sha256` and `url`) before anyone with `mac_backup` is
+   invited. Any other exit: the clone does not have one of the two commits; fetch and ask again.
 
 The line carries the tag, so the next pin makes it news again and the old entry stale. Listed
 only.

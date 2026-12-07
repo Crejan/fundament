@@ -310,6 +310,11 @@ def release_pin(site: Site) -> dict[str, str] | None:
     return {"tag": release["tag"], "sha256": f"sha256:{release['sha256']}"}
 
 
+# The approval tools' commit from which `pledge` sends the enrolment request's `backup_key`; it
+# reads a bundle's `backup` member too.
+BACKUP_KEY_SENT_SINCE = "352ee842"
+
+
 def mac_backup_release(tag: str) -> str:
     """What a site is told of its pin where a bundle names a backup. Not a refusal: the pin is a
     tag and a digest, and a release states no list of the members it reads."""
@@ -317,7 +322,9 @@ def mac_backup_release(tag: str) -> str:
             "bundle's `backup` member and sends the enrolment request's `backup_key`, as a "
             "person with mac_backup needs: a pledge that does not read the one refuses the whole "
             "bundle, and `person enrol` refuses the request of one that does not send the other; "
-            "pin a release that does both (doc/model/findings.md says how to tell)")
+            "pin a release built from the approval tools' commit "
+            f"{BACKUP_KEY_SENT_SINCE} or later, which does both (doc/model/findings.md says how "
+            "to tell)")
 
 
 def mac_backup_release_findings(site: Site) -> list[str]:
