@@ -12,12 +12,16 @@ from pathlib import Path
 import home_guard
 import pytest
 
+from fundament_cli.utf8 import utf8_env
+
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 FIXTURES = ROOT / "tests" / "model" / "fixtures"
 # Before any test module is imported: one may look as it is collected.
 HOME = tempfile.mkdtemp(prefix="home-")
 home_guard.arm(HOME)
+# The tests that start Ansible themselves, as the product does: under a locale it accepts.
+os.environ.update(utf8_env(os.environ))
 
 
 def pytest_unconfigure():

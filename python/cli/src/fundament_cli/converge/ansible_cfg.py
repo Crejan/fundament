@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from importlib.resources import files
 from pathlib import Path
 
+from ..utf8 import utf8_env
 from .settings import AGENT, socket_dir
 
 CONFIG = "ansible.cfg"
@@ -185,8 +186,9 @@ def tool_env(environ: Mapping[str, str], agent: Path) -> dict[str, str]:
 
 
 def child_env(environ: Mapping[str, str], run: Path) -> dict[str, str]:
-    """`tool_env` with the run's agent, plus the run's configuration."""
-    env = tool_env(environ, socket_dir(run) / AGENT)
+    """`tool_env` with the run's agent, plus the run's configuration, under a locale Ansible
+    starts with."""
+    env = utf8_env(tool_env(environ, socket_dir(run) / AGENT))
     env["ANSIBLE_CONFIG"] = str(run / CONFIG)
     return env
 

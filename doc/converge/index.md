@@ -1061,6 +1061,10 @@ the agent's variables, `EDITOR`, `PAGER` and a shell's startup inputs; sets
 `ProxyCommand` as `$SHELL -c`); keeps `HOME` and `PATH`. Every `ssh`, `ssh-agent` and
 `ssh-add` the runner starts gets the same scrubbed environment.
 
+Ansible starts only under a UTF-8 locale. A caller's locale that is one stays; under any
+other (`LC_ALL=C`) the child gets `LC_ALL` set to `C.UTF-8`, or to `en_US.UTF-8` where the
+platform lacks the first.
+
 `run.yml` is written with the `!unsafe` tag on the one `fundament_run` mapping, so it
 is data and never renders. A collection declares `requires_ansible` in
 `meta/runtime.yml`: without the file the mismatch setting passes silently.

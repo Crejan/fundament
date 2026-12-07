@@ -1063,6 +1063,11 @@ The model files need no change to load. What moves:
 | `fundament secret slots`, the store | nothing to remove: a slot no run asks for stays importable |
 | `fundament converge --limit <issuer>` | run it after the pin: it leaves out planned and parked consumers by name and installs the timer; once a consumer is installed and loses the word, run it again |
 
+### A hand script may run under any locale
+
+From this release on a hand script may run the product's commands (`make install`,
+`fundament converge`, `fundament play`) under any locale, `LC_ALL=C` included.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

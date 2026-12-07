@@ -19,7 +19,7 @@ cuts downloads short, so a fresh worktree should not fetch the same tarballs aga
 fundament.core's galaxy.yml is the one home of the ranges, read by ansible-galaxy; the lock
 holds what they resolved to, transitive dependencies included. It is JSON, which
 ansible-galaxy reads as YAML and this program reads without a parser of its own. Runs on
-the dev environment's Python, for `-m ansible`.
+the dev environment's Python, for `-m ansible` and `fundament_cli`.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from fundament_cli.utf8 import utf8_env
 
 ROOT = Path(__file__).resolve().parents[1]
 COLLECTIONS = ROOT / "collections"
@@ -55,9 +57,18 @@ ATTEMPTS = 20
 
 
 def galaxy(*args: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "ANSIBLE_HOME": str(ROOT / ".cache" / "ansible-home")}
-    return subprocess.run([sys.executable, "-m", "ansible", "galaxy", "collection", *args],
+    env = utf8_env({**os.environ, "ANSIBLE_HOME": str(ROOT / ".cache" / "ansible-home")})
+    done = subprocess.run([sys.executable, "-m", "ansible", "galaxy", "collection", *args],
                           cwd=ROOT, env=env, capture_output=True, text=True, check=False)
+    # Ansible's refusals to start at all (locale, blocking I/O, Python's version).
+    refused = [line for line in done.stderr.splitlines() if line.startswith("ERROR: Ansible ")]
+    if done.returncode != 0 and refused:
+        sys.exit(refused[0])
+    return done
+
+
+def last_lines(done: subprocess.CompletedProcess) -> str:
+    return "\n".join(done.stderr.strip().splitlines()[-3:])
 
 
 def galaxy_retried(*args: str, fresh: Path | None = None) -> None:
@@ -70,9 +81,8 @@ def galaxy_retried(*args: str, fresh: Path | None = None) -> None:
         if done.returncode == 0:
             return
         print(f"ansible-galaxy failed, attempt {attempt} of {ATTEMPTS}", file=sys.stderr)
-    tail = "\n".join(done.stderr.strip().splitlines()[-3:])
     sys.exit(f"ansible-galaxy collection {args[0]} failed {ATTEMPTS} times; it needs "
-             f"galaxy.ansible.com and its download host:\n{tail}")
+             f"galaxy.ansible.com and its download host:\n{last_lines(done)}")
 
 
 def downloaded() -> Path:
@@ -140,9 +150,11 @@ def install() -> int:
                 tarballs = downloaded()
                 # The tarballs by path: the requirements file beside them names them
                 # relative to the directory ansible-galaxy runs in.
-                galaxy_retried("install", "--no-deps", "--offline", "-p", str(stage),
-                               *sorted(str(t) for t in tarballs.glob("*.tar.gz")),
-                               fresh=stage)
+                # Once: no network takes part, so another attempt would fail the same way.
+                done = galaxy("install", "--no-deps", "--offline", "-p", str(stage),
+                              *sorted(str(t) for t in tarballs.glob("*.tar.gz")))
+                if done.returncode != 0:
+                    sys.exit(f"ansible-galaxy collection install failed:\n{last_lines(done)}")
             except SystemExit as failed:
                 sys.exit(f"{failed}\nthe vendored collections are left as they were")
             staged = installed(stage)
