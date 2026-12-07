@@ -1070,6 +1070,33 @@ The model files need no change to load. What moves:
 From this release on a hand script may run the product's commands (`make install`,
 `fundament converge`, `fundament play`) under any locale, `LC_ALL=C` included.
 
+### The appliance translates only what the far side cannot route back
+
+No new word in the model, and no file changes to load. Two corrections
+([../model/policy.md#nat](../model/policy.md#nat),
+[../model/operations.md#vulnerabilities](../model/operations.md#vulnerabilities)):
+
+- A host behind a WireGuard peer of the appliance (a guest on a hub's bridge) no longer counts
+  as a spoke of its own. What the peer's entry for the appliance routes back, and the
+  appliance's own address on the tunnel, reach it untranslated: `fundament flows` shows fewer
+  sources on `snat` lines, and hosts that stop admitting the appliance's tunnel address.
+- The vulnerability scanner reaches one address behind an appliance's peer (`{host, segment}`):
+  the `no path` finding for that host goes and the lock gains its pull.
+
+A site with no `snat` line that changes has nothing to do for the first. Where one changes and
+the appliance is installed, keep this order, since a translated source is refused by a host that
+no longer admits the tunnel address:
+
+| Step | Expect |
+|---|---|
+| on each peer behind which a changed destination lies: `ip route get <an address of a source that left a snat line>` | the route names the tunnel interface; where it does not, converge that peer first |
+| `fundament play --site <site dir> network.opnsense_converge -e fundament_firewall=<fw> --check` | for each row no longer derived either a `takeover outbound` line (another row keeps its interface and source) or a `foreign, left alone: outbound` line (none does). The lines name interface and source, not the destination |
+| the same without `--check`, with `-e opnsense_converge_takeover=true` where there are `takeover` lines, after reading that each is meant | the `takeover` rows are deleted |
+| in the appliance's GUI, Firewall, NAT, Source NAT: delete each row of a `foreign, left alone: outbound` line that is the product's former row | a hand-made row of the site's own stays |
+| converge the hosts the lock names, and the peer that forwards to them | their rules and `from=` lines lose the tunnel address |
+
+Until the last step the hosts admit both, so the earlier steps close nothing.
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

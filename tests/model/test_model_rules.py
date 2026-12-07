@@ -446,9 +446,10 @@ def _admits_from(site, bridge) -> tuple[list, set]:
 
 def test_a_segment_behind_a_tunnel_peer_is_reached_by_flows_and_opens_nothing_back(copy):
     """A bridge behind the spoke spoke1 with one scraped machine. The appliance's peer entry
-    for spoke1 routes the bridge: the derived scrape then crosses the appliance, leaves into
-    the tunnel on the appliance's tunnel address, passes the spoke's forward chain and is
-    admitted at the guest. With the route or without, nothing admits the bridge back."""
+    for spoke1 routes the bridge: the derived scrape then crosses the appliance into the
+    tunnel, passes the spoke's forward chain and is admitted at the guest, as itself where
+    spoke1 routes it back and on the appliance's tunnel address too where it does not. With
+    the route or without, nothing admits the bridge back."""
     copy.append("segments.yml", "edge-bridge:\n  masquerade: true\n  role: backend\n"
                 "  prefix: 198.51.100.224/28\n  gateway: 1\n")
     copy.write("attachments/edge-bridge.yml", {
@@ -476,13 +477,18 @@ def test_a_segment_behind_a_tunnel_peer_is_reached_by_flows_and_opens_nothing_ba
     passes, rows, hub, guest = _path_behind_spoke(routed, box)
     # store's backend address crosses as hv1's admin address, behind hv1's masquerade.
     assert passes == [("admin", (nat,)), ("office", (store,))]
-    assert rows == [(nat, box), (store, box)]
-    assert len(hub) == 1 and {store, tunnel} <= set(hub[0])
+    assert rows == []
+    assert len(hub) == 1 and store in hub[0] and tunnel not in hub[0]
     assert not any(ipaddress.ip_network(s).overlaps(bridge) for s in hub[0])
-    assert set(guest) == {nat, store, tunnel}
+    assert set(guest) == {nat, store}
     # spoke1's own bridge address stays a source of its derived command at anchor1, as before
     # the route; the appliance renders nothing from the bridge.
     assert _admits_from(routed, bridge) == ([], hosts)
+    copy.replace("hosts/spoke1.yml", "allowed: [admin, office]", "allowed: [admin]")
+    _, rows, hub, guest = _path_behind_spoke(copy.load(), box)
+    assert rows == [(store, box)]
+    assert {store, tunnel} <= set(hub[0])
+    assert set(guest) == {nat, store, tunnel}
 
 
 def test_a_provider_behind_a_forward_admits_the_source_as_the_tunnel_delivers_it(copy):

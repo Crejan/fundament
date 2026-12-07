@@ -42,8 +42,11 @@ def tunnel_toward(site: Site, host: str, segment: str, address: Any = None) -> s
 def _routed_back(site: Site, host: str, segment: str,
                  destination: str) -> tuple[list[Any], list[Any]] | None:
     """What every spoke a destination behind a WireGuard tunnel reaches routes back into it:
-    the prefixes of the tunnel segment it sits on and of the segments its peer entry for the
-    appliance allows; and that entry's one addresses (`{host, segment}`) no such prefix holds.
+    the prefixes of the tunnel segment and of the destination's, each where the spoke holds an
+    address there, and of the segments its peer entry for the appliance allows; and that
+    entry's one addresses (`{host, segment}`) no such prefix holds. A spoke is a peer the
+    destination is routed to, or the host whose own end of a tunnel the destination is; a
+    host behind a peer (a hub's guest) answers through that peer and is none.
     None where the destination is behind no WireGuard tunnel of the appliance."""
     table = {i.name: i for i in site.hosts[host].interfaces or ()}
     tunnel = tunnel_toward(site, host, segment, destination)
@@ -51,8 +54,12 @@ def _routed_back(site: Site, host: str, segment: str,
     if wg is None:
         return None
     net = ipaddress.ip_network(destination)
+    star = {a.segment for a in host_addresses(site_addresses(site), host)
+            if a.interface == wg.name}
     spokes = {a.owner for a in site_addresses(site) if a.segment == segment and a.owner != host
-              and ipaddress.ip_address(a.address) in net}
+              and ipaddress.ip_address(a.address) in net
+              and (segment in star or a.interface in {
+                  i.name for i in site.hosts[a.owner].interfaces or () if i.type == "wireguard"})}
     spokes |= {p.host for p in wg.peers
                if segment in p.allowed or net in peer_addresses(site, host, wg.name, p)}
     if not spokes:
@@ -60,7 +67,8 @@ def _routed_back(site: Site, host: str, segment: str,
     covered = None
     ones: dict[str, list[Any]] = {}
     for spoke in spokes:
-        mine = {a.segment for a in host_addresses(site_addresses(site), spoke)} & {segment}
+        mine = {a.segment for a in host_addresses(site_addresses(site), spoke)} & {segment,
+                                                                                *star}
         entries = [(i.name, p) for i in site.hosts[spoke].interfaces or ()
                    if i.type == "wireguard" for p in i.peers if p.host == host]
         mine |= {s for _, p in entries for s in p.allowed}

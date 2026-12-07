@@ -182,22 +182,29 @@ def _carriers(site: Site) -> list[str]:
 
 
 @per_site
-def _reached(site: Site, scanner: str) -> frozenset[str]:
-    """The segments the scanner's packets reach without a hop: its own; what an appliance
-    crosses into where it holds a routed one; and through the gateway host of a masqueraded
-    segment it holds, unless it declares its default route on another, that host's own and,
-    where the host's default route is on a routed one, what an appliance crosses into
-    (`policy.gateway_nat` translates the packet there). An appliance crosses into every
-    routed segment, what lies behind a WireGuard peer of one and the tunnels one dials: the
-    pull's own flow crosses it there as it does toward a routed segment."""
+def _reached(site: Site, scanner: str) -> tuple[frozenset[str], frozenset[Any]]:
+    """The segments and single addresses the scanner's packets reach without a hop: its own;
+    what an appliance crosses into where it holds a routed one; and through the gateway host
+    of a masqueraded segment it holds, unless it declares its default route on another, that
+    host's own and, where the host's default route is on a routed one, what an appliance
+    crosses into (`policy.gateway_nat` translates the packet there). An appliance crosses
+    into every routed segment, what lies behind a WireGuard peer of one, a segment or one
+    address (`{host, segment}`), and the tunnels one dials: the pull's own flow crosses it
+    there as it does toward a routed segment."""
     from .hostnet import default_of
-    from .policy import dialled_tunnels, peer_routed_segments, routed_segments
+    from .policy import (
+        dialled_tunnels,
+        peer_routed_addresses,
+        peer_routed_segments,
+        routed_segments,
+    )
 
     addrs = site_addresses(site)
     routed = set(routed_segments(site))
     own = {a.segment for a in host_addresses(addrs, scanner)}
     crossed = routed | set(peer_routed_segments(site)) | dialled_tunnels(site)
-    out = own | (crossed if own & routed else set())
+    crosses = bool(own & routed)
+    out = own | (crossed if crosses else set())
     declared = site.hosts[scanner].default_route
     for seg in own:
         if not site.segments[seg].masquerade or declared not in (None, seg):
@@ -209,7 +216,8 @@ def _reached(site: Site, scanner: str) -> frozenset[str]:
         onward = default_of(site, site.hosts[gate.owner], addrs)
         if onward is not None and onward.segment in routed:
             out |= crossed
-    return frozenset(out)
+            crosses = True
+    return frozenset(out), frozenset(peer_routed_addresses(site) if crosses else ())
 
 
 def _ssh_segments(site: Site, host: str) -> list[str]:
@@ -228,8 +236,9 @@ def _direct(site: Site, scanner: str, host: str) -> Address | None:
     segs = _ssh_segments(site, host)
     mine = {a.segment for a in host_addresses(addrs, scanner)}
     named = fqdn_attachment(site, host)
-    found = [a for a in host_addresses(addrs, host)
-             if a.segment in segs and a.segment in _reached(site, scanner)]
+    reached, single = _reached(site, scanner)
+    found = [a for a in host_addresses(addrs, host) if a.segment in segs and (
+        a.segment in reached or a.address and ipaddress.ip_network(a.address) in single)]
     found.sort(key=lambda a: (a.segment not in mine, a != named))
     return found[0] if found else None
 

@@ -770,7 +770,12 @@ derives its own: every segment it gateways with a pass out of the site leaves
 masqueraded on its public interfaces (the OPNsense area `outbound`), and a
 pass into its WireGuard star from a prefix the spokes do not route back leaves
 masqueraded on the tunnel: what a spoke routes back is the tunnel segment and
-its peer entry's `allowed`, so no fact beside the peers says it. A source that
+its peer entry's `allowed`, so no fact beside the peers says it. The spoke is the
+peer the destination is routed to, or the host whose own end of a tunnel the
+destination is. A host behind a peer that is no tunnel end, a guest on a hub's bridge
+say, answers through that peer, so the peer's entry speaks for it. A host that is
+itself a spoke of the hub the appliance dials is judged by the tunnel segment and its
+own entry for the appliance alone: what it routes back over the hub is not read. A source that
 covers a segment the spokes route back, the internet as `0.0.0.0/0`, gets no such
 NAT: the appliance matches the row on prefixes, so it would translate the
 spokes' own traffic toward that destination too, and the internet does not

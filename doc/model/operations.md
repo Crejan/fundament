@@ -139,7 +139,8 @@ predicate `metrics_server`) is bound from three parts; the role and the metrics:
   masquerade (the FQDN where that names it, else the address). Through routes, from a segment
   an appliance gateways or through a masquerade whose host's default route is on one, it
   reaches every segment an appliance gateways, what lies behind a WireGuard peer of an
-  appliance, and the tunnel an appliance dials. Else for a guest its parent's
+  appliance (a segment, or one address of an entry `{host, segment}`), and the tunnel an
+  appliance dials. Else for a guest its parent's
   hop, the parent pulled itself; a host without one is a finding
   (`vulns.unpulled_findings`). The scanner gets each with what it dials, the hop where there is
   one, its presence and the account's private key; such a host runs `package_inventory`

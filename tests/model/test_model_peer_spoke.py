@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import ipaddress
 
-from fundament_model import flows_between_segments
+from fundament_model import addresses, flows_between_segments
+from fundament_model.masquerade import host_rules, tunnel_sources
 from fundament_model.vulns import pull_path, unpulled_findings
 
 POOL = ipaddress.ip_network("198.51.100.128/26")
@@ -104,3 +105,83 @@ def test_the_scanners_reach_follows_a_route_through_a_peer(copy):
     unrouted = copy.load()
     assert pull_path(unrouted, "store", "spoke1").why
     assert any("spoke1" in line for line in unpulled_findings(unrouted))
+
+
+def test_a_spoke_appliance_passes_nothing_that_stays_behind_its_hub(copy):
+    """Flows from the pool and from the hub toward the tunnel segment, the hub's bridge, the
+    pool and the internet are the hub's to carry: none renders on the appliance, and no source
+    NAT row comes with it. The same sources still cross toward the appliance's side, and the
+    appliance's own address on the tunnel is its own traffic."""
+    _spoke_appliance(copy)
+    copy.append("policy.yml",
+                "  pool-bridge: {from: {segment: remote}, to: {segment: edge-bridge}, "
+                "action: allow}\n"
+                "  pool-star: {from: {segment: remote}, to: {segment: star}, action: allow}\n"
+                "  pool-out: {from: {segment: remote}, to: internet, action: allow, "
+                "category: egress}\n"
+                "  hub-pool: {from: {host: anchor1, segment: star}, to: {segment: remote}, "
+                "action: allow}\n"
+                "  fw-asks: {from: {host: fw, segment: star}, to: {segment: edge-bridge}, "
+                "action: allow}\n")
+    site = copy.load()
+    hub_side = [n for s in ("star", "remote", "edge-bridge")
+                for n in (site.segments[s].prefix, site.segments[s].prefix6) if n is not None]
+    own = {ipaddress.ip_network(a.address) for a in addresses(site, "fw") if a.address}
+
+    def stays(value: str) -> bool:
+        net = ipaddress.ip_network(value)
+        return net not in own and any(net.version == p.version and net.subnet_of(p)
+                                      for p in hub_side)
+
+    rules = flows_between_segments(site, own="fw")
+    entering = [r for r in rules if r.interface == "star" and not r.outbound]
+    assert any(r.flow == "manage" and _from_pool(r) for r in entering)
+    # No destinations at all is the internet.
+    assert not [r for r in entering if not r.destinations or any(map(stays, r.destinations))]
+    assert not [row for row in tunnel_sources(site, "fw") if stays(row[2]) and stays(row[3])]
+    asked = [r for r in rules if r.flow == "fw-asks"]
+    assert asked and all(r.outbound for r in asked)
+
+
+def test_a_source_is_translated_only_where_the_far_side_cannot_route_it_back(copy):
+    """box1 is a guest on the hub's bridge: it answers through the hub, so what the hub's entry
+    for the appliance routes back reaches it as itself, as does the appliance's own address on
+    the tunnel. What the entry does not route back leaves on the tunnel address."""
+    _spoke_appliance(copy)
+    copy.append("policy.yml",
+                "  office-box: {from: {segment: office}, to: {segment: edge-bridge}, "
+                "action: allow}\n"
+                "  fw-asks: {from: {host: fw, segment: star}, to: {segment: edge-bridge}, "
+                "action: allow}\n")
+    routed = copy.load()
+    tunnel = next(f"{a.address}/32" for a in addresses(routed, "fw") if a.segment == "star")
+    office = str(routed.segments["office"].prefix)
+    bridge = routed.segments["edge-bridge"].prefix
+
+    def toward_bridge(site, flow):
+        return [s for f, _, s, d in tunnel_sources(site, "fw")
+                if f == flow and ipaddress.ip_network(d).subnet_of(bridge)]
+
+    def admitted(site):
+        return {s for r in host_rules(site, "box1") if r.flow == "office-box" and r.family == 4
+                for s in r.sources}
+
+    assert not toward_bridge(routed, "office-box") and not toward_bridge(routed, "fw-asks")
+    assert admitted(routed) == {office}
+    copy.replace("hosts/anchor1.yml", "- admin\n    - office\n", "- admin\n")
+    unrouted = copy.load()
+    assert toward_bridge(unrouted, "office-box") == [office]
+    assert admitted(unrouted) == {office, tunnel}
+
+
+def test_the_scanners_reach_follows_one_address_behind_a_peer(copy):
+    """The appliance's entry for the hub routes spoke1's one address on the pool, not the pool:
+    the scanner has a path to that address and the appliance passes the pull."""
+    _spoke_appliance(copy, "edge-bridge, {host: spoke1, segment: remote}")
+    site = copy.load()
+    path = pull_path(site, "store", "spoke1")
+    assert not path.why and path.address.segment == "remote"
+    pulled = [r for r in flows_between_segments(site, own="fw")
+              if r.flow == "command-inventory-pull-spoke1-store"]
+    assert {d for r in pulled for d in r.destinations} == {"198.51.100.138/32"}
+    assert all(r.action == "allow" for r in pulled)
