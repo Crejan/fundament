@@ -79,6 +79,7 @@ from .entities import (
     SSH_FORWARDING_CLOSED,
     SSH_FORWARDING_OPEN,
     TUNNEL_ROLES,
+    BackupEntry,
     Site,
     public_file,
     site_option,
@@ -3474,6 +3475,17 @@ def _pack_host(site: Site, pack: str, sources: tuple[str, ...]) -> str:
     return hosts[0] if hosts else ""
 
 
+def _watched_verbs(site: Site, entry: BackupEntry) -> list[dict[str, Any]]:
+    """The entry's prune, check and verify units as the `backup` pack watches them; none where
+    its host installs none (a non-writer, an entry waiting for planned hosts)."""
+    if entry not in backups_on(site, entry.host) or not _level_value(
+            site, entry.host, f"{ROLES_STORAGE}.backup.backup_writer"):
+        return []
+    return [{"verb": verb, "stem": name, "unit": f"{name}.service", "stale_after": stale_after,
+             "stale_seconds": _seconds(stale_after, f"backup {entry.name} {verb}")}
+            for verb, name, stale_after in backup_plan.verb_jobs(entry)]
+
+
 def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
     """The derived targets, the active packs, and what the generated packs read."""
     from .operations import monitored_units, observability_contributions, presence
@@ -3526,6 +3538,7 @@ def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
             "runbook": str(e.settings.get("runbook") or base),
             # preserve publishes no result of a check yet: no rule that could never fire
             "check": e.check is not None and not backup_plan.is_preserve(e),
+            "jobs": _watched_verbs(site, e),
         } for name, e in site.backups.entries.items()},
         "prometheus_runbook_base": base,
     }

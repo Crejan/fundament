@@ -9,4 +9,5 @@ Traps:
 - A reload's exit status lies (ExecReload is a HUP): the handler reads prometheus_config_last_reload_successful.
 - A pack with no template in this role is reported, not rendered: its owner has not shipped it yet.
 - absent() takes no regex: a guard pins one instance, so a pack names one host.
+- A backup's run is aged by its ledger, its prune, check and verify by their unit's job series: `BackupJobMetricsMissing` fires for a unit that has not run yet.
 - NfsClientMountstatsMissing fires per scraped NFS client that is up and reports no successful mountstats collector (`node_scrape_collector_success`), never on a client that is off or mounts nothing at the moment; not rendered where the model scrapes no NFS client.

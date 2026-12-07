@@ -1,5 +1,7 @@
 # Rule pack backup, generated from the model's backups: freshness per source and target,
 # never an aggregate. Producer: fundament-backup, or preserve for an entry on that engine.
+# The run is watched by its ledger; the scheduled prune, check and verify write none, so
+# they are watched by the series every monitored job publishes, whatever the engine.
 groups:
   - name: backup_alerts
     rules:
@@ -53,7 +55,7 @@ groups:
       - alert: BackupCheckCompleted
         # Not a fault: the announcement of a finished check, for an hour, and
         # the only one - a backup role sends no notification of its own. A
-        # check that failed is MonitoredJobFailed as well.
+        # check that failed is SystemdServiceFailed as well.
         expr: |
           fundament_backup_check_duration_seconds{instance="{{ entry.host }}", backup="{{ name }}"}
           and on(instance, backup) (time() - fundament_backup_check_last_run_timestamp_seconds < 3600)
@@ -69,6 +71,40 @@ groups:
             `journalctl -u backup-{{ name }}-check.service` has the run.
 
 {% endif %}
+{% for job in entry.jobs %}
+{% set unit = 'unit="' ~ job.unit ~ '", instance="' ~ entry.host ~ '"' %}
+      - alert: BackupJobStale
+        # The age of the last run, whatever its outcome: a run that fails leaves its unit
+        # failed, which is SystemdServiceFailed.
+        expr: time() - fundament_job_last_run{ {{- unit -}} } > {{ job.stale_seconds }}
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ entry.runbook }}"
+          summary: "The {{ job.verb }} of backup {{ name }} on {{ entry.host }} has not run in {{ job.stale_after }} ({{ job.unit }})"
+          description: >-
+            `systemctl list-timers {{ job.stem }}.timer` on {{ entry.host }} says whether the
+            timer is armed; `journalctl -u {{ job.unit }}` has the last run.
+
+      - alert: BackupJobMetricsMissing
+        # Guards the one above: a job that never ran has no series to age. Gated on the host
+        # being scraped.
+        expr: |
+          absent(fundament_job_last_run{ {{- unit -}} })
+          and on(instance) up{instance="{{ entry.host }}", job="node"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "{{ entry.runbook }}"
+          summary: "The {{ job.verb }} of backup {{ name }} on {{ entry.host }} has published no run ({{ job.unit }})"
+          description: >-
+            Either it has not run since it was installed (`systemctl start --no-block
+            {{ job.unit }}` on {{ entry.host }}, or wait for its schedule) or the unit is
+            not installed at all.
+
+{% endfor %}
 {% else %}
       []
 {% endfor %}

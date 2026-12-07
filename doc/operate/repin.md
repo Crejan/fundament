@@ -1127,6 +1127,18 @@ The dashboards drop their threshold colours in the same release; the alerts keep
 | the converge | the backup host, then the metrics server and the dashboards' host |
 | once per entry on a pool class that states a `check`, after the converge | with a drive of the class attached, as root on the backup host: `systemctl start --no-block backup-<entry>-check.service` (a scrub, which takes hours), or wait for its next scheduled run. Until one has run, series written before lack the label: `ZfsUsbScrubOverdue` sees none of that class's pools |
 
+### A backup's prune, check and restore test raise an alert when they stop
+
+From the release where the `backup` rule pack watches each entry's scheduled `prune`, `check` and
+`verify` ([../observability.md#agreed-with-fundamentstorage](../observability.md#agreed-with-fundamentstorage)).
+No file changes.
+
+| File or step | Change |
+|---|---|
+| the converge | the metrics server |
+| `BackupJobMetricsMissing`, from an hour after it | such a unit has never run on its host: a new entry, or a monthly or quarterly schedule not yet reached. As root on that host `systemctl start --no-block backup-<entry>-<verb>.service` (it does the job's real work: a `prune` deletes what `keep` no longer holds, a `check` reads from the target for hours), or leave it firing until the schedule |
+| `BackupJobStale`, from an hour after it | the last run is older than the block's `stale_after`: the timer or the unit is what to look at (`systemctl list-timers 'backup-*'`) |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

@@ -212,6 +212,14 @@ def _command(entry: BackupEntry, verb: str, metrics: str, wait: int) -> str:
     return " ".join([*words, "--lock-wait", str(wait)])
 
 
+def verb_jobs(entry: BackupEntry) -> list[tuple[str, str, str]]:
+    """(verb, job name, stale_after) of the entry's scheduled prune, check and verify: what
+    `jobs` installs and the monitor watches."""
+    return [(verb, f"backup-{entry.name}-{verb}", str(_required(
+        block, "stale_after", f"backup {entry.name} {verb}")))
+            for verb in VERBS if (block := _block(entry, verb))]
+
+
 def jobs(site: Site, host: str, metrics: str) -> dict[str, dict[str, Any]]:
     """The monitored job of every unit of the host's entries: the run, and the prune, check
     and verify where scheduled."""
@@ -232,22 +240,19 @@ def jobs(site: Site, host: str, metrics: str) -> dict[str, dict[str, Any]]:
                                 seconds(defaults["lock_wait"], "backups.yml lock_wait")),
             "schedules": [{"on_calendar": entry.schedule, "timeout": str(entry.settings["timeout"]),
                            "stale_after": str(entry.settings["stale_after"])}]}
-        for verb in VERBS:
+        for verb, name, stale_after in verb_jobs(entry):
             block = _block(entry, verb)
-            if not block:
-                continue
-            where = f"backup {entry.name} {verb}"
             wait = seconds(defaults[f"{verb}_lock_wait"], f"backups.yml {verb}_lock_wait")
             inside = wait + _held(entry, verb) + MARGIN_SEC
-            out[f"backup-{entry.name}-{verb}"] = {
-                **base, "name": f"backup-{entry.name}-{verb}",
+            out[name] = {
+                **base, "name": name,
                 "description": f"Backup {entry.name}: {verb} of {label}",
                 "command": _command(entry, verb, metrics, wait),
                 "schedules": [{"on_calendar": block["schedule"], "timeout": f"{inside}s",
-                               "stale_after": str(_required(block, "stale_after", where))}]}
+                               "stale_after": stale_after}]}
             if verb == "verify" and is_preserve(entry):
                 # preserve appends the register's line and no more; the kit ran this itself.
-                out[f"backup-{entry.name}-{verb}"]["stop_post"] = VERIFY_EXPORTER
+                out[name]["stop_post"] = VERIFY_EXPORTER
     return out
 
 

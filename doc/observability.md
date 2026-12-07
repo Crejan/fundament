@@ -91,6 +91,11 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
   these; the probe's unit is `fundament-offsite-quota.service`.
 - **Backup pairs.** The `backup` pack selects `target="<kind>:<name>"`, the storage program's
   label, and reads `settings.stale_after` and `settings.runbook`.
+- **Backup jobs.** A scheduled `prune`, `check` and `verify` writes no ledger: the `backup` pack
+  reads its unit's `fundament_job_last_run`, on either engine. `BackupJobStale` fires past the
+  block's own `stale_after`, `BackupJobMetricsMissing` where the unit never published a run. A
+  run that fails is `SystemdServiceFailed`. A host with `backup_writer: false` has no such unit
+  and no such rule.
 - **Off-site on a dashboard.** A backup entry whose target is a repository labels its run's
   `fundament_job_*` series `offsite_provider=<provider>`; the dashboards select by it, never by
   an entry's name, and show an entry from its first run on.
