@@ -879,7 +879,7 @@ the pin moves with no change here. What moves with the release at every site:
 |---|---|
 | `hosts/<host>.yml`, `planned: true` | for each host the site does not install yet; the host keeps its services, flows and derived sets, and no run reaches it. A host that was `parked` only to stay out of a run is planned instead; the services its class provides and the flows from it then load as they do for any host. Remove the word to install |
 | `fundament secret slots` | a limited converge no longer asks for every site-wide slot: it asks for the slots its hosts read and the automation key; a converge of every installed host still asks for all, less those only planned hosts read |
-| `fundament check` | a line per kind for what an installed host would wait on from planned hosts: acknowledge it in `acknowledged.yml` with its reason while the step lasts |
+| `fundament check` | a line per kind for what an installed host would wait on from planned hosts. Leave it open: nothing is acknowledged for a step that is not done yet, and `check` stays red until the hosts are installed, as meant ([../model/findings.md#acknowledged-findings](../model/findings.md#acknowledged-findings)) |
 | `fundament converge` | with no `--limit` and no `--no-hubs`: exactly the installed hosts |
 
 ### A tunnel is rendered from the model and its key slots

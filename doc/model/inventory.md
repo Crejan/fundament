@@ -86,8 +86,9 @@ What a run does for a host other than itself, and what each does with a planned 
 
 `fundament check` says what an installed host would wait on from planned hosts, one line per
 kind ([findings.md#finding-planned-service-waits](findings.md#finding-planned-service-waits),
-[findings.md#finding-planned-backup-waits](findings.md#finding-planned-backup-waits)), and
-leaves out the findings that are about running the host itself (a refused input, no connection,
+[findings.md#finding-planned-backup-waits](findings.md#finding-planned-backup-waits)); the
+lines stay open until the hosts are installed, so `check` is red while a step is outstanding, as
+meant. It leaves out the findings that are about running the host itself (a refused input, no connection,
 a host key's missing half, a delivered appliance's firmware): they come with the installation.
 A cluster member's or a seat's host key line that a planned host's binding needs is a refused
 input on the installed host until the half is committed; plan the cluster whole.

@@ -353,8 +353,9 @@ Listed only.
 planned, not installed yet ([hosts.md#the-states](hosts.md#the-states)). What an installed host
 needs of that type is not there until one of the providers is installed; the rules for it are
 rendered already, so nothing changes at the installation but the service coming up. Not a
-failure of a run. Listed only: acknowledge the line while the site is live in steps, or install
-the host.
+failure of a run. Listed only: the line stays open while the site is live in steps and ends when
+the host is installed; a site's check is red while a step is outstanding, as meant, and the line
+is no entry for `acknowledged.yml` ([below](#acknowledged-findings)).
 
 <a id="finding-planned-backup-waits"></a>
 ### Backup entries whose source is not installed
@@ -415,7 +416,8 @@ findings.
 ## Acknowledged findings
 
 `acknowledged.yml` in the site directory is the site's tracked record of the lines an
-administrator has read and accepted, each with the reason. It lets `fundament check` tell news
+administrator has read and accepted for good, each with the reason; a step not done yet (a
+planned host's lines) is no entry but an open line. It lets `fundament check` tell news
 from what is known; it silences nothing and changes no exit code. The load never reads it (the
 layout admits it, as it does `policy.lock`), and the converge and the pre-flight ignore it: a
 finding the pre-flight refuses on refuses a run whether acknowledged or not.

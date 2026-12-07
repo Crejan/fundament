@@ -198,7 +198,8 @@ loading and its rules leave `policy.lock`, to come back at the installation.
   no run until the host is installed.
 - `fundament check` says once per kind what an installed host would wait on from the planned
   ones ([../model/findings.md#finding-planned-service-waits](../model/findings.md#finding-planned-service-waits)).
-  Acknowledge the line while the step lasts, or install the host.
+  The line stays open until the host is installed: `check` is red while a step is outstanding,
+  as meant, and `acknowledged.yml` is for what is accepted for good, not for a step not done yet.
 - Installing a host is removing `planned: true`: commit, then converge it as
   [The order of the first hosts](#the-order-of-the-first-hosts) says. Nothing else in the site changes.
 
