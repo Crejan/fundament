@@ -1,5 +1,6 @@
 """The flow of the operator's hand scripts for the controller account and the closed store
-(tools/probe/controller_account.py, store_closing.py, controller_check.py), against the stand-in
+(tools/probe/controller_account.py, store_closing.py, controller_check.py) and of the probe of the
+touch (touch_probe.py), against the stand-in
 Mac of hand_mac.py: their refusals, their order, their one log with its last line, their cleanup,
 and that no secret reaches the log. This is those scripts' landing check; what only a Mac shows
 (macOS's account creation and dialogs, sudo's PATH and timestamp, the Secure Enclave, the touch
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import os
+import pwd
 import signal
 import stat
 import tomllib
@@ -24,6 +26,7 @@ ACCOUNT = PROBE / "controller_account.py"
 CLOSING = PROBE / "store_closing.py"
 CHECK = PROBE / "controller_check.py"
 SCRIPTS = ["handlib.py", "controller_account.py", "store_closing.py", "controller_check.py"]
+TOUCH = PROBE / "touch_probe.py"
 
 
 @pytest.fixture
@@ -56,7 +59,7 @@ def account_args(mac: Mac, *extra: str) -> list[str]:
 # -- all of them -----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("script", SCRIPTS)
+@pytest.mark.parametrize("script", [*SCRIPTS, "touch_probe.py"])
 def test_the_scripts_run_on_the_python_macos_ships(script):
     """They run before fundament is installed, on the interpreter of the command line tools."""
     source = (PROBE / script).read_text()
@@ -67,6 +70,7 @@ def test_the_scripts_run_on_the_python_macos_ships(script):
     (ACCOUNT, ["--controller", "ctl", "--commit", "abcdef1"]),
     (CLOSING, ["--key", "site.example.org"]),
     (CHECK, ["--controller", "ctl", "--site", ".", "--checkout", "/x"]),
+    (TOUCH, []),
 ])
 def test_no_hand_script_runs_in_an_agent_session(mac, script, args):
     code, out, shown = mac.run(script, *args, "--log-dir", str(mac.log_dir),
@@ -463,3 +467,107 @@ def test_a_file_left_unencrypted_in_the_clone_differs(locked):
     assert code == 1
     assert "secrets.yml" in locked.last_log()
     assert not list(locked.home.glob("fb-trial-*"))  # cleaned on a stop, too
+
+
+# -- the probe of the touch ------------------------------------------------------------------
+
+
+def touch_args(mac: Mac, controller: str, log_dir: Path) -> list[str]:
+    return ["--controller", controller, "--log-dir", str(log_dir), "--shared",
+            str(mac.base / "shared"), "--system-path", mac.system_path, "--wait", "20"]
+
+
+def touch_run(mac: Mac, *answers: str):
+    """The operator's run; every question not answered here gets Enter."""
+    code, _, _ = mac.run(TOUCH, *touch_args(mac, "ctl", mac.log_dir),
+                         answers=[*answers, *[""] * 8])
+    return code, mac.last_log()
+
+
+def logged_in_with_a_finger(mac: Mac, works: str) -> None:
+    mac.put("logged-in", "1")
+    mac.put("fingers", "1")
+    mac.put("se-works", works)
+
+
+def test_the_probe_runs_what_a_logged_out_account_shows_and_names_the_next_step(mac):
+    mac.put("keygen-fails", "sudo")
+    code, log = touch_run(mac)
+    assert code == 0, log
+    assert "result 1-sudo-not-logged-in none: works" in log
+    assert "result 1-sudo-not-logged-in any-biometry: keygen failed" in log
+    assert "the enclave is reached, the finger was the obstacle" in log
+    assert "Add Fingerprint" in log and "2-sudo-logged-in" not in log
+    assert last_line(log).startswith("RESULT: PASS (this stage is done")
+    keys = [line.split()[-1] for line in log.splitlines() if "throwaway keys in" in line]
+    assert keys and not any(Path(k).exists() for k in keys)
+    assert not (mac.base / "shared").exists()
+    assert "AGE-PLUGIN-SE" not in log
+
+
+@pytest.mark.parametrize("works,answer,asuser", [("sudo", "as-is", False),
+                                                 ("asuser", "asuser", True)])
+def test_the_probe_stops_at_the_first_run_that_decides(mac, works, answer, asuser):
+    logged_in_with_a_finger(mac, works)
+    code, log = touch_run(mac)
+    assert code == 0, log
+    assert last_line(log) == f"RESULT: PASS (the answer is known: {answer})"
+    assert ("result 3-asuser-logged-in" in log) == asuser
+    assert "4-own-session" not in log
+    own = f"{mac.home / '.local' / 'bin'}:{mac.system_path}"  # never the caller's PATH
+    ran = [c for c in (mac.state / "sudo-calls").read_text().splitlines() if "-u ctl" in c]
+    assert ran and all(f"-H env PATH={own} " in c for c in ran), ran
+
+
+@pytest.mark.parametrize("works,answer", [("own", "own"), ("", "none")])
+def test_the_own_session_decides_after_both_sudo_runs_failed(mac, works, answer):
+    logged_in_with_a_finger(mac, works)
+    code, log = touch_run(mac)
+    assert code == 0, log
+    assert "open Terminal and type" in log
+    copy = mac.base / "shared" / "touch_probe.py"
+    assert copy.is_file() and stat.S_IMODE(copy.parent.stat().st_mode) == 0o755
+    me = pwd.getpwuid(os.getuid()).pw_name  # the controller's session: this account is it
+    theirs = mac.home / "Library" / "Logs" / "fundament"
+    code, _, _ = mac.run(copy, *touch_args(mac, me, theirs), answers=[""] * 4)
+    assert code == 0, (theirs / "touch-probe.log").read_text()
+    code, log = touch_run(mac)
+    assert code == 0, log
+    assert last_line(log) == f"RESULT: PASS (the answer is known: {answer})"
+    assert not copy.parent.exists()
+
+
+def test_a_controller_shell_in_another_session_is_not_its_own_session(mac):
+    mac.put("console", "somebody-else")
+    me = pwd.getpwuid(os.getuid()).pw_name
+    code, _, _ = mac.run(TOUCH, *touch_args(mac, me, mac.log_dir))
+    log = mac.last_log()
+    assert code == 1 and "result 4-own-session" not in log
+    assert "own session" in last_line(log)
+
+
+def test_where_bioutil_does_not_name_the_account_the_person_is_asked(mac):
+    logged_in_with_a_finger(mac, "sudo")
+    mac.put("bioutil-silent", "1")
+    code, log = touch_run(mac, "n")
+    assert code == 0, log
+    assert "Did you add a fingerprint" in log and "Add Fingerprint" in log
+    assert "result 2-sudo-logged-in" not in log
+
+
+def test_a_missed_dialog_is_run_again(mac):
+    logged_in_with_a_finger(mac, "")
+    code, log = touch_run(mac, "a dialog", "y")
+    assert code == 0, log
+    assert log.count("result 2-sudo-logged-in any-biometry: decrypt failed") >= 2
+    assert log.count("## run 2") == 1
+
+
+def test_a_copy_directory_others_can_write_is_refused(mac):
+    shared = mac.base / "shared"
+    shared.mkdir()
+    shared.chmod(0o777)
+    code, log = touch_run(mac)
+    assert code == 1
+    assert "only this account writes" in last_line(log)
+    assert not list(shared.iterdir())

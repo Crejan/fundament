@@ -135,9 +135,10 @@ class Hand:
     """One run: its log, its current step, its cleanups."""
 
     def __init__(self, name: str, log_dir: Path | None = None, dry_run: bool = False,
-                 tolerance: float = 15.0, to_file: bool = True):
+                 tolerance: float = 15.0, to_file: bool = True, one_file: bool = False):
         """`to_file` False: the run's lines go to the terminal only, for a child of a run
-        whose parent logs them (the controller account's half of the set-up)."""
+        whose parent logs them (the controller account's half of the set-up). `one_file`: every
+        run appends to `<name>.log`, for a script that goes on over several runs."""
         self.name = name
         self.dry_run = dry_run
         self.tolerance = tolerance
@@ -152,7 +153,8 @@ class Hand:
             directory = log_dir if log_dir is not None else passwd_home() / LOG_DIR
             directory.mkdir(parents=True, exist_ok=True)
             os.chmod(directory, 0o700)
-            self.path = directory / f"{name}-{stamp}-{os.getpid()}.log"
+            self.path = directory / (f"{name}.log" if one_file
+                                     else f"{name}-{stamp}-{os.getpid()}.log")
             self.file = open(self.path, "a", buffering=1)  # noqa: SIM115 - closed in main()
             os.chmod(self.path, 0o600)
 

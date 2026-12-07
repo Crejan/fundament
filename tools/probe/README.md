@@ -152,3 +152,37 @@ what to expect. What they run as the controller account is found on that account
 
 Their landing check is `tests/test_hand_scripts.py`, which runs them against the stand-in Mac of
 `tests/hand_mac.py`. Only a Mac shows what the page lists under "What was and was not run".
+
+## The touch of the controller account
+
+`touch_probe.py`: whether a Secure Enclave key of the controller account answers a touch, and in
+which kind of run. Run once, in your own account, an administrator, at the Mac's own screen, in the
+product's checkout, with `age` and `age-plugin-se` installed (Python 3.9, `handlib.py` beside it):
+
+```
+python3 tools/probe/touch_probe.py
+```
+
+(`--controller C` where the account is not `controller`.) It says beforehand what to watch, finds its
+stage and runs what that stage can show: 1 started with `sudo`, the account not logged in; 2 with
+`sudo`, logged in; 3 under `sudo launchctl asuser`; 4 in the account's own session. Each run tries
+throwaway keys with access control `none` and `any-biometry` and removes them; nothing of the store
+is touched. Where only a person can go on (log the account in by fast user switching, add one
+finger, switch back without logging out, type one short command in its Terminal) it prints the step,
+and the same command run again goes on. It stops at the first run that decides. About 10 minutes.
+
+One log, `~/Library/Logs/fundament/touch-probe.log` (public data only; run 4 writes its own in the
+controller account, which the next run reads); `--again` sets earlier results aside. The end lists
+`result <run> <access control>: <what happened>` and, once known, the meaning, by the
+`any-biometry` lines:
+
+| Last line | What worked | Meaning |
+|---|---|---|
+| `the answer is known: as-is` | run 1 or 2 | the touch works with the run command as it is |
+| `the answer is known: asuser` | run 3 only | the run command needs `sudo launchctl asuser` |
+| `the answer is known: own` | run 4 only | a touch needs the account's own session at every run |
+| `the answer is known: none` | none of 2, 3 and 4 | no touch with a key of that account |
+| `this stage is done` | not known yet | do what NEXT says, then the same command |
+
+Its landing check is part of `tests/test_hand_scripts.py` (what it decides from the commands'
+outputs). Not tried on a Mac: every command's behaviour there.
