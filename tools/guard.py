@@ -24,7 +24,8 @@ the command would:
 - in a Gas City session only: create, move, delete or push one of the operator's
   other refs, which are the tags, the release branches and wip/*. The repository
   names no release branch; the guard takes `release`, `release/...` and
-  `release-...` for one. Refused there:
+  `release-...` for one. main counts as one of these branches there, so that it is
+  not created or moved by its name either. Refused there:
 
     tag                  every use that does not list or verify
     branch               create, -f, -d, -m, -c onto or of one
@@ -289,7 +290,7 @@ def operators(ref: str) -> bool:
 
 
 def operators_branch(name: str) -> bool:
-    return operators(f"refs/heads/{name}")
+    return name == "main" or operators(f"refs/heads/{name}")
 
 
 def without_values(args: list[str], options: set[str]) -> list[str]:
@@ -381,8 +382,9 @@ def push_writes_operators(rest: list[str], repo: Path) -> bool:
 
 
 def operator_writes(repo: Path, verb: str, rest: list[str]) -> bool:
-    """True where a command creates, moves, deletes or pushes a ref of the operator's
-    other than main."""
+    """True where a command creates, moves, deletes or pushes a ref of the operator's.
+    main is seen here only as a branch named or checked out; what writes its ref is
+    refused in every session."""
     if verb == "push":
         return push_writes_operators(rest, repo)
     if verb == "tag":
@@ -580,8 +582,8 @@ def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
     reasons = []
     repo, verb, rest = parse(args, seg_cwd)
     if city and operator_writes(repo, verb, rest):
-        reasons.append(f"git {verb}: tags, release branches and wip/* are the operator's; "
-                       "no agent creates, moves, deletes or pushes one")
+        reasons.append(f"git {verb}: main, tags, release branches and wip/* are the "
+                       "operator's; no agent creates, moves, deletes or pushes one")
     if verb == "push":
         if not city:
             reasons.append("git push: only a Gas City session pushes; outside one the "

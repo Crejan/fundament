@@ -261,6 +261,10 @@ def operators_refs(repo: Path) -> Path:
     "git pull . agent/task:wip/here", "git fetch origin '+refs/heads/*:refs/heads/*'",
     "git push origin wip/here", "git push -u origin HEAD:wip/new",
     "git push origin +refs/heads/wip/here", "git push origin :wip/far",
+    # main, where a command names the branch it creates or moves.
+    "git rebase agent/main main", "git branch main origin/main", "git checkout -b main",
+    "git switch -c main", "git worktree add -b main ../x", "git checkout -t origin/main",
+    "git stash branch main",
 ])
 def test_in_a_city_session_the_guard_refuses_the_operators_refs(
         guard, operators_refs: Path, command: str):
