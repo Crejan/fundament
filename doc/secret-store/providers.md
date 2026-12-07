@@ -629,6 +629,12 @@ passphrase or a host key. Git ranks
 store's repo config has no effect. An ssh setting for the store goes into
 `GIT_SSH_COMMAND` or `~/.ssh/config`.
 
+Inside a converge's play (the gate, a value a task writes) `SSH_AUTH_SOCK`
+names the run's own agent
+([../converge/index.md#hermetic-ansible](../converge/index.md#hermetic-ansible)). A key that
+only the caller's agent holds reaches the store for the refresh before the play and not from
+inside it: give the store a key file that `~/.ssh/config` names, or an `IdentityAgent` there.
+
 `status(remote=True)`
 adds `git ls-remote` and reports `unreachable` when it fails; the gate uses
 that before it creates anything.

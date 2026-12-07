@@ -903,35 +903,48 @@ cd "$(dirname "$0")" && exec sh -c "$last"
 '''
 
 
-@pytest.mark.parametrize("way", ["a path", "the account's ssh command"])
-def test_controller_check_reaches_a_remote_as_the_accounts_git_does(world, tmp_path,
-                                                                    monkeypatch, way):
-    """The checkouts name a URL nobody serves; only the account's git configuration leads from
-    it to the remote (url.insteadOf, and its ssh command). The controller check's two lines,
-    a converge's store refresh and a write's push all get there."""
+def behind_an_alias(world, way: str) -> str:
+    """Both clones name a URL nobody serves; only the account's git configuration leads from it
+    to the remote (url.insteadOf, and its ssh command). Returns the URL it leads to."""
     named = "git@git.invalid:example/store.git"
     for clone in (world.a, world.b):
         world.git(clone, "remote", "set-url", "origin", named)
-    home = Path(os.environ["HOME"])
     if way == "a path":
         reached, extra = str(world.remote), ""
     else:
         ssh = Path(stand_in(world.remote.parent / "alias-ssh", ALIAS_SSH))
         reached = f"deploy-alias:{world.remote.name}"
         extra = f"[core]\n\tsshCommand = {ssh}\n[ssh]\n\tvariant = ssh\n"
-    (home / ".gitconfig").write_text(f'[url "{reached}"]\n\tinsteadOf = {named}\n{extra}')
+    config = Path(os.environ["HOME"]) / ".gitconfig"
+    config.write_text(f'[url "{reached}"]\n\tinsteadOf = {named}\n{extra}')
+    return reached
 
+
+WAYS = ["a path", "the account's ssh command"]
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_the_stores_git_reaches_its_remote_as_the_accounts_git_does(world, way):
+    """A write, a converge's store refresh and the gate's look at the remote."""
+    behind_an_alias(world, way)
+    a, b = world.provider(world.a), world.provider(world.b)
+    a.put(R("site/new"), b"value")
+    assert "fast-forwarded" in b.refresh()
+    assert head(world, world.b) == world.tip()
+    assert a.status(remote=True).usable
+    if way != "a path":
+        calls = (world.remote.parent / "alias-ssh.calls").read_text()
+        assert "deploy-alias git-upload-pack" in calls
+        assert "deploy-alias git-receive-pack" in calls
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_controller_check_reaches_a_remote_as_the_accounts_git_does(world, way):
+    """Its two lines: the store's clone and the site's checkout."""
+    reached = behind_an_alias(world, way)
     a = world.provider(world.a)
     line = str(controller._clone(a, a.status(), None))
     assert line.startswith("ok: store clone:") and ", fresh," in line, line
     assert f"remote {reached}," in line  # the URL that is contacted
-    a.put(R("site/new"), b"value")
-    b = world.provider(world.b)
-    assert "fast-forwarded" in b.refresh()
-    assert head(world, world.b) == world.tip()
-    assert a.status(remote=True).usable
     text, fix = boundary.freshness(world.b)
     assert fix is None and "fresh (ls-remote)" in text, text
-    if way != "a path":
-        calls = (world.remote.parent / "alias-ssh.calls").read_text()
-        assert "deploy-alias git-upload-pack" in calls and "git-receive-pack" in calls
