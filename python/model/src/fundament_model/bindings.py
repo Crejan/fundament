@@ -4038,7 +4038,8 @@ def bind_host_tls(site: Site, host: str) -> dict[str, Any]:
 def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
     """The IKEv2 responder's connections (one per vpn segment that takes certificates), its
     identity, the authorities it admits clients by (the VPN CA and the online signer under it:
-    never the site CA, whose certificate is the server's), where the signer's CRL is fetched,
+    never the site CA, whose certificate is the server's), where the signer's CRL is fetched
+    and the kit whose program fetches it,
     the forward rows of the pools' flows and the sources it translates."""
     from . import responder
     from .ca import crl_url, signer
@@ -4062,6 +4063,7 @@ def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
         "ikev2_responder_crl": {"url": crl_url(site), "root": site.site_ca_vpn or "",
                                 "signer": site.site_ca_intermediate or ""}
         if signer(site) is not None else {},
+        "ikev2_responder_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
         "ikev2_responder_forward": responder.forward_rows(site, host),
         "ikev2_responder_masquerade": responder.masqueraded(site, host),
     }

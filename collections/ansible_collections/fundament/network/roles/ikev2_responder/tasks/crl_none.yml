@@ -1,0 +1,33 @@
+---
+# No online signer, no list: nothing keeps the daemon down, and a list left from a signer that
+# is gone would lapse and refuse every client.
+- name: Look for the timer of a revocation list
+  ansible.builtin.stat:
+    path: /etc/systemd/system/fundament-ikev2-crl.timer
+  register: ikev2_responder_timer_found
+
+- name: Stop the timer of a revocation list
+  ansible.builtin.systemd:
+    name: fundament-ikev2-crl.timer
+    enabled: false
+    state: stopped
+  when: ikev2_responder_timer_found.stat.exists
+
+- name: Remove what a revocation list needed
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/fundament-ikev2-crl.timer
+    - /etc/systemd/system/fundament-ikev2-crl.service
+    - /etc/systemd/system/strongswan.service.d/fundament-crl.conf
+    - /etc/fundament/ikev2-crl.json
+    - /usr/local/sbin/fundament-ikev2-crl
+    - "/etc/swanctl/x509crl/{{ ikev2_responder_crl_name }}"
+    - /etc/fundament/certs.d/ikev2-crl.paths
+  register: ikev2_responder_crl_removed
+
+- name: Reload systemd after the removal
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: ikev2_responder_crl_removed is changed and not ansible_check_mode

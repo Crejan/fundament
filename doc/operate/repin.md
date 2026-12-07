@@ -925,6 +925,22 @@ authority key identifier, one the signer did not sign, or one that lapsed now en
 and places nothing, and so does `fundament ca revoke` for that gateway; before, the list was placed
 and the daemon ignored it. Nothing in the files changes for a list that is good.
 
+### A Linux IKEv2 responder runs only with a current revocation list
+
+From the release where `fundament.network.ikev2_responder` keeps strongSwan down without a current
+list of the online signer
+([../network.md#the-revocation-list-of-a-linux-responder](../network.md#the-revocation-list-of-a-linux-responder)).
+It concerns a site whose `ikev2` service a Linux host provides.
+
+| File or step | Change |
+|---|---|
+| the model files | nothing |
+| a value `ikev2_responder_revocation` at any level | drop it: the option is gone, and the connections say `ifuri` |
+| a value `ikev2_responder_packages` | add `openssl` |
+| `fundament converge --limit <gateway>` | a first converge passes before the signer serves a list and says that the responder admits nobody; the order is [first-install.md#a-gateway-on-a-linux-host](first-install.md#a-gateway-on-a-linux-host) |
+| a gateway converged before | converge it before the next `fundament ca revoke`, which needs the new program on it; a converge or the timer stops a responder whose list is not current |
+| the site's pages for its operator | a signer that is away longer than the list lives (`crl_hours`) now ends the VPN, where before every certificate got in again |
+
 ### A person's Mac backup is delivered by the site
 
 From the release where an off-site provider of kind `zfs-host` may state `person_backups` and a

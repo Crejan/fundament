@@ -57,6 +57,18 @@
   check_mode: false
   when: leaver_vpn_engine == 'opnsense' and (leaver_end | default(false))
 
+# A responder that holds no current revocation list does not run (ikev2_responder), and a
+# daemon that does not run has no tunnel; swanctl would only fail to reach it.
+- name: Ask whether the Linux responder runs
+  ansible.builtin.command:
+    argv: [systemctl, is-active, strongswan]
+  register: leaver_vpn_unit
+  become: true
+  changed_when: false
+  failed_when: leaver_vpn_unit.stdout not in ['active', 'inactive']
+  check_mode: false
+  when: leaver_vpn_engine == 'strongswan'
+
 - name: Read the live tunnels on the Linux responder
   ansible.builtin.command:
     argv: [swanctl, --list-sas]
@@ -64,7 +76,9 @@
   become: true
   changed_when: false
   check_mode: false
-  when: leaver_vpn_engine == 'strongswan' and (leaver_end | default(false))
+  when:
+    - leaver_vpn_engine == 'strongswan' and (leaver_end | default(false))
+    - leaver_vpn_unit.stdout == 'active'
 
 - name: End the person's live tunnels
   ansible.builtin.command:
@@ -102,7 +116,7 @@
   become: true
   changed_when: false
   check_mode: false
-  when: leaver_vpn_engine == 'strongswan'
+  when: [leaver_vpn_engine == 'strongswan', leaver_vpn_unit.stdout == 'active']
 
 - name: Fail where the revocation list did not arrive
   ansible.builtin.fail:

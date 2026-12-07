@@ -266,7 +266,9 @@ refused. A host that holds a newer package than the pin fails the install, namin
 **Revocation.** step-ca's CRL is on (`crl_hours`, default 24, regenerated at two thirds and on
 every revocation), served at `<url>/1.0/crl`. The appliance's `trust` area imports it onto the
 signer's authority, at converge and in the run of a revocation
-([network.md](network.md#the-appliance)). `fundament ca revoke <serial|login>` runs
+([network.md](network.md#the-appliance)). A Linux responder fetches it by a timer as well, and runs
+only while the list it holds is current
+([network.md](network.md#the-revocation-list-of-a-linux-responder)). `fundament ca revoke <serial|login>` runs
 `identity.ca_revoke`: it revokes on the signer's host, then, on every appliance that takes
 persons, imports the list and ends the person's live tunnels, each by itself, and reads them
 again. The run fails naming whatever did not answer or still holds a tunnel, an appliance that

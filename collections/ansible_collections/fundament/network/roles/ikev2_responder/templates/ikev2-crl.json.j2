@@ -1,0 +1,8 @@
+{{ {
+  'url': ikev2_responder_crl.url,
+  'root': '/etc/swanctl/x509ca/fundament-vpn-ca.pem',
+  'signer': '/etc/swanctl/x509ca/fundament-vpn-signer.pem',
+  'crl': '/etc/swanctl/x509crl/' ~ ikev2_responder_crl_name,
+  'unit': 'strongswan',
+  'timeout': ikev2_responder_timeout
+} | to_nice_json }}

@@ -183,6 +183,27 @@ The appliance is not converged. Its plays take `-e fundament_firewall=<host>`
   the run scans it, names the fingerprint and the ref, and exits 3
   ([../converge/index.md#host-keys](../converge/index.md#host-keys)).
 
+## A gateway on a Linux host
+
+Where the site's IKEv2 responder is a Linux host and the site has a `ca` service, the responder
+needs the signer's revocation list and the signer may not exist yet (a guest the gateway itself
+creates). The order is the gateway, its signer, the gateway's list
+([../network.md#the-revocation-list-of-a-linux-responder](../network.md#the-revocation-list-of-a-linux-responder)):
+
+| Step | Command | What you see |
+|---|---|---|
+| 1. the gateway | `fundament converge --limit <gateway> --no-hubs --check`, then without `--check` | the run passes. The check says `the real run fetches <url>. Without a current list the responder is installed and admits nobody`; the real run ends with `The responder is installed and admits nobody: no revocation list is held (no CRL from <url>: <reason>)`. On the host `systemctl is-active strongswan` prints `inactive`, and public SSH is open |
+| 2. the signer | `fundament converge --limit <signer's host> --no-hubs` | `step-ca.service` active |
+| 3. the gateway's list | `fundament converge --limit <gateway> --no-hubs`, or wait: the timer asks every 5 minutes | a changed task `Fetch the CRL from the online signer and let the responder follow it`, no `admits nobody` line; `journalctl -t ikev2-crl` ends with `the list held is current until <time>; a new list; responder started` (from whichever came first). `strongswan` is `active`, and public SSH closes within a minute |
+
+Step 2 needs the controller to reach the signer's host, and the converge dials every host at its
+model address, never at the gateway's public one. A controller whose only way there is a pool of
+this gateway has no way while the responder does not run: give the run another path to that host
+before step 2.
+
+If the line of step 3 stays away, read the reason in `journalctl -t ikev2-crl`: the name does not
+resolve on the gateway, nothing answers at it, or the list is refused with its reason.
+
 ## A site that goes live in steps
 
 The model holds the whole site, and a first step installs part of it. Mark each host of a later

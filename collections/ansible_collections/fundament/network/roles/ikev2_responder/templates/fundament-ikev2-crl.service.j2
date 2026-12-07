@@ -1,0 +1,11 @@
+# Written from the site model; an edit here is overwritten by the next converge.
+[Unit]
+Description=Fetch the IKEv2 responder's revocation list; start or stop the responder to match
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec={{ ikev2_responder_timeout * 8 }}s
+SyslogIdentifier=ikev2-crl
+ExecStart=/usr/local/sbin/fundament-ikev2-crl refresh

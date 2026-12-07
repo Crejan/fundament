@@ -20,7 +20,11 @@ connections {
             auth = pubkey
             id = {{ c.identity }}
             cacerts = {{ ikev2_responder_authorities | map(attribute='name') | join('.pem,') }}.pem
-            revocation = {{ ikev2_responder_revocation }}
+            # A certificate the held list names is refused, and every certificate once that list
+            # has lapsed. Not strict: that asks a list for the signer's own certificate too,
+            # which nobody issues, and refuses every client. With no list at all the daemon
+            # admits, so then it does not run (fundament-ikev2-crl).
+            revocation = ifuri
         }
         children {
             {{ c.name }} {

@@ -8,20 +8,22 @@ that takes certificates (`members`), selected by the remote identity
 segment's resolvers. A client is admitted by the VPN CA and the online signer under it, never the
 site CA. The server's certificate is the host's (`host_tls`, the site CA's, for its public name).
 
-Inputs: bound `ikev2_responder_server_id`, `_connections`, `_authorities`, `_crl`, `_forward`,
-`_masquerade`; `ikev2_responder_packages`, `_ike_proposals`, `_esp_proposals`, `_revocation`,
-`_timeout`.
+Inputs: bound `ikev2_responder_server_id`, `_connections`, `_authorities`, `_crl`, `_kit_prefix`,
+`_forward`, `_masquerade`; `ikev2_responder_packages`, `_ike_proposals`, `_esp_proposals`, `_timeout`.
 
 Traps:
 
 - macOS sends no certificate request, so `send_cert` is `always`; strongSwan's default sends none
   and the Mac fails with "No certificate payload received". Never reset it.
-- The signer's CRL is fetched by the host itself at each converge and in the run of `fundament ca
-  revoke` (`converge_crl.yml`), where the person's live tunnels end too. The default revocation
-  policy `relaxed` fails only a certificate a list names: a list that lapsed (`crl_hours` of the
-  signer) names nothing again, so converge at least that often. Nothing refreshes it between runs.
-  A list the daemon would ignore (no authority key identifier, another authority's, not the signer's
+- With a signer (`_crl`) strongSwan runs only while a current revocation list is held, since it
+  admits a certificate while it holds none: `fundament-ikev2-crl` (the host kit) is the unit's
+  `ExecCondition`, and the converge, `fundament ca revoke` (`converge_crl.yml`) and a 5 minute timer
+  run its `refresh`, which places a new list and starts or stops the unit. A converge passes while
+  no signer answers and says that the responder admits nobody; a revocation run fails then. A list
+  the daemon would ignore (no authority key identifier, another authority's, not the signer's
   signature, lapsed) is refused before it is placed, with its reason.
+- `revocation = ifuri` refuses every certificate once the list lapsed. `strict` refuses every client
+  (no list exists for the signer's own certificate), `relaxed` admits past a lapsed list.
 - The forward chain is an nftables table `inet fundament_ikev2` of this role: a drop for a pool's address
   that did not come out of its tunnel (forged), what a flow from a pool allows, then a drop for the rest
   to and from a pool. It cannot override a drop of another

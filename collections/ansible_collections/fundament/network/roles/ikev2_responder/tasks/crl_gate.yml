@@ -1,0 +1,27 @@
+---
+# Before the package: its install starts the daemon, which must not run without a list. The
+# unit's ExecCondition holds at a boot, an upgrade and a start by hand too.
+- name: Place the gate's program before the unit can start
+  ansible.builtin.include_tasks: crl_program.yml
+
+- name: Create the unit's drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/strongswan.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Keep strongSwan down without a current revocation list
+  ansible.builtin.template:
+    src: strongswan-crl.conf.j2
+    dest: /etc/systemd/system/strongswan.service.d/fundament-crl.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: ikev2_responder_gate
+
+- name: Reload systemd for the drop-in
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: ikev2_responder_gate is changed and not ansible_check_mode

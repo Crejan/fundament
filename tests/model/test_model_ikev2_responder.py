@@ -13,6 +13,7 @@ import jinja2
 import pytest
 import yaml
 
+from fundament_host import ikev2_crl
 from fundament_model.bindings import bind_host_tls, bind_ikev2_responder, bind_wg_fallback_ssh
 from fundament_model.errors import ModelError
 from fundament_model.leaver import holders
@@ -240,12 +241,12 @@ def _crl(issuer_name, issuer_key, *, aki_of=None, lapsed=False):
         serialization.Encoding.PEM).decode()
 
 
-def test_a_crl_the_responder_would_ignore_is_refused_at_the_converge():
+def test_a_crl_the_responder_would_ignore_is_refused_at_the_converge(tmp_path):
     """strongSwan matches a list to its authority by the authority key identifier, verifies it
-    with that authority's key and counts a lapsed one as nothing; under `relaxed` a list it
-    ignores lets a revoked certificate in. The task file both converges and the revocation play
-    run refuses such a list, with the reason, before it is placed. What the daemon does with
-    each list is read in doc/network.md, not run here."""
+    with that authority's key and counts a lapsed one as nothing: a list it ignores lets a
+    revoked certificate in. The appliance's converge (the filter) and the Linux responder's host
+    program (openssl) refuse such a list, with the reason, before it is placed. What the daemon
+    does with each list is read in doc/network.md, not run here."""
     from collection_loader import init_collections
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
@@ -285,16 +286,24 @@ def test_a_crl_the_responder_would_ignore_is_refused_at_the_converge():
     # Without the signer's certificate a list cannot be checked, so it is not placed either.
     assert "cannot be checked" in vpn_crl_refusal(_crl(name, key, aki_of=key), "")
 
-    # Both engines refuse before they place: the assert comes ahead of the task that writes.
-    network = ROLE.parents[1]
-    for role in ("ikev2_responder", "opnsense_converge"):
-        tasks = yaml.safe_load((network / "roles" / role / "tasks/converge_crl.yml").read_text())
-        names = [t["name"] for t in tasks]
-        [refusal] = [t for t in tasks if t["name"] == "Refuse a CRL the daemon would ignore"]
-        assert "vpn_crl_refusal" in refusal["vars"]["_refusal"]
-        placing = [i for i, t in enumerate(tasks) if t["name"] in
-                   ("Place the CRL", "Import the CRL onto the signer's authority")]
-        assert placing and names.index(refusal["name"]) < min(placing), role
+    # The Linux responder's program gives the same answers with openssl.
+    (tmp_path / "signer.pem").write_text(pem)
+    host = ikev2_crl.Responder({"openssl": "openssl", "timeout": 30,
+                                "signer": str(tmp_path / "signer.pem")})
+    listed = tmp_path / "list.pem"
+    for reason, content in {"": _crl(name, key, aki_of=key), **refused}.items():
+        listed.write_text(content)
+        answer = host.refusal(str(listed))
+        assert reason in answer and bool(reason) == bool(answer), reason
+
+    # The appliance refuses before it places: the assert comes ahead of the task that writes.
+    tasks = yaml.safe_load(
+        (ROLE.parent / "opnsense_converge/tasks/converge_crl.yml").read_text())
+    names = [t["name"] for t in tasks]
+    [refusal] = [t for t in tasks if t["name"] == "Refuse a CRL the daemon would ignore"]
+    assert "vpn_crl_refusal" in refusal["vars"]["_refusal"]
+    placing = names.index("Import the CRL onto the signer's authority")
+    assert names.index(refusal["name"]) < placing
 
 
 def _cloud_responder(copy):

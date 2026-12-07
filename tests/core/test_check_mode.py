@@ -106,6 +106,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "failed_when false: a missing program reads as not installed",
     ("network.ptp", "Stop and disable the instances of ports that no longer run PTP"):
         "it loops over unit links found on the host, so each unit exists",
+    ("network.ikev2_responder", "Stop the timer of a revocation list"):
+        "it runs only when the stat found the timer's unit on the host",
     ("network.ptp", "Restart chrony"):
         "chrony is the base role's, installed before this role",
     ("identity.approval_broker", "Read the host's clock"):

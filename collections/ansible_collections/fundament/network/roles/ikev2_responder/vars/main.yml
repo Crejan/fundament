@@ -1,7 +1,9 @@
 ---
 # Constants of the role, never a site's: the host's pair (fundament.linux.host_tls), the file
-# the signer's CRL is placed as and the nftables table.
+# the signer's CRL is placed as, how often it is asked for and the
+# nftables table.
 ikev2_responder_tls_cert: /etc/fundament/tls/host.pem
 ikev2_responder_tls_key: /etc/fundament/tls/host.key
 ikev2_responder_crl_name: fundament-vpn-signer.crl
 ikev2_responder_table: fundament_ikev2
+ikev2_responder_crl_interval: 5min

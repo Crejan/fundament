@@ -1,0 +1,11 @@
+# Written from the site model; an edit here is overwritten by the next converge.
+[Unit]
+Description=Keep the IKEv2 responder's revocation list fresh
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec={{ ikev2_responder_crl_interval }}
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

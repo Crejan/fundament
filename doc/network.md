@@ -788,7 +788,8 @@ record: a departed person's certificate stays valid until it expires, so keep `d
 
 The certificates are the same whichever host terminates IKEv2, the appliance or a Linux host
 ([The IKEv2 responder of a Linux host](#the-ikev2-responder-of-a-linux-host)); the revocation
-list reaches either at each converge and in the run of a revocation.
+list reaches either at each converge and in the run of a revocation, and a Linux host fetches it by
+a timer too ([The revocation list of a Linux responder](#the-revocation-list-of-a-linux-responder)).
 
 A site whose appliance keeps hand-made IPsec leaves `trust` and `ipsec` out of
 `opnsense_converge_areas` and imports the VPN CA by hand (System, Trust, Authorities, without
@@ -1014,13 +1015,13 @@ What it derives, in `fundament_model.responder`:
 | What | From |
 |---|---|
 | connection `ikev2-<segment>`, pool | a vpn segment with `members` whose gateway row is on the host's `ipsec` interface: its prefix, the resolvers it reaches (pushed to the client) |
-| `remote` | `auth = pubkey`, `id = *@<segment>.vpn.<base domain>`, `cacerts` the VPN CA and the online signer under it; never the site CA, which signed the server's certificate; `revocation = relaxed` |
+| `remote` | `auth = pubkey`, `id = *@<segment>.vpn.<base domain>`, `cacerts` the VPN CA and the online signer under it; never the site CA, which signed the server's certificate; `revocation = ifuri` |
 | `local` | the host's certificate (`host_tls`, the site CA's) and the first public name as the identity; `send_cert = always`, which macOS needs |
 | child `local_ts` | the destinations that pool's flows allow (a flow from a group of pools counts for each pool among its sources; a flow toward a host name for none: only the appliance resolves a name), every address where a flow reaches the internet, and the host's own addresses its flows name; empty (the host's address the client dials alone) where the pool has no flow |
 | forward chain | an nftables table `inet fundament_ikev2`: a drop for a pool's address that did not arrive out of its tunnel, the pool's flows in order, then a drop for the rest to and from a pool. Destinations are the segments the host holds an address on and those its WireGuard peers are routed (`allowed`), and the internet |
 | what a pool reaches on the host itself | `cloud_hub_firewall_pool_flows`, of the hub's role: each flow from a pool whose destination is an address of the host (a service the host provides, a segment it holds an address on), as the host's own rule set states it (`host_rules`) |
 | NAT | a pool's traffic to the internet leaves translated to the host's address; toward the site's segments nothing is, so each destination routes the pool back |
-| the signer's CRL | fetched by the host from the signer's https endpoint (checked against the VPN CA), placed under `x509crl` at each converge and in the run of `fundament ca revoke`, which ends the person's live tunnels (`swanctl --terminate`, per IKE SA) |
+| the signer's CRL | fetched by the host from the signer's https endpoint (checked against the VPN CA) at each converge, by a timer and in the run of `fundament ca revoke`, which ends the person's live tunnels (`swanctl --terminate`, per IKE SA); strongSwan runs only while the list held is current ([below](#the-revocation-list-of-a-linux-responder)) |
 
 The connection offers, in this order: IKE `aes256-sha256-modp2048`, ESP `aes256-sha256` with an
 optional DH group (`modpnone`), then strongSwan's own default sets. Read from strongSwan's
@@ -1052,7 +1053,7 @@ The way in when the responder is down: the host is the gateway of the pool the c
 what ends the pool ends the controller's way in. The role `wg_fallback_ssh` runs on every such host
 (a `base` row selected by the same predicate as the responder's) and opens public SSH, the port of
 `wg_fallback_ssh_port`, while `strongswan` is not active: a unit that was never installed, a failed
-start (a refused configuration, a lapsed list under `strict`) and a stop. The first converge arrives at
+start (a refused configuration), a start held back for want of a current revocation list and a stop. The first converge arrives at
 the provider's address; the role lands in phase `harden`, after the hub firewall's default-drop in
 `access` (a session that is open survives the policy), so a run that dies between the two leaves a
 host with neither the door nor the tunnel, as it does for the tunnel's door. SSH on keys only is the host's own `sshd` policy; the door adds no account and no source rule,
@@ -1069,10 +1070,11 @@ Traps:
 
 - strongSwan's default sends no certificate to a client that sends no request; the role sets
   `send_cert = always` and the load of the file must not lose it.
-- The default revocation policy, `relaxed`, fails a certificate only where a list names it. A list
-  that lapsed (the signer's `crl_hours`) names nothing again: converge at least that often, as on
-  the appliance; the option `ikev2_responder_revocation: strict` fails every client instead when no
-  valid list is held.
+- strongSwan admits a certificate while it holds no revocation list at all, under every policy but
+  `strict`, and `strict` refuses every client: it asks a list for the signer's own certificate too,
+  which nobody issues. So the connections say `ifuri`, which refuses a certificate the list names
+  and every certificate once the list has lapsed, and the daemon does not run without a list
+  ([above](#the-revocation-list-of-a-linux-responder)). A site cannot choose another policy.
 - The forward chain cannot override another firewall's drop: only the hub's `FORWARD` policy
   `ACCEPT` lets it work, hence the refusal of ufw.
 - The host must route each pool back: a destination that answers to the pool through its default
@@ -1084,8 +1086,8 @@ Traps:
   without that extension is loaded and listed, yet `relaxed` reads "certificate status is not
   available" and lets the revoked certificate in. step-ca 0.30.2's list carries it (measured on
   that binary: the CRL's identifier equals the subject key identifier of the signer's
-  certificate, which every signer the product mints has), and the converge does not rely on it:
-  the task file `converge_crl.yml` (also the play of `fundament ca revoke`) refuses, before
+  certificate, which every signer the product mints has), and the product does not rely on it:
+  `fundament-ikev2-crl` (the converge, the timer and `fundament ca revoke`) refuses, before
   placing, a list that is no CRL, carries no authority key identifier, names another than the
   online signer's, is not signed by the signer's key or lapsed, each with its reason. The
   appliance's import refuses the same lists.
@@ -1095,10 +1097,50 @@ Traps:
   CA and a certificate under another segment's identity are not; a revoked certificate is refused
   once the list carries the authority key identifier, and one that is not revoked is admitted.
   The ESP child and the forward rules did not run there.
+- Read in a second such run, the responder and a client each a daemon, per policy and what the
+  responder held (`yes` the client got in):
+
+  | `revocation` | no list | lapsed list | current list | list that names the client |
+  |---|---|---|---|---|
+  | `relaxed` | yes | yes | yes | no |
+  | `ifuri` | yes | no | yes | no |
+  | `strict` | no | not run | no | not run |
 - Not verified: a Mac against it, a real tunnel, the ESP traffic and the nftables table, strongSwan
   itself ignoring the lists the refusal names other than the one without an authority key
   identifier, and the strongSwan packages' names on the catalogue's Ubuntu releases (read on
   Debian 13: `strongswan-swanctl`, `charon-systemd`).
+
+### The revocation list of a Linux responder
+
+On a site with a `ca` service the responder runs only while it holds a current list: one the signer
+signed, whose next update lies ahead. `fundament-ikev2-crl`, a program of the host kit, decides it in
+three places:
+
+| Where | What it does |
+|---|---|
+| `ExecCondition` of `strongswan.service` (a drop-in the role writes before it installs the package) | without a current list the unit stays inactive: at the install, a boot, an upgrade, a start by hand |
+| `fundament-ikev2-crl.timer`, every 5 minutes | fetches the list, places and loads a new one, starts the enabled unit where a current list is held and stops it where none is |
+| the converge and `fundament ca revoke` | the same, at once |
+
+A converge passes while no signer answers and says so: the responder is installed, admits nobody,
+and public SSH is open ([the door](#the-ikev2-responder-of-a-linux-host)). A signer that answers
+with a list the daemon would ignore fails the run, and so does a signer that does not answer
+`fundament ca revoke`. The timer's unit stands `failed` while the signer does not answer;
+`journalctl -t ikev2-crl` says why. The order of a site's first run is
+[operate/first-install.md#a-gateway-on-a-linux-host](operate/first-install.md#a-gateway-on-a-linux-host).
+
+- A signer that is away longer than the list lives ends the VPN: the responder stops, every tunnel
+  ends and public SSH opens. The signer renews its list at two thirds of `crl_hours` (default 24), so
+  that is between a third of it and all of it, and the alert `CrlStale` fires. Raise `crl_hours` where
+  the signer may be down longer.
+- To hold the responder down by hand, `systemctl disable --now strongswan`: the timer starts only an
+  enabled unit. The next converge enables it again.
+- The signer's name is resolved by whatever resolves names on the host.
+- A site without a `ca` service has no list: the unit is not gated and no timer runs.
+- Not verified: the drop-in, the timer and the start on a real host with strongSwan. The role ran
+  under `ansible-playbook` in a user namespace with stand-ins for apt, systemd and swanctl; that
+  systemd leaves a unit inactive, and answers its start with success, where `ExecCondition` fails
+  was read on systemd 257.
 
 ## What a site provides
 
@@ -1142,7 +1184,7 @@ Traps:
 | `public/site/ca/vpn.pub` | site, committed | file | the authority IPsec takes persons from; `trust` imports it |
 | `members` on a vpn segment gatewayed on an `ipsec` interface | `segments.yml` | group | who gets a certificate that opens its pool; without it the pool has no connection |
 | an `ipsec` interface without a `key` on a managed Linux host that provides `ikev2`, the gateway row of each vpn segment it terminates | `hosts/<host>.yml`, `attachments/` | interface | the responder of [a Linux host](#the-ikev2-responder-of-a-linux-host); its firewall must leave forwarding to the role (class `cloud-hub`) |
-| `ikev2_responder_revocation`, `_ike_proposals`, `_esp_proposals` | level | str | strongSwan's revocation policy and the proposals the connections offer |
+| `ikev2_responder_ike_proposals`, `_esp_proposals` | level | str | the proposals the connections offer |
 | `opnsense_converge_cert_days`, `_cert_renew_days` | level | int | the server certificate's validity and renewal |
 | `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |

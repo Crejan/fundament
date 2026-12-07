@@ -38,6 +38,8 @@ fundament-anchor-apply = "fundament_host.anchor:apply_main"
 fundament-cert-expiry = "fundament_host.certs:expiry_main"
 fundament-ca-revoke = "fundament_host.certs:revoke_main"
 fundament-ca-sign = "fundament_host.certs:sign_main"
+# fundament.network: the IKEv2 responder's revocation list and its right to run
+fundament-ikev2-crl = "fundament_host.ikev2_crl:main"
 # fundament.workstation: with the seat manager's forced command and place's dcv adapter
 fundament-seat-command = "fundament_host.seat_command:main"
 fundament-place-dcv = "fundament_host.place_dcv:main"

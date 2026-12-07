@@ -67,6 +67,7 @@ def test_pyproject_contract():
         "fundament-cert-expiry": "fundament_host.certs:expiry_main",
         "fundament-ca-revoke": "fundament_host.certs:revoke_main",
         "fundament-ca-sign": "fundament_host.certs:sign_main",
+        "fundament-ikev2-crl": "fundament_host.ikev2_crl:main",
         "fundament-nic-tune": "fundament_host.nictune:main",
         "fundament-seat-command": "fundament_host.seat_command:main",
         "fundament-place-dcv": "fundament_host.place_dcv:main",

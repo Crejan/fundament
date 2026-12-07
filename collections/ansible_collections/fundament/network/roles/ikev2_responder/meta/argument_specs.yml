@@ -5,8 +5,9 @@ argument_specs:
     description:
       - Installs strongSwan (swanctl, charon-systemd), writes one connection per vpn segment that
         takes certificates, selected by the remote identity C(<login>@<segment>.vpn.<base domain>),
-        admits clients by the VPN CA alone, delivers the online signer's revocation list and
-        loads the configuration. Its forward chain is an nftables table of its own. The server's
+        admits clients by the VPN CA alone, delivers the online signer's revocation list, keeps
+        it fresh by a timer and runs strongSwan only while that list is current, and loads the
+        configuration. Its forward chain is an nftables table of its own. The server's
         certificate is the host's (C(fundament.linux.host_tls)). Never generates a key.
     options:
       ikev2_responder_server_id:
@@ -64,6 +65,11 @@ argument_specs:
         description: The online signer's CRL, C(url), the C(root) it is fetched by and the
           C(signer) certificate that issues it, which a list is checked against before it is
           placed; empty for none. Fetched by the host itself. Bound.
+      ikev2_responder_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, whose C(fundament-ikev2-crl) fetches the revocation
+          list and decides whether the responder runs. Bound.
       ikev2_responder_forward:
         type: list
         elements: dict
@@ -132,8 +138,9 @@ argument_specs:
       ikev2_responder_packages:
         type: list
         elements: str
-        default: [strongswan-swanctl, charon-systemd]
-        description: The distribution's strongSwan packages.
+        default: [strongswan-swanctl, charon-systemd, openssl]
+        description: The distribution's strongSwan packages, and openssl, which reads the
+          revocation list.
       ikev2_responder_ike_proposals:
         type: str
         default: aes256-sha256-modp2048,default
@@ -143,13 +150,7 @@ argument_specs:
         type: str
         default: aes256-sha256-modp2048-modpnone,default
         description: The ESP proposals; the DH group is optional, for a client that asks PFS.
-      ikev2_responder_revocation:
-        type: str
-        default: relaxed
-        choices: [relaxed, ifuri, strict]
-        description: strongSwan's revocation policy for a client's certificate. C(relaxed) fails
-          only where a list names the certificate; C(strict) also where no valid list is held.
       ikev2_responder_timeout:
         type: int
         default: 30
-        description: Seconds the fetch of the CRL waits.
+        description: Seconds the fetch of the CRL and each command of its program may take.

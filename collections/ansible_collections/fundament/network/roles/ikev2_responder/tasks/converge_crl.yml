@@ -1,58 +1,101 @@
 ---
-# The online signer's CRL onto the host: fetched by the host itself from the signer over
-# https, checked against the VPN CA's root, refused where the daemon would ignore it, and
-# loaded when it differs from the one held. The play of `fundament ca revoke` includes this
-# file too, so a revocation does not wait for a converge. A list that did not arrive fails
-# the run.
-# The VPN CA's root is the authority the signer's own certificate stands under; it is placed
-# first, so a revocation run does not wait for a converge to have placed it.
-- name: Place the VPN CA's root the fetch checks the signer by
+# The online signer's CRL onto the host, and the responder following it: the host fetches the
+# list itself over https checked against the VPN CA's root, refuses one the daemon would ignore,
+# loads it, and starts strongSwan where a current list is held, or stops it where none is
+# (fundament-ikev2-crl, which the unit's timer runs too). The play of `fundament ca revoke`
+# includes this file, so a revocation does not wait for a converge or the timer; there a list
+# that did not arrive fails the run. The converge sets `ikev2_responder_crl_may_wait`: a signer
+# that does not answer yet is reported, not failed.
+# The two certificates are placed here, so a revocation run does not wait for a converge to
+# have placed them.
+- name: Place the VPN CA's root and the online signer's certificate
   ansible.builtin.copy:
-    content: "{{ ikev2_responder_crl.root | trim }}\n"
-    dest: /etc/swanctl/x509ca/fundament-vpn-ca.pem
+    content: "{{ item.pem | trim }}\n"
+    dest: "/etc/swanctl/x509ca/{{ item.name }}.pem"
     owner: root
     group: root
     mode: '0644'
+  loop:
+    - {name: fundament-vpn-ca, pem: "{{ ikev2_responder_crl.root }}"}
+    - {name: fundament-vpn-signer, pem: "{{ ikev2_responder_crl.signer }}"}
+  loop_control:
+    label: "{{ item.name }}"
 
-- name: Fetch the CRL from the online signer
-  ansible.builtin.uri:
-    url: "{{ ikev2_responder_crl.url }}"
-    ca_path: /etc/swanctl/x509ca/fundament-vpn-ca.pem
-    return_content: true
-    timeout: "{{ ikev2_responder_timeout }}"
-  check_mode: false
-  register: ikev2_responder_crl_fetched
+- name: Place the program of the revocation list
+  ansible.builtin.include_tasks: crl_program.yml
 
-# A list the daemon would ignore is no list: under `relaxed` a revoked certificate gets in
-# without a word, so it is refused here and never placed.
-- name: Refuse a CRL the daemon would ignore
-  ansible.builtin.assert:
-    that: _refusal == ''
-    fail_msg: "the CRL of {{ ikev2_responder_crl.url }} {{ _refusal }}"
-    quiet: true
-  vars:
-    _refusal: "{{ ikev2_responder_crl_fetched.content
-                  | fundament.network.vpn_crl_refusal(ikev2_responder_crl.signer) }}"
+- name: Look for the program of the revocation list
+  ansible.builtin.stat:
+    path: /usr/local/sbin/fundament-ikev2-crl
+  register: ikev2_responder_crl_program
 
-# PEM or DER, either loads from x509crl.
-- name: Place the CRL
-  ansible.builtin.copy:
-    content: "{{ ikev2_responder_crl_fetched.content | trim }}\n"
-    dest: "/etc/swanctl/x509crl/{{ ikev2_responder_crl_name }}"
-    owner: root
-    group: root
-    mode: '0644'
-  register: ikev2_responder_crl_placed
-
-# --clear: a list that replaces an older one must not leave the older one loaded.
-- name: Say that the real run loads the list
+# A check run on a host that does not hold the program yet fetches nothing.
+- name: Say that the real run fetches the list
   ansible.builtin.debug:
-    msg: "swanctl --load-creds --clear: the revocation list is loaded"
-  when: [ansible_check_mode, &load_when ikev2_responder_crl_placed is changed]
+    msg: >-
+      check mode: the real run fetches {{ ikev2_responder_crl.url }}. Without a current list the
+      responder is installed and admits nobody, and public SSH stays the way in. Where no signer
+      serves yet: converge the signer's host, then this host again.
+  when: ansible_check_mode and not ikev2_responder_crl_program.stat.exists
   changed_when: true
 
-- name: Load the list
+- name: Fetch the CRL from the online signer and let the responder follow it
   ansible.builtin.command:
-    argv: [swanctl, --load-creds, --clear]
-  changed_when: true
-  when: *load_when
+    argv:
+      - /usr/local/sbin/fundament-ikev2-crl
+      - refresh
+      - --mode
+      - "{{ 'check' if ansible_check_mode else 'apply' }}"
+  register: ikev2_responder_crl_run
+  check_mode: false
+  # The program answers one JSON object whatever it found; what in it fails the run is below.
+  failed_when: ikev2_responder_crl_run.stdout | default('') == ''
+  changed_when: >-
+    ['changed', 'started', 'stopped']
+    | select('in', ikev2_responder_crl_run.stdout | default('{}', true) | from_json
+             | dict2items | selectattr('value') | map(attribute='key'))
+    | list | length > 0
+  when: not (ansible_check_mode and not ikev2_responder_crl_program.stat.exists)
+
+- name: Read the program's answer
+  ansible.builtin.set_fact:
+    ikev2_responder_crl_answer: "{{ ikev2_responder_crl_run.stdout | from_json }}"
+  when: not (ansible_check_mode and not ikev2_responder_crl_program.stat.exists)
+
+# A list the daemon would ignore is no list: it is never placed, and the run says why.
+- name: Refuse a CRL the daemon would ignore, and a step that failed
+  ansible.builtin.assert:
+    that:
+      - ikev2_responder_crl_answer.refused == ''
+      - ikev2_responder_crl_answer.error == ''
+    fail_msg: >-
+      {{ ('the CRL of ' ~ ikev2_responder_crl.url ~ ' ' ~ ikev2_responder_crl_answer.refused)
+         if ikev2_responder_crl_answer.refused else ikev2_responder_crl_answer.error }}
+    quiet: true
+  when: not (ansible_check_mode and not ikev2_responder_crl_program.stat.exists)
+
+- name: Fail where the list did not arrive
+  ansible.builtin.assert:
+    that: ikev2_responder_crl_answer.fetched | bool
+    fail_msg: "{{ ikev2_responder_crl_answer.why }}"
+    quiet: true
+  when:
+    - not (ansible_check_mode and not ikev2_responder_crl_program.stat.exists)
+    - not (ikev2_responder_crl_may_wait | default(false))
+
+- name: Create the watch directory
+  ansible.builtin.file:
+    path: /etc/fundament/certs.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# The list's end is watched like a certificate's: past it the responder stops.
+- name: Watch the CRL for expiry
+  ansible.builtin.template:
+    src: certs.paths.j2
+    dest: /etc/fundament/certs.d/ikev2-crl.paths
+    owner: root
+    group: root
+    mode: '0644'

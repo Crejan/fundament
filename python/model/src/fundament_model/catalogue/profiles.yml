@@ -135,7 +135,8 @@ profiles:
       # fundament.network: the IKEv2 responder of a vpn segment, on a Linux host; its server
       # certificate is the host's (host_tls, identity phase).
       - {role: fundament.network.ikev2_responder, phase: service, when: ikev2_responder,
-         os: [debian, ubuntu], bind: ikev2_responder}
+         os: [debian, ubuntu], bind: ikev2_responder, after: [fundament.linux.host_kit],
+         why: "the revocation list's program is a kit program"}
       # The way in to a host whose responder ends the controller's own pool: public SSH opens
       # while the responder does not run, whether the class `wireguard-fallback` is there or not.
       - {role: fundament.network.wg_fallback_ssh, phase: harden, when: ikev2_responder,

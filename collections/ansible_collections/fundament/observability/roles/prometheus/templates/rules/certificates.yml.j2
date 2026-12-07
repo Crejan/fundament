@@ -19,8 +19,8 @@ groups:
         annotations:
           runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
           summary: "{{ '{{ $labels.kind }}' }} certificate {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} expires in {{ '{{ $value | humanizeDuration }}' }}"
-      # The CRL a host's tlshd reads is past its nextUpdate: no run has signed a new one. tlshd of
-      # Ubuntu 26.04 still enforces the list it has.
+      # A CRL a host reads is past its nextUpdate: no newer one reached it. tlshd of Ubuntu 26.04
+      # still enforces the list it has; an IKEv2 responder stops.
       - alert: CrlStale
         expr: time() > fundament_crl_next_update_seconds
         for: 15m
@@ -28,7 +28,7 @@ groups:
           severity: critical
         annotations:
           runbook_url: "{{ prometheus_runbook_base }}/tasks/duties.md"
-          summary: "CRL {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} is past its nextUpdate: the host has not converged for longer than the list lives, so a revocation made since is missing there"
+          summary: "CRL {{ '{{ $labels.path }}' }} on {{ '{{ $labels.instance }}' }} is past its nextUpdate: no newer list reached the host for longer than the list lives (no converge, or no answer of the signer an IKEv2 responder asks), so a revocation made since is missing there"
       - alert: CertificateUnreadable
         expr: fundament_cert_unreadable == 1
         for: 1h

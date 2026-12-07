@@ -1,0 +1,3 @@
+#!/bin/sh
+# Written from the site model; an edit here is overwritten by the next converge.
+exec {{ ikev2_responder_kit_prefix }}/current/venv/bin/fundament-ikev2-crl --settings /etc/fundament/ikev2-crl.json "$@"

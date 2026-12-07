@@ -1,4 +1,12 @@
 ---
+- name: Gate the unit on a current revocation list
+  ansible.builtin.include_tasks: crl_gate.yml
+  when: ikev2_responder_crl | length > 0
+
+- name: Remove the gate where no signer keeps a list
+  ansible.builtin.include_tasks: crl_none.yml
+  when: ikev2_responder_crl | length == 0
+
 - name: Install strongSwan
   ansible.builtin.apt:
     name: "{{ ikev2_responder_packages }}"
@@ -75,10 +83,6 @@
     mode: '0644'
   register: ikev2_responder_conf
 
-- name: Place the online signer's revocation list
-  ansible.builtin.include_tasks: converge_crl.yml
-  when: ikev2_responder_crl | length > 0
-
 - name: Write the forward rules
   ansible.builtin.template:
     src: forward.nft.j2
@@ -119,11 +123,48 @@
     - ikev2_responder_rules is changed
     - not (ansible_check_mode and ikev2_responder_install is changed)
 
-- name: Enable and start strongSwan
+- name: Enable strongSwan
   ansible.builtin.systemd:
     name: strongswan
     enabled: true
+  when: not (ansible_check_mode and ikev2_responder_install is changed)
+
+# After the forward rules: the list is what lets the daemon start.
+- name: Place the online signer's revocation list
+  ansible.builtin.include_tasks: converge_crl.yml
+  vars:
+    ikev2_responder_crl_may_wait: true
+  when:
+    - ikev2_responder_crl | length > 0
+    - not (ansible_check_mode and ikev2_responder_install is changed)
+
+- name: Say what the real run does about the revocation list
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run fetches {{ ikev2_responder_crl.url }}. Without a current list the
+      responder is installed and admits nobody, and public SSH stays the way in. Where no signer
+      serves yet: converge the signer's host, then this host again.
+  when:
+    - ikev2_responder_crl | length > 0
+    - ansible_check_mode and ikev2_responder_install is changed
+  changed_when: true
+
+# With a signer, the list's program has started or stopped it.
+- name: Start strongSwan where no signer keeps a list
+  ansible.builtin.systemd:
+    name: strongswan
     state: started
+  when:
+    - ikev2_responder_crl | length == 0
+    - not (ansible_check_mode and ikev2_responder_install is changed)
+
+- name: Ask whether strongSwan runs
+  ansible.builtin.command:
+    argv: [systemctl, is-active, strongswan]
+  register: ikev2_responder_active
+  changed_when: false
+  failed_when: false
+  check_mode: false
   when: not (ansible_check_mode and ikev2_responder_install is changed)
 
 # Credentials, then pools and connections; a connection the model no longer states is
@@ -133,6 +174,7 @@
     msg: "swanctl --load-all: the credentials, pools and connections are loaded"
   when:
     - ansible_check_mode
+    - &running ikev2_responder_active.stdout | default('') == 'active'
     - &load_when >-
       ikev2_responder_conf is changed or ikev2_responder_cert_link is changed
       or ikev2_responder_key_link is changed or ikev2_responder_cas.changed
@@ -142,7 +184,7 @@
   ansible.builtin.command:
     argv: [swanctl, --load-all]
   changed_when: true
-  when: *load_when
+  when: [*running, *load_when]
 
 - name: Read the loaded connections
   ansible.builtin.command:
@@ -150,7 +192,9 @@
   register: ikev2_responder_loaded
   changed_when: false
   check_mode: false
-  when: not (ansible_check_mode and ikev2_responder_install is changed)
+  when:
+    - not (ansible_check_mode and ikev2_responder_install is changed)
+    - *running
 
 # A configuration the daemon did not take is no responder: say so rather than leave it.
 - name: Check that every connection is loaded
@@ -161,4 +205,63 @@
   loop: "{{ ikev2_responder_connections }}"
   loop_control:
     label: "{{ item.name }}"
-  when: not (ansible_check_mode and ikev2_responder_install is changed)
+  when:
+    - not (ansible_check_mode and ikev2_responder_install is changed)
+    - *running
+
+# Last, so its first tick finds the forward rules and the connections in place.
+- name: Install the units that keep the revocation list fresh
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [fundament-ikev2-crl.service, fundament-ikev2-crl.timer]
+  register: ikev2_responder_crl_units
+  when: ikev2_responder_crl | length > 0
+
+- name: Enable and start the revocation list's timer
+  ansible.builtin.systemd:
+    name: fundament-ikev2-crl.timer
+    enabled: true
+    state: "{{ 'restarted' if ikev2_responder_crl_units is changed else 'started' }}"
+    daemon_reload: "{{ ikev2_responder_crl_units is changed }}"
+  when:
+    - ikev2_responder_crl | length > 0
+    - not (ansible_check_mode and ikev2_responder_crl_units is changed)
+
+- name: Say that the real run starts the timer
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the timer fundament-ikev2-crl asks the signer every
+      {{ ikev2_responder_crl_interval }}
+  when:
+    - ikev2_responder_crl | length > 0
+    - ansible_check_mode and ikev2_responder_crl_units is changed
+  changed_when: true
+
+- name: Say that the responder admits nobody yet, and what comes next
+  ansible.builtin.debug:
+    msg: >-
+      The responder is installed and admits nobody: {{ ikev2_responder_crl_answer.held }}
+      {{- ' (' ~ ikev2_responder_crl_answer.why ~ ')' if ikev2_responder_crl_answer.why }}.
+      strongSwan does not run and public SSH stays the way in. Next: converge the signer's host,
+      then this host again; the timer fundament-ikev2-crl asks every
+      {{ ikev2_responder_crl_interval }} too and starts the responder when the first list arrives.
+  when:
+    - ikev2_responder_crl | length > 0
+    - ikev2_responder_crl_answer is defined
+    - not ikev2_responder_crl_answer.current
+
+- name: Say that the signer did not answer and how long the held list lasts
+  ansible.builtin.debug:
+    msg: >-
+      The signer did not answer ({{ ikev2_responder_crl_answer.why }}). The responder runs on the
+      list it holds, current until {{ ikev2_responder_crl_answer.next_update }}; it stops then
+      unless a newer one arrives. A revocation made since that list is not on this host.
+  when:
+    - ikev2_responder_crl | length > 0
+    - ikev2_responder_crl_answer is defined
+    - ikev2_responder_crl_answer.current | bool
+    - not ikev2_responder_crl_answer.fetched

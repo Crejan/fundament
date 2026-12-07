@@ -1,0 +1,5 @@
+# Written from the site model; an edit here is overwritten by the next converge.
+# strongSwan admits a certificate while it holds no revocation list, so without a current one it
+# does not start. A condition that fails leaves the unit inactive, which opens the way in by SSH.
+[Service]
+ExecCondition=/usr/local/sbin/fundament-ikev2-crl gate
