@@ -172,13 +172,13 @@
       "id": 9,
       "type": "table",
       "title": "Backup coverage per dataset (age since last)",
-      "description": "Local = newest sanoid snapshot. USB = last syncoid to an external pool. Off-site = last restic to the offsite store. USB and Off-site are reported per dataset, children included. Empty USB/Off-site cells mean that job has not run since the metric was added - they fill on the next nightly USB / 3-hourly restic run.",
+      "description": "Local = newest sanoid snapshot. USB = last syncoid to an external pool. Off-site = newest success to any off-site repository. USB and Off-site are reported per dataset, children included; a source that is no dataset (a service dump, a tree) has its own row. Empty USB/Off-site cells mean that job has not run since the metric was added - they fill on the next nightly USB / 3-hourly restic run.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 14, "w": 24, "x": 0, "y": 8 },
       "targets": [
         { "refId": "LocalAge", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(dataset) (zfs_dataset_last_snapshot_timestamp > 0)", "format": "table", "instant": true },
         { "refId": "UsbAge", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(dataset) (label_replace(fundament_backup_last_success_timestamp_seconds{target=~\"zpool_class:.*\"}, \"dataset\", \"$1\", \"source\", \"(.*)\"))", "format": "table", "instant": true },
-        { "refId": "ResticAge", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(dataset) (label_replace(fundament_backup_last_success_timestamp_seconds{target=\"restic:f_the hypervisor\"}, \"dataset\", \"$1\", \"source\", \"(.*)\"))", "format": "table", "instant": true },
+        { "refId": "ResticAge", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(dataset) (label_replace(fundament_backup_last_success_timestamp_seconds{target!~\"zpool_class:.*\"}, \"dataset\", \"$1\", \"source\", \"(.*)\"))", "format": "table", "instant": true },
         { "refId": "Size", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(dataset) (zfs_dataset_used_bytes)", "format": "table", "instant": true }
       ],
       "transformations": [
