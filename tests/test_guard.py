@@ -107,7 +107,8 @@ def test_agent_branch_verbs_pass(guard, repo: Path):
 def test_root_checkout_stays_closed(guard, repo: Path, city: str):
     for command in ("git merge agent/task", "git merge --ff-only agent/task",
                     "git rebase agent/task", "git reset --hard", "git cherry-pick abc",
-                    "git switch main", "git checkout -b x", "git branch -d agent/task"):
+                    "git switch main", "git checkout -b x", "git branch -d agent/task",
+                    "git branch --delete agent/task", "git branch --move agent/task x"):
         assert guard(command, repo, city=city).returncode == 2, command
 
 

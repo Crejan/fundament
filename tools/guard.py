@@ -45,7 +45,8 @@ import sys
 from pathlib import Path
 
 SPLIT_RE = re.compile(r"\s*(?:&&|\|\||;|\|)\s*")
-BRANCH_FORCE = {"-f", "--force", "-d", "-D", "-m", "-M", "--delete", "--move"}
+BRANCH_DROP = {"-d", "-D", "-m", "-M", "--delete", "--move"}
+BRANCH_FORCE = BRANCH_DROP | {"-f", "--force"}
 GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 ROOT_ONLY_VERBS = {"commit", "merge", "rebase", "reset", "switch", "checkout",
                    "cherry-pick", "stash", "am", "apply", "revert"}
@@ -170,7 +171,7 @@ def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
     if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED and not city:
         reasons.append(f"git worktree {rest[0]}: only a Gas City session changes "
                        "worktrees; outside one the operator does")
-    if verb == "branch" and any(a in ("-d", "-D", "-m", "-M") for a in rest):
+    if verb == "branch" and BRANCH_DROP & set(rest):
         if is_root_checkout(repo):
             reasons.append(f"git branch {rest[0]} in the root checkout: no branch is "
                            "deleted or renamed from there")
