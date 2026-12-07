@@ -61,23 +61,10 @@ site's inventory needs it, never designed ahead.
 
 ## How the work runs
 
-- One integration branch, `agent/main`, checked out in the root checkout; `main`
-  follows when the operator takes `agent/main` into it. Builders work in parallel
-  worktrees on `agent/<slug>`, one per theme. The orchestrator lands them from the root
-  checkout with `make integrate/<slug>` (rebase, fast-forward; no check per branch).
-- The gates are `make check` and the token check. `make check` runs in the root checkout
-  once several branches have landed, and before the operator takes `agent/main` into
-  `main`. No design note, no numbered decision, no review per unit. Review, hardening
-  and the first release happen once, before the cutover.
+- The gates are `make check` and the token check; the token check is never relaxed.
 - Versions stay 0.x and are not bumped per change.
-- A check that blocks a mechanical port (a surface digest, a load refusal written for
-  a case no site has) is relaxed or removed in the same commit and named in the report;
-  the role is not rewritten around it. The token check is never relaxed.
 - Verification is the acceptance site: it loads, then it converges; what breaks is
-  fixed where it breaks. Tests a port brings along move with it; none are written new
-  unless a defect is found.
-- The operator is asked only about site facts, money and hardware. Design points are
-  taken by the orchestrator.
+  fixed where it breaks.
 
 The builder's report: what moved, what was relaxed, the inputs created, the model facts
 needed.
