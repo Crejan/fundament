@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
 PYTHON ?= python3
 
-# A sandboxed shell may write only inside the checkout and $TMPDIR, and
-# $TMPDIR is shared between sessions; every cache lands in .cache/ here.
+# The uv, Python-download and Ansible caches land in .cache/ of the checkout, not
+# in $TMPDIR, which sessions share.
 export UV_CACHE_DIR ?= $(CURDIR)/.cache/uv
 export UV_TOOL_DIR ?= $(CURDIR)/.cache/uv-tools
 export UV_PYTHON_INSTALL_DIR ?= $(CURDIR)/.cache/uv-python
@@ -11,7 +11,7 @@ export PYTHONDONTWRITEBYTECODE ?= 1
 
 .PHONY: help
 help: ## List every target with its description
-	@grep -hE '^[a-zA-Z0-9_/%.-]+:.*## ' $(MAKEFILE_LIST) \
+	@grep -hE '^[a-zA-Z0-9_/.-]+:.*## ' $(MAKEFILE_LIST) \
 	  | sort \
 	  | awk -F ':.*## ' '{ printf "  %-26s %s\n", $$1, $$2 }'
 
@@ -116,7 +116,7 @@ install: wheels ## Install the CLI with its docs extra and the intake and iso co
 		"$(wildcard $(DIST)/fundament_cli-*.whl)[docs]"
 
 .PHONY: check
-check: wheels lint test ## Everything agent/main must pass once branches have landed, and before main follows
+check: wheels lint test ## Build the wheels, lint and test: the landing check on agent/main (with the token check)
 
 # The docratchet plugin's linter against docslint.toml. The plugin is a checkout of the
 # workspace, not a dependency: the default finds it beside the beads database BEADS_DIR names;
@@ -158,11 +158,3 @@ docs/build: ## Build the reference tree, a fixture site's tree and its user guid
 		--out $(DOCS_BUILD)/example-users
 	uv run --locked python tools/docs_build.py $(DOCS_BUILD)/reference $(DOCS_BUILD)/example \
 		$(DOCS_BUILD)/example-users
-
-.PHONY: worktree/%/add
-worktree/%/add: ## Operator only, unsandboxed: create .claude/worktrees/<slug> on agent/<slug> (from agent/main; BASE=<branch> to stack)
-	$(PYTHON) tools/worktree.py add $* $(if $(BASE),--base $(BASE))
-
-.PHONY: integrate/%
-integrate/%: ## Rebase agent/<slug> onto agent/main and fast-forward agent/main in the root checkout (no check)
-	$(PYTHON) tools/worktree.py integrate $*

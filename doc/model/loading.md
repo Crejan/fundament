@@ -217,8 +217,8 @@ string that may span lines ([roles.md#bindings](roles.md#bindings)).
 
 Every pattern that checks a value (`_check.NAME`, `DOTTED`, `LOGIN`, the
 slot and catalogue row patterns, the hash patterns, the store's ref
-segment, route and kind patterns, `tools/worktree.py`'s slug) is applied
-with `re.fullmatch` and written without `^` and `$`. `$` matches before a
+segment, route and kind patterns) is applied with `re.fullmatch` and
+written without `^` and `$`. `$` matches before a
 trailing newline, so a `match` against `^...$` admitted `name\n`, which
 reached a ref, a path or a config line. A capture that reads a prefix on
 purpose (the hash scheme in `fundament_secrets.kinds`) stays a prefix

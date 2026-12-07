@@ -70,11 +70,6 @@ def run_tool():
 
 
 @pytest.fixture
-def git():
-    return _git
-
-
-@pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """A repository with one commit on main, the root checkout on agent/main
     and one linked worktree on agent/task (from agent/main)."""
@@ -84,8 +79,7 @@ def repo(tmp_path: Path) -> Path:
     _git(root, "config", "user.email", "test@example.org")
     _git(root, "config", "user.name", "Test")
     (root / "README.md").write_text("fixture\n")
-    (root / "Makefile").write_text("check:\n\t@true\n")
-    _git(root, "add", "README.md", "Makefile")
+    _git(root, "add", "README.md")
     _git(root, "commit", "-q", "-m", "fixture")
     _git(root, "switch", "-q", "-c", "agent/main")
     wt = root / ".claude" / "worktrees" / "task"

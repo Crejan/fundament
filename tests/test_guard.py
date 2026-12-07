@@ -103,19 +103,12 @@ def test_agent_branch_verbs_pass(guard, repo: Path):
         assert guard(command, wt).returncode == 0, command
 
 
-def test_root_checkout_stays_closed(guard, repo: Path):
-    for command in ("git merge agent/task", "git rebase agent/task", "git reset --hard",
-                    "git cherry-pick abc", "git switch main", "git checkout -b x"):
-        assert guard(command, repo).returncode == 2, command
-
-
-def test_root_on_agent_main_admits_only_the_landing_fast_forward(guard, git, repo: Path):
-    assert guard("git merge --ff-only agent/task", repo).returncode == 0
-    for command in ("git merge agent/task", "git commit -m x",
-                    "git merge --ff-only main", "git merge --ff-only agent/task agent/x"):
-        assert guard(command, repo).returncode == 2, command
-    git(repo, "switch", "-q", "--detach")
-    assert guard("git merge --ff-only agent/task", repo).returncode == 2
+@pytest.mark.parametrize("city", ["", "ws-1"])
+def test_root_checkout_stays_closed(guard, repo: Path, city: str):
+    for command in ("git merge agent/task", "git merge --ff-only agent/task",
+                    "git rebase agent/task", "git reset --hard", "git cherry-pick abc",
+                    "git switch main", "git checkout -b x", "git branch -d agent/task"):
+        assert guard(command, repo, city=city).returncode == 2, command
 
 
 def test_main_ref_is_protected_from_anywhere(guard, repo: Path):

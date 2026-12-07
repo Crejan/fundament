@@ -14,8 +14,8 @@ collections/ansible_collections/*
 !collections/ansible_collections/fundament
 # Built by `make catalogue/roles` from the roles' argument specs; the wheel ships it.
 python/model/src/fundament_model/catalogue/roles.yml
-# .claude/ is tracked (the fundament plugin, rules, settings); these parts
-# are per-clone state the harness writes.
+# .claude/ is tracked (the fundament plugin, rules); these parts are per-clone
+# state the harness writes.
 .claude/worktrees
 .claude/agent-memory
 .claude/settings.local.json

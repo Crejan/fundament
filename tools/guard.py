@@ -4,31 +4,29 @@
 Reads the hook payload on stdin and exits 2 (block, reason on stderr) when
 the command would:
 
-- push anywhere;
-- commit with --no-verify;
-- add, remove, move or prune a worktree directly (worktrees come from the harness,
-  removal is the operator's workspace cleanup);
-- commit, merge, rebase, reset, switch, checkout, cherry-pick, stash or
-  delete a branch inside the ROOT checkout, which stays on agent/main. The
-  one move admitted there is the landing `git merge --ff-only agent/<slug>`
-  while the root is on agent/main;
+- pass --no-verify;
+- commit, merge, rebase, reset, switch, checkout, cherry-pick, revert, am,
+  apply or stash inside the ROOT checkout, which stays on agent/main, or
+  delete or rename a branch there;
 - commit, merge, rebase, reset, cherry-pick, revert, am or switch branches
   in any checkout whose current branch is main, or move or delete the main
-  ref (update-ref, branch -f/-d/-m) from anywhere.
+  ref (update-ref, symbolic-ref, branch -f/-d/-m) from anywhere;
+- outside a Gas City session only: push, or add, remove, move, prune, lock or
+  unlock a worktree.
 
 `cd <dir> &&` and `VAR=x`/`env` prefixes are followed, and newlines split
 commands. Subshells and `sh -c '...'` are not looked into: the guard is a
-tripwire; the sandbox, the ref hook and the operator are the wall. A heredoc
-line that reads like a git command is inspected too: a false refusal is the
-safe direction.
+tripwire, not a wall. A heredoc line that reads like a git command is inspected
+too: a false refusal is the safe direction.
 
 A Gas City session (GC_SESSION_ID in the hook's environment) may push and change
-worktrees: its polecats hand their branch to the guest-local origin and its
-refinery lands there from a worktree of its own. The rest is refused to it too.
+worktrees: a polecat works in a worktree of its own and pushes its branch to the
+guest-local origin, and the refinery lands it there from a worktree of its own.
+Nothing lands in the root checkout. The rest is refused to it too.
 
-Everything else passes. A command the parser cannot read passes too, with a
-note: a guard that blocks on its own confusion wedges the session, and the
-worst a pass can do here is what the operator's review catches.
+Everything else passes, and so does a hook payload that is no JSON: a guard that
+blocks on its own confusion wedges the session, and the worst a pass can do here
+is what the landing check and the operator catch.
 
 The one exception is git itself: where the guard needs git's answer (is this the
 root checkout, which branch is checked out) and gets none (timeout, error, git
@@ -54,8 +52,6 @@ ROOT_ONLY_VERBS = {"commit", "merge", "rebase", "reset", "switch", "checkout",
 MAIN_BLOCKED = {"commit", "merge", "rebase", "reset", "cherry-pick", "revert", "am"}
 WORKTREE_BLOCKED = {"add", "remove", "move", "prune", "lock", "unlock"}
 INTEGRATION = "agent/main"
-AGENT_BRANCH_RE = re.compile(r"agent/[a-z0-9][a-z0-9-]*")
-LANDING_FLAGS = {"--ff-only", "-q", "--quiet"}
 
 
 # A loaded guest answers slowly; the hook's own limit (60 s) is the ceiling, and a
@@ -119,15 +115,6 @@ def is_commit(repo: Path, name: str) -> bool:
                ok=(0, 1)).returncode == 0
 
 
-def is_landing(verb: str, rest: list[str]) -> bool:
-    """git merge --ff-only agent/<slug>, nothing else on the line."""
-    flags = {a for a in rest if a.startswith("-")}
-    names = [a for a in rest if not a.startswith("-")]
-    return (verb == "merge" and "--ff-only" in flags and flags <= LANDING_FLAGS
-            and len(names) == 1 and names[0] != INTEGRATION
-            and bool(AGENT_BRANCH_RE.fullmatch(names[0])))
-
-
 def git_segments(command: str, cwd: Path) -> list[tuple[Path, list[str]]]:
     """(cwd, tokens) of every git invocation; a `cd` segment moves later cwds."""
     out = []
@@ -176,16 +163,17 @@ def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
     reasons = []
     repo, verb, rest = parse(args, seg_cwd)
     if verb == "push" and not city:
-        reasons.append("git push: nobody pushes; the operator does")
+        reasons.append("git push: only a Gas City session pushes; outside one the "
+                       "operator does")
     if "--no-verify" in args:
         reasons.append("--no-verify: the hooks are the contract, fix what they report")
     if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED and not city:
-        reasons.append(f"git worktree {rest[0]}: worktrees come from the harness "
-                       "and the operator's cleanup removes them")
+        reasons.append(f"git worktree {rest[0]}: only a Gas City session changes "
+                       "worktrees; outside one the operator does")
     if verb == "branch" and any(a in ("-d", "-D", "-m", "-M") for a in rest):
         if is_root_checkout(repo):
-            reasons.append(f"git branch {rest[0]} in the root checkout: branches are "
-                           "removed by the operator's cleanup")
+            reasons.append(f"git branch {rest[0]} in the root checkout: no branch is "
+                           "deleted or renamed from there")
     if verb in ("update-ref", "symbolic-ref") and (
             "refs/heads/main" in rest
             or ("HEAD" in rest and current_branch(repo) == "main")):
@@ -196,19 +184,15 @@ def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
         if "main" in names:
             reasons.append("git branch on main: main moves only by the operator's merge")
     if verb in ROOT_ONLY_VERBS and is_root_checkout(repo):
-        if not (is_landing(verb, rest) and current_branch(repo) == INTEGRATION):
-            reasons.append(f"git {verb} in the root checkout: it stays on {INTEGRATION} "
-                           "and moves only by git merge --ff-only agent/<slug> "
-                           "(make integrate/<slug>); work in the worktree your brief "
-                           "names")
+        reasons.append(f"git {verb} in the root checkout: it stays on {INTEGRATION}; "
+                       "work in a worktree on a branch of your own")
     # Only the verbs that move a branch ask which one is checked out: git status and
     # the like never wait on git here.
     elif (verb in MAIN_BLOCKED or verb in ("switch", "checkout")) \
             and current_branch(repo) == "main":
         if verb in MAIN_BLOCKED:
             reasons.append(f"git {verb} on main: main moves only when the operator "
-                           f"takes {INTEGRATION} into it; work on your agent/<slug> "
-                           "branch")
+                           f"takes {INTEGRATION} into it; work on a branch of your own")
         elif switches_branch(verb, rest, repo):
             reasons.append(f"git {verb} from main: this checkout stays on main")
     return reasons

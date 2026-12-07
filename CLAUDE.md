@@ -42,10 +42,10 @@ site's inventory needs it, never designed ahead.
   care with a new word: choose a name that can be searched for, so that in doubt it
   can still be found and replaced later.
 - `tests/` - contract tests, with fixture sites that name nobody.
-- `tools/` - stdlib-only programs make and the hooks run: `guard.py`, `worktree.py`.
+- `tools/` - the programs make and the hooks run (the guard is `guard.py`), and the
+  probes under `probe/`.
 - `.claude/` - tracked: `skills/fundament/` the repository plugin (the builder, the
-  guard hook), `rules/`, `settings.json`. `worktrees/`, `agent-memory/` and
-  `settings.local.json` are per-clone state.
+  guard hook) and `rules/`. `worktrees/` and `settings.local.json` are per-clone state.
 
 ## The rules that remain
 
@@ -74,26 +74,23 @@ needed.
 ## Working here
 
 - **Everything runs through `make`.** The Makefile redirects the uv, Python-download and
-  Ansible caches into `.cache/` of the checkout, the one place a sandboxed shell may
-  write besides `$TMPDIR`. `make help` is the ground truth.
+  Ansible caches into `.cache/` of the checkout. `make help` is the ground truth.
 - **`$TMPDIR` is shared** between sessions. What you read back goes under the checkout's
   `.cache/` or the session scratchpad.
 - **Shell.** `cd <path> && ...` per command, or `git -C <path>`; shell state does not
   persist.
 - **Worktrees.** For the operator's own sandboxed session on the Mac: it runs neither
-  `git worktree add` nor `remove` (it cannot write `.git/worktrees`).
-  `make worktree/<slug>/add` is for the operator only, and the workspace's
+  `git worktree add` nor `remove` (it cannot write `.git/worktrees`). The workspace's
   `./cleanup --apply` removes finished worktrees. Teardown is not optional: the sandbox
   grows a deny rule per worktree and the shell stops starting past a dozen.
 - **The root checkout** stays on `agent/main`. In that sandboxed session the sandbox
-  protects its `.claude/`: a change to the plugin, rules or settings is made on a branch
-  in a worktree.
+  protects its `.claude/`: a change to the plugin or the rules is made on a branch in a
+  worktree.
 - **The guard hook** (`tools/guard.py`) refuses `--no-verify`, any write to `main`, and
-  in the root checkout every history move and every branch deletion or rename but
-  `git merge --ff-only agent/<slug>` on `agent/main`. Outside a Gas City session
-  (`GC_SESSION_ID` unset) it also refuses `git push` and direct `git worktree` changes.
-  A refusal is not a thing to work around. A hook that cannot run reports a non-blocking
-  error: read it.
+  in the root checkout every history move and every branch deletion or rename. Outside a
+  Gas City session (`GC_SESSION_ID` unset) it also refuses `git push` and direct
+  `git worktree` changes. A refusal is not a thing to work around. A hook that cannot run
+  reports a non-blocking error: read it.
 - **Docs check.** `make docs/check` builds `doc/generated` and lints the docs with docslint.
 - **Tracker.** The handover and reports go into the bead's notes:
   `gc bd update <id> --append-notes "..."` (`--notes` would replace them).

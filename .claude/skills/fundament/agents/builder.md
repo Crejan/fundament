@@ -4,7 +4,6 @@ description: "Code agent for fundament: ports a role, collection or playbook fro
 tools: Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch, Skill, ToolSearch
 model: opus
 color: green
-memory: project
 ---
 # builder
 
@@ -51,8 +50,5 @@ Your final message, terse, English, ASCII hyphens:
 - what was relaxed (check, why);
 - the inputs created;
 - the model facts needed;
-- `make check` and token check results; what did not run.
-
-## Memory
-
-Record traps you hit in this tree (a test harness quirk, an Ansible behaviour that bit you).
+- `make check` and token check results; what did not run;
+- traps you hit in this tree (a test harness quirk, an Ansible behaviour that bit you).
