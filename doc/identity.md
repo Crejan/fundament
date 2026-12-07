@@ -257,6 +257,12 @@ as an admin) and has the `enrol` provisioner sign the request
 It needs the approval broker and a pinned `pledge` as every invitation does. The controller
 signs none where a signer exists.
 
+**The programs** are pinned: `step_ca_version` (`0.30.2-1`) and `step_ca_cli_version` (`0.31.0-1`),
+the exact versions smallstep's apt repository names, so a converge never changes a site's CA
+with the day it runs. The release moves them after reading and measuring the new ones; a site
+that must move earlier states a newer version of its own, and one that states an empty value is
+refused. A host that holds a newer package than the pin fails the install, naming the package.
+
 **Revocation.** step-ca's CRL is on (`crl_hours`, default 24, regenerated at two thirds and on
 every revocation), served at `<url>/1.0/crl`. The appliance's `trust` area imports it onto the
 signer's authority, at converge and in the run of a revocation

@@ -4,6 +4,7 @@ step that revokes."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -116,3 +117,13 @@ def test_the_sign_command_is_the_kit_entry_with_the_enrol_provisioner():
     assert f"{bound['step_ca_kit_prefix']}/current/venv/bin/fundament-ca-sign" in text
     assert "--provisioner enrol" in text and "/etc/step-ca/secrets/enrol.json" in text
     assert "--root /etc/step-ca/certs/root_ca.crt" in text
+
+
+def test_step_ca_installs_exact_package_versions():
+    defaults = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text())
+    for option in ("step_ca_version", "step_ca_cli_version"):
+        assert re.fullmatch(r"\d+\.\d+\.\d+-\d+", defaults[option]), option
+    install = next(t for t in yaml.safe_load((ROLE / "tasks" / "main.yml").read_text())
+                   if t.get("register") == "step_ca_install")
+    assert install["ansible.builtin.apt"]["name"] == [
+        "step-ca={{ step_ca_version }}", "step-cli={{ step_ca_cli_version }}"]

@@ -2,8 +2,10 @@
 # smallstep's apt repository: the signing key pins the source, the version the package.
 step_ca_apt_uri: https://packages.smallstep.com/stable/debian
 step_ca_apt_key_url: https://packages.smallstep.com/keys/apt/repo-signing-key.gpg
-# Empty takes the repository's current release; a version pins both packages.
-step_ca_version: ""
+# The versions the role was read and measured against, one per package: a site's CA does not
+# change its program with the day of a converge. A site moves them by stating a newer one.
+step_ca_version: "0.30.2-1"
+step_ca_cli_version: "0.31.0-1"
 step_ca_login: {}
 step_ca_login_client_id: ""
 step_ca_login_secret: ""

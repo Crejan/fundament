@@ -77,5 +77,9 @@ argument_specs:
         description: Its signing key.
       step_ca_version:
         type: str
-        default: ""
-        description: A package version that pins step-ca and step-cli; empty is the current.
+        default: "0.30.2-1"
+        description: The step-ca package version, exact as the repository names it.
+      step_ca_cli_version:
+        type: str
+        default: "0.31.0-1"
+        description: The step-cli package version, exact as the repository names it.

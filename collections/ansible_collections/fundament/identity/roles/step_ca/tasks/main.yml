@@ -1,4 +1,11 @@
 ---
+- name: Refuse an empty package version
+  ansible.builtin.assert:
+    that: [step_ca_version | length > 0, step_ca_cli_version | length > 0]
+    fail_msg: >-
+      step_ca_version and step_ca_cli_version name an exact package version; the signer is not
+      installed at whatever is current
+
 - name: Add smallstep's repository
   ansible.builtin.include_role:
     name: fundament.linux.apt_source
@@ -9,10 +16,10 @@
     apt_source_components: [main]
     apt_source_key_url: "{{ step_ca_apt_key_url }}"
 
-- name: Install step-ca and step-cli
+# A host holding a newer package than the pin fails here: apt does not downgrade a signer.
+- name: Install step-ca and step-cli at their pinned versions
   ansible.builtin.apt:
-    name: "{{ ['step-ca', 'step-cli'] | map('regex_replace', '$', ('=' ~ step_ca_version)
-              if step_ca_version else '') | list }}"
+    name: ["step-ca={{ step_ca_version }}", "step-cli={{ step_ca_cli_version }}"]
     state: present
     update_cache: "{{ apt_source_changed | default(false) }}"
   register: step_ca_install

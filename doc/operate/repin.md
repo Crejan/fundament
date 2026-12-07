@@ -857,6 +857,17 @@ The seat's NVIDIA driver is the pinned one unless the hand test moves it
 ([../workstation.md#nvidia_desktop](../workstation.md#nvidia_desktop)); `desktop_kiosk`, `kde_desktop` and
 `cloud_node_image` are not changed for 26.04 yet and keep their GDM and GNOME Shell settings.
 
+### The online signer's programs are pinned
+
+From the release where `step_ca` installs `step-ca` 0.30.2-1 and `step-cli` 0.31.0-1 and no longer
+the repository's current release ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)).
+No site file changes. A host of the `ca` service that holds exactly these versions sees no change at
+its next converge. A host that holds an older one is moved to them by the converge, and the signer
+restarts once; its keys, certificates and `/var/lib/step-ca` stay. A host that holds a newer one
+(the repository moved on before the release did) fails the install: state
+`step_ca_version` or `step_ca_cli_version` as the newer version in a class or the host's `params`, or
+downgrade by hand first (`apt-get install step-ca=0.30.2-1`), after a copy of `/var/lib/step-ca`.
+
 ### A host that is not installed yet stays in the model
 
 From the release with `planned: true` in a host file ([../model/inventory.md#planned-hosts](../model/inventory.md#planned-hosts)).

@@ -12,15 +12,18 @@ own. The CRL is on; `/usr/local/sbin/fundament-ca-revoke` revokes a serial or a 
 certificates, and with `--issued` prints those still valid (`fundament ca list`).
 
 Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_login_client_id`,
-`_login_secret`, `_revoke_provisioner`, `_enrol_provisioner`, `_vpn_days`, `_crl_hours`, `_intermediate_days`,
-`_intermediate_renew_days`, `_kit_prefix`; `step_ca_version`, `step_ca_apt_uri`,
+`_login_secret`, `_revoke_provisioner`, `_enrol_provisioner`, `_vpn_days`, `_crl_hours`,
+`_intermediate_days`, `_intermediate_renew_days`, `_kit_prefix`; `step_ca_version` and
+`step_ca_cli_version` (exact package versions, pinned: 0.30.2-1 and 0.31.0-1), `step_ca_apt_uri`,
 `step_ca_apt_key_url`. State under `/etc/step-ca` (configuration, certificates, keys) and
 `/var/lib/step-ca/db`.
 
-Traps: the person revoke reads the signer's journal (JSON lines, one per issued certificate):
-journald must keep the longest validity. Its `--list` drops what the CRL names, asked of the
-running signer; no CRL, no list. A person removed from a segment's group gets no new
-certificate, but one already issued renews until it is revoked, and nothing else bounds the
-renewals (step-ca 0.30.2 has no setting for a limit; doc/network.md says what one would take).
+Traps: a host that holds a newer package than its pin fails the install; apt does not downgrade
+a signer. The repository's key is fetched from its URL, not checked against a fingerprint. The
+person revoke reads the signer's journal (JSON lines, one per issued certificate): journald must
+keep the longest validity. Its `--list` drops what the CRL names, asked of the running signer; no
+CRL, no list. A person removed from a segment's group gets no new certificate, but one already
+issued renews until it is revoked, and nothing else bounds the renewals (step-ca 0.30.2 has no
+setting for a limit; doc/network.md says what one would take).
 `fundament-ca-sign` uses `step ca token --set-file`; the template `enrol.tpl` reads the
 identities from its claim `names`, not run against step-ca here.
