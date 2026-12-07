@@ -1369,8 +1369,9 @@ The secret gate asks a run for the slots its hosts read (`secret_slots.run_slots
 target's and hub's own, the runner's (the automation key), and no other. A converge that
 reaches every installed host asks, besides, for every site-wide slot (`site/...` but a provider
 slot only controller plays read, every enabled person's, every identity account's), less those
-only planned hosts read, which wait for their installation. A limited run asks for none of
-them: the lookup renders a ref for a host from that host's own set, so a slot no target reads
+only planned hosts read, which wait for their installation, and less every required `stop`
+slot no host of the run reads: the operator is never asked for a value the run cannot use. A limited run asks
+for none of them: the lookup renders a ref for a host from that host's own set, so a slot no target reads
 would be no use to it. A slot a planned host's converge writes is asked of no run.
 
 `targets.tier_roles` gives per tier one role order that every managed host's role list is a

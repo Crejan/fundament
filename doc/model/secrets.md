@@ -417,8 +417,11 @@ runner itself reads (the automation key: a class slot that states
 `read_by: the runner`) and, where the run reaches every installed host,
 every `site/` ref but a [written one](#a-slot-a-converge-writes), every `person/` ref
 (people are the directory's, not a host's) and the refs of every identity account,
-less those only planned hosts read ([inventory.md#planned-hosts](inventory.md#planned-hosts)):
-they wait for the installation. A limited run gates none of the site-wide ones that no host of
+less those only planned hosts read ([inventory.md#planned-hosts](inventory.md#planned-hosts)),
+which wait for the installation, and less every required `stop` slot: a value the operator has to bring is
+gated only where a host of the run reads it, whichever run it is. A guest segment's portal
+secret under an external issuer, which goes onto the appliance by hand, is so asked by no run.
+A limited run gates none of the site-wide ones that no host of
 it reads: a lookup renders a ref for a host from its own scope alone, so one more would be of
 no use to it. A slot only a planned host's converge writes is gated by no run. One
 scope for both, so what the gate creates and what a lookup may read

@@ -330,8 +330,9 @@ only. [../observability.md](../observability.md).
 that is not parked (a product role's binding or a site role's `secrets`), no controller play
 reads, and whose row states no reader (`read_by`:
 [secrets.md#who-reads-a-slot](secrets.md#who-reads-a-slot)). The line names the slot, what
-derives it and what the gate does with it. A required `stop` slot still stops a converge that has
-no value for it. Bind the role that reads it, drop what derives it, or acknowledge the line with
+derives it and what the gate does with it. A required `stop` slot a host of a run holds in its
+scope still stops that converge while it has no value; one no host holds is asked by no run, and
+its line says so. Bind the role that reads it, drop what derives it, or acknowledge the line with
 the reason. Listed only.
 
 <a id="finding-appliance-no-subscription"></a>

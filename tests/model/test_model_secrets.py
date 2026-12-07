@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 from site_role_secrets import samba_role
@@ -330,6 +331,21 @@ def test_a_pointer_of_a_run_resolves_to_its_owner(copy):
     assert "service/wiki/admin-password" in refs
     assert "host/desk1/disk-passphrase" not in refs
     assert list(refs) == sorted(refs)
+
+
+@pytest.mark.parametrize("name", ["example", "example-two", "example-hosted", "example-home"])
+def test_a_run_asks_no_secret_that_none_of_its_hosts_reads(name):
+    from fundament_model import host_slots, load_site, run_slots
+    from fundament_model.secret_slots import derive, installed_hosts, runner_slots
+
+    site = load_site(Path(__file__).parent / "fixtures" / "sites" / name)
+    slots, _, _ = derive(site)
+    # What the gate asks the operator for: a required value it neither makes nor mints.
+    asks = {d.ref for d in slots if d.slot.gate == "stop" and d.slot.required}
+    whole = installed_hosts(site)
+    for targets in (whole, *({host} for host in sorted(whole))):
+        read = runner_slots(site).union(*(host_slots(site, host) for host in targets))
+        assert set(run_slots(site, targets)) & asks <= read, sorted(targets)
 
 
 # -- who reads a slot --------------------------------

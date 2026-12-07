@@ -53,8 +53,8 @@ Explained in `model/findings.md#finding-slot-unread`.
 - slot host/probe/wireguard-wg0 (wireguard probe/wg0): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot person/carol/smb-password/smbfiles (service type smb service smbfiles): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot person/dave/smb-password/smbfiles (service type smb service smbfiles): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
-- slot service/cloud-license/isv-settings (service type dcv-license): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
-- slot service/cloud-license/license-file (service type dcv-license): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot service/cloud-license/isv-settings (service type dcv-license): nothing on this site reads it, and no run asks for a value; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot service/cloud-license/license-file (service type dcv-license): nothing on this site reads it, and no run asks for a value; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot site/provider/far-box/probe-key (provider far-box): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 
 ## Delivered appliances without business firmware

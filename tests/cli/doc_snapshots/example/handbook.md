@@ -58,7 +58,7 @@ Explained in [`model/findings.md#finding-slot-unread`](product/model/findings.md
 - slot host/spoke1/luks-data (volume data): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot service/issuer/dns-env (service type acme-issuer): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 - slot service/wiki/admin-password (service type wiki): nothing on this site reads it, and the gate makes a value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
-- slot site/alerting/ops/bot (receiver ops): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot site/alerting/ops/bot (receiver ops): nothing on this site reads it, and no run asks for a value; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 
 ## Delivered appliances without business firmware
 
@@ -528,7 +528,7 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `host/robot1/ssh-host-key` | text | yes | [robot1](hosts/robot1.md) | no source stated |
 | `service/issuer/dns-env` | record | yes | [acme1](hosts/acme1.md) | [The DNS host's account page, API token section](site/doc/secrets-sources.md) |
 | `service/netboot/install-root-hash` | hash | yes | [hv1](hosts/hv1.md) | no source stated |
-| `site/alerting/ops/bot` | blob | yes | every converge | no source stated |
+| `site/alerting/ops/bot` | blob | yes |  | no source stated |
 | `site/bmc/factory` | text | no | every converge | no source stated |
 | `site/estate/lab/notifier` | blob | yes | [spoke1](hosts/spoke1.md) | no source stated |
 | `site/provider/cloudy/bake/token` | text | yes | `cloud.list_cloud_bases` | no source stated |

@@ -37,7 +37,7 @@ Explained in `model/findings.md#finding-entitlement-nobody-holds`.
 
 Explained in `model/findings.md#finding-slot-unread`.
 
-- slot site/portal/guest/oidc-client-secret (portal guest): nothing on this site reads it, and the gate stops a run that has no value for it; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
+- slot site/portal/guest/oidc-client-secret (portal guest): nothing on this site reads it, and no run asks for a value; bind a role that reads it (a site role: `secrets` in its meta/fundament.yml), drop what derives it, or acknowledge it
 
 ## policy.lock and proposed rows
 
@@ -345,7 +345,7 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `service/dashboards/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/handbook/oidc-client-id` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/handbook/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
-| `site/portal/guest/oidc-client-secret` | text | yes | every converge | no source stated |
+| `site/portal/guest/oidc-client-secret` | text | yes |  | no source stated |
 | `site/provider/workspace-ldap/admin-key` | text | no | `identity.offboard`, `identity.onboard`, `identity.person_status` | no source stated |
 | `site/provider/workspace-sso/service-account` | text | yes | [docs](hosts/docs.md) | no source stated |
 

@@ -20,7 +20,7 @@ from .controller_reads import controller_refs
 from .entities import Site
 from .profile_table import input_roles, params_for
 from .query import providers
-from .secret_slots import derived_from, row_keys
+from .secret_slots import derived_from, host_slots, row_keys
 
 # The inputs that name refs a role writes: naming one there reads nothing.
 _WRITTEN = frozenset({"fundament.edge.zulip.zulip_bots"})
@@ -101,14 +101,18 @@ def unread_slots(site: Site) -> list[str]:
         return (ref in read or _idle(site, parsed.namespace, parsed.entity)
                 or any(ns == parsed.namespace and p.fullmatch(parsed.key) for ns, p in stated))
 
+    # The gate asks for a `stop` value in a run with a host whose scope holds the ref, which is
+    # wider than what a role's input reads.
+    held = {ref for h in running for ref in host_slots(site, h)}
     out = []
     for ref, (derived, source) in sorted(found.items()):
         pointing = [p for p, owner in shared.items() if owner == ref]
         if ref in shared or any(map(taken, (ref, *pointing))):
             continue
         gate = derived.slot.gate
-        ask = ("the gate stops a run that has no value for it" if gate == "stop"
-               and derived.slot.required else "the gate makes a value for it" if gate == "generate"
+        asked = gate == "stop" and derived.slot.required and held & {ref, *pointing}
+        ask = ("the gate stops a run that has no value for it" if asked
+               else "the gate makes a value for it" if gate == "generate"
                else "no run asks for a value")
         out.append(f"slot {ref} ({source}): nothing on this site reads it, and {ask}; bind a "
                    f"role that reads it (a site role: `secrets` in its meta/fundament.yml), drop "

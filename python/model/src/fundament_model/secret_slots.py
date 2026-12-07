@@ -827,13 +827,15 @@ def run_slots(site: Site, targets: Iterable[str],
     """The slots a converge of `targets` and its hub-only `hubs` gates: each host's
     `host_slots`, pointers resolved to their owner, and, only where the run reaches every
     installed host (a whole-site run), the site-wide ones (`site/*`, every person, every
-    identity account), less the setup codes and those only planned hosts read. A `site/` slot
-    the controller plays read (`controller_reads`) is no site-wide one: it reaches a converge
-    through a host that reads it, or as a `generate` slot, which the gate makes. Nor is a slot
-    a converge writes (`written_slots`): the run gates it only where a target writes or reads
-    it, a hub running no role. A limited run asks for what its hosts read and no more: the
-    lookup renders a ref for a host from its own set alone, so a slot no target reads is no
-    use to it. One function for the runner and the pre-flight, which compare it."""
+    identity account), less the setup codes, those only planned hosts read and every required
+    `stop` slot: a value the operator brings is asked only where a host of the run reads it,
+    which the first sentence covers. A `site/` slot the controller plays read
+    (`controller_reads`) is no site-wide one: it reaches a converge through a host that reads
+    it, or as a `generate` slot, which the gate makes. Nor is a slot a converge writes
+    (`written_slots`): the run gates it only where a target writes or reads it, a hub running
+    no role. A limited run asks for what its hosts read and no more: the lookup renders a ref
+    for a host from its own set alone, so a slot no target reads is no use to it. One function
+    for the runner and the pre-flight, which compare it."""
     from .controller_reads import controller_refs  # mesh -> derived -> people read this one
 
     slots, shared, _ = derive(site)
@@ -856,14 +858,15 @@ def run_slots(site: Site, targets: Iterable[str],
     if not installed_hosts(site) <= targets:
         return tuple(sorted(out - unwritten))
     # What a planned host alone reads waits for its installation; a slot no host reads is
-    # asked as ever.
+    # still made where the gate makes it.
+    brought = {d.ref for d in slots if d.slot.gate == "stop" and d.slot.required}
     waiting = {str(shared.get(ref, ref)) for host in sorted(site.hosts)
                if site.hosts[host].planned and converged(site, host)
                for ref in _read_by_host(site, host, (slots, shared), carried=False)} - out
     for ref in {d.ref for d in slots} | set(shared):
         parsed = parse_ref(ref)
         ns, entity = parsed.namespace, parsed.entity
-        if _setup_code(ref) or ref in written:
+        if _setup_code(ref) or ref in written or str(shared.get(ref, ref)) in brought:
             continue
         if (ns == SITE and (ref not in played or ref in made)) or ns == "person" or (
                 ns == "account" and entity in map(ref_entity, identity)):
