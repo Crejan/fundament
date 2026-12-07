@@ -103,10 +103,21 @@ def shares(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
 
 def jumps(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """A guest the controller's path does not route to: its parent's address on a segment
-    both hold to the guest's ssh endpoint there, the hop `guests.connection` takes."""
-    from .guests import controller_segments  # guests reads the rendered flows
+    both hold to the guest's ssh endpoint there, the hop `guests.connection` takes. And a
+    spoke behind the gateway of the controller's pool: the gateway's address on their tunnel
+    segment, the hop a run takes while the gateway's responder is down (`guests.spoke_of`)."""
+    from .guests import controller_segments, spoke_of  # guests reads the rendered flows
 
     reached = controller_segments(site)
+    for host in site.hosts.values():
+        if (found := spoke_of(site, host.name, addresses)) is not None:
+            gateway, seg = found
+            yield f"jump-{gateway}-{host.name}", dict(
+                source=Ref("address", f"{gateway}/{seg}"),
+                target=Ref("service", ssh_service(site, host.name)),
+                origin="jump", hosts=(host.name,), endpoints=("ssh",), segments=(seg,),
+                description=f"The controller reaches {host.name} by ssh through {gateway} while "
+                            f"{gateway}'s responder is down.")
     for host in site.hosts.values():
         if host.placement is None or host.login is not None:
             continue

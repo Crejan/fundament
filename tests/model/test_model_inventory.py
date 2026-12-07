@@ -140,7 +140,7 @@ def test_the_projection(site):
     robot = inv.hosts["robot1"]
     assert robot["fundament_jump"] == {"host": "jump", "address": "192.0.2.67", "user": "root"}
     assert robot["ansible_become"] is False and robot["fundament_roles"] == []
-    assert inv.hosts["spoke1"]["fundament_bootstrap"] == "provider-address"
+    assert inv.hosts["spoke1"]["fundament_public"] == ""
     assert inv.all_vars["ansible_ssh_common_args"] == "-o IdentitiesOnly=yes"
 
 

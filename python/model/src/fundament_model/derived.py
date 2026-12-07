@@ -91,7 +91,8 @@ ADMITS = {
     "fetching its revocation list, to the online signer.",
     "share": "A share's clients to the service that exports it.",
     "jump": "A guest's parent to the guest's ssh, where the controller's path does not "
-            "route to it.",
+            "route to it; a gateway to its spoke's ssh, where the controller's pool ends on "
+            "the gateway.",
     "syslog": "The hosts that run the syslog client to the sink they deliver to.",
     "directory": "The realm's members to each directory service's client endpoints.",
     "license": "A DCV seat's providers to the license service it names.",

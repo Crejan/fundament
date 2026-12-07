@@ -26,7 +26,7 @@ attachments where it sits ([segments.md#attachments](segments.md#attachments)).
 | `vm` | a guest | needs a `placement` with VM keys |
 | `appliance` | the router and firewall | tier `appliance`; the segments whose gateway row it holds are routed ([segments.md#the-gateway-row-and-routing](segments.md#the-gateway-row-and-routing)); its interfaces carry a `key`; it may have a `placement` (a router VM); the product owns no sshd on it |
 | `device` | a switch, a UPS, a provider's router | never projected into the inventory, so no run reaches it; may lease a segment's device range ([segments.md#pools-and-dhcp](segments.md#pools-and-dhcp)) and be a port's `far_end`; never `disposable` |
-| `cloud_vm` | a rented VM | needs a `placement` naming provider and account ([cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement)); reached on its tunnel address; may be a parent |
+| `cloud_vm` | a rented VM | needs a `placement` naming provider and account ([cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement)); reached on its tunnel address, or while that is gone on its public side ([virt.md#connection](virt.md#connection)); may be a parent |
 
 A class may name the kinds it applies to (`kinds`); a host of another kind is
 refused.

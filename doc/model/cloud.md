@@ -40,8 +40,10 @@ so it is the driver's to read, not a model fact. A data volume is a
 hosts only (one volume row shape, [storage.md#volumes](storage.md#volumes)).
 
 The controller reaches a cloud VM on its address on a `vpn` or
-`node-tunnel` segment, with `bootstrap: provider-address` for the first
-contact before the tunnel exists ([virt.md#connection](virt.md#connection)).
+`node-tunnel` segment ([virt.md#connection](virt.md#connection)); before the
+tunnel exists, and while it is gone, at its public name or at the address
+`--at` states
+([../converge/index.md#the-way-to-a-cloud-vm](../converge/index.md#the-way-to-a-cloud-vm)).
 
 ## The template registry
 

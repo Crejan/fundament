@@ -170,7 +170,9 @@ Variables, groups and `all_vars` are the README's; the load-bearing rules:
 - Transport comes from `connection(site, host)`
   ([virt.md#connection](virt.md#connection)): root on a converged host, the
   play target's own login, `pct` through a guest's node, the carrier as a
-  jump, a cloud VM's bootstrap marker. The `pct` connection and its guest
+  jump; `fundament_public`, a cloud VM's public name, and `fundament_behind`
+  `{host, address, user}`, a spoke's gateway, from which a run chooses its way
+  (`inventory.rerouted`). The `pct` connection and its guest
   id variable are `community.proxmox`'s, which the core collection
   declares as a dependency (`galaxy.yml`, with the version range and why).
 - `fundament_os`, `{name, family, release, distributions}`, is on managed hosts
@@ -240,7 +242,7 @@ dotted ones are for the plugin, `NAME` already refuses a dot.
 `check_inventory` refuses, at load:
 
 - a host named in `FIXED_GROUPS` or `RESERVED_HOSTS`;
-- a projected `ansible_host` or jump address (`fundament_jump`) that
+- a projected `ansible_host` or jump address (`fundament_jump`, `fundament_behind`) that
   `inventory.address_refusal` refuses: not an IP address, or loopback,
   unspecified, link-local or multicast. Devices and parked hosts are not
   projected and not checked.

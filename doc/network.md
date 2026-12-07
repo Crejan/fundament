@@ -1053,8 +1053,11 @@ The way in when the responder is down: the host is the gateway of the pool the c
 what ends the pool ends the controller's way in. The role `wg_fallback_ssh` runs on every such host
 (a `base` row selected by the same predicate as the responder's) and opens public SSH, the port of
 `wg_fallback_ssh_port`, while `strongswan` is not active: a unit that was never installed, a failed
-start (a refused configuration), a start held back for want of a current revocation list and a stop. The first converge arrives at
-the provider's address; the role lands in phase `harden`, after the hub firewall's default-drop in
+start (a refused configuration), a start held back for want of a current revocation list and a stop. On a cloud VM the controller
+uses the door by itself, at the host's public name or the address `--at` states, and reaches what lies behind the host through it
+([converge/index.md#the-way-to-a-cloud-vm](converge/index.md#the-way-to-a-cloud-vm);
+[operate/first-install.md#a-site-that-starts-in-the-cloud](operate/first-install.md#a-site-that-starts-in-the-cloud)). The first
+converge arrives at the provider's address; the role lands in phase `harden`, after the hub firewall's default-drop in
 `access` (a session that is open survives the policy), so a run that dies between the two leaves a
 host with neither the door nor the tunnel, as it does for the tunnel's door. SSH on keys only is the host's own `sshd` policy; the door adds no account and no source rule,
 since the controller's public address is not a model value (the existing door is built so). The

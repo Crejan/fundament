@@ -109,6 +109,7 @@ def text(report: dict[str, Any]) -> str:
     for key in ("to_mint", "disabled", "missing"):
         if gate.get(key):
             lines.append(f"{key.replace('_', ' ')}: {', '.join(gate[key])}")
+    lines += [f"way {line}" for line in report.get("ways", [])]
     for host, word in sorted((report.get("host_trust") or {}).items()):
         lines.append(f"host key accepted for {host}: {ACCEPTED.get(word, word)}")
     for probe in report.get("probes", []):

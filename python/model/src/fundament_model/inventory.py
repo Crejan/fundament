@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .approvals import approvals_serve_nobody, host_key_missing
@@ -271,8 +272,16 @@ def _transport(site: Site, host: str
                                "a carrier the controller reaches directly")
         # The plugin writes the ProxyCommand naming the run's automation identity.
         out["fundament_jump"] = {"host": conn.via, "address": jump.address, "user": jump.user}
-    if conn.bootstrap is not None:
-        out["fundament_bootstrap"] = conn.bootstrap
+    if conn.public is not None:
+        out["fundament_public"] = conn.public
+    if conn.behind is not None:
+        try:
+            gateway = connection(site, conn.behind)
+        except ModelError:
+            gateway = None  # the gateway's own finding says why
+        if gateway is not None and gateway.method == "ssh" and gateway.via is None:
+            out["fundament_behind"] = {"host": conn.behind, "address": gateway.address,
+                                       "user": gateway.user}
     login = site.hosts[host].login
     if login is not None:
         out["ansible_become"] = login["become"] != "none"
@@ -417,6 +426,36 @@ def inventory(site: Site) -> Inventory:
                      all_vars, unreachable, lookups)
 
 
+def rerouted(inv: Inventory, ways: Mapping[str, Mapping[str, Any]]) -> Inventory:
+    """The projection on the ways a run chose, the runner's and the plugin's one reading of
+    them. `{address: A}`: the host is dialled at A, and so is every hop and `pct` guest that
+    goes through it. `{through: true}`: its tunnel address, through the gateway of its
+    `fundament_behind`. A way that fits no host is a ValueError."""
+    hosts = {h: dict(v) for h, v in inv.hosts.items()}
+    for name, way in sorted(ways.items()):
+        address = way.get("address")
+        if name not in hosts or (address is None) == (way.get("through") is not True):
+            raise ValueError(f"way {name}: {dict(way)!r} is no way to a host of the site")
+        if address is None:
+            continue
+        if (why := address_refusal(address)) is not None:
+            raise ValueError(f"way {name}: {why}")
+        hosts[name]["ansible_host"] = address
+        for variables in hosts.values():
+            for key in ("fundament_jump", "fundament_behind"):
+                if (hop := variables.get(key)) and hop["host"] == name:
+                    variables[key] = {**hop, "address": address}
+            if variables.get("ansible_connection") == PCT_CONNECTION \
+                    and variables.get("fundament_parent") == name:
+                variables["ansible_host"] = address
+    for name, way in sorted(ways.items()):
+        if way.get("through") is True:
+            if "fundament_behind" not in hosts[name]:
+                raise ValueError(f"way {name}: no gateway to go through")
+            hosts[name]["fundament_jump"] = dict(hosts[name]["fundament_behind"])
+    return replace(inv, hosts=hosts)
+
+
 def _target(site: Site, host: str) -> bool:
     """A host a converge or a play runs against: managed, or a play target."""
     h = site.hosts[host]
@@ -449,8 +488,9 @@ def check_inventory(site: Site) -> list[str]:
         if h.kind == "device" or not h.reached:
             continue
         found = _transport(site, host)[0]
-        for key, value in (("ansible_host", found.get("ansible_host")),
-                           ("fundament_jump", (found.get("fundament_jump") or {}).get("address"))):
+        for key, value in (("ansible_host", found.get("ansible_host")), *(
+                (k, (found.get(k) or {}).get("address"))
+                for k in ("fundament_jump", "fundament_behind"))):
             if value is not None and (why := address_refusal(str(value))) is not None:
                 out.append(f"host {host}: {key} {why}; a site host is never the controller")
     return out

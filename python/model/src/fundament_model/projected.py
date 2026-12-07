@@ -13,7 +13,7 @@ PROJECTED = frozenset({
     # the connection (inventory._transport)
     "ansible_host", "ansible_user", "ansible_connection", "proxmox_vmid",
     "ansible_become", "ansible_become_method", "ansible_become_password",
-    "fundament_jump", "fundament_bootstrap",
+    "fundament_jump", "fundament_public", "fundament_behind",
     # the host's model facts (inventory._host_vars)
     "fundament_host", "fundament_kind", "fundament_classes", "fundament_profiles",
     "fundament_tier", "fundament_roles", "fundament_hardware", "fundament_parent",

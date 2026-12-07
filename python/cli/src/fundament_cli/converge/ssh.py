@@ -370,6 +370,14 @@ def trust(keys: Mapping, strict: frozenset[str], halves: Mapping[str, list[str]]
     return modes, words
 
 
+def known_prints(halves: Mapping[str, list[str]],
+                 carried: Mapping[str, list[str]]) -> dict[str, set[str]]:
+    """Each host's fingerprints the controller knows: its public half's and its carried
+    lines'."""
+    return {h: set(_prints([*halves.get(h, ()), *carried.get(h, ())]))
+            for h in set(halves) | set(carried)}
+
+
 def _prints(lines) -> list[str]:
     return sorted({fingerprint(k) for line in lines if (k := key_of(line))})
 
@@ -580,13 +588,13 @@ def strict_lines(host: str, value: bytes | str) -> list[str]:
 
 
 def scan(run: Path, tools: dict[str, str], host: str, address: str,
-         timeout: float = 30.0) -> list[str]:
+         timeout: float = 30.0, options: Sequence[str] = ()) -> list[str]:
     """The fingerprints of `scan_keys`."""
-    return [fingerprint(k) for k in scan_keys(run, tools, host, address, timeout)]
+    return [fingerprint(k) for k in scan_keys(run, tools, host, address, timeout, options)]
 
 
 def scan_keys(run: Path, tools: dict[str, str], host: str, address: str,
-              timeout: float = 30.0) -> list[str]:
+              timeout: float = 30.0, options: Sequence[str] = ()) -> list[str]:
     """The keys (`key_of`) a host presents, read through its block's hop with key exchange
     only (authentication fails after the key is recorded); the file is never trusted. The
     hop to a carrier is the block's ProxyCommand, which authenticates through the run's
@@ -596,7 +604,8 @@ def scan_keys(run: Path, tools: dict[str, str], host: str, address: str,
     file = scan_dir / host
     try:
         target = address_word(address, f"{host}'s address")
-        subprocess.run([tools["ssh"], "-F", str(run / SSH_CONFIG),
+        # `options` first: the first value of an option wins.
+        subprocess.run([tools["ssh"], "-F", str(run / SSH_CONFIG), *options,
                         "-o", f"UserKnownHostsFile={_q(file)}",
                         "-o", "StrictHostKeyChecking=accept-new",
                         "-o", "PubkeyAuthentication=no",

@@ -21,8 +21,8 @@ import re
 import signal
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -106,7 +106,14 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--rekey", metavar="HOST",
                    help="accept the key this one host presents, for this run only (a "
                         "reinstalled host; check its fingerprint out of band)")
+    add_at_option(p)
     return p
+
+
+def add_at_option(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--at", metavar="HOST=ADDRESS", action="append",
+                   help="dial this cloud VM at this address and not in its tunnel (the "
+                        "provider's address at its first contact); repeatable")
 
 
 def parse(argv: list[str]) -> argparse.Namespace:
@@ -373,6 +380,10 @@ class Plan:
     rekey: str | None = None
     ends: Sequence[Any] = ()
     output: str = DEFAULT_OUTPUT
+    at: Mapping[str, str] = field(default_factory=dict)  # `--at`, host -> address
+    # Gateways whose way is decided though the run names none of their hosts, where a key
+    # of theirs is known: never a first contact.
+    gateways: Sequence[str] = ()
 
 
 def run_playbook(site_text: str, facts: dict[str, Any],
@@ -385,7 +396,7 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     from fundament_model.inventory import inventory
     from fundament_secrets import open_store
 
-    from . import snapshot, ssh
+    from . import snapshot, ssh, targets, ways
 
     def loaded(load: Callable[[Path], Any], directory: Path) -> Any:
         try:
@@ -470,14 +481,6 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             prepared.prepare(seed, set(site.hosts))
             known = prepared
             modes, words = ssh.trust(keys, strict, halves, known.carried, known.hashed)
-            reach = contacted(inv, plan.probed)
-            if plan.rekey is not None and not (plan.rekey in reach and halves.get(plan.rekey)):
-                raise Refused(f"--rekey {plan.rekey}: not a host this run connects to with a "
-                              "committed public half; a host without one is trusted on first "
-                              "use once its carried line is removed (`ssh-keygen -R`)")
-            facts["host_trust"] = {h: words[h] for h in reach if h in words}
-            facts["first_use"] = [h for h, w in facts["host_trust"].items()
-                                  if w == ssh.FIRST_USE]
             (run / ssh.SSH_CONFIG).write_text(
                 ssh.ssh_config(run, inv, snap, tools["ssh"], modes, plan.ends))
             ssh.pin_ends(run, plan.ends)
@@ -490,6 +493,26 @@ def run_playbook(site_text: str, facts: dict[str, Any],
                 agent.add(other.get(ssh.AUTOMATION_KEY), settings.agent_key_lifetime)
             agent.verify(snap, *others)
             # Scans and probes after the agent: a jump's hop authenticates through it.
+            prints = ssh.known_prints(halves, known.carried)
+            if plan.rekey is not None:
+                prints.pop(plan.rekey, None)  # a new key: its way is any that answers
+            inv, chosen, taken = ways.choose(
+                inv, [*contacted(inv, plan.probed),
+                      *(h for h in plan.gateways if prints.get(h))],
+                known=prints, at=plan.at,
+                probe=ways.prober(run, tools, snap, modes, plan.ends))
+            facts["ways"] = [w.line for w in taken]
+            targets.add_ways(run, chosen)
+            (run / ssh.SSH_CONFIG).write_text(
+                ssh.ssh_config(run, inv, snap, tools["ssh"], modes, plan.ends))
+            reach = contacted(inv, plan.probed)  # a spoke's way may add its gateway
+            if plan.rekey is not None and not (plan.rekey in reach and halves.get(plan.rekey)):
+                raise Refused(f"--rekey {plan.rekey}: not a host this run connects to with a "
+                              "committed public half; a host without one is trusted on first "
+                              "use once its carried line is removed (`ssh-keygen -R`)")
+            facts["host_trust"] = {h: words[h] for h in reach if h in words}
+            facts["first_use"] = [h for h, w in facts["host_trust"].items()
+                                  if w == ssh.FIRST_USE]
             if empty:
                 facts["scans"] = [
                     {"host": h, "ref": ref, "fingerprints": ssh.scan(
@@ -546,8 +569,10 @@ def converge(args, facts: dict[str, Any]) -> int:
     from fundament_model import awaited_slots, converge_waves, run_slots
 
     from . import targets
+    from .ways import parse_at
 
     check_tags(args.tags)
+    at = parse_at(args.at)
     if args.rekey is not None:
         from .ssh import alias_word
 
@@ -586,7 +611,7 @@ def converge(args, facts: dict[str, Any]) -> int:
 
         return Plan(chosen.hosts, run_hosts, write,
                     lambda run: child_argv(run, check=args.check, tags=args.tags),
-                    args.rekey, output=COMPACT_OUTPUT)
+                    args.rekey, output=COMPACT_OUTPUT, at=at)
 
     return run_playbook(args.site, facts, plan_of)
 

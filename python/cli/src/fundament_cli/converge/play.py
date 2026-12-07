@@ -28,8 +28,17 @@ from fundament_secrets.site import add_site_option
 
 from . import release
 from .ansible_cfg import PLAY_VARS, SSH_CONFIG, playbook_argv
-from .cli import Context, Plan, _Parser, part_host_refusal, run_playbook, run_verb
+from .cli import (
+    Context,
+    Plan,
+    _Parser,
+    add_at_option,
+    part_host_refusal,
+    run_playbook,
+    run_verb,
+)
 from .errors import OK, Refused
+from .ways import parse_at
 
 NAMESPACE = "fundament"
 # Run only by `fundament converge`, which writes its run.yml and limit.
@@ -90,6 +99,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--check", action="store_true", help="ansible check mode, with --diff")
     p.add_argument("--diff", action="store_true",
                    help="show what templates, copies and line edits change")
+    add_at_option(p)
     return p
 
 
@@ -197,6 +207,8 @@ def pack_binding(ctx: Context) -> tuple[tuple[Any, ...], dict[str, Any]]:
 
 
 def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
+    from fundament_model.bindings import ikev2_responder
+
     from .ssh import SEED_HOSTS, resolve_tools
     from .targets import SITE_PARAMS, params_yaml, write_connection, write_site_params, write_source
 
@@ -208,6 +220,7 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
     if args.playbook not in known:
         raise Refused(f"{args.playbook}: no playbook of the release; see fundament play --list")
     extra = extra_vars(args.extra)
+    at = parse_at(args.at)
     facts["playbook"] = args.playbook
     facts["check"] = args.check
     facts["diff"] = args.check or args.diff
@@ -254,8 +267,12 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
             (run / PLAY_VARS).write_text(params_yaml(variables))
             write_source(run, ctx.snapshot, ctx.as_of)
 
+        # A play reaches a gateway without being told its name: a revocation, a leaver.
+        gateways = tuple(h for h, v in ctx.inv.hosts.items()
+                         if "fundament_public" in v and ikev2_responder(ctx.site, h))
         return Plan(named, named, write, lambda run: playbook_argv(
-            run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff), ends=ends)
+            run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff), ends=ends,
+            at=at, gateways=gateways)
 
     return run_playbook(args.site, facts, plan_of)
 

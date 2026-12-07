@@ -956,6 +956,21 @@ A site that backs up no Mac sees no change. A site that does:
 | `fundament check` | one `finding:` line per person whose `mac_backup` has no `key` yet |
 | the provider, by hand | the account per person: [add-person.md#the-account-at-the-provider](add-person.md#the-account-at-the-provider) |
 
+### A controller reaches a gateway at its public side while its responder is down
+
+From the release where the runner chooses the way to a cloud VM
+([../converge/index.md#the-way-to-a-cloud-vm](../converge/index.md#the-way-to-a-cloud-vm)). It
+concerns a site with a `cloud_vm`.
+
+| File or step | Change |
+|---|---|
+| the model files | nothing where the gateway has a public name already; a cloud VM without one is reached off its tunnel only with `--at` |
+| the gateway's `names` | one with `public: true`, the one the controller dials: the first such name of the host |
+| `policy.lock` | where the `controller` is a pool a gateway ends, one implicit `jump-<gateway>-<host>` flow per host that lists it as a WireGuard peer: `fundament flows`, read the new lines, `fundament flows --apply`, commit |
+| those peers, once | `fundament converge --limit <host>` while the tunnel or its public side still answers: their firewalls then admit the gateway's tunnel address to ssh. Not before that run is there a way through the gateway to them |
+| the site's pages for its operator | the order of the first run and of a responder that is down ([first-install.md#a-site-that-starts-in-the-cloud](first-install.md#a-site-that-starts-in-the-cloud)); any word of `bootstrap: provider-address` and of a step the operator did by hand to reach these hosts goes |
+| a program that read `fundament_bootstrap` from the inventory | read `fundament_public` and `fundament_behind` |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

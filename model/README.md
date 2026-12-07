@@ -1253,11 +1253,11 @@ hypervisor's config defaults (Proxmox `pct.conf` and `qm.conf`), while
 where the profile declares `memory`, the loader refuses a node whose
 `onboot` guests take more than total less reserve, and where it is silent
 the budget stays a query), `cluster_peers`,
-and `connection(site, host) -> (method, address, via, user, bootstrap)`: a
+and `connection(site, host) -> (method, address, via, user, public, behind)`: a
 play target outside the converge by its `login` at its address, through its
 carrier; a cloud VM on its address on a `vpn` or `node-tunnel` segment with
-`bootstrap: provider-address` (the first contact goes to the provider's
-address); else `ssh` to the
+`public`, its first public name, which a run may dial instead; `behind` names
+the gateway of a WireGuard peer whose pool the controller sits in; else `ssh` to the
 first address on the host's `ssh` endpoint, IPv4 first, where the first
 matching rule (the host's, and the appliance's where the traffic crosses
 it) admits every prefix of the site's `controller` on the endpoint's port,
@@ -1499,8 +1499,9 @@ function of the site: sorted hosts, groups and keys.
   its node gets `ansible_connection` (the Proxmox `pct` remote connection of
   `community.proxmox`, which the core collection declares and pins) and
   `proxmox_vmid`; an ssh hop through a carrier `fundament_jump: {host,
-  address, user}`; a cloud VM `fundament_bootstrap: provider-address` (its
-  tunnel address after the first contact); a play target `ansible_become`,
+  address, user}`; a cloud VM `fundament_public` (its public name, empty
+  where it has none) and a gateway's WireGuard peer `fundament_behind: {host,
+  address, user}`, the other ways a run may choose; a play target `ansible_become`,
   `ansible_become_method` and, for `sudo-password`, `ansible_become_password`
   as the secret lookup expression, the one non-plain value. Then
   `fundament_host`, `fundament_kind`, `fundament_classes` (implied, sorted),

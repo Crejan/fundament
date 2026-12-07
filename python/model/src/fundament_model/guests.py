@@ -24,10 +24,18 @@ from .errors import ModelError
 from .hostnet import carried_by, default_of
 from .operations import presence
 from .policy import routed_segments
-from .query import endpoint_segments, expand_classes, gateway, name_on, ssh_service
+from .query import (
+    endpoint_segments,
+    expand_classes,
+    gateway,
+    name_on,
+    public_names,
+    ssh_service,
+)
 from .resolve import Address, host_addresses, site_addresses
 from .servers import verdict
 from .sources import ref_sources
+from .vpn import box_segments
 
 
 class ContainerManager(NamedTuple):
@@ -115,7 +123,12 @@ class Connection:
     address: str  # where ssh connects: the host's, or for pct its parent's
     via: str | None  # the parent a pct connection runs on, or the carrier an ssh hop jumps
     user: str = "root"  # the converge's login (decision 12); a play target's own otherwise
-    bootstrap: str | None = None  # `provider-address`: the first contact precedes the tunnel
+    # A cloud VM reached at its tunnel address: the public name it answers on outside the
+    # tunnel, empty where it has none. None for every other host. A run chooses between them.
+    public: str | None = None
+    # The gateway whose WireGuard peer the host is, where the controller's own segment is a
+    # pool that gateway's responder ends (`spoke_of`): the way left while it is down.
+    behind: str | None = None
 
 
 def _guest(site: Site, host: str) -> Host:
@@ -436,10 +449,48 @@ def _parent_hop(site: Site, host: str) -> Connection | None:
     return None
 
 
+def spoke_of(site: Site, host: str, addresses: list[Address]) -> tuple[str, str] | None:
+    """(gateway, segment) of a WireGuard spoke whose gateway also ends a pool the controller
+    sits on: the gateway's responder down, the pool is gone and the spoke's tunnel address is
+    left through the gateway alone. A guest has its parent for that hop, an appliance and a
+    play target are not the converge's. The flow `jump-<gateway>-<host>` and `connection`
+    both read this."""
+    h = site.hosts[host]
+    svc = ssh_service(site, host)
+    if site.info.controller is None or svc is None or h.login is not None \
+            or h.placement is not None or h.kind == "appliance":
+        return None
+    pools = {s.segment for s in ref_sources(site, site.info.controller)}
+    ep = next(e for e in site.services[svc].endpoints if e.name == "ssh")
+    segs = endpoint_segments(addresses, ep, host)
+    own = {a.segment for a in host_addresses(addresses, host)
+           if a.segment in segs and site.segments[a.segment].role in TUNNEL_ROLES}
+    for name in sorted(site.hosts):
+        gw = site.hosts[name]
+        if name == host or gw.kind == "appliance" or not pools & set(box_segments(site, name)):
+            continue
+        if not any(p.host == host for i in gw.interfaces or () for p in i.peers):
+            continue
+        for rec in host_addresses(addresses, name):
+            if rec.segment in own:
+                return name, rec.segment
+    return None
+
+
+def _behind(site: Site, host: str, address: str) -> str | None:
+    """The gateway of `spoke_of` where `address` is the one it routes to."""
+    addrs = site_addresses(site)
+    found = spoke_of(site, host, addrs)
+    if found is None or not any(a.address == address and a.segment == found[1]
+                                for a in host_addresses(addrs, host)):
+        return None
+    return found[0]
+
+
 def connection(site: Site, host: str) -> Connection:
     """How the controller reaches a host. A play target outside the converge: its own
     login at its address, through its carrier where it names one. A cloud VM: its
-    tunnel address, the provider's address for the first contact only. Else ssh where
+    tunnel address, and the public name a run may dial instead (`public`). Else ssh where
     the rules admit the site's `controller` source to its ssh endpoint, else for a guest on
     segments the controller does not route alone ssh with its parent as the jump, else `pct`
     through its parent; otherwise refused with what denied it."""
@@ -460,10 +511,12 @@ def connection(site: Site, host: str) -> Connection:
     if h.kind == "cloud_vm":
         rec = next((a for a in own if site.segments[a.segment].role in TUNNEL_ROLES), None)
         if rec is not None:
-            return Connection("ssh", rec.address, None, bootstrap="provider-address")
+            found = public_names(site, host)
+            return Connection("ssh", rec.address, None, public=found[0] if found else "",
+                              behind=_behind(site, host, rec.address))
     address, denied = _ssh_address(site, host)
     if address is not None:
-        return Connection("ssh", address, None)
+        return Connection("ssh", address, None, behind=_behind(site, host, address))
     if h.placement is not None and (hop := _parent_hop(site, host)) is not None:
         return hop
     if h.kind == "container" and h.placement is not None:

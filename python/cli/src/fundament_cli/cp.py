@@ -1,4 +1,5 @@
-"""`fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]`
+"""`fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
+[--at HOST=ADDRESS]`
 
 One copy between this controller and a model host, `HOST:PATH` on one side, in a
 `fundament ssh` session: root with the automation key in a short-lived agent, every host key
@@ -35,7 +36,7 @@ from typing import Any
 from fundament_model._check import NAME
 from fundament_secrets.site import add_site_option
 
-from .converge import cli, ssh
+from .converge import cli, ssh, ways
 from .converge.errors import OK, Refused
 from .converge.settings import path_refusal
 from .ssh_session import Live, Reach, parse, run_session_verb, session, timed
@@ -223,6 +224,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--mode", metavar="MODE", help="the target file's mode, octal")
     p.add_argument("--delete", action="store_true",
                    help="a directory: delete what the source lacks at the target")
+    cli.add_at_option(p)
     return p
 
 
@@ -249,7 +251,7 @@ def copy_command(args: argparse.Namespace, record: dict[str, Any]) -> int:
                   mode=args.mode, delete=args.delete)
     rsync = resolve_rsync()
     record["rsync"] = rsync
-    with session(args.site, host, record) as live:
+    with session(args.site, host, record, ways.parse_at(args.at)) as live:
         with timed(record, "probe"):
             probed = live.run(over(live.tools["ssh"], live.config, live.site, live.way,
                                    ["sh", "-c", PROBE, "sh", remote.path]))

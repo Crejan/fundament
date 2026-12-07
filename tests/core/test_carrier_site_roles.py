@@ -148,7 +148,7 @@ def _plan(copy: Path, tmp_path: Path, monkeypatch) -> tuple[dict, Path]:
         return 0
 
     monkeypatch.setattr(play_module, "run_playbook", run_playbook)
-    args = Namespace(playbook="linux.site_roles", extra=["host=robot1"], check=False,
+    args = Namespace(playbook="linux.site_roles", extra=["host=robot1"], check=False, at=None,
                      diff=False, site=str(copy))
     play_module.play(args, {})
     return {**seen, **DataLoader().load_from_file(str(run / PLAY_VARS))}, run

@@ -310,3 +310,9 @@ def write_source(run: Path, site_dir: Path, as_of: str | None = None) -> None:
     snapshot of a site or of one part of it."""
     source = {"plugin": PLUGIN, "site": str(site_dir)} | ({"as_of": as_of} if as_of else {})
     (run / INVENTORY).write_text(json.dumps(source) + "\n")
+
+
+def add_ways(run: Path, ways: Mapping[str, Mapping[str, Any]]) -> None:
+    """The ways the run chose (`ways.choose`), into its inventory source."""
+    source = json.loads((run / INVENTORY).read_text())
+    (run / INVENTORY).write_text(json.dumps(source | {"ways": ways}) + "\n")

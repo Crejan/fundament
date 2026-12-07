@@ -67,8 +67,9 @@ and its parts, a run (`converge`, `play`, `ssh`, `cp`) takes the site or one par
 fundament check [--site DIR] [--roles-out FILE] [--acknowledge-template]
 fundament secret [--site DIR] <op> ...
 fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
-                   [--rekey HOST]
+                   [--rekey HOST] [--at HOST=ADDRESS]...
 fundament play [--site DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
+               [--at HOST=ADDRESS]...
 fundament doc [--site DIR] [--out DIR] [--build | --serve [--port N]]
 fundament doc [--site DIR] --audience users [--out DIR] [--build | --serve [--port N]]
 fundament doc [--site DIR] --ssh-config PROFILE FILE
@@ -76,9 +77,10 @@ fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
 fundament overview [--site DIR] [--runs DIR] [--out FILE]
 fundament controller [--site DIR] check
 fundament controller [--site DIR] import-known-hosts FILE
-fundament ssh [--site DIR] HOST [-t] [-- CMD...]
+fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [-- CMD...]
 fundament ssh-config [--site DIR]
 fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
+             [--at HOST=ADDRESS]...
 ```
 
 The site is the option `--site DIR`, the same for every command, taken before or after a
@@ -346,8 +348,10 @@ loads from outside the installed release and the site checkout. Code:
 
 ```
 fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]
-                   [--rekey HOST]
+                   [--rekey HOST] [--at HOST=ADDRESS]...
 ```
+
+`--at` states the address a cloud VM is dialled at ([The way to a cloud VM](#the-way-to-a-cloud-vm)).
 
 The parser is closed: any other argument (`-e`, `-i`, a vault or connection flag)
 is a usage error. `-e` outranks every projected variable, so a passthrough would
@@ -400,7 +404,8 @@ In order, each step refusing before the next:
    the run's slots.
 8. The [configuration](#hermetic-ansible), the run files, the store and
    [its refresh](#the-store-refresh), the host-key files and `ssh_config`, the agent,
-   the scan and probe of hosts.
+   [the way to each host with more than one](#the-way-to-a-cloud-vm), the scan and probe of
+   hosts.
 9. `ansible-playbook`, then the [report](#the-report) and
    [the end-of-run check](#the-end-of-run-check).
 
@@ -504,6 +509,7 @@ The code comes first from phase 0, else from `ansible-playbook`.
 
 ```
 fundament play [--site DIR] <collection>.<playbook> [-e key=value]... [--check] [--diff]
+               [--at HOST=ADDRESS]...
 fundament play --list
 ```
 
@@ -606,7 +612,7 @@ fingerprints, and nothing is written. Exit 0 merged, 2 refused, 4 a run holds th
 ## fundament ssh
 
 ```
-fundament ssh [--site DIR] HOST [-t] [-- CMD...]
+fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [-- CMD...]
 fundament ssh-config [--site DIR]
 ```
 
@@ -635,7 +641,8 @@ operator is read or written. One session, built only from the converge's own par
    that lags makes ssh refuse the host (`Host key verification failed`). `fundament controller
    check` names a clone behind; bring it to its remote's tip, or converge once.
 6. The host keys (below), then the socket directory under `~/.local/state/fundament/secrets/.s/`
-   as for a run ([The run directory](#the-run-directory)), the session's `ssh_config`, and the
+   as for a run ([The run directory](#the-run-directory)), the agent, [the way](#the-way-to-a-cloud-vm)
+   to a host with more than one and then the session's `ssh_config`. The
    agent: `ssh.Agent` as in a run, the key read from the store into memory and piped into
    `ssh-add -t <agent_key_lifetime> -`, never on disk, then `Agent.verify` (exactly the public half).
 7. ssh as a child. While it runs, INT and QUIT are its own (Ctrl-C reaches the remote side or
@@ -732,7 +739,9 @@ line per key with where it comes from (a committed half, a line carried here; a 
 `pinned from the store at the session`); then the hosts no session of their own reaches, each with
 the reason (a pct guest names its node and `pct enter <vmid>`; a host the converge would trust on
 first use names the fix; a host without a connection names its finding); then the blocks with the
-session's paths as placeholders (`<state>/ssh/s-<id>`). Connections through that text need
+session's paths as placeholders (`<state>/ssh/s-<id>`). The blocks hold the model's addresses: for a
+host with [more than one way](#the-way-to-a-cloud-vm) a comment line names the others, since only
+a session probes. Connections through that text need
 `fundament ssh`: the key is in the session's agent only while the session runs. Exit 0, or 2 when the
 site path is refused or the model does not load.
 
@@ -743,6 +752,7 @@ agent's lifetime run against a stand-in for ssh (`tests/cli/test_ssh_session.py`
 
 ```
 fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
+             [--at HOST=ADDRESS]...
 ```
 
 Code: `fundament_cli.cp`. One copy between this controller and a model host, `HOST:PATH` on one
@@ -1121,6 +1131,10 @@ before any host is added: a relative or linked site, `host_vars/` or `group_vars
 beside the source, a second source. A `ModelError` is a parser error listing every
 problem. SSH options are the run's `ssh_config`, never inventory variables.
 
+Where the runner chose another way than the model's to a host, the source carries `ways`, and the
+plugin applies them to the projection (`inventory.rerouted`, the runner's own reading): the host's
+`ansible_host`, the jump of every host behind it, a spoke's hop through its gateway.
+
 The source also carries `as_of`, the committer time of the pinned site commit, UTC to the
 second (`boundary.commit_time`); the plugin loads the site with it, and a binding reads it
 as `Site.as_of`. It moves only with the commit, so a value derived from it makes no change
@@ -1174,6 +1188,46 @@ same file, forwarding to `[%h]:%p`. Every site string written goes through the w
 own check (`ssh.config_word`, `address_word`, `alias_word`): a refusal names host and
 field, exit 2. `Host *`: only the automation key, batch mode, the run's known-hosts file,
 no forwarding, no host key updates.
+
+### The way to a cloud VM
+
+A [cloud VM](../model/cloud.md#cloud-vm-placement) is projected at its tunnel address, which exists
+only while its tunnel does. Where the controller sits in a pool that ends on a cloud VM, a gateway
+whose responder is down takes the pool with it: the gateway is then reached on its public side,
+where [its door](../network.md#the-ikev2-responder-of-a-linux-host) is open, and what lies behind it
+through it. `converge`, `play`, `ssh` and `cp` choose by one rule (`converge.ways.choose`), after
+the agent holds the key and before the play or the session:
+
+| Way | To | Where it comes from |
+|---|---|---|
+| tunnel | the model's address, directly | `connection` |
+| through the gateway | the model's address, hopping through the gateway on the gateway's own way | a cloud VM or other WireGuard peer of a gateway whose pool the controller sits in (`fundament_behind`, [../model/virt.md#connection](../model/virt.md#connection)) |
+| public | the addresses the controller's resolver gives for the host's first public name | a cloud VM's `names` with `public: true` (`fundament_public`) |
+
+- The way taken is the first that presents a key the controller knows for the host (its public half or
+  a carried line), tried in the order tunnel, through the gateway, public.
+- A host no key is known for yet is a first contact, and the public side is tried first: public,
+  tunnel, through the gateway. The host `--rekey` names is tried the same way.
+- `--at HOST=ADDRESS` states the way to a cloud VM, and nothing is probed to choose it: the provider's
+  address at the first contact before the public record answers, or any later time the name does
+  not. Refused for a host that is no cloud VM, or none the run connects to.
+- No way answers: the run dials the tunnel address, and the report names what was tried. A key that
+  answers but is not the host's is the run's [host-key refusal](#host-keys).
+
+A probe is a key exchange with public-key authentication off, as the host-key probe; an address
+that drops it costs 10 seconds. Every connection checks the host's key under the host's name
+(`HostKeyAlias`), whatever address it dials, so the public way is trusted exactly as the tunnel:
+a later contact there checks the committed half or the carried line, and nothing is trusted on
+first use again. A guest of the gateway and a `pct` guest of a cloud node follow their parent's way.
+
+The report has one `way to <host>:` line per host with more than one way: the way taken and why.
+A session prints it where the way is not the tunnel and keeps it in its record (`ways`). A play
+also chooses the way to every cloud VM that is an IKEv2 responder and has a known key, named or
+not, since a revocation or a leaver reaches it.
+
+A way holds for the whole run. A responder that starts during a run closes the door within a
+minute: an open connection survives, a new one to the public address does not, and the hosts that
+need one fail as unreachable. Connect to the VPN and run again.
 
 ### Host keys
 
@@ -1332,7 +1386,7 @@ failed, and `completed`, the hosts that came to the mark after their tier's role
 every role the run had for them ran to its end
 ([fundament overview](../operate/site-overview.md) reads them). The runner
 adds site, commit, product versions, targets, `tags` (a converge's `--tags`, else null), `mode: check (diff)` under `--check` (`mode: diff` under `--diff` alone), hubs, refusals,
-per contacted host the key its connections accept, the probes, the hosts whose host key
+per host with more than one way the one taken and why, per contacted host the key its connections accept, the probes, the hosts whose host key
 delivery is pending (`carried-pre-delivery` or `rekey`, a run line, not a load finding), first contacts, scans with the import to make, the public files
 to commit, the hosts trusted on first use and, last,
 [the end-of-run check](#the-end-of-run-check), and writes `report.json` and `report.txt`, with the

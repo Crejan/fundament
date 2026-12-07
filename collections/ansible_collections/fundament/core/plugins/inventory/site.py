@@ -33,6 +33,11 @@ options:
     description: The time of the site commit the run pins, UTC to the second; the bindings
       read it as C(Site.as_of). Absent outside a converge.
     type: str
+  ways:
+    description: The ways the runner chose for hosts with more than one (the tunnel, the
+      public side, through a gateway), applied to the projection
+      (C(fundament_model.inventory.rerouted)). Absent where it chose none.
+    type: dict
 """
 
 EXAMPLES = r"""
@@ -170,11 +175,17 @@ class InventoryModule(BaseInventoryPlugin):
             raise AnsibleParserError(f"{self.NAME}: {problem}")
         from fundament_model import ModelError, load_site
         from fundament_model.inventory import inventory as project
+        from fundament_model.inventory import rerouted
 
         as_of = config.get("as_of")
+        # Plain data, whoever wrote the source; `rerouted` refuses an address that is none.
+        ways = {str(h): {"address": str(w["address"])} if "address" in w else {"through": True}
+                for h, w in (config.get("ways") or {}).items()}
         try:
             site = load_site(site_dir, as_of=str(as_of) if as_of is not None else None)
-            inv = project(site)
+            inv = rerouted(project(site), ways)
+        except ValueError as exc:
+            raise AnsibleParserError(f"{self.NAME}: {exc}") from None
         except ModelError as exc:
             raise AnsibleParserError(f"{self.NAME}: {site_dir}: the model does not load:\n"
                                      + "\n".join(f"  {p}" for p in exc.problems)) from None

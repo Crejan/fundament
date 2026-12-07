@@ -3,7 +3,8 @@
 The break-glass door of an internet-facing VM: public SSH opens when the way in is lost and closes
 when it returns. The way in is one peer's WireGuard handshake (`wg_fallback_ssh_peer`), the IKEv2
 responder the host itself is (`wg_fallback_ssh_unit`, bound there), or both: the door opens when any
-the host names is lost. Metrics: `wg_fallback_open{interface,port}`,
+the host names is lost. On a cloud VM the runner dials it by itself (the converge guide, the way to
+a cloud VM). Metrics: `wg_fallback_open{interface,port}`,
 `wg_fallback_handshake_age_seconds{interface}` (absent, not a sentinel, with no handshake or no peer).
 
 Inputs: per host `wg_fallback_ssh_peer` and `wg_fallback_ssh_backend`; bound `_unit`, kit prefix and

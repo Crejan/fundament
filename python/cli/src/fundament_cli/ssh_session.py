@@ -30,7 +30,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -41,7 +41,7 @@ from fundament_secrets.errors import OperatorStep, StoreDenied
 from fundament_secrets.provider import AGENT_SESSION, agent_session
 from fundament_secrets.site import add_site_option
 
-from .converge import boundary, cli, release, report, snapshot, ssh
+from .converge import boundary, cli, release, report, snapshot, ssh, ways
 from .converge.ansible_cfg import AGENT, SSH_CONFIG, tool_env
 from .converge.errors import USAGE, Missing, Refused
 from .converge.settings import (
@@ -104,10 +104,14 @@ def reach(site, inv, host: str, site_dir: Path | None = None) -> Reach:
 
 
 def hops(inv, way: Reach) -> list[str]:
-    """The ssh hosts a session connects to: its host (a pct guest's node) and that host's jump;
-    unlike a run's contacts, never the node of a guest whose run state is the operator's."""
-    jump = (inv.hosts[way.host].get("fundament_jump") or {}).get("host")
-    return [way.host, *([jump] if jump else [])]
+    """The ssh hosts a session connects to: its host (a pct guest's node) and its jumps, a
+    spoke's gateway behind a guest's parent among them; unlike a run's contacts, never the
+    node of a guest whose run state is the operator's."""
+    out = [way.host]
+    while (jump := (inv.hosts[out[-1]].get("fundament_jump") or {}).get("host")) \
+            and jump not in out:
+        out.append(jump)
+    return out
 
 
 def session_argv(ssh_path: str, config: Path, site: str, way: Reach, command: list[str],
@@ -181,10 +185,11 @@ class Live:
 
 
 @contextmanager
-def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterator[Live]:
+def session(site_text: str | None, host: str, record: dict[str, Any],
+            at: Mapping[str, str] | None = None) -> Iterator[Live]:
     """The converge's steps up to its agent, for one host: the boundary, the snapshot, the
-    model, the store, the host keys, the session's directory, configuration and agent;
-    the teardown on every exit."""
+    model, the store, the host keys, the session's directory, agent, way (`ways.choose`) and
+    configuration; the teardown on every exit."""
     from fundament_model import ModelError, host_keys, load_site, load_site_info
     from fundament_model.entities import MANAGED
     from fundament_model.inventory import inventory
@@ -265,8 +270,6 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
                     raise Refused(unpinned_refusal(where, unpinned))
                 sockets = session_sockets(path)
                 config = path / SSH_CONFIG
-                config.write_text(ssh.session_config(path, inv, snap, site.info.name,
-                                                     tools["ssh"], modes, sockets / AGENT))
             with timed(record, "agent_start"):
                 agent.start()
             with timed(record, "key_load"):
@@ -275,6 +278,19 @@ def session(site_text: str | None, host: str, record: dict[str, Any]) -> Iterato
             store.release()
             with timed(record, "agent_verify"):
                 agent.verify(snap)
+            with timed(record, "ways"):
+                inv, _, taken = ways.choose(
+                    inv, contacted, known=ssh.known_prints(halves, known.carried),
+                    at=at or {}, probe=ways.prober(path, tools, snap, modes))
+                record["ways"] = [w.line for w in taken]
+                for line in (w.line for w in taken if not w.tunnel):
+                    print(report.escaped(f"way {line}"), file=sys.stderr)
+                contacted = hops(inv, way)  # a spoke's way may add its gateway
+                record["via"] = way.host if way.host != host else (contacted[1:] or [None])[0]
+                if unpinned := [h for h in contacted if h not in modes]:
+                    raise Refused(unpinned_refusal(where, unpinned))
+                config.write_text(ssh.session_config(path, inv, snap, site.info.name,
+                                                     tools["ssh"], modes, sockets / AGENT))
             out = settings.output / sid
             out.mkdir(mode=0o700)
             public = ssh.half_path(snap, ssh.AUTOMATION_KEY).read_text()
@@ -342,7 +358,7 @@ def run_session_verb(verb: str, body: Callable[[dict[str, Any]], int]) -> int:
 
 def ssh_parser() -> argparse.ArgumentParser:
     p = cli._Parser(prog="fundament ssh", allow_abbrev=False, add_help=False,
-                    usage="fundament ssh [--site DIR] [-t] HOST [-- CMD...]",
+                    usage="fundament ssh [--site DIR] [-t] [--at HOST=ADDRESS] HOST [-- CMD...]",
                     description="A shell or a command on a model host as root, with the site's "
                                 "automation key in a session agent. -h or --help, as the "
                                 "only argument, prints this.")
@@ -350,6 +366,7 @@ def ssh_parser() -> argparse.ArgumentParser:
     p.add_argument("host", metavar="HOST", help="a model host; a pct guest runs on its node")
     p.add_argument("-t", action="store_true", dest="tty",
                    help="a terminal for CMD (a shell and pct enter always take one)")
+    cli.add_at_option(p)
     return p
 
 
@@ -371,7 +388,7 @@ def parse(p: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace:
 def ssh_command(args: argparse.Namespace, command: list[str], record: dict[str, Any]) -> int:
     host = ssh.alias_word(args.host, "HOST")
     record["host"] = host
-    with session(args.site, host, record) as live:
+    with session(args.site, host, record, ways.parse_at(args.at)) as live:
         with timed(record, "ssh"):
             code = live.run(live.argv(command, args.tty))
         record["exit"] = code
@@ -469,6 +486,13 @@ def config_lines(site_dir: Path) -> list[str]:
             lines.append(f"#   {host}: its block is written{through}")
     if first_use:
         lines.append(f"#   {', '.join(first_use)}: " + unpinned_refusal(site_dir, first_use))
+    lines += [f"# {h}.{name}: dialled at its tunnel address below; a session takes another way "
+              f"where that does not answer ({', '.join(other)})"
+              for h, v in sorted(inv.hosts.items()) if ways.dialled(v)
+              if (other := [*([f"through {v['fundament_behind']['host']}"]
+                              if "fundament_behind" in v else []),
+                            *([v["fundament_public"]] if v.get("fundament_public") else []),
+                            *(["--at"] if "fundament_public" in v else [])])]
     lines += notes
     ssh_path = shutil.which("ssh") or "ssh"
     text = ssh.session_config(session, inv, site_dir, name, ssh_path, modes, agent)

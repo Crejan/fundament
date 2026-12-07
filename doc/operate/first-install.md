@@ -196,13 +196,66 @@ creates). The order is the gateway, its signer, the gateway's list
 | 2. the signer | `fundament converge --limit <signer's host> --no-hubs` | `step-ca.service` active |
 | 3. the gateway's list | `fundament converge --limit <gateway> --no-hubs`, or wait: the timer asks every 5 minutes | a changed task `Fetch the CRL from the online signer and let the responder follow it`, no `admits nobody` line; `journalctl -t ikev2-crl` ends with `the list held is current until <time>; a new list; responder started` (from whichever came first). `strongswan` is `active`, and public SSH closes within a minute |
 
-Step 2 needs the controller to reach the signer's host, and the converge dials every host at its
-model address, never at the gateway's public one. A controller whose only way there is a pool of
-this gateway has no way while the responder does not run: give the run another path to that host
-before step 2.
+Step 2 needs the controller to reach the signer's host while the responder does not run. Where the
+gateway is a cloud VM the run goes through it ([below](#a-site-that-starts-in-the-cloud)). A
+gateway that is no cloud VM has no public way: a controller whose only way there is its pool needs
+another path to the signer's host before step 2.
 
 If the line of step 3 stays away, read the reason in `journalctl -t ikev2-crl`: the name does not
 resolve on the gateway, nothing answers at it, or the list is refused with its reason.
+
+### A site that starts in the cloud
+
+The gateway is a cloud VM and the controller's segment (`site.yml` `controller`) is a pool its
+responder ends. Until that responder runs there is no pool, so every run goes in by the gateway's
+public side, where [the door](../network.md#the-ikev2-responder-of-a-linux-host) is open, and
+reaches what lies behind the gateway through it. The runner chooses the way itself and says which
+([../converge/index.md#the-way-to-a-cloud-vm](../converge/index.md#the-way-to-a-cloud-vm)). The
+model needs: the gateway's public name (`names` with `public: true`), the flow from the controller
+to the hosts' ssh (`{from: admin-sources, to: {service: sshd}}`), and on every other cloud VM a
+`wireguard` interface that lists the gateway as its peer.
+
+| Step | Command | What you see |
+|---|---|---|
+| 1. the instances | `fundament play cloud.provision -e host=<vm>` for the gateway and each other cloud VM; billable | the instance, and its public names pointed at the provider's address |
+| 2. the gateway, dry | `fundament converge --limit <gateway> --no-hubs --check`, with `--at <gateway>=<address>` while its public name does not resolve (the address as the provider's console shows it) | `way to <gateway>:` its public name or the `--at` address; `first contact:` with a fingerprint |
+| 3. the host key | compare that fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider's console of the instance; commit the `public/` files the report names | the same fingerprint. Another one: `ssh-keygen -R <gateway> -f <state>/known_hosts`, and nothing more is run against that address |
+| 4. the gateway | `fundament converge --limit <gateway> --no-hubs`, with the same `--at` where step 2 needed it | `host key delivery pending` names it: this run installs the slot's key. The responder admits nobody, public SSH is open (step 1 of the table above); its containers are created |
+| 5. behind it | `fundament converge --limit <guest or spoke> --no-hubs`, one or several | a container on the gateway hops through it on the gateway's own way. A spoke VM's first run reads `way to <vm>: its public name` (or give `--at`), checked as steps 2 and 3; from then on its firewall shuts its public side and the report reads `through <gateway>` |
+| 6. the signer | `fundament converge --limit <signer's host> --no-hubs` | through the gateway; `step-ca.service` active |
+| 7. the gateway's list | `fundament converge --limit <gateway> --no-hubs` | `strongswan` active, public SSH closes within a minute |
+| 8. the first dial | connect the controller's machine to the VPN ([../network.md#the-first-vpn-of-a-site](../network.md#the-first-vpn-of-a-site)), then `fundament converge --check` | every `way to <vm>:` line reads `its tunnel address` |
+
+- A first contact trusts the key it is shown once and records it. Every later contact, at whatever
+  address, checks that line or the committed half under the host's name; a half committed before
+  the first contact makes it a refusal and a `--rekey` run instead
+  ([question b](#b-what-trust-does-a-first-contact-get)).
+- Once `fundament secret init host/<guest>/ssh-host-key` and the commit precede step 4, a
+  container is born with its slot key and nothing about it is trusted on first use.
+- Step 7 is a run of the gateway alone: once the responder runs, the door closes within a minute
+  and no new connection opens at the public address.
+- A host behind an appliance, and the appliance itself, have no way through the gateway's door.
+
+### The responder is down later
+
+strongSwan stopped, failed, or held back for want of a current revocation list (a signer away
+longer than `crl_hours`): the pool is gone and the door opens within a minute. Nothing in the
+files or the commands changes; run them off the VPN.
+
+1. `fundament ssh <gateway>`. It prints `way to <gateway>: its public name <name> (<address>),
+   which presents a key known for it; its tunnel address <address> does not answer`. The key is
+   checked, nothing is trusted anew. Where the name does not resolve or points elsewhere, add
+   `--at <gateway>=<address>`.
+2. On the gateway read `systemctl status strongswan`, `journalctl -u strongswan` and
+   `journalctl -t ikev2-crl`.
+3. Repair by a converge, which takes the same way: the gateway (`--limit <gateway> --no-hubs`), or
+   for a missing list first the signer's host, through the gateway, then the gateway.
+4. Connect to the VPN again.
+
+- A responder that runs and that the controller cannot connect to keeps the door shut: the product
+  has no way in then. What is left is the provider's console, or the instance made anew.
+- Another cloud VM whose WireGuard tunnel to the gateway is down is reached through nothing: its
+  own firewall shuts its public side. Its console is the way.
 
 ## A site that goes live in steps
 

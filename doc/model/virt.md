@@ -189,8 +189,8 @@ cluster.
 ## Connection
 
 `connection(site, host)` says how the controller reaches a host, with
-which user, through which carrier, and whether the first contact goes
-elsewhere (`bootstrap`); which hosts a run reaches at all is the host's state
+which user, through which carrier, and what else leads there (`public`,
+`behind`); which hosts a run reaches at all is the host's state
 ([hosts.md#the-states](hosts.md#the-states)). In order:
 
 1. A play target outside the converge
@@ -203,9 +203,11 @@ elsewhere (`bootstrap`); which hosts a run reaches at all is the host's state
    ([inventory.md#play-targets-outside-the-converge](inventory.md#play-targets-outside-the-converge)).
    Its reach is the site's declaration, not checked against the flows.
 2. A cloud VM: ssh to its address on a `vpn` or `node-tunnel` segment
-   ([segments.md#segment-roles](segments.md#segment-roles)), with
-   `bootstrap: provider-address`, since before the tunnel exists only the
-   provider's address answers ([cloud.md#cloud-vm-placement](cloud.md#cloud-vm-placement)).
+   ([segments.md#segment-roles](segments.md#segment-roles)), with `public`,
+   its first public name (`<name>.<base domain>`, empty where it has none):
+   before the tunnel exists, and while it is gone, only the public side
+   answers, and a run chooses
+   ([../converge/index.md#the-way-to-a-cloud-vm](../converge/index.md#the-way-to-a-cloud-vm)).
 3. `ssh` to the host's first address on its ssh endpoint (a service with
    an `ssh` endpoint it provides, the product type `ssh`) where the first
    matching rule of its firewall and, where the traffic crosses it, of the
@@ -253,3 +255,13 @@ being declared, not derived from flows. A site makes a host reachable by
 binding its ssh service and declaring the
 flow from the controller; the same rules open the firewall the connection
 then uses.
+
+`behind` names a gateway: a host, no guest and no appliance, whose address in
+step 2 or 3 lies on a `vpn` or `node-tunnel` segment it shares with a managed or
+cloud host that lists it as a WireGuard peer and ends, by its own IKEv2 responder,
+a pool the site's `controller` sits in. With that responder down the pool is gone
+and the host is reached through the gateway; the implicit `jump-<gateway>-<host>`
+flow admits the gateway's address on that segment to the host's ssh. A run takes
+that hop only where the tunnel address does not answer directly. With the kind
+`jump` in check or manual the site states the flow itself, else the host's own
+rules shut the hop.
