@@ -21,7 +21,8 @@
     on_differ: replace
 
 # Read from THIS host: it is the one that dials, so an empty keyscan is the first proof the
-# path is not open yet.
+# path is not open yet. One consumer that does not answer keeps none of the others waiting: the
+# run goes on with those that did and fails at its end.
 - name: Read each consumer's SSH host key
   ansible.builtin.command:
     argv: [ssh-keyscan, -T, "{{ acme_issuer_connect_timeout }}", -t, ed25519, -p, "{{ item.port }}", "{{ item.host }}"]
@@ -33,16 +34,12 @@
   loop_control:
     label: "{{ item.host }}"
 
-- name: Require every consumer to have answered the keyscan
-  ansible.builtin.assert:
-    that: item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | list | length > 0
-    fail_msg: >-
-      {{ item.item.host }} did not answer an ssh-keyscan from the issuer: the derived flow from
-      the issuer to its ssh endpoint is not rendered yet, or its sshd is down.
-    quiet: true
-  loop: "{{ acme_issuer_keyscan.results }}"
-  loop_control:
-    label: "{{ item.item.host }}"
+- name: Note which consumers answered
+  ansible.builtin.set_fact:
+    acme_issuer_answered: >-
+      {{ acme_issuer_keyscan.results
+         | selectattr('stdout', 'search', '^[^#\s]\S* ssh-', False, True)
+         | map(attribute='item.host') | list }}
 
 - name: Pin each consumer's host key
   ansible.builtin.known_hosts:
@@ -53,6 +50,7 @@
   loop: "{{ acme_issuer_keyscan.results }}"
   loop_control:
     label: "{{ item.item.host }}"
+  when: item.item.host in acme_issuer_answered
 
 - name: Read each pushed certificate
   ansible.builtin.slurp:
@@ -68,7 +66,7 @@
   loop: "{{ acme_issuer_push }}"
   loop_control:
     label: "{{ item.primary }}"
-  when: ansible_check_mode
+  when: [ansible_check_mode, item.host in acme_issuer_answered]
   changed_when: true
 
 - name: Push each certificate
@@ -87,16 +85,26 @@
   loop: "{{ acme_issuer_push }}"
   loop_control:
     label: "{{ item.primary }}"
-  when: not ansible_check_mode
+  when: [not ansible_check_mode, item.host in acme_issuer_answered]
 
 # The receiver's refusal names what was wrong and never the key: shown here, where no_log
-# above would hide it.
-- name: Require every consumer to have taken its certificate
+# above would hide it. One task over every consumer, so the run names each that failed.
+- name: Require every consumer to have answered and taken its certificate
   ansible.builtin.assert:
-    that: item.rc == 0
-    fail_msg: "{{ item.item.user }}@{{ item.item.host }}: {{ item.stderr | default('') | trim or 'exit ' ~ item.rc }}"
+    that: >-
+      item.host in acme_issuer_answered
+      and (ansible_check_mode or _result.rc == 0)
+    fail_msg: >-
+      {{ item.host ~ ' did not answer an ssh-keyscan from the issuer: the derived flow from the
+         issuer to its ssh endpoint is not rendered yet, or its sshd is down.'
+         if item.host not in acme_issuer_answered
+         else item.user ~ '@' ~ item.host ~ ': '
+         ~ (_result.stderr | default('') | trim or 'exit ' ~ _result.rc | default('?')) }}
     quiet: true
-  loop: "{{ acme_issuer_push_result.results }}"
+  vars:
+    _result: >-
+      {{ (acme_issuer_push_result.results | default([])
+          | selectattr('item.host', 'equalto', item.host) | list + [{}]) | first }}
+  loop: "{{ acme_issuer_push }}"
   loop_control:
-    label: "{{ item.item.primary }}"
-  when: not ansible_check_mode
+    label: "{{ item.host }}"

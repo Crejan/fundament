@@ -5,7 +5,16 @@
 - name: Fail if no certificate is wanted
   ansible.builtin.fail:
     msg: No service derives a certificate; a service with tls acme and a publication does.
-  when: acme_issuer_certificates | length == 0
+  when: acme_issuer_certificates | length == 0 and acme_issuer_left_out | length == 0
+
+- name: Name each certificate left out
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.primary }}: not issued and not pushed, {{ item.host }} is {{ item.why }}; the
+      first run after its host file loses the word does both
+  loop: "{{ acme_issuer_left_out }}"
+  loop_control:
+    label: "{{ item.host }}"
 
 - name: Install acme.sh dependencies
   ansible.builtin.apt:
@@ -178,10 +187,6 @@
   loop_control:
     label: "{{ item.primary }}"
 
-- name: Push each certificate to its consumer
-  ansible.builtin.include_tasks: push.yml
-  when: acme_issuer_push | length > 0
-
 - name: Deploy acme-run oneshot service
   ansible.builtin.template:
     src: acme-run.service.j2
@@ -217,3 +222,11 @@
   when:
     - acme_issuer_standalone
     - not (ansible_check_mode and acme_issuer_timer is changed)
+
+# Last: a consumer that does not answer fails the run, and the units above are in place by then.
+- name: Reload systemd before a push can fail the run
+  ansible.builtin.meta: flush_handlers
+
+- name: Push each certificate to its consumer
+  ansible.builtin.include_tasks: push.yml
+  when: acme_issuer_push | length > 0

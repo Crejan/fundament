@@ -5,6 +5,7 @@ acme_issuer_contact: ""
 acme_issuer_standalone: false
 acme_issuer_on_calendar: "*-*-* 02:30:00"
 acme_issuer_randomized_delay: 3600
+acme_issuer_left_out: []
 acme_issuer_push: []
 acme_issuer_push_key_ref: ""
 acme_issuer_push_known_hosts: /root/.ssh/known_hosts_cert_push

@@ -14,6 +14,12 @@ argument_specs:
         elements: dict
         required: true
         description: Each C(primary) and C(sans) (a list). Bound, from every consumer's names.
+      acme_issuer_left_out:
+        type: list
+        elements: dict
+        default: []
+        description: "Each certificate of a consumer that is planned or parked: {primary, host,
+          why}. Named by the run, neither issued nor pushed. Bound."
       acme_issuer_share_dir:
         type: path
         required: true

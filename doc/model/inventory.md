@@ -80,6 +80,7 @@ What a run does for a host other than itself, and what each does with a planned 
 | a hub of a limited run (`hubs_of`) | named in the report as planned and not refreshed; `hubs_of` of a planned host is empty | a hub refresh is a run against the hub |
 | the metrics server's scrape targets | left out | the target would be down until the installation; the flow that admits the scrape stays |
 | the scanner's inventory pulls | left out | nothing to pull |
+| the ACME issuer's certificate for it, and its push | neither issued nor pushed; the issuer's run names it | nothing to push to, and no certificate for a host that does not exist |
 | a backup entry whose source is on planned hosts alone | the installed host that would run it runs none | its job would pull from a host that is not there |
 | the directory's join entry for a realm member | kept, and its join password asked | the entry belongs to the directory's run; the member joins with it at its installation |
 | a firewall rule on another host naming it, a DNS record, a lease, a route | kept | the model's own facts, which do not change at the installation |

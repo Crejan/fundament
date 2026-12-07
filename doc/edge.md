@@ -123,7 +123,14 @@ A converge of the issuer also pushes each `push` certificate whose consumer has 
 ([cert_receive](#cert_receive)): the consumer's ed25519 host key pinned by a keyscan from the issuer,
 then `ssh` to `cert-push@<consumer>` with `{key, fullchain}` on stdin and no command; a refusal fails
 the run with the receiver's reason. A renewal reaches its consumer at the issuer's next converge, not
-at the daily sweep.
+at the daily sweep. A consumer that does not answer the keyscan, or refuses, keeps no other from its
+certificate: the push is the role's last step, serves every consumer that answered and then fails the
+run naming each that did not take its certificate, the renewal unit and timer already in place.
+
+A consumer that is `planned` or `parked` is left out (`acme_issuer_left_out`): its certificate is
+neither issued nor pushed, whatever its delivery, and the run names it. The first converge of the
+issuer after its host file loses the word issues and pushes it. A certificate issued before its host
+was parked stays registered with the client, and the daily sweep goes on renewing it in the store.
 
 Not built: the `wildcard` field of the provider, `http-01`
 (refused by the binding).

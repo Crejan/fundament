@@ -8,6 +8,10 @@ runs: in a container of a Proxmox node, `acme_run_timer` on the node starts it a
 powers the container off; on any other host (a guest of an Incus host, a VM) it is
 `acme_issuer_standalone`, stays up and has `acme-run.timer` of its own.
 
+A consumer that is planned or parked is left out: its certificate is neither issued nor pushed,
+and the run names it. A consumer that does not answer or refuses fails the run at its end, after
+the others were served and the units were written.
+
 Inputs: bound from the `acme` provider, the `acme-issuer` service and `edge.certificates`; the
 schedule of a standalone issuer is a default. The hook's environment is the record slot
 `service/<issuer>/dns-env`, variable name to value.

@@ -74,6 +74,10 @@ alias, and the units that reload.
 | `self` | declared, `{mode: acme, delivery: self}` | the service obtains its certificate itself |
 | `site-ca` | `tls: internal-ca` | signed on the controller at the consumer's converge |
 
+The issuer neither issues nor pushes the certificate of a consumer that is `planned` or `parked`
+([../edge.md#acme_issuer-acme_run_timer-acme_cert](../edge.md#acme_issuer-acme_run_timer-acme_cert));
+a planned one keeps the receiving account and its rules, a parked one has neither.
+
 A renewal by the public CA reaches a `push` consumer at the issuer's next converge, not at
 the issuer's daily renewal run. A `push` or `site-ca` certificate is installed only where a
 type the host provides has a `certificate` block (`{key, chain, reload}`); the product's

@@ -422,13 +422,9 @@ def test_a_port_of_a_proxy_serves_one_listen_set(copy, console, problem):
     fails(copy, problem)
 
 
-def test_an_issuer_on_a_cloud_host_delivers_to_hosts_outside_its_node(copy, site):
-    """The issuer is a guest of an Incus host: nothing there starts a container with `pct` or
-    mounts a node's dataset, so it stays up with a timer of its own and every consumer, a guest
-    of its own host included, is pushed to."""
-    from fundament_model.bindings import bind_acme_issuer, issuer_guests
-    from fundament_model.edge import delivery
-
+def _issuer_on_an_incus_host(copy) -> None:
+    """The example site with acme1 a guest of the Incus host anchor1: every consumer is
+    pushed to."""
     copy.replace("hosts/anchor1.yml", "classes: [managed]", "classes: [managed, incus-host]")
     copy.replace("virt.yml", "images:\n", "images:\n  debian-incus: {kind: incus-image, os: "
                  "debian-12, arch: amd64, source: 'images:debian/12', cloud_init: none}\n")
@@ -439,6 +435,16 @@ def test_an_issuer_on_a_cloud_host_delivers_to_hosts_outside_its_node(copy, site
     data["classes"] = ["managed"]
     data["os"] = "debian-12"
     copy.write("hosts/acme1.yml", data)
+
+
+def test_an_issuer_on_a_cloud_host_delivers_to_hosts_outside_its_node(copy, site):
+    """The issuer is a guest of an Incus host: nothing there starts a container with `pct` or
+    mounts a node's dataset, so it stays up with a timer of its own and every consumer, a guest
+    of its own host included, is pushed to."""
+    from fundament_model.bindings import bind_acme_issuer, issuer_guests
+    from fundament_model.edge import delivery
+
+    _issuer_on_an_incus_host(copy)
     # A guest beside the issuer, on the Incus host it shares.
     copy.write("hosts/ict1.yml", {
         "kind": "container", "os": "debian-12", "classes": ["managed"],
@@ -457,3 +463,27 @@ def test_an_issuer_on_a_cloud_host_delivers_to_hosts_outside_its_node(copy, site
     assert bind_acme_issuer(site, "acme1")["acme_issuer_standalone"] is False
     assert issuer_guests(site, "hv1") == ["acme1"]
     assert delivery(site, "jump", None) == "share"
+
+
+def test_an_issuer_leaves_out_planned_consumers_and_serves_the_rest(copy):
+    from fundament_model.bindings import bind_acme_issuer
+
+    _issuer_on_an_incus_host(copy)
+
+    def served(bound):
+        return ({c["primary"] for c in bound["acme_issuer_certificates"]},
+                {p["primary"] for p in bound["acme_issuer_push"]},
+                [(c["host"], c["why"]) for c in bound["acme_issuer_left_out"]])
+
+    everyone = {"wiki.example.org", "pages.example.org"}
+    certified, pushed, left_out = served(bind_acme_issuer(copy.load(), "acme1"))
+    assert (certified, left_out) == (everyone, []) and "wiki.example.org" in pushed
+    before = (copy.root / "hosts" / "spoke1.yml").read_text()
+    for word in ("planned", "parked"):
+        (copy.root / "hosts" / "spoke1.yml").write_text(f"{before.rstrip()}\n{word}: true\n")
+        assert served(bind_acme_issuer(copy.load(), "acme1")) == (
+            {"wiki.example.org"}, pushed - {"pages.example.org"}, [("spoke1", word)])
+    # The host is installed and loses the word: the next run issues and pushes again.
+    (copy.root / "hosts" / "spoke1.yml").write_text(before)
+    assert served(bind_acme_issuer(copy.load(), "acme1")) == (everyone, pushed, [])
+

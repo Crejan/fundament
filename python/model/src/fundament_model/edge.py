@@ -398,8 +398,10 @@ def cert_probes(site: Site) -> list[Probe]:
 
 
 def push_targets(site: Site) -> list[str]:
-    """The hosts a certificate is pushed to."""
-    return [c.host for c in certificates(site) if c.delivery == "push"]
+    """The hosts a certificate is pushed to: where the receiving account is. A parked host is
+    in no derived access set; a planned one keeps the account's rules for its installation."""
+    return [c.host for c in certificates(site)
+            if c.delivery == "push" and not site.hosts[c.host].parked]
 
 
 def certificate_share(site: Site, host: str) -> tuple[str, str] | None:

@@ -2042,15 +2042,23 @@ def bind_acme_cert(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_acme_issuer(site: Site, host: str) -> dict[str, Any]:
-    """Every certificate the issuer delivers, the CA and the DNS hook of the acme provider."""
+    """Every certificate the issuer delivers, the CA and the DNS hook of the acme provider.
+    A consumer that is planned or parked is not there: its certificate is neither issued nor
+    pushed until its host file loses the word, and is named as left out."""
     issuer = _service_of(site, host, ISSUER_TYPE)
     provider = _acme_provider(site)
     challenge = provider.get("challenge", "dns-01")
-    pushed = [c for c in certificates(site) if c.issuer == host and c.delivery == "push"
-              and received_certificate(site, c.host) is not None]
+    mine = [c for c in certificates(site) if c.issuer == host]
+    served = [c for c in mine if site.hosts[c.host].reached]
+    pushed = [c for c in served
+              if c.delivery == "push" and received_certificate(site, c.host) is not None]
     return {
         "acme_issuer_certificates": [{"primary": c.primary, "sans": list(c.sans)}
-                                     for c in certificates(site) if c.issuer == host],
+                                     for c in served],
+        "acme_issuer_left_out": [
+            {"primary": c.primary, "host": c.host,
+             "why": "parked" if site.hosts[c.host].parked else "planned"}
+            for c in mine if c not in served],
         "acme_issuer_share_dir": issuer.params["store"],
         "acme_issuer_server": str(provider["directory"]),
         "acme_issuer_standalone": not node_run(site, host),

@@ -85,7 +85,7 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
     # The push delivery's caller: ssh with no remote command, so no argument reaches a shell
     # on the far side; the consumer's key line forces the receiver whatever is asked.
     ("fundament.edge.acme_issuer", "tasks/push.yml", "shell", "Push each certificate",
-     "813bb6358e6f06ad",
+     "2c8266b3ff3fb66a",
      '["ssh", "-i", "/root/.ssh/id_cert_push", "-o", "BatchMode=yes", "-o", '
      '"IdentitiesOnly=yes", "-o", "UserKnownHostsFile={{ acme_issuer_push_known_hosts }}", '
      '"-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout={{ '
