@@ -65,6 +65,8 @@ site's inventory needs it, never designed ahead.
 - Versions stay 0.x and are not bumped per change.
 - Verification is the acceptance site: it loads, then it converges; what breaks is
   fixed where it breaks.
+- A mechanical port follows `doc/adr/port-not-redesign.md`; the report names what was
+  relaxed.
 
 The builder's report: what moved, what was relaxed, the inputs created, the model facts
 needed.
@@ -78,26 +80,23 @@ needed.
   `.cache/` or the session scratchpad.
 - **Shell.** `cd <path> && ...` per command, or `git -C <path>`; shell state does not
   persist.
-- **Worktrees.** A sandboxed session runs neither `git worktree add` nor `remove` (it
-  cannot write `.git/worktrees`). A builder's worktree comes from the harness isolation
-  when the orchestrator spawns it; the builder switches with
-  `git switch -c agent/<slug> <commit the brief names>`. The operator removes worktrees
-  with the workspace's `./cleanup --apply` (clean worktrees on `agent/main`, their
-  `agent/*` and harness branches); `make worktree/<slug>/add` is for the operator only.
-  Teardown is not optional: the sandbox grows a deny rule per worktree and the shell
-  stops starting past a dozen.
-- **The root checkout** is on `agent/main`, and the sandbox protects its `.claude/`: a
-  change to the plugin, rules or settings is made on an agent branch in a worktree.
-- **The guard hook** (`tools/guard.py`) refuses `git push`, `--no-verify`, direct
-  `git worktree` changes, any write to `main`, and every history move in the root
-  checkout but the landing `git merge --ff-only agent/<slug>` on `agent/main`. A refusal
-  is not a thing to work around. A Gas City session (`GC_SESSION_ID` set) may push and
-  change worktrees, which its landing needs; the rest holds there too. A hook that
-  cannot run reports a non-blocking error: read it.
+- **Worktrees.** For the operator's own sandboxed session on the Mac: it runs neither
+  `git worktree add` nor `remove` (it cannot write `.git/worktrees`).
+  `make worktree/<slug>/add` is for the operator only, and the workspace's
+  `./cleanup --apply` removes finished worktrees. Teardown is not optional: the sandbox
+  grows a deny rule per worktree and the shell stops starting past a dozen.
+- **The root checkout** stays on `agent/main`. In that sandboxed session the sandbox
+  protects its `.claude/`: a change to the plugin, rules or settings is made on a branch
+  in a worktree.
+- **The guard hook** (`tools/guard.py`) refuses `--no-verify`, any write to `main`, and
+  in the root checkout every history move and every branch deletion or rename but
+  `git merge --ff-only agent/<slug>` on `agent/main`. Outside a Gas City session
+  (`GC_SESSION_ID` unset) it also refuses `git push` and direct `git worktree` changes.
+  A refusal is not a thing to work around. A hook that cannot run reports a non-blocking
+  error: read it.
 - **Docs check.** `make docs/check` builds `doc/generated` and lints the docs with docslint.
-- **Tracker comment.** `bd comments add <id> -f <file>`; the handover and reports go there.
-- **Tracker entry.** `bd create '<title>' -l proj:fundament --body-file <file>`; the
-  workspace rules say who may create one.
+- **Tracker.** The handover and reports go into the bead's notes:
+  `gc bd update <id> --append-notes "..."` (`--notes` would replace them).
 
 ## Setting up a clone
 

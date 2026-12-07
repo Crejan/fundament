@@ -32,3 +32,9 @@ inventory needs it, never ahead.
 - Verification is the acceptance site: it loads, then it converges.
 - Implemented as procedure, not code: the builder's brief in
   `.claude/skills/fundament/agents/builder.md`, "Porting a role".
+
+## Corrections
+
+- 2026-12-07: the context named `CLAUDE.md`, "How the work runs", as home text. That section
+  was cut to what fundament adds to the workspace rules and no longer states these
+  consequences. This record is their home; the section points here.
