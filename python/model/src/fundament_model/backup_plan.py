@@ -222,8 +222,11 @@ def jobs(site: Site, host: str, metrics: str) -> dict[str, dict[str, Any]]:
         engine, label = engine_of(entry), _target_label(entry)
         base = {"runbook": entry.settings.get("runbook", ""), "idle": True,
                 "after": _after_units(site, entry), "stop_timeout": STOP_TIMEOUT}
+        # The dashboards find the off-site runs by this label, never by an entry's name.
+        offsite = ({"offsite_provider": site.backups.repositories[entry.target[1]].provider}
+                   if entry.target[0] == "restic" else {})
         out[f"backup-{entry.name}"] = {
-            **base, "name": f"backup-{entry.name}",
+            **base, **offsite, "name": f"backup-{entry.name}",
             "description": f"Backup {entry.name} ({engine} to {label})",
             "command": _command(entry, "run", metrics,
                                 seconds(defaults["lock_wait"], "backups.yml lock_wait")),

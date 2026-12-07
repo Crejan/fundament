@@ -13,8 +13,9 @@ argument_specs:
         required: true
         description: The host's jobs from jobs.yml, each C(name), C(description), C(command),
           C(schedules) (C(on_calendar), optional C(timeout), C(mode)), C(after), C(idle),
-          optional C(stop_timeout) and optional C(stop_post), a command run after every
-          outcome. Bound.
+          optional C(stop_timeout), optional C(stop_post), a command run after every
+          outcome, and optional C(offsite_provider), the off-site backup provider the job
+          writes to, which labels its outcome metric. Bound.
       monitored_job_kit_prefix:
         type: path
         required: true

@@ -305,7 +305,8 @@ def check(cfg: dict) -> int:
             **{pool: done[index] for pool, done in results.items() if done},
         }
         scrubs += [metric(family, text, None)] + [
-            metric(family, text, int(value), {"pool": pool})
+            # `target` tells a rotation pool's scrub from the status collector's pools
+            metric(family, text, int(value), {"pool": pool, "target": cfg["target"]})
             for pool, value in sorted(values.items())
             if pool not in still
         ]

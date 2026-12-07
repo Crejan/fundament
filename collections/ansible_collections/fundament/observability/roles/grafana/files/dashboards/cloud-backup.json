@@ -5,7 +5,7 @@
   "tags": ["cloud", "backup", "restic"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "1m",
   "time": { "from": "now-24h", "to": "now" },
   "templating": { "list": [] },
@@ -14,18 +14,18 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "Hosts reachable",
-      "description": "Cloud VMs whose node_exporter answers the scrape over the WG backbone. RED if any target is down.",
+      "title": "Hosts unreachable",
+      "description": "Hosts whose node_exporter does not answer the scrape. RED if any target is down.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(up{job=\"node\"} == 1) or vector(0)", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count(up{job=\"node\"} == 0) or vector(0)", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "noValue": "NO DATA",
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 3 } ] }
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] }
         },
         "overrides": []
       },
@@ -35,11 +35,11 @@
       "id": 2,
       "type": "stat",
       "title": "Backups OK",
-      "description": "Count of cloud services whose last restic backup succeeded. Services still awaiting their first backup metric are not counted.",
+      "description": "Count of off-site backup entries whose last run succeeded. An entry still awaiting its first run is not counted.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count((fundament_job_last_success{unit=~\"backup-[a-z]+[.]service\", job=\"node\"}) == 1) or vector(0)", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count((fundament_job_last_success{offsite_provider!=\"\", job=\"node\"}) == 1) or vector(0)", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -54,11 +54,11 @@
       "id": 3,
       "type": "stat",
       "title": "Failed backups",
-      "description": "Count of cloud services whose last restic backup FAILED. RED on 1+.",
+      "description": "Count of off-site backup entries whose last run FAILED. RED on 1+.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count((fundament_job_last_success{unit=~\"backup-[a-z]+[.]service\", job=\"node\"}) == 0) or vector(0)", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "count((fundament_job_last_success{offsite_provider!=\"\", job=\"node\"}) == 0) or vector(0)", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -73,11 +73,11 @@
       "id": 4,
       "type": "stat",
       "title": "Oldest backup age",
-      "description": "Age of the least-recently-run cloud backup. RED when stale (>28h) OR no data.",
+      "description": "Age of the least-recently-run off-site backup entry. RED when stale (>28h) OR no data.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - min(fundament_job_last_run{unit=~\"backup-[a-z]+[.]service\", job=\"node\"})", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - min(fundament_job_last_run{offsite_provider!=\"\", job=\"node\"})", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -93,26 +93,26 @@
     {
       "id": 5,
       "type": "table",
-      "title": "Per-service backup + host status",
-      "description": "One row per cloud service. Host = node_exporter reachable over WG. Last backup / Result / Last run come from the restic textfile metric; a service whose backup has not run yet shows empty cells (it fills on the first backup).",
+      "title": "Per-host backup + host status",
+      "description": "One row per host. Scrape = node_exporter answers. Last backup / Result / Last run are the worst of the host's off-site backup entries: the oldest run, and FAILED if any failed. A host without a run shows empty cells.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 12, "w": 24, "x": 0, "y": 4 },
       "targets": [
-        { "refId": "Host", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(service) (up{job=\"node\"})", "format": "table", "instant": true },
-        { "refId": "Age", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(service) (fundament_job_last_run{unit=~\"backup-[a-z]+[.]service\", job=\"node\"})", "format": "table", "instant": true },
-        { "refId": "Result", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(service) (fundament_job_last_success{unit=~\"backup-[a-z]+[.]service\", job=\"node\"})", "format": "table", "instant": true },
-        { "refId": "LastRun", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(service) (fundament_job_last_run{unit=~\"backup-[a-z]+[.]service\", job=\"node\"}) * 1000", "format": "table", "instant": true }
+        { "refId": "Host", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(instance) (up{job=\"node\"})", "format": "table", "instant": true },
+        { "refId": "Age", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - min by(instance) (fundament_job_last_run{offsite_provider!=\"\", job=\"node\"})", "format": "table", "instant": true },
+        { "refId": "Result", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "min by(instance) (fundament_job_last_success{offsite_provider!=\"\", job=\"node\"})", "format": "table", "instant": true },
+        { "refId": "LastRun", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "min by(instance) (fundament_job_last_run{offsite_provider!=\"\", job=\"node\"}) * 1000", "format": "table", "instant": true }
       ],
       "transformations": [
         { "id": "merge", "options": {} },
         {
           "id": "organize",
           "options": {
-            "excludeByName": { "Time": true, "job": true, "instance": true },
+            "excludeByName": { "Time": true, "job": true },
             "indexByName": {},
             "renameByName": {
-              "service": "Service",
-              "Value #Host": "Host",
+              "instance": "Host",
+              "Value #Host": "Scrape",
               "Value #Age": "Last backup (age)",
               "Value #Result": "Result",
               "Value #LastRun": "Last run"
@@ -126,8 +126,8 @@
           "noValue": "— never"
         },
         "overrides": [
-          { "matcher": { "id": "byName", "options": "Service" }, "properties": [ { "id": "custom.cellOptions", "value": { "type": "auto" } }, { "id": "custom.width", "value": 200 } ] },
-          { "matcher": { "id": "byName", "options": "Host" }, "properties": [
+          { "matcher": { "id": "byName", "options": "Host" }, "properties": [ { "id": "custom.cellOptions", "value": { "type": "auto" } }, { "id": "custom.width", "value": 200 } ] },
+          { "matcher": { "id": "byName", "options": "Scrape" }, "properties": [
             { "id": "mappings", "value": [
               { "type": "value", "options": { "1": { "text": "UP", "color": "green", "index": 0 } } },
               { "type": "value", "options": { "0": { "text": "DOWN", "color": "red", "index": 1 } } }
@@ -151,17 +151,17 @@
           ] }
         ]
       },
-      "options": { "showHeader": true, "sortBy": [ { "displayName": "Service", "desc": false } ] }
+      "options": { "showHeader": true, "sortBy": [ { "displayName": "Host", "desc": false } ] }
     },
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Backup age over time (per service)",
-      "description": "Seconds since each service's last restic backup run. Sawtooth resets to ~0 at each successful daily run; a rising line that does not reset means backups have stopped.",
+      "title": "Backup age over time (per entry)",
+      "description": "Seconds since each off-site backup entry's last run. The sawtooth resets to ~0 at each run; a rising line that does not reset means backups have stopped.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 9, "w": 24, "x": 0, "y": 16 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(service) (fundament_job_last_run{unit=~\"backup-[a-z]+[.]service\", job=\"node\"})", "legendFormat": "{{service}}" }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(instance, unit) (fundament_job_last_run{offsite_provider!=\"\", job=\"node\"})", "legendFormat": "{{unit}} on {{instance}}" }
       ],
       "fieldConfig": {
         "defaults": {

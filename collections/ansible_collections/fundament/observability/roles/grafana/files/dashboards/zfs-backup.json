@@ -5,7 +5,7 @@
   "tags": ["zfs", "backup", "hypervisor"],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "1m",
   "time": { "from": "now-6h", "to": "now" },
   "templating": { "list": [] },
@@ -36,11 +36,11 @@
       "id": 2,
       "type": "stat",
       "title": "Off-site backup age",
-      "description": "Time since the last restic run to the offsite store. RED on stale (>9h) OR no data.",
+      "description": "Time since the last run of every backup entry whose target is at an off-site provider, one value per entry. An entry shows from its first run on; one that never published is the backup alert pack's. RED on stale (>9h) OR no data.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max(fundament_job_last_run{unit=\"backup-offsite.service\"})", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - max by(instance, unit) (fundament_job_last_run{offsite_provider!=\"\"})", "legendFormat": "{{unit}} on {{instance}}", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -51,13 +51,13 @@
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "value_and_name" }
     },
     {
       "id": 3,
       "type": "stat",
       "title": "USB backup age",
-      "description": "Time since the last nightly syncoid to a USB pool. RED on stale (>49h) OR no data.",
+      "description": "Age of the oldest last success of any source to a rotation pool. RED on stale (>49h) OR no data.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
       "targets": [
@@ -78,11 +78,11 @@
       "id": 4,
       "type": "stat",
       "title": "Off-site result",
-      "description": "Whether the last restic run succeeded. RED on failure OR no data.",
+      "description": "Whether the last run of every off-site backup entry succeeded, one value per entry. RED on failure OR no data.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "fundament_job_last_success{unit=\"backup-offsite.service\"}", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(instance, unit) (fundament_job_last_success{offsite_provider!=\"\"})", "legendFormat": "{{unit}} on {{instance}}", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -96,7 +96,7 @@
         },
         "overrides": []
       },
-      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "value_and_name" }
     },
     {
       "id": 5,
@@ -121,7 +121,7 @@
       "id": 6,
       "type": "stat",
       "title": "Backup sources tracked",
-      "description": "Number of configured backup sources the exporter sees (expected 6). RED on no data = exporter blind.",
+      "description": "Number of configured backup sources the exporter sees. RED on no data = exporter blind.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 4 },
       "targets": [
@@ -145,13 +145,13 @@
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 4 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max(fundament_job_last_run{unit=\"backup-offsite.service\"}) * 1000", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "max by(instance, unit) (fundament_job_last_run{offsite_provider!=\"\"}) * 1000", "legendFormat": "{{unit}} on {{instance}}", "instant": true }
       ],
       "fieldConfig": {
         "defaults": { "unit": "dateTimeFromNow", "noValue": "never", "thresholds": { "mode": "absolute", "steps": [ { "color": "text", "value": null } ] } },
         "overrides": []
       },
-      "options": { "colorMode": "none", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "auto" }
+      "options": { "colorMode": "none", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "textMode": "value_and_name" }
     },
     {
       "id": 8,
@@ -172,7 +172,7 @@
       "id": 9,
       "type": "table",
       "title": "Backup coverage per dataset (age since last)",
-      "description": "Local = newest sanoid snapshot. USB = last syncoid to an external pool. Off-site = newest success to any off-site repository. USB and Off-site are reported per dataset, children included; a source that is no dataset (a service dump, a tree) has its own row. Empty USB/Off-site cells mean that job has not run since the metric was added - they fill on the next nightly USB / 3-hourly restic run.",
+      "description": "Local = newest sanoid snapshot. USB = last syncoid to an external pool. Off-site = newest success to any off-site repository. USB and Off-site are reported per dataset, children included; a source that is no dataset (a service dump, a tree) has its own row. Empty USB/Off-site cells mean that job has not run since the metric was added - they fill on the next run of the entry.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 14, "w": 24, "x": 0, "y": 8 },
       "targets": [
@@ -234,11 +234,11 @@
       "id": 11,
       "type": "stat",
       "title": "Scrub age (data pools)",
-      "description": "Age of the oldest completed scrub. The trigger is the distribution's /etc/cron.d/zfsutils-linux (second Sunday), not this repo - see operations.md#zfsscruboverdue. RED matches ZfsScrubOverdue at 40d. The pool filter mirrors prometheus_zfs_scrub_exclude_pool_regex: the USB pools are exported between runs, so this cron never sees one; zfs-backup-usb.sh scrubs them inside the nightly run and ZfsUsbScrubOverdue watches that.",
+      "description": "Age of the oldest completed scrub. The trigger is the distribution's /etc/cron.d/zfsutils-linux (second Sunday). RED matches ZfsScrubOverdue at its default of 40d. A rotation pool is exported between runs, so that cron never sees one: the check of its backup entry scrubs it, its series name the pool class in target and are left out here, and ZfsUsbScrubOverdue watches them.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 28 },
       "targets": [
-        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - min(zfs_pool_last_scrub_timestamp{pool!~\"backup_.*\"} > 0)", "instant": true }
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "000000001" }, "expr": "time() - min(zfs_pool_last_scrub_timestamp{target=\"\"} > 0)", "instant": true }
       ],
       "fieldConfig": {
         "defaults": {
@@ -349,7 +349,7 @@
       "id": 17,
       "type": "stat",
       "title": "Offsite store capacity left",
-      "description": "Free space in the whole booked account (10 TB), not in any one quota. Per-account quotas divide this up; they cannot enlarge it. YELLOW and RED match RsyncnetSpaceLow and RsyncnetSpaceCritical - the remedy for both is a larger booking, so the warning is sized to cover the lead time on an order.",
+      "description": "Free space in the whole booked account, not in any one quota. Per-account quotas divide this up; they cannot enlarge it. YELLOW and RED match RsyncnetSpaceLow and RsyncnetSpaceCritical - the remedy for both is a larger booking, so the warning is sized to cover the lead time on an order.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 41 },
       "targets": [
@@ -394,7 +394,7 @@
       "id": 16,
       "type": "table",
       "title": "Offsite store accounts: how full",
-      "description": "The question the graph above cannot answer at a glance: who is close to their quota. Sorted fullest first. Usage is red past 0.95 and yellow past prometheus_offsite_quota_warn_ratio (0.8), the same threshold RsyncnetQuotaHigh fires on, so a red row here and a firing alert always agree. Accounts with no quota (0 = unlimited) show no usage figure - they cannot fill up, only the pool can. Employee accounts come from onboard_employee.yml and hold the Atticus Mac backups; nothing in this repo prunes them.",
+      "description": "The question the graph above cannot answer at a glance: who is close to their quota. Sorted fullest first. Usage is red past 0.95 and yellow past offsite_quota_warn_ratio (0.8 by default), the same threshold RsyncnetQuotaHigh fires on, so a red row here and a firing alert always agree. Accounts with no quota (0 = unlimited) show no usage figure - they cannot fill up, only the pool can.",
       "datasource": { "type": "prometheus", "uid": "000000001" },
       "gridPos": { "h": 12, "w": 24, "x": 0, "y": 45 },
       "targets": [

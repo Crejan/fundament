@@ -1677,7 +1677,7 @@
       "id": 19,
       "type": "timeseries",
       "title": "Supply input power",
-      "description": "Watch the split between the two modules of one host rather than the absolute numbers. They share load very unevenly - 44 W against 9 W with both feeds healthy is normal - which is exactly why input power is published here and never used to decide whether a feed is gone. Present on the SMBus hosts and on the BMC layout that carries a PWR_PSUn_PIN row; the single-row layout has no power reading per supply at all.",
+      "description": "Watch the split between the two modules of one host rather than the absolute numbers. They can share load very unevenly with both feeds healthy, which is exactly why input power is published here and never used to decide whether a feed is gone. Present on the SMBus hosts and on the BMC layout that carries a PWR_PSUn_PIN row; the single-row layout has no power reading per supply at all.",
       "datasource": {
         "type": "prometheus",
         "uid": "000000001"

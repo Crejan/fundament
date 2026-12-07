@@ -91,6 +91,11 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
   these; the probe's unit is `fundament-offsite-quota.service`.
 - **Backup pairs.** The `backup` pack selects `target="<kind>:<name>"`, the storage program's
   label, and reads `settings.stale_after` and `settings.runbook`.
+- **Off-site on a dashboard.** A backup entry whose target is a repository labels its run's
+  `fundament_job_*` series `offsite_provider=<provider>`; the dashboards select by it, never by
+  an entry's name, and show an entry from its first run on. A rotation pool's
+  `zfs_pool_last_scrub_*` series carry `target="zpool_class:<class>"`, which keeps them out of
+  the data pools' scrub age.
 - **Runner paths.** `/etc/node_exporter/collectors/{fast,slow}`,
   `/usr/local/bin/node-exporter-run-collectors`, `node-exporter-collectors@.service`,
   `node-exporter-collectors-{fast,slow}.timer`. The textfile directory is the kit's.

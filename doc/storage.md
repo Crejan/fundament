@@ -561,7 +561,9 @@ Renamed from the source, and what the `zfs-backup` rule pack and dashboard read:
 Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. New with `nfs_scratch`:
 `fundament_scratch_used_bytes`, `fundament_scratch_quota_bytes`,
 `fundament_scratch_exporter_run_timestamp_seconds`. A pair's `target` label is `<kind>:<name>`
-(`restic:<repository>`, `zpool_class:<class>`). The quota unit is `fundament-offsite-quota.service`.
+(`restic:<repository>`, `zpool_class:<class>`). The run of an entry on a repository labels its
+`fundament_job_*` series `offsite_provider=<provider>`; the scrub series of a rotation pool carry
+its entry's `target`. The quota unit is `fundament-offsite-quota.service`.
 
 ## Gaps
 

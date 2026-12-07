@@ -36,6 +36,9 @@ IOSchedulingClass=idle
 # as the stale and missing-metric alerts instead.
 Environment=FUNDAMENT_UNIT=%n
 Environment=FUNDAMENT_METRICS_DIR={{ monitored_job_textfile_dir }}
+{% if item.job.offsite_provider is defined %}
+Environment=FUNDAMENT_OFFSITE_PROVIDER={{ item.job.offsite_provider }}
+{% endif %}
 ExecStopPost=-{{ monitored_job_kit_prefix }}/current/venv/bin/fundament-job-metric
 {% if item.job.stop_post is defined %}
 # On every outcome too, and after the metric.
