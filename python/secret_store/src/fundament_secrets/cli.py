@@ -105,7 +105,7 @@ def _refuse_print() -> None:
                       "shows a value")
     if not sys.stdout.isatty():
         raise Refused("--print writes only to a terminal, never into a pipe or a file; "
-                      "use --to-file F")
+                      "use --to-file with the path of a new file")
 
 
 def _in_repository(path: Path) -> Path | None:

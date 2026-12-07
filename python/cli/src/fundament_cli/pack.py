@@ -201,7 +201,7 @@ def stale(site: Any, site_dir: Path, now: datetime | None = None) -> list[str]:
     except (ConvergeError, SecretError, OSError, KeyError, TypeError, ValueError) as exc:
         return [f"part {part.name}: what was sent to it cannot be read "
                 f"({type(exc).__name__}: {exc}); it is not known to be fresh"]
-    again = f"`fundament part pack --site SITE/{part.name}` sends it"
+    again = f"`fundament part pack --site {site_dir / part.name}` sends it"
     out = [f"{what}: never sent to part {part.name}; {again}"
            for key, what in wanted.items() if key not in record]
     if written is not None and ((now or datetime.now(UTC)) - written).total_seconds() > within:

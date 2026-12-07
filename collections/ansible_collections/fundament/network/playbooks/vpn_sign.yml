@@ -14,7 +14,7 @@
           - person | default('') | length > 0
           - csr | default('') | length > 0
           - names | default('') | length > 0
-        fail_msg: "-e person=<login> -e csr=<base64 DER> -e 'names=<identity> ...'"
+        fail_msg: "pass -e person= (the login), -e csr= (the request, base64 of its DER) and -e names= (the identities, space-separated, quoted)"
         quiet: true
 
     - name: Sign

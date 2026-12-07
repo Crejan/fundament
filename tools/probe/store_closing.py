@@ -3,7 +3,7 @@
 
 Run in the controller account, in a Terminal of your own, with the store unlocked:
 
-    python3 store_closing.py --key <site>.<base domain> [--site <site dir>] [--dry-run]
+    python3 store_closing.py [--key <site>.<base domain>] [--site <site dir>] [--dry-run]
 
 Two wrappings of the store's key, made in this order:
   1. the passphrase copy: `key.passphrase.age` at the root of the store's repository, committed
@@ -18,9 +18,11 @@ every precondition and says what it would do. One log under ~/Library/Logs/funda
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -85,8 +87,8 @@ def preconditions(hand: Hand, a, paths: dict[str, Path]) -> None:
     head = sentinel.read_bytes()[:10] if sentinel.is_file() else b""
     hand.expect(bool(head) and head != CRYPT_HEADER, "the store exists and is unlocked",
                 "no sentinel" if not head else "it is locked",
-                "unlock it first (age -d key.passphrase.age | git-crypt unlock -, or the "
-                "exported key)")
+                f"unlock it first, in {checkout}: age -d key.passphrase.age | git-crypt "
+                "unlock -, or git-crypt unlock with the exported key file")
     hand.expect(not git(hand, checkout, "status", "--porcelain").stdout.strip(),
                 "the store's tree is clean")
     upstream = git(hand, checkout, "rev-parse", "--abbrev-ref", "@{u}")
@@ -95,7 +97,8 @@ def preconditions(hand: Hand, a, paths: dict[str, Path]) -> None:
     counts = git(hand, checkout, "rev-list", "--left-right", "--count",
                  "@{u}...HEAD").stdout.split()
     hand.expect(counts == ["0", "0"], "the store is level with its remote",
-                " behind/ahead: " + "/".join(counts), "git pull --ff-only, or push first")
+                " behind/ahead: " + "/".join(counts),
+                f"git -C {checkout} pull --ff-only, or git -C {checkout} push, first")
     # The refusals: what this script made is never made twice.
     attrs = checkout / ".gitattributes"
     hand.expect(not (checkout / WRAPPED).exists()
@@ -160,7 +163,7 @@ def passphrase_copy(hand: Hand, a, checkout: Path) -> None:
     state["committed"] = True
     pushed = git(hand, checkout, "push")
     hand.expect(pushed.returncode == 0, "git push", "",
-                "the commit is made here; push it by hand (`git push` in the store), "
+                f"the commit is made here; push it by hand (`git -C {checkout} push`), "
                 "this script refuses a second run")
     attr = git(hand, checkout, "check-attr", "filter", "--", WRAPPED).stdout.strip()
     hand.expect(attr.endswith("unspecified"), f"git-crypt does not cover {WRAPPED}", attr)
@@ -219,19 +222,40 @@ def touch(hand: Hand, a, paths: dict[str, Path]) -> None:
                 f"{settings} holds the unlock setting")
 
 
+def next_steps(a, checkout: Path, fundament: str) -> list[str]:
+    """The hand check's and a run's command, with this account's values."""
+    controller = getpass.getuser()
+    check = shlex.join(["python3", "tools/probe/controller_check.py", "--controller", controller,
+                        *(["--site", a.site] if a.site else []), "--checkout", str(checkout)])
+    run = shlex.join(["sudo", "-u", controller, "-H", fundament, "converge",
+                      *(["--site", a.site] if a.site else []), "--check"])
+    add = "" if a.site else (", adding --site and the site directory of this account's clone "
+                             "(`pwd` there prints it)")
+    return [f"Next, the hand check, in your own account, in the product's checkout: "
+            f"`{check}`{add}.",
+            f"A run, from your own account: `{run}`{add}.",
+            "A second administrator opens the store with a clone and the passphrase, then makes "
+            "the wrapping for their own Secure Enclave with this script."]
+
+
 def prove(hand: Hand, a, paths: dict[str, Path]) -> None:
     hand.begin("the store now", "closed between runs")
-    if a.site and shutil.which("fundament") and not hand.dry_run:
+    installed = passwd_home() / ".local" / "bin" / "fundament"
+    found = shutil.which("fundament") or (str(installed) if installed.is_file() else None)
+    fundament = found or str(installed)
+    if a.site and found and not hand.dry_run:
         hand.say("a touch dialog follows; touch the sensor")
-        done = hand.run(["fundament", "secret", "status", "--site", a.site])
+        done = hand.run([found, "secret", "status", "--site", a.site])
         hand.expect("closed between runs" in done.stdout, "status says closed between runs",
                     done.stdout.strip(), "the hand check names what to look at")
     else:
-        hand.say(f"to see it: fundament secret status --site <site dir> (a touch; expect "
-                 f"`git-crypt: usable {paths['checkout']}; closed between runs`)")
-    hand.say("Next: the hand check (controller_check.py), in your own account. A second "
-             "administrator opens the store with a clone and the passphrase, then makes the "
-             "wrapping for their own Secure Enclave with this script.")
+        status = shlex.join([fundament, "secret", "status",
+                             *(["--site", a.site] if a.site else [])])
+        where = "" if a.site else " in the site directory"
+        hand.say(f"to see it{where}: `{status}` (a touch; expect `git-crypt: usable "
+                 f"{paths['checkout']}; closed between runs`)")
+    for line in next_steps(a, paths["checkout"], fundament):
+        hand.say(line)
 
 
 def body(hand: Hand, a, paths: dict[str, Path]) -> None:
@@ -244,7 +268,8 @@ def body(hand: Hand, a, paths: dict[str, Path]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--key", help="<site>.<base domain>: names the default paths")
+    parser.add_argument("--key", help="<site>.<base domain>: names the default paths "
+                        "(default: the one settings file this account has)")
     parser.add_argument("--checkout", type=Path, help="the store's clone (default under the key)")
     parser.add_argument("--settings", type=Path, help="the store's settings file (default "
                         "~/.config/fundament/secrets/<key>.toml)")
@@ -255,7 +280,14 @@ def main() -> int:
     refuse_agent()
     base = passwd_home() / ".config" / "fundament" / "secrets"
     if not a.key and not (a.checkout and a.settings):
-        parser.error("--key, or --checkout and --settings")
+        found = sorted(path.stem for path in base.glob("*.toml"))
+        if a.checkout or a.settings or len(found) != 1:
+            parser.error("--key, or --checkout and --settings: the key is the name of the "
+                         f"store's settings file under {base} without .toml; found there: "
+                         f"{', '.join(found) or 'none'}")
+        a.key = found[0]
+    if a.site:
+        a.site = str(Path(a.site).resolve())  # the commands printed run from anywhere
     key = a.key or a.settings.stem
     settings = a.settings or base / f"{key}.toml"
     paths = {"checkout": a.checkout or base / key, "settings": settings,

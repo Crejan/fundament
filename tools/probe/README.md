@@ -146,7 +146,7 @@ what to expect.
 | Script | Where | What |
 |---|---|---|
 | `controller_account.py --controller C --commit X --product-repo R` | the operator's account, an administrator | the controller account (checked, or made behind `--create-account`), its home mode, `sudo -u C -H true`, the Touch ID line for sudo (`--enable-touch-id-sudo`), then as C: the release at the pinned commit, git-crypt and age, the settings directory, the hand scripts copied to `~/.local/share/fundament/hand/` |
-| `store_closing.py --key <site>.<base domain>` | the controller account, the store unlocked | the passphrase copy (`key.passphrase.age`, committed and pushed), the Secure Enclave wrapping and the `unlock` setting; refuses where either exists |
+| `store_closing.py [--key <site>.<base domain>] [--site S]` | the controller account, the store unlocked | the passphrase copy (`key.passphrase.age`, committed and pushed), the Secure Enclave wrapping and the `unlock` setting; refuses where either exists; ends with the hand check's and a run's command |
 | `controller_check.py --controller C --site S --checkout K` | the operator's account | the six properties of the hand check as one record; asks the person for what only they see |
 
 Their landing check is `tests/test_hand_scripts.py`, which runs them against the stand-in Mac of

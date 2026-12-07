@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from fundament_secrets.provider import AGENT_SESSION, agent_session
-from fundament_secrets.site import add_site_option
+from fundament_secrets.site import add_site_option, parts_of
 
 from . import release
 from .ansible_cfg import PLAY_VARS, SSH_CONFIG, playbook_argv
@@ -190,8 +190,10 @@ def pack_binding(ctx: Context) -> tuple[tuple[Any, ...], dict[str, Any]]:
 
     part = ctx.site.part
     if part is None:
-        raise Refused(f"{PACK} packs a part of a site, started by: fundament part "
-                      f"--site {ctx.site_dir}/<part> pack")
+        commands = ", ".join(f"fundament part pack --site {ctx.site_dir}/{name}"
+                             for name in parts_of(ctx.site_dir))
+        raise Refused(f"{PACK} packs a part of a site, started by: "
+                      f"{commands or 'fundament part pack, and this site has no part'}")
     home = ctx.snapshot.parent  # the site's directory in the snapshot, beside the part's path
     try:
         plan = model.plan(ctx.site, load_site(home))

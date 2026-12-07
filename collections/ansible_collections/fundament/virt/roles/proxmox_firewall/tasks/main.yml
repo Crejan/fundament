@@ -168,8 +168,9 @@
         that: _proxmox_firewall_unprepared | length == 0
         fail_msg: >-
           Switching the datacenter firewall on would switch on the input firewall of
-          {{ _proxmox_firewall_unprepared | join(', ') }} as well: its
-          /etc/pve/nodes/<node>/host.fw is missing or not enable 0 (shown by: grep -L
+          {{ _proxmox_firewall_unprepared | join(', ') }} as well. Missing or not enable 0:
+          {{ _proxmox_firewall_unprepared | map('regex_replace', '^(.*)$', '/etc/pve/nodes/\\1/host.fw')
+          | join(', ') }} (shown by: grep -L
           'enable: *0' /etc/pve/nodes/*/host.fw). Converge that node first, its switch none
           writes enable 0, or remove the directory of a node that left the cluster.
       vars:

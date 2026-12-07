@@ -104,7 +104,7 @@ def import_known_hosts(site_dir: Path, file: Path) -> list[str]:
                                  outside=(Path(top), *([product] if product else [])))
     text = file.read_text(encoding="utf-8", errors="replace")
     with RunLock(settings.state, holder("controller import-known-hosts")):
-        done = ssh.import_carried(settings.state, text, set(site.hosts))
+        done = ssh.import_carried(settings.state, text, set(site.hosts), file.resolve())
     skipped = ", ".join(f"{n} {why}" for why, n in sorted(done.skipped.items()))
     return [*(f"merged: {alias} {print_}" for alias, print_ in done.merged),
             f"{len(done.merged)} key(s) merged into {settings.state / ssh.KNOWN_HOSTS}, "
@@ -249,7 +249,9 @@ def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Lin
         lines.append(Line("automation key", f"{key} is in the store (exists; its value is "
                           "not read)") if present else
                      Line("automation key", f"{key} is not in the store",
-                          f"fundament secret put --site {site_dir} {key} --from-file <key file>"))
+                          f"fundament secret put --site {site_dir} {key}, adding --from-file and "
+                          "the file of the private key your hosts accept; where no host "
+                          f"holds one yet, fundament secret init --site {site_dir} {key}"))
     return lines
 
 
@@ -265,8 +267,10 @@ def _clone(provider, status, settings: RunSettings | None) -> Line:
                             f"worktree), git-crypt unlock it with the exported key, chmod 700 "
                             f"it; a clone elsewhere is [git-crypt] checkout in "
                             f"{settings_path(provider.key)}",
-            "locked": f"run git-crypt unlock <the exported key file> in {root}, or set "
-                      f"unlock in {settings_path(provider.key)} (the store then opens "
+            "locked": f"run git-crypt unlock in {root} with the exported key file as its "
+                      "argument (the administrators keep it; a copy on this controller lies "
+                      f"by convention at {settings_path(provider.key).with_suffix('.key')}), "
+                      f"or set unlock in {settings_path(provider.key)} (the store then opens "
                       "itself for each run)",
             "unreachable": f"check the network and the store's remote (git -C {root} remote "
                            "-v)",
@@ -339,8 +343,10 @@ def _trust(site, site_dir: Path, settings: RunSettings) -> list[Line]:
         fix = None
         if word in (ssh.FIRST_USE, ssh.HASHED):
             fix = (f"import the carried file of a controller that reached them (fundament "
-                   f"controller import-known-hosts --site {site_dir} <its known_hosts>); "
-                   "else check each fingerprint out of band after the first run")
+                   f"controller import-known-hosts --site {site_dir}, adding the path of a "
+                   "copy of that controller's known_hosts, by default "
+                   f"~/.local/state/fundament/{site.info.key}/known_hosts in the account that "
+                   "runs it); else check each fingerprint out of band after the first run")
         lines.append(Line("host trust", f"{word} ({TRUST[word]}): {', '.join(hosts)}", fix))
     return lines
 

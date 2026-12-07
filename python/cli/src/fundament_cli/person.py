@@ -41,6 +41,7 @@ import argparse
 import base64
 import json
 import os
+import shlex
 import stat
 import sys
 import tempfile
@@ -552,11 +553,21 @@ def _rows(path: Path, site: Site, login: str, reported: dict[str, Any],
     stated = reported.get("stated") or {}
     recap = reported.get("recap") or {}
     answers = [row for host in stated.values() for row in host.get("person_status", [])]
+    refs: list[str] = []
     try:
-        answers += leaver.slot_answers(login, _store(path, site).list("person"))
+        refs = _store(path, site).list("person")
+        answers += leaver.slot_answers(login, refs)
     except SecretError as exc:
         _say(f"person status: the store was not read, its rows are not asked: {exc}")
-    return leaver.report(plan, answers, [h for h, r in recap.items() if r.get("unreachable")])
+    rows = leaver.report(plan, answers, [h for h, r in recap.items() if r.get("unreachable")])
+    # The store's own listing names each command; a ref of a host's answer never does.
+    if held := leaver.slots_of(login, refs):
+        removal = "; ".join(shlex.join(["fundament", "secret", "rm", "--site", str(path), ref])
+                            for ref in held)
+        for row in rows:
+            if row["holder"] == leaver.SLOTS:
+                row["do"] = removal
+    return rows
 
 
 def _print(rows: list[dict[str, str]], as_json: bool) -> None:

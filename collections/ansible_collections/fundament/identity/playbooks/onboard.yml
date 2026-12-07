@@ -15,7 +15,7 @@
     - name: Refuse a run without a person
       ansible.builtin.assert:
         that: person | default('') | length > 0
-        fail_msg: "-e person=<login>, a row of persons.yml"
+        fail_msg: "pass -e person= with the login of a row of persons.yml"
 
     - name: Create or update the user, its POSIX account, keys and groups
       fundament.identity.workspace_person:
@@ -81,7 +81,7 @@
           Recovery window OPEN for {{ person }}: the first password registers the first passkey
           at the IdP's account page. Once they have, close it:
           fundament play identity.recovery_window -e directory={{ inventory_hostname }}
-          -e idp=<the IdP's host> -e person={{ person }} -e window=close
+          -e idp={{ groups['type_idp'] | join(',') }} -e person={{ person }} -e window=close
           -e recovery_group={{ directory_person_recovery_group }}
 
 # The person's home, and a scratch directory's account, do not wait for a converge.

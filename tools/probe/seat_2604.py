@@ -17,6 +17,7 @@ import datetime
 import os
 import pwd
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -674,7 +675,7 @@ def main() -> int:
     )
     a = parser.parse_args()
     if os.geteuid() != 0:
-        sys.exit("run as root: sudo python3 seat_2604.py ...")
+        sys.exit(f"run as root: {shlex.join(['sudo', 'python3', *sys.argv])}")
     wanted = a.steps.split(",")
     if unknown := [s for s in wanted if s not in STEPS]:
         sys.exit(f"unknown steps: {unknown}")

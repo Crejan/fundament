@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -227,8 +228,15 @@ class Check:
         self.start_run()
         self.started.clear()  # the reboot ends it, this check must not
         self.hand.cleanups = [c for c in hand.cleanups if "ended" not in c[1]]
-        hand.say("RECORD: 4r: the store is open in a run. REBOOT THE MAC NOW; after the login run "
-                 f"this check again with --properties 4v ({self.hand.path})")
+        a = self.a
+        again = shlex.join(
+            ["python3", str(Path(__file__).resolve()), "--controller", a.controller,
+             "--site", str(a.site.resolve()), "--checkout", str(a.checkout),
+             "--fundament", a.fundament, "--tolerance", f"{a.tolerance:g}",
+             *(["--log-dir", str(a.log_dir.resolve())] if a.log_dir else []),
+             "--properties", "4v"])
+        hand.say("RECORD: 4r: the store is open in a run. REBOOT THE MAC NOW; after the login "
+                 f"run `{again}` (this log: {hand.path})")
 
     def p4v(self) -> None:
         hand, a = self.hand, self.a

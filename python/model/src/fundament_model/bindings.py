@@ -398,7 +398,8 @@ def bind_admin_keys(site: Site, host: str) -> dict[str, Any]:
     key = site.automation_public or Refusal(
         f"host {host}: {public_file(site, AUTOMATION_KEY)} is missing; admin_keys writes root's "
         f"key file only with the automation key: import it (`fundament secret put{where} "
-        "site/automation-key --from-file KEYFILE`, or create one with `fundament secret "
+        "site/automation-key`, adding --from-file and the private key's file; or create one "
+        "with `fundament secret "
         f"init{where} site/automation-key`), which writes that file, then commit the file "
         "to the site")
     return {

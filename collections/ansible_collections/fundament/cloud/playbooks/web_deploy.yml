@@ -9,7 +9,7 @@
     - name: Refuse a run without the service
       ansible.builtin.assert:
         that: service is defined and service | length > 0
-        fail_msg: "-e service=<name>: the static-site service whose targeted site is deployed."
+        fail_msg: "pass -e service= with the name of the static-site service of services.yml whose targeted site is deployed."
 
     - name: Bind the site, its source and its provider
       ansible.builtin.set_fact:

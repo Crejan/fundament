@@ -51,7 +51,7 @@ def mesh_provider(site: Site, name: str | None = None) -> str:
         return name
     if len(meshes) != 1:
         raise ModelError([f"site {site.info.name} has {len(meshes)} mesh providers "
-                          f"({', '.join(meshes) or 'none'}); -e mesh_provider=<name> names one"])
+                          f"({', '.join(meshes) or 'none'}); name one with -e mesh_provider="])
     return meshes[0]
 
 

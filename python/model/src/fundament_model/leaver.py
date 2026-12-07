@@ -205,8 +205,8 @@ def _identity(site: Site, login: str, person: Person | None) -> list[Holder]:
                 "shared logins' keys", servers,
                 detail="an account whose keys are its group's keeps a member's key until "
                        "ipa_group_pubkeys runs again",
-                do="fundament converge --limit <the directory's host>, once the entry is "
-                   "disabled"))
+                do=f"fundament converge {' '.join(f'--limit {s}' for s in info.servers)}, "
+                   "once the entry is disabled"))
         life = f"its life is {info.max_life}" if info.max_life else "the directory's default"
         out.append(Holder("tickets and cached logins", state=LAPSES,
                           detail=f"a Kerberos ticket runs to its end ({life}); a machine that "
@@ -350,8 +350,9 @@ def _data(site: Site, login: str, person: Person | None) -> list[Holder]:
             f"the person knew it: {whom}",
             do="change each (doc/operate/rotate-secret.md), where the person was in its group"))
     out.append(Holder(SLOTS, ask=STORE, by=login,
-                      do="fundament secret rm <ref>, each; `fundament secret check` "
-                         "lists them as orphans once the person is not enabled"))
+                      do="fundament secret rm, once for each ref the store lists under "
+                         f"{slot_prefix(login)}; `fundament secret check` lists them as "
+                         "orphans once the person is not enabled"))
     out.append(Holder(INVITATION, ask=STORE, by=login,
                       do=f"fundament secret rm {slot_prefix(login)}{SETUP_CODE}; it ends "
                          "by its expires otherwise"))
@@ -397,18 +398,24 @@ def slot_prefix(login: str) -> str:
     return f"person/{ref_entity(login)}/"
 
 
+def slots_of(login: str, refs: Iterable[str]) -> list[str]:
+    """The person's slots among the store's refs; the setup code of an invitation is its own
+    row."""
+    prefix = slot_prefix(login)
+    return sorted(r for r in refs if r.startswith(prefix) and r != f"{prefix}{SETUP_CODE}")
+
+
 def slot_answers(login: str, refs: Iterable[str]) -> list[dict[str, str]]:
     """The store's two rows from its listing: the person's slots, and the setup code of an
     invitation that is still open."""
-    prefix = slot_prefix(login)
-    mine = sorted(r for r in refs if r.startswith(prefix))
-    code = f"{prefix}{SETUP_CODE}"
-    slots = [r for r in mine if r != code]
+    refs = list(refs)
+    code = f"{slot_prefix(login)}{SETUP_CODE}"
+    slots = slots_of(login, refs)
     return [
         {"holder": SLOTS, "host": "", "state": HELD if slots else NOTHING,
          "detail": ", ".join(slots)},
-        {"holder": INVITATION, "host": "", "state": HELD if code in mine else NOTHING,
-         "detail": f"an open invitation ({code})" if code in mine else ""}]
+        {"holder": INVITATION, "host": "", "state": HELD if code in refs else NOTHING,
+         "detail": f"an open invitation ({code})" if code in refs else ""}]
 
 
 def report(plan: Iterable[Holder], answers: Iterable[Any],

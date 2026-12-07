@@ -16,7 +16,7 @@
     - name: Refuse a run without a person
       ansible.builtin.assert:
         that: person | default('') | length > 0
-        fail_msg: "-e person=<login>, a row of persons.yml or a retired login"
+        fail_msg: "pass -e person= with the login of a persons.yml row, or a retired login"
         quiet: true
 
     - name: Read the holders from the model

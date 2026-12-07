@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -151,8 +152,13 @@ def revoke_host(site_dir: Path, args: argparse.Namespace) -> int:
         print(refusal, file=sys.stderr)
         return USAGE
     if not args.target.isdigit():
+        found = args.target.removeprefix("serial=").replace(":", "")
+        how = (f"`python3 -c 'print(int(\"{found}\", 16))'` converts what you gave"
+               if re.fullmatch(r"[0-9A-Fa-f]+", found) else
+               "`python3 -c 'import sys; print(int(sys.argv[1], 16))'` converts it, given the "
+               "hex after serial= as its argument")
         print("model: --host takes the serial in decimal: `openssl x509 -noout -serial` prints "
-              "it in hex, `python3 -c 'print(int(\"<hex>\", 16))'` converts", file=sys.stderr)
+              f"it in hex, {how}", file=sys.stderr)
         return USAGE
     serial = str(int(args.target))
     path = site_dir / REVOKED_FILE

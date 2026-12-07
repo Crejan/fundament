@@ -1530,8 +1530,9 @@ def public_file(site: Site, ref: str) -> str:
 
 def site_option(site: Site) -> str:
     """The ` --site` option of a command a finding names, with a leading space: none for a
-    site, which a command finds from the working directory; a part is named behind its site."""
-    return "" if site.part is None else f" --site SITE/{site.part.name}"
+    site, which a command finds from the working directory; a part is named as it is from
+    the site's directory."""
+    return "" if site.part is None else f" --site ./{site.part.name}"
 
 
 @dataclass(frozen=True)

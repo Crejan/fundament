@@ -17,7 +17,7 @@
           - fundament_play.pack is defined
           - snapshot | default('') is match('^[A-Za-z0-9][A-Za-z0-9_.-]*\\Z')
         fail_msg: >-
-          started by `fundament part pack --site <site>/<part>`, which names the snapshot; the
+          started by `fundament part pack` with the part's directory as --site, which names the snapshot; the
           runner binds both ends for a part's path alone
         quiet: true
 

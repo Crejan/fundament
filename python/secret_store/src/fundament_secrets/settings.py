@@ -75,7 +75,10 @@ def recorded_owner(file: Path) -> str | None:
         return None
     root = table.get(OWNER_KEY) if isinstance(table, dict) and len(table) == 1 else None
     if not isinstance(root, str) or not _COMMIT.fullmatch(root):
-        raise SettingsError(f'{file}: [{OWNER}] is {OWNER_KEY} = "<root commit>", alone')
+        raise SettingsError(
+            f"{file}: the table [{OWNER}] holds {OWNER_KEY} alone, the root commit of the site "
+            "repository in quotes (`git rev-list --max-parents=0 --first-parent HEAD` in the "
+            "site checkout prints it)")
     return root
 
 

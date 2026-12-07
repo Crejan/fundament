@@ -12,7 +12,7 @@
     - name: Refuse a run without exactly one of cert_serial and person
       ansible.builtin.assert:
         that: (cert_serial | default('') | string | length > 0) != (person | default('') | length > 0)
-        fail_msg: "-e cert_serial=<decimal> or -e person=<login>, one of them"
+        fail_msg: "pass one of them: -e cert_serial= with the serial in decimal, or -e person= with the login"
         quiet: true
 
     - name: Read whose certificate the serial is

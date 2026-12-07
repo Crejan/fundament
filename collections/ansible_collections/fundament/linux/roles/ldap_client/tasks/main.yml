@@ -18,8 +18,8 @@
       ldap_client needs the Debian family, an ldaps:// URI, an id range from 1000 up, a
       positive cache timeout, InfoPipe readers that are logins, and the
       host's slot ldap-client as a record {certificate, key} in PEM (imported from the
-      provider's console: fundament secret put host/<host>/ldap-client --kind record
-      --from-file FILE)
+      provider's console: fundament secret put host/{{ inventory_hostname }}/ldap-client
+      --kind record, adding --from-file and a file that holds that record)
   no_log: true
 
 - name: Install SSSD with its LDAP backend, PAM and NSS modules

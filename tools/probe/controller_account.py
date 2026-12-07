@@ -165,17 +165,18 @@ def what_is_left(hand: Hand, a, bin_path: str) -> None:
     hand.begin("what is left by hand")
     hand_dir = f"/Users/{a.controller}/{HAND_DIR}"
     for line in (
-        f"1. The store, as the controller account: `sudo -u {a.controller} -H -i`, then "
-        f"`fundament secret init-store --remote <url>` for a first controller, or the clone and "
-        f"unlock of 'A second controller' in the page; then the site's clone and its settings.",
-        f"2. Close the store between runs, in that shell (the scripts were copied there): "
-        f"`python3 {hand_dir}/store_closing.py --key <site>.<base domain> --dry-run`, then again "
-        f"without --dry-run.",
-        f"3. The hand check, in your own account, in the product's checkout: "
-        f"`python3 tools/probe/controller_check.py --controller {a.controller} --site <site dir> "
-        f"--checkout <the store's checkout>`.",
-        f"4. A run: `sudo -u {a.controller} -H {bin_path} converge --site <site dir> --check` "
-        f"(the full path: your PATH does not reach into the account's home).",
+        f"1. The clones and the store, in a shell as the controller account (`sudo -u "
+        f"{a.controller} -H -i`): clone the site repository (`git clone` with the URL its git "
+        f"host shows) and go into the site directory. A first controller then runs "
+        f"`{bin_path} secret init-store`, adding --remote and the URL of the empty repository "
+        f"made for the store; a second one clones and unlocks the store as 'A second "
+        f"controller' in doc/operate/new-controller.md says.",
+        f"2. Close the store between runs, in that shell, in the site directory (the scripts "
+        f"were copied there): `python3 {hand_dir}/store_closing.py --site . --dry-run`, then "
+        f"again without --dry-run. Its end prints the commands of 3 and 4 with their values.",
+        "3. The hand check, in your own account, in the product's checkout: the "
+        "controller_check.py command that step 2 printed.",
+        "4. A run, from your own account: the converge command that step 2 printed.",
     ):
         hand.say(line)
 
@@ -230,7 +231,9 @@ def controller_account_half(hand: Hand, a) -> None:
     else:
         if not a.product_repo:
             raise Stop("the release is not installed at the pinned commit and --product-repo "
-                       "is not given", "run again with --product-repo <url or path>")
+                       "is not given", "run the same command again, adding --product-repo and "
+                       "the URL or path of a product repository this account can read (`git "
+                       "remote get-url origin` in your product checkout prints its URL)")
         checkout = home / PRODUCT_DIR
         if hand.would(f"clone or fetch {a.product_repo} into {checkout}, check out {a.commit}, "
                       "make install"):

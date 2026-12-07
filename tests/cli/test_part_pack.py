@@ -87,7 +87,7 @@ def test_a_part_is_stale_when_it_was_not_sent_since_the_site_changed(away, capsy
     lines = _findings(str(site), capsys)
     assert [line for line in lines if "never sent" in line] == [
         "part example-away: " + never.format("bench-runner")
-        + "; `fundament part pack --site SITE/example-away` sends it"]
+        + f"; `fundament part pack --site {site / PART}` sends it"]
 
     old = (datetime.now(UTC) - timedelta(days=9)).strftime(pack_module.TIME)
     pack_module.keep(record, held | {"archive": {
@@ -96,7 +96,7 @@ def test_a_part_is_stale_when_it_was_not_sent_since_the_site_changed(away, capsy
     lines = _findings(where, capsys)
     assert (f"finding: the directory archive: part example-away holds "
             f"ipa-full-2026-01-01-04-30-00, written {old}, and site example-home writes a "
-            "newer one within 8d; `fundament part pack --site SITE/example-away` sends it") in lines
+            f"newer one within 8d; `fundament part pack --site {site / PART}` sends it") in lines
 
     record.write_text("{")
     lines = _findings(where, capsys)

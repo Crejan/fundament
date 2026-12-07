@@ -295,7 +295,8 @@ class GitCrypt(Provider):
         # on-disk reading of the default's parents would otherwise name a missing ~/.config.
         if not os.path.lexists(self.root):
             raise SettingsError(f"{self.type}.checkout {self.root}: no such directory; "
-                                "`fundament secret init-store --site DIR` creates a store there")
+                                "`fundament secret init-store`, run in the site directory or "
+                                "with its --site, creates a store there")
         problem = outside_sandbox(self.root)
         if problem:
             raise StoreDenied(f"{self.type}.checkout {problem}")
@@ -399,7 +400,7 @@ class GitCrypt(Provider):
                        f"this rebase yourself, rm {marker} and carry on with it",
             "merge": "a merge is in progress (the store never merges); finish it (git "
                      "commit) or run git merge --abort in it",
-            "detached": "HEAD is detached; run git switch <the store's branch> in it",
+            "detached": f"HEAD is detached; run git switch {BRANCH} in it",
         }[state])
 
     def _stale_marker(self, git: _Git, *, write: bool) -> None:
@@ -605,8 +606,9 @@ class GitCrypt(Provider):
         remote = self.settings["remote"]
         if remote_url is None:
             return (f"created {root} without a remote; every operation needs its branch to "
-                    f"track one: git -C {root} remote add {remote} <url> && git -C {root} push "
-                    f"-u {remote} {BRANCH}")
+                    f"track one. First git -C {root} remote add {remote}, with the URL of the "
+                    "empty repository made for the store as its last argument; then git -C "
+                    f"{root} push -u {remote} {BRANCH}")
         git.run("remote", "add", remote, remote_url)
         pushed = git.run("push", "-q", "-u", RECEIVE_PACK, remote, f"HEAD:{BRANCH}", check=False)
         if pushed.returncode != 0:
@@ -652,10 +654,12 @@ class GitCrypt(Provider):
                 f"and git -C {self.root} log --stat")
 
     def _in_the_clear(self, git: _Git, refs: Iterable[Ref], commit: str) -> str:
+        refs = list(refs)
         named = ", ".join(f"{ref} (commit {_changed(git, ref, commit)})" for ref in refs)
         return (f"{named}: not encrypted in {commit} of {self.root}, so whoever may push to the "
                 "store's remote can have chosen it, without the key; not read, nothing changed. "
-                f"Compare git -C {self.root} log {commit} -- <ref> with who has push access; "
+                f"Compare git -C {self.root} log {commit} -- {' '.join(map(str, refs))} with "
+                "who has push access; "
                 "putting the right value back is yours")
 
     def _decrypted(self, git: _Git, blob: bytes) -> bytes | None:
@@ -862,7 +866,7 @@ class GitCrypt(Provider):
         local = git.out("symbolic-ref", "-q", "HEAD")
         dropped = [c for c in reversed(commits) if c in bad]
         tail = (f"then git reflog expire --expire=now HEAD {local}; git gc --prune=now; then "
-                f"git cat-file -e <blob> fails for each of {' '.join(blobs)}")
+                f"each of these fails: {_still_there(blobs)}")
         if merges:
             raise StoreDenied(
                 f"{refs}: committed in plaintext in {', '.join(dropped)}, among pending "
@@ -1270,14 +1274,21 @@ def _survivor_file(git: _Git) -> Path:
     return Path(git.out("rev-parse", "--absolute-git-dir")) / SURVIVORS
 
 
+def _still_there(blobs: list[str]) -> str:
+    """The commands that fail once the blobs are gone."""
+    return "; ".join(f"git cat-file -e {blob}" for blob in blobs)
+
+
 def _survived(git: _Git, survivors: list[str], local: str, gc: str) -> str:
     gitdir = git.out("rev-parse", "--absolute-git-dir")
+    blobs = [s for s in survivors if not s.startswith("(")]  # the note of an unwritten record
+    named = " ".join(f"-e {blob}" for blob in blobs)
     return (f"plaintext object(s) {' '.join(survivors)} survived the expunge in {git.cwd} "
             f"(gc: {gc}); nothing was pushed, and every write refuses until they are gone. "
             f"By hand: wait until no gc runs ({gitdir}/gc.pid); git reflog expire "
             f"--expire=now --expire-unreachable=now HEAD {local}; git gc --prune=now; git "
-            "rev-list --all --reflog --objects | grep <blob> names what still reaches one; "
-            "until git cat-file -e <blob> fails for each")
+            f"rev-list --all --reflog --objects | grep {named} names what still reaches one; "
+            f"until each of these fails: {_still_there(blobs)}")
 
 
 def _survivors_gone(git: _Git, *, clear: bool = True) -> None:

@@ -123,9 +123,11 @@ def plan(site: Any, where: str) -> tuple[list[Run | Act], list[str]]:
         f"and the failed task names its backup directory. "
         f"`fundament part pack --site {where}` sends the newest full archive of the "
         f"directory of site {part.site} there, its .versions file with it, and prints the "
-        "restore (by hand into that directory where no dataset holds it); then",
-        f"  fundament play --site {where} identity.restore_directory -e host={name} "
-        "-e archive=<ipa-full-...>")) for name in copies]
+        "restore command with the archive's name: run that, then",
+        f"  (where no dataset holds that directory, put the archive there by hand and run "
+        f"`fundament play --site {where} identity.restore_directory -e host={name}`, adding "
+        "-e archive= and the archive's file name there, which starts ipa-full-)"))
+        for name in copies]
     for name in part.shares:
         share = site.storage.shares[name]
         if holds_homes(site, share):
@@ -255,10 +257,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         site_dir, part = site_target(args.site)
         if part is None:
-            names = ", ".join(parts_of(site_dir)) or "none"
+            commands = ", ".join(f"fundament part {args.verb} --site {site_dir}/{name}"
+                                 for name in parts_of(site_dir))
             raise Refused(f"{site_dir} is a site, and this command takes a part of one: "
-                          f"fundament part {args.verb} --site {site_dir}/<part> "
-                          f"(its parts: {names})")
+                          f"{commands or 'it has none (no file under parts/)'}")
         if args.verb == "pack":
             return pack.pack(site_dir, part, args.overwrite, args.check, run)
         return build(site_dir, part)

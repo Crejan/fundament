@@ -10,7 +10,7 @@
     - name: Require the person
       ansible.builtin.assert:
         that: person | default('') | length > 0
-        fail_msg: "-e person=<login>"
+        fail_msg: "pass -e person= with the person's login, a row of persons.yml"
         quiet: true
 
     - name: Read whom to ask from the model

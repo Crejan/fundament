@@ -511,7 +511,8 @@ def _not_imported(field: str, model_hosts: set[str]) -> str | None:
     return None if field in model_hosts else "not a model host"
 
 
-def import_carried(state: Path, text: str, model_hosts: set[str]) -> Imported:
+def import_carried(state: Path, text: str, model_hosts: set[str], source: Path
+                   ) -> Imported:
     """Another controller's carried lines (`text`) merged into this one's carried file:
     plain lines whose host field is a model alias, as `<alias> <type> <key>`; every line
     here stays. A key whose type is carried here (or earlier in `text`) for the same alias
@@ -523,7 +524,7 @@ def import_carried(state: Path, text: str, model_hosts: set[str]) -> Imported:
             for alias, lines in _by_alias(current, model_hosts).items()}
     merged: list[tuple[str, str]] = []
     skipped: dict[str, int] = {}
-    present, clashes = 0, []
+    present, clashes, clashed = 0, [], {}
     for line in text.splitlines():
         field = _host_field(line)
         if not field or field.startswith("#"):
@@ -543,13 +544,18 @@ def import_carried(state: Path, text: str, model_hosts: set[str]) -> Imported:
         if other:
             clashes.append(f"{field}: {fingerprint(other[0])} carried here, "
                            f"{fingerprint(key)} in the file")
+            clashed[field] = None
             continue
         mine.add(key)
         merged.append((field, key))
     if clashes:
+        drop = "; ".join(
+            f"carried here: {shlex.join(['ssh-keygen', '-R', a, '-f', str(state / KNOWN_HOSTS)])}"
+            f", in the file: {shlex.join(['ssh-keygen', '-R', a, '-f', str(source)])}"
+            for a in clashed)
         raise Refused("; ".join(clashes) + "; a host presents one key of a type, so one of "
                       "each pair is not the host's: check both out of band and drop the wrong "
-                      "line (ssh-keygen -R <alias> -f <file>); nothing was written")
+                      f"line ({drop}); nothing was written")
     if merged:
         _replace(state, current.splitlines() + [f"{a} {k}" for a, k in merged])
     return Imported([(a, fingerprint(k)) for a, k in merged], present, skipped)

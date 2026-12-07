@@ -17,7 +17,7 @@
     - name: Require a version
       ansible.builtin.assert:
         that: version | default('') | length > 0
-        fail_msg: Set version=<n.n>.
+        fail_msg: Pass -e version= with the image's version, two numbers with a dot between.
 
     - name: Bind the builder's placement
       ansible.builtin.set_fact:

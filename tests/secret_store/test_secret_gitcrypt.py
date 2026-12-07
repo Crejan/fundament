@@ -601,7 +601,7 @@ def test_init_store_creates_a_store_the_provider_opens(world, tmp_path):
     with pytest.raises(SettingsError, match="exists and is not empty"):
         provider.init_store()
     shutil.rmtree(root)
-    assert "no such directory; `fundament secret init-store --site DIR`" in \
+    assert "no such directory; `fundament secret init-store`" in \
         provider.status().detail
     remote = tmp_path / "store.git"
     world.git(tmp_path, "init", "-q", "--bare", str(remote))

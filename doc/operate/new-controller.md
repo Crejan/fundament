@@ -186,8 +186,10 @@ python3 ~/.local/share/fundament/hand/store_closing.py --key <site>.<base domain
 python3 ~/.local/share/fundament/hand/store_closing.py --key <site>.<base domain> [--site <site dir>]
 ```
 
-`--key` names the store's default paths (the checkout, the settings file); `--checkout` and
-`--settings` name another. Expect: age's passphrase prompt on the terminal (leave it empty), the ten
+`--key` names the store's default paths (the checkout, the settings file); without it the one
+settings file the account has is taken, and `--checkout` and `--settings` name other paths. The end
+prints the hand check's and a run's command with this account's values (with `--site`; without it
+the site directory is yours to add). Expect: age's passphrase prompt on the terminal (leave it empty), the ten
 words printed once, on the terminal and in no log, and a prompt to put them in custody (Enter when
 done); then the touch dialog once, for the proof that the wrapping opens to the store's key; then
 `RESULT: PASS`, and the store is closed between runs from the next command on. With `--site` the

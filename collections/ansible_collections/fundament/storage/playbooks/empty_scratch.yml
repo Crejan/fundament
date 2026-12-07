@@ -10,7 +10,7 @@
     - name: Refuse a run without a login
       ansible.builtin.assert:
         that: person | default('') is match('^[a-z_][a-z0-9_-]{0,31}\\Z')
-        fail_msg: "-e person=<login>, a login of persons.yml"
+        fail_msg: "pass -e person= with a login of persons.yml"
         quiet: true
 
     - name: Find what the directory holds

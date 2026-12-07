@@ -46,8 +46,9 @@ _ROTATION = {
     "site/automation-key": (
         "To rotate: add the new public key to /etc/ssh/admin_keys/root on every host while "
         "the old key still logs in, then `fundament secret rm site/automation-key` and "
-        "`fundament secret put site/automation-key --from-file NEWKEY`, commit public/ and "
-        "converge. rm then put or init without that first step locks the runner out"),
+        "import the new private key with fundament secret put for site/automation-key, its "
+        "--from-file naming that key's file; commit public/ and converge. rm then put or init "
+        "without that first step locks the runner out"),
 }
 _RAISE = {"locked": StoreLocked, "denied": StoreDenied, "unreachable": StoreUnreachable,
           "unconfigured": SettingsError}

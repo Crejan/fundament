@@ -133,8 +133,9 @@ def unpinned_refusal(site_dir: Path, hosts: list[str]) -> str:
     return (f"no pinned host key for {', '.join(hosts)} (no public half, no slot value, "
             "nothing carried here); a session never trusts on first use: converge it once "
             f"(fundament converge --site {site_dir} --limit {hosts[0]}), or merge another "
-            f"controller's carried file (fundament controller import-known-hosts --site {site_dir} "
-            "FILE)")
+            f"controller's carried file (fundament controller import-known-hosts --site "
+            f"{site_dir}, adding the path of a copy of that file: known_hosts in its run state "
+            "directory, by default under ~/.local/state/fundament/)")
 
 
 @contextmanager
@@ -260,8 +261,9 @@ def session(site_text: str | None, host: str, record: dict[str, Any],
                                                 read=frozenset(contacted))
             if empty:
                 raise Missing("play target host key(s) not imported: " + ", ".join(
-                    f"{h} ({ref}; fundament secret put --site {where} {ref} --from-file <file>, "
-                    "after an out-of-band check)" for h, ref in empty))
+                    f"{h} ({ref}; after an out-of-band check, fundament secret put --site "
+                    f"{where} {ref}, adding --from-file and a file with the host's public key "
+                    "lines)" for h, ref in empty))
             with timed(record, "known_hosts"):
                 known = ssh.KnownHosts(path, settings.state)
                 known.prepare(seed, set(site.hosts))
@@ -453,7 +455,7 @@ def config_lines(site_dir: Path) -> list[str]:
         agent = Path("<socket dir>") / AGENT
     lines = [f"# fundament ssh-config {name}: what a `fundament ssh` session pins, from the "
              f"working tree and {where}; no store is read, nothing is written.",
-             "# Connections through it need `fundament ssh HOST` or `fundament cp`: the "
+             "# Connections through it need a `fundament ssh` or `fundament cp` session: the "
              "key is in the session's agent only while the session runs.",
              "#", "# pinned host keys"]
     for host, mode in sorted(modes.items()):
