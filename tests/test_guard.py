@@ -36,6 +36,56 @@ def test_no_verify_is_blocked(guard, repo: Path):
     assert r.returncode == 2 and "no-verify" in r.stderr
 
 
+@pytest.mark.parametrize("command", [
+    "git commit -n -m x", "git commit -nm x", "git commit -anm x", "git commit -qan -mx",
+    "git commit -m x -n", "git -C . commit -n", "git commit --no-veri -m x",
+    "git commit -m 'one; two' -n", 'git commit -m "one\ntwo" --no-verify',
+    "git commit -m 'one && two' -an", "git commit \\\n  -n -m x",
+    "git am -n x.patch", "git am -3n x.patch", "git am --no-v x.patch",
+    "git merge --no-verify agent/main", "git pull --no-verify", "git rebase --no-verify x",
+    "git -c core.hooksPath=/dev/null commit -m x", "git -c CORE.HOOKSPATH= merge x",
+    "git -c core.hooksPath=/dev/null cherry-pick abc",
+    "git -c core.hooksPath=/dev/null revert HEAD",
+    "git -c include.path=/x commit -m x", "git -c includeIf.gitdir:/.path=/x am x.patch",
+    "git --config-env=core.hooksPath=V commit -m x",
+    "git --config-env core.hooksPath=V commit -m x",
+    "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x git commit -m x",
+    "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/x'\" git commit -m x",
+    "env GIT_CONFIG_GLOBAL=/x git merge x", "env -u HOME git commit -n",
+    "export GIT_CONFIG_SYSTEM=/x && git commit -m x",
+    "git config core.hooksPath /dev/null", "git config set core.hooksPath /x",
+    "git config --unset core.hooksPath",
+    "cat > f <<EOF\nit's\nEOF\ngit commit -n -m x",
+])
+def test_the_guard_refuses_every_spelling_that_skips_the_commit_hooks(
+        guard, repo: Path, command: str):
+    wt = repo / ".claude" / "worktrees" / "task"
+    for city in ("", "ws-1"):
+        r = guard(command, wt, city=city)
+        assert r.returncode == 2 and "skips the hooks" in r.stderr, command
+
+
+@pytest.mark.parametrize("command", [
+    # -n is something else here.
+    "git push -n origin agent/task", "git merge -n agent/main", "git pull -n",
+    "git rebase -n agent/main", "git cherry-pick -n abc", "git revert -n HEAD",
+    "git log -n 3", "git merge --no-verify-signatures x",
+    # An n that is a value or text, not a flag.
+    "git commit -uno -m x", "git commit -mn", "git commit -m -n", "git commit -F -n",
+    "git commit -m 'fix' -m '- not yet'", "git commit --message '-n is refused'",
+    "git commit -m 'refuse -n; and more'", "git commit -m x -- -n",
+    "git am -p1 x.patch", "git commit -m x 2>&1 | tail -n 3",
+    # Settings and variables that leave the hooks alone, and reading the path.
+    "git -c user.name=x commit -m x", "git -c core.hooksPath=/dev/null log",
+    "GIT_CONFIG_GLOBAL=/dev/null git log", "git config core.hooksPath",
+    "git config --get core.hooksPath", "git config user.name x",
+])
+def test_a_command_that_keeps_the_hooks_passes(guard, repo: Path, command: str):
+    wt = repo / ".claude" / "worktrees" / "task"
+    r = guard(command, wt, city="ws-1")
+    assert r.returncode == 0, (command, r.stderr)
+
+
 def test_commit_in_root_is_blocked_and_in_worktree_allowed(guard, repo: Path):
     assert guard("git commit -m x", repo).returncode == 2
     wt = repo / ".claude" / "worktrees" / "task"

@@ -86,7 +86,8 @@ needed.
 - **The root checkout** stays on `agent/main`. In that sandboxed session the sandbox
   protects its `.claude/`: a change to the plugin or the rules is made on a branch in a
   worktree.
-- **The guard hook** (`tools/guard.py`) refuses `--no-verify`, any write to `main`, and
+- **The guard hook** (`tools/guard.py`) refuses every way of skipping the commit hooks
+  (`--no-verify`, `commit -n`, a hooks path on the command line), any write to `main`, and
   in the root checkout every history move and every branch deletion or rename. Outside a
   Gas City session (`GC_SESSION_ID` unset) it also refuses `git push` and direct
   `git worktree` changes. A refusal is not a thing to work around. A hook that cannot run

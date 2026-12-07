@@ -4,7 +4,11 @@
 Reads the hook payload on stdin and exits 2 (block, reason on stderr) when
 the command would:
 
-- pass --no-verify;
+- skip the hooks: --no-verify or an abbreviation of it, -n of commit and am (alone
+  or in a group of short flags); on a command that runs hooks, a hooks path set on
+  the command line (-c or --config-env of core.hooksPath or of an included file) or
+  any GIT_CONFIG* variable in its environment prefix or exported before it in the
+  same command; or write core.hooksPath with git config;
 - commit, merge, pull, rebase, reset, switch, checkout, cherry-pick, revert, am,
   apply, stash or filter-branch inside the ROOT checkout, which stays on
   agent/main, or there move, delete or rename a branch (branch, update-ref,
@@ -22,7 +26,9 @@ the command would:
 and redirections are dropped. Subshells, `sh -c '...'`, aliases, variables and
 `--git-dir` are not looked into, and the checked-out branch is the one before the
 command runs: the guard is a tripwire, not a wall. A heredoc line that reads like
-a git command is inspected too: a false refusal is the safe direction.
+a git command is inspected too: a false refusal is the safe direction. For the
+hooks, each command is also read as the shell's quoting ends it. A hooks path
+already in a config file, and a hook file changed or removed, are not seen.
 
 A Gas City session (GC_SESSION_ID in the hook's environment) may push and change
 worktrees, though not onto main: a polecat works in a worktree of its own and
@@ -65,12 +71,21 @@ BRANCH_CLUSTER_RE = re.compile(r"-[acCdDfimMqrv]{2,}")
 FORCE_CREATE_RE = {"checkout": re.compile(r"-[qfm]*B(.*)"),
                    "switch": re.compile(r"(?:-[qfm]*C|--force-create=?)(.*)"),
                    "worktree": re.compile(r"-[qf]*B(.*)")}
-GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+GLOBAL_WITH_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace",
+                     "--config-env", "--attr-source"}
 MAIN_BLOCKED = {"commit", "merge", "pull", "rebase", "reset", "cherry-pick", "revert",
                 "am", "filter-branch"}
 ROOT_ONLY_VERBS = MAIN_BLOCKED | {"switch", "checkout", "stash", "apply"}
 WORKTREE_BLOCKED = {"add", "remove", "move", "prune", "lock", "unlock"}
 INTEGRATION = "agent/main"
+# The commands that run a hook before they record or send commits.
+HOOKED = {"commit", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "push"}
+# git reads -n as --no-verify for these two only (merge, pull, rebase: no diffstat;
+# cherry-pick, revert: no commit; push: dry run). Per verb: the short options whose
+# value is the rest of the word or else the next one, and those that take only the
+# rest.
+SHORT_NO_VERIFY = {"commit": ("mFCct", "uS"), "am": ("Cp", "S")}
+CONFIG_WRITES = {"set", "unset", "--unset", "--unset-all", "--add", "--replace-all"}
 
 
 # A loaded guest answers slowly; the hook's own limit (60 s) is the ceiling, and a
@@ -232,28 +247,64 @@ def without_redirects(tokens: list[str]) -> list[str]:
     return out
 
 
-def git_segments(command: str, cwd: Path) -> list[tuple[Path, list[str]]]:
-    """(cwd, tokens) of every git invocation; a `cd` segment moves later cwds."""
+def line_words(command: str) -> list[tuple[list[str], bool]]:
+    """(words, well quoted) of every command, split at every newline and operator."""
+    out = []
+    for line in command.splitlines():
+        for part in SPLIT_RE.split(line.strip()):
+            try:
+                out.append((shlex.split(part), True))
+            except ValueError:
+                out.append((part.split(), False))
+    return out
+
+
+def quoted_words(command: str) -> list[list[str]] | None:
+    """The words of every command as the shell's quoting ends it: a `;` or a line
+    break inside a message ends none. None where the quoting cannot be read."""
+    lex = shlex.shlex(command.replace("\\\n", ""), posix=True, punctuation_chars=";&|\n")
+    lex.whitespace = " \t\r"
+    lex.whitespace_split = True
+    lex.commenters = ""
+    out: list[list[str]] = [[]]
+    try:
+        for word in lex:
+            if set(word) <= set(";&|\n") and word != "&":  # a lone & is of 2>&1
+                out.append([])
+            else:
+                out[-1].append(word)
+    except ValueError:
+        return None
+    return out
+
+
+def git_calls(commands: list[list[str]], cwd: Path) -> list[tuple[Path, list[str], list[str]]]:
+    """(cwd, names set in its environment, arguments) of every git invocation; a
+    `cd` command moves later cwds."""
     out = []
     prev = cwd
-    for part in (p for line in command.splitlines() for p in SPLIT_RE.split(line.strip())):
-        try:
-            tokens = shlex.split(part)
-        except ValueError:
-            tokens = part.split()
+    exported: list[str] = []
+    for words in commands:
+        tokens, assigned = list(words), []
         if tokens and tokens[0] == "env":
             tokens.pop(0)
             while tokens and (tokens[0].startswith("-") or "=" in tokens[0]):
-                tokens.pop(0)
+                if tokens[0] in ("-u", "--unset", "-C", "--chdir"):
+                    del tokens[0]
+                assigned += tokens[:1]
+                del tokens[:1]
         while tokens and "=" in tokens[0] and not tokens[0].startswith("-"):
-            tokens.pop(0)
-        if tokens and tokens[0] == "cd":
+            assigned.append(tokens.pop(0))
+        if tokens and tokens[0] == "export":
+            exported += tokens[1:]
+        elif tokens and tokens[0] == "cd":
             arg = tokens[1] if len(tokens) > 1 else "."
             target = prev if arg == "-" else (cwd / Path(arg).expanduser()).resolve()
             if target.is_dir():  # else keep the cwd: never lose the attribution
                 prev, cwd = cwd, target
         elif tokens and os.path.basename(tokens[0]) == "git":
-            out.append((cwd, without_redirects(tokens[1:])))
+            names = [a.partition("=")[0] for a in exported + assigned]
+            out.append((cwd, names, without_redirects(tokens[1:])))
     return out
 
 
@@ -276,6 +327,76 @@ def parse(args: list[str], cwd: Path) -> tuple[Path, str, list[str]]:
     return repo, args[i], args[i + 1:]
 
 
+def skipping_option(verb: str, rest: list[str]) -> str:
+    """The word among a command's options that skips its hooks; empty if none."""
+    short = SHORT_NO_VERIFY.get(verb)
+    words = iter(rest)
+    for word in words:
+        if word == "--":
+            break
+        if word.startswith("--"):
+            # git takes an abbreviation of a long option where it is unambiguous.
+            if len(word) >= len("--no-v") and "--no-verify".startswith(word):
+                return word
+            if word in ("--message", "--file"):
+                next(words, None)  # a message that begins with a dash is no option
+        elif word.startswith("-") and short:
+            takes_value, takes_rest = short
+            for k, flag in enumerate(word[1:], 1):
+                if flag == "n":
+                    return word
+                if flag in takes_value and k == len(word) - 1:
+                    next(words, None)
+                if flag in takes_value + takes_rest:
+                    break
+    return ""
+
+
+def config_overrides(options: list[str]) -> list[str]:
+    """The settings among git's global options that set the hooks path, themselves
+    or through a file they include."""
+    found = []
+    for i, word in enumerate(options):
+        flag, _, value = word.partition("=")
+        if word in ("-c", "--config-env"):
+            flag, value = word, "".join(options[i + 1:i + 2])
+        if flag == "-c":
+            key = value.partition("=")[0].lower()
+        elif flag == "--config-env":
+            key = value.rpartition("=")[0].lower()
+        else:
+            continue
+        if key in ("core.hookspath", "include.path") or (
+                key.startswith("includeif.") and key.endswith(".path")):
+            found.append(f"{flag} {value}")
+    return found
+
+
+def writes_hooks_path(rest: list[str]) -> bool:
+    """True where `git config` sets or removes core.hooksPath; reading it passes."""
+    for i, word in enumerate(rest):
+        if word.lower() == "core.hookspath":
+            return bool(CONFIG_WRITES & set(rest)) or len(positionals(rest[i:])) > 1
+    return False
+
+
+def hook_reasons(assigned: list[str], args: list[str]) -> list[str]:
+    """Why one git invocation would run without the hooks. Asks git nothing."""
+    _, verb, rest = parse(args, Path("."))
+    ways = ["--no-verify"] if "--no-verify" in args else []
+    if verb in HOOKED:
+        word = skipping_option(verb, rest)
+        if word and word != "--no-verify":
+            ways.append(f"git {verb} {word}")
+        ways += config_overrides(args[:len(args) - len(rest) - 1])
+        ways += [f"{name} set for git {verb}" for name in assigned
+                 if name.startswith("GIT_CONFIG")]
+    elif verb == "config" and writes_hooks_path(rest):
+        ways.append("git config core.hooksPath")
+    why = "skips the hooks; the hooks are the contract, fix what they report"
+    return [f"{way}: {why}" for way in ways]
+
+
 def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
     reasons = []
     repo, verb, rest = parse(args, seg_cwd)
@@ -286,8 +407,6 @@ def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
         elif push_writes_main(rest, repo):
             reasons.append("git push onto main: main is the operator's; push a branch "
                            "of your own")
-    if "--no-verify" in args:
-        reasons.append("--no-verify: the hooks are the contract, fix what they report")
     if verb == "worktree" and rest and rest[0] in WORKTREE_BLOCKED and not city:
         reasons.append(f"git worktree {rest[0]}: only a Gas City session changes "
                        "worktrees; outside one the operator does")
@@ -327,7 +446,8 @@ def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
 
 def check(command: str, cwd: Path, city: bool = False) -> list[str]:
     reasons = []
-    for seg_cwd, args in git_segments(command, cwd):
+    lines = line_words(command)
+    for seg_cwd, _, args in git_calls([words for words, _ in lines], cwd):
         try:
             reasons += segment_reasons(seg_cwd, args, city)
         except NoAnswer as e:
@@ -335,7 +455,14 @@ def check(command: str, cwd: Path, city: bool = False) -> list[str]:
             reasons.append(f"could not ask git ({e}); refused because the guard "
                            "cannot tell whether this is allowed, run it again")
             break
-    return reasons
+    # The hooks are judged on whole commands too: split at a `;` inside a message,
+    # the flags behind it are lost, and a half-quoted piece reads text as flags.
+    whole = quoted_words(command)
+    pieces = [words for words, quoted in lines if quoted or whole is None]
+    for commands in (whole or [], pieces):
+        for _, assigned, args in git_calls(commands, cwd):
+            reasons += hook_reasons(assigned, args)
+    return list(dict.fromkeys(reasons))
 
 
 def main() -> int:
