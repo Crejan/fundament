@@ -419,7 +419,11 @@ in one commit:
    `{from: admin-sources, to: {service: sshd}}` or a flow to a segment the host holds an address on. The
    model derives none, and without one the pool reaches nothing on the host: the hub's firewall admits
    what the flows state from a pool to the host, for traffic out of the tunnel only, and the same
-   address in clear is dropped there and in the forward chain.
+   address in clear is dropped there and in the forward chain;
+9. a flow from a group of several pools counts for each pool it names: one flow, not one per pool, and
+   the tunnel of each carries its destinations. A flow toward a host name (`{fqdn: ...}`) is the
+   appliance's alone: the gateway host renders neither a forward row nor a selector for it, so a pool
+   reaches that name only where a flow states its addresses (a `foreign` row, a segment).
 
 Persons' certificates stay valid: they name the segment and the VPN CA, neither of which moves.
 Their profiles name the new server address and, as remote ID, the gateway's public name; the site

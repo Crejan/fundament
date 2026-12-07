@@ -508,8 +508,9 @@ A flow's `to` takes, besides a service and a segment:
   interface; nothing crosses.
 - `{fqdn: <name>}`: a host name outside the site, which the appliance resolves
   (an OPNsense `host` alias), in both families, for a pass or a block. It
-  renders on the appliance only; `Rule.fqdn` names it and `destinations` stays
-  empty, which here never means any address.
+  renders on the appliance only (a Linux host that terminates IKEv2 renders no forward row and no
+  selector for it: a pool reaches the name only by a flow that states addresses); `Rule.fqdn` names
+  it and `destinations` stays empty, which here never means any address.
 
 A flow to a segment, a class, an interface (one host's or a class's), a foreign row, a
 multicast group or a host name takes `ports`, a list of `{proto, port?,

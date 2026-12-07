@@ -407,7 +407,8 @@ def flows_from_pools(site: Site, host: str, pools: Collection[str],
     `pools`: every flow from a pool, narrowed to the destinations the host reaches (`reach`,
     the segments it holds an address on or routes into, and the internet), one rule per family
     and port. A destination on a pool, and the host itself, never cross the forward chain: the
-    first stays inside the pool, the second is the host's own firewall's."""
+    first stays inside the pool, the second is the host's own firewall's. A flow toward a host
+    name yields none: only the appliance resolves a name."""
     rules: list[Rule] = []
     for flow in rendered_flows(site):
         if AT_ROUTER not in flow.at:
@@ -416,7 +417,9 @@ def flows_from_pools(site: Site, host: str, pools: Collection[str],
         if any(d.anywhere for d in found):
             continue  # a port without an address: only its host's firewall can match it
         sources = [s for s in flow_sources(site, flow) if s.segment in pools]
-        dests = [d for d in found if d.host != host and d.segment not in pools
+        # A host name is the appliance's alone: neither a selector nor a forward row can state it,
+        # and a host's firewall renders no flow toward one either.
+        dests = [d for d in found if d.host != host and d.segment not in pools and not d.fqdn
                  and (d.segment in reach or d.segment == INTERNET)]
         if sources and dests:
             rules += _rules(site, flow, sources, dests, None)

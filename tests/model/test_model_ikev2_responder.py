@@ -344,3 +344,43 @@ def test_a_cloud_vm_can_be_the_ikev2_responder_under_its_public_name(copy_two):
     copy_two.replace("site.yml", "zone: example.net", "zone: example.org")
     with pytest.raises(ModelError, match="no record public DNS answers"):
         copy_two.load()
+
+
+def _flow_of_both_pools(copy, **flows):
+    """A group of the two pools, and the given flows of it (name: target)."""
+    _linux_responder(copy)
+    _second_pool(copy)
+    policy = copy.data("policy.yml")
+    policy["groups"]["both-pools"] = {"segments": ["roam", "ops"]}
+    for name, to in flows.items():
+        policy["flows"][name] = {"from": "both-pools", "to": to, "action": "allow"}
+    copy.write("policy.yml", policy)
+    return copy.load()
+
+
+def test_a_flow_from_a_group_of_pools_reaches_each_pool_with_its_own_part(copy_two):
+    """A flow whose sources are several pools counts for each of them: both tunnels carry its
+    destinations, the forward table admits both prefixes to them, and a pool that is not among
+    the flow's sources gains nothing."""
+    site = _flow_of_both_pools(copy_two, **{"both-nfs": {"service": "nfsfiles"}})
+    selectors = {c["name"]: c["local_ts"]
+                 for c in bind_ikev2_responder(site, "gw")["ikev2_responder_connections"]}
+    [row] = [r for r in bind_ikev2_responder(site, "gw")["ikev2_responder_forward"]
+             if r["flow"] == "both-nfs"]
+    assert row["destinations"]
+    assert set(row["sources"]) == {"192.0.2.128/27", "198.51.100.192/27"}
+    for pool in ("roam", "ops"):
+        assert set(row["destinations"]) <= set(selectors[pool])
+
+
+def test_a_flow_toward_a_name_never_opens_every_destination_on_the_responder(copy_two):
+    """A host name is the appliance's to resolve: on the responder host a flow toward one is no
+    forward row and no selector, never an accept or a selector of every address."""
+    site = _flow_of_both_pools(copy_two, **{"both-name": {"fqdn": "updates.example.org"}})
+    bound = bind_ikev2_responder(site, "gw")
+    assert not [r for r in bound["ikev2_responder_forward"] if r["flow"] == "both-name"]
+    # The pools' other flows are untouched: ops reaches the internet by its own flow alone.
+    selectors = {c["name"]: c["local_ts"] for c in bound["ikev2_responder_connections"]}
+    assert "0.0.0.0/0" in selectors["ops"] and "0.0.0.0/0" not in selectors["roam"]
+    nft = _render("forward.nft.j2", ikev2_responder_table="fundament_ikev2", **bound)
+    assert "both-name" not in nft

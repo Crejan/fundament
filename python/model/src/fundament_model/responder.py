@@ -84,7 +84,9 @@ def connections(site: Site, host: str) -> list[dict[str, Any]]:
     out = []
     for seg in segments:
         prefix = site.segments[seg].prefix
-        mine = [r for r in rules if r.action == "allow" and all(
+        # A flow from a group of pools counts for each pool its sources include: the pool's
+        # part of the flow is its destinations, whatever other pools the flow names.
+        mine = [r for r in rules if r.action == "allow" and any(
             _inside(s, prefix) for s in r.sources)]
         selectors: list[str] = []
         for rule in mine:

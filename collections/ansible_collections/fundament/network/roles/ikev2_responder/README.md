@@ -30,7 +30,9 @@ Traps:
   the site's own segments it is not, and the destination routes the pool back.
 - The tunnel carries what the policy lets a pool reach and the host's own addresses its flows name (a
   flow to the host's ssh: the hub's firewall admits it for what came out of the tunnel); with no flow from
-  the pool, only the host (`local_ts` is left at strongSwan's `dynamic`).
+  the pool, only the host (`local_ts` is left at strongSwan's `dynamic`). A flow from several pools
+  counts for each of them. A flow toward a host name (`fqdn`) renders nothing here, as on a host's
+  own firewall: a name is no address for a selector or a forward row, and the appliance resolves it.
 - The host's certificate and key are linked, not copied: a renewal by `host_tls` is the next load's.
   A load (`swanctl --load-all`) runs on a change only and does not end live tunnels; a connection the
   model no longer states is unloaded, its sessions stay until they end.
