@@ -100,8 +100,11 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
   `BackupJobNoRecentSuccess` where it still runs, the last run failed and none succeeded within
   `stale_after` (a job that never succeeded: from an hour after its first failed run). A failed
   run is also `SystemdServiceFailed`, until a reboot or `systemctl reset-failed`. The last success
-  is read from the metric server's history, `stale_after` back: where that history is gone, a
-  failing job alerts at once.
+  is read from the metric server's history, `stale_after` back. Where the server holds less than
+  that (a `stale_after` longer than `retention.metrics_days`, a history `metrics_size` cut short,
+  a new server), it errs to the alert: a job that has failed for longer than the history reaches
+  alerts, however recent its last success. Reading that history is costly, so this one rule is
+  evaluated every 4 minutes, not every scrape interval: it fires and clears up to that much later.
 - **Off-site on a dashboard.** A backup entry whose target is a repository labels its run's
   `fundament_job_*` series `offsite_provider=<provider>`; the dashboards select by it, never by
   an entry's name, and show an entry from its first run on.

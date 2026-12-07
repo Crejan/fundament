@@ -106,11 +106,25 @@ groups:
             {{ job.unit }}` on {{ entry.host }}, or wait for its schedule) or the unit is
             not installed at all.
 
+{% endfor %}
+{% else %}
+      []
+{% endfor %}
+
+  # A group of its own for its interval: each evaluation reads stale_after of history per job,
+  # at 15s nearly all the server's rule time. Under the 5m lookback, so ALERTS has no holes.
+  - name: backup_job_history_alerts
+    interval: 4m
+    rules:
+{% for name, entry in prometheus_backups.items() if entry.jobs %}
+{% for job in entry.jobs %}
+{% set unit = 'unit="' ~ job.unit ~ '", instance="' ~ entry.host ~ '"' %}
       - alert: BackupJobNoRecentSuccess
         # Read from the textfile series, which outlive a reboot and a reset-failed;
         # SystemdServiceFailed does not. The success series is 0 or 1, so the last success is
         # the newest run time seen beside a 1. The second line hands a job that stopped
-        # running to BackupJobStale, as that one starts to fire (its `for`).
+        # running to BackupJobStale, as that one starts to fire (its `for`), within one
+        # interval. History shorter than stale_after (retention) only makes it fire sooner.
         expr: |
           fundament_job_last_success{ {{- unit -}} } == 0
           and on(instance, unit) time() - fundament_job_last_run{ {{- unit -}} } <= {{ job.stale_seconds + 3600 }}

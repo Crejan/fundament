@@ -1159,13 +1159,15 @@ person sees no change. A site with one:
 
 From the release where the `backup` rule pack has `BackupJobNoRecentSuccess`
 ([../observability.md#agreed-with-fundamentstorage](../observability.md#agreed-with-fundamentstorage)).
-No file changes.
+No file has to change; a site with a pool class reads the last two rows.
 
 | File or step | Change |
 |---|---|
 | the converge | the metrics server |
-| `BackupJobNoRecentSuccess`, from an hour after it | a `prune`, `check` or `verify` failed on its last run and none succeeded within its `stale_after`, however long ago systemd forgot it: `journalctl -u backup-<entry>-<verb>.service` on the backup host says why; on a pool class, a `check` or `verify` that found no drive attached is such a failure. It clears with a successful run of the unit (`systemctl start --no-block backup-<entry>-<verb>.service`, which does the job's real work), not with the program run by hand |
+| `BackupJobNoRecentSuccess`, from an hour after it | a `prune`, `check` or `verify` failed on its last run and none succeeded within its `stale_after`, however long ago systemd forgot it: `journalctl -u backup-<entry>-<verb>.service` on the backup host says why. It clears with a successful run of the unit (`systemctl start --no-block backup-<entry>-<verb>.service`, which does the job's real work), not with the program run by hand |
 | `BackupPairStale`, `BackupPairNeverSucceeded`, `BackupPairMetricsMissing` of an entry on a host with `backup_writer: false`, or waiting for planned hosts | these resolve and do not return: that host installs no run unit, so nothing there is watched |
+| a pool class (rotation drives): a scheduled `check` or `verify` with no drive of the class attached | the run fails. `SystemdServiceFailed` says so, a `check` also announces itself as failed (`BackupCheckCompleted`), and `BackupJobNoRecentSuccess` joins once the last success is older than the block's `stale_after` (where none ever succeeded: an hour after the first failed run). It stays until a run succeeds with a drive attached: the next scheduled one, or the unit started by hand |
+| `backups.yml`, the `stale_after` of such a `check` or `verify` | cover the longest gap between two successful runs that the drives' rotation allows: more than n + 1 schedule periods, n the scheduled runs in a row that may find no drive, plus a day or two for how long a run takes. A monthly `check` that may miss one date: `65d`; a weekly `verify` that may miss one: `16d`. `BackupJobStale` reads the same value, so a timer that stopped is reported that much later. Then converge the metrics server |
 
 ## Who does what
 
