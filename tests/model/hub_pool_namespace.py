@@ -3,11 +3,12 @@ host that holds a real ESP tunnel to a pool client, both ends in network namespa
 namespace, so nothing of the guest's network is touched.
 
 `python hub_pool_namespace.py <plan.json>`; the plan holds `playbook`, `nft` (the responder's
-forward table), `pool_address`, `selectors` (the IKEv2 child's traffic selectors, which carry
-what goes through the tunnel), `addresses` (the host's own, put on its loopback), `guest` (a
-machine behind the host's bridge: `address`, `gateway`) and `cases` (`label`, `through` tunnel or
-clear, `address`, `port`). Prints JSON: the second run's `changed` count and, per label, whether
-the connection opened. The tunnel's keys are throwaway ones, made here.
+forward table), `pool_address`, `selectors` (the IKEv2 child's traffic selectors, which carry what
+goes through the tunnel), `addresses` (the host's own, put on its loopback), `guest` (a machine
+behind the host's bridge: `address`, `gateway`), `cases` (`label`, `through` tunnel or clear,
+`address`, `port`) and, where a role puts the addresses on the host itself, `address_commands` (each
+an argv), run instead of putting them on its loopback. Prints JSON: the second run's `changed` count
+and, per label, whether the connection opened. The tunnel's keys are throwaway ones, made here.
 """
 
 from __future__ import annotations
@@ -86,8 +87,11 @@ def main() -> None:
         ip("link", "set", link, "up", netns="g")
     ip("route", "add", "default", "via", guest["gateway"], netns="g")
     ip("route", "add", f"{pool}/32", "dev", "v0")
-    for address in addresses:
-        ip("addr", "add", f"{address}/32", "dev", "lo")
+    for command in plan.get("address_commands", []):
+        subprocess.run(command, check=True)
+    if "address_commands" not in plan:
+        for address in addresses:
+            ip("addr", "add", f"{address}/32", "dev", "lo")
     for address in addresses:
         ip("route", "add", f"{address}/32", "dev", "v1", "src", pool, netns="c")
     ip("route", "add", f"{guest['address']}/32", "via", HOST_OUTER, "dev", "v1", "src", pool,

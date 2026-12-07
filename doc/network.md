@@ -26,6 +26,7 @@ phases, predicates and `after` reasons live in
 | `dns_zone` | `base`, predicate `dns_zone_provider`, `service` | [Dynamic zones](#dynamic-zones) |
 | `unbound_resolver` | `base`, predicate `dns_resolver`, `service` | [The resolver of a Linux host](#the-resolver-of-a-linux-host) |
 | `unbound_stub_zones` | `base`, predicate `zone_resolver`, `service`, after `unbound_resolver` | [Dynamic zones](#dynamic-zones) |
+| `split_dns` | `base`, predicate `split_dns`, `service`, after `unbound_resolver` and `unbound_stub_zones` | [Which resolver the hosts of a cloud part ask](#which-resolver-the-hosts-of-a-cloud-part-ask) |
 
 Classes: `workstation` carries `network-endpoint`; `managed` carries `network-machine` on debian and
 ubuntu; `hypervisor` carries the pins and, on a travelling node, the roaming uplink; its
@@ -939,7 +940,9 @@ What the model offers the resolver on, and what the drop-in derives from it:
 - **It listens** on the host's addresses on the segments of the service's endpoints (all the
   segments the host holds an address on, where the service lists none), and on loopback, with
   `ip-freebind`, so a segment that is not up when Unbound starts does not stop it. A pool of the
-  host's IKEv2 responder is one such segment: the gateway row of the pool is an address of the host.
+  host's IKEv2 responder is one such segment: the gateway row of the pool is an address of the host,
+  which the responder's role puts on it. Not the address of an Incus host's managed bridge, also
+  where the service names the bridge's segment: Incus' own dnsmasq serves DNS there.
 - **It answers** loopback and the prefixes of every segment whose clients the model hands one of
   the host's addresses as their resolver (`servers.segment_resolvers`: a provider on the segment,
   else the nearest address the flows admit): the segments of the endpoints and those the flows
@@ -954,23 +957,67 @@ What the model offers the resolver on, and what the drop-in derives from it:
   `domain-insecure` in the stub drop-in, so a zone the site serves unsigned still resolves.
 - **The IKEv2 responder** hands its pools the resolver the model offers them
   (`responder.connections`, the same query the appliance's pool uses): a pool whose clients reach
-  this host's resolver gets its address as their DNS. Nothing is added for it: a pool is a segment
-  the host holds the gateway row of, and the flows that admit it are the policy's.
+  this host's resolver gets its address as their DNS. The address is the pool's gateway row of the
+  host; the tunnel carries it, the hub's input chain admits it and the pool is never handed it
+  ([the responder](#the-ikev2-responder-of-a-linux-host)).
+- **On a cloud hub** the input chain drops what no rule admits. `cloud_hub_firewall` admits port 53
+  to the clients the policy's flows name (`dns-<segment>-<host>` for each segment the service is
+  offered on), on the interface the address is on (`cloud_hub_firewall_resolver`), a pool through
+  its tunnel only, and on an Incus host DHCP and DNS from the guests of the bridge.
 
-What the host itself asks is `servers.resolvers`: the service's `upstreams`, never itself. The
-product writes it on a container a Proxmox node creates and on the node. A managed VM, a cloud VM
-or a guest of an Incus host keeps the resolver its network gives it (DHCP or the provider's
-cloud-init, the Incus bridge's dnsmasq): no product role writes `resolv.conf` there, so a cloud VM
-asks its provider's resolver after its first converge and the site's only where the provider's
-network is told to hand it out.
+### Which resolver the hosts of a cloud part ask
+
+| Host | The site's private names | Every other name |
+|---|---|---|
+| the cloud VM that provides the resolver | its own Unbound, at `127.0.0.1` (`split_dns`) | the resolvers of its network, and its Unbound |
+| another cloud VM the model hands this resolver | the resolver's address it reaches, such as the gateway's on the WireGuard segment (`split_dns`) | the resolvers of its network, and the site's resolver |
+| a guest of an Incus host | the bridge's dnsmasq, which asks the host's resolver, so as the host | as the host |
+| a client of the IKEv2 responder's pool | the pushed address, the host's own in the pool, through the tunnel | the client's own choice |
+| the image builder of a node estate | no way: the resolver of its network alone | the resolver of its network |
+
+`fundament.network.split_dns` writes one drop-in of systemd-resolved
+(`/etc/systemd/resolved.conf.d/90-fundament-site-names.conf`): the resolver as the global `DNS=` and
+the site's private names as route-only domains. The names are the zone of each live name (a name
+directly under the base domain stands for itself) and each zone the resolver forwards; a cloud
+VM's public name is never one, and a zone that holds one is listed name by name, so a spoke dials
+its hub by a name that needs no tunnel. A name under these domains is asked of the site's resolver
+alone. Every other name is asked of both, and the first successful answer counts: the site's
+resolver sees what a cloud VM asks.
+
+While the site's resolver is down:
+
+- the private names fail; the bridge's dnsmasq still answers a guest what it holds in its cache;
+- public names resolve through the resolvers of the host's network;
+- where the resolver is unreachable rather than stopped (a spoke whose tunnel is down), a public
+  name that does not exist is answered only when the query times out.
+
+Elsewhere nothing of this runs. The product writes `servers.resolvers` (for a resolver's own host
+the service's `upstreams`, never itself) on a container a Proxmox node creates and on the node; a
+managed VM keeps the resolver its network gives it, and so does a cloud VM that reaches no Linux
+resolver of the site.
+
+Measured on the files the roles render for a gateway host, in network namespaces with Debian 13's
+packages unpacked (Unbound 1.26.2, dnsmasq 2.91 started with the flags Incus 6.0 passes,
+systemd-resolved 257, strongSwan 6.0.1, iptables 1.8.11, nftables 1.1.3; throwaway keys): the
+table above for the host, a guest, a peer on the WireGuard interface and a pool client, and the
+three points while it is down; `split_dns`' tasks, all but the restart of systemd-resolved, ran
+there twice (the second changes nothing) and refused both cases of the trap below. Not run: Incus
+itself, Ubuntu's builds, a second host's own systemd-resolved with its drop-in, the units under
+systemd, a real host.
 
 Traps:
 
-- An Incus host's managed bridge has a dnsmasq of its own that serves DNS on the bridge's address
-  (Incus' `dns.nameservers` is advertised to guests, default the bridge's address). Unbound cannot
-  bind that address and port beside it. Offer the resolver on a segment whose address the bridge
-  does not hold, and give the guests the resolver with `dns.nameservers` on the bridge; neither is
-  derived, and sharing the bridge address was not measured.
+- An Incus host's managed bridge has a dnsmasq of its own that serves DNS on the bridge's address,
+  and its guests are told that address. Leave it so: `dns.nameservers` or `raw.dnsmasq` set by hand
+  take the guests past the host's resolver, and the product sets neither. On a cloud hub the input
+  chain needs its own rule for the bridge: Incus' nftables accept does not lift the drop (measured:
+  without the rule a guest gets no lease).
+- `split_dns` stops on a host whose `/etc/resolv.conf` is not systemd-resolved's stub, and on one
+  where another `DNS=` of `resolved.conf` is set: that server would be asked for the private names
+  too.
+- A name the model holds is asked of the site's resolver alone, also where the public DNS answers
+  it as well; a cloud VM's public name is the exception.
+- A host that stops matching keeps the drop-in: no role removes it.
 - A change of a listening address restarts Unbound, which empties its cache.
 - What the resolver answers and what the host's firewall lets in are two lists: the first is
   derived here, the second is the policy's flows. A segment offered by endpoint whose packets no flow
@@ -993,7 +1040,7 @@ What a site writes:
   `any` to it (the derived `listener` flow states it);
 - an interface `{name: ipsec0, type: ipsec}` on the host, with no `key` and no MAC, and the gateway
   row of each vpn segment on it (`attachments/<segment>.yml`, `owner: <host>, interface: ipsec0`);
-  no address is configured on the host for it;
+  the role makes it a dummy link that holds the host's address in each pool;
 - `members` on each such vpn segment (without it the segment has no connection), and no `egress`:
   the loader takes it from a segment an appliance gateways, so what a pool reaches is its flows';
 - a public name of the host (`names`, `public: true`, `vpn: true` where it has more than one): the
@@ -1014,12 +1061,13 @@ What it derives, in `fundament_model.responder`:
 
 | What | From |
 |---|---|
-| connection `ikev2-<segment>`, pool | a vpn segment with `members` whose gateway row is on the host's `ipsec` interface: its prefix, the resolvers it reaches (pushed to the client) |
+| connection `ikev2-<segment>`, pool | a vpn segment with `members` whose gateway row is on the host's `ipsec` interface: its prefix without the host's own address, the resolvers it reaches (pushed to the client) |
+| the host's address in each pool | the segment's gateway row, as a `/32` on a dummy link of the interface's name (`fundament-ikev2-address.service`) |
 | `remote` | `auth = pubkey`, `id = *@<segment>.vpn.<base domain>`, `cacerts` the VPN CA and the online signer under it; never the site CA, which signed the server's certificate; `revocation = ifuri` |
 | `local` | the host's certificate (`host_tls`, the site CA's) and the first public name as the identity; `send_cert = always`, which macOS needs |
 | child `local_ts` | the destinations that pool's flows allow (a flow from a group of pools counts for each pool among its sources; a flow toward a host name for none: only the appliance resolves a name), every address where a flow reaches the internet, and the host's own addresses its flows name; empty (the host's address the client dials alone) where the pool has no flow |
 | forward chain | an nftables table `inet fundament_ikev2`: a drop for a pool's address that did not arrive out of its tunnel, the pool's flows in order, then a drop for the rest to and from a pool. Destinations are the segments the host holds an address on and those its WireGuard peers are routed (`allowed`), and the internet |
-| what a pool reaches on the host itself | `cloud_hub_firewall_pool_flows`, of the hub's role: each flow from a pool whose destination is an address of the host (a service the host provides, a segment it holds an address on), as the host's own rule set states it (`host_rules`) |
+| what a pool reaches on the host itself | `cloud_hub_firewall_pool_flows`, of the hub's role: each flow from a pool whose destination is an address of the host (a service the host provides, a segment it holds an address on, the host's address in a pool), as the host's own rule set states it (`host_rules`) |
 | NAT | a pool's traffic to the internet leaves translated to the host's address; toward the site's segments nothing is, so each destination routes the pool back |
 | the signer's CRL | fetched by the host from the signer's https endpoint (checked against the VPN CA) at each converge, by a timer and in the run of `fundament ca revoke`, which ends the person's live tunnels (`swanctl --terminate`, per IKE SA); strongSwan runs only while the list held is current ([below](#the-revocation-list-of-a-linux-responder)) |
 
@@ -1085,6 +1133,10 @@ Traps:
   pool in its peer entry for the host's tunnel.
 - A segment no flow reaches from a pool still gets its resolvers pushed; a client's queries to them
   cross the tunnel only where the child's selectors hold their addresses.
+- strongSwan hands a subnet out from its first address, the host's own included (measured on 6.0.1:
+  the first client got it), so each pool is written as the ranges around that address.
+- The interface of the gateway row must be no interface the host already has: the unit that makes
+  the dummy link fails. A host that stops being a responder keeps the unit and the link.
 - strongSwan matches a revocation list to the authority by its authority key identifier. A list
   without that extension is loaded and listed, yet `relaxed` reads "certificate status is not
   available" and lets the revoked certificate in. step-ca 0.30.2's list carries it (measured on
@@ -1108,7 +1160,13 @@ Traps:
   | `relaxed` | yes | yes | yes | no |
   | `ifuri` | yes | no | yes | no |
   | `strict` | no | not run | no | not run |
-- Not verified: a Mac against it, a real tunnel, the ESP traffic and the nftables table, strongSwan
+- Run in a third one (the packages above, the rendered files, a client in its own namespace): an
+  ESP tunnel comes up, the client is handed an address of the pool other than the host's and the
+  host's as its resolver, and it queries that address over UDP and TCP through the tunnel; another
+  pool's address and the same address in clear get no answer. The nftables table loaded; no
+  forwarded traffic went through it.
+- Not verified: a Mac against it, a tunnel between two real hosts, forwarded traffic through the
+  nftables table, strongSwan
   itself ignoring the lists the refusal names other than the one without an authority key
   identifier, and the strongSwan packages' names on the catalogue's Ubuntu releases (read on
   Debian 13: `strongswan-swanctl`, `charon-systemd`).

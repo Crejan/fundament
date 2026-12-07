@@ -58,6 +58,7 @@ from .query import (
 )
 from .resolve import host_addresses, site_addresses
 from .secret_slots import derive_all, host_slots, parse_ref
+from .split_dns import split_dns
 
 LEVELS = ("binding", "host", "hardware", "cpu", "part-class", "site-class", "product-class",
           "default")
@@ -318,6 +319,10 @@ PREDICATES: dict[str, Predicate] = {
         "a `dns` service on a site with zones.",
         lambda site, host: converged(site, host) and site.hosts[host].kind != "appliance"
         and bool(zone_forwards(site, host))),
+    "split_dns": Predicate(
+        "A managed cloud VM that provides a Linux resolver of the site or is handed one, and is "
+        "no image builder of an estate: `split_dns` routes the site's private names to it.",
+        lambda site, host: converged(site, host) and split_dns(site, host) is not None),
     "mesh_peer": Predicate(
         "The host provides a service of type `mesh-peer` whose provider names a driver.",
         lambda site, host: any(

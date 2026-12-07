@@ -136,10 +136,11 @@ def test_ikev2_connection_on_a_linux_host_is_selected_by_the_segment_identity(co
     for name, connection in conf["connections"].items():
         assert connection["version"] == "2" and connection["unique"] == "replace"
         pool = conf["pools"][connection["pools"]]["addrs"]
+        # The host holds the gateway address itself: no client is handed it.
         opens[name] = (connection["remote"]["id"], pool, connection["children"][
             connection["pools"]].get("local_ts", ""))
     assert {name: pool for name, (_, pool, _) in opens.items()} == {
-        "ikev2-roam": "192.0.2.128/27", "ikev2-ops": "198.51.100.192/27"}
+        "ikev2-roam": "192.0.2.130-192.0.2.158", "ikev2-ops": "198.51.100.194-198.51.100.222"}
     assert opens["ikev2-roam"][0] == "*@roam.vpn.example.net"
     assert opens["ikev2-ops"][0] == "*@ops.vpn.example.net"
     # What a tunnel carries is what the policy lets its pool reach: the internet only for ops.

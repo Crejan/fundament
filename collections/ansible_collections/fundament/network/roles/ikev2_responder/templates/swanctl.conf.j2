@@ -10,7 +10,8 @@ connections {
         # Mac fails with no certificate payload received. Never reset to the default.
         send_cert = always
         proposals = {{ ikev2_responder_ike_proposals }}
-        pools = {{ c.name }}
+        pools = {% for range in c.ranges %}{{ ', ' if not loop.first }}{{ c.name }}{{ '' if loop.first else '_' ~ loop.index }}{% endfor %}
+
         local {
             auth = pubkey
             certs = fundament-server.pem
@@ -42,11 +43,14 @@ connections {
 
 pools {
 {% for c in ikev2_responder_connections %}
-    {{ c.name }} {
-        addrs = {{ c.pool }}
+    # The segment's prefix without the host's own address in it, which no client may be handed.
+{% for range in c.ranges %}
+    {{ c.name }}{{ '' if loop.first else '_' ~ loop.index }} {
+        addrs = {{ range }}
 {% if c.dns %}
         dns = {{ c.dns | join(',') }}
 {% endif %}
     }
+{% endfor %}
 {% endfor %}
 }

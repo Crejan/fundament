@@ -1,0 +1,26 @@
+---
+# Every input of split_dns; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A cloud VM sends the site's private names to the site's resolver
+    description:
+      - Writes one drop-in of systemd-resolved that names the site's resolver and routes the
+        domains of the site's private names to it alone; every other name is asked of it and of
+        the resolvers of the host's network. Needs /etc/resolv.conf to be systemd-resolved's
+        stub.
+    options:
+      split_dns_servers:
+        type: list
+        elements: str
+        required: true
+        description: The resolver's addresses as the host reaches them, loopback on the
+          resolver's own host. Bound.
+      split_dns_domains:
+        type: list
+        elements: str
+        required: true
+        description: The domains of the site's private names, each with what is under it. Bound.
+      split_dns_path:
+        type: str
+        default: /etc/systemd/resolved.conf.d/90-fundament-site-names.conf
+        description: The drop-in.

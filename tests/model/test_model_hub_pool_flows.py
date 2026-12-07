@@ -80,7 +80,7 @@ def test_the_hub_binds_what_a_pool_may_reach_on_the_host_itself_by_its_flows(cop
                for r in rows.values() for f in r["from"])
     assert not any(r["flow"].startswith("listener-") for r in rows.values())
     # A pool's scrape is no clear-text source, and the tunnel's interface is the WireGuard one:
-    # the `ipsec` interface of the pool is no kernel device.
+    # no pool's traffic enters on the `ipsec` interface.
     assert pool not in bound["cloud_hub_firewall_metrics_sources"]
     # The tunnel carries what the rows name: the host's own addresses are in the child's
     # selectors, or the client never sends the traffic into the tunnel.

@@ -47,6 +47,18 @@ argument_specs:
           on the host itself, each C(flow) (its name, the rule's comment), C(proto) and C(port)
           (both absent for any), C(from) (prefixes inside a pool) and C(to) (the host's own
           addresses). Admitted for traffic that arrived through the responder only. Bound.
+      cloud_hub_firewall_resolver:
+        type: list
+        elements: dict
+        default: []
+        description: Who may ask the host's resolver besides a pool, each C(interface) (the one
+          the query arrives on), C(to) (the address asked), C(proto), C(port) and C(from) (a list
+          of prefixes). Bound.
+      cloud_hub_firewall_guest_bridge:
+        type: str
+        default: ""
+        description: The managed bridge of an Incus host, whose guests are admitted to its DHCP
+          and DNS; empty for none. Bound.
       cloud_hub_firewall_metrics_sources:
         type: list
         elements: str

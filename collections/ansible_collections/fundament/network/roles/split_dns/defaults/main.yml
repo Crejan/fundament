@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+split_dns_path: /etc/systemd/resolved.conf.d/90-fundament-site-names.conf

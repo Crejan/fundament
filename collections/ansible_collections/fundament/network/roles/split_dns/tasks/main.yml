@@ -1,0 +1,68 @@
+---
+# split_dns: route-only domains in a drop-in of systemd-resolved. Other names keep the host's resolvers.
+# A resolver this run configured on this host restarts at the end of the play: now, so that the
+# roles after this one resolve the site's names.
+- name: Apply what is pending before the names are routed
+  ansible.builtin.meta: flush_handlers
+
+# glibc asks what /etc/resolv.conf names: only the stub knows the routed domains.
+- name: Read /etc/resolv.conf
+  ansible.builtin.stat:
+    path: /etc/resolv.conf
+    follow: false
+  register: split_dns_resolv
+
+- name: Refuse a host that does not resolve through systemd-resolved's stub
+  ansible.builtin.assert:
+    that: >-
+      split_dns_resolv.stat.islnk | default(false)
+      and split_dns_resolv.stat.lnk_source == '/run/systemd/resolve/stub-resolv.conf'
+    fail_msg: >-
+      /etc/resolv.conf is no link to systemd-resolved's stub-resolv.conf, so the site's names
+      cannot be routed here; the host's resolver is left as it is
+    quiet: true
+
+- name: The directory of resolved's drop-ins
+  ansible.builtin.file:
+    path: "{{ split_dns_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Route the site's private names to its resolver
+  ansible.builtin.template:
+    src: site-names.conf.j2
+    dest: "{{ split_dns_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: split_dns_conf
+
+# Not a handler: the roles after this one need the names.
+- name: Restart systemd-resolved on a changed drop-in
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: restarted
+  when: split_dns_conf is changed
+
+# Another global DNS= would be asked for the site's names as well, and answer that they do not
+# exist.
+- name: Read the global servers of systemd-resolved
+  ansible.builtin.command:
+    argv: [resolvectl, dns]
+  register: split_dns_status
+  changed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and split_dns_conf is changed)
+
+- name: Check that the site's resolver is the only global server
+  ansible.builtin.assert:
+    that: >-
+      (split_dns_status.stdout_lines | select('match', 'Global:') | first).split()[1:] | sort
+      == split_dns_servers | sort
+    fail_msg: >-
+      systemd-resolved's global servers are not {{ split_dns_servers | join(' ') }}: another
+      drop-in or resolved.conf sets DNS=. {{ split_dns_status.stdout_lines | first }}
+    quiet: true
+  when: split_dns_status is not skipped

@@ -461,9 +461,9 @@ nothing, and its `fundament check` shows no new line. A site that moves them wri
    `service/<issuer>/dns-env`, unchanged.
 2. **The resolver.** `services.yml`: a `dns` service `provided_by: {host: <host>}` on the segments it
    is offered on (the tunnel segment, the pools the host ends), and `upstreams` for what the host
-   itself asks. The segment of an Incus host's managed bridge is not one of them, see the trap
-   in the network page. A flow that admits each offered segment to port 53 on the host, as for any
-   resolver.
+   itself asks. The segment of an Incus host's managed bridge needs no place there: its guests ask
+   the bridge's dnsmasq, which asks the host. The flows from the offered segments to port 53 on the
+   host are derived.
 3. `fundament check`: the issuer's moved certificates read `delivery push`; a `finding:` line for
    a missing `cert-push` key names the slot.
 
@@ -472,6 +472,32 @@ a container id that is gone. On the Proxmox node, after the moved issuer has pus
 consumer: `systemctl disable --now acme-run.timer`, then delete `/etc/systemd/system/acme-run.service`,
 `/etc/systemd/system/acme-run.timer` and `/usr/local/sbin/acme-run.sh`. Until the first push a
 consumer serves the certificate it has.
+
+### A pool reaches the resolver it is handed, and a cloud part resolves the site's names
+
+From this release a gateway host that is the IKEv2 responder and a cloud VM with a Linux resolver
+of the site work without a new word in the model
+([../network.md#the-resolver-of-a-linux-host](../network.md#the-resolver-of-a-linux-host)). A site
+with neither changes nothing. `fundament check` shows no new line; `fundament flows` shows no new
+rule, since the flows were there and the roles now carry them out:
+
+- `ikev2_responder` makes the `ipsec` interface of the gateway rows a dummy link with the host's
+  address in each pool and writes each pool as the ranges around it. A client that held that
+  address gets another when it connects again. The host must have no interface of that name.
+- `cloud_hub_firewall` admits port 53 to the resolver's clients, the pools through their tunnel,
+  and DHCP and DNS from the guests of the host's Incus bridge.
+- `split_dns` is a new role in the plan of every cloud VM that provides a Linux resolver or is
+  handed one ([which resolver the hosts of a cloud part
+  ask](../network.md#which-resolver-the-hosts-of-a-cloud-part-ask)). It stops where
+  `/etc/resolv.conf` is not systemd-resolved's stub or another global `DNS=` is set: remove a
+  resolver drop-in made by hand first.
+- Settings made by hand to work around this go before the converge: an address or a link of that
+  interface's name, input rules for port 53 or the bridge, `dns.nameservers` or `raw.dnsmasq` on the
+  bridge.
+
+Converge the resolver's host first, then the other cloud VMs. Then, on each cloud VM and in a guest
+of the Incus host, `getent hosts <a private name of the site>` answers its address, and a connected
+VPN client resolves the same name.
 
 ### Who left is locked
 

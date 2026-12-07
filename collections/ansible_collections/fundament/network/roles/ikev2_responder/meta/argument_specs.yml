@@ -32,7 +32,13 @@ argument_specs:
           pool:
             type: str
             required: true
-            description: The segment's prefix, handed to clients.
+            description: The segment's prefix.
+          ranges:
+            type: list
+            elements: str
+            required: true
+            description: The ranges C(first-last) of the prefix handed to clients, the host's
+              own address in it left out.
           dns:
             type: list
             elements: str
@@ -44,6 +50,25 @@ argument_specs:
             default: []
             description: The destinations the tunnel carries; empty leaves strongSwan's
               C(dynamic), the host alone.
+      ikev2_responder_addresses:
+        type: list
+        elements: dict
+        required: true
+        description: The host's own address in each pool, put on an interface of its own (a dummy
+          link of the segment's C(ipsec) interface name). Bound.
+        options:
+          segment:
+            type: str
+            required: true
+            description: The pool's segment.
+          interface:
+            type: str
+            required: true
+            description: The link's name, the model's interface of the segment's gateway row.
+          address:
+            type: str
+            required: true
+            description: The segment's gateway address.
       ikev2_responder_authorities:
         type: list
         elements: dict

@@ -3,13 +3,14 @@
 The IKEv2 responder of a managed Linux host (strongSwan, swanctl), the Linux counterpart of the
 appliance's (`opnsense_converge`, areas `trust` and `ipsec`): the same segments, identities and VPN
 CA, so a profile on a Mac works against either. One connection `ikev2-<segment>` per vpn segment
-that takes certificates (`members`), selected by the remote identity
-`<login>@<segment>.vpn.<base domain>`; its pool is the segment's prefix; the clients get the
+that takes certificates (`members`), selected by the remote identity `<login>@<segment>.vpn.<base
+domain>`; its pool is the segment's prefix without the host's own address in it; the clients get the
 segment's resolvers. A client is admitted by the VPN CA and the online signer under it, never the
 site CA. The server's certificate is the host's (`host_tls`, the site CA's, for its public name).
 
-Inputs: bound `ikev2_responder_server_id`, `_connections`, `_authorities`, `_crl`, `_kit_prefix`,
-`_forward`, `_masquerade`; `ikev2_responder_packages`, `_ike_proposals`, `_esp_proposals`, `_timeout`.
+Inputs: bound `ikev2_responder_server_id`, `_connections`, `_addresses`, `_authorities`, `_crl`,
+`_kit_prefix`, `_forward`, `_masquerade`; `ikev2_responder_packages`, `_ike_proposals`,
+`_esp_proposals`, `_timeout`.
 
 Traps:
 
@@ -39,7 +40,10 @@ Traps:
   A load (`swanctl --load-all`) runs on a change only and does not end live tunnels; a connection the
   model no longer states is unloaded, its sessions stay until they end.
 - The pool is IPv4; `prefix6` is not handed out. The segment's gateway row sits on an `ipsec`
-  interface and no address is configured on the host.
+  interface. strongSwan configures no address, so the unit `fundament-ikev2-address` makes that
+  interface a dummy link holding the gateway address of each pool: the address a client is handed as
+  the host's resolver. A pool leaves it out (a subnet would hand it to the first client). A renamed
+  interface leaves the old link until the next boot.
 - A host that is a responder also runs `wg_fallback_ssh` (the profile table, no class): public SSH is
   open while the unit `strongswan` is not active and closed while it is, the way in when the pool the
   controller may sit on ends. A cloud VM's public name is no name of the resolver; the load reads it

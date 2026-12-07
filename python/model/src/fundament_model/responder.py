@@ -48,18 +48,41 @@ def in_pool(source: str, prefixes: list[Any]) -> bool:
     return any(_inside(source, p) for p in prefixes)
 
 
+def pool_addresses(site: Site, host: str) -> list[dict[str, str]]:
+    """The host's own address in each pool, the gateway row of the segment: what a client is
+    handed as the host's (its resolver), which the role puts on the row's interface, one that
+    exists for that alone, and which no client is handed."""
+    segments = box_segments(site, host)
+    return [{"segment": a.segment, "interface": a.interface, "address": a.address}
+            for a in host_addresses(site_addresses(site), host) if a.segment in segments]
+
+
+def _ranges(prefix: Any, held: list[str]) -> list[str]:
+    """The ranges of a pool without the addresses the host holds in it: strongSwan hands a
+    subnet out from its first address on, the host's own included. The network and broadcast
+    addresses are left out as it leaves them out of a subnet."""
+    first, last = int(prefix.network_address) + 1, int(prefix.broadcast_address) - 1
+    out = []
+    for cut in [*sorted(int(ipaddress.ip_address(a)) for a in held), last + 1]:
+        if first < cut:
+            out.append(f"{ipaddress.ip_address(first)}-{ipaddress.ip_address(cut - 1)}")
+        first = max(first, cut + 1)
+    return out
+
+
 def pool_flows(site: Site, host: str) -> list[dict[str, Any]]:
     """What the flows of the site allow a pool to reach on the host itself, which the forward
     chain leaves to the host's own firewall: one row per rule of `host_rules`, with the flow's
     name, the protocol and port (absent for any), the sources inside a pool and the host's own
-    addresses the flow names, outside the pools (the host holds no address in a pool). ICMP is
-    left out: the hub admits it from anywhere. The tunnel's selectors carry these addresses, and
-    the hub's input chain admits the rows for what arrived through the tunnel."""
+    addresses the flow names, the one in a pool among them. ICMP is left out: the hub admits it
+    from anywhere. The tunnel's selectors carry these addresses, and the hub's input chain
+    admits the rows for what arrived through the tunnel."""
     prefixes = pools(site, host)
+    held = {f"{a['address']}/32" for a in pool_addresses(site, host)}
     rows: list[dict[str, Any]] = []
     for r in host_rules(site, host):
         sources = [s for s in r.sources if in_pool(s, prefixes)]
-        dests = [d for d in r.destinations if not in_pool(d, prefixes)]
+        dests = [d for d in r.destinations if d in held or not in_pool(d, prefixes)]
         if r.action != "allow" or r.family != 4 or r.proto == "icmp" or not sources or not dests:
             continue
         row = {"flow": r.flow,
@@ -82,6 +105,7 @@ def connections(site: Site, host: str) -> list[dict[str, Any]]:
     rules = pool_rules(site, host)
     own = pool_flows(site, host)
     out = []
+    held = pool_addresses(site, host)
     for seg in segments:
         prefix = site.segments[seg].prefix
         # A flow from a group of pools counts for each pool its sources include: the pool's
@@ -97,6 +121,7 @@ def connections(site: Site, host: str) -> list[dict[str, Any]]:
                 selectors.extend(row["to"])
         out.append({"name": seg, "identity": f"*@{segment_domain(site, seg)}",
                     "pool": str(prefix), "dns": list(segment_resolvers(site, seg)),
+                    "ranges": _ranges(prefix, [a["address"] for a in held if a["segment"] == seg]),
                     "local_ts": list(dict.fromkeys(selectors))})
     return out
 

@@ -1,0 +1,22 @@
+# Written from the site model; an edit here is overwritten by the next converge.
+# The host's own address in each pool: what its clients are handed as its resolver. strongSwan
+# configures none, and the segment's interface is no device of the kernel until this makes it one.
+[Unit]
+Description=The IKEv2 responder's own addresses in its pools
+After=network-pre.target
+Before=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+{% for interface in ikev2_responder_addresses | map(attribute='interface') | unique %}
+ExecStart=/usr/sbin/ip link add {{ interface }} type dummy
+{% for row in ikev2_responder_addresses if row.interface == interface %}
+ExecStart=/usr/sbin/ip address add {{ row.address }}/32 dev {{ interface }}
+{% endfor %}
+ExecStart=/usr/sbin/ip link set {{ interface }} up
+ExecStop=/usr/sbin/ip link delete {{ interface }}
+{% endfor %}
+
+[Install]
+WantedBy=multi-user.target

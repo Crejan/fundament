@@ -1,0 +1,5 @@
+# Managed by fundament (split_dns): the site's private names go to the site's resolver.
+[Resolve]
+DNS={{ split_dns_servers | join(' ') }}
+Domains={% for domain in split_dns_domains %}~{{ domain }}{{ ' ' if not loop.last }}{% endfor %}
+

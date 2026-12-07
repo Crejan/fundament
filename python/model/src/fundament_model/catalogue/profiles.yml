@@ -98,6 +98,12 @@ profiles:
       - {role: fundament.network.unbound_stub_zones, phase: service, when: zone_resolver,
          os: [debian, ubuntu], bind: unbound_stub_zones, after: [fundament.network.unbound_resolver],
          why: "the drop-in reloads an Unbound that is installed"}
+      # A cloud VM's private names to the site's Linux resolver, before the roles that dial one
+      # (the responder fetches the signer's list by its name).
+      - {role: fundament.network.split_dns, phase: service, when: split_dns,
+         os: [debian, ubuntu], bind: split_dns,
+         after: [fundament.network.unbound_resolver, fundament.network.unbound_stub_zones],
+         why: "on the resolver's own host the names route to an Unbound that answers them"}
       # The online signer on the ca service's host; the revoke program is a kit one.
       - {role: fundament.identity.step_ca, phase: service, when: ca_provider,
          os: [debian, ubuntu], bind: step_ca, after: [fundament.linux.host_kit],

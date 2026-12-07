@@ -1,0 +1,5 @@
+---
+# Options the profile row's binding (bind_split_dns) alone sets; no level may.
+bound:
+  - split_dns_servers
+  - split_dns_domains

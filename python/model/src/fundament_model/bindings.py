@@ -174,6 +174,7 @@ from .query import (
     home_mounts,
     hosts_with_class,
     hypervisor,
+    incus_bridge,
     live_names,
     names,
     names_attachment,
@@ -192,6 +193,7 @@ from .query import (
 from .resolve import host_addresses, router, site_addresses, site_names
 from .servers import resolvers, search_list, segment_resolvers, time_servers
 from .sources import ref_sources
+from .split_dns import split_dns
 from .vulns import (
     INVENTORY_ACCOUNT,
     INVENTORY_ROLE,
@@ -1292,12 +1294,9 @@ def bind_incus_host(site: Site, host: str) -> dict[str, Any]:
     """The bridge its guests sit on (the host-only segment it gateways, IPv4 and NAT), its
     LUKS volumes with their slots (refs: only the volume block resolves them), and the forwards
     through it that admit only some sources, each with its IPv4 prefixes."""
-    h = require_host(site, host)
-    addrs = host_addresses(site_addresses(site), host)
-    bridges = [a for a in addrs if next(
-        (i for i in h.interfaces or () if i.name == a.interface and i.type == "bridge"), None)
-        and site.segments[a.segment].role == "backend"]
-    bridge: Any = {"name": bridges[0].interface, "ipv4": bridges[0].cidr} if bridges else \
+    require_host(site, host)
+    found = incus_bridge(site, host)
+    bridge: Any = {"name": found.interface, "ipv4": found.cidr} if found else \
         Refusal(f"host {host}: an Incus host holds a bridge on a segment of role backend, its "
                 "guests' only way out")
     return {
@@ -1681,17 +1680,45 @@ def _listeners(site: Site, host: str, kind: str) -> list[dict[str, Any]]:
             for (proto, port), sources in sorted(rows.items())]
 
 
+def _resolver_rows(site: Site, host: str) -> list[dict[str, Any]]:
+    """Who the flows let ask the host's `dns` services from outside a pool: per address of the
+    host (and the interface it is on, which the query arrives by), protocol and port. A pool's
+    queries are `responder.pool_flows`', and the address in a pool is theirs alone."""
+    from . import responder
+
+    h = site.hosts[host]
+    mine = {s for s in services_on(site, host) if site.services[s].type == "dns"}
+    pools = responder.pools(site, host)
+    tunnels = {i.name for i in h.interfaces or () if i.type == "ipsec"}
+    on = {f"{a.address}/32": a.interface for a in host_addresses(site_addresses(site), host)
+          if a.interface not in tunnels}
+    rows: dict[tuple[str, str, str, str], set[str]] = {}
+    for r in host_rules(site, host):
+        if r.service not in mine or r.action != "allow" or r.family != 4 or r.ports is None:
+            continue
+        sources = {s for s in r.sources if not responder.in_pool(s, pools)}
+        for to in r.destinations:
+            if sources and on.get(to):
+                port = (str(r.ports.first) if r.ports.first == r.ports.last
+                        else f"{r.ports.first}:{r.ports.last}")
+                rows.setdefault((on[to], to, r.proto, port), set()).update(sources)
+    return [{"interface": interface, "to": to, "proto": proto, "port": port,
+             "from": sorted(sources, key=ipaddress.ip_network)}
+            for (interface, to, proto, port), sources in sorted(rows.items())]
+
+
 def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
-    tunnel's destinations), who may scrape it and what a pool the host terminates reaches on it.
+    tunnel's destinations), who may scrape it, who may ask its resolver, the bridge of its Incus
+    guests and what a pool the host terminates reaches on it.
     IPv4 alone: iptables is the IPv4 rule set."""
     h = require_host(site, host)
     wireguard = [i for i in h.interfaces or () if i.type == "wireguard"]
     ports = [str(i.listen_port) for i in wireguard if i.listen_port]
     own = host_addresses(site_addresses(site), host)
-    # A kernel device: a pool the host terminates IKEv2 for is on an `ipsec` interface, which is
-    # none, and its decrypted traffic is `responder.pool_flows`'.
+    # The WireGuard interfaces: a pool the host terminates IKEv2 for is on an `ipsec` interface,
+    # which carries none of its traffic; what is decrypted is `responder.pool_flows`'.
     wg_names = {i.name for i in wireguard}
     backbone = next((a for role in TUNNEL_ROLES for a in own
                      if site.segments[a.segment].role == role and a.interface in wg_names), None)
@@ -1704,7 +1731,10 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     sources = {s for r in host_rules(site, host) if r.action == "allow" and r.ports is not None
                and r.proto == "tcp" and r.ports.first <= port <= r.ports.last
                for s in r.sources}
+    bridge = incus_bridge(site, host)
     return {
+        "cloud_hub_firewall_resolver": _resolver_rows(site, host),
+        "cloud_hub_firewall_guest_bridge": bridge.interface if bridge else "",
         "cloud_hub_firewall_wg_ports": ports or Refusal(
             f"host {host}: no WireGuard interface with a listen_port; the hub's tunnel has no "
             "public listener to admit"),
@@ -4059,6 +4089,7 @@ def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
     return {
         "ikev2_responder_server_id": responder.server_id(site, host),
         "ikev2_responder_connections": responder.connections(site, host),
+        "ikev2_responder_addresses": responder.pool_addresses(site, host),
         "ikev2_responder_authorities": authorities,
         "ikev2_responder_crl": {"url": crl_url(site), "root": site.site_ca_vpn or "",
                                 "signer": site.site_ca_intermediate or ""}
@@ -4123,7 +4154,10 @@ def bind_unbound_resolver(site: Site, host: str) -> dict[str, Any]:
     its flows admit to port 53) and the site's live names, as the appliance answers them."""
     require_host(site, host)
     bound, offered = resolver_segments(site, host)
+    # The bridge's address is Incus' dnsmasq's, which asks the host's resolver for its guests.
+    bridge = incus_bridge(site, host)
     listen = [x for a in host_addresses(site_addresses(site), host) if a.segment in bound
+              and not (bridge and a.interface == bridge.interface)
               for x in (a.address, a.address6) if x]
     allow = [str(p) for seg in offered for p in (site.segments[seg].prefix,
                                                  site.segments[seg].prefix6) if p]
@@ -4139,6 +4173,15 @@ def bind_unbound_resolver(site: Site, host: str) -> dict[str, Any]:
         "unbound_resolver_names": [{"name": n.fqdn, "address": n.address,
                                     "address6": n.address6 or ""}
                                    for n in sorted(live_names(site), key=lambda n: n.fqdn)]}
+
+
+def bind_split_dns(site: Site, host: str) -> dict[str, Any]:
+    """The Linux resolver a cloud VM sends the site's private names to, and those names'
+    domains."""
+    found = split_dns(site, host)
+    if found is None:
+        raise ModelError([f"host {host}: reaches no Linux resolver of the site"])
+    return {"split_dns_servers": list(found.servers), "split_dns_domains": list(found.domains)}
 
 
 # --- step-ca: the online signer under the VPN CA (fundament.identity.step_ca) ---

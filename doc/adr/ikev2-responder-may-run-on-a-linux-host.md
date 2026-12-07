@@ -41,8 +41,8 @@ The same on both kinds of host:
 
 What differs:
 
-- the gateway row is on an `ipsec` interface that holds no key (the appliance's has `enc0`), and no
-  address is configured on the host;
+- the gateway row is on an `ipsec` interface that holds no key (the appliance's has `enc0`), and
+  the host holds the row's address on a dummy link of that name, which the role makes;
 - the host fetches the signer's CRL itself, and the model derives the flow that lets it;
 - the forward and NAT rules of the pools render on the host as an nftables table of the role, from
   the flows whose source is a pool (`policy.flows_from_pools`), where the appliance renders them in
@@ -59,3 +59,9 @@ What differs:
   appliance then dials out as a spoke of the star.
 - What the daemon does with the rendered files, and a Mac against it, is a check by hand
   ([../network.md#the-first-vpn-of-a-site](../network.md#the-first-vpn-of-a-site)).
+
+## Corrections
+
+- 2026-12-07: "What differs" said no address is configured on the host. A client is handed the
+  gateway row's address as the host's resolver, so the host has to hold it; the role puts it on a
+  dummy link named as the `ipsec` interface and leaves it out of the pool. The decision stands.

@@ -210,6 +210,37 @@
     label: "{{ item.flow }}"
   notify: Save iptables
 
+# The resolver of this host, for the clients the flows name that do not come through the
+# responder (a pool's are among the pool flows above): each on the interface of the address asked.
+- name: Input - allow the resolver's clients
+  ansible.builtin.iptables:
+    chain: INPUT
+    in_interface: "{{ item.0.interface }}"
+    protocol: "{{ item.0.proto }}"
+    source: "{{ item.1 }}"
+    destination: "{{ item.0.to }}"
+    destination_port: "{{ item.0.port }}"
+    jump: ACCEPT
+  loop: "{{ cloud_hub_firewall_resolver | subelements('from') }}"
+  loop_control:
+    label: "{{ item.0.proto }} {{ item.0.port }} on {{ item.0.interface }} from {{ item.1 }}"
+  notify: Save iptables
+
+# Incus' own table accepts these, which does not lift this chain's drop: without them a guest
+# gets no lease and resolves nothing.
+- name: Input - allow DHCP and DNS from the guests of the Incus bridge
+  ansible.builtin.iptables:
+    chain: INPUT
+    in_interface: "{{ cloud_hub_firewall_guest_bridge }}"
+    protocol: "{{ item.proto }}"
+    destination_port: "{{ item.port }}"
+    jump: ACCEPT
+  loop: "{{ [{'proto': 'udp', 'port': '67'}, {'proto': 'udp', 'port': '53'},
+             {'proto': 'tcp', 'port': '53'}] if cloud_hub_firewall_guest_bridge else [] }}"
+  loop_control:
+    label: "{{ item.proto }} {{ item.port }}"
+  notify: Save iptables
+
 - name: Input - allow ICMP (ping / PMTU discovery)
   ansible.builtin.iptables:
     chain: INPUT

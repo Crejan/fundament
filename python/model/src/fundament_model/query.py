@@ -309,6 +309,18 @@ def providers(site: Site, service: str) -> list[str]:
     return hosts_with_class(site, svc.provider_class)
 
 
+def incus_bridge(site: Site, host: str) -> Address | None:
+    """The managed bridge of an Incus host (class `incus-host`): its address on a bridge
+    interface on a segment of role backend, where Incus' own dnsmasq serves the guests DHCP and
+    DNS. None for any other host."""
+    h = require_host(site, host)
+    if "incus-host" not in expand_classes(site.catalogue, h.classes):
+        return None
+    bridges = {i.name for i in h.interfaces or () if i.type == "bridge"}
+    return next((a for a in host_addresses(site_addresses(site), host)
+                 if a.interface in bridges and site.segments[a.segment].role == "backend"), None)
+
+
 def services_on(site: Site, host: str) -> list[str]:
     require_host(site, host)
     return sorted(s for s in site.services if host in providers(site, s))
