@@ -73,3 +73,17 @@ Not verified: no Mac was used. That `sudo -u` from the operator's account asks f
 check, that the Secure Enclave key of the account answers a process started that way, and the
 path rule under the second home are the hand check of
 [../operate/new-controller.md](../operate/new-controller.md#hand-check-the-controller-account-and-the-closed-store).
+
+## Corrections
+
+- 2026-12-07: the first consequence, that a taken session of the operator's own account reads no
+  store, key or CA root and gets at most a deceived presence check, root or the kernel, is wrong
+  in two cases. Where a program a run starts lies where that account can write it, as in the
+  Homebrew prefix the account's set-up uses, the account gets what the program is handed. And a
+  passphrase typed in a run started from that account is typed into its terminal, which can read
+  it; the passphrase of `key.passphrase.age` then opens the store with any clone of it. So also
+  "the others are the account's own files" does not hold for the unlock command's program there.
+- 2026-12-07: of what is "not verified", the Secure Enclave key was tried: on macOS 27.2.1,
+  `age-plugin-se keygen --access-control=any-biometry`, in a shell opened by `sudo -u` into the
+  account made that day, ended with `Authentication failure`. No key of the account exists, and
+  why it failed is not known.
