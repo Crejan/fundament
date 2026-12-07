@@ -53,8 +53,8 @@ from .hostnet import default_of
 from .memo import per_site
 from .query import endpoint_segments, providers
 from .relations import atoms, within
-from .resolve import host_addresses, router, site_addresses
-from .sources import Network, Source, peer_entries, ref_sources
+from .resolve import Address, host_addresses, router, site_addresses
+from .sources import Network, Source, peer_entries, peer_networks, ref_sources
 
 # DHCPDISCOVER and DHCPREQUEST before a lease: RFC 2131 4.1, the client has no address yet.
 UNSPECIFIED = "0.0.0.0/32"
@@ -421,8 +421,18 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
             crossing = _crossing(flow, dests, interface, own)
             if entry in dialled:
                 crossing = _past_hub(flow, crossing, entry, own, behind, one)
-            rules += _rules(site, flow, sources, crossing, entry)
-        rules += _masqueraded(site, flow, by_interface, dests, own, routed, behind, tunnels)
+            if interface in behind and site.segments[interface].masquerade:
+                # What the gateway translates never arrives as itself (`_masqueraded`).
+                as_sent: dict[tuple[Dest, ...], list[Source]] = defaultdict(list)
+                for src in sources:
+                    as_sent[tuple(d for d in crossing if gateway_nat(
+                        site, own or "", src.network, d.network) == src.network)].append(src)
+                for kept, srcs in as_sent.items():
+                    rules += _rules(site, flow, srcs, list(kept), entry)
+            else:
+                rules += _rules(site, flow, sources, crossing, entry)
+        rules += _masqueraded(site, flow, by_interface, dests, own, routed, behind, tunnels,
+                              dialled, one)
     return _ordered(site, rules)
 
 
@@ -460,29 +470,36 @@ def _crossing(flow: Flow, dests: list[Dest], interface: str | None,
 
 def _masqueraded(site: Site, flow: Flow, by_interface: dict[str | None, list[Source]],
                  dests: list[Dest], own: str | None, routed: set[str],
-                 behind: dict[str, str], tunnels: set[str]) -> list[Rule]:
+                 behind: dict[str, str], tunnels: set[str], dialled: frozenset[str],
+                 one: dict[Network, str]) -> list[Rule]:
     """A source on a segment no appliance gateways that a gateway host masquerades: it arrives
     as the gateway's address (`gateway_nat`, what the destination host admits too), entering
-    on the segment that address lies on. Not where that address is already a source of the
-    flow there; a derived flow not where it lies on a tunnel segment, since a tunnel peer's
-    masquerade is a segment behind the peer and the route admits nothing back."""
+    on the segment that address lies on, one the appliance gateways or dials; on a dialled
+    tunnel only toward the appliance's side (`_past_hub`). Not where that address is already a
+    source of the flow there; a derived flow not where it lies on a tunnel segment or its source
+    behind a peer, since a tunnel peer's masquerade is a segment behind the peer and the route
+    admits nothing back."""
+    entered = routed | dialled
     found: dict[str, dict[Dest, set[Source]]] = defaultdict(lambda: defaultdict(set))
     for interface, sources in by_interface.items():
-        if interface is None or interface in routed or interface in behind or not site.segments[
-                interface].masquerade:
+        if interface is None or interface in entered or not site.segments[interface].masquerade \
+                or (interface in behind and flow.origin is not None):
             continue
         for src in sources:
             for d in dests:
                 at = gateway_nat(site, own or "", src.network, d.network)
                 if at == src.network:
                     continue
-                seg = next((s for s in routed if site.segments[s].prefix is not None
+                seg = next((s for s in entered if site.segments[s].prefix is not None
                             and at.subnet_of(site.segments[s].prefix)), None)
-                if seg is None or (flow.origin is not None and seg in tunnels) or any(
+                if seg is None or (flow.origin is not None and seg in tunnels | dialled) or any(
                         at.subnet_of(s.network) for s in by_interface.get(seg, ())
                         if s.network.version == 4):
                     continue
-                if d in _crossing(flow, [d], seg, own):
+                crossing = _crossing(flow, [d], seg, own)
+                if seg in dialled:
+                    crossing = _past_hub(flow, crossing, seg, own, behind, one)
+                if crossing:
                     found[seg][d].add(Source(seg, at))
     rules = []
     for seg, by_dest in found.items():
@@ -585,13 +602,30 @@ def nat(site: Site, host: str) -> list[Nat]:
     return out
 
 
+# The role whose bridge NAT (`ipv4.nat`) translates what leaves the bridge's prefix by any
+# interface.
+INCUS_ROLE = "fundament.virt.incus_host"
+
+
+def _tunnel_out(site: Site, host: str, own: list[Address], dest: Network) -> Address | None:
+    """The host's address on the WireGuard interface a peer's `allowed` routes `dest` into."""
+    names = {i.name for i in site.hosts[host].interfaces or () if i.type == "wireguard"
+             for peer in i.peers
+             if any(n.version == dest.version and dest.subnet_of(n)
+                    for n in peer_networks(site, host, i.name, peer))}
+    return next((a for a in own if a.address and a.interface in names), None)
+
+
 @per_site
 def gateway_nat(site: Site, host: str, source: Network, dest: Network) -> Network:
     """The address a source on a `masquerade` segment leaves its gateway host with toward
     a destination: the gateway's address on the interface the packet leaves by (attached to
-    the destination's segment, else its default route) where the masquerade's out interface
-    is that one. The source itself where it is not translated: the destination on the same
-    segment or the gateway itself."""
+    the destination's segment, else the WireGuard interface whose peer routes it, else its
+    default route) where the masquerade's out interface is that one; an Incus host's bridge
+    NAT matches no out interface. The source itself where it is not translated: the
+    destination on the same segment or the gateway itself."""
+    from .profile_table import role_list  # the profile table reads the bindings, they read us
+
     addrs = site_addresses(site)
     seg = next((s for s in site.segments.values() if s.masquerade
                 and source.version == 4 and source.subnet_of(s.prefix)), None)
@@ -604,11 +638,12 @@ def gateway_nat(site: Site, host: str, source: Network, dest: Network) -> Networ
     own = host_addresses(addrs, gate)
     leaving = next((a for a in own if a.address
                     and dest.subnet_of(site.segments[a.segment].prefix)), None) \
-        or default_of(site, site.hosts[gate], addrs)
+        or _tunnel_out(site, gate, own, dest) or default_of(site, site.hosts[gate], addrs)
     # The masquerades alone: a forward's sources are read through this function.
     outs = [n.out_interface for n in _masquerades(site, gate) if n.segment == seg.name]
-    if leaving is None or not leaving.address or not any(
-            o in (None, leaving.interface) for o in outs):
+    if leaving is None or not leaving.address or not outs or not (
+            any(o in (None, leaving.interface) for o in outs)
+            or INCUS_ROLE in {r.role for r in role_list(site, gate)}):
         return source
     return ipaddress.ip_network(f"{leaving.address}/32")
 

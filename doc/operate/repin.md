@@ -1046,6 +1046,23 @@ A site without `mac_backup` on an enabled person sees no change. A site with one
 | the pinned `pledge` | check that it is built from the approval tools' commit `3b2686c` or later, as the finding's page says; where it is not, pin one that is before the next `person invite` |
 | `acknowledged.yml` | once checked, the line with the release's commit as its reason; every new pin of `pledge` asks again |
 
+### The issuer serves around what is not there, and a push arrives as the hub's address
+
+From the release where the ACME issuer leaves out planned and parked consumers
+([../edge.md#acme_issuer-acme_run_timer-acme_cert](../edge.md#acme_issuer-acme_run_timer-acme_cert)),
+a run is asked for no `stop` value its hosts do not read
+([../model/secrets.md#the-slots-of-a-run](../model/secrets.md#the-slots-of-a-run)) and the model
+follows a masqueraded source into a WireGuard tunnel ([../model/policy.md#nat](../model/policy.md#nat)).
+The model files need no change to load. What moves:
+
+| File or step | Change |
+|---|---|
+| `fundament flows` | where a gateway host masquerades a segment and reaches a destination through a WireGuard peer, or is an Incus host with a default route, the destination admits the gateway's address on that interface instead of the guest's own; a destination with a further address the route does not cover keeps both |
+| `policy.yml`, a site whose issuer sits behind a hub the appliance dials | the appliance derives no pass from behind the peer, so a push to a consumer behind the appliance needs a declared flow, `{from: {host: <issuer>}, to: {service: <sshd>, hosts: [<consumers>]}, action: allow}`; it renders from the hub's tunnel address, which every guest of that hub and the hub itself share |
+| `acknowledged.yml` | an unread `stop` slot no host holds now says `no run asks for a value`: an entry with the old words matches nothing and is rewritten from `fundament check` |
+| `fundament secret slots`, the store | nothing to remove: a slot no run asks for stays importable |
+| `fundament converge --limit <issuer>` | run it after the pin: it leaves out planned and parked consumers by name and installs the timer; once a consumer is installed and loses the word, run it again |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

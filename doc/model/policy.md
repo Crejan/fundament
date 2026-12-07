@@ -784,8 +784,10 @@ A destination's own firewall admits a source as it arrives, not as it left:
 destination address of the rule, by what the model's NAT on the way makes of it.
 A source on a `masquerade` segment arrives as its gateway host's address on
 the interface it leaves by (the one on the destination's segment, else the
-default route), where that is the masquerade's out interface; to the gateway
-itself and inside the segment it stays. That address, or an untranslated
+WireGuard interface whose peer's `allowed` routes the destination, else the
+default route), where that is the masquerade's out interface; an Incus host's
+bridge NAT (`ipv4.nat`) matches no out interface and translates on every one.
+To the gateway itself and inside the segment it stays. That address, or an untranslated
 source, then also arrives as the appliance's tunnel address where the
 appliance's NAT into a tunnel matches it: the NAT matches on source and
 destination prefixes, whichever flow the packet passed by. The host admits
@@ -857,7 +859,11 @@ flow in check or manual, or in `implicit_off`, is none), declared or implicit, w
 lies on a `masquerade` segment no appliance gateways renders on the appliance
 from the address the source leaves its gateway host with toward each
 destination (the same `gateway_nat` the host admits), on the interface of the
-segment that address lies on. Nothing renders where the gateway does not
+segment that address lies on, one the appliance gateways or dials; on a dialled one
+toward the appliance's side only, as for any source there. That holds for
+a masquerade segment behind a tunnel peer too: a declared flow from it renders from
+the translated address, never from the source's own, which does not arrive.
+Nothing renders where the gateway does not
 translate (the source stays on a segment the appliance cannot see), where the
 translated address is already a source of the flow on that segment, or where
 the destination lies on that segment. An implicit flow does not render this way
