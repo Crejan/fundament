@@ -6,7 +6,8 @@
 # are read and ended on the host, with its own swanctl (the appliance's through configctl). Then
 # they are read again. A list that did not arrive is kept in `offboard_undone` and fails the
 # holder after the tunnels were ended all the same. `ask.identities` are the names a client of
-# the person may show.
+# the person may show. Each engine registers under names of its own: a skipped task registers
+# too, and either engine's loop is read before its `when`.
 - name: Name the engine of the responder
   ansible.builtin.set_fact:
     leaver_vpn_engine: "{{ ask.engine | default('opnsense') }}"
@@ -59,7 +60,7 @@
 - name: Read the live tunnels on the Linux responder
   ansible.builtin.command:
     argv: [swanctl, --list-sas]
-  register: leaver_vpn_before
+  register: leaver_vpn_sas_before
   become: true
   changed_when: false
   check_mode: false
@@ -78,7 +79,7 @@
 - name: End the person's live tunnels on the Linux responder
   ansible.builtin.command:
     argv: [swanctl, --terminate, --ike-id, "{{ item.id }}"]
-  loop: "{{ leaver_vpn_before.stdout | default('') | fundament.network.swanctl_sessions(ask.identities) }}"
+  loop: "{{ leaver_vpn_sas_before.stdout | default('') | fundament.network.swanctl_sessions(ask.identities) }}"
   loop_control:
     label: "{{ item.peer }} on {{ item.connection }}"
   become: true
@@ -97,7 +98,7 @@
 - name: Read what is live now on the Linux responder
   ansible.builtin.command:
     argv: [swanctl, --list-sas]
-  register: leaver_vpn_live
+  register: leaver_vpn_sas_live
   become: true
   changed_when: false
   check_mode: false
@@ -114,6 +115,6 @@
       held: >-
         {{ ((leaver_vpn_live.stdout | fundament.network.opnsense_ipsec_sessions(ask.identities))
             if leaver_vpn_engine == 'opnsense'
-            else (leaver_vpn_live.stdout | fundament.network.swanctl_sessions(ask.identities)))
+            else (leaver_vpn_sas_live.stdout | default('') | fundament.network.swanctl_sessions(ask.identities)))
            | map(attribute='peer') | map('regex_replace', '^', 'a tunnel of ') | list }}
       notes: []
