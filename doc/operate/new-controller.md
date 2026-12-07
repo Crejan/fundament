@@ -370,75 +370,74 @@ A store made before the controller account existed has its first clone in the op
 and the controller one of its own. Until the old one is removed, whoever takes the operator's
 session has it, and [the decision](../adr/control-runs-on-the-operators-mac-in-an-account-of-its-own.md)
 has the store's checkout and the exported key's custody in the controller account only. It is
-removed once the [three conditions](#before-removing) hold, and not before. The operator does it
-by hand: the product has no command or script for it.
+removed once the [three conditions](#before-removing) hold, and not before. **Removing cannot be
+undone.** An exported key that is meant to be kept goes to its custody first: the controller
+account, or off the Mac.
 
-### What lies there
+**Run it.** In the operator's own account, as an administrator, in the product's checkout, on the
+Mac, with `<site dir>` the site directory of the controller account's clone; first with
+`--dry-run`:
 
-In the operator's account. Read the settings file first: it can name a checkout and files at
-other paths.
+```
+python3 tools/probe/store_end.py --controller <controller> --site <site dir> [--dry-run]
+```
 
-| What | Path under `~/.config/fundament/secrets/` | Holds |
+It finds the store's name, the controller's checkout and its remote from `fundament controller
+check` there, which opens the store: expect `sudo` asking for the operator's password, then the
+touch dialog or the passphrase prompt, once per run. It checks the three conditions and stops at
+the first that does not hold, with nothing removed. Then it lists each path it will remove; the dry
+run ends there, with `RESULT: PASS (dry run: nothing was removed)`. A run asks once (type `remove`),
+removes those paths and ends with `RESULT: PASS`. Where nothing of the store lies in the account,
+it says so and ends `PASS`. The log is `~/Library/Logs/fundament/store-end-<time>-<pid>.log`; it
+names paths and refs, never a key or a passphrase. It refuses an agent session.
+
+### What it removes
+
+In the operator's account, under `~/.config/fundament/secrets/`:
+
+| What | Path | Holds |
 |---|---|---|
-| The store's clone | `<site>.<base domain>`, or the settings' `[git-crypt] checkout` | while unlocked, the key and every value in the clear |
+| The store's clone | `<site>.<base domain>` | while unlocked, the key and every value in the clear |
 | The store's settings | `<site>.<base domain>.toml` | paths and commands, no secret |
-| An exported key | `<site>.<base domain>.key`, and any other copy made for the hand-over or kept | the key |
-| A wrapping for a touch set up in this account | `<site>.<base domain>.key.se.age` and `<site>.<base domain>.se-identity`, or what `unlock` and `unlock_fallback` name | the key, opened by a touch on this Mac |
+| An exported key | `<site>.<base domain>.key`, and any other file there that holds the clone's key | the key |
+| A wrapping for a touch set up in this account | `<site>.<base domain>.key.se.age` and `<site>.<base domain>.se-identity` | the key, opened by a touch on this Mac |
 
-An exported key that is meant to be kept goes to its custody first: the controller account, or off
-the Mac. The converge's settings (`converge/<site>.<base domain>.toml`), the run state and the
-kept outputs belong to the controller too. They hold no secret and go once the carried
-`known_hosts` is imported there ([A second controller](#a-second-controller), step 5).
+It stops where the settings name a `checkout`, an `unlock_fallback` or an `unlock` command other
+than the one [the closing](#close-the-store-between-runs) writes for the two files above, and where
+one of these paths is a symbolic link: it removes by the default paths only, and its `next:` line
+says what to move. A git-crypt key there that it cannot tie to the store, and a clone, settings or
+key under the bare site name, it names and leaves. The converge's settings
+(`converge/<site>.<base domain>.toml`), the run state and the kept outputs belong to the controller
+too. They hold no secret, stay, and go by hand once the carried `known_hosts` is imported there
+([A second controller](#a-second-controller), step 5).
 
 ### Before removing
 
-All three, each seen and not assumed:
+All three, each seen by the script and not assumed:
 
-1. **The controller's clone is usable and level.** `fundament controller check --site <site dir>`,
-   run as the controller account (the command form of [the controller account](#the-controller-account),
-   step 4), has an `ok: store clone:` line with the controller's checkout, `fresh`, `unlocked` and
-   `mode 0700`, and an `ok: automation key:` line.
-2. **The passphrase is proven.** Property 6 of the
-   [hand check](#hand-check-the-controller-account-and-the-closed-store) (`--properties 6`) is
-   recorded `as expected`, and the record is younger than the last change of `key.passphrase.age`
-   (`git log -1 -- key.passphrase.age` in the controller's clone). A store without that file is
+1. **The controller's clone is usable and level.** `fundament controller check`, run as the
+   controller account, has an `ok: store clone:` line with `fresh`, `unlocked` and `mode 0700`, and
+   an `ok: automation key:` line.
+2. **The passphrase is proven.** A log of the
+   [hand check](#hand-check-the-controller-account-and-the-closed-store) in the operator's account
+   records property 6 (`--properties 6`) `as expected` for the controller's checkout, and the run is
+   younger than the last change of `key.passphrase.age` there. A store without that file is
    [closed](#close-the-store-between-runs) first.
-3. **The old clone holds nothing the remote lacks.** In the operator's account, in the old clone
-   (the settings' `checkout` where they name one):
-   ```
-   cd ~/.config/fundament/secrets/<site>.<base domain>
-   git remote get-url origin
-   git fetch --prune origin
-   git status --porcelain --untracked-files=all --ignored
-   git stash list
-   git log --oneline --all --reflog --not --remotes=origin
-   git worktree list
-   ```
-   Expect the store's remote, the one the controller's clone names; `fetch` without an error; no
-   line from `status`, `stash list` and `log`; and one line from `worktree list`.
-   A clone that is only behind passes. `log` also shows a commit that only a reflog still names.
-   Any other result: remove nothing until what it shows is on the remote or known to be of no
-   use. A commit the store could not push is pushed by its next write, which first checks it for
-   plaintext ([the transaction](../secret-store/providers.md#the-transaction)); a `git push` by
-   hand skips that check.
+3. **The old clone holds nothing the remote lacks.** No stash, no changed, untracked or ignored
+   file, no second worktree, its git directory inside it, and each of its commits, one that only a
+   reflog names included, is in the controller's clone, which condition 1 found at the remote's
+   tip. A clone that is only behind passes. The remotes' URLs are not compared (two accounts may
+   write one differently); a clone of another store fails on its commits. A commit the store could
+   not push is pushed by its next write, which first checks it for plaintext
+   ([the transaction](../secret-store/providers.md#the-transaction)); a `git push` by hand skips
+   that check.
 
-### Remove
-
-**This cannot be undone.** Each path by its name, never the `secrets` directory itself, which
-holds the stores of other sites. A checkout or a wrapping the settings name elsewhere is removed
-there. Where one of these is a symbolic link, remove what it points to as well.
-
-```
-rm -rf ~/.config/fundament/secrets/<site>.<base domain>
-rm -f ~/.config/fundament/secrets/<site>.<base domain>.toml \
-      ~/.config/fundament/secrets/<site>.<base domain>.key \
-      ~/.config/fundament/secrets/<site>.<base domain>.key.se.age \
-      ~/.config/fundament/secrets/<site>.<base domain>.se-identity
-```
-
-This reaches no copy elsewhere: a download, a password manager, a synced folder, a backup or a
-snapshot of the disk. Such a copy of the key or of an unlocked clone still gives what it held;
+The script reaches no copy elsewhere: a download, a password manager, a synced folder, a backup or
+a snapshot of the disk. Such a copy of the key or of an unlocked clone still gives what it held;
 where one may have got out, rotate the slots and make the git-crypt key anew.
+
+Not run on a Mac: the script is tested against the stand-in Mac with real git; the lines it reads
+of `fundament controller check` are tested against the real command on a throwaway git-crypt store.
 
 ### The ways into the store afterwards
 

@@ -153,6 +153,15 @@ what to expect. What they run as the controller account is found on that account
 Their landing check is `tests/test_hand_scripts.py`, which runs them against the stand-in Mac of
 `tests/hand_mac.py`. Only a Mac shows what the page lists under "What was and was not run".
 
+## The end of a store clone in the operator's account
+
+`store_end.py` (with `handlib.py` and `controller_check.py` beside it): removes the clone of a
+store, and what holds its key, from the operator's account once the store lives in the controller
+account. It cannot be undone. The command, its three conditions and what it removes:
+[doc/operate/new-controller.md](../../doc/operate/new-controller.md#end-a-store-clone-in-the-operators-account).
+Its landing check is part of `tests/test_hand_scripts.py`, and `tests/cli/test_controller_cli.py`
+holds the lines it reads to the real `fundament controller check`. Not tried on a Mac.
+
 ## The touch of the controller account
 
 `touch_probe.py`: whether a Secure Enclave key of the controller account answers a touch, and in

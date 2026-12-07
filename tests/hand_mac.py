@@ -1,13 +1,13 @@
 """A stand-in Mac for the flow tests of the operator's hand scripts (tools/probe/controller_*.py,
-store_closing.py, touch_probe.py): one program the tests link under the names of the Mac's commands
-(dscl, sudo, sysadminctl, id, uname, sw_vers, ps, stat, launchctl, bioutil, uv, make) and of the
-tools the store uses (git-crypt, age, age-plugin-se, fundament). It models what the scripts read
-and write, not a Mac: the directory
-service is a few files, sudo runs what follows its options as the caller, the store's lock is
-the sentinel file's first bytes, and `fundament` opens and closes it the way the custody does
-(a holder per run, a watcher that locks after its run is killed, a status that finds an open
-store nobody holds). What only a real Mac shows stays unverified: macOS's own dialogs and
-sysadminctl, sudo's PATH and timestamp, the Secure Enclave, the touch from another account.
+store_closing.py, store_end.py, touch_probe.py): one program the tests link under the names of the
+Mac's commands (dscl, sudo, sysadminctl, id, uname, sw_vers, ps, stat, launchctl, bioutil, uv,
+make) and of the tools the store uses (git-crypt, age, age-plugin-se, fundament). It models what
+the scripts read and write, not a Mac: the directory service is a few files, sudo runs what follows
+its options as the caller, the store's lock is the sentinel file's first bytes, and `fundament`
+opens and closes it the way the custody does (a holder per run, a watcher that locks after its run
+is killed, a status that finds an open store nobody holds). What only a real Mac shows stays
+unverified: macOS's own dialogs and sysadminctl, sudo's PATH and timestamp, the Secure Enclave, the
+touch from another account.
 """
 
 from __future__ import annotations
@@ -226,6 +226,19 @@ elif name == "fundament":
     sub = args[0]
     if sub == "--version":
         print("fundament 0.7.0 (built from abc1234def)")
+    elif sub == "controller":  # check's lines; the real command's: tests/cli
+        checkout = read("checkout")
+        url = subprocess.run(["git", "-C", checkout, "remote", "get-url", "origin"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        where, mode = read("clone-where", "fresh"), read("clone-mode", "0700")
+        automation = read("automation-key", "is in the store")
+        print("ok: converge settings: the defaults (no " + read("controller-home")
+              + "/.config/fundament/secrets/converge/site.example.org.toml): state s, output o")
+        print(("ok" if where == "fresh" else "finding") + f": store clone: {checkout}, remote "
+              f"{url}, upstream origin/main, {where}, unlocked, mode {mode}")
+        print(("ok" if automation == "is in the store" else "finding")
+              + f": automation key: site/automation-key {automation}")
+        sys.exit(int(read("check-exit", "1")))
     elif sub == "secret":
         checkout = read("checkout")
         if not holders() and not is_open():

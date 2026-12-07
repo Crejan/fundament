@@ -6,17 +6,21 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from secret_fakes import MemoryProvider, build_store, derived, home_at, ssh_key
+from secret_fakes import MemoryProvider, build_store, derived, home_at, sandboxed, ssh_key
 
 from fundament_cli import controller
 from fundament_cli.converge import release
 from fundament_cli.converge.settings import RunLock
 from fundament_cli.converge.ssh import fingerprint, key_of
 from fundament_secrets.errors import OperatorStep
+from fundament_secrets.gitcrypt import GitCrypt
 from fundament_secrets.owner import root_commit
+from fundament_secrets.refs import Ref
+from fundament_secrets.routes import StoreConfig
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
@@ -68,6 +72,33 @@ def test_controller_check_reads_no_secret_value(site, capsys):
     assert code in (0, 1), out
     assert "ok: automation key: site/automation-key is in the store" in out
     assert f"ok: site boundary: {site}: on main, clean" in out
+
+
+def test_the_store_end_reads_the_lines_the_check_prints(site, tmp_path, monkeypatch, capsys):
+    """tools/probe/store_end.py removes a clone only on these three lines of a real store."""
+    monkeypatch.syspath_prepend(str(ROOT / "tools" / "probe"))
+    import store_end
+
+    for name, value in GIT_ENV.items():
+        monkeypatch.setenv(name, value)
+    sandboxed(tmp_path, monkeypatch, "unused")
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    clone = tmp_path / "secrets" / "example.example.org"
+    provider = GitCrypt("example", {"checkout": str(clone)}, key="example.example.org")
+    provider.init_store(str(remote))
+    store = build_store(tmp_path / "gitcrypt-view", slots=(
+        derived("site/automation-key", "blob", "stop"),), providers={"git-crypt": provider})
+    store.view = replace(store.view, config=StoreConfig("git-crypt", ()))
+    provider.put(Ref("site/automation-key"), ssh_key(b"k" * 32)[0])
+    monkeypatch.setattr("fundament_secrets.open_store", lambda site_dir: store)
+    controller.main(["check", "--site", str(site)])
+    out = capsys.readouterr().out
+    found = store_end.CLONE_LINE.search(out)
+    assert found, out
+    assert (found["checkout"], found["remote"]) == (str(clone), str(remote))
+    assert store_end.STORE_NAME.search(out)["key"] == "example.example.org", out
+    assert store_end.AUTOMATION_LINE.search(out), out
 
 
 def test_an_import_contradicting_a_carried_line_writes_nothing(site, tmp_path, capsys):

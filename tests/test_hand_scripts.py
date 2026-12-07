@@ -1,6 +1,7 @@
 """The flow of the operator's hand scripts for the controller account and the closed store
-(tools/probe/controller_account.py, store_closing.py, controller_check.py) and of the probe of the
-touch (touch_probe.py), against the stand-in
+(tools/probe/controller_account.py, store_closing.py, controller_check.py), of the end of a store
+clone in the operator's account (store_end.py) and of the probe of the touch (touch_probe.py),
+against the stand-in
 Mac of hand_mac.py: their refusals, their order, their one log with its last line, their cleanup,
 and that no secret reaches the log. This is those scripts' landing check; what only a Mac shows
 (macOS's account creation and dialogs, sudo's PATH and timestamp, the Secure Enclave, the touch
@@ -13,8 +14,11 @@ from __future__ import annotations
 import ast
 import os
 import pwd
+import shutil
 import signal
 import stat
+import subprocess
+import time
 import tomllib
 from pathlib import Path
 
@@ -27,6 +31,7 @@ CLOSING = PROBE / "store_closing.py"
 CHECK = PROBE / "controller_check.py"
 SCRIPTS = ["handlib.py", "controller_account.py", "store_closing.py", "controller_check.py"]
 TOUCH = PROBE / "touch_probe.py"
+END = PROBE / "store_end.py"
 
 
 @pytest.fixture
@@ -59,7 +64,7 @@ def account_args(mac: Mac, *extra: str) -> list[str]:
 # -- all of them -----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("script", [*SCRIPTS, "touch_probe.py"])
+@pytest.mark.parametrize("script", [*SCRIPTS, "touch_probe.py", "store_end.py"])
 def test_the_scripts_run_on_the_python_macos_ships(script):
     """They run before fundament is installed, on the interpreter of the command line tools."""
     source = (PROBE / script).read_text()
@@ -71,6 +76,7 @@ def test_the_scripts_run_on_the_python_macos_ships(script):
     (CLOSING, ["--key", "site.example.org"]),
     (CHECK, ["--controller", "ctl", "--site", ".", "--checkout", "/x"]),
     (TOUCH, []),
+    (END, ["--site", "/x"]),
 ])
 def test_no_hand_script_runs_in_an_agent_session(mac, script, args):
     code, out, shown = mac.run(script, *args, "--log-dir", str(mac.log_dir),
@@ -571,3 +577,199 @@ def test_a_copy_directory_others_can_write_is_refused(mac):
     assert code == 1
     assert "only this account writes" in last_line(log)
     assert not list(shared.iterdir())
+
+
+# -- the end of a store clone in the operator's account ---------------------------------------
+
+
+KEY = "site.example.org"
+GITCRYPT_KEY = b"\x00GITCRYPTKEY\x00\x00\x00\x02made-up"
+
+
+class Ended:
+    """The controller's store as the hand check left it, and the operator's old clone of it with
+    what lies beside it; `paths` are what the end removes, `others` what it must not touch."""
+
+    def __init__(self, mac: Mac):
+        self.mac = mac
+        self.remote = mac.store(passphrase_copy=True)
+        self.home = mac.base / "operator-home"
+        self.base = self.home / ".config" / "fundament" / "secrets"
+        self.base.mkdir(parents=True)
+        self.clone = self.base / KEY
+        subprocess.run(["git", "clone", "-q", str(self.remote), str(self.clone)], check=True,
+                       capture_output=True)
+        keys = self.clone / ".git" / "git-crypt" / "keys"
+        keys.mkdir(parents=True)
+        (keys / "default").write_bytes(GITCRYPT_KEY)
+        self.settings = self.base / f"{KEY}.toml"
+        self.settings.write_text('[site]\nrepository = "' + "a" * 40 + '"\n')
+        self.paths = [self.clone, self.settings]
+        for name in (f"{KEY}.key", f"{KEY}.key.se.age", f"{KEY}.se-identity", "handover.key"):
+            (self.base / name).write_bytes(GITCRYPT_KEY)
+            self.paths.append(self.base / name)
+        (self.base / "converge").mkdir()
+        (self.base / "other.example.org").mkdir()
+        (self.base / "other.example.org.key").write_bytes(GITCRYPT_KEY + b"of another store")
+        (self.base / "converge" / f"{KEY}.toml").write_text("")
+        self.others = [self.base / "other.example.org", self.base / "other.example.org.key",
+                       self.base / "converge" / f"{KEY}.toml"]
+        self.site = mac.base / "site"
+        self.site.mkdir()
+
+    def prove(self) -> None:
+        """The record, made by the hand check itself."""
+        mac = self.mac
+        mac.put("passphrases", "wrong\nright")
+        code = mac.run(CHECK, *check_args(mac, "6"))[0]
+        assert code == 0, mac.last_log()
+
+    def commit(self, where: Path, name: str, text: str = "x\n") -> None:
+        (where / name).write_text(text)
+        self.mac.git(where, "add", "-f", name)
+        self.mac.git(where, "commit", "-q", "-m", name)
+
+    def run(self, *extra: str, answers: list[str] | None = None):
+        mac = self.mac
+        code, out, shown = mac.run(
+            END, "--site", str(self.site), "--controller", "ctl", "--home", str(self.home),
+            "--fundament", str(mac.bin / "fundament"), "--log-dir", str(mac.log_dir),
+            "--system-path", mac.system_path, *extra, answers=answers or [])
+        log = max(mac.log_dir.glob("store-end-*.log"), key=lambda p: p.stat().st_mtime_ns)
+        return code, log.read_text(), out + shown
+
+
+@pytest.fixture
+def ended(mac):
+    return Ended(mac)
+
+
+def test_the_end_removes_the_listed_paths_and_nothing_else(ended):
+    ended.prove()
+    code, log, _ = ended.run(answers=["remove"])
+    assert code == 0, log
+    assert last_line(log) == "RESULT: PASS"
+    assert not [p for p in ended.paths if p.exists()]
+    assert all(p.exists() for p in ended.others)
+    assert ended.mac.checkout.is_dir()  # the controller's clone stays
+    assert "made-up" not in log
+    code, log, _ = ended.run()
+    assert code == 0 and "nothing of the store site.example.org lies under" in log
+
+
+def test_a_dry_run_of_the_end_lists_and_removes_nothing(ended):
+    ended.prove()
+    code, log, shown = ended.run("--dry-run")
+    assert code == 0, log
+    assert last_line(log) == "RESULT: PASS (dry run: nothing was removed)"
+    assert all(f"would: remove {p}" in log for p in ended.paths)
+    assert all(p.exists() for p in ended.paths)
+    assert "Type remove" not in shown
+
+
+def test_without_the_word_nothing_is_removed(ended):
+    ended.prove()
+    code, log, _ = ended.run(answers=["yes"])
+    assert code == 1 and "not confirmed: nothing was removed" in last_line(log)
+    assert all(p.exists() for p in ended.paths)
+
+
+def not_proven(e: Ended) -> None:
+    for log in e.mac.log_dir.glob("controller-check-*.log"):
+        log.unlink()
+
+
+def proof_of_another_checkout(e: Ended) -> None:
+    for log in e.mac.log_dir.glob("controller-check-*.log"):
+        log.write_text(log.read_text().replace(str(e.mac.checkout), "/elsewhere/store"))
+
+
+def passphrase_file_changed_since(e: Ended) -> None:
+    (e.mac.checkout / "key.passphrase.age").write_text("age-encryption.org/v1\nnew\n")
+    later = f"@{int(time.time()) + 3600} +0000"
+    subprocess.run(["git", "-C", str(e.mac.checkout), "commit", "-q", "-a", "-m", "new words"],
+                   check=True, env=e.mac.env(GIT_COMMITTER_DATE=later))
+
+
+def no_passphrase_file(e: Ended) -> None:
+    e.mac.git(e.mac.checkout, "rm", "-q", "key.passphrase.age")
+    e.mac.git(e.mac.checkout, "commit", "-q", "-m", "gone")
+
+
+def unpushed_commit(e: Ended) -> None:
+    e.commit(e.clone, "value")
+
+
+def commit_only_a_reflog_names(e: Ended) -> None:
+    e.commit(e.clone, "value")
+    e.mac.git(e.clone, "reset", "-q", "--hard", "HEAD~1")
+
+
+def stash(e: Ended) -> None:
+    (e.clone / ".gitattributes").write_text("changed\n")
+    e.mac.git(e.clone, "stash", "push", "-q")
+
+
+def ignored_file(e: Ended) -> None:
+    (e.clone / ".git" / "info").mkdir(exist_ok=True)
+    (e.clone / ".git" / "info" / "exclude").write_text("value\n")
+    (e.clone / "value").write_text("x")
+
+
+def second_worktree(e: Ended) -> None:
+    e.mac.git(e.clone, "worktree", "add", "-q", str(e.mac.base / "tree"), "--detach")
+
+
+def linked_git_directory(e: Ended) -> None:
+    shutil.move(str(e.clone / ".git"), str(e.mac.base / "gitdir"))
+    (e.clone / ".git").write_text(f"gitdir: {e.mac.base / 'gitdir'}\n")
+
+
+def clone_of_another_store(e: Ended) -> None:
+    e.mac.git(e.clone, "checkout", "-q", "--orphan", "other")
+    e.mac.git(e.clone, "commit", "-q", "-m", "another history")
+    e.mac.git(e.clone, "branch", "-q", "-D", "main")
+
+
+@pytest.mark.parametrize("step,unmet", [
+    ("condition 1", lambda e: e.mac.put("clone-where", "behind 1")),
+    ("condition 1", lambda e: e.mac.put("clone-mode", "0755")),
+    ("condition 1", lambda e: e.mac.put("automation-key", "is not in the store")),
+    ("condition 1", lambda e: e.mac.put("check-exit", "2")),
+    ("condition 2", not_proven),
+    ("condition 2", proof_of_another_checkout),
+    ("condition 2", passphrase_file_changed_since),
+    ("condition 2", no_passphrase_file),
+    ("condition 3", unpushed_commit),
+    ("condition 3", commit_only_a_reflog_names),
+    ("condition 3", stash),
+    ("condition 3", lambda e: (e.clone / "value").write_text("x")),
+    ("condition 3", lambda e: (e.clone / ".gitattributes").write_text("changed\n")),
+    ("condition 3", ignored_file),
+    ("condition 3", second_worktree),
+    ("condition 3", linked_git_directory),
+    ("condition 3", clone_of_another_store),
+    ("condition 3", lambda e: (e.clone / ".git" / "HEAD").write_text("broken\n")),
+    ("what lies here", lambda e: e.settings.write_text('[git-crypt]\ncheckout = "/x"\n')),
+    ("what lies here", lambda e: e.settings.write_text('[git-crypt]\nunlock = ["pass", "k"]\n')),
+    ("what lies here", lambda e: (e.base / f"{KEY}.key").unlink()
+     or (e.base / f"{KEY}.key").symlink_to(e.base / "other.example.org.key")),
+])
+def test_a_store_clone_is_removed_only_when_nothing_is_lost_with_it(ended, step, unmet):
+    ended.prove()
+    unmet(ended)
+    code, log, _ = ended.run(answers=["remove"])
+    assert code == 1, log
+    assert last_line(log).startswith(f'RESULT: STOPPED at "{step}"'), log
+    assert all(os.path.lexists(p) for p in ended.paths)
+
+
+def test_the_touch_the_closing_set_up_here_does_not_stop_the_end(ended):
+    ended.prove()
+    identity, wrapped = ended.base / f"{KEY}.se-identity", ended.base / f"{KEY}.key.se.age"
+    ended.settings.write_text(
+        f'[git-crypt]\nunlock = ["/opt/homebrew/bin/age", "-d", "-i", "{identity}", '
+        f'"{wrapped}"]\n')
+    code, log, _ = ended.run("--dry-run")
+    assert code == 0, log
+
