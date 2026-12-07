@@ -6,7 +6,8 @@ module, which sits beside it.
 
 The rules every script keeps: it refuses where an agent session runs it (`CLAUDECODE`), checks its
 preconditions before it changes anything, writes ONE log under `~/Library/Logs/fundament/`, ends
-the log with `RESULT: PASS` or `RESULT: STOPPED at "<step>": <reason>`, runs its cleanups on every
+the log with `RESULT: PASS` (a note in parentheses where a dry run has one) or
+`RESULT: STOPPED at "<step>": <reason>`, runs its cleanups on every
 exit (an error, Ctrl-C, a TERM), and never writes a secret, a key or a passphrase into the log:
 what a person must see, such as the words age makes, appears on the terminal only (a child that
 inherits the terminal), and every line that is logged is cut of what looks like a value.
@@ -58,14 +59,41 @@ def passwd_home() -> Path:
     return Path(pwd.getpwuid(os.geteuid()).pw_dir)
 
 
+def unread(argv: list[str], done: subprocess.CompletedProcess) -> Stop:
+    """A command answered in a shape no script reads: name it and what it printed."""
+    printed = " / ".join((done.stdout + "\n" + done.stderr).split("\n")).strip(" /")
+    return Stop(f"`{' '.join(argv)}` gave an answer this script cannot read: exit "
+                f"{done.returncode}, printed: {printed or 'nothing'}")
+
+
+def dscl(hand: Hand, record: str, key: str, *, show: bool = True) -> str | None:
+    """One attribute of a directory record, None where the record or the attribute is missing.
+
+    A missing attribute is `No such key: <key>`, which can come on stderr with exit 0 and an
+    empty stdout. A value with spaces or lines starts on the line after `<key>:`, and an
+    attribute of the native kind has its prefix before the name."""
+    argv = ["dscl", ".", "-read", record, key]
+    done = hand.run(argv, show=show)
+    out = done.stdout.strip()
+    missing = f"No such key: {key}"
+    if out == missing or (not out and done.returncode == 0):
+        return None
+    if done.returncode != 0 and any(word in done.stdout + done.stderr
+                                    for word in (missing, "eDSRecordNotFound")):
+        return None
+    found = re.match(rf"(?:dsAttrType\w+:)?{re.escape(key)}:(.*)\Z", out, re.S)
+    if done.returncode != 0 or not found:
+        raise unread(argv, done)
+    return found.group(1).strip()
+
+
 def account_home(hand: Hand, account: str) -> Path:
     """An account's home as the directory service has it (`~name` needs the account known to
     this process's passwd view; dscl is the Mac's own answer)."""
-    done = hand.run(["dscl", ".", "-read", f"/Users/{account}", "NFSHomeDirectory"], show=False)
-    text = done.stdout.strip()
-    if done.returncode != 0 or ":" not in text:
+    home = dscl(hand, f"/Users/{account}", "NFSHomeDirectory", show=False)
+    if not home:
         raise Stop(f"the account {account} has no home in the directory service")
-    return Path(text.split(":", 1)[1].strip())
+    return Path(home)
 
 
 def refuse_agent() -> None:
@@ -101,6 +129,7 @@ class Hand:
         self.file = None
         self.path = None
         self.streamed: list[str] = []  # the lines of the last stream()
+        self.note = ""  # what the result line adds to a PASS
         if to_file:
             stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
             directory = log_dir if log_dir is not None else passwd_home() / LOG_DIR
@@ -279,6 +308,8 @@ class Hand:
         result, code, hint = "PASS", 0, ""
         try:
             body()
+            if self.note:
+                result = f"PASS ({self.note})"
         except Stop as stop:
             result, code, hint = f'STOPPED at "{self.step}": {stop.reason}', 1, stop.hint
         except KeyboardInterrupt:

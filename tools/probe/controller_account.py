@@ -19,13 +19,14 @@ import argparse
 import getpass
 import os
 import re
+import shlex
 import shutil
 import stat
 import sys
 import tempfile
 from pathlib import Path
 
-from handlib import Hand, Stop, install_scripts, refuse_agent
+from handlib import Hand, Stop, dscl, install_scripts, refuse_agent, unread
 
 PAM_LINE = "auth       sufficient     pam_tid.so"
 TOOLS = ["git", "make", "uv", "git-crypt", "age", "ssh", "ssh-agent", "ssh-add"]
@@ -37,15 +38,6 @@ GUI_STEPS = (
     "Full Name and Account name <controller>, a password you keep; leave Apple Account empty; "
     "then run this script again"
 )
-
-
-def dscl(hand: Hand, record: str, key: str) -> str | None:
-    """One attribute of a directory record, None where the record or the attribute is missing."""
-    done = hand.run(["dscl", ".", "-read", record, key])
-    text = done.stdout.strip()
-    if done.returncode != 0 or text.startswith("No such key"):
-        return None
-    return text.split(":", 1)[1].strip() if ":" in text else text.split(None, 1)[-1].strip()
 
 
 # -- the operator's half -------------------------------------------------------------------
@@ -69,28 +61,35 @@ def preconditions(hand: Hand, a) -> None:
                 "--commit is a commit hash", a.commit)
 
 
-def account(hand: Hand, a) -> Path:
+def account(hand: Hand, a) -> Path | None:
+    """The account's home; None in a dry run where there is no account yet."""
     hand.begin("the account", f"a standard account {a.controller}, no Apple ID")
     record = f"/Users/{a.controller}"
     uid = dscl(hand, record, "UniqueID")
     if uid is None:
-        if not a.create_account:
+        by_hand = GUI_STEPS.replace("<controller>", a.controller)
+        if not a.create_account and not a.dry_run:
             raise Stop(f"the account {a.controller} does not exist",
-                       GUI_STEPS.replace("<controller>", a.controller)
-                       + ", or run this with --create-account")
-        if hand.would(f"sudo sysadminctl -addUser {a.controller}: a standard account; the new "
-                      "account's password is asked on the terminal"):
-            hand.expect(hand.terminal(["sudo", "sysadminctl", "-addUser", a.controller,
-                                       "-fullName", "Fundament controller", "-password", "-"]) == 0,
-                        "sysadminctl made the account")
-            uid = dscl(hand, record, "UniqueID")
-            hand.expect(uid is not None, f"the account {a.controller} exists now")
-    elif a.create_account:
-        hand.say(f"the account exists already (UniqueID {uid}); --create-account does nothing")
-    if uid is None:  # a dry run that would have created it
-        raise Stop("dry run ends here: the account would be created", "")
+                       by_hand + ", or run this with --create-account")
+        make = ["sudo", "sysadminctl", "-addUser", a.controller, "-fullName",
+                "Fundament controller", "-password", "-"]
+        if not hand.would(f"{shlex.join(make)}: a standard account; the new account's password "
+                          "is asked on the terminal"):
+            if not a.create_account:
+                hand.say("a run without --dry-run does that only with --create-account; by hand "
+                         f"instead: {by_hand}")
+            return None
+        hand.expect(hand.terminal(make) == 0, "sysadminctl made the account")
+        uid = dscl(hand, record, "UniqueID")
+        hand.expect(uid is not None, f"the account {a.controller} exists now")
+    else:
+        hand.say(f"the account {a.controller} exists (UniqueID {uid})"
+                 + ("; --create-account does nothing" if a.create_account else ""))
     hand.expect(uid.isdigit() and int(uid) >= 501, "it is a user account, not a system one", uid)
-    members = dscl(hand, "/Groups/admin", "GroupMembership") or ""
+    members = dscl(hand, "/Groups/admin", "GroupMembership")
+    if members is None:
+        raise Stop("`dscl . -read /Groups/admin GroupMembership` named no members, so whether "
+                   f"{a.controller} is an administrator cannot be told; what it printed is above")
     hand.expect(a.controller not in members.split(), "it is not an administrator", members,
                 "System Settings, Users & Groups: turn off 'Allow this user to administer this "
                 "computer'")
@@ -106,6 +105,8 @@ def home_mode(hand: Hand, home: Path, a) -> None:
     hand.begin("home mode", "0700, so the operator's account reads nothing of the controller's")
     mode = stat.S_IMODE(home.stat().st_mode)
     hand.say(f"{home}: mode {mode:04o}")
+    # For the record only: an ACL is neither read nor changed; the hand check tries the access.
+    hand.run(["ls", "-lde", str(home)])
     if mode != 0o700 and hand.would(f"sudo chmod 700 {home}"):
         hand.expect(hand.run(["sudo", "chmod", "700", str(home)]).returncode == 0, "chmod 700")
         mode = stat.S_IMODE(home.stat().st_mode)
@@ -141,7 +142,8 @@ def touch_id(hand: Hand, a) -> None:
 def controller_half(hand: Hand, a, home: Path) -> str | None:
     """The controller account's half, run by sudo from a copy of these scripts it can read."""
     hand.begin("the controller's half", "the release, git-crypt and age, the settings directory")
-    scratch = Path(tempfile.mkdtemp(prefix="fundament-hand-"))
+    # /tmp, not $TMPDIR: macOS gives each account a $TMPDIR that no other account can enter.
+    scratch = Path(tempfile.mkdtemp(prefix="fundament-hand-", dir="/tmp"))
     hand.on_exit(lambda: shutil.rmtree(scratch), f"removed {scratch}")
     install_scripts(Path(__file__).resolve().parent, scratch)
     os.chmod(scratch, 0o755)  # the controller must read it; no secret is in it
@@ -151,11 +153,12 @@ def controller_half(hand: Hand, a, home: Path) -> str | None:
             sys.executable, str(scratch / "controller_account.py"), "--as-controller",
             "--controller", a.controller, "--commit", a.commit, "--home", str(home)]
     if a.product_repo:
-        argv += ["--product-repo", a.product_repo]
+        local = Path(a.product_repo)
+        argv += ["--product-repo", str(local.resolve()) if local.is_dir() else a.product_repo]
     if a.dry_run:
         argv.append("--dry-run")
     hand.say("sudo asks for your password here, on the terminal, if it asks at all")
-    code = hand.stream(argv)
+    code = hand.stream(argv, cwd=str(scratch))  # the caller's directory may be closed to it
     hand.expect(code == 0, "the controller account's half ended with RESULT: PASS",
                 f"exit {code}; its steps are above")
     return next((line for line in hand.streamed if line.startswith("FUNDAMENT_BIN=")), None)
@@ -181,15 +184,31 @@ def what_is_left(hand: Hand, a, bin_path: str) -> None:
         hand.say(line)
 
 
+def without_account(hand: Hand, a) -> None:
+    """A dry run before the account exists: the later steps, as far as they can be said."""
+    home = Path("/Users") / a.controller
+    hand.begin("home mode", "0700; not read, there is no account yet")
+    hand.would(f"sudo chmod 700 {home}, unless it is mode 0700 already")
+    hand.begin("sudo", "not tried, there is no account yet")
+    hand.would(f"sudo -u {a.controller} -H true")
+    touch_id(hand, a)
+    hand.begin("the controller's half", "not run, there is no account yet")
+    hand.would(f"as {a.controller}: check that {', '.join(TOOLS)} are on the PATH")
+    source = a.product_repo or "the repository --product-repo names (a run needs that option)"
+    hand.would(f"as {a.controller}: clone {source} into {home / PRODUCT_DIR}, check out "
+               f"{a.commit}, make install")
+    hand.would(f"as {a.controller}: mkdir {home / '.config/fundament/secrets'}, mode 0700")
+    hand.would(f"as {a.controller}: copy the hand scripts to {home / HAND_DIR}")
+    what_is_left(hand, a, str(home / ".local/bin/fundament"))
+    hand.note = f"dry run: the account {a.controller} would be created; nothing was changed"
+
+
 def operator_half(hand: Hand, a) -> None:
     preconditions(hand, a)
-    try:
-        home = account(hand, a)
-    except Stop as stop:
-        if a.dry_run and "dry run ends here" in stop.reason:
-            hand.say("(the rest is checked once the account exists)")
-            return
-        raise
+    home = account(hand, a)
+    if home is None:
+        without_account(hand, a)
+        return
     home_mode(hand, home, a)
     sudo_as(hand, a)
     touch_id(hand, a)
@@ -205,6 +224,15 @@ def installed_commit(hand: Hand, fundament: str) -> str | None:
     version = hand.out([fundament, "--version"])
     match = re.search(r"built from ([0-9a-f]{7,64})", version)
     return match.group(1) if match else None
+
+
+def read_from(repo: str) -> list[str]:
+    """git refuses to serve a repository that another account owns. This allows it for the one
+    transfer and writes no config; git documents upload-pack as safe on an untrusted directory."""
+    if not Path(repo).is_dir():
+        return []
+    allow = " ".join(f"-c safe.directory={shlex.quote(path)}" for path in (repo, f"{repo}/.git"))
+    return [f"--upload-pack=git {allow} upload-pack"]
 
 
 def controller_account_half(hand: Hand, a) -> None:
@@ -223,7 +251,11 @@ def controller_account_half(hand: Hand, a) -> None:
                 + " ".join(BREW.get(t, t) for t in missing if t in BREW))
 
     hand.begin("release", f"fundament at commit {a.commit} (install-release.md)")
-    bin_dir = hand.out(["uv", "tool", "dir", "--bin"])
+    ask = ["uv", "tool", "dir", "--bin"]
+    answer = hand.run(ask)
+    bin_dir = answer.stdout.strip()
+    if answer.returncode != 0 or not Path(bin_dir).is_absolute():
+        raise unread(ask, answer)
     fundament = str(Path(bin_dir) / "fundament")
     have = installed_commit(hand, fundament) if Path(fundament).exists() else None
     if have and (a.commit.startswith(have) or have.startswith(a.commit)):
@@ -238,13 +270,17 @@ def controller_account_half(hand: Hand, a) -> None:
         if hand.would(f"clone or fetch {a.product_repo} into {checkout}, check out {a.commit}, "
                       "make install"):
             if (checkout / ".git").is_dir():
-                hand.expect(hand.run(["git", "-C", str(checkout), "fetch", "origin"]).returncode
-                            == 0, "git fetch")
+                origin = hand.out(["git", "-C", str(checkout), "remote", "get-url", "origin"])
+                hand.expect(hand.run(["git", "-C", str(checkout), "fetch", *read_from(origin),
+                                      "origin"]).returncode == 0, "git fetch")
             else:
                 checkout.parent.mkdir(parents=True, exist_ok=True)
-                hand.expect(hand.run(["git", "clone", a.product_repo, str(checkout)]).returncode
-                            == 0, "git clone of the product", hint="the account needs read "
-                            "access to the repository: a path or a URL it can read")
+                # --no-local: no hard link to a file the other account owns and can change.
+                clone = ["git", "clone", "--no-local", *read_from(a.product_repo), a.product_repo,
+                         str(checkout)]
+                hand.expect(hand.run(clone).returncode == 0, "git clone of the product",
+                            hint="the account needs read access to the repository: a path or a "
+                            "URL it can read")
             hand.expect(hand.run(["git", "-C", str(checkout), "checkout", "--detach",
                                   a.commit]).returncode == 0, f"checkout of {a.commit}")
             hand.expect(not hand.out(["git", "-C", str(checkout), "status", "--porcelain"]),

@@ -96,10 +96,14 @@ elif name == "dscl":
         print("GroupMembership: " + read("admins", "root operator"))
     else:
         value = read("dscl-" + key)
-        if value is None:
+        if read("dscl-UniqueID") is None:
             print("<dscl_cmd> DS Error: -14136 (eDSRecordNotFound)", file=sys.stderr)
             sys.exit(56)
-        print(f"{key}: {value}")
+        if value is None:  # exit 0, stdout empty: macOS 27.2.1, recorded 2026-12-07
+            stream = sys.stdout if read("no-such-key-on-stdout") else sys.stderr
+            print(f"No such key: {key}", file=stream)
+        else:
+            print(f"{key}: {value}")
 elif name == "sysadminctl":
     if read("sysadminctl-fails"):
         sys.exit(1)

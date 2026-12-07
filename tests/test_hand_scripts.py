@@ -132,6 +132,19 @@ def test_a_dry_run_changes_nothing(mac):
     assert not (mac.home / ".local").exists()
 
 
+@pytest.mark.parametrize("stream", ["stderr", "stdout"])
+def test_an_absent_directory_key_reads_as_absent_not_as_a_crash(mac, stream):
+    """The shape is the one a Mac printed (macOS 27.2.1, the run recorded 2026-12-07):
+    `No such key: LinkedIdentity` with exit 0, on stderr and stdout empty; also on stdout."""
+    if stream == "stdout":
+        mac.put("no-such-key-on-stdout", "1")
+    code, _, _ = mac.run(ACCOUNT, *account_args(mac))
+    log = mac.last_log()
+    assert code == 0, log
+    assert "No such key: LinkedIdentity" in log
+    assert "as expected: no Apple ID is linked to it" in log
+
+
 @pytest.mark.parametrize("what,setup,reason", [
     ("no account", lambda m: m.drop("dscl-UniqueID"), "does not exist"),
     ("an administrator", lambda m: m.put("admins", "root ctl"), "not an administrator"),

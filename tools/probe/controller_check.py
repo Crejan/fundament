@@ -29,7 +29,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from handlib import Hand, Stop, account_home, refuse_agent
+from handlib import Hand, Stop, account_home, refuse_agent, unread
 
 CRYPT_HEADER = b"\x00GITCRYPT\x00"
 PROPERTIES = {
@@ -91,7 +91,11 @@ class Check:
 
     def pids(self, needle: str) -> list[int]:
         """The controller account's processes whose command line holds `needle`, not sudo's own."""
-        uid = self.hand.out(["id", "-u", self.a.controller], show=False)
+        ask = ["id", "-u", self.a.controller]
+        answer = self.hand.run(ask, show=False)
+        uid = answer.stdout.strip()
+        if answer.returncode != 0 or not uid.isdigit():
+            raise unread(ask, answer)
         found = []
         for line in self.hand.out(["ps", "-axo", "pid=,uid=,command="], show=False).splitlines():
             parts = line.split(None, 2)
@@ -298,6 +302,11 @@ class Check:
         hand.say(f"  [exit {codes[0]} | {codes[1]}]")
         hand.expect(codes == (0, 0), "the right passphrase opens the clone", str(codes))
         status = hand.run(self.as_c("sh", "-c", 'cd "$1" && git-crypt status', "sh", str(trial)))
+        # A status that failed or listed nothing would otherwise read as "nothing unencrypted".
+        hand.expect(status.returncode == 0
+                    and re.search(r"^\s*encrypted:", status.stdout, re.M) is not None,
+                    "git-crypt status lists the clone's files",
+                    f"exit {status.returncode}: {(status.stdout + status.stderr).strip()[:300]}")
         plain = re.findall(r"^\s*not encrypted:\s+(.*)$", status.stdout, re.M)
         hand.expect(set(plain) <= {".gitattributes", "key.passphrase.age"},
                     "no file is unencrypted but .gitattributes and key.passphrase.age",
@@ -327,8 +336,14 @@ def body(hand: Hand, check: Check, wanted: list[str]) -> None:
     hand.expect(os.geteuid() != 0, "run in the operator's own account")
     hand.expect(shutil.which("sudo") is not None and shutil.which("age") is not None,
                 "sudo and age are on the PATH")
-    hand.expect(a.checkout.is_absolute() and a.site.is_dir(), "--site is a directory and "
-                "--checkout an absolute path")
+    hand.expect(a.checkout.is_absolute(), "--checkout is an absolute path", str(a.checkout))
+    # The site's clone lies in the controller's home, which this account cannot look into.
+    hand.say("sudo asks for your password here, on the terminal, if it asks at all")
+    hand.expect(hand.terminal(check.as_c("test", "-d", str(a.site))) == 0,
+                "--site is a directory, as the controller account sees it", str(a.site))
+    a.fundament = a.fundament or str(account_home(hand, a.controller) / ".local" / "bin"
+                                     / "fundament")
+    hand.say(f"the controller's fundament: {a.fundament}")
     record_environment(hand, check)
     for name in wanted:
         title = PROPERTIES.get(name, EXTRA.get(name, ""))
@@ -361,11 +376,12 @@ def main() -> int:
     wanted = a.properties.split(",")
     if unknown := [w for w in wanted if w not in PROPERTIES and w not in EXTRA]:
         parser.error(f"unknown properties: {unknown}")
+    a.site = a.site.resolve()
+    a.log_dir = a.log_dir.resolve() if a.log_dir else None
     hand = Hand("controller-check", a.log_dir, tolerance=a.tolerance)
-    a.fundament = a.fundament or str(account_home(hand, a.controller) / ".local" / "bin"
-                                     / "fundament")
     hand.header({"controller": a.controller, "site": a.site, "checkout": a.checkout,
-                 "fundament": a.fundament, "properties": a.properties})
+                 "properties": a.properties})
+    os.chdir("/")  # what runs as the controller starts in a directory that account can enter
     check = Check(hand, a)
     return hand.main(lambda: body(hand, check, wanted))
 

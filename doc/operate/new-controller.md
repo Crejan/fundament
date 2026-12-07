@@ -45,18 +45,20 @@ python3 tools/probe/controller_account.py --controller <controller> --commit <th
     --product-repo <url or path of the product's repository> [--dry-run]
 ```
 
-`--dry-run` checks everything and says what it would change (`would: ...`). What to expect: each
-step under its own heading, `as expected: ...` lines, `sudo` asking for the operator's password on
-the terminal, and as the last line of the log `RESULT: PASS`, or `RESULT: STOPPED at "<step>":
+`--dry-run` checks everything and says what it would change (`would: ...`); where the account does
+not exist yet it says how it would be made, names the later steps it cannot check without it, and
+ends with `RESULT: PASS (dry run: the account <controller> would be created; ...)`. What to expect:
+each step under its own heading, `as expected: ...` lines, `sudo` asking for the operator's password
+on the terminal, and as the last line of the log `RESULT: PASS`, or `RESULT: STOPPED at "<step>":
 <reason>` with a `next:` line above it. The log is one file,
 `~/Library/Logs/fundament/controller-account-<time>-<pid>.log`; it holds no password, key or
 passphrase (every line is cut of what looks like a value). The run ends by printing what is left by
 hand, with the commands. A run again after a stop is safe: what is done is found done.
 
-Where the account does not exist the script stops with the System Settings steps (below) and is
-run again afterwards. `--create-account` makes it with `sysadminctl -addUser` instead, a standard
-user whose password the terminal asks for; the same checks follow. `--enable-touch-id-sudo` writes
-the `pam_tid` line (below); without it the line is only shown.
+Where the account does not exist, a run that is no dry run stops with the System Settings steps
+(below) and is run again afterwards. `--create-account` makes it with `sysadminctl -addUser`
+instead, a standard user whose password the terminal asks for; the same checks follow.
+`--enable-touch-id-sudo` writes the `pam_tid` line (below); without it the line is only shown.
 
 What the script does:
 
