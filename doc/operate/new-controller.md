@@ -34,7 +34,8 @@ The state and output directories hold no secret.
 The Mac is also the operator's own machine, so the controller is a second macOS account on it:
 a taken session of the operator's account then reads no store, no key and no CA root. Everything
 on this page from here is done in the controller account, and nothing of the store, the run state
-or the CA root lies in the operator's.
+or the CA root lies in the operator's. A store that was there first leaves its clone behind:
+[end it](#end-a-store-clone-in-the-operators-account).
 
 **Run it.** A hand step of more than one command is a script with its checks, its cleanup and one
 log. In the operator's own account, as an administrator, in the product's checkout at the commit
@@ -362,6 +363,96 @@ soundly and which attribute marks an Apple ID, which `PATH` `sudo` hands a comma
 Secure Enclave dialog appears for a process started by `sudo -u`, the touch from another account's
 process, `age`'s prompt on the terminal through `sudo`, and the watcher after a sleep. The first
 run on a Mac reports each of these in its log.
+
+## End a store clone in the operator's account
+
+A store made before the controller account existed has its first clone in the operator's account,
+and the controller one of its own. Until the old one is removed, whoever takes the operator's
+session has it, and [the decision](../adr/control-runs-on-the-operators-mac-in-an-account-of-its-own.md)
+has the store's checkout and the exported key's custody in the controller account only. It is
+removed once the [three conditions](#before-removing) hold, and not before. The operator does it
+by hand: the product has no command or script for it.
+
+### What lies there
+
+In the operator's account. Read the settings file first: it can name a checkout and files at
+other paths.
+
+| What | Path under `~/.config/fundament/secrets/` | Holds |
+|---|---|---|
+| The store's clone | `<site>.<base domain>`, or the settings' `[git-crypt] checkout` | while unlocked, the key and every value in the clear |
+| The store's settings | `<site>.<base domain>.toml` | paths and commands, no secret |
+| An exported key | `<site>.<base domain>.key`, and any other copy made for the hand-over or kept | the key |
+| A wrapping for a touch set up in this account | `<site>.<base domain>.key.se.age` and `<site>.<base domain>.se-identity`, or what `unlock` and `unlock_fallback` name | the key, opened by a touch on this Mac |
+
+An exported key that is meant to be kept goes to its custody first: the controller account, or off
+the Mac. The converge's settings (`converge/<site>.<base domain>.toml`), the run state and the
+kept outputs belong to the controller too. They hold no secret and go once the carried
+`known_hosts` is imported there ([A second controller](#a-second-controller), step 5).
+
+### Before removing
+
+All three, each seen and not assumed:
+
+1. **The controller's clone is usable and level.** `fundament controller check --site <site dir>`,
+   run as the controller account (the command form of [the controller account](#the-controller-account),
+   step 4), has an `ok: store clone:` line with the controller's checkout, `fresh`, `unlocked` and
+   `mode 0700`, and an `ok: automation key:` line.
+2. **The passphrase is proven.** Property 6 of the
+   [hand check](#hand-check-the-controller-account-and-the-closed-store) (`--properties 6`) is
+   recorded `as expected`, and the record is younger than the last change of `key.passphrase.age`
+   (`git log -1 -- key.passphrase.age` in the controller's clone). A store without that file is
+   [closed](#close-the-store-between-runs) first.
+3. **The old clone holds nothing the remote lacks.** In the operator's account, in the old clone
+   (the settings' `checkout` where they name one):
+   ```
+   cd ~/.config/fundament/secrets/<site>.<base domain>
+   git remote get-url origin
+   git fetch --prune origin
+   git status --porcelain --untracked-files=all --ignored
+   git stash list
+   git log --oneline --all --reflog --not --remotes=origin
+   git worktree list
+   ```
+   Expect the store's remote, the one the controller's clone names; `fetch` without an error; no
+   line from `status`, `stash list` and `log`; and one line from `worktree list`.
+   A clone that is only behind passes. `log` also shows a commit that only a reflog still names.
+   Any other result: remove nothing until what it shows is on the remote or known to be of no
+   use. A commit the store could not push is pushed by its next write, which first checks it for
+   plaintext ([the transaction](../secret-store/providers.md#the-transaction)); a `git push` by
+   hand skips that check.
+
+### Remove
+
+**This cannot be undone.** Each path by its name, never the `secrets` directory itself, which
+holds the stores of other sites. A checkout or a wrapping the settings name elsewhere is removed
+there. Where one of these is a symbolic link, remove what it points to as well.
+
+```
+rm -rf ~/.config/fundament/secrets/<site>.<base domain>
+rm -f ~/.config/fundament/secrets/<site>.<base domain>.toml \
+      ~/.config/fundament/secrets/<site>.<base domain>.key \
+      ~/.config/fundament/secrets/<site>.<base domain>.key.se.age \
+      ~/.config/fundament/secrets/<site>.<base domain>.se-identity
+```
+
+This reaches no copy elsewhere: a download, a password manager, a synced folder, a backup or a
+snapshot of the disk. Such a copy of the key or of an unlocked clone still gives what it held;
+where one may have got out, rotate the slots and make the git-crypt key anew.
+
+### The ways into the store afterwards
+
+- The controller's clone, opened for each run by the touch where one is set up in that account,
+  else by the passphrase.
+- Any new clone of the store's remote, with the passphrase (`key.passphrase.age`).
+- An exported key, only where one is kept in custody.
+
+**Where no touch is set up, the passphrase is the only way**, for the controller's clone too.
+With the passphrase lost and no exported key kept, nobody opens the store again, and every value
+in it is lost.
+
+In the operator's account, `make init` in the site directory from then on has `finding: store
+clone:` and `finding: automation key:`. Both are expected there: follow neither fix.
 
 ## Reach a host
 
