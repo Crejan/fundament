@@ -317,7 +317,7 @@ another every line reads `never sent`. Listed only.
 
 `vulns.unpulled_findings`: a host that carries the `inventory-pull` account and that a scanner
 (a `prometheus` provider) reaches neither directly, on a segment of its own, through routes
-(a segment behind an appliance's WireGuard peer included) or through its gateway host's masquerade, nor through the host's parent, as the controller reaches
+(a segment behind an appliance's WireGuard peer included) or through its gateway host's masquerade (which reaches what a routed segment does), nor through the host's parent, as the controller reaches
 a guest (`vulns.pull_path`). One line per host and scanner, with why. The scanner pulls and
 scans nothing of it, so no alert stands for it, and no flow is derived for it; a path in the
 model (an address the scanner reaches, or a parent that is pulled itself) takes it in. Listed

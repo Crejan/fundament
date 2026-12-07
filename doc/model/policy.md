@@ -666,10 +666,10 @@ a destination meet; a host name meets anything outside the site) sorts in the
 implicit flows' class, so it precedes the pass rather than lying dead behind
 it: a block of named internet endpoints renders ahead of the egress pass.
 
-A flow from an appliance's own address on a segment it gateways (its resolver
-asking a zone host) enters none of its interfaces: in that appliance's set it
-is one `outbound` rule per family and port without an ingress interface, and
-no other set (the Aerleon forward policy included) renders it.
+A flow from an appliance's own address on a segment it gateways, or on a tunnel
+it dials (its resolver asking a zone host), enters none of its interfaces: in that
+appliance's set it is one `outbound` rule per family and port without an ingress
+interface, and no other set (the Aerleon forward policy included) renders it.
 
 `esp` is a protocol without ports, in both families, beside `tcp`, `udp`,
 `icmp` and `icmpv6`.
@@ -716,11 +716,14 @@ segment that a peer gateways (a Linux hub), and the entry of that peer names wha
 the hub (the persons' pools, the hub's bridge, the booked nodes' tunnel). The same words hold,
 with the tunnel segment the appliance dials (`dialled_tunnels`) as the interface where the
 rules enter and leave. A declared flow from a segment behind the hub renders on that
-interface, where the source arrives; a flow toward what lies behind the hub, or toward an
-address on the tunnel segment, crosses into the tunnel. A source behind the hub is never
-passed toward another address on the tunnel: that traffic does not cross the appliance. The
-tunnel segment named in the entry's `allowed` is the dialled one itself, no segment behind
-the hub.
+interface, where the source arrives; a flow from the appliance's side toward what lies behind
+the hub, or toward an address on the tunnel segment, crosses into the tunnel. A source on the
+tunnel segment or behind the hub is passed toward the appliance's side only. Toward the tunnel
+segment, toward what the entry routes behind the hub (a segment or one address) and toward
+the internet, no allow or block renders on the appliance: the hub carries that traffic itself,
+or nothing can send it into the tunnel. The appliance's own address on the tunnel segment is
+the exception, and a flow from it is the appliance's own traffic (see above). The tunnel
+segment named in the entry's `allowed` is the dialled one itself, no segment behind the hub.
 
 A flow to a service the appliance itself provides on a segment it does not
 gateway (an uplink: the IKE, ESP and WireGuard listeners, types `ikev2` and

@@ -175,21 +175,21 @@ def _carriers(site: Site) -> list[str]:
 
 @per_site
 def _reached(site: Site, scanner: str) -> frozenset[str]:
-    """The segments the scanner's packets reach without a hop: its own; every routed one where
-    it holds one, with what lies behind a WireGuard peer of an appliance and the tunnels an
-    appliance dials (the pull's own flow crosses the appliance there as it does a routed
-    segment); and through the gateway host of a masqueraded segment it holds, unless it
-    declares its default route on another, that host's own and, where the host's default
-    route is on a routed one, every routed one (`policy.gateway_nat` translates the packet
-    there)."""
+    """The segments the scanner's packets reach without a hop: its own; what an appliance
+    crosses into where it holds a routed one; and through the gateway host of a masqueraded
+    segment it holds, unless it declares its default route on another, that host's own and,
+    where the host's default route is on a routed one, what an appliance crosses into
+    (`policy.gateway_nat` translates the packet there). An appliance crosses into every
+    routed segment, what lies behind a WireGuard peer of one and the tunnels one dials: the
+    pull's own flow crosses it there as it does toward a routed segment."""
     from .hostnet import default_of
     from .policy import dialled_tunnels, peer_routed_segments, routed_segments
 
     addrs = site_addresses(site)
     routed = set(routed_segments(site))
     own = {a.segment for a in host_addresses(addrs, scanner)}
-    out = own | (routed | set(peer_routed_segments(site)) | dialled_tunnels(site)
-                 if own & routed else set())
+    crossed = routed | set(peer_routed_segments(site)) | dialled_tunnels(site)
+    out = own | (crossed if own & routed else set())
     declared = site.hosts[scanner].default_route
     for seg in own:
         if not site.segments[seg].masquerade or declared not in (None, seg):
@@ -200,7 +200,7 @@ def _reached(site: Site, scanner: str) -> frozenset[str]:
         out |= {a.segment for a in host_addresses(addrs, gate.owner)}
         onward = default_of(site, site.hosts[gate.owner], addrs)
         if onward is not None and onward.segment in routed:
-            out |= routed
+            out |= crossed
     return frozenset(out)
 
 

@@ -361,9 +361,12 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
     uplink's listener) renders on its interface there, or on a client's segment the
     appliance gateways, where the client enters; a flow to a multicast group renders on
     the source's own segment.
-    A source that is an appliance's own address on a segment it gateways is the box's own
-    traffic: with `own` that appliance, one `outbound` rule per family and port, no ingress
-    interface; in any other rule set none, since it crosses no interface there.
+    A source that is an appliance's own address on a segment it gateways, or on a tunnel it
+    dials, is the box's own traffic: with `own` that appliance, one `outbound` rule per family
+    and port, no ingress interface; in any other rule set none, since it crosses no
+    interface there.
+    A source on or behind a tunnel the appliance dials crosses it only toward the appliance's
+    side (`_past_hub`): the hub routes between everything on its own side itself.
     A flow to the internet leaves through it toward every address but the site's
     own; to a foreign row toward its prefixes; a flow to an addressed interface
     crosses it like one to the host's address there. `flows`: a subset of
@@ -417,9 +420,7 @@ def flows_between_segments(site: Site, flows: tuple[Flow, ...] | None = None,
                 continue
             crossing = _crossing(flow, dests, interface, own)
             if entry in dialled:
-                # A source behind the hub the appliance dials reaches the hub's own tunnel
-                # segment without the appliance: only its own address there crosses it.
-                crossing = _crossing(flow, crossing, entry, own)
+                crossing = _past_hub(flow, crossing, entry, own, behind, one)
             rules += _rules(site, flow, sources, crossing, entry)
         rules += _masqueraded(site, flow, by_interface, dests, own, routed, behind, tunnels)
     return _ordered(site, rules)
@@ -493,6 +494,17 @@ def _masqueraded(site: Site, flow: Flow, by_interface: dict[str | None, list[Sou
     return rules
 
 
+def _past_hub(flow: Flow, dests: list[Dest], tunnel: str, own: str | None,
+              behind: dict[str, str], one: dict[Network, str]) -> list[Dest]:
+    """What of `dests` a source that enters on the dialled `tunnel` reaches only through the
+    appliance. Not the tunnel segment, nor what the entry for the hub routes behind it, a
+    segment or one address, which the hub reaches itself; nor the internet, which no entry
+    of the hub's can send into the tunnel. The appliance's own address there crosses it."""
+    return [d for d in dests if (own is not None and d.host == own) or not (
+        flow.target.kind == "internet"
+        or tunnel in (d.segment, behind.get(d.segment), one.get(d.network)))]
+
+
 @per_site
 def _tunnel_segments(site: Site) -> frozenset[str]:
     """The segments an appliance gateways on a tunnel interface."""
@@ -509,12 +521,14 @@ def _tunnel_segments(site: Site) -> frozenset[str]:
 
 
 def _originated(site: Site, addrs) -> dict[tuple[str, Network], str]:
-    """(segment, address) -> the appliance whose own address it is on a segment it gateways."""
+    """(segment, address) -> the appliance whose own address it is on a segment it gateways
+    or on a tunnel it dials."""
     out = {}
     for rec in addrs:
         gate = router(site, addrs, rec.segment)
         if (rec.kind != "appliance" or rec.label != rec.owner  # its BMC is another box
-                or gate is None or gate.owner != rec.owner):
+                or not ((gate is not None and gate.owner == rec.owner)
+                        or rec.segment in dialled_tunnels(site, rec.owner))):
             continue
         for value in (rec.address, rec.address6):
             if value:

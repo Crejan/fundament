@@ -499,6 +499,26 @@ Converge the resolver's host first, then the other cloud VMs. Then, on each clou
 of the Incus host, `getent hosts <a private name of the site>` answers its address, and a connected
 VPN client resolves the same name.
 
+### A spoke appliance passes only what crosses it, and a masqueraded scanner follows the route
+
+No new word in the model. A site with neither an appliance that dials a hub nor a scanner behind
+a gateway host's masquerade changes nothing. Where it has one, review these in `fundament flows`:
+
+- **An appliance that dials a hub**
+  ([../model/policy.md](../model/policy.md#the-appliances-own-inbound-set)). Its rules from the
+  tunnel segment toward what lies behind the hub or the internet go, with the source NAT rows
+  they brought, and the hosts there stop admitting the appliance's tunnel address where only
+  such a rule did. A finding about a host port that admits that address for such a flow goes
+  too. A flow from the appliance's own address on the tunnel is now `in out`.
+- **A scanner behind a masquerade**, whose gateway host's default route is on a segment an
+  appliance gateways. It now reaches what lies behind an appliance's WireGuard peer or on a
+  tunnel one dials: the `no path` findings for such hosts go, and the lock gains a pull per host,
+  on the appliance and on the host. A guest there that was pulled through its parent is now
+  pulled directly, so the parent's pull flow to it goes.
+
+Converge a pulled host, and the hub that forwards to it, and play the appliance, before the next
+pull is expected to succeed; then converge the scanner.
+
 ### Who left is locked
 
 From the release where a leaver's account is locked whoever made it
