@@ -6,8 +6,10 @@ the site bundle `<login>-<site>.pledge` and shows the code on the terminal. The 
 secret; the code goes to the person by another channel. A person whose row has `mac_backup` gets
 the site's backup target in it (`backup`). A new invitation voids the one before.
 enrol takes the file the person's machine sends back, checks it against the open invitations,
-writes the person's four keys into `persons.yml` and runs `fundament check` where a key or a date
-changes, and deletes the code. It never commits. A refusal changes nothing.
+writes the person's four keys into `persons.yml`, for a person with `mac_backup` the request's
+`backup_key` as `mac_backup.key` too, runs `fundament check` where a key or a date changes, and
+deletes the code. A `mac_backup.key` that is another key is never replaced. It never commits. A
+refusal changes nothing.
 Where the request carries a `vpn_request` (the bundle had a `vpn`), enrol asks the holder of the
 memberships first (the directory, Google, or persons.yml on a local site), has the online
 signer sign the request for the segments that admit the person, and writes the document
@@ -67,7 +69,7 @@ from fundament_model.query import providers
 from fundament_model.secret_site import view
 from fundament_model.vpn import admitting, vpn_domain, vpn_identity
 from fundament_secrets.errors import SecretError, SettingsError
-from fundament_secrets.generators import ssh_fingerprint, ssh_public_key
+from fundament_secrets.generators import ssh_fingerprint, ssh_line, ssh_public_key
 from fundament_secrets.kinds import encode
 from fundament_secrets.provider import AGENT_SESSION, agent_session
 from fundament_secrets.site import add_site_option, site_directory
@@ -265,10 +267,44 @@ def _accept(request: enrolment.Enrolment, mine: Invitation, site: Site) -> None:
         raise Refused(f"{mine.ref} was made for another site's name; invite the person again")
     if now() >= datetime.strptime(mine.expires, enrolment.TIME).replace(tzinfo=UTC):
         raise Refused(f"the invitation ended at {mine.expires}; invite the person again")
-    _person(site, mine.person)
+    person = _person(site, mine.person)
     if (request.vpn_request is not None) != (mine.vpn == "yes"):
         raise Refused("the request's vpn_request is there exactly when the bundle it answers "
                       "has a vpn member")
+    _accept_backup(request, mine, person)
+
+
+def _accept_backup(request: enrolment.Enrolment, mine: Invitation, person: Person) -> None:
+    """`backup_key` is there exactly when the bundle had `backup` and the row states
+    `mac_backup`, and it never takes the place of another key."""
+    login, row = person.login, person.mac_backup
+    if request.backup_key is None and mine.backup == "yes":
+        raise Refused("the request has no backup_key, and the bundle it answers has a backup "
+                      "member: the person's pledge does not send one yet. Pin a release that "
+                      "does (doc/model/findings.md, \"A Mac's backup and the pinned "
+                      "pledge\"), have them install it and invite them again")
+    if request.backup_key is not None and mine.backup != "yes":
+        raise Refused("the request has a backup_key, and the bundle it answers has no backup "
+                      "member: it is there exactly when the bundle has one")
+    if request.backup_key is None:
+        if row is not None:
+            raise Refused(f"{login}'s row states mac_backup, and the request has no backup_key: "
+                          "its bundle was made before the row did. Invite them again")
+        return
+    if row is None:
+        raise Refused(f"the request has a backup_key, and {login}'s row states no mac_backup: "
+                      "state `mac_backup: {}` there again, or invite them again for a bundle "
+                      "without a backup")
+    if row.key is None:
+        return
+    held = ssh_public_key(row.key)
+    assert held is not None  # the load refused anything else
+    if ssh_line(held) != request.backup_key:
+        raise Refused(f"{login}'s mac_backup.key ({ssh_fingerprint(held)}) is another key than "
+                      "the request's backup_key, and is not replaced. A new Mac, backup account "
+                      "or host key of the provider makes a new one: where that is why, take "
+                      "`key` out of the row (`mac_backup: {}`), run enrol again, and replace "
+                      "the line in the account at the provider")
 
 
 def _run_play(path: Path, playbook: str, extra: list[str], check: bool, ask: bool
@@ -349,12 +385,14 @@ def _position(row: CommentedMap) -> int:
     return len(row)
 
 
-def with_keys(text: str, login: str, keys: dict[str, str], verified_on: str | None
-              ) -> str | None:
+def with_keys(text: str, login: str, keys: dict[str, str], verified_on: str | None,
+              backup_key: str | None = None) -> str | None:
     """`persons.yml` with the person's four approval keys, what else it says and its comments
     kept; None where no key and no date changes. A key line the same as the one held keeps its
     `verified_on`; a changed one loses it. `verified_on` given sets it on all four. The tools
-    write a key line one way only, so the lines compare exactly."""
+    write a key line one way only, so the lines compare exactly. `backup_key` goes into a
+    `mac_backup` that states none; one it states is the same key (`_accept_backup`) and keeps
+    its spelling."""
     data = yamledit.load(text)
     row = data[login]
     changed = False
@@ -375,17 +413,21 @@ def with_keys(text: str, login: str, keys: dict[str, str], verified_on: str | No
               and "verified_on" in held.ca.items):
             held.ca.items.setdefault("key", held.ca.items.pop("verified_on"))
         changed = changed or not same
+    if backup_key is not None and row["mac_backup"].get("key") is None:
+        row["mac_backup"]["key"] = backup_key
+        row["mac_backup"].fa.set_flow_style()  # as the key rows are written
+        changed = True
     return yamledit.dump(data) if changed else None
 
 
-def _write_checked(path: Path, login: str, keys: dict[str, str],
-                   verified_on: str | None) -> bool:
+def _write_checked(path: Path, login: str, keys: dict[str, str], verified_on: str | None,
+                   backup_key: str | None) -> bool:
     """The key rows, and the site that loads with them; else the file as it was. False, and
     the file untouched, where nothing in it would change."""
     target = path / PERSONS
     old = target.read_bytes()
     mode = stat.S_IMODE(target.stat().st_mode)
-    text = with_keys(old.decode("utf-8"), login, keys, verified_on)
+    text = with_keys(old.decode("utf-8"), login, keys, verified_on, backup_key)
     if text is None:
         return False
     os.replace(_beside(target, text.encode("utf-8"), mode), target)
@@ -425,22 +467,32 @@ def enrol(args: argparse.Namespace) -> int:
         _say(f"person enrol {mine.person}: {target} written, the person's VPN certificate; "
              "send it to them as the bundle went, by any channel")
     today = now().astimezone().date().isoformat() if args.in_person else None
-    written = _write_checked(path, mine.person, request.keys, today)
+    backup = request.backup_key
+    held = site.persons[mine.person].mac_backup
+    new_backup = backup is not None and held is not None and held.key is None
+    written = _write_checked(path, mine.person, request.keys, today, backup)
     for purpose, line in request.keys.items():
         _say(f"{purpose}: {_fingerprint(line)}")
+    if backup is not None:
+        _say(f"mac_backup.key: {_fingerprint(backup)}")
+    what = "the four keys" + (" and mac_backup.key" if backup is not None else "")
     try:
         store.delete(mine.ref)
     except BaseException:
         _say(f"the keys are in {PERSONS}, but the code is still in {mine.ref}: run `fundament "
              f"secret rm --site {path} {mine.ref}`")
         raise
+    if new_backup:
+        _say(f"person enrol {mine.person}: mac_backup.key is new: put its line into the "
+             "person's account at the provider, by hand (doc/operate/add-person.md, \"The "
+             "account at the provider\")")
     if written:
-        _say(f"person enrol {mine.person}: {PERSONS} holds the four keys, the code is deleted. "
+        _say(f"person enrol {mine.person}: {PERSONS} holds {what}, the code is deleted. "
              f"Commit the file, then {_converge(path, site)}")
     else:
-        _say(f"person enrol {mine.person}: nothing changed in {PERSONS}, the four keys and "
-             f"their dates are the ones it holds; the code is deleted. The broker's converge is "
-             f"still what makes new certificates: {_converge(path, site)}")
+        _say(f"person enrol {mine.person}: nothing changed in {PERSONS}, {what} and the dates "
+             f"are what it holds; the code is deleted. The broker's converge is still what "
+             f"makes new certificates: {_converge(path, site)}")
     return OK
 
 

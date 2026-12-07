@@ -136,7 +136,7 @@ first service enters itself; an older one ends its connection at either
 | operator | `fundament person invite <login>` in a directory of their own | `<login>-<site>.pledge` there, and the code as the last line of the terminal |
 | operator | send the file by mail; give the code by another way (in person, by phone), never in the same message; clear the scrollback | |
 | person | installs `pledge` and runs `pledge setup <file>`, as their page of the user guide says | `<login>-<site>.enrolment` beside the file, which they send back |
-| operator | `fundament person enrol <file>`; with the person present, `--in-person`, and compare the four fingerprints it prints with the ones on their screen before the commit | `persons.yml` holds the four keys; `fundament check`'s lines; the code is deleted. A key that did not change keeps its `verified_on`, a changed one loses it, `--in-person` dates all four; where nothing changes the file is not written and the last line says so |
+| operator | `fundament person enrol <file>`; with the person present, `--in-person`, and compare the fingerprints it prints with the ones on their screen before the commit: four, and for [a Mac's backup](#a-macs-backup) a fifth | `persons.yml` holds the keys; `fundament check`'s lines; the code is deleted. A key that did not change keeps its `verified_on`, a changed one loses it, `--in-person` dates all four; where nothing changes the file is not written and the last line says so |
 | operator | commit `persons.yml`; `fundament converge --site <site> --limit <broker host> --no-hubs` | the broker has the person's certificates; `pledge` connects at its next retry |
 | operator | where the site has persons' VPN certificates: send `<login>-<site>.vpn`, which `enrol` wrote into its `--out` (the working directory), to the person by any channel; it holds no secret | the person's `pledge` takes it and makes the VPN profiles. A person no segment admits gets no file and the run said so |
 
@@ -160,20 +160,32 @@ first service enters itself; an older one ends its connection at either
 On a site whose off-site provider states `person_backups`
 ([../model/storage.md#a-persons-mac-backup](../model/storage.md#a-persons-mac-backup)), for a
 person whose Mac is backed up. The person's `pledge` is a release that reads the bundle's `backup`
-member, or its setup refuses the whole file. fundament cannot tell that of the pinned release:
+member, or its setup refuses the whole file, and that sends `backup_key` in its enrolment request,
+or `enrol` refuses the request. fundament cannot tell either of the pinned release:
 `fundament check` lists it until you have checked it and acknowledged the line
 ([../model/findings.md#finding-mac-backup-release](../model/findings.md#finding-mac-backup-release)).
-The repository's password is made on the Mac and the bound key by `pledge`: neither is ever in
-the model, the bundle or the store.
+The repository's password is made on the Mac and is never in the model, the bundle or the store.
+The bound key is made by `pledge` and its private half stays on the Mac; its public half comes to
+the model in the enrolment request, never as a line sent or typed by hand.
 
 | Who | Do | Expect |
 |---|---|---|
 | operator | `persons.yml`: `mac_backup: {}` on the person's row; `fundament check`; commit | a `finding:` line, `mac_backup states no key`, until the key is in, and one that names the pinned `pledge` release |
-| operator | before the invite: check that the pinned release reads `backup`, as [the finding](../model/findings.md#finding-mac-backup-release) says; pin another where it does not, else acknowledge the line | `git merge-base` exits 0; the line is `acknowledged:` |
-| operator | `fundament person invite <login>` as in [Approval keys](#approval-keys) | the invite's closing lines say the bundle names the backup target; the person's setup keeps it |
-| person | in the backup app: asks for the target, makes the bound key (their yes), shows its public line and the repository password once; keeps the password in their password manager | the line `ecdsa-sha2-nistp256 AAAA...` (a Mac's `pledge` makes P-256 keys only), sent to the operator by any channel: it is public |
-| operator | `mac_backup: {key: "<the line>"}` on the row; `fundament check` | the finding for the person is gone; commit |
+| operator | before the invite: check that the pinned release reads `backup` and sends `backup_key`, as [the finding](../model/findings.md#finding-mac-backup-release) says; pin another where it does not, else acknowledge the line | `git grep` exits 0; the line is `acknowledged:` |
+| operator | `fundament person invite <login>` as in [Approval keys](#approval-keys), for a person who is set up already too | the invite's closing lines say the bundle names the backup target |
+| person | `pledge setup <file>`: it keeps the target and makes the bound key (their yes) | `<login>-<site>.enrolment`, which carries the key's public half; they send it back |
+| operator | `fundament person enrol <file>` as in [Approval keys](#approval-keys); with `--in-person`, the fifth fingerprint, `mac_backup.key`, against what `pledge keys list` on the Mac shows for the backup program's bound key | the row's `mac_backup.key` is written, the finding for the person is gone; commit |
+| person | in the backup app: it takes the target and the key from `pledge` and shows the repository password once; they keep it in their password manager | |
 | operator | at the provider, by hand ([below](#the-account-at-the-provider)) | the person's first backup logs in |
+
+- **`enrol` says the request has no `backup_key`:** the person's `pledge` does not send it. Pin
+  a release that does, have them install it, and `invite` them again.
+- **`enrol` says `mac_backup.key` is another key and is not replaced:** a new Mac, another backup
+  account or another host key of the provider makes a new bound key. Where one of these is why,
+  take `key` out of the row (`mac_backup: {}`), run `enrol` with the same file again, and replace
+  the line in the account at the provider. Where none is, do not: `invite` again.
+- The other refusals, a row and a bundle that disagree:
+  [../model/approvals.md#a-macs-backup-key](../model/approvals.md#a-macs-backup-key).
 
 ### The account at the provider
 

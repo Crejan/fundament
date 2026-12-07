@@ -1047,7 +1047,7 @@ class PersonKey:
 @dataclass(frozen=True)
 class MacBackup:
     """A person whose Mac is backed up at the site's off-site provider (the provider's
-    `person_backups`): the bound key's public half once the Mac's setup has shown it."""
+    `person_backups`): the bound key's public half once `person enrol` has written it."""
     key: str | None = None
 
 

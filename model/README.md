@@ -1014,7 +1014,7 @@ backends; `login` is `key` (default), `password`,
 `people.yml` has a `default_profile`); `quotas` `{home?, offsite?}` over the
 profile's and the provider's (the homes parent's `homes.quota`; for `offsite` the quota
 of `person_backups`); `mac_backup` `{key?}` a Mac backed up at the off-site provider (`key`: the
-bound key's public half, one line);
+bound key's public half, one line, written by `fundament person enrol`);
 `deliveries` delivery -> params over the profile's; `left` the departure
 date, set exactly when `enabled` is false (a returning person is enabled with
 `left` cleared); `mail` required where a delivery the

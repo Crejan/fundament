@@ -370,12 +370,13 @@ installing the source host puts them back. Listed only.
 ### A Mac's backup waiting for its key
 
 `mac_backup.mac_backup_findings`: one line per enabled person whose `mac_backup` states no `key`.
-The site delivers the person's backup target in their bundle and the Mac's setup then shows the
-bound key's public half, which the administrator enters; until it is in the model the account
-at the provider has no key to open it to, and the Mac's first backup waits
+The site delivers the person's backup target in their bundle, the Mac's setup sends the bound
+key's public half back in its enrolment request and `fundament person enrol` writes it, so a row
+that gets `mac_backup` after the person's setup takes a new invitation. Until the key is in the
+model the account at the provider has no key to open it to, and the Mac's first backup waits
 ([people.md#a-persons-mac-backup](people.md#a-persons-mac-backup),
 [../operate/add-person.md](../operate/add-person.md#a-macs-backup)). Not a refusal and not a
-failure of a run. Listed only: it ends when the key is entered.
+failure of a run. Listed only: it ends when the key is written.
 
 <a id="finding-preserve-keys"></a>
 ### What preserve does not take yet
@@ -393,18 +394,20 @@ the entry may run so.
 
 `approvals.mac_backup_release_findings`: one line while the broker's binding states
 `client_release` and an enabled person's row has `mac_backup`. That person's bundle carries the
-`backup` member, and a `pledge` from before the member refuses the whole bundle at setup. The
-approval tools' record has the site write the member only for a pinned release that reads it.
-fundament cannot tell that: the pin is a tag, a digest and a url, and a release names its commit
-but no list of the bundle's members it reads. So nothing is refused; the line names the pinned
-tag, and the administrator answers it:
+`backup` member. A `pledge` from before the member refuses the whole bundle at setup, and one that
+reads it but sends no `backup_key` has its request refused by `fundament person enrol`, the four
+keys with it. fundament cannot tell either: the pin is a tag, a digest and a url, and a release
+names its commit but no list of the members it reads or sends. So nothing is refused here; the
+line names the pinned tag, and the administrator answers it:
 
 1. Get the pinned release's commit: `pledge --version` of that release prints
    `(release <tag>, built from <commit>)`.
-2. In a clone of the approval tools: `git merge-base --is-ancestor 3b2686c <commit>`. Exit 0: the
-   release reads `backup`; acknowledge the line with the commit as the reason
+2. In a clone of the approval tools:
+   `git grep -qw backup_key <commit> -- crates/p-ledge/src/enrolment.rs`. Exit 0: the release
+   sends `backup_key`, and so reads `backup`; acknowledge the line with the commit as the reason
    ([acknowledged findings](#acknowledged-findings)). Exit 1: it does not; pin a release that
    does (`client_release`'s `tag`, `sha256` and `url`) before anyone with `mac_backup` is invited.
+   Any other exit: the clone does not have the commit; fetch and ask again.
 
 The line carries the tag, so the next pin makes it news again and the old entry stale. Listed
 only.

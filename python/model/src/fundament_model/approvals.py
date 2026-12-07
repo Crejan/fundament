@@ -88,6 +88,8 @@ def _held(site: Site) -> list[tuple[str, str]]:
     """Every key line the site holds that is not an approval key, with its owner."""
     out = [(f"person {p.login}'s login key", k) for p in site.persons.values()
            for k in p.keys]
+    out += [(f"person {p.login}'s mac_backup key", p.mac_backup.key)
+            for p in site.persons.values() if p.mac_backup and p.mac_backup.key]
     out += [(f"account {a.name}'s pubkey", a.pubkey) for a in active_accounts(site).values()
             if a.pubkey]
     out += [("the automation key", site.automation_public)] if site.automation_public else []
@@ -105,8 +107,8 @@ def _held(site: Site) -> list[tuple[str, str]]:
 
 
 def check_approval_keys(site: Site) -> list[str]:
-    """No approval key is another person's approval key, a login key of any person, an
-    account's pubkey or a public half the site holds; disabled persons count."""
+    """No approval key is another person's approval key, a login key or a Mac's backup key of
+    any person, an account's pubkey or a public half the site holds; disabled persons count."""
     held: dict[str, str] = {}
     for owner, line in _held(site):
         if (same := _same(line)) is not None:
@@ -308,17 +310,14 @@ def release_pin(site: Site) -> dict[str, str] | None:
     return {"tag": release["tag"], "sha256": f"sha256:{release['sha256']}"}
 
 
-# The approval tools' commit from which `pledge` reads a bundle's `backup` member.
-BACKUP_READ_SINCE = "3b2686c"
-
-
 def mac_backup_release(tag: str) -> str:
     """What a site is told of its pin where a bundle names a backup. Not a refusal: the pin is a
     tag and a digest, and a release states no list of the members it reads."""
     return (f"pledge release {tag} (client_release): fundament cannot tell whether it reads a "
-            "bundle's `backup` member, which a person with mac_backup gets, and a pledge that "
-            "does not refuses the whole bundle; pin a release built from the approval tools' "
-            f"commit {BACKUP_READ_SINCE} or later (`pledge --version` names the commit)")
+            "bundle's `backup` member and sends the enrolment request's `backup_key`, as a "
+            "person with mac_backup needs: a pledge that does not read the one refuses the whole "
+            "bundle, and `person enrol` refuses the request of one that does not send the other; "
+            "pin a release that does both (doc/model/findings.md says how to tell)")
 
 
 def mac_backup_release_findings(site: Site) -> list[str]:

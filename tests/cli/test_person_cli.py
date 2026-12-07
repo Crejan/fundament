@@ -26,9 +26,16 @@ from secret_fakes import MemoryProvider, home_at
 
 from fundament_cli import enrolment, person
 from fundament_model import load_site
+from fundament_model.mac_backup import mac_backup_findings
 from fundament_model.secret_site import view
 from fundament_secrets import Store, StoreConfig
-from fundament_secrets.generators import SshCa, SshKey, X509Ca
+from fundament_secrets.generators import (
+    SshCa,
+    SshKey,
+    X509Ca,
+    ssh_fingerprint,
+    ssh_public_key,
+)
 from fundament_secrets.provider import AGENT_SESSION
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,9 +66,18 @@ def line(data: dict) -> bytes:
     return json.dumps(data, separators=(",", ":")).encode()
 
 
-def public() -> str:
-    return ed25519.Ed25519PrivateKey.generate().public_key().public_bytes(
+def key_line(key) -> str:
+    return key.public_key().public_bytes(
         serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH).decode()
+
+
+def public() -> str:
+    return key_line(ed25519.Ed25519PrivateKey.generate())
+
+
+def bound_key() -> str:
+    """The line of a bound key as a Mac's key hardware makes one: P-256."""
+    return key_line(ec.generate_private_key(ec.SECP256R1()))
 
 
 class Pki:
@@ -214,6 +230,8 @@ class World:
         keys = {p: public() for p in PURPOSES[:3]}
         keys["connection"] = self.key_file.with_suffix(".pub").read_text().strip()
         asked = {"vpn_request": b64(self.vpn_der)} if "vpn" in said else {}
+        if "backup" in said:
+            asked["backup_key"] = bound_key()
         return {"v": 1, "type": "enrolment", "site": said["site"], "person": said["person"],
                 "invite": said["invite"], "bundle": f"sha256:{digest.finalize().hex()}",
                 "at": "2026-11-30T12:00:00Z", "keys": keys, **asked, **changes}
@@ -550,6 +568,99 @@ def test_a_changed_key_alone_loses_its_date_and_in_person_dates_all_four(world, 
                              "--in-person")
     assert code == 0, said
     assert _dates(world) == dict.fromkeys(PURPOSES, "2026-12-01")
+
+
+# -- enrol: a Mac's backup key -----------------------------------------------------------------
+
+
+def _mac(world: World) -> str | None:
+    return load_site(world.site).persons["carol"].mac_backup.key
+
+
+def test_a_macs_backup_key_enters_the_model_only_through_a_verified_enrolment(world):
+    _deliver_backup(world)
+    world.invite()
+    document = world.document()
+    bound = document["backup_key"]
+    # The tag and the signature are over the document, the member with it.
+    world.refuses(world.request(document, key=SECOND_KEY), "under no open invitation")
+    world.refuses(world.request({**document, "backup_key": bound_key()},
+                                signature=world.sign(line(document))),
+                  "the signature does not verify")
+    for other, why in (
+            (public(), "backup_key is not a key line `ecdsa-sha2-nistp256"),
+            (f"{bound} laptop", "backup_key is not a key line"),
+            (key_line(world.vpn_key), "backup_key is the key of vpn_request")):
+        world.refuses(world.request({**document, "backup_key": other}), why)
+    keys = {**document["keys"], "delegation": bound}
+    world.refuses(world.request({**document, "keys": keys}), "backup_key is one of the four")
+    without = {name: said for name, said in document.items() if name != "backup_key"}
+    world.refuses(world.request(without), "the request has no backup_key")
+    # A key the site holds as another's approval key.
+    persons = (world.site / "persons.yml").read_bytes()
+    data = yaml.safe_load(persons)
+    taken = bound_key()
+    data["dave"]["approval_keys"] = {p: {"key": taken if p == "confirmed" else public()}
+                                     for p in PURPOSES}
+    (world.site / "persons.yml").write_text(yaml.safe_dump(data, sort_keys=False))
+    world.refuses(world.request({**document, "backup_key": taken}),
+                  "the site does not load with these keys")
+    (world.site / "persons.yml").write_bytes(persons)
+    assert _mac(world) is None and mac_backup_findings(load_site(world.site))
+
+    code, said = world.enrol(world.request(document))
+    assert code == 0, said
+    assert _mac(world) == bound and not mac_backup_findings(load_site(world.site))
+    fingerprint = ssh_fingerprint(ssh_public_key(bound))
+    assert f"mac_backup.key: {fingerprint}" in said and "at the provider" in said
+    assert (world.site / "persons.yml").read_text().endswith("# The end of the people.\n")
+
+
+def test_a_mac_backup_key_the_row_states_is_never_replaced(world):
+    _deliver_backup(world)
+    world.invite()
+    first = world.document()
+    assert world.enrol(world.request(first))[0] == 0
+    held = (world.site / "persons.yml").read_bytes()
+
+    world.invite()
+    other = world.document(keys=first["keys"])
+    world.refuses(world.request(other, key=SECOND_KEY),
+                  f"mac_backup.key ({ssh_fingerprint(ssh_public_key(first['backup_key']))}) is "
+                  "another key")
+    again = {**other, "backup_key": first["backup_key"]}
+    code, said = world.enrol(world.request(again, key=SECOND_KEY))
+    assert code == 0, said
+    assert (world.site / "persons.yml").read_bytes() == held and "at the provider" not in said
+
+    # Taken out of the row by hand, the next request's key is written.
+    (world.site / "persons.yml").write_bytes(
+        held.replace(f"{{key: {first['backup_key']}}}".encode(), b"{}"))
+    world.invite()
+    new = world.document(keys=first["keys"])
+    code, said = world.enrol(world.request(new, key=THIRD_KEY))
+    assert code == 0, said
+    assert _mac(world) == new["backup_key"]
+
+
+def test_a_request_and_a_row_that_disagree_about_a_mac_backup_are_refused(world):
+    persons = world.site / "persons.yml"
+    without_row = persons.read_text()
+    _deliver_backup(world)
+    with_row = persons.read_text()
+
+    persons.write_text(without_row)
+    world.invite()
+    plain = world.document()
+    world.refuses(world.request({**plain, "backup_key": bound_key()}),
+                  "has no backup member")
+    persons.write_text(with_row)
+    world.refuses(world.request(plain), "its bundle was made before the row did")
+
+    world.invite()
+    document = world.document()
+    persons.write_text(without_row)
+    world.refuses(world.request(document, key=SECOND_KEY), "carol's row states no mac_backup")
 
 
 def test_the_slot_is_the_persons_alone_and_no_gate_asks_for_it(template):

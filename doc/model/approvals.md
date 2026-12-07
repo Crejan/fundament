@@ -434,9 +434,10 @@ member their accepted record `a-mac-gets-its-backup-target-from-the-site-bundle`
   where `host_key` is the key of one of the bundle's anchors, and left out, never `null`, for
   every other person. It holds no secret and no key of the person; its tag under the code is
   what makes it good. A `pledge` that does not read `backup` refuses the whole bundle (an
-  unknown member). fundament cannot tell whether the pinned release reads it, so it writes the
-  member and refuses nothing: the invite names the pinned tag and the commit a release is built
-  from at least, `fundament check` lists the same
+  unknown member), and `enrol` refuses the request of one that does not send `backup_key` back.
+  fundament cannot tell either of the pinned release, so it writes the
+  member and refuses nothing here: the invite names the pinned tag and both needs,
+  `fundament check` lists the same
   ([findings.md#finding-mac-backup-release](findings.md#finding-mac-backup-release)), and the
   invitation's record (`person/<login>/setup-code`) says whether the bundle had `vpn` and
   `backup`. An invitation made before the record had `backup` is refused by `enrol`: invite the
@@ -454,22 +455,29 @@ none unknown), and a refusal never repeats a value of it. In this order:
 
 1. The tag, in constant time, against the open invitations of the site. Nothing
    of the document is read before one verifies.
-2. The document: its form, and four different keys.
+2. The document: its form, and four different keys. A `backup_key`, the public half of the
+   bound key a Mac made for its backup, is one `ecdsa-sha2-nistp256 <base64>` line, none of the
+   four keys and not the key of `vpn_request`. The tag and the signature cover it as the rest of
+   the document.
 3. Its signature by the connection key in it (`ssh-keygen -Y verify`, the plain
    key, so a signature that carries a certificate is refused).
 4. `site`, `person`, `invite` and `bundle` are those the code was made for.
 5. `expires` is ahead, by the controller's clock.
 6. The person is in `persons.yml` and enabled.
-7. Where the request has a `vpn_request` (exactly when the bundle had a `vpn`): the holder of the
+7. `backup_key` is there exactly when the bundle had `backup` and the person's row states
+   `mac_backup`; a `mac_backup.key` the row states is the same key
+   ([A Mac's backup key](#a-macs-backup-key)).
+8. Where the request has a `vpn_request` (exactly when the bundle had a `vpn`): the holder of the
    memberships is asked, the signer signs, the answer is checked, and `<login>-<site>.vpn` is
    written into `--out` (the working directory). A person no segment admits gets no file; no
    answer or a failed signature refuses the run, keeps the code and writes nothing
    ([../network.md](../network.md#a-persons-vpn-certificate-at-enrolment)).
-8. The four rows of `approval_keys` are written, comments and order kept, and
+9. The four rows of `approval_keys` are written, a `backup_key` as `mac_backup.key` of
+   the same row, comments and order kept, and
    `fundament check` runs. A site that does not load with them (a key the site
    holds already) gets the file back as it was, and the code is kept. Findings
    do not stop it.
-9. The code is deleted, so a second request finds none.
+10. The code is deleted, so a second request finds none.
 
 A refusal changes nothing. `--in-person` writes today as `verified_on` beside
 each of the four keys, the date it was compared with its owner. Without it a key
@@ -479,8 +487,31 @@ loses it. The lines compare exactly: the tools write a key one way only,
 the same four keys) where no key and no date changes writes nothing:
 `persons.yml` stays byte for byte, no check runs, and the last line says that
 nothing changed and that the broker's converge is still what makes new
-certificates. The command prints the four fingerprints to compare in every case
-and never commits.
+certificates. The command prints the four fingerprints to compare, and a fifth,
+`mac_backup.key`, for a request with `backup_key`, in every case, and never commits.
+
+### A Mac's backup key
+
+`enrol` is the one way a Mac's backup key enters the model: it writes `backup_key` into a
+`mac_backup` that states no `key`, under the checks above, and nobody types or sends a key line.
+The key has the assurance of the four: it comes from whoever holds bundle and code, and
+`--in-person` is the comparison of its fingerprint with what the person's machine shows. No date
+is recorded for it, and nothing the site can check says the key is in the Mac's key hardware. As
+an approval key is no other key of the site, a site where one is also a `mac_backup.key` does not
+load. What is refused, each changing nothing and keeping the code:
+
+| Case | `person enrol` says |
+|---|---|
+| the bundle had `backup`, the request has no `backup_key`: a `pledge` that does not send it | `the request has no backup_key, and the bundle it answers has a backup member` |
+| the request has a `backup_key`, the bundle had no `backup` | `the request has a backup_key, and the bundle it answers has no backup member` |
+| the row states `mac_backup` since the invitation was made | `<login>'s row states mac_backup, and the request has no backup_key` |
+| the row no longer states `mac_backup` | `the request has a backup_key, and <login>'s row states no mac_backup` |
+| the row's `key` is another key (compared as keys, not as lines) | `<login>'s mac_backup.key (<its fingerprint>) is another key than the request's backup_key, and is not replaced` |
+
+A new Mac, another backup account and another host key of the provider each make a new bound key.
+The operator then takes `key` out of the row (`mac_backup: {}`), runs `enrol` with the same file
+again and replaces the line in the account at the provider. A `key` that is the request's stays as
+it is spelled.
 
 Then the operator commits `persons.yml` and converges the broker
 (`--limit <broker host> --no-hubs`): the approvals CA certifies `confirmed` and

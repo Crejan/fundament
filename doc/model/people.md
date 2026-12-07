@@ -237,7 +237,7 @@ directory's or the provider's key list) can reach it. Refused at load:
   `ecdsa-sha2-nistp256`, the two the approval system certifies;
 - two purposes of one person with one key: a service tells a confirmed approval
   from an automatic one only by the name in the certificate;
-- an approval key that is a login key of any person, an account's `pubkey`,
+- an approval key that is a login key or a `mac_backup.key` of any person, an account's `pubkey`,
   another person's approval key, or a public half the site holds (automation,
   account, node, cluster, SSH host and carrier keys, the site's SSH
   CA, the approvals CA, the broker's signing key). Keys compare by type and blob, so a comment changes nothing; a leaver's
@@ -556,9 +556,11 @@ hyphens, at most 63).
 `mac_backup: {key?}` in a person's row says the person's Mac is backed up at the off-site
 provider, which states the account, the path and the limits once
 ([storage.md#a-persons-mac-backup](storage.md#a-persons-mac-backup)); `mac_backup: {}` is the
-row before the Mac has shown its key. `key` is the bound key's public half, one `authorized_keys`
-line (`ecdsa-sha2-nistp256` from a Mac), which the person's `pledge` makes for the backup program
-and the Mac's setup shows; it is public and the only value of the Mac's backup the model holds.
+row before the Mac's enrolment. `key` is the bound key's public half, one `authorized_keys`
+line (`ecdsa-sha2-nistp256` from a Mac), which the person's `pledge` makes for the backup program;
+`fundament person enrol` writes it from the Mac's enrolment request
+([approvals.md#a-macs-backup-key](approvals.md#a-macs-backup-key)). It is public and the only
+value of the Mac's backup the model holds.
 The load refuses a row with `mac_backup` where no provider states `person_backups`, and a key that
 is no public key line.
 Until `key` is there `fundament check` lists the person

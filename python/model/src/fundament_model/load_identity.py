@@ -423,8 +423,8 @@ def _quotas(c: Check, raw: Any, where: str) -> dict[str, str]:
 
 
 def _mac_backup(c: Check, raw: Any, where: str) -> MacBackup | None:
-    """`mac_backup: {key?}`: the person's Mac is backed up; the key, the bound key's one line
-    from the Mac's setup, comes once it has shown it."""
+    """`mac_backup: {key?}`: the person's Mac is backed up; the key, the bound key's one line,
+    is written by `person enrol` from the Mac's enrolment request."""
     here = f"{where} mac_backup"
     if raw is None or not c.mapping(raw, here, (), ("key",)):
         return None

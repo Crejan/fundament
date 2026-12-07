@@ -148,7 +148,8 @@ def default_quota(site: Site) -> str | None:
 def mac_backup_findings(site: Site) -> list[str]:
     """One line per enabled person whose Mac is to be backed up and whose bound key's line is
     not in the model yet: the account cannot be opened to the Mac before it."""
-    return [f"person {p.login}: mac_backup states no key; the Mac's setup shows the bound key's "
-            "line, which goes into its `key` (doc/operate/add-person.md)"
+    return [f"person {p.login}: mac_backup states no key; `fundament person enrol` writes it "
+            "from the Mac's enrolment request, which answers an invitation made while the row "
+            "states mac_backup (doc/operate/add-person.md)"
             for p in sorted(site.persons.values(), key=lambda p: p.login)
             if p.enabled and p.mac_backup is not None and p.mac_backup.key is None]

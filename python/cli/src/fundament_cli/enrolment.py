@@ -158,6 +158,15 @@ def _keys(value: Any, name: str) -> dict[str, str]:
     return keys
 
 
+def _backup_key(value: Any, name: str) -> str:
+    """The bound key a Mac's backup logs in with: a Mac's key hardware makes P-256 only."""
+    kind = "ecdsa-sha2-nistp256"
+    key = ssh_public_key(value) if isinstance(value, str) else None
+    if key is None or ssh_line(key) != value or value.split()[0] != kind:
+        raise Invalid(f"the member {name} is not a key line `{kind} <base64>`")
+    return value
+
+
 def _number(low: int, high: int) -> Callable[[Any, str], int]:
     def kind(value: Any, name: str) -> int:
         if type(value) is not int or not low <= value <= high:
@@ -199,7 +208,8 @@ BUNDLE_MEMBERS = (
 REQUEST_MEMBERS = (
     Member("v", _is(1)), Member("type", _is("enrolment")), *_WHOSE,
     Member("bundle", _HASHED), Member("at", _time), Member("keys", _keys),
-    Member("vpn_request", _base64, required=False))
+    Member("vpn_request", _base64, required=False),
+    Member("backup_key", _backup_key, required=False))
 ENVELOPE_MEMBERS = (Member("doc", _base64), Member("doc_sig", _base64), Member("mac", _base64))
 
 
@@ -261,6 +271,7 @@ class Enrolment:
     bundle: str
     keys: dict[str, str]  # purpose -> key line
     vpn_request: x509.CertificateSigningRequest | None = None
+    backup_key: str | None = None  # the bound key's line, of a bundle with `backup`
 
 
 def _read(raw: bytes, limit: int, what: str, members: tuple[Member, ...]) -> dict[str, Any]:
@@ -298,8 +309,14 @@ def read_document(doc: bytes) -> Enrolment:
     said = _read(doc, MAX_DOC, "the document", REQUEST_MEMBERS)
     request = vpn_request(base64.b64decode(said["vpn_request"]), said["person"],
                           said["keys"].values()) if "vpn_request" in said else None
+    backup = said.get("backup_key")
+    if backup in said["keys"].values():
+        raise Invalid("the member backup_key is one of the four keys")
+    if backup and request and ssh_line(request.public_key()) == backup:
+        raise Invalid("the member backup_key is the key of vpn_request")
     return Enrolment(site=said["site"], person=said["person"], invite=said["invite"],
-                     bundle=said["bundle"], keys=said["keys"], vpn_request=request)
+                     bundle=said["bundle"], keys=said["keys"], vpn_request=request,
+                     backup_key=backup)
 
 
 def vpn_request(der: bytes, person: str, keys: Any) -> x509.CertificateSigningRequest:
