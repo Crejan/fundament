@@ -36,7 +36,11 @@ site's inventory needs it, never designed ahead.
   to use. A site task starts there, not at `doc/model/index.md`.
 - `doc/generated/reference/catalogue/` (`make docs`) - every class, service type,
   profile, predicate, binding and flow kind with what it is for. Look there before
-  designing; a new one is a question to the operator.
+  designing. A new one that works out a decision of the operator is decided by the
+  mayor and named in the mayor's report (a builder names it to the mayor at the
+  hand-over, as a choice); one that sets direction is a question to the operator. Take
+  care with a new word: choose a name that can be searched for, so that in doubt it
+  can still be found and replaced later.
 - `tests/` - contract tests, with fixture sites that name nobody.
 - `tools/` - stdlib-only programs make and the hooks run: `guard.py`, `worktree.py`.
 - `.claude/` - tracked: `skills/fundament/` the repository plugin (the builder, the
