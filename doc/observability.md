@@ -90,12 +90,18 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
   Restore test: `fundament_restore_test_*`. The `zfs-backup` pack and dashboard read exactly
   these; the probe's unit is `fundament-offsite-quota.service`.
 - **Backup pairs.** The `backup` pack selects `target="<kind>:<name>"`, the storage program's
-  label, and reads `settings.stale_after` and `settings.runbook`.
+  label, and reads `settings.stale_after` and `settings.runbook`. It has rules only for an entry
+  whose host installs its units: none on a host with `backup_writer: false`, none while the entry
+  waits for planned hosts.
 - **Backup jobs.** A scheduled `prune`, `check` and `verify` writes no ledger: the `backup` pack
-  reads its unit's `fundament_job_last_run`, on either engine. `BackupJobStale` fires past the
-  block's own `stale_after`, `BackupJobMetricsMissing` where the unit never published a run. A
-  run that fails is `SystemdServiceFailed`. A host with `backup_writer: false` has no such unit
-  and no such rule.
+  reads its unit's `fundament_job_last_run` and `fundament_job_last_success`, on either engine.
+  One fault raises one of three: `BackupJobMetricsMissing` where the unit never published a run,
+  `BackupJobStale` where the last run is older than the block's own `stale_after`,
+  `BackupJobNoRecentSuccess` where it still runs, the last run failed and none succeeded within
+  `stale_after` (a job that never succeeded: from an hour after its first failed run). A failed
+  run is also `SystemdServiceFailed`, until a reboot or `systemctl reset-failed`. The last success
+  is read from the metric server's history, `stale_after` back: where that history is gone, a
+  failing job alerts at once.
 - **Off-site on a dashboard.** A backup entry whose target is a repository labels its run's
   `fundament_job_*` series `offsite_provider=<provider>`; the dashboards select by it, never by
   an entry's name, and show an entry from its first run on.

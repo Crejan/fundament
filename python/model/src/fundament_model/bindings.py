@@ -3475,12 +3475,15 @@ def _pack_host(site: Site, pack: str, sources: tuple[str, ...]) -> str:
     return hosts[0] if hosts else ""
 
 
-def _watched_verbs(site: Site, entry: BackupEntry) -> list[dict[str, Any]]:
-    """The entry's prune, check and verify units as the `backup` pack watches them; none where
-    its host installs none (a non-writer, an entry waiting for planned hosts)."""
-    if entry not in backups_on(site, entry.host) or not _level_value(
-            site, entry.host, f"{ROLES_STORAGE}.backup.backup_writer"):
-        return []
+def _has_units(site: Site, entry: BackupEntry) -> bool:
+    """Whether the entry's host installs its units: not a non-writer, and not while the entry
+    waits for planned hosts. The `backup` pack watches no other entry."""
+    return entry in backups_on(site, entry.host) and bool(
+        _level_value(site, entry.host, f"{ROLES_STORAGE}.backup.backup_writer"))
+
+
+def _watched_verbs(entry: BackupEntry) -> list[dict[str, Any]]:
+    """The entry's prune, check and verify units as the `backup` pack watches them."""
     return [{"verb": verb, "stem": name, "unit": f"{name}.service", "stale_after": stale_after,
              "stale_seconds": _seconds(stale_after, f"backup {entry.name} {verb}")}
             for verb, name, stale_after in backup_plan.verb_jobs(entry)]
@@ -3538,8 +3541,8 @@ def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
             "runbook": str(e.settings.get("runbook") or base),
             # preserve publishes no result of a check yet: no rule that could never fire
             "check": e.check is not None and not backup_plan.is_preserve(e),
-            "jobs": _watched_verbs(site, e),
-        } for name, e in site.backups.entries.items()},
+            "jobs": _watched_verbs(e),
+        } for name, e in site.backups.entries.items() if _has_units(site, e)},
         "prometheus_runbook_base": base,
     }
 

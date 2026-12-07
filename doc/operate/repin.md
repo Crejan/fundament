@@ -1155,6 +1155,18 @@ person sees no change. A site with one:
 | a key line a person sends by hand | not entered any more |
 | a `mac_backup.key` that is also an approval key | refused at load |
 
+### A backup job that keeps failing stays alerted; no rules where no unit is
+
+From the release where the `backup` rule pack has `BackupJobNoRecentSuccess`
+([../observability.md#agreed-with-fundamentstorage](../observability.md#agreed-with-fundamentstorage)).
+No file changes.
+
+| File or step | Change |
+|---|---|
+| the converge | the metrics server |
+| `BackupJobNoRecentSuccess`, from an hour after it | a `prune`, `check` or `verify` failed on its last run and none succeeded within its `stale_after`, however long ago systemd forgot it: `journalctl -u backup-<entry>-<verb>.service` on the backup host says why; on a pool class, a `check` or `verify` that found no drive attached is such a failure. It clears with a successful run of the unit (`systemctl start --no-block backup-<entry>-<verb>.service`, which does the job's real work), not with the program run by hand |
+| `BackupPairStale`, `BackupPairNeverSucceeded`, `BackupPairMetricsMissing` of an entry on a host with `backup_writer: false`, or waiting for planned hosts | these resolve and do not return: that host installs no run unit, so nothing there is watched |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

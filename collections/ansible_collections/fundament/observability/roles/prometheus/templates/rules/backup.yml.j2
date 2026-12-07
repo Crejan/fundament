@@ -1,7 +1,9 @@
 # Rule pack backup, generated from the model's backups: freshness per source and target,
 # never an aggregate. Producer: fundament-backup, or preserve for an entry on that engine.
 # The run is watched by its ledger; the scheduled prune, check and verify write none, so
-# they are watched by the series every monitored job publishes, whatever the engine.
+# they are watched by the series every monitored job publishes, whatever the engine. Only an
+# entry whose host installs its units is here. Of the three job rules one fault raises one:
+# no series (MetricsMissing), no run (Stale), runs but no success (NoRecentSuccess).
 groups:
   - name: backup_alerts
     rules:
@@ -55,7 +57,8 @@ groups:
       - alert: BackupCheckCompleted
         # Not a fault: the announcement of a finished check, for an hour, and
         # the only one - a backup role sends no notification of its own. A
-        # check that failed is SystemdServiceFailed as well.
+        # check that failed is SystemdServiceFailed as well, and in time
+        # BackupJobNoRecentSuccess.
         expr: |
           fundament_backup_check_duration_seconds{instance="{{ entry.host }}", backup="{{ name }}"}
           and on(instance, backup) (time() - fundament_backup_check_last_run_timestamp_seconds < 3600)
@@ -74,8 +77,7 @@ groups:
 {% for job in entry.jobs %}
 {% set unit = 'unit="' ~ job.unit ~ '", instance="' ~ entry.host ~ '"' %}
       - alert: BackupJobStale
-        # The age of the last run, whatever its outcome: a run that fails leaves its unit
-        # failed, which is SystemdServiceFailed.
+        # The age of the last run, whatever its outcome.
         expr: time() - fundament_job_last_run{ {{- unit -}} } > {{ job.stale_seconds }}
         for: 1h
         labels:
@@ -103,6 +105,30 @@ groups:
             Either it has not run since it was installed (`systemctl start --no-block
             {{ job.unit }}` on {{ entry.host }}, or wait for its schedule) or the unit is
             not installed at all.
+
+      - alert: BackupJobNoRecentSuccess
+        # Read from the textfile series, which outlive a reboot and a reset-failed;
+        # SystemdServiceFailed does not. The success series is 0 or 1, so the last success is
+        # the newest run time seen beside a 1. The second line hands a job that stopped
+        # running to BackupJobStale, as that one starts to fire (its `for`).
+        expr: |
+          fundament_job_last_success{ {{- unit -}} } == 0
+          and on(instance, unit) time() - fundament_job_last_run{ {{- unit -}} } <= {{ job.stale_seconds + 3600 }}
+          unless on(instance, unit) time() - max_over_time((
+              fundament_job_last_run{ {{- unit -}} } and fundament_job_last_success{ {{- unit -}} } == 1
+            )[{{ job.stale_seconds }}s:5m]) <= {{ job.stale_seconds }}
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ entry.runbook }}"
+          summary: "The {{ job.verb }} of backup {{ name }} on {{ entry.host }} runs but has not succeeded in {{ job.stale_after }} ({{ job.unit }})"
+          description: >-
+            Its last run failed, and no run within {{ job.stale_after }} succeeded:
+            `journalctl -u {{ job.unit }}` on {{ entry.host }} says why. A reboot or
+            `systemctl reset-failed` clears the failed unit, not this; a successful run of the
+            unit does (`systemctl start --no-block {{ job.unit }}`), the program run by hand
+            does not.
 
 {% endfor %}
 {% else %}
