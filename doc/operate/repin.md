@@ -1021,9 +1021,8 @@ concerns a site with a `cloud_vm`.
 
 From the release where a backup entry takes `engine: preserve`
 ([../storage.md#preserve](../storage.md#preserve)). A site that writes the word nowhere changes
-nothing: its entries stay on `fundament-backup` and restic, with the same units and series. The
-role installs preserve for such an entry and does not reprovision it yet, so do not write the word
-before a release does that too. Once it does:
+nothing: its entries stay on `fundament-backup` and restic, with the same units and series. A site
+that writes it:
 
 | File or step | Change |
 |---|---|
@@ -1032,6 +1031,8 @@ before a release does that too. Once it does:
 | the host | glibc 2.41 or later (the archive is built on Debian 13), x86_64: the converge proves `preserve --version` and refuses an older one |
 | `backups.yml`, that entry's `prune.keep` | no `unlimited`, `within` in whole days, no count of 0: refused otherwise |
 | `backups.yml`, a service entry with `verify` | `list_command` stated |
+| the converge of such a host | it makes the entry's repository where there is none, a tree's too, so no `restic init` by hand; a fresh service restores or bootstraps there ([../storage.md#preserve](../storage.md#preserve)). A provider that cannot be reached fails it on a host new to the repository (a service without its guard file, a tree that never backed up) |
+| an entry that already ran under `fundament-backup` on the host, a failed run included | before the converge, operator, on the host as root: `mv /var/lib/node_exporter/textfile/fundament_backup_ENTRY.prom /root/fundament_backup_ENTRY.prom.kit` (another directory where the site sets `host_kit_textfile_dir`); preserve refuses that ledger and the converge fails on it |
 | `fundament check` | a `finding:` line per such entry that states an upload limit or its hours, `max_repack` or a check: preserve does not take them yet; acknowledge it where the entry may run so |
 | a tree with a `.backup_excludes` in its root | preserve does not read it yet: the tree is stored whole |
 | the site's pages for its operator | `preserve snapshots` and `preserve restore` for these entries, no `mount`; a host whose entries are all preserve's has no `fundament-backup`, and one without a restic entry of the kit has no `restic` |

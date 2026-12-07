@@ -2445,9 +2445,11 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
         "backup_repositories": repos,
         "backup_known_hosts": known_hosts,
         "backup_keep_files": backup_plan.keep_files(site, host, sorted(jobs)),
-        # the kit's verb, which reads backup.json: preserve's entries are not in it
+        # the kit's verb, which reads backup.json; preserve's are every entry of backup_preserve
         "backup_reprovision": sorted(e.name for e in entries if e.source[0] == "service"
                                      and not backup_plan.is_preserve(e)),
+        "backup_read_lock_wait": backup_plan.seconds(
+            backup_plan.defaults_of(site)["read_lock_wait"], "backups.yml read_lock_wait"),
         "backup_has_verify": any(e.verify for e in entries),
         "backup_has_zfs": has_zfs,
         "backup_key_files": [f"{key_dir}/{p}.key" for p in backup_plan.key_pools(site, host)],

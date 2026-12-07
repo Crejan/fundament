@@ -12,11 +12,12 @@ Inputs: bound, see `meta/fundament.yml` (`backup_preserve_release`: `backups.yml
 schedule.
 
 Traps: a lock not had is exit 75, never a skip. A fresh service restores or aborts, and
-bootstraps empty only on a proven-empty repository: `fundament-backup reprovision`. A scheduled
-run never initialises a repository. `backup-*` units and `fundament_backup_*` metric files are
-this role's namespace: the sweep removes what no entry accounts for. A repository without
-`known_hosts` fails: BatchMode refuses an unknown host. Sanoid prunes a destination by name: a
-new rotation drive goes into the pool class's numbers. An entry on `engine: preserve` gets no
-reprovision yet (`doc/storage.md#preserve`). preserve's archive is built on Debian 13: an older
-glibc fails the converge. restic goes from a host no entry needs it on, the kit's link and
+bootstraps empty only on a proven-empty repository: `fundament-backup reprovision`, or
+`preserve reprovision`, which the converge runs for every preserve entry. A scheduled run never
+initialises a repository; one the kit writes for `tree` or `zfs` entries alone is made by hand.
+`backup-*` units and `fundament_backup_*` metric files are this role's namespace: the sweep removes
+what no entry accounts for. A repository without `known_hosts` fails: BatchMode refuses an unknown
+host. Sanoid prunes a destination by name: a new rotation drive goes into the pool class's numbers.
+A converge passes an established preserve repository it cannot look at, with a `WARNING:`.
+preserve's archive is built on Debian 13: an older glibc fails the converge. restic goes from a host no entry needs it on, the kit's link and
 `backup.json` where every entry is preserve's.

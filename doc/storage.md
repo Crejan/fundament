@@ -238,8 +238,8 @@ on that engine ([below](#preserve)), the monitored jobs, the sanoid sections and
 differently. The role installs the pinned restic for the kit's restic entries and
 [preserve](#preserve) for its own, delivers each repository's key and password with
 `secret_file`, pins the providers' host keys in `/etc/fundament/backup/known_hosts`, links the kit's
-`fundament-backup` to `/usr/local/sbin`, reprovisions the kit's service entries, sets up sanoid and the status
-collector for ZFS sources, the restore-test register and the quota probe of a `zfs-host` provider
+`fundament-backup` to `/usr/local/sbin`, [reprovisions](#preserve) every entry of preserve's and the
+kit's service entries, sets up sanoid and the status collector for ZFS sources, the restore-test register and the quota probe of a `zfs-host` provider
 with a `telemetry_command`, sweeps what no entry accounts for, and hands the jobs to
 `fundament.linux.monitored_job`. The units are in `operations.monitored_units`, so the failed-unit
 alert sees them.
@@ -316,9 +316,6 @@ engine is never a default: write it only for a repository no restic has written,
 writing and pruning beside what restic wrote is not shown to work. Every entry of one repository
 states it, or none does.
 
-**The role does not reprovision such entries yet**: an entry has its file and its units, and
-nothing at converge makes or restores its repository.
-
 The role installs preserve from procession's Linux archive, which the site pins in `backups.yml`
 per architecture, `path` (on the controller) or `url`, and the `sha256` of the release's
 `SHA256SUMS`:
@@ -355,6 +352,18 @@ preserve's keys. Each unit names it:
   (`/var/lib/x` is `var-lib-x`); the target is the repository's name. The freshness series carry
   those, so their `target` is `<repository>`, not `restic:<repository>`, and the alert rules follow.
   The lock file is the one `fundament-backup` takes for the repository.
+- At converge, before any unit exists, the role runs
+  `preserve reprovision <repository> --config <file> --format json` for every such entry, a tree's
+  too, waiting `read_lock_wait` for the repository's lock. It makes the repository only where it is
+  proven absent. A fresh service (no guard file) restores the latest snapshot of the entry through
+  the type's `guard` and `load`, or bootstraps empty on a repository that holds none; neither the
+  restore nor the programs have a deadline. A service that has its guard and no snapshot is backed
+  up at once, and the converge asserts that `preserve snapshots` then lists one. A dry run only
+  names what it would ask.
+- A repository that cannot be looked at (the provider is unreachable, a login or a host key is
+  refused) fails the converge, unless every pair of the file has backed up before (a service by its
+  guard, a tree by a success in its ledger): then nothing changes, and the converge goes on with a
+  `WARNING:` that names the entry and the repository. A lock not had is exit 75, naming the holder.
 - Unlike under `fundament-backup`, a tree takes a `verify`: one file of the latest snapshot is
   compared with the live tree.
 - Refused at load: `prune.keep` with `unlimited`, a `within` that is not whole days or a count of 0

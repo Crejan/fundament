@@ -5,8 +5,8 @@ argument_specs:
     description:
     - Installs preserve for its entries and the pinned restic for the kit's restic entries, the
       repository secrets, the settings of fundament-backup and preserve's files, one monitored
-      job per unit, sanoid and the collectors; restores a fresh service of the kit's entries
-      first.
+      job per unit, sanoid and the collectors; first reprovisions every preserve entry and the
+      kit's service entries.
     options:
       backup_settings:
         type: dict
@@ -47,6 +47,12 @@ argument_specs:
         required: true
         description: Entries of a service the kit runs, restored or proven empty first. Bound.
         elements: str
+      backup_read_lock_wait:
+        type: int
+        required: true
+        description: >-
+          Seconds preserve waits at converge for a repository's lock (backups.yml
+          read_lock_wait). Bound.
       backup_has_verify:
         type: bool
         required: true

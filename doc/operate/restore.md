@@ -27,9 +27,10 @@ dataset, a service's database. Those come from the backups below.
 | the appliance's configuration (`host/<fw>/config-snapshot` in the secret store) | `fundament.network.opnsense_converge`, before and after each run's writes | none. Restoring is by hand: [below](#the-appliances-configuration) |
 | the secret store | the git-crypt store's remote: every write is a commit pushed there | a new checkout: clone, unlock with the exported key ([new-controller.md](new-controller.md#a-second-controller)) |
 
-An entry on `engine: preserve` is restored with preserve's own verbs, and its fresh service is not
-restored by the converge yet ([../storage.md#preserve](../storage.md#preserve)); the rows above are
-the entries without that word.
+An entry on `engine: preserve` is restored by hand with preserve's own verbs, and its fresh service
+by the converge, which runs `preserve reprovision`
+([../storage.md#preserve](../storage.md#preserve)); the commands in the rows above are those of the
+entries without that word.
 
 `fundament-backup` runs on the host that holds the entry (`/usr/local/sbin/fundament-backup`);
 `snapshots <entry> [--pool <pool>]` lists the ids `restore` takes. A restore takes the target's
@@ -59,9 +60,10 @@ into an appliance was.
   dataset outside every dataset the entry backs up. Moving what arrives into place is by hand
   (`fundament_host.backup_engines`).
 - **A service restores only on a fresh instance**, and only its latest snapshot. `reprovision`
-  bootstraps empty only on a repository proven empty: an unreachable host, a failed login, a wrong
-  password or a lock stops it ([../storage.md#backup](../storage.md#backup)). An older snapshot of
-  a service has no product step.
+  (`fundament-backup`'s or preserve's) bootstraps empty only on a repository proven empty: an
+  unreachable host, a failed login, a wrong password or a lock stops a fresh instance
+  ([../storage.md#backup](../storage.md#backup)). An older snapshot of a service has no product
+  step.
 - **One writer per repository.** A rehearsal instance sets `backup_writer: false`; its `run` and
   `prune` are refused.
 - **Keys.** An encrypted pool's replica opens with the source pool's key; a repository needs its
