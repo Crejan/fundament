@@ -1,5 +1,5 @@
 # Rule pack backup, generated from the model's backups: freshness per source and target,
-# never an aggregate. Producer: fundament-backup.
+# never an aggregate. Producer: fundament-backup, or preserve for an entry on that engine.
 groups:
   - name: backup_alerts
     rules:
@@ -17,7 +17,7 @@ groups:
           summary: "{{ '{{ $labels.source }}' }} on {{ entry.host }} has no backup to {{ entry.target }} younger than {{ entry.stale_after }}"
           description: >-
             `journalctl -u backup-{{ name }}.service` on {{ entry.host }}
-            names the source and why; `fundament-backup snapshots {{ name }}`
+            names the source and why; `{{ entry.snapshots }}`
             lists what the target holds.
 
       - alert: BackupPairNeverSucceeded

@@ -233,8 +233,8 @@ result.
 ## backup
 
 Every entry of `backups.yml` for the host. `fundament_model.backup_plan` is the one renderer: the
-settings file `/etc/fundament/backup.json` (paths and policy, no secret), the monitored jobs, the
-sanoid sections and the collector's lists, so the host and the monitor cannot expand an entry
+settings file `/etc/fundament/backup.json` (paths and policy, no secret), preserve's file per entry
+on that engine ([below](#preserve)), the monitored jobs, the sanoid sections and the collector's lists, so the host and the monitor cannot expand an entry
 differently. The role installs the pinned restic, delivers each repository's key and password with
 `secret_file`, pins the providers' host keys in `/etc/fundament/backup/known_hosts`, links the kit's
 `fundament-backup` to `/usr/local/sbin`, reprovisions service entries, sets up sanoid and the status
@@ -245,7 +245,8 @@ alert sees them.
 
 `fundament-backup` verbs: `run`, `prune`, `check`, `verify`, `snapshots`, `restore`, `mount`,
 `unmount`, `unlock`, `reprovision`. The engine follows the target (restic for a repository,
-zfs_send for a pool class); a declared one that does not fit is refused.
+zfs_send for a pool class); `engine: preserve` is stated ([below](#preserve)), and a declared one
+that does not fit is refused.
 
 An entry with a `service` source takes its dump from the service type's `restore` block: `dump` is a
 command writing to stdout, or with `directory: true` one that fills the directory it is given,
@@ -299,6 +300,47 @@ Traps:
 
 Not here: the restore tag of the source's reprovision and its mistyped-tag guard; the provider's own
 setup (accounts, chroots, snapshots, authorizing the probe key); guest backups (virt).
+
+### preserve
+
+An entry on `engine: preserve` is run by procession's `preserve` command line instead of
+`fundament-backup` and restic. It takes a `service` or `tree` source and a restic repository. The
+engine is never a default: write it only for a repository no restic has written, since preserve
+writing and pruning beside what restic wrote is not shown to work. Every entry of one repository
+states it, or none does.
+
+**The role does not install preserve and does not reprovision its entries yet**: such an entry has
+its file and its units, nothing at converge makes or restores its repository, and `verify` is
+refused by a preserve that does not take `--register` yet.
+
+Per entry the role writes `/etc/fundament/backup/<entry>.toml` (root, 0644, no secret), in
+preserve's keys. Each unit names it:
+
+| Unit | Command |
+|---|---|
+| `backup-<entry>` | `preserve run --config <file> --ledger <textfile dir>/fundament_backup_<entry>.prom --lock-wait <s>` |
+| `backup-<entry>-prune`, `-check` | `preserve prune\|check <repository> --config <file> --lock-wait <s>` |
+| `backup-<entry>-verify` | `preserve verify --config <file> --register /var/lib/fundament/restore-tests.log --lock-wait <s>`, then the register's exporter, after any outcome |
+
+- The file's source is the entry's name for a service and the path as a plain word for each tree
+  (`/var/lib/x` is `var-lib-x`); the target is the repository's name. The freshness series carry
+  those, so their `target` is `<repository>`, not `restic:<repository>`, and the alert rules follow.
+  The lock file is the one `fundament-backup` takes for the repository.
+- Unlike under `fundament-backup`, a tree takes a `verify`: one file of the latest snapshot is
+  compared with the live tree.
+- Refused at load: `prune.keep` with `unlimited`, a `within` that is not whole days or a count of 0
+  (a rule left out would delete what it keeps); a service's `verify` without `list_command`; a name
+  outside `[a-z0-9][a-z0-9._-]{0,63}`; a host with `backup_writer: false`, since preserve cannot be
+  told to only read.
+- Left out of the file, and listed by `fundament check`
+  ([model/findings.md#finding-preserve-keys](model/findings.md#finding-preserve-keys)): the upload
+  limit and its hours, `max_repack`, and the result metrics of a check. Not read by preserve yet
+  either, and not listed: a `.backup_excludes` in a source root (the tree is stored whole) and
+  `dataset_timeout` (the unit's `timeout` is the one deadline).
+- By hand, on the host as root: `preserve snapshots <repository> --config <file>`, and
+  `preserve restore <repository> <snapshot> <path> --to <dir> --config <file>`. There is no `mount`.
+- A ledger file `fundament-backup` wrote for the entry is refused by preserve: an entry that ran
+  before is not switched by this word alone.
 
 ## homes
 
@@ -513,7 +555,7 @@ Unchanged: `nfsd_*`, `zfs_dataset_*`, `zfs_pool_*`. New with `nfs_scratch`:
 | Hosts' classes | A class named by `shares.<name>.mount.classes` | A client mount |
 | `backups.yml` `entries.<name>` | `host`, `source`, `target`, `schedule`, `timeout`, `stale_after` | Every backup |
 | `entries.<name>.prune`, `check`, `verify` | `schedule`, `timeout`, `stale_after`; `keep`, `read_groups`, `datasets`, `list_command` | A scheduled verb |
-| `entries.<name>` | `engine`, `lock_group`, `upload_limit`, `runbook` | Optional |
+| `entries.<name>` | `engine` (`preserve`: [backup](#preserve)), `lock_group`, `upload_limit`, `runbook` | Optional |
 | `backups.yml` `defaults` | `lock_wait` and the other waits, `upload_limit_hours` as `<start>-<end>` | Optional, over `backup_plan.DEFAULTS` |
 | `repositories.<name>` | `provider`, `path`, `known_hosts` (the box's host key line, `ssh-keyscan -p <port> <host>`, recorded by the operator; the product pins and never scans) | Every restic target |
 | `repositories.<name>.account` | The login | Required unless the provider states `account` |

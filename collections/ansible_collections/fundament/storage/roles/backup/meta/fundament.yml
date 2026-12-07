@@ -1,6 +1,7 @@
 ---
 bound:
 - backup_settings
+- backup_preserve
 - backup_jobs
 - backup_repositories
 - backup_known_hosts

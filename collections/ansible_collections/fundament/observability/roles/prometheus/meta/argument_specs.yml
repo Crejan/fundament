@@ -61,7 +61,8 @@ argument_specs:
         default: {}
       prometheus_backups:
         type: dict
-        description: Backup -> {host, target, stale_after, stale_seconds, runbook, check}. Bound.
+        description: Backup -> {host, target, snapshots, stale_after, stale_seconds, runbook,
+          check}. Bound.
         default: {}
       prometheus_runbook_base:
         type: str

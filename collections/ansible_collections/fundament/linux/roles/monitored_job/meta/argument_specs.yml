@@ -12,8 +12,9 @@ argument_specs:
         elements: dict
         required: true
         description: The host's jobs from jobs.yml, each C(name), C(description), C(command),
-          C(schedules) (C(on_calendar), optional C(timeout), C(mode)), C(after), C(idle) and
-          optional C(stop_timeout). Bound.
+          C(schedules) (C(on_calendar), optional C(timeout), C(mode)), C(after), C(idle),
+          optional C(stop_timeout) and optional C(stop_post), a command run after every
+          outcome. Bound.
       monitored_job_kit_prefix:
         type: path
         required: true

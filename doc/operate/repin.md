@@ -997,6 +997,23 @@ concerns a site with a `cloud_vm`.
 | the site's pages for its operator | the order of the first run and of a responder that is down ([first-install.md#a-site-that-starts-in-the-cloud](first-install.md#a-site-that-starts-in-the-cloud)); any word of `bootstrap: provider-address` and of a step the operator did by hand to reach these hosts goes |
 | a program that read `fundament_bootstrap` from the inventory | read `fundament_public` and `fundament_behind` |
 
+### A backup entry can be preserve's
+
+From the release where a backup entry takes `engine: preserve`
+([../storage.md#preserve](../storage.md#preserve)). A site that writes the word nowhere changes
+nothing: its entries stay on `fundament-backup` and restic, with the same units and series. The
+release that has the word does not install preserve and does not reprovision its entries, so do
+not write it yet. Once a release does both:
+
+| File or step | Change |
+|---|---|
+| `backups.yml`, a `service` or `tree` entry whose repository no restic has written | `engine: preserve`; every entry of one repository, or none. An entry whose repository restic wrote keeps its engine |
+| `backups.yml`, that entry's `prune.keep` | no `unlimited`, `within` in whole days, no count of 0: refused otherwise |
+| `backups.yml`, a service entry with `verify` | `list_command` stated |
+| `fundament check` | a `finding:` line per such entry that states an upload limit or its hours, `max_repack` or a check: preserve does not take them yet; acknowledge it where the entry may run so |
+| a tree with a `.backup_excludes` in its root | preserve does not read it yet: the tree is stored whole |
+| the site's pages for its operator | `preserve snapshots` and `preserve restore` for these entries, no `mount` |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

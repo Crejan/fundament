@@ -3,13 +3,18 @@ argument_specs:
   main:
     short_description: Every backup declared for this host
     description:
-    - Installs the pinned restic, the repository secrets, the settings of fundament-backup,
-      one monitored job per unit, sanoid and the collectors; restores a fresh service first.
+    - Installs the pinned restic, the repository secrets, the settings of fundament-backup and
+      preserve's files, one monitored job per unit, sanoid and the collectors; restores a fresh
+      service of the kit's entries first.
     options:
       backup_settings:
         type: dict
         required: true
-        description: The program's settings file. Bound.
+        description: The settings file of fundament-backup. Bound.
+      backup_preserve:
+        type: dict
+        required: true
+        description: Entry on engine preserve to its file, in preserve's keys. Bound.
       backup_jobs:
         type: list
         elements: dict
@@ -32,7 +37,7 @@ argument_specs:
       backup_reprovision:
         type: list
         required: true
-        description: Entries of a service, restored or proven empty first. Bound.
+        description: Entries of a service the kit runs, restored or proven empty first. Bound.
         elements: str
       backup_has_verify:
         type: bool

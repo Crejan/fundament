@@ -47,6 +47,18 @@
     group: root
     mode: '0644'
 
+# One file per entry on engine preserve, in its keys: paths and policy only, as the kit's.
+- name: Render preserve's files
+  ansible.builtin.template:
+    src: preserve.toml.j2
+    dest: "/etc/fundament/backup/{{ item.key }}.toml"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: "{{ backup_preserve | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
 - name: Put the kit's program on the path
   ansible.builtin.file:
     src: "{{ backup_kit_prefix }}/current/venv/bin/fundament-backup"

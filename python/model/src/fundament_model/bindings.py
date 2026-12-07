@@ -2391,16 +2391,18 @@ def backup_reads(site: Site, host: str) -> frozenset[str]:
 
 
 def bind_backup(site: Site, host: str) -> dict[str, Any]:
-    """The settings file and the jobs from the one renderer, the secrets of the repositories
-    the host writes, and for ZFS sources the sanoid sections and the collector's lists."""
+    """The settings file, preserve's files and the jobs from the one renderer, the secrets of
+    the repositories the host writes, and for ZFS sources the sanoid sections and the
+    collector's lists."""
     require_host(site, host)
     backup_plan.check_references(site, host)
     writer = _level_value(site, host, f"{ROLES_STORAGE}.backup.backup_writer")
     metrics = _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir")
     entries = backups_on(site, host)
-    every = backup_plan.jobs(site, host)  # a non-writer's entries are refused the same
+    every = backup_plan.jobs(site, host, metrics)  # a non-writer's entries are refused the same
     jobs = every if writer else {}
     settings = backup_plan.settings(site, host, metrics, bool(writer))
+    preserve = backup_plan.preserve_configs(site, host, metrics, bool(writer))
     repos = {}
     known_hosts: list[str] = []
     for entry in entries:
@@ -2418,11 +2420,14 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
         if backup_plan.key_pools(site, host) else ""
     return {
         "backup_settings": settings,
+        "backup_preserve": preserve,
         "backup_jobs": list(jobs.values()),
         "backup_repositories": repos,
         "backup_known_hosts": known_hosts,
         "backup_keep_files": backup_plan.keep_files(site, host, sorted(jobs)),
-        "backup_reprovision": sorted(e.name for e in entries if e.source[0] == "service"),
+        # the kit's verb, which reads backup.json: preserve's entries are not in it
+        "backup_reprovision": sorted(e.name for e in entries if e.source[0] == "service"
+                                     and not backup_plan.is_preserve(e)),
         "backup_has_verify": any(e.verify for e in entries),
         "backup_has_zfs": has_zfs,
         "backup_key_files": [f"{key_dir}/{p}.key" for p in backup_plan.key_pools(site, host)],
@@ -3479,11 +3484,13 @@ def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
                 "stale_seconds": _seconds(s.stale_after, f"job {j.name}"),
             } for s in j.schedules]} for j in declared},
         "prometheus_backups": {name: {
-            "host": e.host, "target": f"{e.target[0]}:{e.target[1]}",
+            "host": e.host, "target": backup_plan.ledger_target(e),
+            "snapshots": backup_plan.snapshots_command(e),
             "stale_after": str(e.settings.get("stale_after", "2d")),
             "stale_seconds": _seconds(str(e.settings.get("stale_after", "2d")), f"backup {name}"),
             "runbook": str(e.settings.get("runbook") or base),
-            "check": e.check is not None,
+            # preserve publishes no result of a check yet: no rule that could never fire
+            "check": e.check is not None and not backup_plan.is_preserve(e),
         } for name, e in site.backups.entries.items()},
         "prometheus_runbook_base": base,
     }

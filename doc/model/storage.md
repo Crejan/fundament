@@ -250,7 +250,9 @@ entry's source is one of:
 
 An entry states `timeout` and `stale_after`, each scheduled `prune`, `check` and
 `verify` block both too; the binding refuses a timeout that a lock wait would outlast and an
-engine that does not fit ([../storage.md#backup](../storage.md#backup)). A repository takes
+engine that does not fit ([../storage.md#backup](../storage.md#backup)). `engine: preserve` hands a
+`service` or `tree` entry to procession's `preserve` ([../storage.md#preserve](../storage.md#preserve));
+without the word a restic target is the kit's. A repository takes
 `account`, its login, unless its provider states one.
 
 Coverage is checked: every dataset with `backup: true` sits under an

@@ -1,7 +1,8 @@
 # monitored_job
 
 One oneshot per schedule and one timer each, for every job of `jobs.yml` on this host, with
-`fundament-job-metric` (a kit program) as ExecStopPost. The row runs where the host has a
+`fundament-job-metric` (a kit program) as ExecStopPost, and after it the job's `stop_post` where
+it has one. The row runs where the host has a
 job; a role that ships a job's script only ships the script.
 
 Inputs: bound `monitored_job_jobs`, `monitored_job_kit_prefix`,

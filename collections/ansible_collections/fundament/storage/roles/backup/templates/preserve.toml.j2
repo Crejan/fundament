@@ -1,0 +1,38 @@
+# Managed by fundament (storage.backup). No secret: the files it names hold them.
+{# A JSON string, number, boolean or list of strings is the same TOML value. #}
+{% set config = item.value %}
+{% for key in ['metric_prefix', 'ledger', 'marker_dir'] %}
+{{ key }} = {{ config[key] | to_json(ensure_ascii=False) }}
+{% endfor %}
+{% for source in config.source %}
+
+[[source]]
+name = {{ source.name | to_json(ensure_ascii=False) }}
+{% if source.dump is defined %}
+[source.dump]
+{% for key, value in source.dump.items() %}
+{{ key }} = {{ value | to_json(ensure_ascii=False) }}
+{% endfor %}
+{% else %}
+path = {{ source.path | to_json(ensure_ascii=False) }}
+{% endif %}
+{% endfor %}
+{% for target in config.target %}
+
+[[target]]
+{% for key in ['name', 'password_file', 'lock_file'] %}
+{{ key }} = {{ target[key] | to_json(ensure_ascii=False) }}
+{% endfor %}
+{% for table in ['sftp', 'retention', 'check'] if table in target %}
+[target.{{ table }}]
+{% for key, value in target[table].items() %}
+{{ key }} = {{ value | to_json(ensure_ascii=False) }}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% for pair in config.pair %}
+
+[[pair]]
+source = {{ pair.source | to_json(ensure_ascii=False) }}
+target = {{ pair.target | to_json(ensure_ascii=False) }}
+{% endfor %}

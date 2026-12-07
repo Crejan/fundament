@@ -523,6 +523,7 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
          "backup entries "),
         ("A service only planned hosts provide", "planned-service-waits", None)),
     "mac_backup_findings": (("A Mac's backup waiting for its key", "mac-backup-key", None),),
+    "preserve_findings": (("What preserve does not take yet", "preserve-keys", None),),
 }
 
 

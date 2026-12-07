@@ -9,6 +9,12 @@
     patterns: ['backup-*.service', 'backup-*.timer', 'fundament_backup_*.prom', 'fundament_job_backup-*.prom']
   register: backup_on_host
 
+- name: List preserve's files
+  ansible.builtin.find:
+    paths: /etc/fundament/backup
+    patterns: ['*.toml']
+  register: backup_files_on_host
+
 # A timer is stopped before its file goes, or systemd keeps firing a unit that no longer exists.
 - name: Stop the timers no entry accounts for
   ansible.builtin.systemd:
@@ -20,10 +26,10 @@
     - item is search('[.]timer\\Z')
     - (item | basename) not in backup_keep_files
 
-- name: Remove the units and metric files no entry accounts for
+- name: Remove the units and files no entry accounts for
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
-  loop: "{{ backup_on_host.files | map(attribute='path') | list }}"
+  loop: "{{ (backup_on_host.files + backup_files_on_host.files) | map(attribute='path') | list }}"
   when: (item | basename) not in backup_keep_files
   notify: Reload systemd

@@ -27,6 +27,10 @@ dataset, a service's database. Those come from the backups below.
 | the appliance's configuration (`host/<fw>/config-snapshot` in the secret store) | `fundament.network.opnsense_converge`, before and after each run's writes | none. Restoring is by hand: [below](#the-appliances-configuration) |
 | the secret store | the git-crypt store's remote: every write is a commit pushed there | a new checkout: clone, unlock with the exported key ([new-controller.md](new-controller.md#a-second-controller)) |
 
+An entry on `engine: preserve` is restored with preserve's own verbs, and its fresh service is not
+restored by the converge yet ([../storage.md#preserve](../storage.md#preserve)); the rows above are
+the entries without that word.
+
 `fundament-backup` runs on the host that holds the entry (`/usr/local/sbin/fundament-backup`);
 `snapshots <entry> [--pool <pool>]` lists the ids `restore` takes. A restore takes the target's
 lock for its deadline (`--hours`, a day unless given; exit 75 when the lock is not had).
