@@ -124,12 +124,13 @@ names; a second publisher's directory goes into `keep`.
 ## cloud_hub_firewall
 
 Inputs, bound by `bind_cloud_hub_firewall`: `_wg_ports` (the listen ports of its WireGuard interfaces),
-`_ssh_interface` (its attachment on a `vpn`, else `node-tunnel` segment), `_spoke_subnet` (the prefix of the
+`_ssh_interface` (its WireGuard interface's attachment on a `vpn`, else `node-tunnel` segment), `_spoke_subnet` (the prefix of the
 tunnel of the estate it anchors), `_admin_sources` (`admin-sources`, IPv4), `_forward_allow`
 (`node_tunnel.destinations`, from the pool; and on a bridge the hub gateways that an appliance's
 WireGuard peer entry routes, each guest address from the site sources its flows admit, as they arrive
 there, never from the bridge itself: tunnel to bridge only), `_metrics_sources` (who the flows admit to the metrics port,
-IPv4). Each missing fact is a `Refusal`, so the role does not run half-configured.
+IPv4, a pool the host terminates IKEv2 for left out), `_pool_flows` (what the flows allow such a pool to reach
+on the host itself: [network.md](network.md#the-ikev2-responder-of-a-linux-host)). Each missing fact is a `Refusal`, so the role does not run half-configured.
 
 Traps: `README.md` of the role. Order is the rule set; the default-drop policy lands last. A hub is reached
 only over its tunnel once this ran: confirm SSH from a second session before closing the first. It does not

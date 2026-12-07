@@ -34,6 +34,7 @@
     name: "{{ cloud_hub_firewall_packages }}"
     state: present
     update_cache: true
+  register: cloud_hub_firewall_install
 
 # FORWARD policy deliberately stays ACCEPT. Incus keeps its bridge rules in its
 # own nftables table, so a DROP policy here would cut container egress without
@@ -151,6 +152,62 @@
   loop: "{{ cloud_hub_firewall_listeners | subelements('from') }}"
   loop_control:
     label: "{{ item.0.proto }} {{ item.0.port | default('') }} from {{ item.1 }}"
+  notify: Save iptables
+
+# What the flows of the site allow a pool the host terminates IKEv2 for to reach on the host itself
+# (the controller's ssh, a scrape). A pool's decrypted traffic enters here on the public interface
+# with the pool's address, as does the same address forged from outside: only the policy match, "came
+# out of an ESP tunnel", tells them apart. The iptables module has no policy match, so the rule is
+# checked and inserted by hand. Inserted ahead of the metrics port's drop, where the pool's scrape
+# has to pass; what a pool's flows do not name stays dropped by the policy below.
+- name: Say that the real run looks for the pool flows' rules once iptables is installed
+  ansible.builtin.debug:
+    msg: "iptables -C INPUT, per pool flow: iptables is installed first, the rules inserted after it"
+  when: ansible_check_mode and cloud_hub_firewall_install is changed
+  changed_when: false
+
+- name: Input - look for the rules of the pool flows
+  ansible.builtin.command:
+    argv: "{{ ['iptables', '-w', '-C', 'INPUT'] + hub_pool_rule }}"
+  vars: &hub_pool_vars
+    hub_pool_rule: >-
+      {{ (['-p', item.proto] if item.proto is defined else [])
+      + ['-s', item.from | join(','), '-d', item.to | join(',')]
+      + (['--dport', item.port] if item.port is defined else [])
+      + ['-m', 'policy', '--dir', 'in', '--pol', 'ipsec', '--mode', 'tunnel',
+         '-m', 'comment', '--comment', item.flow, '-j', 'ACCEPT'] }}
+    # A flow whose rule is not there: a read that did not run (check mode on a host iptables
+    # is not installed on yet) counts as missing.
+    hub_pool_missing: >-
+      {{ ((cloud_hub_firewall_pool_found.results | rejectattr('rc', 'defined') | list)
+      + (cloud_hub_firewall_pool_found.results | selectattr('rc', 'defined')
+      | rejectattr('rc', 'eq', 0) | list)) | map(attribute='item') | list }}
+  loop: "{{ cloud_hub_firewall_pool_flows }}"
+  loop_control:
+    label: "{{ item.flow }}"
+  register: cloud_hub_firewall_pool_found
+  changed_when: false
+  failed_when: cloud_hub_firewall_pool_found.rc not in [0, 1]
+  check_mode: false
+  when: not (ansible_check_mode and cloud_hub_firewall_install is changed)
+
+- name: Say what the real run inserts for the pool flows
+  ansible.builtin.debug:
+    msg: "iptables -w -I INPUT 1 {{ hub_pool_rule | join(' ') }}"
+  vars: *hub_pool_vars
+  loop: "{{ hub_pool_missing }}"
+  loop_control:
+    label: "{{ item.flow }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Input - allow the pool flows, through the responder only
+  ansible.builtin.command:
+    argv: "{{ ['iptables', '-w', '-I', 'INPUT', '1'] + hub_pool_rule }}"
+  vars: *hub_pool_vars
+  loop: "{{ hub_pool_missing }}"
+  loop_control:
+    label: "{{ item.flow }}"
   notify: Save iptables
 
 - name: Input - allow ICMP (ping / PMTU discovery)

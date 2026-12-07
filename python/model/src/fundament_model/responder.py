@@ -14,6 +14,7 @@ from typing import Any
 
 from .entities import Site
 from .errors import ModelError
+from .masquerade import host_rules
 from .policy import Rule, flows_from_pools
 from .query import public_names
 from .resolve import host_addresses, site_addresses
@@ -38,12 +39,48 @@ def pool_rules(site: Site, host: str) -> list[Rule]:
             if r.family == 4]
 
 
+def pools(site: Site, host: str) -> list[Any]:
+    """The prefixes of the pools the host terminates IKEv2 for."""
+    return [site.segments[s].prefix for s in box_segments(site, host)]
+
+
+def in_pool(source: str, prefixes: list[Any]) -> bool:
+    return any(_inside(source, p) for p in prefixes)
+
+
+def pool_flows(site: Site, host: str) -> list[dict[str, Any]]:
+    """What the flows of the site allow a pool to reach on the host itself, which the forward
+    chain leaves to the host's own firewall: one row per rule of `host_rules`, with the flow's
+    name, the protocol and port (absent for any), the sources inside a pool and the host's own
+    addresses the flow names, outside the pools (the host holds no address in a pool). ICMP is
+    left out: the hub admits it from anywhere. The tunnel's selectors carry these addresses, and
+    the hub's input chain admits the rows for what arrived through the tunnel."""
+    prefixes = pools(site, host)
+    rows: list[dict[str, Any]] = []
+    for r in host_rules(site, host):
+        sources = [s for s in r.sources if in_pool(s, prefixes)]
+        dests = [d for d in r.destinations if not in_pool(d, prefixes)]
+        if r.action != "allow" or r.family != 4 or r.proto == "icmp" or not sources or not dests:
+            continue
+        row = {"flow": r.flow,
+               **({} if r.proto == "any" else {"proto": r.proto}),
+               **({} if r.ports is None else {"port": (
+                   str(r.ports.first) if r.ports.first == r.ports.last
+                   else f"{r.ports.first}:{r.ports.last}")}),
+               "from": sources, "to": dests}
+        if row not in rows:
+            rows.append(row)
+    return rows
+
+
 def connections(site: Site, host: str) -> list[dict[str, Any]]:
     """One connection per segment of the host that takes certificates: its pool and the
     resolvers its clients reach, the identity its clients show, and the destinations its
-    tunnel carries (empty: the host itself alone)."""
+    tunnel carries: those its flows reach, and the host's own addresses they name (empty: the
+    host's address the client dials alone)."""
     segments = box_segments(site, host)
     rules = pool_rules(site, host)
+    own = pool_flows(site, host)
     out = []
     for seg in segments:
         prefix = site.segments[seg].prefix
@@ -53,6 +90,9 @@ def connections(site: Site, host: str) -> list[dict[str, Any]]:
         for rule in mine:
             selectors.extend(["0.0.0.0/0"] if rule.exclude or not rule.destinations
                              else rule.destinations)
+        for row in own:
+            if any(_inside(s, prefix) for s in row["from"]):
+                selectors.extend(row["to"])
         out.append({"name": seg, "identity": f"*@{segment_domain(site, seg)}",
                     "pool": str(prefix), "dns": list(segment_resolvers(site, seg)),
                     "local_ts": list(dict.fromkeys(selectors))})

@@ -5,6 +5,7 @@ cloud_hub_firewall_ssh_port: 22
 cloud_hub_firewall_admin_sources: []
 cloud_hub_firewall_forward_allow: []
 cloud_hub_firewall_listeners: []
+cloud_hub_firewall_pool_flows: []
 # node_exporter's own port.
 cloud_hub_firewall_metrics_port: 9100
 cloud_hub_firewall_metrics_sources: []

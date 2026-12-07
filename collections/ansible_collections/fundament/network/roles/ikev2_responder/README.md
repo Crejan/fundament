@@ -22,13 +22,15 @@ Traps:
   signer) names nothing again, so converge at least that often. Nothing refreshes it between runs.
   A list the daemon would ignore (no authority key identifier, another authority's, not the signer's
   signature, lapsed) is refused before it is placed, with its reason.
-- The forward chain is an nftables table `inet fundament_ikev2` of this role: what a flow from a pool
-  allows, then a drop for the rest to and from a pool. It cannot override a drop of another
+- The forward chain is an nftables table `inet fundament_ikev2` of this role: a drop for a pool's address
+  that did not come out of its tunnel (forged), what a flow from a pool allows, then a drop for the rest
+  to and from a pool. It cannot override a drop of another
   firewall, so the host's must leave `FORWARD` open (the class `cloud-hub`; ufw's drops, and the load
   refuses the pair). A pool's traffic to the internet leaves translated to the host's address; toward
   the site's own segments it is not, and the destination routes the pool back.
-- The tunnel carries what the policy lets a pool reach; with no flow from the pool, only the host
-  (`local_ts` is left at strongSwan's `dynamic`).
+- The tunnel carries what the policy lets a pool reach and the host's own addresses its flows name (a
+  flow to the host's ssh: the hub's firewall admits it for what came out of the tunnel); with no flow from
+  the pool, only the host (`local_ts` is left at strongSwan's `dynamic`).
 - The host's certificate and key are linked, not copied: a renewal by `host_tls` is the next load's.
   A load (`swanctl --load-all`) runs on a change only and does not end live tunnels; a connection the
   model no longer states is unloaded, its sessions stay until they end.

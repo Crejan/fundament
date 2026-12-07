@@ -14,11 +14,19 @@ Traps:
   its bridge rules in its own nftables table, and a DROP policy cuts container egress with nothing in
   its configuration to explain it.
 - Rule order is task order; a `FORWARD` ACCEPT inserts, so an entry added later lands ahead of the DROP.
-- SSH is admitted on the tunnel interface only. The public door belongs to the fallback role; this role
-  never flushes `INPUT` and never matches a rule carrying that role's comment tag.
+- SSH is admitted on the tunnel interface only: the host's WireGuard interface on its tunnel segment. The
+  public door belongs to the fallback role; this role never flushes `INPUT` and never matches a rule
+  carrying that role's comment tag.
 - A published container port needs a `forward_allow` row: a packet DNAT'd by a proxy device is forwarded
   and never traverses `INPUT`.
 - A host that is also the site's IKEv2 responder (`fundament.network.ikev2_responder`) has its IKE, NAT
   traversal and ESP admitted here from what the flows to its `ikev2` service state; the responder's own
   forward chain (a drop for what a pool's flows do not allow) is an nftables table of its role and needs
   `FORWARD` to stay `ACCEPT`, as this role leaves it.
+- What the flows allow a pool of that responder to reach on the host itself (`pool_flows`: the controller's
+  ssh, a scrape) is admitted in `INPUT` for a packet that came out of an IPsec tunnel only. A pool's
+  decrypted traffic enters on the public interface with the pool's address, as does the same address
+  forged from outside; only the policy match tells them apart, and the iptables module has none, so the
+  rules are checked with `iptables -C` and inserted by `iptables -I` as commands. A rule for a flow the
+  model dropped stays until it is deleted by hand, as for the role's other rules. The ESP packet itself
+  is admitted by the listeners, before it is decrypted.

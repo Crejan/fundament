@@ -1000,7 +1000,8 @@ What a site writes:
   whose name no record answers: no `public-dns` provider, or a zone the name is outside of;
 - the files `public/site/ca/vpn.pub` and, with a `ca` service, `intermediate.pub`, committed;
 - a host whose firewall leaves forwarding to the responder: the class `cloud-hub` (raw iptables,
-  `FORWARD` open; the hub's role admits IKE, NAT traversal and ESP from the flows to the service).
+  `FORWARD` open; the hub's role admits IKE, NAT traversal and ESP from the flows to the service, and
+  what a pool reaches on the host itself, below).
   A host behind ufw is refused at the load. A host that carries guests passes it, and what its
   hypervisor's firewall does with forwarded traffic is not read here.
 
@@ -1011,8 +1012,9 @@ What it derives, in `fundament_model.responder`:
 | connection `ikev2-<segment>`, pool | a vpn segment with `members` whose gateway row is on the host's `ipsec` interface: its prefix, the resolvers it reaches (pushed to the client) |
 | `remote` | `auth = pubkey`, `id = *@<segment>.vpn.<base domain>`, `cacerts` the VPN CA and the online signer under it; never the site CA, which signed the server's certificate; `revocation = relaxed` |
 | `local` | the host's certificate (`host_tls`, the site CA's) and the first public name as the identity; `send_cert = always`, which macOS needs |
-| child `local_ts` | the destinations that pool's flows allow, every address where a flow reaches the internet; empty (the host alone) where the pool has no flow |
-| forward chain | an nftables table `inet fundament_ikev2`: the pool's flows in order, then a drop for the rest to and from a pool. Destinations are the segments the host holds an address on and those its WireGuard peers are routed (`allowed`), and the internet |
+| child `local_ts` | the destinations that pool's flows allow, every address where a flow reaches the internet, and the host's own addresses its flows name; empty (the host's address the client dials alone) where the pool has no flow |
+| forward chain | an nftables table `inet fundament_ikev2`: a drop for a pool's address that did not arrive out of its tunnel, the pool's flows in order, then a drop for the rest to and from a pool. Destinations are the segments the host holds an address on and those its WireGuard peers are routed (`allowed`), and the internet |
+| what a pool reaches on the host itself | `cloud_hub_firewall_pool_flows`, of the hub's role: each flow from a pool whose destination is an address of the host (a service the host provides, a segment it holds an address on), as the host's own rule set states it (`host_rules`) |
 | NAT | a pool's traffic to the internet leaves translated to the host's address; toward the site's segments nothing is, so each destination routes the pool back |
 | the signer's CRL | fetched by the host from the signer's https endpoint (checked against the VPN CA), placed under `x509crl` at each converge and in the run of `fundament ca revoke`, which ends the person's live tunnels (`swanctl --terminate`, per IKE SA) |
 
@@ -1026,6 +1028,22 @@ a Mac completes the exchange is the hand check
 ([The first VPN of a site](#the-first-vpn-of-a-site)), also for step 5 there: connected, the
 Linux host's `swanctl --list-sas` names the IKE and ESP algorithms the Mac used.
 
+What a pool reaches on the gateway host itself is the hub's input chain's, not the forward chain's: a flow
+from a pool to the host (the controller's ssh to the `sshd` service, a scrape of the metrics port, a
+flow to a segment the host holds an address on) is admitted in `INPUT` from the pool's prefix to the
+addresses the flow names (which are also in the child's `local_ts`: a client sends into the tunnel only what a
+selector names), on its protocol and ports, for a packet that came out of an IPsec tunnel
+(`-m policy --dir in --pol ipsec --mode tunnel`), and nothing else from a pool is: the default drop
+stays. A pool's decrypted traffic enters on the host's public interface with the pool's address, so
+only that match tells it from the same address in clear, which a forged packet from outside is; the
+forward chain drops that address in clear too, first of its rules. A flow is the site's to write: the
+model derives none for the controller's ssh to a gateway host, so a controller whose segment is a pool
+of the gateway needs one (`{from: admin-sources, to: {service: sshd}}`, or a flow to a segment the
+host holds an address on). The pool's own scrape source is no longer a clear-text source of the
+metrics port: it is a pool flow. Passing the forward chain: the same flow to a guest of the host's
+bridge, and to a segment behind a WireGuard peer, is a row of the chain and the hub's `FORWARD` stays
+open for it.
+
 The way in when the responder is down: the host is the gateway of the pool the controller may sit on, so
 what ends the pool ends the controller's way in. The role `wg_fallback_ssh` runs on every such host
 (a `base` row selected by the same predicate as the responder's) and opens public SSH, the port of
@@ -1038,8 +1056,10 @@ since the controller's public address is not a model value (the existing door is
 firewall's own state is the answer on every tick, so a role that removes the rule is survivable. The
 door is no way around the responder when it runs: closed, only the host's other admitted paths stay
 (the hub's tunnel). Not verified on a real host: that the first tick after a converge follows at once
-(the timer's boot-relative start has long elapsed, which systemd fires immediately), and the
-controller's way in while the responder runs, when its pool is its way in.
+(the timer's boot-relative start has long elapsed, which systemd fires immediately). The
+controller's way in while the responder runs is what a pool reaches on the host itself, above: run
+against a real ESP tunnel between two network namespaces and the role's own rules, not against
+strongSwan on a host.
 
 Traps:
 

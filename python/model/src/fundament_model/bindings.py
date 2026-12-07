@@ -1684,16 +1684,23 @@ def _listeners(site: Site, host: str, kind: str) -> list[dict[str, Any]]:
 def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
-    tunnel's destinations) and who may scrape it. IPv4 alone: iptables is the IPv4 rule set."""
+    tunnel's destinations), who may scrape it and what a pool the host terminates reaches on it.
+    IPv4 alone: iptables is the IPv4 rule set."""
     h = require_host(site, host)
     wireguard = [i for i in h.interfaces or () if i.type == "wireguard"]
     ports = [str(i.listen_port) for i in wireguard if i.listen_port]
     own = host_addresses(site_addresses(site), host)
+    # A kernel device: a pool the host terminates IKEv2 for is on an `ipsec` interface, which is
+    # none, and its decrypted traffic is `responder.pool_flows`'.
+    wg_names = {i.name for i in wireguard}
     backbone = next((a for role in TUNNEL_ROLES for a in own
-                     if site.segments[a.segment].role == role), None)
+                     if site.segments[a.segment].role == role and a.interface in wg_names), None)
     estate = _hub_estate(site, host)
     tunnel = node_tunnel(site, estate.name) if estate is not None else None
     port = _level_value(site, host, f"{HUB_FIREWALL}.cloud_hub_firewall_metrics_port")
+    from . import responder
+
+    pools = responder.pools(site, host)
     sources = {s for r in host_rules(site, host) if r.action == "allow" and r.ports is not None
                and r.proto == "tcp" and r.ports.first <= port <= r.ports.last
                for s in r.sources}
@@ -1709,7 +1716,10 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
         "cloud_hub_firewall_admin_sources": [p for p in admin_sources(site) if ":" not in p],
         "cloud_hub_firewall_forward_allow": hub_forward_paths(site, host),
         "cloud_hub_firewall_listeners": _listeners(site, host, IKEV2_TYPE),
-        "cloud_hub_firewall_metrics_sources": sorted(p for p in sources if ":" not in p),
+        # A pool's scrape is a pool flow: its address in clear on the public interface is no scrape.
+        "cloud_hub_firewall_metrics_sources": sorted(
+            p for p in sources if ":" not in p and not responder.in_pool(p, pools)),
+        "cloud_hub_firewall_pool_flows": responder.pool_flows(site, host),
     }
 
 

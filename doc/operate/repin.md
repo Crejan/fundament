@@ -414,7 +414,12 @@ in one commit:
 7. nothing for the way in when the responder is down: the product opens public SSH on a gateway host
    while strongSwan is not active ([../network.md#the-ikev2-responder-of-a-linux-host](../network.md#the-ikev2-responder-of-a-linux-host)).
    A `wg_fallback_ssh_peer` of the host's is no longer needed for that; a site that states one keeps
-   a door that also opens on that peer's handshake.
+   a door that also opens on that peer's handshake;
+8. a controller whose segment is a pool of the gateway: a flow that admits it to the gateway host itself,
+   `{from: admin-sources, to: {service: sshd}}` or a flow to a segment the host holds an address on. The
+   model derives none, and without one the pool reaches nothing on the host: the hub's firewall admits
+   what the flows state from a pool to the host, for traffic out of the tunnel only, and the same
+   address in clear is dropped there and in the forward chain.
 
 Persons' certificates stay valid: they name the segment and the VPN CA, neither of which moves.
 Their profiles name the new server address and, as remote ID, the gateway's public name; the site

@@ -16,7 +16,7 @@ argument_specs:
       cloud_hub_firewall_ssh_interface:
         type: str
         required: true
-        description: The tunnel interface SSH is admitted on. Bound.
+        description: The WireGuard interface SSH is admitted on. Bound.
       cloud_hub_firewall_spoke_subnet:
         type: str
         required: true
@@ -39,6 +39,14 @@ argument_specs:
         description: The public listeners of the services the host provides besides WireGuard
           (the IKEv2 responder's IKE, NAT traversal and ESP), each C(proto), C(port) (absent
           for ESP) and C(from) (a list of prefixes). Bound.
+      cloud_hub_firewall_pool_flows:
+        type: list
+        elements: dict
+        default: []
+        description: What the flows of the site allow a pool the host terminates IKEv2 for to reach
+          on the host itself, each C(flow) (its name, the rule's comment), C(proto) and C(port)
+          (both absent for any), C(from) (prefixes inside a pool) and C(to) (the host's own
+          addresses). Admitted for traffic that arrived through the responder only. Bound.
       cloud_hub_firewall_metrics_sources:
         type: list
         elements: str

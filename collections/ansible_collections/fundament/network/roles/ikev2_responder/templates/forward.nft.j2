@@ -6,6 +6,8 @@ delete table inet {{ ikev2_responder_table }}
 table inet {{ ikev2_responder_table }} {
     chain forward {
         type filter hook forward priority filter; policy accept;
+        # A pool's address arrives out of its tunnel only; the same address in clear is forged.
+        ip saddr { {{ pools | join(', ') }} } meta ipsec missing drop
         # Only what a flow from a pool allows crosses; the rest to and from a pool is dropped.
         ct state established,related ip saddr { {{ pools | join(', ') }} } accept
         ct state established,related ip daddr { {{ pools | join(', ') }} } accept
