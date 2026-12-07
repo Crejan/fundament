@@ -1,0 +1,9 @@
+# Managed by fundament
+[Unit]
+Description=Resolve a stale WireGuard peer's endpoint name again
+
+[Service]
+Type=oneshot
+TimeoutStartSec=2min
+SyslogIdentifier=wg-reresolve
+ExecStart={{ wireguard_kit_prefix }}/current/venv/bin/fundament-wg-reresolve --settings /etc/fundament/wg-reresolve.json

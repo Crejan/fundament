@@ -1,0 +1,8 @@
+{% set comma = joiner(',') %}
+{"peers": [
+{% for tunnel in wireguard_tunnels %}
+{% for peer in tunnel.peers if peer.endpoint_named | default(false) %}
+{{ comma() }}{"interface": {{ tunnel.name | tojson }}, "public_key": {{ peer.public_key | tojson }}, "endpoint": {{ peer.endpoint | tojson }}}
+{% endfor %}
+{% endfor %}
+]}

@@ -344,11 +344,9 @@ the booking and changes with a rebuild. Its spokes dial it by one of its public 
 dynamic record the DNS play writes for the host (`provision`, the same record the IKEv2 responder's
 clients dial). The same entry on the appliance states what its WireGuard peer dials, which the operator
 enters in the GUI until the appliance is rendered (`wireguard_peers` gives the name and the port).
-WireGuard resolves an endpoint once, when the interface comes up (`wg-quick`): nothing in the product
-re-resolves it while the tunnel runs. A spoke keeps sending to the address the name had when its tunnel
-started; after the centre is rebuilt on another address the spoke's tunnel stays down until it restarts
-(`systemctl restart wg-quick@<interface>`, a reboot, or a converge that changes its file). Not
-verified: what the appliance's WireGuard does when the record changes.
+A centre made anew at another address is found again
+([below](#a-peer-made-anew-at-another-address)). Not verified: what the appliance's WireGuard does when the
+record changes.
 
 A peer's `allowed` is a route, never a pass. On the appliance's side it says which segments lie behind
 that peer: a segment there that no appliance gateways (a hub's container bridge) is then reached by the
@@ -364,7 +362,7 @@ On a spoke's side it is what the spoke routes back into the tunnel. Beside segme
 appliance's own WireGuard yet: its instance, its key and its peers' allowed addresses are the operator's
 edit in the GUI, and stating a segment in the model does not install the route on the appliance.
 
-Inputs. `wireguard`: bound `_tunnels`, `_keys`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
+Inputs. `wireguard`: bound `_tunnels`, `_keys`, `_kit_prefix`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
 bound `_unit`, `_kit_prefix`, `_textfile_dir`; `_grace`, `_interval`, `_port`, `_comment` and the paths by
 level. Metrics: `wg_fallback_open{interface,port}`, `wg_fallback_handshake_age_seconds{interface}`.
 
@@ -393,6 +391,45 @@ Traps:
   idle tunnel ages past the grace and reads as lost. A tunnel that handshakes and carries nothing keeps
   the door shut.
 - A failed metric write fails the run: a stale `wg_fallback_open 0` would hide an open door.
+
+### A peer made anew at another address
+
+`wg-quick` resolves an endpoint once, when the interface comes up. For a peer dialled by name the role
+therefore runs `fundament-wg-reresolve.timer`: once a minute, a peer whose handshake is older than three
+minutes (WireGuard's own end of a session) or that never had one is given its `name:port` again, which
+`wg set` resolves then. A fresh peer is not touched, a peer dialled by an address is not listed, and on a
+host that dials no name the timer is stopped. A name that does not resolve fails the unit and leaves the
+endpoint as it was; the next tick asks again. The journal tag `wg-reresolve` names an address that
+changed. Not covered: a booked node's tunnel, which booking writes and not this role; an image build's
+de-personalising takes the builder's timer out of the image.
+
+The kit's program and not `wg-quick`'s `reresolve-dns.sh`: that one is an example under `/usr/share/doc`,
+which a minimised image leaves out, and it sets a stale peer dialled by an address back to that address
+too.
+
+What a spoke's return rests on:
+
+- **The name follows the new address.** `fundament play cloud.provision -e host=<centre>` points the
+  centre's public names at the instance it made ([cloud.md](cloud.md)); where the product did not make
+  the instance or does not write the zone, the operator moves the record.
+- **The spoke resolves the name without the tunnel.** `split_dns` never sends a cloud VM's public name
+  to the resolver behind the tunnel ([below](#which-resolver-the-hosts-of-a-cloud-part-ask)); a host whose
+  only resolver lies behind it cannot find the new address.
+- **The centre has the same key and its tunnel is up**: its private key is the slot's, installed by its
+  converge.
+- **The peer has a `keepalive`.** Without one the spoke makes no handshake until it sends something of
+  its own, and the rebuilt centre, which knows no address of it, cannot reach it first.
+- **The spoke was converged once with this role**, which places the timer.
+
+How long it stays away, once the record is moved and the centre's tunnel is up: at most the record's TTL
+(300 s as `provision` writes it), a minute for the tick and the keepalive interval, so about six and a half
+minutes with a keepalive of 25 s. A resolver that holds a record past its TTL adds that time.
+
+Measured in network namespaces with Debian 13's `wg` and `wg-quick` (1.0.20210914) on the guest's kernel,
+the name moved in a hosts file: a fresh peer kept its endpoint; without the program the tunnel stayed down;
+the first tick past three minutes set the new address and the handshake followed 23 s later (keepalive
+25 s); a peer without keepalive was found only once it sent; a name that did not resolve failed in under
+a second. Not run: the units under systemd, a DNS server and its TTL, Ubuntu's builds, a real rebuild.
 
 ## The mesh peer
 

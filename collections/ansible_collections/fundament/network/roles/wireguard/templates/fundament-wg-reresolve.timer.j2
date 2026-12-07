@@ -1,0 +1,11 @@
+# Managed by fundament
+[Unit]
+Description=Resolve stale WireGuard endpoint names every minute
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

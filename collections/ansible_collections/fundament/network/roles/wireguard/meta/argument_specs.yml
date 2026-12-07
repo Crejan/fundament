@@ -6,6 +6,8 @@ argument_specs:
       - Installs WireGuard, writes one wg-quick file per interface from the model's addresses and
         peers and the private key of the interface's slot, and brings each tunnel up before
         anything later in the run needs it. Never generates a key.
+      - Where a peer is dialled by name, a timer gives it that name again once a minute while its
+        handshake is older than three minutes, so a peer made anew at another address is found.
     options:
       wireguard_tunnels:
         type: list
@@ -50,7 +52,12 @@ argument_specs:
                 description: The peer's own tunnel address and the prefixes the model routes to it.
               endpoint:
                 type: str
-                description: address:port the peer is dialled on; absent on a peer that dials.
+                description: address:port or name:port the peer is dialled on; absent on a peer
+                  that dials.
+              endpoint_named:
+                type: bool
+                description: The endpoint is a name, resolved again while the handshake is stale;
+                  absent on an address.
               keepalive:
                 type: int
                 description: Seconds; absent sends none.
@@ -60,3 +67,7 @@ argument_specs:
         no_log: true
         description: Interface name -> its private key, slot host/<host>/wireguard-<interface>.
           Bound.
+      wireguard_kit_prefix:
+        type: path
+        required: true
+        description: The host kit, whose fundament-wg-reresolve the timer runs. Bound.

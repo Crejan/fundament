@@ -41,6 +41,10 @@ log() { logger -t fundament-depersonalize -- "$*"; echo "fundament-depersonalize
 wg-quick down wg0 2>/dev/null || true
 systemctl disable "wg-quick@wg0" 2>/dev/null || true
 rm -f /etc/wireguard/wg0.conf "$STATE/wg.privkey"
+# The builder's own tunnel left its endpoint timer behind; on a clone it would ask booking's wg0
+# for a peer it does not hold, and fail every minute.
+systemctl disable --now fundament-wg-reresolve.timer 2>/dev/null || true
+rm -f /etc/fundament/wg-reresolve.json
 
 # --- per-instance markers ------------------------------------------------------
 rm -f "$STATE/personalized"

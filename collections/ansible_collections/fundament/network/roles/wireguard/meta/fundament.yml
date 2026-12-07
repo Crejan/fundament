@@ -2,3 +2,4 @@
 bound:
   - wireguard_tunnels
   - wireguard_keys
+  - wireguard_kit_prefix

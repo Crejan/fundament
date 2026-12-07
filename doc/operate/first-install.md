@@ -267,10 +267,10 @@ files or the commands changes; run them off the VPN.
 ### A spoke's own door
 
 A cloud VM behind the gateway has no door unless the site gives it one: its firewall shuts its
-public side, and with its tunnel down the gateway cannot reach it either. A tunnel is down, for one,
-after the gateway was rebuilt on another address, until the spoke's tunnel restarts
-([../network.md#tunnels](../network.md#tunnels)). The door is the same one the gateway has, watching
-the handshake instead of the responder:
+public side, and with its tunnel down the gateway cannot reach it either. A gateway rebuilt on another
+address is no such case for a spoke that dials it by name with a `keepalive`: it finds the new address
+by itself ([../network.md#a-peer-made-anew-at-another-address](../network.md#a-peer-made-anew-at-another-address)).
+The door is the same one the gateway has, watching the handshake instead of the responder:
 
 | What | Value |
 |---|---|
@@ -292,7 +292,9 @@ offers a console; where it offers none, each ends in the instance made anew.
 - A gateway whose responder runs and that the controller cannot connect to (the network the
   controller sits in drops IKE, a certificate or profile on the controller's side is wrong). The
   door reads whether the responder runs, not whether anyone gets through, so it stays shut.
-- A cloud VM whose tunnel is down and that has no door of its own.
+- A cloud VM whose tunnel is down and that has no door of its own. Not a spoke of a rebuilt gateway
+  that finds it again by name
+  ([the conditions](../network.md#a-peer-made-anew-at-another-address)).
 - A tunnel that handshakes and carries nothing: a door that watches it stays shut.
 - A host whose `sshd` does not run, or that does not boot, or whose network does not come up.
 

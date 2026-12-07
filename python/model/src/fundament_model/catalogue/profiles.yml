@@ -18,8 +18,10 @@ profiles:
          after: [fundament.linux.base], why: "packages need the sources base owns"}
       # Before the access phase: a tunnel may be the only way in.
       - {role: fundament.network.wireguard, phase: os, when: wireguard_interfaces,
-         os: [debian, ubuntu], bind: wireguard, after: [fundament.linux.base, fundament.linux.boot],
-         why: "the install reads base's sources and a kernel the boot role set"}
+         os: [debian, ubuntu], bind: wireguard,
+         after: [fundament.linux.base, fundament.linux.boot, fundament.linux.host_kit],
+         why: "the install reads base's sources and a kernel the boot role set; the endpoint
+           timer runs a kit program"}
       # A slot for the site's rule files; no file by default.
       - {role: fundament.linux.udev_rules, phase: os}
       # The resource limits the entitlements in force bring to their groups.

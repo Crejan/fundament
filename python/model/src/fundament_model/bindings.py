@@ -274,6 +274,15 @@ def _host_name(value: str) -> bool:
     return True
 
 
+def _named(endpoint: str) -> bool:
+    """Whether a peer's `host:port` is dialled by a name rather than an address."""
+    try:
+        ipaddress.ip_address(endpoint.rsplit(":", 1)[0].strip("[]"))
+    except ValueError:
+        return True
+    return False
+
+
 def _level_value(site: Site, host: str, key: str) -> Any:
     """A resolved non-bound option of a role the host runs (a binding never reads a bound
     one: their order would be a second table)."""
@@ -3168,6 +3177,8 @@ def _wireguard_tunnel(site: Site, host: str, iface: Any,
                                  "allowed": list(dict.fromkeys(allowed))}
         if endpoint is not None:
             entry["endpoint"] = endpoint
+            if _named(endpoint):
+                entry["endpoint_named"] = True
         if keepalive:
             entry["keepalive"] = keepalive
         peers.append(entry)
@@ -3186,15 +3197,17 @@ def _wireguard_tunnel(site: Site, host: str, iface: Any,
 
 def bind_wireguard(site: Site, host: str) -> dict[str, Any]:
     """Every wireguard interface of the host, rendered from the model: the address, listen
-    port and peers of each, and the slot of its private key (`host/<host>/wireguard-<name>`,
-    which `fundament secret init` makes)."""
+    port and peers of each, which of them are dialled by name, the slot of its private key
+    (`host/<host>/wireguard-<name>`, which `fundament secret init` makes), and the kit whose
+    program resolves those names again."""
     h = require_host(site, host)
     addrs = host_addresses(site_addresses(site), host)
     names = [i for i in h.interfaces or () if i.type == "wireguard"]
     tunnels = [_wireguard_tunnel(site, host, i, addrs) for i in names]
     refused = next((t for t in tunnels if isinstance(t, Refusal)), None)
     return {"wireguard_tunnels": refused or tunnels,
-            "wireguard_keys": {i.name: Lookup(f"host/{host}/wireguard-{i.name}") for i in names}}
+            "wireguard_keys": {i.name: Lookup(f"host/{host}/wireguard-{i.name}") for i in names},
+            "wireguard_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix")}
 
 
 def bind_wg_fallback_ssh(site: Site, host: str) -> dict[str, Any]:
