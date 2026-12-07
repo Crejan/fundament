@@ -131,3 +131,23 @@ Send back the one file `/tmp/seat-hand-test/seat-2604-<hostname>.log`. Before se
 other hit must show `[cut]` where a value would stand; a value there is a defect of the script, to report with
 the file left unsent. Nothing else of the host is copied. The mount of the user's home and the account names are
 in the log.
+
+## Controller account, closing the store, hand check
+
+Three scripts for the operator's Mac, with `handlib.py` beside them (copy all four together).
+Stdlib only, Python 3.9 (the command line tools' `python3`). Each refuses where `CLAUDECODE` is set,
+checks its preconditions before it changes anything, writes ONE log under
+`~/Library/Logs/fundament/`, ends the log with `RESULT: PASS` or `RESULT: STOPPED at "<step>":
+<reason>`, cleans up on every exit, takes `--dry-run` where it changes something, and logs no
+secret, key or passphrase (age's ten words appear on the terminal only). The page
+[doc/operate/new-controller.md](../../doc/operate/new-controller.md) names each one's command and
+what to expect.
+
+| Script | Where | What |
+|---|---|---|
+| `controller_account.py --controller C --commit X --product-repo R` | the operator's account, an administrator | the controller account (checked, or made behind `--create-account`), its home mode, `sudo -u C -H true`, the Touch ID line for sudo (`--enable-touch-id-sudo`), then as C: the release at the pinned commit, git-crypt and age, the settings directory, the hand scripts copied to `~/.local/share/fundament/hand/` |
+| `store_closing.py --key <site>.<base domain>` | the controller account, the store unlocked | the passphrase copy (`key.passphrase.age`, committed and pushed), the Secure Enclave wrapping and the `unlock` setting; refuses where either exists |
+| `controller_check.py --controller C --site S --checkout K` | the operator's account | the six properties of the hand check as one record; asks the person for what only they see |
+
+Their landing check is `tests/test_hand_scripts.py`, which runs them against the stand-in Mac of
+`tests/hand_mac.py`. Only a Mac shows what the page lists under "What was and was not run".

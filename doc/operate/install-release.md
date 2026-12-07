@@ -23,6 +23,10 @@ The operator's step, in the product checkout at the commit the site is to run:
 make install
 ```
 
+On a Mac with a controller account the set-up script does this step in that account
+([new-controller.md](new-controller.md#the-controller-account)); the rest of this section is what
+it runs.
+
 `make install` runs `make wheels` (the catalogue's `roles.yml`, the vendored collections, the host
 kit's wheel, then the model, store, CLI, iso and intake wheels into `dist/`; the CLI wheel
 records the checkout's commit, and whether its tree held uncommitted changes, in

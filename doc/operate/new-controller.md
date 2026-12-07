@@ -34,22 +34,52 @@ The state and output directories hold no secret.
 The Mac is also the operator's own machine, so the controller is a second macOS account on it:
 a taken session of the operator's account then reads no store, no key and no CA root. Everything
 on this page from here is done in the controller account, and nothing of the store, the run state
-or the CA root lies in the operator's. Not run on a Mac for this page: the steps and the hand
-check below are written from the decision and not yet verified.
+or the CA root lies in the operator's.
 
-1. As an administrator, create the account in System Settings, Users & Groups: a standard user
-   (not an administrator), no Apple ID, a name of the operator's choice (`<controller>` below).
-   Its home must be mode 0700: `ls -ld /Users/<controller>`, and `sudo chmod 700
-   /Users/<controller>` where it is not.
-2. In that account install the release the site pins ([install-release.md](install-release.md))
-   and the tools of the second controller below. A shell in it, from the operator's account:
+**Run it.** A hand step of more than one command is a script with its checks, its cleanup and one
+log. In the operator's own account, as an administrator, in the product's checkout at the commit
+the site pins, on the Mac (the interpreter is the command line tools' `python3`):
+
+```
+python3 tools/probe/controller_account.py --controller <controller> --commit <the product commit the site pins> \
+    --product-repo <url or path of the product's repository> [--dry-run]
+```
+
+`--dry-run` checks everything and says what it would change (`would: ...`). What to expect: each
+step under its own heading, `as expected: ...` lines, `sudo` asking for the operator's password on
+the terminal, and as the last line of the log `RESULT: PASS`, or `RESULT: STOPPED at "<step>":
+<reason>` with a `next:` line above it. The log is one file,
+`~/Library/Logs/fundament/controller-account-<time>-<pid>.log`; it holds no password, key or
+passphrase (every line is cut of what looks like a value). The run ends by printing what is left by
+hand, with the commands. A run again after a stop is safe: what is done is found done.
+
+Where the account does not exist the script stops with the System Settings steps (below) and is
+run again afterwards. `--create-account` makes it with `sysadminctl -addUser` instead, a standard
+user whose password the terminal asks for; the same checks follow. `--enable-touch-id-sudo` writes
+the `pam_tid` line (below); without it the line is only shown.
+
+What the script does:
+
+1. As the administrator it checks the account (it creates it only behind `--create-account`): a
+   standard user (not an administrator), no Apple ID, a name of the operator's choice
+   (`<controller>` below), its home mode 0700 (`chmod 700` through `sudo` where it is not), and
+   `sudo -u <controller> -H true` works. By hand: System Settings, Users & Groups, Add User, a
+   standard account, no Apple Account.
+2. In that account it installs the release the site pins ([install-release.md](install-release.md):
+   a checkout of the product at the commit, `make install`), checks that `git`, `make`, `uv`,
+   `git-crypt`, `age` and the ssh tools are on the path (a missing one is named with its `brew
+   install` for the operator's account), makes the settings directory, and copies the hand scripts
+   to `~/.local/share/fundament/hand/` there. A shell in it, from the operator's account:
    `sudo -u <controller> -H -i`.
 3. Do the rest of this page there: the store's clone, the site's clone, the settings, the
    closing of the store.
 4. A run is started from the operator's account as the controller account, one command per run:
    ```
-   sudo -u <controller> -H fundament converge --site <site dir> --check
+   sudo -u <controller> -H <controller's home>/.local/bin/fundament converge --site <site dir> --check
    ```
+   The full path, here and for `fundament ssh` and `fundament cp` below: the operator's `PATH` does
+   not reach into a home of mode 0700, so the bare name is not found by `sudo` (the script prints
+   the path). Not verified on a Mac: which `PATH` `sudo` hands the command.
    `-H` is needed: the store anchors at the passwd home and refuses a `$HOME` that names another.
    The passphrase prompt, where one comes, is on the operator's terminal. `sudo` asks for the
    operator's password; Touch ID instead is `auth sufficient pam_tid.so` in
@@ -147,6 +177,31 @@ any machine, so a dead or lost Mac never closes the store. No agent makes, sees 
 Both wrappings are made by the operator in a Terminal of their own, in the controller account,
 with the store unlocked, and `age` installed (`brew install age`).
 
+**Run it.** In the controller account (`sudo -u <controller> -H -i`), the script the account's
+set-up copied there; first `--dry-run`, which checks the store and every refusal and says what it
+would do:
+
+```
+python3 ~/.local/share/fundament/hand/store_closing.py --key <site>.<base domain> [--site <site dir>] --dry-run
+python3 ~/.local/share/fundament/hand/store_closing.py --key <site>.<base domain> [--site <site dir>]
+```
+
+`--key` names the store's default paths (the checkout, the settings file); `--checkout` and
+`--settings` name another. Expect: age's passphrase prompt on the terminal (leave it empty), the ten
+words printed once, on the terminal and in no log, and a prompt to put them in custody (Enter when
+done); then the touch dialog once, for the proof that the wrapping opens to the store's key; then
+`RESULT: PASS`, and the store is closed between runs from the next command on. With `--site` the
+end runs `fundament secret status` as the proof (one more touch). The script refuses where
+`key.passphrase.age` or an `unlock` or `unlock_fallback` setting is already there, where the store is
+locked, where its tree is not clean or not level with its remote, and where a wrapping's file exists;
+nothing is made twice. Where a step fails before its change is committed or written, its files are
+taken back; a commit made and not pushed stays, and the stop names the push. The log is
+`~/Library/Logs/fundament/store-closing-<time>-<pid>.log` in the controller account's home, read
+with `sudo -u <controller> -H cat <log>`. The `age-plugin-se` must be on the `PATH` of the run that
+opens the store.
+
+What it does, in this order:
+
 1. **The passphrase copy.** In the store's checkout:
    ```
    echo 'key.passphrase.age !filter !diff' >> .gitattributes
@@ -194,7 +249,28 @@ second controller on Linux), the store is left open as before and `fundament sec
 
 By the operator, on the Mac, once at set-up and after every new wrapping; recorded with property,
 date, commit, environment (macOS, `age`, `age-plugin-se`) and result, and handed to the cutover
-list. Valid for that commit only. Written from the design; nothing here was run on a Mac.
+list. Valid for that commit only.
+
+**Run it.** In the operator's own account, in the product's checkout:
+
+```
+python3 tools/probe/controller_check.py --controller <controller> --site <site dir> \
+    --checkout <the store's checkout> [--properties 1,2,3,4,5,6] [--tolerance <seconds>]
+```
+
+It runs what a script can run and asks for what only a person sees (the touch dialog, a prompt's
+words) with a question whose answer goes into the log; Enter alone and `as expected` are answers,
+anything else is a difference and is logged with its words, so the text of a dialog is reported by
+answering with it. Passphrases are typed at age's own prompt, never into the script. Timings (a
+lock within seconds) have a tolerance, 15 s unless `--tolerance` says otherwise. It stops at the
+first property that differs, with `RESULT: STOPPED at "property <n>": <reason>` and what to look at;
+`--properties` runs a part again. The log is the record: its head holds the date, the macOS, `age`,
+`age-plugin-se` and `fundament` versions, the release and the product commit, each property ends in
+a `RECORD: <property>: as expected` line, and the last line is `RESULT: PASS`. Hand that file to the
+cutover list. The throwaway clone of property 6 is removed by the script's own cleanup (its own
+directory, `fb-trial-<pid>` in the controller's home, only).
+
+The properties, and what each asks:
 
 1. `the_controller_account_is_closed_to_the_operators_account`: in the operator's account,
    `ls /Users/<controller>` is refused; `sudo -u <controller> -H true` asks for the presence
@@ -216,15 +292,31 @@ list. Valid for that commit only. Written from the design; nothing here was run 
    sentinel is ciphertext within seconds); then with `kill -9` of the `fundament` process and of
    the watcher (`pkill -9 -f fundament_secrets.custody`): the store stays open, and the next
    `fundament secret status` says `the store was open and no run held it` and closes it at its end;
-   then a reboot in a run, the same.
+   then a reboot in a run, the same. The script does the first three (Ctrl-C is yours, at its
+   prompt: the run is in the foreground and you press it). The reboot is two runs of the script:
+   `--properties 4r` starts a run, waits until the store is open and tells you to reboot; after the
+   login, `--properties 4v` finds the store open with nobody holding it, runs `status`, and expects
+   the line above and a closed store.
 5. `two_runs_do_not_lock_the_store_under_each_other`: two terminals, a converge in one and
    `fundament secret status` in the other: one touch for both; the one that ends first leaves the
-   store open for the other.
+   store open for the other. The script starts the run in the background, runs `status` beside it,
+   expects the store still open when `status` has ended, asks how many touch dialogs appeared
+   (expected: 1), ends the run and expects a closed store. A run that ends before a `status` is not
+   made by it: that direction stays by hand.
 6. `the_passphrase_alone_opens_a_new_machine`: in the controller account, `git clone <store
    remote> ~/fb-trial`, `cd ~/fb-trial`, `age -d key.passphrase.age | git-crypt unlock -`,
    `git-crypt status | head`, `cd ~; rm -r ~/fb-trial`. Expect the passphrase prompt, then no line
    naming a file that is not encrypted but `.gitattributes` and `key.passphrase.age`. A wrong
-   passphrase: a refusal and nothing opened.
+   passphrase: a refusal and nothing opened. The script asks for the wrong one first, then for the
+   right one from its custody, and removes the clone itself.
+
+What was and was not run. The three scripts are tested against stand-ins for the Mac's commands and
+the store's tools (the refusals, the order of the steps, the one log, the cleanup, no secret in the
+log); that test is their landing check. Only a Mac shows: whether `sysadminctl` makes the account
+soundly and which attribute marks an Apple ID, which `PATH` `sudo` hands a command, whether the
+Secure Enclave dialog appears for a process started by `sudo -u`, the touch from another account's
+process, `age`'s prompt on the terminal through `sudo`, and the watcher after a sleep. The first
+run on a Mac reports each of these in its log.
 
 ## Reach a host
 

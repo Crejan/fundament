@@ -1,0 +1,408 @@
+"""The flow of the operator's hand scripts for the controller account and the closed store
+(tools/probe/controller_account.py, store_closing.py, controller_check.py), against the stand-in
+Mac of hand_mac.py: their refusals, their order, their one log with its last line, their cleanup,
+and that no secret reaches the log. This is those scripts' landing check; what only a Mac shows
+(macOS's account creation and dialogs, sudo's PATH and timestamp, the Secure Enclave, the touch
+from another account's process) is not covered and is what the scripts' first run on a Mac
+reports.
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+import signal
+import stat
+import tomllib
+from pathlib import Path
+
+import pytest
+from hand_mac import Mac
+
+PROBE = Path(__file__).resolve().parents[1] / "tools" / "probe"
+ACCOUNT = PROBE / "controller_account.py"
+CLOSING = PROBE / "store_closing.py"
+CHECK = PROBE / "controller_check.py"
+SCRIPTS = ["handlib.py", "controller_account.py", "store_closing.py", "controller_check.py"]
+
+
+@pytest.fixture
+def mac(tmp_path: Path) -> Mac:
+    return Mac(tmp_path)
+
+
+def last_line(log: str) -> str:
+    return log.rstrip("\n").splitlines()[-1]
+
+
+def product_repo(mac: Mac) -> tuple[Path, str]:
+    repo = mac.base / "product"
+    if not repo.exists():
+        repo.mkdir()
+        mac.git(repo, "init", "-q", "-b", "main")
+        (repo / "Makefile").write_text("install:\n")
+        mac.git(repo, "add", "Makefile")
+        mac.git(repo, "commit", "-q", "-m", "release")
+    return repo, mac.git(repo, "rev-parse", "HEAD")
+
+
+def account_args(mac: Mac, *extra: str) -> list[str]:
+    repo, commit = product_repo(mac)
+    return ["--controller", "ctl", "--commit", commit, "--product-repo", str(repo),
+            "--log-dir", str(mac.log_dir), "--pam-file", str(mac.pam), *extra]
+
+
+# -- all of them -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("script", SCRIPTS)
+def test_the_scripts_run_on_the_python_macos_ships(script):
+    """They run before fundament is installed, on the interpreter of the command line tools."""
+    source = (PROBE / script).read_text()
+    ast.parse(source, feature_version=(3, 9))
+
+
+@pytest.mark.parametrize("script,args", [
+    (ACCOUNT, ["--controller", "ctl", "--commit", "abcdef1"]),
+    (CLOSING, ["--key", "site.example.org"]),
+    (CHECK, ["--controller", "ctl", "--site", ".", "--checkout", "/x"]),
+])
+def test_no_hand_script_runs_in_an_agent_session(mac, script, args):
+    code, out, shown = mac.run(script, *args, "--log-dir", str(mac.log_dir),
+                               env={"CLAUDECODE": "1"})
+    assert code != 0
+    assert "agent session" in out + shown
+    assert not mac.log_dir.exists()
+
+
+def test_the_log_cuts_what_looks_like_a_value(mac):
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    spec = spec_from_file_location("handlib", PROBE / "handlib.py")
+    lib = module_from_spec(spec)
+    spec.loader.exec_module(lib)
+    hand = lib.Hand("t", mac.log_dir)
+    hand.say("password: hunter2 token=abc123")
+    hand.say("AGE-PLUGIN-SE-1QQQQSECRET and " + "ab" * 32)
+    hand.file.close()
+    text = hand.path.read_text()
+    assert "hunter2" not in text and "abc123" not in text and "SECRET" not in text
+    assert "ab" * 32 not in text
+
+
+# -- the controller account ------------------------------------------------------------------
+
+
+def test_the_account_is_set_up_and_the_log_ends_in_a_result(mac):
+    mac.home.chmod(0o755)
+    code, out, _ = mac.run(ACCOUNT, *account_args(mac))
+    log = mac.last_log()
+    assert code == 0, log
+    assert last_line(log) == "RESULT: PASS"
+    assert stat.S_IMODE(mac.home.stat().st_mode) == 0o700
+    assert (mac.uv_bin / "fundament").is_file()
+    hand = mac.home / ".local" / "share" / "fundament" / "hand"
+    assert sorted(p.name for p in hand.iterdir()) == sorted(SCRIPTS)
+    place = mac.home / ".config" / "fundament" / "secrets"
+    assert stat.S_IMODE(place.stat().st_mode) == 0o700
+    assert "what is left by hand" in log
+    assert "store_closing.py" in log and "controller_check.py" in log
+    assert str(mac.uv_bin / "fundament") in log  # the run command names the full path
+    assert not mac.pam.exists()  # Touch ID for sudo is shown, not written
+    removed = [line for line in log.splitlines() if line.startswith("cleanup: removed")]
+    assert removed and not Path(removed[0].split()[-1]).exists()  # the readable copy is gone
+
+
+def test_a_second_run_finds_the_release_installed(mac):
+    args = account_args(mac)
+    assert mac.run(ACCOUNT, *args)[0] == 0
+    assert mac.run(ACCOUNT, *args)[0] == 0
+    assert "installed at" in mac.last_log()
+
+
+def test_a_dry_run_changes_nothing(mac):
+    mac.home.chmod(0o755)
+    code, _, _ = mac.run(ACCOUNT, *account_args(mac, "--dry-run"))
+    log = mac.last_log()
+    assert code == 0, log
+    assert last_line(log) == "RESULT: PASS"
+    assert "would:" in log
+    assert stat.S_IMODE(mac.home.stat().st_mode) == 0o755
+    assert not (mac.uv_bin / "fundament").exists()
+    assert not (mac.home / ".local").exists()
+
+
+@pytest.mark.parametrize("what,setup,reason", [
+    ("no account", lambda m: m.drop("dscl-UniqueID"), "does not exist"),
+    ("an administrator", lambda m: m.put("admins", "root ctl"), "not an administrator"),
+    ("an Apple ID", lambda m: m.put("dscl-LinkedIdentity", "x"), "no Apple ID"),
+    ("a missing tool", lambda m: m.drop("age"), "git-crypt"),
+])
+def test_the_account_refusals_stop_with_the_step_and_what_to_do(mac, what, setup, reason):
+    if what == "a missing tool":
+        (mac.bin / "age").unlink()
+        reason = "age"
+    else:
+        setup(mac)
+    code, _, _ = mac.run(ACCOUNT, *account_args(mac))
+    log = mac.last_log()
+    assert code == 1
+    assert last_line(log).startswith('RESULT: STOPPED at "')
+    assert reason in last_line(log) or reason in log
+    if what == "no account":
+        assert "System Settings" in log and "--create-account" in log
+
+
+def test_the_account_is_made_only_behind_its_flag(mac):
+    mac.drop("dscl-UniqueID")
+    mac.drop("dscl-NFSHomeDirectory")
+    assert mac.run(ACCOUNT, *account_args(mac))[0] == 1
+    assert mac.run(ACCOUNT, *account_args(mac, "--create-account"))[0] == 0, mac.last_log()
+    assert "sysadminctl -addUser ctl" in mac.last_log()
+
+
+def test_touch_id_for_sudo_is_written_only_with_its_flag(mac):
+    assert mac.run(ACCOUNT, *account_args(mac))[0] == 0
+    assert not mac.pam.exists()
+    assert "pam_tid.so" in mac.last_log()
+    assert mac.run(ACCOUNT, *account_args(mac, "--enable-touch-id-sudo"))[0] == 0
+    assert mac.pam.read_text().count("pam_tid.so") == 1
+    assert mac.run(ACCOUNT, *account_args(mac, "--enable-touch-id-sudo"))[0] == 0
+    assert mac.pam.read_text().count("pam_tid.so") == 1
+
+
+# -- closing the store ----------------------------------------------------------------------
+
+
+def closing_args(mac: Mac, *extra: str) -> list[str]:
+    return ["--key", "site.example.org", "--checkout", str(mac.checkout),
+            "--settings", str(mac.settings), "--log-dir", str(mac.log_dir), *extra]
+
+
+def closing_run(mac: Mac, *extra: str):
+    return mac.run(CLOSING, *closing_args(mac, *extra), answers=["", ""])
+
+
+def test_closing_a_store_makes_both_wrappings_and_shows_the_words_on_the_terminal_only(mac):
+    remote = mac.store()
+    code, out, shown = closing_run(mac)
+    log = mac.last_log()
+    assert code == 0, log
+    assert last_line(log) == "RESULT: PASS"
+    assert "WORD-WORD-WORD" in shown  # age's words: the terminal
+    assert "WORD-WORD-WORD" not in log and "WORD-WORD-WORD" not in out
+    assert "KEYBYTES" not in log + out  # the key passed from process to process
+    assert mac.git(remote, "log", "-1", "--format=%s", "main") == "store: key under a passphrase"
+    pushed = set(mac.git(remote, "show", "--name-only", "--format=", "main").split())
+    assert pushed == {".gitattributes", "key.passphrase.age"}
+    assert "key.passphrase.age !filter !diff" in (mac.checkout / ".gitattributes").read_text()
+    settings = tomllib.loads(mac.settings.read_text())
+    age = str(mac.bin / "age")
+    identity = mac.settings.parent / "site.example.org.se-identity"
+    wrapped = mac.settings.parent / "site.example.org.key.se.age"
+    assert settings["git-crypt"]["unlock"] == [age, "-d", "-i", str(identity), str(wrapped)]
+    for private in (mac.settings, identity, wrapped):
+        assert stat.S_IMODE(private.stat().st_mode) == 0o600
+
+
+def test_closing_keeps_the_tables_a_settings_file_has(mac):
+    mac.store()
+    mac.settings.write_text('[site]\nrepository = "' + "a" * 40 + '"\n\n[git-crypt]\n'
+                            'checkout = "/x/secrets/y"\n')
+    mac.settings.chmod(0o600)
+    assert closing_run(mac)[0] == 0, mac.last_log()
+    table = tomllib.loads(mac.settings.read_text())
+    assert table["site"]["repository"] == "a" * 40
+    assert table["git-crypt"]["checkout"] == "/x/secrets/y"
+    assert table["git-crypt"]["unlock"][1] == "-d"
+
+
+def test_a_dry_run_of_the_closing_checks_and_changes_nothing(mac):
+    mac.store()
+    before = mac.git(mac.checkout, "rev-parse", "HEAD")
+    code, _, _ = mac.run(CLOSING, *closing_args(mac, "--dry-run"))
+    log = mac.last_log()
+    assert code == 0, log
+    assert last_line(log) == "RESULT: PASS" and log.count("would:") >= 2
+    assert mac.git(mac.checkout, "rev-parse", "HEAD") == before
+    assert not (mac.checkout / "key.passphrase.age").exists() and not mac.settings.exists()
+
+
+def test_a_closing_is_refused_where_one_exists(mac):
+    mac.store()
+    assert closing_run(mac)[0] == 0
+    code, _, _ = closing_run(mac)
+    assert code == 1
+    assert 'RESULT: STOPPED at "preconditions"' in last_line(mac.last_log())
+    assert "key.passphrase.age" in mac.last_log()
+
+
+def test_an_unlock_setting_is_never_replaced(mac):
+    mac.store()
+    mac.settings.write_text('[git-crypt]\nunlock = ["age"]\n')
+    mac.settings.chmod(0o600)
+    code, _, _ = closing_run(mac)
+    assert code == 1
+    assert "unlock setting" in mac.last_log()
+    assert not (mac.checkout / "key.passphrase.age").exists()
+
+
+def test_a_locked_store_is_not_closed(mac):
+    mac.store()
+    (mac.checkout / ".fundament-store").write_bytes(b"\x00GITCRYPT\x00" + b"\x00" * 6)
+    code, _, _ = closing_run(mac)
+    assert code == 1 and "unlocked" in mac.last_log()
+
+
+def test_a_refused_touch_leaves_no_wrapping_behind(mac):
+    mac.store()
+    mac.put("touch-refused", "1")
+    code, _, _ = closing_run(mac)
+    log = mac.last_log()
+    assert code == 1
+    assert last_line(log).startswith('RESULT: STOPPED at "touch"')
+    assert not mac.settings.exists()
+    assert not list(mac.settings.parent.glob("*.se-identity"))
+    assert not list(mac.settings.parent.glob("*.key.se.age"))
+
+
+# -- the hand check ------------------------------------------------------------------------
+
+
+def check_args(mac: Mac, properties: str, *extra: str) -> list[str]:
+    site = mac.base / "site"
+    site.mkdir(exist_ok=True)
+    return ["--controller", "ctl", "--site", str(site), "--checkout", str(mac.checkout),
+            "--fundament", str(mac.bin / "fundament"), "--properties", properties,
+            "--tolerance", "3", "--open-wait", "10", "--log-dir", str(mac.log_dir), *extra]
+
+
+def check_run(mac: Mac, properties: str, answers: list[str], *extra: str):
+    return mac.run(CHECK, *check_args(mac, properties, *extra), answers=answers)
+
+
+def kill_started(mac: Mac) -> None:
+    """The runs a test leaves going on purpose (a reboot would end them)."""
+    procs = mac.state / "procs"
+    for line in procs.read_text().splitlines() if procs.exists() else []:
+        try:
+            os.kill(int(line.split()[0]), signal.SIGKILL)
+        except OSError:
+            pass
+
+
+@pytest.fixture
+def locked(mac):
+    mac.store(passphrase_copy=True)
+    yield mac
+    kill_started(mac)
+
+
+def test_the_account_is_closed_to_the_operator_and_sudo_asks(locked):
+    mac = locked
+    mac.home.chmod(0)
+    try:
+        code, _, _ = check_run(mac, "1", ["y"])
+    finally:
+        mac.home.chmod(0o700)
+    log = mac.last_log()
+    assert code == 0, log
+    assert "RECORD: the_controller_account_is_closed_to_the_operators_account" in log
+    assert last_line(log) == "RESULT: PASS"
+    assert "answer: 'y'" in log
+
+
+def test_a_readable_home_differs(locked):
+    code, _, _ = check_run(locked, "1", ["y"])
+    log = locked.last_log()
+    assert code == 1
+    assert 'RESULT: STOPPED at "property 1"' in last_line(log)
+
+
+def test_the_store_opens_by_touch_and_is_locked_after_the_run(locked):
+    code, _, _ = check_run(locked, "2", ["y"])
+    log = locked.last_log()
+    assert code == 0, log
+    assert f"git-crypt: usable {locked.checkout}; closed between runs" in log
+    assert "after the run" in log and "(locked)" in log
+    for header in ("environment:", "15.1", "v1.2.0", "age-plugin-se 0.1",
+                   "fundament 0.7.0 (built from abc1234def)"):
+        assert header in log  # the record's environment
+    assert not locked.sentinel_open()
+
+
+def test_no_touch_dialog_stops_the_check_and_records_the_words_of_the_operator(locked):
+    code, _, _ = check_run(locked, "2", ["nothing appeared, a password prompt in the terminal"])
+    log = locked.last_log()
+    assert code == 1
+    assert "nothing appeared, a password prompt in the terminal" in log
+    assert 'RESULT: STOPPED at "property 2"' in last_line(log)
+    assert "the passphrase is the daily way" in log
+
+
+def test_a_refused_touch_falls_to_the_passphrase_and_a_script_gets_a_refusal(locked):
+    locked.put("touch", "cancel")
+    locked.put("passphrases", "right\nwrong")
+    code, _, _ = check_run(locked, "3", [])
+    log = locked.last_log()
+    assert code == 0, log
+    assert "the unlock command failed; the passphrase opens the store instead" in log
+    assert not locked.sentinel_open()
+
+
+def test_an_interrupted_run_leaves_the_store_closed_or_says_it_was_open(locked):
+    code, _, _ = check_run(locked, "4", [""])
+    log = locked.last_log()
+    assert code == 0, log
+    for line in ("after Ctrl-C the store is ciphertext",
+                 "after kill -9 of fundament the watcher locks the store",
+                 "the store stays open",
+                 "status says the store was open and no run held it",
+                 "status closes it at its end"):
+        assert line in log
+    assert not locked.sentinel_open()
+
+
+def test_a_reboot_in_a_run_is_checked_in_two_parts(locked):
+    assert check_run(locked, "4r", [])[0] == 0, locked.last_log()
+    assert locked.sentinel_open()  # the run holds it; the script left it running
+    assert "REBOOT THE MAC NOW" in locked.last_log()
+    kill_started(locked)  # the reboot: the run and its watcher are gone
+    assert locked.sentinel_open()
+    code, _, _ = check_run(locked, "4v", [])
+    assert code == 0, locked.last_log()
+    assert not locked.sentinel_open()
+
+
+def test_two_runs_do_not_lock_the_store_under_each_other(locked):
+    code, _, _ = check_run(locked, "5", ["1"])
+    log = locked.last_log()
+    assert code == 0, log
+    assert "status ended first and left the store open for the run" in log
+    assert not locked.sentinel_open()
+
+
+def test_two_touches_for_two_runs_differ(locked):
+    code, _, _ = check_run(locked, "5", ["2"])
+    log = locked.last_log()
+    assert code == 1
+    assert "answer: '2'" in log and 'STOPPED at "property 5"' in last_line(log)
+
+
+def test_the_passphrase_alone_opens_a_new_machine_and_the_trial_is_removed(locked):
+    locked.put("passphrases", "wrong\nright")
+    code, _, _ = check_run(locked, "6", [])
+    log = locked.last_log()
+    assert code == 0, log
+    assert "a wrong passphrase is refused" in log and "nothing was opened" in log
+    assert not list(locked.home.glob("fb-trial-*"))
+    assert "KEYBYTES" not in log
+
+
+def test_a_file_left_unencrypted_in_the_clone_differs(locked):
+    locked.put("passphrases", "wrong\nright")
+    locked.put("crypt-status", "    encrypted: a\nnot encrypted: secrets.yml")
+    code, _, _ = check_run(locked, "6", [])
+    assert code == 1
+    assert "secrets.yml" in locked.last_log()
+    assert not list(locked.home.glob("fb-trial-*"))  # cleaned on a stop, too
