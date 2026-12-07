@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from .approvals import approvals_serve_nobody, host_key_missing
+from .approvals import approvals_serve_nobody, host_key_missing, mac_backup_release_findings
 from .backup_plan import preserve_findings
 from .bindings import Lookup, Refusal
 from .datasets import pools_on
@@ -540,9 +540,10 @@ def check_findings(site: Site) -> tuple[str, ...]:
     (`slot_reads.unkeyed_appliances`) and what the planned hosts leave out of a site that goes
     live in steps (`planned.planned_findings`) and the Macs whose bound key is not in the
     model yet (`mac_backup.mac_backup_findings`) and what a backup entry states that
-    preserve does not take yet (`backup_plan.preserve_findings`). One fact a role refuses
-    several of its inputs for, or a binding refuses with a finding's own text, is one line.
-    The sources are `FINDING_SOURCES`, in that order."""
+    preserve does not take yet (`backup_plan.preserve_findings`) and the pinned `pledge`
+    release where a bundle names a Mac's backup (`approvals.mac_backup_release_findings`).
+    One fact a role refuses several of its inputs for, or a binding refuses with a finding's
+    own text, is one line. The sources are `FINDING_SOURCES`, in that order."""
     return tuple(dict.fromkeys(line for source in FINDING_SOURCES
                                for line in finding_lines(source(site))))
 
@@ -593,4 +594,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    class_port_surplus, passwordless_grants, approvals_serve_nobody,
                    part_findings, created_targets, unpulled_findings, unread_slots,
                    unkeyed_appliances, planned_findings, mac_backup_findings,
-                   preserve_findings)
+                   preserve_findings, mac_backup_release_findings)

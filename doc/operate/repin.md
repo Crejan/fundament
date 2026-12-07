@@ -1034,6 +1034,18 @@ not write it yet. Once a release does both:
 | a tree with a `.backup_excludes` in its root | preserve does not read it yet: the tree is stored whole |
 | the site's pages for its operator | `preserve snapshots` and `preserve restore` for these entries, no `mount` |
 
+### A Mac's backup asks for a look at the pinned pledge
+
+From the release where `fundament check` names the pinned `pledge` release for a Mac's backup
+([../model/findings.md#finding-mac-backup-release](../model/findings.md#finding-mac-backup-release)).
+A site without `mac_backup` on an enabled person sees no change. A site with one:
+
+| File or step | Change |
+|---|---|
+| `fundament check` | one `finding:` line that names `client_release`'s tag |
+| the pinned `pledge` | check that it is built from the approval tools' commit `3b2686c` or later, as the finding's page says; where it is not, pin one that is before the next `person invite` |
+| `acknowledged.yml` | once checked, the line with the release's commit as its reason; every new pin of `pledge` asks again |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

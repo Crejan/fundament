@@ -160,14 +160,18 @@ first service enters itself; an older one ends its connection at either
 On a site whose off-site provider states `person_backups`
 ([../model/storage.md#a-persons-mac-backup](../model/storage.md#a-persons-mac-backup)), for a
 person whose Mac is backed up. The person's `pledge` is a release that reads the bundle's `backup`
-member, or its setup refuses the whole file. The repository's password is made on the Mac and the
-bound key by `pledge`: neither is ever in the model, the bundle or the store.
+member, or its setup refuses the whole file. fundament cannot tell that of the pinned release:
+`fundament check` lists it until you have checked it and acknowledged the line
+([../model/findings.md#finding-mac-backup-release](../model/findings.md#finding-mac-backup-release)).
+The repository's password is made on the Mac and the bound key by `pledge`: neither is ever in
+the model, the bundle or the store.
 
 | Who | Do | Expect |
 |---|---|---|
-| operator | `persons.yml`: `mac_backup: {}` on the person's row; `fundament check`; commit | a `finding:` line, `mac_backup states no key`, until the key is in |
+| operator | `persons.yml`: `mac_backup: {}` on the person's row; `fundament check`; commit | a `finding:` line, `mac_backup states no key`, until the key is in, and one that names the pinned `pledge` release |
+| operator | before the invite: check that the pinned release reads `backup`, as [the finding](../model/findings.md#finding-mac-backup-release) says; pin another where it does not, else acknowledge the line | `git merge-base` exits 0; the line is `acknowledged:` |
 | operator | `fundament person invite <login>` as in [Approval keys](#approval-keys) | the invite's closing lines say the bundle names the backup target; the person's setup keeps it |
-| person | in the backup app: asks for the target, makes the bound key (their yes), shows its public line and the repository password once; keeps the password in their password manager | the line `ssh-ed25519 AAAA...`, sent to the operator by any channel: it is public |
+| person | in the backup app: asks for the target, makes the bound key (their yes), shows its public line and the repository password once; keeps the password in their password manager | the line `ecdsa-sha2-nistp256 AAAA...` (a Mac's `pledge` makes P-256 keys only), sent to the operator by any channel: it is public |
 | operator | `mac_backup: {key: "<the line>"}` on the row; `fundament check` | the finding for the person is gone; commit |
 | operator | at the provider, by hand ([below](#the-account-at-the-provider)) | the person's first backup logs in |
 

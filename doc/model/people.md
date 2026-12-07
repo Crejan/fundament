@@ -557,9 +557,10 @@ hyphens, at most 63).
 provider, which states the account, the path and the limits once
 ([storage.md#a-persons-mac-backup](storage.md#a-persons-mac-backup)); `mac_backup: {}` is the
 row before the Mac has shown its key. `key` is the bound key's public half, one `authorized_keys`
-line, which the person's `pledge` makes for the backup program and the Mac's setup shows; it is
-public and the only value of the Mac's backup the model holds. The load refuses a row with
-`mac_backup` where no provider states `person_backups`, and a key that is no public key line.
+line (`ecdsa-sha2-nistp256` from a Mac), which the person's `pledge` makes for the backup program
+and the Mac's setup shows; it is public and the only value of the Mac's backup the model holds.
+The load refuses a row with `mac_backup` where no provider states `person_backups`, and a key that
+is no public key line.
 Until `key` is there `fundament check` lists the person
 ([findings.md#finding-mac-backup-key](findings.md#finding-mac-backup-key)); a disabled person's
 row keeps it, which the offboarding names

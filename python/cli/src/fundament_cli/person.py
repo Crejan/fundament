@@ -57,6 +57,7 @@ from fundament_model.approvals import (
     RESERVED_NAMES,
     SETUP_CODE,
     approval_broker,
+    mac_backup_release,
     setup_members,
 )
 from fundament_model.entities import APPROVAL_PURPOSES, Person, Site
@@ -202,8 +203,8 @@ def invite(args: argparse.Namespace) -> int:
     _say(f"person invite {login}: {target} written, good until {expires}; an invitation made "
          "before is void")
     if "backup" in members:
-        _say(f"The bundle names {login}'s backup target: the pledge installed must be a release "
-             "that reads the `backup` member, or its setup refuses the whole file.")
+        _say(f"The bundle names {login}'s backup target. "
+             f"{mac_backup_release(members['release']['tag'])}.")
     _say("Send the file; give the code by another channel (in person, by phone), never with it. "
          "Then clear the scrollback.")
     print(code, flush=True)

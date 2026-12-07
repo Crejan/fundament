@@ -308,6 +308,29 @@ def release_pin(site: Site) -> dict[str, str] | None:
     return {"tag": release["tag"], "sha256": f"sha256:{release['sha256']}"}
 
 
+# The approval tools' commit from which `pledge` reads a bundle's `backup` member.
+BACKUP_READ_SINCE = "3b2686c"
+
+
+def mac_backup_release(tag: str) -> str:
+    """What a site is told of its pin where a bundle names a backup. Not a refusal: the pin is a
+    tag and a digest, and a release states no list of the members it reads."""
+    return (f"pledge release {tag} (client_release): fundament cannot tell whether it reads a "
+            "bundle's `backup` member, which a person with mac_backup gets, and a pledge that "
+            "does not refuses the whole bundle; pin a release built from the approval tools' "
+            f"commit {BACKUP_READ_SINCE} or later (`pledge --version` names the commit)")
+
+
+def mac_backup_release_findings(site: Site) -> list[str]:
+    """One line while an enabled person's bundle would name a backup. It names the tag, so an
+    acknowledgement of it ends with the next pin."""
+    release = client_release(site)
+    if release is None or not any(p.enabled and p.mac_backup is not None
+                                  for p in site.persons.values()):
+        return []
+    return [mac_backup_release(release["tag"])]
+
+
 def _certificate_key(pem: str) -> str | None:
     """A certificate's key as an SSH key line, to compare it with one; None for a key no SSH
     line can hold."""

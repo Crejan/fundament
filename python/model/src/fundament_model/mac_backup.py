@@ -122,8 +122,8 @@ def problems(site: Site) -> list[str]:
 
 
 def target(site: Site, person: Person) -> dict[str, Any] | None:
-    """The `backup` object of the person's bundle, in the formats' order, without the checks
-    against the site's anchors (`approvals.backup_member`); None where the site states no
+    """The `backup` object of the person's bundle, in the formats' order, without the check
+    against the site's anchors (the bundle's writer makes it); None where the site states no
     backup for them. The host key is one bare key line."""
     found = provider(site)
     if found is None or person.mac_backup is None:

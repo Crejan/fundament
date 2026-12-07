@@ -434,10 +434,13 @@ member their accepted record `a-mac-gets-its-backup-target-from-the-site-bundle`
   where `host_key` is the key of one of the bundle's anchors, and left out, never `null`, for
   every other person. It holds no secret and no key of the person; its tag under the code is
   what makes it good. A `pledge` that does not read `backup` refuses the whole bundle (an
-  unknown member), so the member is written only for a person whose installed `pledge` is a
-  release that reads it; the invite says so when it writes one, and the invitation's record
-  (`person/<login>/setup-code`) says whether the bundle had `vpn` and `backup`. An invitation
-  made before the record had `backup` is refused by `enrol`: invite the person again;
+  unknown member). fundament cannot tell whether the pinned release reads it, so it writes the
+  member and refuses nothing: the invite names the pinned tag and the commit a release is built
+  from at least, `fundament check` lists the same
+  ([findings.md#finding-mac-backup-release](findings.md#finding-mac-backup-release)), and the
+  invitation's record (`person/<login>/setup-code`) says whether the bundle had `vpn` and
+  `backup`. An invitation made before the record had `backup` is refused by `enrol`: invite the
+  person again;
 - shows the code, as the last line and on stdout alone. Shown again, while it is
   open: `fundament secret get person/<login>/setup-code --print`.
 

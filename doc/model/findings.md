@@ -387,6 +387,27 @@ result metrics, which `BackupCheckCompleted` announces
 `prune.keep` preserve cannot say is no finding but a refusal. Listed only: acknowledge it where
 the entry may run so.
 
+<a id="finding-mac-backup-release"></a>
+### A Mac's backup and the pinned pledge
+
+`approvals.mac_backup_release_findings`: one line while the broker's binding states
+`client_release` and an enabled person's row has `mac_backup`. That person's bundle carries the
+`backup` member, and a `pledge` from before the member refuses the whole bundle at setup. The
+approval tools' record has the site write the member only for a pinned release that reads it.
+fundament cannot tell that: the pin is a tag, a digest and a url, and a release names its commit
+but no list of the bundle's members it reads. So nothing is refused; the line names the pinned
+tag, and the administrator answers it:
+
+1. Get the pinned release's commit: `pledge --version` of that release prints
+   `(release <tag>, built from <commit>)`.
+2. In a clone of the approval tools: `git merge-base --is-ancestor 3b2686c <commit>`. Exit 0: the
+   release reads `backup`; acknowledge the line with the commit as the reason
+   ([acknowledged findings](#acknowledged-findings)). Exit 1: it does not; pin a release that
+   does (`client_release`'s `tag`, `sha256` and `url`) before anyone with `mac_backup` is invited.
+
+The line carries the tag, so the next pin makes it news again and the old entry stale. Listed
+only.
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:
