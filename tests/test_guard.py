@@ -217,6 +217,90 @@ def test_a_city_session_pushes_branches_and_never_onto_main(guard, repo: Path,
         assert guard(command, wt, city="ws-1").returncode == 0, command
 
 
+@pytest.fixture
+def operators_refs(repo: Path) -> Path:
+    """A task worktree beside a tag `v1`, a local `wip/here` and a remote's `wip/far`."""
+    for args in (("tag", "v1"), ("branch", "wip/here"),
+                 ("update-ref", "refs/remotes/origin/wip/far", "HEAD")):
+        subprocess.run(["git", "-C", str(repo), *args], check=True)
+    return repo / ".claude" / "worktrees" / "task"
+
+
+@pytest.mark.parametrize("command", [
+    # Tags.
+    "git tag v2", "git tag -a -m x v2", "git tag -f v1 HEAD", "git tag -d v1",
+    "git tag --delete v1", "git tag --sort=refname v2", "git tag -i v2",
+    "git update-ref refs/tags/v2 HEAD", "git update-ref -d refs/tags/v1",
+    "git symbolic-ref refs/tags/v2 refs/heads/agent/task",
+    "git fetch . HEAD:refs/tags/v2", "git fetch . HEAD:tags/v2",
+    "git fetch --prune --prune-tags origin", "git fetch -pP origin",
+    "git push origin v1", "git push origin tag v2", "git push --tags origin",
+    "git push --follow-tags origin HEAD", "git push origin v1:v2",
+    "git push origin HEAD:v1", "git push origin --delete v1", "git push origin :v1",
+    "git push origin HEAD:refs/tags/v2", "git push origin 'refs/tags/*'",
+    # Release branches.
+    "git branch release/1.0", "git branch release-1.0 HEAD", "git branch release",
+    "git branch -D release/1.0", "git branch -m agent/task release/1.0",
+    "git branch -c agent/task release-1", "git switch -c release/1.0",
+    "git switch --create=release-1", "git checkout -b release/1.0",
+    "git checkout -qBrelease-1", "git checkout --orphan release/2",
+    "git worktree add -b release/1.0 ../x", "git worktree add ../release-1.0",
+    "git push origin HEAD:release/1.0", "git push origin --delete release-1.0",
+    "git fetch . HEAD:release/1.0",
+    # wip/*.
+    "git branch wip/new", "git branch -t wip/new origin/agent/main",
+    "git branch --format=x wip/new", "git branch -f wip/here HEAD", "git branch -d wip/here",
+    "git switch wip/far", "git checkout wip/far", "git checkout -t origin/wip/far",
+    "git switch --track origin/wip/far", "git worktree add ../x wip/far",
+    "git checkout -qt origin/wip/far", "git switch --crea wip/new",
+    "git fetch --prune --prune-tag origin",
+    "git stash branch wip/new", "git rebase agent/main wip/here",
+    "git rebase --onto agent/main agent/task wip/here",
+    "git update-ref refs/heads/wip/here HEAD",
+    "git symbolic-ref HEAD refs/heads/wip/here",
+    "git pull . agent/task:wip/here", "git fetch origin '+refs/heads/*:refs/heads/*'",
+    "git push origin wip/here", "git push -u origin HEAD:wip/new",
+    "git push origin +refs/heads/wip/here", "git push origin :wip/far",
+])
+def test_in_a_city_session_the_guard_refuses_the_operators_refs(
+        guard, operators_refs: Path, command: str):
+    r = guard(command, operators_refs, city="ws-1")
+    assert r.returncode == 2 and "are the operator's; no agent" in r.stderr, command
+    assert "are the operator's; no agent" not in guard(command, operators_refs).stderr
+
+
+@pytest.mark.parametrize("command", [
+    "git commit -m x", "git merge agent/main", "git rebase agent/main", "git reset --hard",
+    "git cherry-pick abc", "git update-ref HEAD abc", "git push", "git push origin HEAD",
+    "git push origin @",
+])
+def test_in_a_city_session_an_operators_branch_that_is_checked_out_does_not_move(
+        guard, operators_refs: Path, command: str):
+    subprocess.run(["git", "-C", str(operators_refs), "switch", "-q", "wip/here"], check=True)
+    r = guard(command, operators_refs, city="ws-1")
+    assert r.returncode == 2 and "are the operator's; no agent" in r.stderr, command
+    assert "are the operator's; no agent" not in guard(command, operators_refs).stderr
+
+
+def test_in_a_city_session_the_operators_refs_are_still_read(guard, operators_refs: Path):
+    for command in (
+            "git tag", "git tag -l 'v*'", "git tag -ln5 'v*'", "git tag -n1 v1",
+            "git tag -v v1", "git tag --contains HEAD", "git tag --points-at HEAD",
+            "git tag --sort refname", "git branch --list 'wip/*'", "git branch -a",
+            "git branch --contains HEAD 'wip/*'", "git branch -u origin/agent/main wip/here",
+            "git branch mine wip/here", "git branch -dr origin/wip/far",
+            "git log wip/here v1", "git switch wip/here", "git checkout v1",
+            "git checkout origin/wip/far", "git checkout release-notes.md",
+            "git switch -c mine v1", "git rebase wip/here", "git rebase --onto v1 agent/main",
+            "git merge v1", "git worktree add ../x v1", "git worktree add --detach ../release-1",
+            "git fetch --tags origin", "git fetch origin tag v1",
+            "git fetch --prune origin", "git push origin v1^{commit}:refs/heads/mine",
+            "git push origin HEAD", "git push -u origin agent/releases",
+            "git update-ref refs/heads/mine refs/tags/v1", "git symbolic-ref --short HEAD"):
+        r = guard(command, operators_refs, city="ws-1")
+        assert r.returncode == 0, (command, r.stderr)
+
+
 def test_cd_prefix_env_and_newlines_are_followed(guard, repo: Path, on_main: Path):
     wt = repo / ".claude" / "worktrees" / "task"
     assert guard(f"cd {on_main} && git commit -m x", wt).returncode == 2

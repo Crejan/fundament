@@ -20,7 +20,30 @@ the command would:
   push refspec onto it; or run update-ref --stdin, whose refs the guard cannot
   see;
 - outside a Gas City session only: push, or add, remove, move, prune, lock or
-  unlock a worktree.
+  unlock a worktree;
+- in a Gas City session only: create, move, delete or push one of the operator's
+  other refs, which are the tags, the release branches and wip/*. The repository
+  names no release branch; the guard takes `release`, `release/...` and
+  `release-...` for one. Refused there:
+
+    tag                  every use that does not list or verify
+    branch               create, -f, -d, -m, -c onto or of one
+    checkout, switch,    -b, -B, -c, -C, --create, --orphan naming one; one made
+    worktree add         from a remote's by its name, --track or a worktree path
+    stash branch         naming one
+    rebase               naming one as the branch to rebase
+    commit, merge, pull, while one is checked out, as on main
+    rebase, reset, cherry-pick, revert, am, filter-branch
+    update-ref           of one, or of HEAD while one is checked out
+    symbolic-ref         writing one, or pointing a ref at one
+    fetch, pull          a refspec onto one; fetch --prune-tags, -P
+    push                 onto or deleting one; --tags, --follow-tags, `tag <name>`;
+                         a local tag by its name
+
+  Listing, reading, branching off one and `fetch --tags` pass. Not seen: the
+  branches `rebase --update-refs` moves, `filter-branch --tag-name-filter`,
+  refspecs and followTags from the config, and the deletion on a remote of a tag
+  that this repository does not have.
 
 `cd <dir> &&` and `VAR=x`/`env` prefixes are followed, newlines split commands
 and redirections are dropped. Subshells, `sh -c '...'`, aliases, variables and
@@ -31,7 +54,7 @@ hooks, each command is also read as the shell's quoting ends it. A hooks path
 already in a config file, and a hook file changed or removed, are not seen.
 
 A Gas City session (GC_SESSION_ID in the hook's environment) may push and change
-worktrees, though not onto main: a polecat works in a worktree of its own and
+worktrees, though not onto the operator's refs: a polecat works in a worktree of its own and
 pushes its branch to the guest-local origin, and the refinery lands it there from
 a worktree of its own. Nothing lands in the root checkout. The rest is refused to
 it too.
@@ -78,6 +101,23 @@ MAIN_BLOCKED = {"commit", "merge", "pull", "rebase", "reset", "cherry-pick", "re
 ROOT_ONLY_VERBS = MAIN_BLOCKED | {"switch", "checkout", "stash", "apply"}
 WORKTREE_BLOCKED = {"add", "remove", "move", "prune", "lock", "unlock"}
 INTEGRATION = "agent/main"
+# The operator's refs besides main: tags, release branches, wip/*. A release branch
+# has no name in this repository, so the usual spellings all count.
+OPERATOR_PREFIXES = ("refs/tags/", "refs/heads/wip/", "refs/heads/release/",
+                     "refs/heads/release-")
+# The option that creates or resets the branch it names.
+CREATE_RE = {"checkout": re.compile(r"(?:-[qfmtl]*[bB]|--orphan=?)(.*)"),
+             "switch": re.compile(r"(?:-[qfmt]*[cC]|--(?:force-)?cr(?:e(?:a(?:te?)?)?)?=?|"
+                                  r"--orphan=?)(.*)"),
+             "worktree": re.compile(r"-[qf]*[bB](.*)")}
+TRACK_RE = re.compile(r"-[qfm]*t|--track(?:=.*)?")
+# With one of these `git branch <name>` lists or configures, and creates nothing.
+BRANCH_NO_CREATE = {"-l", "--list", "--contains", "--no-contains", "--merged",
+                    "--no-merged", "--points-at", "--show-current", "-u",
+                    "--set-upstream-to", "--unset-upstream", "--edit-description"}
+# With one of these `git tag` lists or verifies.
+TAG_READS_RE = re.compile(r"-i?[lv]|-i?l?n\d*|--(?:list|verify|contains|no-contains|"
+                          r"merged|no-merged|points-at)(?:=.*)?")
 # The commands that run a hook before they record or send commits.
 HOOKED = {"commit", "merge", "pull", "rebase", "cherry-pick", "revert", "am", "push"}
 # git reads -n as --no-verify for these two only (merge, pull, rebase: no diffstat;
@@ -167,14 +207,19 @@ def takes_in_main(ref: str) -> bool:
     return fnmatch.fnmatchcase("refs/heads/main", full_ref(ref))
 
 
-def fetched_branches(rest: list[str]) -> list[str]:
-    """The local branches the refspecs of a fetch or pull write. The first
-    positional is the repository."""
+def fetched_refs(rest: list[str]) -> list[str]:
+    """The refs the refspecs of a fetch or pull write. The first positional is the
+    repository."""
     specs = positionals(rest)[1:]
     specs += [a.partition("=")[2] for a in rest if a.startswith("--refmap=")]
-    refs = [full_ref(dst) for src, _, dst in (s.partition(":") for s in specs)
+    return [full_ref(dst) for src, _, dst in (s.partition(":") for s in specs)
             if dst and not src.startswith("^")]
-    return [r for r in refs if r.startswith("refs/heads/") or takes_in_main(r)]
+
+
+def fetched_branches(rest: list[str]) -> list[str]:
+    """The local branches a fetch or pull writes."""
+    return [r for r in fetched_refs(rest)
+            if r.startswith("refs/heads/") or takes_in_main(r)]
 
 
 def push_writes_main(rest: list[str], repo: Path) -> bool:
@@ -215,9 +260,9 @@ def branch_written(rest: list[str], repo: Path) -> list[str]:
     return names[:1] if flags & BRANCH_FORCE else []
 
 
-def force_created(verb: str, rest: list[str]) -> list[str]:
-    """The branch names `checkout -B`, `switch -C` and `worktree add -B` reset."""
-    pattern = FORCE_CREATE_RE.get(verb)
+def named_by(patterns: dict, verb: str, rest: list[str]) -> list[str]:
+    """The branch names the option of `patterns` for this verb is given."""
+    pattern = patterns.get(verb)
     names = []
     for i, a in enumerate(rest):
         if pattern and (m := pattern.fullmatch(a)):
@@ -232,6 +277,140 @@ def moves_a_ref(verb: str, rest: list[str]) -> bool:
     if verb == "symbolic-ref":  # one name reads, a second one or --delete writes
         return len(positionals(rest)) > 1 or bool({"-d", "--delete"} & set(rest))
     return verb == "fetch" and bool(fetched_branches(rest))
+
+
+def operators(ref: str) -> bool:
+    """True where a destination is, or as a pattern covers, a tag, a release branch
+    or a wip/ branch."""
+    head, star, _ = full_ref(ref).partition("*")
+    if star:
+        return any(p.startswith(head) or head.startswith(p) for p in OPERATOR_PREFIXES)
+    return head == "refs/heads/release" or head.startswith(OPERATOR_PREFIXES)
+
+
+def operators_branch(name: str) -> bool:
+    return operators(f"refs/heads/{name}")
+
+
+def without_values(args: list[str], options: set[str]) -> list[str]:
+    """`args` without the word that gives one of `options` its value."""
+    words = iter(args)
+    out = []
+    for word in words:
+        out.append(word)
+        if word in options:
+            next(words, None)
+    return out
+
+
+def writes_a_tag(rest: list[str]) -> bool:
+    words = without_values(rest, {"--sort", "--format", "-m", "--message", "-F", "--file"})
+    return not any(map(TAG_READS_RE.fullmatch, words)) and bool(positionals(words))
+
+
+def branch_changed(rest: list[str], repo: Path) -> list[str]:
+    """The branch names a `git branch` creates, moves, deletes or renames."""
+    flags = branch_flags(rest)
+    if flags & (BRANCH_MOVES | BRANCH_COPY):
+        return branch_written(rest, repo)
+    if {f.partition("=")[0] for f in flags} & BRANCH_NO_CREATE:
+        return []
+    return positionals(without_values(rest, {"--sort", "--format"}))[:1]
+
+
+def made_by_name(verb: str, rest: list[str], repo: Path) -> list[str]:
+    """The branches checkout, switch and worktree add create without an option that
+    names them: from --track, from a remote's branch, from a worktree's path."""
+    if verb == "worktree":
+        if rest[:1] != ["add"]:
+            return []
+        rest = rest[1:]
+    elif verb not in ("checkout", "switch"):
+        return []
+    if named_by(CREATE_RE, verb, rest) or {"--detach", "-d", "--"} & set(rest):
+        return []
+    names = positionals(without_values(rest, {"--reason"}))
+    if verb == "worktree":
+        if len(names) == 1:
+            return [Path(names[0]).name]
+        names = names[1:]
+    if any(map(TRACK_RE.fullmatch, rest)):
+        return [n.removeprefix("refs/").removeprefix("remotes/").partition("/")[2]
+                for n in names]
+    # git guesses the remote's branch only for a lone name that no local branch has.
+    if len(names) != 1 or not operators_branch(names[0]) \
+            or is_commit(repo, f"refs/heads/{names[0]}"):
+        return []
+    remote = git(repo, "for-each-ref", "--count=1", f"refs/remotes/*/{names[0]}")
+    return names if remote.stdout.strip() else []
+
+
+def rebased(rest: list[str]) -> list[str]:
+    """The branch a rebase names to be rebased, which need not be checked out."""
+    words = without_values(rest, {"--onto", "-x", "--exec", "-s", "--strategy", "-X",
+                                  "--strategy-option"})
+    return positionals(words)[0 if "--root" in words else 1:]
+
+
+def push_writes_operators(rest: list[str], repo: Path) -> bool:
+    """True where a push writes or deletes a tag, a release branch or wip/* there."""
+    if {"--tags", "--follow-tags"} & set(rest):
+        return True
+    words = without_values(rest, {"-o", "--push-option", "--receive-pack", "--exec"})
+    specs = positionals(words)[1:]
+    if "tag" in specs:
+        return True
+    if not specs:
+        return operators_branch(current_branch(repo))
+    for spec in specs:
+        src, colon, dst = spec.lstrip("+").partition(":")
+        if not colon:
+            dst = current_branch(repo) if src in ("HEAD", "@") else src
+        if not dst:
+            continue
+        if operators(dst):
+            return True
+        if dst.startswith("refs/"):
+            continue
+        # git completes a short destination to a tag where one of that name is
+        # there, or where what is pushed is a tag.
+        if src.startswith(("refs/tags/", "tags/")) or any(
+                is_commit(repo, f"refs/tags/{n}") for n in (src, dst) if n):
+            return True
+    return False
+
+
+def operator_writes(repo: Path, verb: str, rest: list[str]) -> bool:
+    """True where a command creates, moves, deletes or pushes a ref of the operator's
+    other than main."""
+    if verb == "push":
+        return push_writes_operators(rest, repo)
+    if verb == "tag":
+        return writes_a_tag(rest)
+    if verb == "branch":
+        return any(map(operators_branch, branch_changed(rest, repo)))
+    if verb == "stash":
+        return rest[:1] == ["branch"] and any(map(operators_branch, rest[1:2]))
+    if verb in ("update-ref", "symbolic-ref"):
+        names = positionals(without_values(rest, {"-m"}))
+        if verb == "update-ref":
+            names = names[:1]
+        elif not moves_a_ref(verb, rest):
+            return False
+        return any(n.startswith("refs/") and operators(n) for n in names) or (
+            "HEAD" in names and operators_branch(current_branch(repo)))
+    # git takes an abbreviation of a long option, here down to --prune-t.
+    if verb == "fetch" and any(
+            len(a) >= len("--prune-t") and "--prune-tags".startswith(a)
+            or re.fullmatch(r"-[a-z46]*P[a-zP]*", a) for a in rest):
+        return True
+    if verb in ("fetch", "pull") and any(map(operators, fetched_refs(rest))):
+        return True
+    named = named_by(CREATE_RE, verb, rest) + made_by_name(verb, rest, repo)
+    if verb == "rebase":
+        named += rebased(rest)
+    return any(map(operators_branch, named)) or (
+        verb in MAIN_BLOCKED and operators_branch(current_branch(repo)))
 
 
 def without_redirects(tokens: list[str]) -> list[str]:
@@ -400,6 +579,9 @@ def hook_reasons(assigned: list[str], args: list[str]) -> list[str]:
 def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
     reasons = []
     repo, verb, rest = parse(args, seg_cwd)
+    if city and operator_writes(repo, verb, rest):
+        reasons.append(f"git {verb}: tags, release branches and wip/* are the operator's; "
+                       "no agent creates, moves, deletes or pushes one")
     if verb == "push":
         if not city:
             reasons.append("git push: only a Gas City session pushes; outside one the "
@@ -423,7 +605,7 @@ def segment_reasons(seg_cwd: Path, args: list[str], city: bool) -> list[str]:
                        "moves; name the ref on the command line")
     if verb == "branch" and "main" in branch_written(rest, repo):
         reasons.append("git branch on main: main moves only by the operator's merge")
-    if "main" in force_created(verb, rest):
+    if "main" in named_by(FORCE_CREATE_RE, verb, rest):
         reasons.append(f"git {verb} resets main: main moves only by the operator's merge")
     if verb in ("fetch", "pull") and any(map(takes_in_main, fetched_branches(rest))):
         reasons.append(f"git {verb} onto main: main moves only by the operator's merge")

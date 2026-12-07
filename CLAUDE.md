@@ -88,10 +88,12 @@ needed.
   worktree.
 - **The guard hook** (`tools/guard.py`) refuses every way of skipping the commit hooks
   (`--no-verify`, `commit -n`, a hooks path on the command line), any write to `main`, and
-  in the root checkout every history move and every branch deletion or rename. Outside a
-  Gas City session (`GC_SESSION_ID` unset) it also refuses `git push` and direct
-  `git worktree` changes. A refusal is not a thing to work around. A hook that cannot run
-  reports a non-blocking error: read it.
+  in the root checkout every history move and every branch deletion or rename. In a Gas
+  City session (`GC_SESSION_ID` set) it also refuses to create, move, delete or push a
+  tag, a release branch (`release`, `release/...`, `release-...`) or `wip/*`: those are
+  the operator's. Outside one it refuses `git push` and direct `git worktree` changes. A
+  refusal is not a thing to work around. A hook that cannot run reports a non-blocking
+  error: read it.
 - **Docs check.** `make docs/check` builds `doc/generated` and lints the docs with docslint.
 - **Tracker.** The handover and reports go into the bead's notes:
   `gc bd update <id> --append-notes "..."` (`--notes` would replace them).
