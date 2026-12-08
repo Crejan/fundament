@@ -344,12 +344,13 @@ def _host_vars(site: Site, host: str
             out[option] = lookup_value(refs)
             continue
         out[option] = param.value  # the role's input, under its own name
-    out = dict(sorted(out.items()))
-    for key, value in out.items():
-        if (kind := _foreign(value)) is not None:
-            raise ModelError([f"host {host}: {key} carries a {kind}, which no inventory holds; "
-                              "a projection defect, the plugin never sees it"])
-    return out, lookups, unreachable
+    for key, value in sorted(out.items()):
+        try:
+            out[key] = _plain(value)
+        except TypeError as exc:
+            raise ModelError([f"host {host}: {key} carries a {exc}, which no inventory holds; "
+                              "a projection defect, the plugin never sees it"]) from None
+    return dict(sorted(out.items())), lookups, unreachable
 
 
 def _operator_run(site: Site, host: str) -> dict[str, Any] | None:
@@ -387,16 +388,23 @@ def _param_entry(param) -> dict[str, Any]:
     return {"value": param.value, "level": param.level}
 
 
-def _foreign(value: Any) -> str | None:
-    """The type name of the first value that is not plain data (what JSON and Ansible's
-    variable storage hold), or None."""
-    if value is None or isinstance(value, str | int | float):
-        return None
+def _plain(value: Any) -> Any:
+    """`value` as the plain data Ansible's variable storage holds, which takes a type and no
+    subclass of it: a subclass of str, int or float (a `Ref`) becomes its base value, in a
+    key too. TypeError, naming the type, for anything else."""
+    if value is None or type(value) in (str, int, float, bool):
+        return value
+    if isinstance(value, str):
+        return str.__str__(value)
+    if isinstance(value, int):
+        return int.__int__(value)
+    if isinstance(value, float):
+        return float.__float__(value)
     if isinstance(value, dict):
-        return next((k for k in map(_foreign, value.values()) if k is not None), None)
+        return {_plain(k): _plain(v) for k, v in value.items()}
     if isinstance(value, list):
-        return next((k for k in map(_foreign, value) if k is not None), None)
-    return type(value).__name__
+        return [_plain(v) for v in value]
+    raise TypeError(type(value).__name__)
 
 
 def inventory(site: Site) -> Inventory:

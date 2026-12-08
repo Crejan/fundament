@@ -50,7 +50,7 @@ held:
   type: list
   elements: str
 notes:
-  description: Status, and an offboard of an unknown user: what the provider says beside it.
+  description: Status, and an offboard of an unknown user, with what the provider says beside it.
   type: list
   elements: str
 member_of:

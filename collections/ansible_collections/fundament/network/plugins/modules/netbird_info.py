@@ -18,7 +18,7 @@ options:
     required: true
     type: str
   token:
-    description: A personal access token of the account (C(Authorization: Token)).
+    description: "A personal access token of the account (C(Authorization: Token))."
     required: true
     type: str
     no_log: true

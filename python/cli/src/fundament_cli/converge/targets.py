@@ -208,6 +208,8 @@ class _Dumper(yaml.SafeDumper):
 
 
 _Dumper.add_representer(_Unsafe, lambda d, data: d.represent_mapping("!unsafe", data))
+# A slot's ref is a str subclass, which the safe dumper refuses to write.
+_Dumper.add_multi_representer(str, lambda d, data: d.represent_str(str.__str__(data)))
 
 
 def unsafe_yaml(name: str, value: Mapping) -> str:

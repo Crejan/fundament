@@ -13,7 +13,7 @@ description:
   - Writes are atomic (a temporary file, then a rename); a link in place of an anchor or of
     the directory is refused.
   - With C(pending), a change first creates that marker file, which the caller removes
-    once the store is rebuilt and the consumers restarted: a run interrupted between the
+    once the store is rebuilt and the consumers restarted. A run interrupted between the
     anchors and the rebuild leaves the marker, and the next run rebuilds.
 options:
   directory:

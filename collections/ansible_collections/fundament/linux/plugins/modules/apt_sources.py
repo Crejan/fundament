@@ -13,19 +13,21 @@ description:
     distribution entries carry, the suites it cannot name as a pocket, and each deb822
     file with a URI that is not the distribution's or a stanza without URIs (the file and
     the URI). Such a file is never removed. A field repeated in one stanza fails the
-    module: apt would read one of the two and an entry is lost either way.
+    module, since apt would read one of the two and an entry is lost either way.
   - C(state=convert) removes the distribution's entries from the one-line files (every
     other line stays as it is) and removes a deb822 file only when every URI of every
     stanza is the distribution's; otherwise it fails naming the file and the URI.
   - A path that is a link is refused.
-  - C(state=plan) and C(state=claim) serve one repository the product writes in
+  # A block scalar: C(Enabled: no) would end a plain one.
+  - >-
+    C(state=plan) and C(state=claim) serve one repository the product writes in
     C(own_file). They read C(main_list) and every C(.list) and C(.sources) file in
     C(directory) and find each enabled entry with one of C(uris) and one of C(suites).
     A file holding only such entries is removed (never C(main_list)); inside a file that
     holds others too a one-line entry is commented out and a deb822 stanza gets
     C(Enabled: no). A keyring a removed file named goes too, unless another source names
     it, a package owns it or it is ours. A matching stanza that also carries another URI
-    or suite, or a match inside a link, cannot be replaced safely: with another Signed-By
+    or suite, or a match inside a link, cannot be replaced safely. With another Signed-By
     than ours the module fails naming both files, else it is kept and reported.
     C(plan) changes nothing; C(claim) applies, after the product's own file is in place.
 options:

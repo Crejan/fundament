@@ -15,7 +15,8 @@ description:
   - Refuses to run while C(/etc/ipa/default.conf) exists; the role unenrols first.
   - Runs once and never retries. Success is a ticket for the host principal from the new
     keytab (C(kinit -k) into a memory cache), never the installer's exit code alone.
-  - A failure names the boundary: the directory's entry is missing, unarmed, already holds a
+  - >-
+    A failure names the boundary: the directory's entry is missing, unarmed, already holds a
     keytab, or its password was consumed by an earlier or a concurrent join; the entry is
     re-armed on the directory, never from here.
   - Check mode reports a change and runs nothing.

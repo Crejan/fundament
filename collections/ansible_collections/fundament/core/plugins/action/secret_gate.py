@@ -40,9 +40,11 @@ class ActionModule(SecretAction):
         # it is created, and a dry run without it fails at the first lookup; a missing stop
         # slot fails it as it fails the real run, named, never prompted.
         result = store.gate(asked)
+        # str(): a ref is a str subclass, which Ansible converts with a warning.
         out = {"changed": bool(result.generated),
-               "generated": {ref: dict(p.fields) for ref, p in result.generated.items()},
-               "to_mint": result.to_mint, "disabled": result.disabled}
+               "generated": {str(ref): dict(p.fields) for ref, p in result.generated.items()},
+               "to_mint": list(map(str, result.to_mint)),
+               "disabled": list(map(str, result.disabled))}
         if result.missing:
             imports = [ref for ref in result.missing if ref not in awaited]
             written = [f"{ref} (by the converge of {awaited[ref]})"
@@ -50,6 +52,6 @@ class ActionModule(SecretAction):
             ways = [f"{way}: {', '.join(refs)}" for way, refs in (
                 ("import them with `fundament secret put`", imports),
                 ("converge the host that writes them", written)) if refs]
-            out.update(failed=True, missing=result.missing, fundament_exit=3,
+            out.update(failed=True, missing=list(map(str, result.missing)), fundament_exit=3,
                        msg="secret_gate: missing; " + "; ".join(ways))
         return out

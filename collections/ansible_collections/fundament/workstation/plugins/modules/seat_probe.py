@@ -14,7 +14,7 @@ description:
     C(personalized_marker) exists. Reservations never expire, so an abandoned one would
     read busy forever; a builder has no marker, and its sessions belong to the build.
   - Absent or unreadable seat machinery reads as idle (no dcv program, no reservation, a
-    malformed record, an unknown owner): the probe runs on every host of a play and must
+    malformed record, an unknown owner), since the probe runs on every host of a play and must
     never fail closed.
 options:
   variant:

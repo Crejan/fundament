@@ -11,7 +11,7 @@ description:
   - The digest covers the members' names, modes, types and contents, not the archive's bytes,
     which carry build times; an unchanged checkout yields the same digest.
   - Runs in the controller process, never through an inventory host; the controller needs make,
-    tar, git and Node with npm. Reports no change: the build writes only the checkout's dist/.
+    tar, git and Node with npm. Reports no change, as the build writes only the checkout's dist/.
   - Does nothing in check mode.
   - An action plugin; this module only documents it.
 options:

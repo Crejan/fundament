@@ -20,7 +20,8 @@ from fundament_model import load_site
 from fundament_model.inventory import PROJECTED, inventory
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
+SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
+EXAMPLE = SITES / "example"
 
 
 def source(run: Path, site: object, name: str = "site.fundament.yml") -> Path:
@@ -54,13 +55,15 @@ def plain(value):
     return value
 
 
-def test_the_listing_equals_the_projection_plus_the_site_dir(run):
-    site_dir = str(EXAMPLE)
+# Every fixture site: a binding a site fills and another leaves empty is only seen where filled.
+@pytest.mark.parametrize("fixture", sorted(p.name for p in SITES.iterdir() if p.is_dir()))
+def test_the_listing_equals_the_projection_plus_the_site_dir(run, fixture):
+    site_dir = str(SITES / fixture)
     source(run, site_dir)
     r = listing(run)
     assert r.returncode == 0, r.stderr
     out = plain(json.loads(r.stdout))
-    inv = inventory(load_site(EXAMPLE))
+    inv = inventory(load_site(site_dir))
     hostvars = out["_meta"]["hostvars"]
     assert set(hostvars) == set(inv.hosts)
     for host, variables in inv.hosts.items():

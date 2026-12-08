@@ -3,8 +3,16 @@ it converges a reader without the writer, and the writer's roles come first."""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
+
 import pytest
 
+from fundament_cli.converge import targets
+from fundament_cli.converge.ansible_cfg import child_env, write_config
+from fundament_cli.converge.release import collection_root
 from fundament_model import ModelError, awaited_slots, converge_waves, host_slots, run_slots
 from fundament_model.profile_table import role_list
 from fundament_model.secret_slots import derive
@@ -115,3 +123,46 @@ def test_hosts_that_each_need_a_value_of_the_other_do_not_load(copy):
     copy.write("cloud.yml", cloud)
     with pytest.raises(ModelError, match=r"hosts jump, spoke1: each needs"):
         copy.load()
+
+
+# One line per host of the run: what the play sees of the bots and of the run's variables.
+SEEN = """\
+- hosts: jump,spoke1
+  gather_facts: false
+  tasks:
+    - ansible.builtin.debug:
+        msg: "SEEN {{ {'host': inventory_hostname, 'bots': zulip_bots | default([]),
+                      'slots': fundament_run.slots, 'awaited': fundament_run.awaited}
+                     | to_json }}"
+"""
+
+
+@pytest.mark.parametrize("limit", [["jump", "spoke1"], ["spoke1"]])
+def test_the_inventory_of_a_site_with_chat_bots_parses_through_real_ansible(chatting, tmp_path,
+                                                                            limit):
+    """The product's plugin and the runner's run files, read by Ansible itself: a ref is a str
+    subclass, which its variable storage and the runner's YAML dumper each refuse."""
+    site = chatting.load()
+    run = tmp_path / "run"
+    run.mkdir()
+    write_config(run, run, collection_root(), "/usr/bin/ssh")
+    chosen = targets.Targets(tuple(limit), (), {})
+    variables = targets.run_vars(
+        chatting.root, chatting.root, "0" * 40, "run", chosen, {}, {},
+        run_slots(site, limit), awaited_slots(site, limit), [limit], {}, run / "site-params")
+    targets.write_run_files(run, chatting.root.resolve(), variables, chosen)
+    (run / "seen.yml").write_text(SEEN)
+    done = subprocess.run(
+        [sys.executable, "-I", "-m", "ansible", "playbook", "-i", str(run / targets.INVENTORY),
+         "-e", f"@{run / targets.RUN_VARS}", str(run / "seen.yml")],
+        env=child_env(os.environ, run), cwd=run, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "unsupported" not in done.stdout + done.stderr
+    seen = {}
+    for line in done.stdout.splitlines():
+        if line.strip().startswith('"msg": "SEEN '):
+            said = json.loads(json.loads(line.strip().removeprefix('"msg": '))[len("SEEN "):])
+            seen[said["host"]] = said
+    assert [b["ref"] for b in seen["jump"]["bots"]] == [ALERT, NOTIFIER]
+    assert seen["spoke1"]["awaited"] == awaited_slots(site, limit)
+    assert BOTS & set(seen["spoke1"]["slots"])

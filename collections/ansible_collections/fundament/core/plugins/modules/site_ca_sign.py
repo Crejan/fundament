@@ -17,8 +17,8 @@ description:
     signs no person's certificate at all.
   - C(crl) signs the site CA's CRL of the host certificates the site has revoked
     (C(public/site/ca/revoked.txt), what C(fundament ca revoke --host) writes), with the same
-    key as the certificates: a relying party that trusts the site CA verifies it. Idempotent
-    in the same way: the held list is kept while it names the same serials and is valid for
+    key as the certificates, so a relying party that trusts the site CA verifies it. Idempotent
+    in the same way, as the held list is kept while it names the same serials and is valid for
     more than C(renew_days).
   - An SSH certificate carries no critical option and no extension (a user certificate
     lacks even ssh-keygen's default C(permit-pty)).
@@ -81,7 +81,7 @@ options:
     type: str
     default: ""
   current:
-    description: The certificate (crl: the list) the target holds now, PEM or an OpenSSH
+    description: The certificate (for crl, the list) the target holds now, PEM or an OpenSSH
       certificate line; empty for none.
     type: str
     default: ""
