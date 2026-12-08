@@ -147,7 +147,7 @@ def provision_inputs(site: Site, host: str) -> dict[str, object]:
     auto = p.location == "auto"
     template = None
     if p.template is not None:
-        template = newest_template(site, p.template, p.provider, None if auto else p.location)
+        template = newest_template(site, p.template, p.provider, p.location)
         if template is None:
             raise ModelError([f"host {host}: no registry row of family {p.template} on "
                               f"{p.provider} in {p.location}"])

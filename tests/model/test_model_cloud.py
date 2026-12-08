@@ -73,6 +73,10 @@ def test_a_cloud_vm_placement(site):
      "cloud_vm spoke1 placement: region us-1 is not one of the provider's eu-1, eu-2"),
     ("  image: {template: debian}\n", "  image: {template: alpine}\n",
      "cloud_vm spoke1: template alpine: no registry row of cloudy carries that family"),
+    ("  location: eu-1\n", "  location: auto\n",
+     "cloud_vm spoke1 placement: location auto takes no image {template: debian}: a template is "
+     "a volume in a location, and auto picks the location only at the order; state a region as "
+     "location, or a provider image name as image"),
     ("  image: {template: debian}\n", "  image: [debian]\n",
      "image is a provider image name or {template: <family>}"),
     ("  os_volume: {size: 20}\n", "  os_volume: {gb: 20}\n",

@@ -71,7 +71,8 @@ argument_specs:
       verda_provision_template_volume:
         type: str
         default: ""
-        description: A template volume's name, resolved to an id in the location.
+        description: A template volume's name, resolved to an id in the location; needs
+          verda_provision_location, so not under autoselect.
       verda_provision_description:
         type: str
         default: ""

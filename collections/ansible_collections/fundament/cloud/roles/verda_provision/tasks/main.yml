@@ -97,8 +97,20 @@
         {{ v.size }} GB {{ v.type }}{% endfor %}.
   when: verda_provision_result.order is defined
 
+# Check mode with a stopped instance: no address that holds, since the provider may give another.
+- name: Say what the real run would do with the instance
+  ansible.builtin.debug:
+    msg: >-
+      Check mode: {{ verda_provision_hostname }} is {{ verda_provision_result.instance.status }}
+      (id {{ verda_provision_result.instance.id }}), and nothing is started. The real run
+      {{ 'starts it and ' if verda_provision_result.started else '' }}waits until it is running
+      with an address.
+  when: verda_provision_result.unready is defined
+
 - name: Expose the instance
-  when: verda_provision_result.order is not defined
+  when:
+    - verda_provision_result.order is not defined
+    - verda_provision_result.unready is not defined
   block:
     # The API's address, a fact on the controller: never the connection address of a host whose
     # inventory pins that to the tunnel, and never a model value, since the provider recycles it.

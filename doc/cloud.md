@@ -47,7 +47,7 @@ A provider whose `driver` this collection does not ship fails by name before any
 
 | Playbook | Variables | What it does |
 |---|---|---|
-| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge --limit <host>` follows. Billable. With `--check` and no instance yet it says the order and the names, and orders and writes nothing. |
+| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge --limit <host>` follows. Billable. With `--check` and no instance yet it says the order and the names, and orders and writes nothing; with an instance that is not running it says its state, and starts and awaits nothing. |
 | `delete_cloud_vm` | `host` | Deletes the instance and every volume; a no-op when absent. |
 | `list_cloud_bases` | `provider`, `account` | Prints each base image's id and name. |
 | `sync_public_dns` | none | Reconciles the zone against `public_records`; a dynamic record stays with `provision`. A zone with no static record and no withdrawal ends with nothing to do. `--check` reads the zone, writes nothing and says what it would write. |
@@ -69,7 +69,8 @@ refusals. Waits for running with an address, records `verda_provision_public_ip`
 the host to the run at that address, root, `accept-new`.
 
 Image: a placement's `image` resolves by name; `{template: <family>}` is the newest registry row's name,
-resolved to a volume in the location, a detached copy first.
+resolved to a volume in the location, a detached copy first. So a template takes a stated location: the
+model refuses it with `location: auto`.
 
 Traps, all in the module's seam (`plugins/module_utils/verda.py`):
 

@@ -225,3 +225,21 @@ def test_provision_in_check_mode_orders_nothing_and_says_what_it_would_order(wor
                  f"OS volume os-{HOST}, 20 GB; data volume data, 100 GB ssd.",
                  f"points {', '.join(NAMES)} (A, zone example.org at ionos)"):
         assert said in done.stdout, (said, done.stdout)
+
+
+def test_a_check_run_says_a_stopped_instance_is_offline_and_neither_starts_nor_awaits_it(world):
+    tmp_path, site, server = world
+    # With the address it had: not one to publish or to reach the host at.
+    server.instances.append({"id": "inst-1", "hostname": HOST, "status": "offline",
+                             "ip": ADDRESS, "os_volume_id": "vol-os", "location": "eu-1"})
+    # A short wait, so that a run that does wait fails here and not after ten minutes.
+    done = _provision(tmp_path, site, server, DNS_KEY, "--check",
+                      "-e", "verda_provision_ready_retries=2",
+                      "-e", "verda_provision_ready_delay=1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _writes(server) == []
+    assert [p for _, p, _ in server.asked].count("/verda/instances") == 1
+    for said in (f"{HOST} is offline", "nothing is started", "starts it and waits",
+                 f"points {', '.join(NAMES)} (A, zone example.org at ionos)"):
+        assert said in done.stdout, (said, done.stdout)
+    assert ADDRESS not in done.stdout

@@ -3,7 +3,8 @@
 Creates or finds a Verda instance by hostname from the controller, records its public address
 as the fact `verda_provision_public_ip` and adds it to the run. `tasks/absent.yml` deletes an
 instance and its volumes. API logic: `plugins/module_utils/verda.py`.
-In check mode with no instance it says what the real run would order, and sets no address.
+In check mode with no instance it says what the real run would order; with an instance that is
+not running it says its state, and starts and awaits nothing. Neither sets an address.
 
 Inputs: `meta/argument_specs.yml`. Required: `verda_provision_token`, `verda_provision_hostname`.
 The playbook `fundament.cloud.provision` binds the rest from the host's placement.

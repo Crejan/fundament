@@ -114,6 +114,10 @@ order:
   description: The body of the first create the real run would send, ids and sizes, no credential.
   type: dict
   returned: present in check mode with no instance
+unready:
+  description: The instance is not running with an address; it is neither started nor awaited.
+  type: bool
+  returned: present in check mode with such an instance
 image_id: {description: Resolved image id (present action)., type: str, returned: success}
 image_type: {description: Resolved image type slug (present action)., type: str, returned: success}
 os_volume_name: {description: Final os-volume name, region filled., type: str, returned: success}

@@ -450,6 +450,10 @@ def _facts(inst):
     }
 
 
+def _is_ready(inst):
+    return bool(inst and inst.get("status") == "running" and inst.get("ip"))
+
+
 def _wait_running(client, params, sleep=time.sleep):
     hostname = params["hostname"]
     if not params.get("wait", True):
@@ -459,7 +463,7 @@ def _wait_running(client, params, sleep=time.sleep):
     inst = None
     for attempt in range(retries):
         inst = client.find_by_hostname(hostname)
-        if inst and inst.get("status") == "running" and inst.get("ip"):
+        if _is_ready(inst):
             return inst
         if attempt < retries - 1:
             sleep(delay)
@@ -485,7 +489,8 @@ def _assert_os_volume(client, inst, params):
 
 def ensure_present(client, params, check_mode=False, sleep=time.sleep):
     """Reuse-by-hostname else create. Starts an offline instance. Returns a
-    result dict {changed, created, started, instance, image_id, image_type}."""
+    result dict {changed, created, started, instance, image_id, image_type}; in
+    check mode also `order` with no instance, `unready` with one not running."""
     result = {"changed": False, "created": False, "started": False,
               "instance": None, "image_id": None, "image_type": None,
               "os_volume_name": None}
@@ -524,9 +529,10 @@ def ensure_present(client, params, check_mode=False, sleep=time.sleep):
         result["changed"] = True
         result["created"] = True
 
-    if check_mode and not existing:
-        return result
-    inst = _wait_running(client, params, sleep=sleep)
+    # A check run starts nothing, so a wait would not change what it reads.
+    inst = existing if check_mode else _wait_running(client, params, sleep=sleep)
+    if check_mode and not _is_ready(inst):
+        result["unready"] = True
     if inst:
         # Assert the freshly-minted volume NAME on the CREATE path only. A reused
         # builder booted the volume named at its ORIGINAL bake time, which never

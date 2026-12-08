@@ -72,9 +72,10 @@
     - name: Say which public names the real run would set
       ansible.builtin.debug:
         msg: >-
-          Check mode: no instance, so no address, and no record is read or written. The real run
-          points {{ cloud_inputs.dns.names | join(', ') }} (A, zone {{ cloud_inputs.dns.zone }} at
-          {{ cloud_inputs.dns.driver }}) at the address the instance gets.
+          Check mode: no running instance, so no address, and no record is read or written. The
+          real run points {{ cloud_inputs.dns.names | join(', ') }} (A, zone
+          {{ cloud_inputs.dns.zone }} at {{ cloud_inputs.dns.driver }}) at the address the instance
+          has then.
       when:
         - verda_provision_public_ip is not defined
         - cloud_inputs.dns is not none and cloud_inputs.dns.names | length > 0

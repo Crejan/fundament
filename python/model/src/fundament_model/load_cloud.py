@@ -202,6 +202,12 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
                 for r in cloud.templates):
             problems.append(f"{where}: template {place.template}: no registry row of "
                             f"{place.provider} carries that family")
+        # The driver resolves the template volume's id in the location before it orders.
+        if place.template is not None and place.location == "auto":
+            problems.append(
+                f"{where} placement: location auto takes no image {{template: {place.template}}}"
+                ": a template is a volume in a location, and auto picks the location only at "
+                "the order; state a region as location, or a provider image name as image")
     for vol in site.storage.volumes.values():
         host = site.hosts.get(vol.host)
         if vol.type is not None and host is not None and host.kind != "cloud_vm":
