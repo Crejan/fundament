@@ -10,22 +10,28 @@ from __future__ import annotations
 import json
 from typing import Any
 
-# The delegation the admin key needs (doc/identity.md#people-on-a-hosted-directory).
-WRITE_SCOPES = (
-    "https://www.googleapis.com/auth/admin.directory.user",
-    "https://www.googleapis.com/auth/admin.directory.group.member",
-    "https://www.googleapis.com/auth/admin.directory.user.security",
-)
+_SCOPE = "https://www.googleapis.com/auth/admin.directory."
+_USER, _MEMBER = _SCOPE + "user", _SCOPE + "group.member"
+# What each action asks for, all of it part of the admin key's delegation
+# (doc/identity.md#people-on-a-hosted-directory). Google refuses a token request as a whole
+# when one scope in it is not delegated, so an action asks for no scope only another needs.
+SCOPES = {
+    "onboard": (_USER, _MEMBER),
+    "offboard": (_USER, _MEMBER, _SCOPE + "group.readonly", _SCOPE + "user.security"),
+    "status": (_USER, _SCOPE + "group.readonly"),
+    "vpn_groups": (_USER, _MEMBER),
+}
 _PAGE = 200
 
 
-def directory(key_json: str, admin_email: str, scopes: tuple[str, ...]) -> Any:
-    """The Directory API as the admin, from the service account key's JSON."""
+def directory(key_json: str, admin_email: str, action: str) -> Any:
+    """The Directory API as the admin, from the service account key's JSON, with the scopes
+    of `action`."""
     from google.oauth2 import service_account
     from googleapiclient.discovery import build
 
     creds = service_account.Credentials.from_service_account_info(
-        json.loads(key_json), scopes=list(scopes), subject=admin_email)
+        json.loads(key_json), scopes=list(SCOPES[action]), subject=admin_email)
     return build("admin", "directory_v1", credentials=creds, cache_discovery=False)
 
 

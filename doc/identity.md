@@ -394,9 +394,20 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   ([cloud.md#the-account-table-of-a-directory-site](cloud.md#the-account-table-of-a-directory-site));
   offboard's removal of the memberships and keys is what takes a person out of it.
 
-The admin key's domain-wide delegation (Admin console, Security, API controls), the scopes:
-`admin.directory.user`, `admin.directory.group.member`, `admin.directory.user.security` for the
-playbooks (all under `https://www.googleapis.com/auth/`). The gate's key
+The admin key's domain-wide delegation (Admin console, Security, API controls) holds these four
+scopes, all under `https://www.googleapis.com/auth/`:
+
+| Scope | Calls of the Directory API | Asked for by |
+|---|---|---|
+| `admin.directory.user` | `users.get`, `users.list`, `users.insert`, `users.update` | `onboard`, `offboard`, `status`, `vpn_groups` |
+| `admin.directory.group.member` | `members.hasMember`, `members.insert`, `members.delete` | `onboard`, `offboard`, `vpn_groups` |
+| `admin.directory.group.readonly` | `groups.list` | `offboard`, `status` |
+| `admin.directory.user.security` | `users.signOut` | `offboard` |
+
+An action of `workspace_person` asks for its own scopes only. Google refuses the whole token
+request when one of them is not delegated, so such an action fails before its first call. A
+missing scope is added by editing the client ID's entry there; Google allows up to 24 hours for
+it to take effect. The gate's key
 (`site/provider/<issuer>/service-account`) is a separate one with only
 `admin.directory.group.readonly`: it reaches a host, the admin key stays on the controller.
 

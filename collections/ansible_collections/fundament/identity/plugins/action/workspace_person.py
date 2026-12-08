@@ -29,7 +29,7 @@ class ActionModule(SecretAction):
         if args["action"] == "vpn_groups":
             try:
                 svc = workspace.directory(store.get(inputs["key_ref"], "text"),
-                                          inputs["admin_email"], workspace.WRITE_SCOPES)
+                                          inputs["admin_email"], args["action"])
                 return {"member_of": workspace.member_of(svc, inputs), "changed": False}
             except Exception as exc:
                 return {"failed": True,
@@ -39,11 +39,11 @@ class ActionModule(SecretAction):
                         **exit_code(exc)}
         if args["action"] == "status":
             svc = workspace.directory(store.get(inputs["key_ref"], "text"),
-                                      inputs["admin_email"], workspace.WRITE_SCOPES)
+                                      inputs["admin_email"], args["action"])
             return {**workspace.status_answer(svc, inputs), "changed": False}
         if args["action"] == "onboard":
             svc = workspace.directory(store.get(inputs["key_ref"], "text"),
-                                      inputs["admin_email"], workspace.WRITE_SCOPES)
+                                      inputs["admin_email"], args["action"])
             steps, plan = workspace.onboard_plan(svc, inputs)
             out = {"steps": steps, "changed": bool(steps)}
             if plan["create"]:
@@ -64,7 +64,7 @@ class ActionModule(SecretAction):
             return out
         try:
             svc = workspace.directory(store.get(inputs["key_ref"], "text"),
-                                      inputs["admin_email"], workspace.WRITE_SCOPES)
+                                      inputs["admin_email"], args["action"])
             steps, plan = workspace.offboard_plan(svc, inputs)
             if not self._task.check_mode:
                 workspace.offboard_apply(svc, inputs, plan)
