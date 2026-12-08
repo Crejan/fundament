@@ -56,6 +56,7 @@
 - name: "Zone result"
   ansible.builtin.debug:
     msg: >-
-      {{ hetzner_dns_zone_name }}: {{ hetzner_dns_plan_result.to_set | length }} record sets set,
+      {{ hetzner_dns_zone_name }}:
+      {{ 'would set ' ~ (hetzner_dns_plan_result.to_set | length) ~ ' record sets' if ansible_check_mode else (hetzner_dns_plan_result.to_set | length) ~ ' record sets set' }},
       {{ hetzner_dns_plan_result.unchanged | length }} already correct,
-      {{ hetzner_dns_plan_result.to_remove | length }} deleted.
+      {{ 'would delete ' ~ (hetzner_dns_plan_result.to_remove | length) if ansible_check_mode else (hetzner_dns_plan_result.to_remove | length) ~ ' deleted' }}.

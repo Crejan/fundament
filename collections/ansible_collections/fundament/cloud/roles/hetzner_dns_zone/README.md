@@ -9,6 +9,8 @@ differ, deletes only what `hetzner_dns_zone_remove` names. The playbook
 A call with neither a record nor a withdrawal is refused as a caller's mistake; the playbook
 ends before the role where the model has neither.
 
+A check run reads the zone, writes nothing and says what it would write.
+
 Inputs: `meta/argument_specs.yml`. Required: `hetzner_dns_zone_token`, `hetzner_dns_zone_name`.
 
 Traps: the API works in record sets, so the plan (filter `hetzner_dns_plan`) does too: A, AAAA
