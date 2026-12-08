@@ -16,6 +16,18 @@
         that: cloud_dns.driver in ['ionos', 'hetzner']
         fail_msg: "no driver for {{ cloud_dns.driver }} in fundament.cloud (ionos, hetzner)."
 
+    # Where every public record is dynamic both lists are empty, and the roles refuse that.
+    - name: Say that the zone has no static record to write
+      ansible.builtin.debug:
+        msg: >-
+          {{ cloud_dns.zone }}: no static record to write and none to withdraw. Nothing to do;
+          a dynamic record is written by fundament.cloud.provision.
+      when: (cloud_dns.records + cloud_dns.remove) | length == 0
+
+    - name: End where there is nothing to do
+      ansible.builtin.meta: end_play
+      when: (cloud_dns.records + cloud_dns.remove) | length == 0
+
     - name: Reconcile the zone at IONOS
       ansible.builtin.include_role:
         name: fundament.cloud.ionos_dns_zone

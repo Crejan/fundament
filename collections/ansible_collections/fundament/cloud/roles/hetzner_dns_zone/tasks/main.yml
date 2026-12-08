@@ -3,8 +3,8 @@
   ansible.builtin.assert:
     that:
       - hetzner_dns_zone_name | length > 0
-      - hetzner_dns_zone_records | length > 0
-    fail_msg: hetzner_dns_zone needs a zone and a non-empty record list.
+      - (hetzner_dns_zone_records + hetzner_dns_zone_remove) | length > 0
+    fail_msg: hetzner_dns_zone needs a zone and a record to write or to withdraw.
 
 # One snapshot for the whole set: the plan is computed against it. A zone the token's
 # project does not hold fails here by name, before any change.

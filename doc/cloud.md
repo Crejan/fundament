@@ -50,7 +50,7 @@ A provider whose `driver` this collection does not ship fails by name before any
 | `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge --limit <host>` follows. Billable. With `--check` and no instance yet it says the order and the names, and orders and writes nothing. |
 | `delete_cloud_vm` | `host` | Deletes the instance and every volume; a no-op when absent. |
 | `list_cloud_bases` | `provider`, `account` | Prints each base image's id and name. |
-| `sync_public_dns` | none | Reconciles the zone against `public_records`; a dynamic record stays with `provision`. |
+| `sync_public_dns` | none | Reconciles the zone against `public_records`; a dynamic record stays with `provision`. A zone with no static record and no withdrawal ends with nothing to do. |
 | `web_deploy` | `service` | Clones a static site's source at its ref, builds it (`make <target>`), mirrors the dist tree onto its `web-hosting` provider: a dry run whose differences are in the report, then the mirror; `--check` stops after the dry run. |
 | `build_cloud_node_image` | `host` (the builder), `version`, optional `from_volume`, `teardown`, `cleanup`, `base_contains` | Bakes the image on the builder; deletes a failed builder unless `cleanup=false`; prints the registry row. Billable. |
 | `update_cloud_node` | `host` (the class's model host), the extra variable `ansible_host` (the node), optional `force` | The user layer on a running node, seat-gated per role; never reboots. |

@@ -3,8 +3,8 @@
   ansible.builtin.assert:
     that:
       - ionos_dns_zone_name | length > 0
-      - ionos_dns_zone_records | length > 0
-    fail_msg: ionos_dns_zone needs a zone and a non-empty record list.
+      - (ionos_dns_zone_records + ionos_dns_zone_remove) | length > 0
+    fail_msg: ionos_dns_zone needs a zone and a record to write or to withdraw.
 
 - name: "List IONOS zones"
   ansible.builtin.uri:

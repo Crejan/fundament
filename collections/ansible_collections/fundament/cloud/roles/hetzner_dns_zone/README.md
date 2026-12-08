@@ -6,6 +6,9 @@ differ, deletes only what `hetzner_dns_zone_remove` names. The playbook
 `fundament.cloud.sync_public_dns` binds it from `public_records` where the provider's driver is
 `hetzner`.
 
+A call with neither a record nor a withdrawal is refused as a caller's mistake; the playbook
+ends before the role where the model has neither.
+
 Inputs: `meta/argument_specs.yml`. Required: `hetzner_dns_zone_token`, `hetzner_dns_zone_name`.
 
 Traps: the API works in record sets, so the plan (filter `hetzner_dns_plan`) does too: A, AAAA

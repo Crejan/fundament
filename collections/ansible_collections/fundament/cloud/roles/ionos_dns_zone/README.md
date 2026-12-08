@@ -4,6 +4,9 @@ Reconciles one IONOS Hosting DNS zone against the declared record list, on the c
 is missing, updates what differs, deletes only what `ionos_dns_zone_remove` names. The playbook
 `fundament.cloud.sync_public_dns` binds it from `public_records`.
 
+A call with neither a record nor a withdrawal is refused as a caller's mistake; the playbook
+ends before the role where the model has neither.
+
 Inputs: `meta/argument_specs.yml`. Required: `ionos_dns_zone_token`, `ionos_dns_zone_name`.
 
 Traps: A, AAAA and CNAME match on name and type and update in place; TXT, MX, CAA, SRV and NS match on
