@@ -9,7 +9,7 @@ segment's resolvers. A client is admitted by the VPN CA and the online signer un
 site CA. The server's certificate is the host's (`host_tls`, the site CA's, for its public name).
 
 Inputs: bound `ikev2_responder_server_id`, `_connections`, `_addresses`, `_authorities`, `_crl`,
-`_kit_prefix`, `_forward`, `_masquerade`; `ikev2_responder_packages`, `_ike_proposals`,
+`_hold`, `_kit_prefix`, `_forward`, `_masquerade`; `ikev2_responder_packages`, `_ike_proposals`,
 `_esp_proposals`, `_timeout`.
 
 Traps:
@@ -26,6 +26,9 @@ Traps:
 - With a signer the first start is a converge's, never the timer's: while the host holds no list the
   role leaves the unit disabled, so the timer places lists and starts nothing. A running responder
   shuts public SSH, which a cloud start still needs for the controller's first certificate.
+- On a directory site without a signer (`_hold`) the first start waits until `public/realm-ca.pem`
+  is committed: a drop-in keeps the unit down, so public SSH stays the way in to the directory. A
+  responder this role already let start is never held again.
 - `revocation = ifuri` refuses every certificate once the list lapsed. `strict` refuses every client
   (no list exists for the signer's own certificate), `relaxed` admits past a lapsed list.
 - The forward chain is an nftables table `inet fundament_ikev2` of this role: a drop for a pool's address

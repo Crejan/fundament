@@ -90,6 +90,12 @@ argument_specs:
         description: The online signer's CRL, C(url), the C(root) it is fetched by and the
           C(signer) certificate that issues it, which a list is checked against before it is
           placed; empty for none. Fetched by the host itself. Bound.
+      ikev2_responder_hold:
+        type: str
+        default: ""
+        description: Why the responder's first start waits, in words; empty for no wait. While
+          it is set, a host whose responder this role never let start keeps strongSwan down, so
+          public SSH stays open. Bound, on a directory site without an online signer.
       ikev2_responder_kit_prefix:
         type: path
         required: true

@@ -1264,7 +1264,13 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
   converge that starts it
   ([operate/first-install.md#a-site-that-starts-in-the-cloud](operate/first-install.md#a-site-that-starts-in-the-cloud)).
 - The signer's name is resolved by whatever resolves names on the host.
-- A site without a `ca` service has no list: the unit is not gated and no timer runs.
+- A site without a `ca` service has no list and no timer. Where its memberships are a directory
+  server's, the first start waits until `public/realm-ca.pem` is committed: until the directory
+  answers nobody gets a certificate, and on a cloud start the directory is converged through the
+  public SSH that a running responder shuts. A drop-in (`ExecCondition`) keeps the unit down at the
+  install, a boot, an upgrade and a start by hand. A responder a converge once let start is never
+  held back again
+  ([operate/first-install.md#a-directory-server-and-no-ca-service](operate/first-install.md#a-directory-server-and-no-ca-service)).
 - Not verified: the drop-in, the timer and the start on a real host with strongSwan. The role ran
   under `ansible-playbook` in a user namespace with stand-ins for apt, systemd and swanctl; that
   systemd leaves a unit inactive, and answers its start with success, where `ExecCondition` fails

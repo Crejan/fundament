@@ -8,6 +8,9 @@ fundament-ikev2-crl), `ansible_playbook` and the signer's `crl`, `tls_cert`, `tl
 `port`. The first two runs have no signer; then the signer serves, the installed timer's
 command runs, the host converges again, the unit is stopped and the timer's command runs once
 more. Prints JSON.
+
+A plan without a signer (no `port`) is a responder whose first start waits: a check run, a
+converge, a start by hand, a converge again, one without the wait, one with it again.
 """
 
 from __future__ import annotations
@@ -82,6 +85,15 @@ def serve(plan: dict) -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
+def waiting(plan: dict, out: dict) -> dict:
+    subprocess.run(["/usr/bin/systemctl", "start", "strongswan"], check=True)
+    out["hand"] = host()
+    out["again"] = converge(plan)
+    out["released"] = converge(plan, "-e", json.dumps({"ikev2_responder_hold": ""}))
+    out["held_again"] = converge(plan)
+    return out
+
+
 def main() -> None:
     plan = json.loads(Path(sys.argv[1]).read_text())
     isolate(plan)
@@ -89,6 +101,9 @@ def main() -> None:
     for name, run in out.items():
         if run["rc"]:
             sys.exit(f"the {name} run failed:\n{run['output']}")
+    if "port" not in plan:
+        print(json.dumps(waiting(plan, out)))
+        return
     serve(plan)
     out["timer"] = tick()
     out["second"] = converge(plan)

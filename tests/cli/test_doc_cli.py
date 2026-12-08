@@ -138,6 +138,17 @@ def test_the_controller_s_vpn_certificate_is_listed_where_no_online_signer_issue
     assert listed()  # a local site
 
 
+@pytest.mark.parametrize("name", FIXTURES)
+def test_the_question_for_a_persons_groups_is_listed_where_a_holder_can_answer(sites, name):
+    """network.vpn_groups was listed on local sites, where the play refuses: persons.yml is no
+    holder to ask."""
+    collections = ROOT / "collections"
+    books = doc.handbook.playbook_lines(doc.play.playbooks(collections), collections)
+    site = sites[name]
+    assert ("network.vpn_groups" in doc.handbook.site_plays(site, books)) == (
+        backend(site) != "local")
+
+
 def test_the_start_page_lists_every_page_of_the_task_map():
     """The handbook's task list once missed four pages the task map links, under other names:
     each row that links a task page whole, in the map's order and words."""

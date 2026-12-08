@@ -363,7 +363,6 @@ controller-side one of a collection the site runs. Each runs as
 | identity.offboard | Ends what a person holds, at every holder the site has that a task file can end. |
 | identity.person_status | What a person still holds, asked of every holder of the site that can be asked. |
 | network.mesh_inventory | A read-only inventory of the mesh provider's account. |
-| network.vpn_groups | One person's groups at the holder of the memberships, stated as `vpn_member_of`; the enrolment asks it before anything is signed. |
 | network.vpn_list | The online signer's valid certificates, the revocation list each appliance and Linux responder holds, and the listed persons' groups, asked now. |
 | network.vpn_sign | Has the online signer sign one person's VPN request, for the identities the model names: the request in base64 DER (`csr`), the identities space separated (`names`). |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |

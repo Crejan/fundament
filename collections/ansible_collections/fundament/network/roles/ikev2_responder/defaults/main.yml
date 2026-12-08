@@ -7,5 +7,6 @@ ikev2_responder_ike_proposals: aes256-sha256-modp2048,default
 ikev2_responder_esp_proposals: aes256-sha256-modp2048-modpnone,default
 ikev2_responder_timeout: 30
 ikev2_responder_crl: {}
+ikev2_responder_hold: ""
 ikev2_responder_forward: []
 ikev2_responder_masquerade: []

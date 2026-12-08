@@ -55,11 +55,13 @@ if verb == "is-enabled":
 if verb in ("enable", "disable"):
     put("enabled", verb == "enable")
 if verb in ("start", "restart"):
-    drop = "/etc/systemd/system/%s.service.d/fundament-crl.conf" % unit
+    drops = "/etc/systemd/system/%s.service.d" % unit
     ran = True
-    if here == "/usr/bin" and os.path.exists(drop):
-        line = re.search(r"^ExecCondition=(.*)$", open(drop).read(), re.M).group(1)
-        ran = subprocess.run(shlex.split(line)).returncode == 0
+    if here == "/usr/bin" and os.path.isdir(drops):
+        for name in sorted(os.listdir(drops)):
+            with open(os.path.join(drops, name)) as handle:
+                for line in re.findall(r"^ExecCondition=(.*)$", handle.read(), re.M):
+                    ran = ran and subprocess.run(shlex.split(line)).returncode == 0
     put("active", ran)
 if verb == "stop":
     put("active", False)
@@ -193,6 +195,42 @@ def _cannot_run() -> str | None:
     return None if probe.returncode == 0 else "no user namespace that may overlay /etc"
 
 
+def _run_role(tmp_path: Path, pki: Pki, inputs: dict, signer: dict) -> dict:
+    """The role as it is under ansible-playbook on an empty host in namespaces, apt, systemd
+    and swanctl taken from stand-ins; `signer` is what the scenario with a signer serves."""
+    role = tmp_path / "roles/responder"
+    shutil.copytree(ROLE, role)
+    for tasks in (role / "tasks").glob("*.yml"):
+        tasks.write_text(tasks.read_text()
+                         .replace("ansible.builtin.apt:", "stand_in.host.apt:")
+                         .replace("ansible.builtin.systemd:", "stand_in.host.systemd:"))
+    modules = tmp_path / "collections/ansible_collections/stand_in/host/plugins/modules"
+    modules.mkdir(parents=True)
+    (modules / "apt.py").write_text(APT)
+    (modules / "systemd.py").write_text(SYSTEMD)
+    play = tmp_path / "play.yml"
+    play.write_text(yaml.safe_dump([{
+        "hosts": "localhost", "connection": "local", "gather_facts": False,
+        "vars": {**inputs, "ansible_python_interpreter": sys.executable},
+        "tasks": [{"ansible.builtin.include_role": {"name": "responder"}}]}]))
+
+    plan = {"playbook": str(play), "ansible_playbook": str(BIN / "ansible-playbook"),
+            # root's PATH, which holds sysctl and swanctl.
+            "env": {"HOME": str(tmp_path / "home"), "ANSIBLE_NOCOLOR": "1",
+                    "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+                    "ANSIBLE_ROLES_PATH": str(tmp_path / "roles"),
+                    "ANSIBLE_COLLECTIONS_PATH": str(tmp_path / "collections"),
+                    "ANSIBLE_LOCAL_TEMP": str(tmp_path / "ansible")},
+            "systemctl": stand_in(tmp_path / "bin/systemctl", SYSTEMCTL),
+            "swanctl": stand_in(tmp_path / "bin/swanctl", SWANCTL), **signer}
+    (tmp_path / "plan.json").write_text(json.dumps(plan))
+    run = subprocess.run(["unshare", "--user", "--map-root-user", "--net", "--mount",
+                          sys.executable, "-I", str(INSIDE), str(tmp_path / "plan.json")],
+                         capture_output=True, text=True, timeout=300)
+    assert run.returncode == 0, run.stdout + run.stderr
+    return json.loads(run.stdout.splitlines()[-1])
+
+
 @pytest.mark.skipif(_cannot_run() is not None, reason=_cannot_run() or "")
 def test_a_gateway_hosts_responder_starts_first_at_a_converge_never_by_the_timer(tmp_path):
     """The order of a site's first run: the role's tasks, check run and real run, on an empty
@@ -207,46 +245,12 @@ def test_a_gateway_hosts_responder_starts_first_at_a_converge_never_by_the_timer
     kit = tmp_path / "kit"
     (kit / "current/venv/bin").mkdir(parents=True)
     (kit / "current/venv/bin/fundament-ikev2-crl").symlink_to(BIN / "fundament-ikev2-crl")
-
-    # The role as it is, apt and systemd taken from the stand-in collection.
-    role = tmp_path / "roles/responder"
-    shutil.copytree(ROLE, role)
-    for tasks in (role / "tasks").glob("*.yml"):
-        tasks.write_text(tasks.read_text()
-                         .replace("ansible.builtin.apt:", "stand_in.host.apt:")
-                         .replace("ansible.builtin.systemd:", "stand_in.host.systemd:"))
-    modules = tmp_path / "collections/ansible_collections/stand_in/host/plugins/modules"
-    modules.mkdir(parents=True)
-    (modules / "apt.py").write_text(APT)
-    (modules / "systemd.py").write_text(SYSTEMD)
-    play = tmp_path / "play.yml"
-    play.write_text(yaml.safe_dump([{
-        "hosts": "localhost", "connection": "local", "gather_facts": False,
-        "vars": {**_inputs(pki, f"https://localhost:{port}/1.0/crl?pem", kit),
-                 "ansible_python_interpreter": sys.executable},
-        "tasks": [{"ansible.builtin.include_role": {"name": "responder"}}]}]))
-
-    plan = {"playbook": str(play), "port": port, "ansible_playbook": str(BIN / "ansible-playbook"),
-            # root's PATH, which holds sysctl and swanctl.
-            "env": {"HOME": str(tmp_path / "home"), "ANSIBLE_NOCOLOR": "1",
-                    "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
-                    "ANSIBLE_ROLES_PATH": str(tmp_path / "roles"),
-                    "ANSIBLE_COLLECTIONS_PATH": str(tmp_path / "collections"),
-                    "ANSIBLE_LOCAL_TEMP": str(tmp_path / "ansible")},
-            "systemctl": stand_in(tmp_path / "bin/systemctl", SYSTEMCTL),
-            "swanctl": stand_in(tmp_path / "bin/swanctl", SWANCTL),
-            "crl": pki.write("served.crl", pki.crl()),
-            "tls_cert": pki.write("tls.pem", _pem(pki.tls)),
-            "tls_key": pki.write("tls.key", pki.tls_key.private_bytes(
-                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                serialization.NoEncryption()).decode())}
-    (tmp_path / "plan.json").write_text(json.dumps(plan))
-    run = subprocess.run(["unshare", "--user", "--map-root-user", "--net", "--mount",
-                          sys.executable, "-I", str(INSIDE), str(tmp_path / "plan.json")],
-                         capture_output=True, text=True, timeout=300)
-    assert run.returncode == 0, run.stdout + run.stderr
-    result = json.loads(run.stdout.splitlines()[-1])
-
+    result = _run_role(tmp_path, pki, _inputs(pki, f"https://localhost:{port}/1.0/crl?pem", kit),
+                       {"port": port, "crl": pki.write("served.crl", pki.crl()),
+                        "tls_cert": pki.write("tls.pem", _pem(pki.tls)),
+                        "tls_key": pki.write("tls.key", pki.tls_key.private_bytes(
+                            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                            serialization.NoEncryption()).decode())})
     check, first, timer, second, back = (
         result[k] for k in ("check", "first", "timer", "second", "back"))
     assert check["rc"] == 0, check["output"]

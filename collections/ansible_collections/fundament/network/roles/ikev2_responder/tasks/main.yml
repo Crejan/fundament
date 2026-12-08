@@ -1,4 +1,8 @@
 ---
+# Before the package, whose install starts the daemon.
+- name: Hold the first start back where it has to wait
+  ansible.builtin.include_tasks: hold.yml
+
 - name: Gate the unit on a current revocation list
   ansible.builtin.include_tasks: crl_gate.yml
   when: ikev2_responder_crl | length > 0
@@ -161,6 +165,7 @@
     enabled: true
   when:
     - ikev2_responder_crl | length == 0
+    - not ikev2_responder_held
     - not (ansible_check_mode and ikev2_responder_install is changed)
 
 # With a signer the first start is a converge's, never the timer's: a running responder shuts the
@@ -221,7 +226,16 @@
     state: started
   when:
     - ikev2_responder_crl | length == 0
+    - not ikev2_responder_held
     - not (ansible_check_mode and ikev2_responder_install is changed)
+
+- name: Say that the responder waits for its first start
+  ansible.builtin.debug:
+    msg: >-
+      The responder is installed and admits nobody: {{ ikev2_responder_hold }}. strongSwan does
+      not run and public SSH stays the way in. The next converge after that starts the responder,
+      which shuts public SSH.
+  when: ikev2_responder_held
 
 - name: Ask whether strongSwan runs
   ansible.builtin.command:

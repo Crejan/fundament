@@ -4129,11 +4129,17 @@ def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
     identity, the authorities it admits clients by (the VPN CA and the online signer under it:
     never the site CA, whose certificate is the server's), where the signer's CRL is fetched
     and the kit whose program fetches it,
-    the forward rows of the pools' flows and the sources it translates."""
+    the forward rows of the pools' flows and the sources it translates, and why the first start
+    waits: without a signer, a directory site's certificates need the directory's answer."""
     from . import responder
     from .ca import crl_url, signer
 
     require_host(site, host)
+    hold = ""
+    if signer(site) is None and backend(site) == "directory" and realm_ca(site) is None:
+        hold = (f"{REALM_CA} is not in the site, and nobody gets a certificate before the "
+                "directory answers for them. Converge the directory's host, create the account, "
+                "get the first certificate signed and imported, then commit that file")
     held = [("fundament-vpn-ca", site.site_ca_vpn, "public/site/ca/vpn.pub is missing; run the "
                                                    "secret gate")]
     if signer(site) is not None:
@@ -4153,6 +4159,7 @@ def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
         "ikev2_responder_crl": {"url": crl_url(site), "root": site.site_ca_vpn or "",
                                 "signer": site.site_ca_intermediate or ""}
         if signer(site) is not None else {},
+        "ikev2_responder_hold": hold,
         "ikev2_responder_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
         "ikev2_responder_forward": responder.forward_rows(site, host),
         "ikev2_responder_masquerade": responder.masqueraded(site, host),

@@ -61,7 +61,9 @@ fundament converge --limit <host or class> --no-hubs
 - `--no-hubs` keeps out the hubs a limit adds. Use it until the hubs exist ([question a](#a-skipping-the-hubs-before-the-monitoring-hub-exists)).
 - A directory converges before its realm members: it arms their host entries. After its first
   converge, copy its CA file into `public/realm-ca.pem` and commit it
-  ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)).
+  ([../identity.md#what-a-site-does-by-hand](../identity.md#what-a-site-does-by-hand)). A Linux
+  responder without a `ca` service waits for that file, and a cloud start commits it last
+  ([A directory server and no ca service](#a-directory-server-and-no-ca-service)).
 - When the hubs (the monitoring hub, resolvers, DHCP servers, routers, the directory, backup
   hosts: `inventory.hubs_of`) exist, converge them, or the whole site without `--limit`.
 
@@ -246,19 +248,57 @@ to the hosts' ssh (`{from: admin-sources, to: {service: sshd}}`), and on every o
   step 9 has passed: the door keeps established connections. If the VPN does not connect,
   `systemctl disable --now strongswan` there opens public SSH again within a minute, and step 8
   is run again once the cause is mended.
-- A site without a `ca` service has no steps 6 to 8 and no list to wait for: its responder runs,
-  and the door closes, from step 4. Make the certificate before it, with
+- A site without a `ca` service has no steps 6 to 8 and no list to wait for. Where the memberships
+  are persons.yml's or a hosted directory's, which need no host to answer, its responder runs, and
+  the door closes, from step 4: make the certificate before it, with
   `fundament play network.vpn_client_cert`
-  ([../network.md#vpn-client-certificates](../network.md#vpn-client-certificates)); this holds
-  where the memberships are persons.yml's or a hosted directory's, which need no host to answer.
+  ([../network.md#vpn-client-certificates](../network.md#vpn-client-certificates)). A site with a
+  directory server of its own has [an order of its own](#a-directory-server-and-no-ca-service).
+- Where a site has both a directory server and a `ca` service, step 7 asks the directory: converge
+  its host and create the account first (steps 5 and 6 of
+  [the table below](#a-directory-server-and-no-ca-service)).
 - A host behind an appliance, and the appliance itself, have no way through the gateway's door.
+
+### A directory server and no ca service
+
+The first certificate needs the directory's answer, so the directory's host exists, with the
+person's account on it, before the gateway's responder first starts. Without a `ca` service the
+responder waits for that by itself: while `public/realm-ca.pem` is not in the site, a converge
+installs it and keeps `strongswan` down, so public SSH stays open. Commit that file only after the
+certificate is imported: from that commit on, the next converge of the gateway closes public SSH.
+
+The directory is a guest of the gateway: the plays below reach it through the gateway's door. No
+play reaches a directory on another cloud VM while the responder is down. Until step 8 neither the
+gateway nor any other host converged here carries a class that joins the realm: a realm member is
+refused as a target while the file is missing.
+
+Steps 1 to 4 of the table above come first. Step 2 and step 4 say `The responder is installed and
+admits nobody: public/realm-ca.pem is not in the site`; after step 4 `systemctl is-active
+strongswan` on the gateway prints `inactive`, and the directory's guest is created. Where step 2
+needed `--at`, each command below takes the same one. No run on real hosts has measured these
+steps. Then:
+
+| Step | Command | What you see |
+|---|---|---|
+| 5. the directory | `fundament converge --limit <directory's guest> --no-hubs`; commit the `public/` files the report names | through the gateway; `ipa.service` active |
+| 6. the account | `fundament play identity.onboard -e person=<login> --check`, then without `--check` ([add-person.md](add-person.md)) | the entry with its profile's groups. The group that is the pool's `members` is among them, or add it by hand as that page says |
+| 7. the first certificate | the key on the machine that dials, as [below](#the-controllers-first-certificate); then `fundament play network.vpn_client_cert -e person=<login> -e csr=<directory>/vpn.csr -e dest=<directory>/<login>-<site>.pem`, `<directory>` absolute; then the import, as below | `<login>:` and the pools it opens; `<login>-<site>.pem` and `site-ca.pem`; the identity in the keychain and a VPN profile for it, not yet connected |
+| 8. the directory's CA | in the site: `fundament cp <directory's guest>:/etc/ipa/ca.crt public/realm-ca.pem`, then commit the file | the file holds the CA's certificate, and the commit takes it |
+| 9. the responder | `fundament converge --limit <gateway> --no-hubs`. **It closes public SSH** | the changed tasks `Let the responder start` and `Start strongSwan where no signer keeps a list`; `strongswan` active, public SSH closes within a minute |
+| 10. the first dial | as step 9 of the table above | every `way to <vm>:` line reads `its tunnel address` |
+
+Keep a root session on the gateway open from before step 9 until step 10 has passed, as for step 8
+above. If the VPN does not connect, `systemctl disable --now strongswan` there opens public SSH
+again within a minute, and step 9 is run again once the cause is mended: a responder the converge
+once let start is never held back again.
 
 ### The controller's first certificate
 
-On a site with a `ca` service the online signer signs it, reached through the gateway's door. The
-person is the one who administers, a row of persons.yml whom a segment of the responder admits. The
-key is made on the machine that dials and never leaves it. How it is kept there until `pledge` holds
-it is a proposal, not yet decided
+On a site with a `ca` service the online signer signs it, reached through the gateway's door;
+without one the VPN CA does, on the controller (`fundament play network.vpn_client_cert`, in place
+of the second table's command). The person is the one who administers, a row of persons.yml whom a
+segment of the responder admits. The key is made on the machine that dials and never leaves it. How
+it is kept there until `pledge` holds it is a proposal, not yet decided
 ([../adr/first-vpn-key-is-a-file-until-pledge-holds-it.md](../adr/first-vpn-key-is-a-file-until-pledge-holds-it.md)).
 No Mac ran the commands of the first and third table.
 
@@ -287,8 +327,9 @@ Back on the Mac, with the two files in `~/vpn-key`:
 | `rm vpn.key vpn.p12` | nothing |
 | System Settings, VPN, add an IKEv2 configuration: server address and remote ID the gateway's public name, local ID `<login>@<segment>.vpn.<base domain>`, authentication by certificate | the configuration, not yet connected |
 
-The certificate is the signer's: `fundament ca list <login>` shows it and `fundament ca revoke`
-ends it.
+A signer's certificate is its own: `fundament ca list <login>` shows it and `fundament ca revoke`
+ends it. One of the VPN CA has no record and no revocation
+([../network.md#vpn-client-certificates](../network.md#vpn-client-certificates)).
 
 ### A converge that fails
 

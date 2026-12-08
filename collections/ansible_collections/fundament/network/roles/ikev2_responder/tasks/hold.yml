@@ -1,0 +1,54 @@
+---
+# A running responder shuts the host's public SSH. Where the first start has to wait, a drop-in
+# keeps the unit down: at the package's install, a boot, an upgrade and a start by hand. It is
+# placed only on a host whose responder this role never let start, so a running one is never
+# taken down: no connections file yet, or the drop-in of an earlier run still there.
+- name: Look for the connections of an earlier converge
+  ansible.builtin.stat:
+    path: /etc/swanctl/conf.d/fundament-ikev2.conf
+  register: ikev2_responder_connections_before
+
+- name: Look for the drop-in that holds the first start back
+  ansible.builtin.stat:
+    path: /etc/systemd/system/strongswan.service.d/fundament-hold.conf
+  register: ikev2_responder_hold_before
+
+- name: Decide whether the first start waits
+  ansible.builtin.set_fact:
+    ikev2_responder_held: >-
+      {{ ikev2_responder_hold | length > 0
+         and (ikev2_responder_hold_before.stat.exists
+              or not ikev2_responder_connections_before.stat.exists) }}
+
+- name: Create the unit's drop-in directory for the hold
+  ansible.builtin.file:
+    path: /etc/systemd/system/strongswan.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: ikev2_responder_held
+
+- name: Hold the responder's first start back
+  ansible.builtin.copy:
+    src: strongswan-hold.conf
+    dest: /etc/systemd/system/strongswan.service.d/fundament-hold.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: ikev2_responder_hold_placed
+  when: ikev2_responder_held
+
+- name: Let the responder start
+  ansible.builtin.file:
+    path: /etc/systemd/system/strongswan.service.d/fundament-hold.conf
+    state: absent
+  register: ikev2_responder_hold_removed
+  when: not ikev2_responder_held
+
+- name: Reload systemd for the hold
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when:
+    - ikev2_responder_hold_placed is changed or ikev2_responder_hold_removed is changed
+    - not ansible_check_mode

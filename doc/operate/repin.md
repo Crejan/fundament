@@ -1195,6 +1195,18 @@ No model file changes.
 | a script of the site that runs `network.vpn_sign` and reads the chain from `report.json` | `fundament person vpn-cert` |
 | `fundament doc`, the handbook's playbooks | `network.vpn_client_cert` is listed where a segment takes certificates and the site has no `ca` service, and nowhere else |
 
+### A directory site's new responder without a `ca` service waits for the realm CA
+
+From the release whose `ikev2_responder` takes `ikev2_responder_hold`
+([first-install.md#a-directory-server-and-no-ca-service](first-install.md#a-directory-server-and-no-ca-service)).
+No model file changes.
+
+| File or step | Change |
+|---|---|
+| a gateway converged before | nothing: its responder is not held back |
+| a new gateway of a site with a directory server and no `ca` service, while `public/realm-ca.pem` is not committed | `strongswan` stays down and public SSH open; the next converge after the commit starts it |
+| `fundament doc`, the handbook's playbooks | `network.vpn_groups` is listed where a directory or a hosted directory can answer, no longer on a local site |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

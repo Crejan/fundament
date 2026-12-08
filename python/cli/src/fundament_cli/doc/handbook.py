@@ -28,6 +28,7 @@ from fundament_model import (
 from fundament_model.ca import signer
 from fundament_model.entities import TIERS, Site
 from fundament_model.guests import operator_run
+from fundament_model.hosted import hosted_ldap
 from fundament_model.inventory import FINDING_SOURCES, finding_lines
 from fundament_model.notes import LINK
 from fundament_model.people import converged
@@ -378,12 +379,20 @@ MODULE_NEEDS = {"fundament.identity.workspace_person": "ldap_client",
                 "fundament.network.netbird_info": "mesh_peer"}
 # Controller modules that act on what every site has: the site CA.
 EVERY_SITE = frozenset({"fundament.core.site_ca_sign"})
+def _memberships_asked(site: Site) -> bool:
+    """A holder the play can ask: the site's directory, or a hosted one whose provider states
+    the admin it is read as. persons.yml is no holder."""
+    hosted = hosted_ldap(site)
+    return backend(site) == "directory" or bool(hosted and hosted.admin_email)
+
+
 # Plays with a branch for every kind of directory, so no module of theirs tells where they
 # apply. The controller signs a person's VPN certificate where certificates are taken and no
 # online signer issues them.
 SITE_NEEDS: dict[str, Callable[[Site], bool]] = {
     "network.vpn_client_cert": lambda site: bool(certificate_segments(site))
     and signer(site) is None,
+    "network.vpn_groups": _memberships_asked,
 }
 
 

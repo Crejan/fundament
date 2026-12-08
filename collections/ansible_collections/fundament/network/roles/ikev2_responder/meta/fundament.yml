@@ -5,6 +5,7 @@ bound:
   - ikev2_responder_addresses
   - ikev2_responder_authorities
   - ikev2_responder_crl
+  - ikev2_responder_hold
   - ikev2_responder_kit_prefix
   - ikev2_responder_forward
   - ikev2_responder_masquerade
