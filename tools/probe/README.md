@@ -139,7 +139,8 @@ Stdlib only, Python 3.9 (the command line tools' `python3`). Each refuses where 
 checks its preconditions before it changes anything, writes ONE log under
 `~/Library/Logs/fundament/`, ends the log with `RESULT: PASS` or `RESULT: STOPPED at "<step>":
 <reason>`, cleans up on every exit, takes `--dry-run` where it changes something, and logs no
-secret, key or passphrase (age's ten words appear on the terminal only). The page
+secret, key or passphrase (age's ten words appear on the terminal only; a typed passphrase goes
+from the terminal to `age` and passes no script). The page
 [doc/operate/new-controller.md](../../doc/operate/new-controller.md) names each one's command and
 what to expect. What they run as the controller account is found on that account's
 [own PATH](../../doc/operate/new-controller.md#the-accounts-own-path), never the caller's.

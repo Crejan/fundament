@@ -5,18 +5,30 @@ make) and of the tools the store uses (git-crypt, age, age-plugin-se, fundament)
 the scripts read and write, not a Mac: the directory service is a few files, sudo runs what follows
 its options as the caller, the store's lock is the sentinel file's first bytes, and `fundament`
 opens and closes it the way the custody does (a holder per run, a watcher that locks after its run
-is killed, a status that finds an open store nobody holds). What only a real Mac shows stays
-unverified: macOS's own dialogs and sysadminctl, sudo's PATH and timestamp, the Secure Enclave, the
-touch from another account.
+is killed, a status that finds an open store nobody holds).
+
+`age -d` of a passphrase asks as age 1.3.2 does (internal/term): on /dev/tty, else on standard
+input where that is a terminal, else not at all; the prompt and what is typed go through a real
+pseudo-terminal, the script's controlling one. `sudo` can be made to change what is not known about
+the real one on the Mac (state `sudo-terminal`): `no-open`, the controller's processes cannot open
+the terminal by name and have only what they were handed; `one-at-a-time`, of two sudo processes
+running on one terminal neither command can read from it. Both are suppositions, not observations:
+the scripts must ask under each.
+
+What only a real Mac shows stays unverified: macOS's own dialogs and sysadminctl, sudo's PATH,
+timestamp and pseudo-terminal, who may open whose terminal, the Secure Enclave, the touch from
+another account.
 """
 
 from __future__ import annotations
 
+import fcntl
 import os
 import pty
 import select
 import subprocess
 import sys
+import termios
 import threading
 import time
 from pathlib import Path
@@ -28,6 +40,8 @@ COMMANDS = ["dscl", "sudo", "sysadminctl", "id", "uname", "sw_vers", "ps", "uv",
             "stat", "launchctl", "bioutil"]
 HEADER = b"\x00GITCRYPT\x00" + b"\x00" * 6
 PLAIN = b'{"format": 1, "site": "example"}'
+PASSPHRASE = "right-made-up-words"  # the program's own, below
+WRONG = "wrong-made-up-words"
 
 PROGRAM = r'''#!/usr/bin/env python3
 import os, subprocess, sys, time
@@ -40,6 +54,7 @@ state = bin_dir / "state"
 args = sys.argv[1:]
 HEADER = b"\x00GITCRYPT\x00" + b"\x00" * 6
 PLAIN = b'{"format": 1, "site": "example"}'
+PASSPHRASE = "right-made-up-words"
 
 
 def read(key, default=None):
@@ -67,6 +82,57 @@ def alive(pid):
         os.kill(int(pid), 0)
     except OSError:
         return False
+    return True
+
+
+def age_error(text):
+    print(f"age: error: {text}", file=sys.stderr)
+    print("age: report unexpected or unhelpful errors at https://filippo.io/age/report",
+          file=sys.stderr)
+    sys.exit(1)
+
+
+def ask_passphrase():
+    """age's way to the person: /dev/tty, else a terminal on standard input; no echo."""
+    import termios
+
+    asked = len((read("asked") or "").split())  # prompts so far, in this test
+    if read("age-before-asking") and asked >= int(read("asks-first", "0")):
+        age_error(read("age-before-asking"))
+    note("asked", "once")
+    if read("sudo-terminal") == "one-at-a-time":
+        time.sleep(0.5)  # a second sudo of a pipeline is there by now
+        if len([p for p in (read("sudo-live") or "").split() if alive(p)]) > 1:
+            age_error("could not read passphrase: input/output error")
+    try:
+        fd = os.open("/dev/tty", os.O_RDWR)
+    except OSError as exc:
+        if not os.isatty(0):
+            age_error("could not read passphrase: standard input is not a terminal, and "
+                      f"/dev/tty is not available: {exc}")
+        fd = 0
+    cooked = termios.tcgetattr(fd)
+    silent = list(cooked)
+    silent[3] &= ~termios.ECHO
+    termios.tcsetattr(fd, termios.TCSANOW, silent)
+    try:
+        os.write(fd, b"Enter passphrase: ")
+        typed = b""
+        while not typed.endswith(b"\n"):
+            byte = os.read(fd, 1)
+            if not byte:
+                break
+            typed += byte
+    finally:
+        termios.tcsetattr(fd, termios.TCSANOW, cooked)
+    return typed.decode().rstrip("\n")
+
+
+def terminal():
+    try:
+        os.close(os.open("/dev/tty", os.O_RDWR))
+    except OSError:
+        return os.isatty(0)
     return True
 
 
@@ -136,6 +202,9 @@ elif name == "sudo":
         flag = rest.pop(0)
         if flag in ("-k", "-v"):
             sys.exit(0)
+        if flag == "-V":
+            print("Sudo version 1.9.0 (stand-in)")
+            sys.exit(0)
         if flag == "-u":
             user = rest.pop(0)
             env["LOGNAME"] = env["USER"] = user
@@ -143,8 +212,11 @@ elif name == "sudo":
         if flag == "-H":
             env["HOME"] = read("controller-home")
     note("sudo-calls", " ".join(args))
+    note("sudo-live", str(os.getpid()))
+    alone = read("sudo-terminal") == "no-open"  # a session of its own has no /dev/tty
     # A parent that reaps, as sudo is: a killed command is not a zombie the custody still sees.
-    sys.exit(subprocess.run(rest, env=env, check=False).returncode)
+    sys.exit(subprocess.run(rest, env=env, check=False,
+                            start_new_session=alone).returncode)
 elif name == "ps" and "uid=,comm=" in args:
     window = "/System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow"
     print(f"0 {window}")
@@ -217,10 +289,8 @@ elif name == "age":
                 sys.exit(1)
             sys.stdout.write("KEYBYTES")
         else:
-            typed = pop("passphrases")
-            if typed != "right":
-                print("age: error: incorrect passphrase", file=sys.stderr)
-                sys.exit(1)
+            if ask_passphrase() != PASSPHRASE:
+                age_error("incorrect passphrase")
             sys.stdout.write("KEYBYTES")
 elif name == "fundament":
     sub = args[0]
@@ -244,11 +314,18 @@ elif name == "fundament":
         if not holders() and not is_open():
             if read("touch", "ok") == "ok":
                 note("touches", "touch")
-            else:
-                print("the unlock command failed; the passphrase opens the store instead, or "
-                      "press Ctrl-C", file=sys.stderr)
-                typed = pop("passphrases") if os.isatty(0) else None
-                if typed != "right":
+            else:  # the product's fallback; tests/secret_store has the real one
+                if not terminal():
+                    print("git-crypt: locked: closed; the unlock command failed and there is no "
+                          "terminal to type the passphrase on")
+                    sys.exit(4)
+                print("fundament: the unlock command failed; the passphrase opens the store "
+                      "instead, or press Ctrl-C", file=sys.stderr, flush=True)
+                fallback = subprocess.run(
+                    ["age", "-d", str(Path(checkout) / "key.passphrase.age")],
+                    stdin=None if os.isatty(0) else subprocess.DEVNULL, stdout=subprocess.PIPE,
+                    check=False)
+                if fallback.returncode != 0:
                     print("fundament: the store stays closed", file=sys.stderr)
                     sys.exit(4)
             sentinel().write_bytes(PLAIN)
@@ -382,17 +459,22 @@ class Mac:
         return not (self.checkout / ".fundament-store").read_bytes().startswith(b"\x00GITCRYPT")
 
     def run(self, script: Path, *args: str, answers: list[str] | None = None,
-            env: dict[str, str] | None = None, timeout: float = 120):
-        """The script on a terminal of its own (stdin and stderr are a pty): what it prints on
-        stdout, what appears on the terminal, the exit code."""
+            typed: list[str] | None = None, env: dict[str, str] | None = None,
+            timeout: float = 120):
+        """The script on a terminal of its own (stdin and stderr are a pty, its controlling
+        one): what it prints on stdout, what appears on the terminal, the exit code. `answers`
+        are typed at once, `typed` one line each time age's passphrase prompt appears."""
         master, slave = pty.openpty()
         proc = subprocess.Popen([sys.executable, str(script), *args], stdin=slave,
                                 stdout=subprocess.PIPE, stderr=slave, text=True,
-                                env=self.env(**(env or {})), cwd=str(self.base))
+                                env=self.env(**(env or {})), cwd=str(self.base),
+                                start_new_session=True,
+                                preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
         os.close(slave)
         for answer in answers or []:
             os.write(master, (answer + "\n").encode())
         shown = b""
+        typed, sent = list(typed or []), 0
         deadline = time.time() + timeout
         chunks: list[str] = []
         reader = threading.Thread(target=lambda: chunks.append(proc.stdout.read()))
@@ -404,6 +486,9 @@ class Mac:
                     shown += os.read(master, 4096)
                 except OSError:
                     break
+            if typed and shown.count(b"Enter passphrase: ") > sent:
+                os.write(master, (typed.pop(0) + "\n").encode())
+                sent += 1
         proc.wait(timeout=5)
         reader.join(5)
         out = "".join(chunks)

@@ -34,6 +34,7 @@ from pathlib import Path
 
 from controller_check import PROPERTIES
 from handlib import (
+    BOTH_ON_STDERR,
     LOG_DIR,
     Hand,
     Stop,
@@ -113,15 +114,15 @@ class End:
         hand.begin("condition 1", "the controller's clone is usable and level with the remote")
         hand.say("the check opens the store: expect the touch dialog, or age's passphrase prompt "
                  "on this terminal")
-        done = hand.run([*self.as_c(a.fundament), "controller", "check", "--site", str(a.site)],
-                        stdin=None)
+        done = hand.asks(self.as_c(*BOTH_ON_STDERR, a.fundament, "controller", "check", "--site",
+                                   str(a.site)))
         hand.expect(done.returncode in (0, 1), "`fundament controller check` ran",
                     f"exit {done.returncode}")
-        clone, name = CLONE_LINE.search(done.stdout), STORE_NAME.search(done.stdout)
+        clone, name = CLONE_LINE.search(done.stderr), STORE_NAME.search(done.stderr)
         hand.expect(clone is not None, "`ok: store clone:` with fresh, unlocked, mode 0700", "",
                     "the check's `store clone` line above names what differs and its fix; do it "
                     "in the controller account, then run this again")
-        hand.expect(AUTOMATION_LINE.search(done.stdout) is not None, "`ok: automation key:`", "",
+        hand.expect(AUTOMATION_LINE.search(done.stderr) is not None, "`ok: automation key:`", "",
                     "the check's own line names the fix")
         hand.expect(name is not None, "the check names the store (its converge settings line)")
         self.theirs, self.remote = clone.group("checkout"), clone.group("remote")

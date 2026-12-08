@@ -948,3 +948,68 @@ def test_controller_check_reaches_a_remote_as_the_accounts_git_does(world, way):
     assert f"remote {reached}," in line  # the URL that is contacted
     text, fix = boundary.freshness(world.b)
     assert fix is None and "fresh (ls-remote)" in text, text
+
+
+# The way age 1.3.2 asks (internal/term): /dev/tty, else standard input where that is a terminal.
+# It prints the key where the typed line is the passphrase. Standard error says where it stood.
+ASKING_AGE = '''#!/usr/bin/env python3
+import os, sys
+try:
+    fd = os.open("/dev/tty", os.O_RDWR)
+except OSError:
+    if not os.isatty(0):
+        sys.exit("age: error: standard input is not a terminal, and /dev/tty is not available")
+    fd = 0
+os.write(fd, b"Enter passphrase: ")
+typed = b""
+while not typed.endswith(b"\\n"):
+    typed += os.read(fd, 1) or b"\\n"
+if typed != b"made-up-words\\n":
+    sys.exit("age: error: incorrect passphrase")
+sys.stdout.buffer.write(open(sys.argv[1], "rb").read())
+'''
+
+# `fundament` as it starts after `sudo -u` where the account cannot open the caller's terminal: a
+# session with no controlling terminal, the terminal only where it was handed on.
+OPENS = r"""
+import sys
+from fundament_secrets import provider
+provider._passwd_home = lambda: __import__("os").environ["HOME"]
+from fundament_secrets.gitcrypt import GitCrypt
+checkout, age, key = sys.argv[1:4]
+settings = {"checkout": checkout, "unlock": ["false"], "unlock_fallback": [age, key]}
+status = GitCrypt("example", settings, key="example.org").status()
+print(status.state, status.detail, flush=True)
+"""
+
+
+def opens_without_dev_tty(world, stdin) -> subprocess.Popen:
+    age = stand_in(world.root / "asking-age", ASKING_AGE)
+    return subprocess.Popen([sys.executable, "-c", OPENS, str(world.b), age, str(world.key)],
+                            stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            start_new_session=True)
+
+
+def test_the_controllers_run_can_ask_the_passphrase_on_the_operators_terminal(closing,
+                                                                              monkeypatch):
+    monkeypatch.delenv("CLAUDECODE", raising=False)
+    master, slave = os.openpty()
+    try:
+        run = opens_without_dev_tty(closing, slave)
+        os.write(master, b"made-up-words\n")  # the line waits until age reads it
+        out, err = run.communicate(timeout=60)
+    finally:
+        os.close(master)
+        os.close(slave)
+    assert out.decode().split()[0] == "usable", out.decode() + err.decode()
+    assert b"made-up-words" not in out + err
+    assert closed(closing.b)
+
+
+def test_an_unlock_command_reads_nothing_a_run_was_given_on_a_pipe(closing, monkeypatch):
+    monkeypatch.delenv("CLAUDECODE", raising=False)
+    run = opens_without_dev_tty(closing, subprocess.PIPE)
+    out, err = run.communicate(b"made-up-words\n", timeout=60)
+    assert out.decode().split()[0] == "locked", err.decode()
+    assert b"there is no terminal to type the passphrase on" in out
+    assert closed(closing.b)

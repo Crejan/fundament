@@ -10,7 +10,9 @@ the log with `RESULT: PASS` (a note in parentheses where a dry run has one) or
 `RESULT: STOPPED at "<step>": <reason>`, runs its cleanups on every
 exit (an error, Ctrl-C, a TERM), and never writes a secret, a key or a passphrase into the log:
 what a person must see, such as the words age makes, appears on the terminal only (a child that
-inherits the terminal), and every line that is logged is cut of what looks like a value.
+inherits the terminal), and every line that is logged is cut of what looks like a value. A command
+during which a passphrase may be asked goes through `Hand.asks`: the typed bytes go from the
+terminal to the program that asks and never pass a script.
 
 What runs as the controller account gets a PATH of its own (`own_path`), never the caller's,
 which sudo can hand over: a program the caller can change would run as the controller.
@@ -39,10 +41,17 @@ LOG_DIR = Path("Library/Logs/fundament")
 # none of (git-crypt, age, uv), so nothing there stands in for a system program.
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
 
+# In front of a command for `Hand.asks` whose standard output is wanted too: both come back on
+# standard error, and sudo keeps the terminal as its standard output.
+BOTH_ON_STDERR = ["sh", "-c", 'exec "$@" >&2', "sh"]
+
 CUTS = [
     (
         re.compile(
-            r"""((?:auth)?token|password|passwd|passphrase|secret|ticket)(["']?\s*[:=]\s*["']?)[^"'\s,&}]+""",
+            # Not cut: age's reason after `could not read passphrase:`, and a record's name.
+            r"""(?<!could not read )(?<!falls_to_the_)"""
+            r"""((?:auth)?token|password|passwd|passphrase|secret|ticket)"""
+            r"""(["']?\s*[:=]\s*["']?)[^"'\s,&}]+""",
             re.I,
         ),
         r"\1\2[cut]",
@@ -255,6 +264,23 @@ class Hand:
         code = subprocess.run(argv, stdin=stdin, check=False, **kw).returncode
         self.say(f"  [exit {code}]")
         return code
+
+    def asks(self, argv: list[str], what: str = "") -> subprocess.CompletedProcess:
+        """A command during which a program may ask for a passphrase. Its standard input and
+        output stay this terminal, so the program has one to ask on, by /dev/tty or on its
+        standard input; what it writes to standard error is shown, logged and returned
+        (`stderr`). age writes its prompt to the terminal and its errors to standard error.
+        `what` is logged for a command too long to show."""
+        self.say("$ " + (what or " ".join(argv)) + "   [on this terminal]")
+        said = []
+        proc = subprocess.Popen(argv, stderr=subprocess.PIPE, text=True, errors="replace")
+        assert proc.stderr is not None
+        for line in proc.stderr:
+            said.append(line)
+            self.say("  " + line.rstrip("\n"))
+        code = proc.wait()
+        self.say(f"  [exit {code}]")
+        return subprocess.CompletedProcess(argv, code, "", "".join(said))
 
     def would(self, what: str) -> bool:
         """True where the change is made; in a dry run it is only said."""

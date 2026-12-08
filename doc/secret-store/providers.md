@@ -188,12 +188,14 @@ Settings:
 
 | Setting | Meaning |
 |---|---|
-| `unlock` | An argv, run without a shell, whose standard output is the exported key. Its terminal is the operator's, its standard input is closed, its standard error is shown. The product does not know which tool it is: for example `["age", "-d", "-i", "<identity>", "<wrapped key>"]` with an identity bound to the Secure Enclave (a touch per run). |
-| `unlock_fallback` | The same, tried when `unlock` fails (a refused touch, a missing tool, no answer in `unlock_timeout_sec`). Empty and the clone holds `key.passphrase.age`: `age -d` of that file, whose passphrase prompt is age's own on the terminal. |
+| `unlock` | An argv, run without a shell, whose standard output is the exported key. Its terminal is the operator's; its standard input is the run's where that is a terminal, else closed, so nothing a run is given on a pipe or from a file reaches it; its standard error is shown. The product does not know which tool it is: for example `["age", "-d", "-i", "<identity>", "<wrapped key>"]` with an identity bound to the Secure Enclave (a touch per run). |
+| `unlock_fallback` | The same, tried when `unlock` fails (a refused touch, a missing tool, no answer in `unlock_timeout_sec`). Empty and the clone holds `key.passphrase.age`: `age -d` of that file, whose passphrase prompt is age's own on the terminal: on `/dev/tty`, else on its standard input (`age` 1.3.2, `internal/term`). |
 | `unlock_timeout_sec` | How long one command may take, default 120. |
 
 A fallback after a failed `unlock` prints one line first (`the unlock command failed; the
-passphrase opens the store instead, or press Ctrl-C`) and runs only where there is a terminal; a
+passphrase opens the store instead, or press Ctrl-C`) and runs only where there is a terminal
+(`/dev/tty` opens, or standard input is one: an account a run reaches by `sudo -u` may not open the
+caller's terminal by name); a
 run from a script fails at a refused touch and opens nothing. The key goes from the command's
 output to `git-crypt unlock -` in memory: it is never in an argument, a message or a file, and
 the product does not read, keep or log a passphrase. An unlock that fails names the reason and

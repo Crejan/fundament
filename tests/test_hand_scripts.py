@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import os
 import pwd
+import re
 import shutil
 import signal
 import stat
@@ -23,7 +24,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from hand_mac import Mac
+from hand_mac import PASSPHRASE, WRONG, Mac
 
 PROBE = Path(__file__).resolve().parents[1] / "tools" / "probe"
 ACCOUNT = PROBE / "controller_account.py"
@@ -344,8 +345,9 @@ def check_args(mac: Mac, properties: str, *extra: str) -> list[str]:
             "--system-path", mac.system_path, *extra]
 
 
-def check_run(mac: Mac, properties: str, answers: list[str], *extra: str):
-    return mac.run(CHECK, *check_args(mac, properties, *extra), answers=answers)
+def check_run(mac: Mac, properties: str, answers: list[str], *extra: str,
+              typed: list[str] | None = None):
+    return mac.run(CHECK, *check_args(mac, properties, *extra), answers=answers, typed=typed)
 
 
 def kill_started(mac: Mac) -> None:
@@ -409,11 +411,14 @@ def test_no_touch_dialog_stops_the_check_and_records_the_words_of_the_operator(l
 
 def test_a_refused_touch_falls_to_the_passphrase_and_a_script_gets_a_refusal(locked):
     locked.put("touch", "cancel")
-    locked.put("passphrases", "right\nwrong")
-    code, _, _ = check_run(locked, "3", [])
+    code, _, shown = check_run(locked, "3", [], typed=[PASSPHRASE, WRONG])
     log = locked.last_log()
     assert code == 0, log
     assert "the unlock command failed; the passphrase opens the store instead" in log
+    assert "age asked for the wrong passphrase and refused it" in log
+    assert "RECORD: a_refused_touch_falls_to_the_passphrase: as expected" in log
+    assert "without a terminal: the product's refusal" in log
+    assert shown.count("Enter passphrase: ") == 2
     assert not locked.sentinel_open()
 
 
@@ -456,22 +461,100 @@ def test_two_touches_for_two_runs_differ(locked):
     assert "answer: '2'" in log and 'STOPPED at "property 5"' in last_line(log)
 
 
+def trial_run(mac: Mac, *typed: str):
+    code, out, shown = check_run(mac, "6", [], typed=list(typed or (WRONG, PASSPHRASE)))
+    return code, mac.last_log(), out + shown
+
+
 def test_the_passphrase_alone_opens_a_new_machine_and_the_trial_is_removed(locked):
-    locked.put("passphrases", "wrong\nright")
-    code, _, _ = check_run(locked, "6", [])
-    log = locked.last_log()
+    before = locked.git(locked.checkout, "status", "--porcelain")
+    code, log, seen = trial_run(locked)
     assert code == 0, log
     assert "a wrong passphrase is refused" in log and "nothing was opened" in log
     assert not list(locked.home.glob("fb-trial-*"))
-    assert "KEYBYTES" not in log
+    # The store itself is not opened: the trial works on a clone of the remote.
+    assert not locked.sentinel_open()
+    assert locked.git(locked.checkout, "status", "--porcelain") == before
+    # The typed passphrases and the key reach no log, no output and no argument.
+    calls = (locked.state / "sudo-calls").read_text()
+    for value in (PASSPHRASE, WRONG, "KEYBYTES"):
+        assert value not in log + seen + calls
+
+
+@pytest.mark.parametrize("sudo", ["as it stands", "no-open", "one-at-a-time"])
+def test_the_controllers_run_can_ask_the_passphrase_on_the_operators_terminal(locked, sudo):
+    locked.put("sudo-terminal", sudo)
+    code, log, seen = trial_run(locked)
+    assert code == 0, log
+    assert seen.count("Enter passphrase: ") == 2
+    # What settles on a Mac why a prompt came or did not, written without asking anything.
+    assert "Sudo version" in log and "this script's terminal: /dev/" in log
+    assert "the controller's standard input: /dev/" in log
+    opens = "refused:" if sudo == "no-open" else "opens"
+    assert re.search(rf"/dev/tty in the controller's run \(uid \d+\): {opens}", log), log
+
+
+@pytest.mark.parametrize("sudo", ["as it stands", "no-open"])
+def test_a_refused_touch_asks_on_the_operators_terminal_whatever_sudo_hands_on(locked, sudo):
+    locked.put("sudo-terminal", sudo)
+    locked.put("touch", "cancel")
+    code, _, shown = check_run(locked, "3", [], typed=[PASSPHRASE, WRONG])
+    assert code == 0, locked.last_log()
+    assert shown.count("Enter passphrase: ") == 2
+
+
+SILENT = ["could not read passphrase: standard input is not a terminal, and /dev/tty is not "
+          "available: open /dev/tty: permission denied",
+          'failed to open input file "key.passphrase.age": no such file or directory']
+
+
+@pytest.mark.parametrize("said", SILENT)
+@pytest.mark.parametrize("properties", ["6", "3"])
+def test_a_passphrase_step_without_a_prompt_never_passes(locked, properties, said):
+    """age ends 1 before it asks, as it does after a wrong passphrase."""
+    locked.put("age-before-asking", said)
+    locked.put("touch", "cancel")
+    code, _, shown = check_run(locked, properties, [])
+    log = locked.last_log()
+    assert code == 1, log
+    assert "Enter passphrase: " not in shown
+    assert f'STOPPED at "property {properties}"' in last_line(log)
+    assert "as expected: a wrong passphrase" not in log
+    assert "as expected: age asked for the wrong passphrase" not in log
+    assert said in log  # age's own words, uncut
+    assert not list(locked.home.glob("fb-trial-*"))
+
+
+def test_the_wrong_passphrase_of_a_refused_touch_passes_only_where_age_asked(locked):
+    locked.put("touch", "cancel")
+    locked.put("age-before-asking", SILENT[0])
+    locked.put("asks-first", "1")  # (a) asks; (b) ends non-zero without having asked
+    code, _, shown = check_run(locked, "3", [], typed=[PASSPHRASE])
+    log = locked.last_log()
+    assert code == 1, log
+    assert shown.count("Enter passphrase: ") == 1
+    assert "as expected: with the right passphrase" in log
+    assert "DIFFERS: age asked for the wrong passphrase and refused it" in log
+
+
+def test_a_refusal_that_is_not_about_the_passphrase_is_not_a_wrong_passphrase(locked):
+    code, log, _ = trial_run(locked, PASSPHRASE, PASSPHRASE)  # the first step takes it
+    assert code == 1
+    assert "age ended 0" in log and "as expected: a wrong passphrase" not in log
+
+
+def test_a_wrong_second_passphrase_says_how_it_is_typed(locked):
+    code, log, _ = trial_run(locked, WRONG, "right made up words")
+    assert code == 1
+    assert 'STOPPED at "property 6": the right passphrase opens the clone' in log
+    assert "joined by hyphens" in log and "incorrect passphrase" in log
 
 
 def test_a_file_left_unencrypted_in_the_clone_differs(locked):
-    locked.put("passphrases", "wrong\nright")
     locked.put("crypt-status", "    encrypted: a\nnot encrypted: secrets.yml")
-    code, _, _ = check_run(locked, "6", [])
+    code, log, _ = trial_run(locked)
     assert code == 1
-    assert "secrets.yml" in locked.last_log()
+    assert "secrets.yml" in log
     assert not list(locked.home.glob("fb-trial-*"))  # cleaned on a stop, too
 
 
@@ -620,8 +703,7 @@ class Ended:
     def prove(self) -> None:
         """The record, made by the hand check itself."""
         mac = self.mac
-        mac.put("passphrases", "wrong\nright")
-        code = mac.run(CHECK, *check_args(mac, "6"))[0]
+        code = mac.run(CHECK, *check_args(mac, "6"), typed=[WRONG, PASSPHRASE])[0]
         assert code == 0, mac.last_log()
 
     def commit(self, where: Path, name: str, text: str = "x\n") -> None:

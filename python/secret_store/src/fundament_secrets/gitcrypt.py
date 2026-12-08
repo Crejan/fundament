@@ -565,8 +565,12 @@ class GitCrypt(Provider):
 
     def _key(self, argv: list[str], setting: str) -> bytes | None:
         """What the command printed, None where it failed; its own stderr is the operator's."""
+        # A terminal on standard input goes to the command: age asks there where the account
+        # cannot open /dev/tty (another account's terminal, after sudo). A pipe or a file is
+        # what the run was given to read, so the command gets nothing of it.
+        stdin = None if os.isatty(0) else subprocess.DEVNULL
         try:
-            done = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            done = subprocess.run(argv, stdin=stdin, stdout=subprocess.PIPE,
                                   timeout=self.settings["unlock_timeout_sec"], check=False)
         except FileNotFoundError:
             raise SettingsError(f"{self.type}.{setting}: {argv[0]}: no such program") from None
@@ -1245,11 +1249,11 @@ def _unmark(git: _Git) -> None:
 
 
 def _terminal() -> bool:
-    """A terminal to ask on: age reads a passphrase from the controlling one."""
+    """A terminal to ask on, looked for as age does: the controlling one, else standard input."""
     try:
         os.close(os.open("/dev/tty", os.O_RDWR))
     except OSError:
-        return False
+        return os.isatty(0)
     return True
 
 
