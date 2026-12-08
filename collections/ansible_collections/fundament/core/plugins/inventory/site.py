@@ -177,6 +177,7 @@ PLAY_GROUPS = (
     "vpn_list_appliances",
     "vpn_list_directory",
     "vpn_list_hosted",
+    "vpn_sign_directory",
 )
 
 

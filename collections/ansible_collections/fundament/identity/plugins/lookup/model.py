@@ -18,6 +18,9 @@ description:
     certificate list names (C(list_ask)).
   - C(vpn_holder <login>) gives C(fundament_model.vpn.holder_ask), who is asked for the
     memberships behind a VPN certificate of an enabled person, and with what.
+  - C(vpn_names <login> <member_of>) gives the identities such a certificate may name
+    (C(vpn_identity)); C(member_of) is the holder's answer, C(none) on a local site. It refuses
+    where the answer is missing off a local site or admits the person nowhere.
   - The site comes from the play variable C(fundament_site_dir).
 options:
   _terms:
@@ -48,10 +51,18 @@ class LookupModule(LookupBase):
     def run(self, terms, variables=None, **kwargs):
         from fundament_model import ModelError, load_site
         from fundament_model.leaver import asks, ends
-        from fundament_model.vpn import appliances, holder_ask, list_ask, peer_identities
+        from fundament_model.vpn import (
+            appliances,
+            holder_ask,
+            list_ask,
+            peer_identities,
+            vpn_identity,
+        )
 
         queries = {"leaver": asks, "ends": ends, "vpn_appliances": appliances,
                    "vpn_holder": holder_ask, "vpn_list": list_ask,
+                   "vpn_names": lambda site, login, member_of: list(
+                       vpn_identity(site, login, member_of).names),
                    "vpn_peers": peer_identities}
         if not terms or terms[0] not in queries:
             raise AnsibleLookupError(f"model: one of {', '.join(sorted(queries))}, got {terms}")

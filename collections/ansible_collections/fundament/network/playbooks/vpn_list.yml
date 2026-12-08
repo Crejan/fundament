@@ -1,6 +1,7 @@
 ---
 # The online signer's valid certificates, the revocation list each appliance and Linux responder holds, and the
-# listed persons' groups, asked now. Reads only; `fundament ca list [LOGIN]` shows it.
+# listed persons' groups, asked now. Reads only; `fundament ca list [LOGIN]` shows it. A person
+# the holder did not answer for ends the run non-zero, after everything else was read.
 # fundament play network.vpn_list [-e person=<login>]
 - name: List what the online signer issued
   hosts: type_ca
@@ -111,3 +112,13 @@
                 - failed: >-
                     {{ ansible_failed_task.name }} failed: {{ ansible_failed_result.msg
                        | default('no message') }}
+
+- name: End the run where a person was not answered for
+  hosts: vpn_list_hosted:vpn_list_directory
+  gather_facts: false
+  tasks:
+    - name: End the run without an answer
+      ansible.builtin.assert:
+        that: vpn_unanswered | default([]) | length == 0
+        fail_msg: "no answer: {{ vpn_unanswered | default([]) | join('; ') }}"
+        quiet: true

@@ -1,11 +1,13 @@
 ---
 # Has the online signer sign one person's VPN request, for the identities the model names: the
-# request in base64 DER (`csr`), the identities space separated (`names`). The certificate is
-# the signer's, so it renews there. `fundament person enrol` asks the holder of the memberships
-# first and runs this; it states `vpn_signed`, the chain.
+# request in base64 DER (`csr`), the identities space separated (`names`). The holder of the
+# memberships is asked here, and a name its answer does not admit is refused: without the answer
+# nothing is signed, whoever starts the play. The signature is a task of the signer, so the
+# answer goes there with `add_host`. The certificate is the signer's, so it renews there.
+# `fundament person enrol` runs this; it states `vpn_signed`, the chain.
 # fundament play network.vpn_sign -e person=<login> -e csr=<base64 DER> -e "names=<a> <b>"
-- name: Sign the request at the online signer
-  hosts: type_ca
+- name: Ask about the person where the controller can
+  hosts: localhost
   gather_facts: false
   tasks:
     - name: Require the person, the request and the identities
@@ -14,7 +16,68 @@
           - person | default('') | length > 0
           - csr | default('') | length > 0
           - names | default('') | length > 0
-        fail_msg: "pass -e person= (the login), -e csr= (the request, base64 of its DER) and -e names= (the identities, space-separated, quoted)"
+          - vpn_member_of is not defined
+        fail_msg: >-
+          pass -e person= (the login), -e csr= (the request, base64 of its DER) and -e names=
+          (the identities, space-separated, quoted), and no vpn_member_of: the answer is the
+          holder's
+        quiet: true
+
+    - name: Read whom to ask from the model
+      ansible.builtin.set_fact:
+        vpn_asked: "{{ lookup('fundament.identity.model', 'vpn_holder', person) }}"
+
+    - name: Ask the hosted directory
+      when: vpn_asked.kind == 'hosted'
+      block:
+        - name: Ask about the person
+          ansible.builtin.include_tasks: tasks/vpn_hosted.yml
+          vars:
+            vpn_login: "{{ person }}"
+
+        - name: Hand the hosted directory's answer to the signer
+          ansible.builtin.add_host:
+            name: "{{ groups['type_ca'] | first }}"
+            vpn_member_of: "{{ vpn_member_of }}"
+          changed_when: false
+
+    - name: Choose the directory's host
+      ansible.builtin.add_host:
+        name: "{{ vpn_asked.host }}"
+        groups: vpn_sign_directory
+        vpn_asked: "{{ vpn_asked }}"
+      when: vpn_asked.kind == 'directory'
+      changed_when: false
+
+- name: Ask the directory
+  hosts: vpn_sign_directory
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Read the person's groups
+      ansible.builtin.include_tasks: tasks/vpn_directory.yml
+      vars:
+        vpn_login: "{{ person }}"
+
+    - name: Hand the directory's answer to the signer
+      ansible.builtin.add_host:
+        name: "{{ groups['type_ca'] | first }}"
+        vpn_member_of: "{{ vpn_member_of }}"
+      changed_when: false
+
+- name: Sign the request at the online signer
+  hosts: type_ca
+  gather_facts: false
+  tasks:
+    # No answer here, off a local site, and the model refuses.
+    - name: Refuse a name the memberships do not admit
+      ansible.builtin.assert:
+        that: >-
+          names.split() | difference(lookup('fundament.identity.model', 'vpn_names', person,
+          vpn_member_of | default(none))) | length == 0
+        fail_msg: >-
+          the memberships admit {{ person }} to less than names= asks for: nothing is signed
         quiet: true
 
     - name: Sign

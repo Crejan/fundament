@@ -39,4 +39,4 @@
   ansible.builtin.set_fact:
     vpn_member_of: >-
       {{ vpn_entry.stdout_lines | select('match', '(?i)^memberOf: cn=[^,]+,cn=groups,')
-         | map('regex_replace', '(?i)^memberOf: cn=([^,]+),.*', '\\1') | list }}
+         | map('regex_replace', '(?i)^memberOf: cn=([^,]+),.*', '\1') | list }}

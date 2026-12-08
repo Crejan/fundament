@@ -121,9 +121,8 @@ def _list(site_dir: Path, site: Site, args: argparse.Namespace) -> int:
     valid certificate opens a segment that no longer admits its person."""
     from .converge import play as plays
 
-    run = argparse.Namespace(site=str(site_dir), playbook=LIST_PLAY,
-                             extra=[f"person={args.person}"] if args.person else [],
-                             check=True, diff=False)
+    run = plays.arguments(site_dir, LIST_PLAY,
+                          [f"person={args.person}"] if args.person else [], True)
     seen: dict[str, Any] = {}
 
     def body(facts: dict[str, Any]) -> int:

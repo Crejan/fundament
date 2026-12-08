@@ -1,7 +1,8 @@
 ---
 # One person's groups at the holder of the memberships, stated as `vpn_member_of`; the
-# enrolment asks it before anything is signed. Reads only. A site whose memberships are
-# persons.yml has no holder to ask and does not run it.
+# enrolment asks it before anything is signed. Reads only. The run ends 0 only with that
+# answer stated: a holder that was not asked or did not answer ends it non-zero, and so does a
+# site whose memberships are persons.yml, which has no holder to ask.
 # fundament play network.vpn_groups -e person=<login>
 - name: Choose whom to ask
   hosts: localhost
@@ -9,13 +10,23 @@
   tasks:
     - name: Require the person
       ansible.builtin.assert:
-        that: person | default('') | length > 0
-        fail_msg: "pass -e person= with the person's login, a row of persons.yml"
+        that:
+          - person | default('') | length > 0
+          - vpn_member_of is not defined
+        fail_msg: >-
+          pass -e person= with the person's login, a row of persons.yml, and no vpn_member_of:
+          the answer is the holder's
         quiet: true
 
     - name: Read whom to ask from the model
       ansible.builtin.set_fact:
         vpn_asked: "{{ lookup('fundament.identity.model', 'vpn_holder', person) }}"
+
+    - name: Refuse a site that has no holder to ask
+      ansible.builtin.assert:
+        that: vpn_asked.kind != 'local'
+        fail_msg: "this site's memberships are persons.yml's: there is no holder to ask"
+        quiet: true
 
     - name: Choose the controller where it asks the hosted directory
       ansible.builtin.add_host:
@@ -42,6 +53,12 @@
       vars:
         vpn_login: "{{ person }}"
 
+    - name: End the run without an answer
+      ansible.builtin.assert:
+        that: vpn_unanswered | default([]) | length == 0
+        fail_msg: "no answer: {{ vpn_unanswered | default([]) | join('; ') }}"
+        quiet: true
+
 - name: Ask the directory
   hosts: vpn_groups_directory
   become: true
@@ -51,3 +68,9 @@
       ansible.builtin.include_tasks: tasks/vpn_member_directory.yml
       vars:
         vpn_login: "{{ person }}"
+
+    - name: End the run without an answer
+      ansible.builtin.assert:
+        that: vpn_unanswered | default([]) | length == 0
+        fail_msg: "no answer: {{ vpn_unanswered | default([]) | join('; ') }}"
+        quiet: true

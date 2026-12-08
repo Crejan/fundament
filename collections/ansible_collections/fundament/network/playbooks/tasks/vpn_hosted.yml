@@ -1,0 +1,13 @@
+---
+# One person's groups at the hosted directory, from the controller, as `vpn_member_of`; no
+# answer fails the run. `vpn_login` is the person.
+- name: Read the person's groups at the hosted directory
+  fundament.identity.workspace_person:
+    action: vpn_groups
+    person: "{{ vpn_login }}"
+  register: vpn_hosted
+  check_mode: false
+
+- name: Keep the hosted directory's answer
+  ansible.builtin.set_fact:
+    vpn_member_of: "{{ vpn_hosted.member_of }}"

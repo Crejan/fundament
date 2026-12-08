@@ -103,6 +103,14 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
+def arguments(site: Path, playbook: str, extra: list[str], check: bool) -> argparse.Namespace:
+    """What `play` takes from a command of its own (`person`, `ca list`): through the parser,
+    so no option of the verb is missing."""
+    return parser().parse_args(["--site", str(site), playbook,
+                                *(word for pair in extra for word in ("-e", pair)),
+                                *(["--check"] if check else [])])
+
+
 def playbooks(root: Path) -> dict[str, str]:
     """`<collection>.<playbook>` -> the file's first comment line, for every playbook the
     release's own collections carry but the converge."""

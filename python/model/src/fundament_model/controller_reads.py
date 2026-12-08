@@ -48,5 +48,6 @@ def controller_refs(site: Site) -> dict[str, frozenset[str]]:
         "network.vpn_client_cert": people,
         "network.vpn_groups": people,
         "network.vpn_list": people,
+        "network.vpn_sign": people,
     }
     return {play: frozenset(refs) for play, refs in plays.items() if refs}

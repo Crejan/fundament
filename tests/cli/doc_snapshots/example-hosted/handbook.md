@@ -346,7 +346,7 @@ Where a run finds no value: the run stops: the value comes from outside, by hand
 | `service/handbook/oidc-client-id` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `service/handbook/oidc-client-secret` | text | yes | [docs](hosts/docs.md) | no source stated |
 | `site/portal/guest/oidc-client-secret` | text | yes |  | no source stated |
-| `site/provider/workspace-ldap/admin-key` | text | no | `identity.offboard`, `identity.onboard`, `identity.person_status`, `network.vpn_client_cert`, `network.vpn_groups`, `network.vpn_list` | no source stated |
+| `site/provider/workspace-ldap/admin-key` | text | no | `identity.offboard`, `identity.onboard`, `identity.person_status`, `network.vpn_client_cert`, `network.vpn_groups`, `network.vpn_list`, `network.vpn_sign` | no source stated |
 | `site/provider/workspace-sso/service-account` | text | yes | [docs](hosts/docs.md) | no source stated |
 
 ## generate

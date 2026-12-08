@@ -17,9 +17,10 @@
           - person | default('') | length > 0
           - csr | default('') | length > 0
           - dest | default('') | first | default('') == '/'
+          - vpn_member_of is not defined
         fail_msg: >-
           set person (a login), csr (the path of a PEM request) and dest (the certificate's
-          absolute path)
+          absolute path), and no vpn_member_of: the answer is the holder's
         quiet: true
 
     - name: Read whom to ask from the model

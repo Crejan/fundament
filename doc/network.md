@@ -864,7 +864,8 @@ code is `fundament_cli.enrolment`). The key never leaves the person's machine.
 - **`fundament person enrol FILE [--out DIR]`**, where the request carries a `vpn_request`,
   asks the holder of the memberships first (persons.yml on a local site; the directory or
   Google, `network.vpn_groups`), has the signer sign the request for the segments that admit
-  the person (`network.vpn_sign`, the signer's `fundament-ca-sign`, its `enrol` provisioner),
+  the person (`network.vpn_sign`, which asks the holder once more and refuses a name its
+  answer does not admit; then the signer's `fundament-ca-sign`, its `enrol` provisioner),
   checks the answer as the person's machine will (the intermediate under the VPN CA, the
   certificate under the intermediate over the request's key, its identities exactly the ones
   the model named) and writes `<login>-<site>.vpn` into `DIR` (the working directory), before it

@@ -1,6 +1,7 @@
 ---
 # One listed person's groups, stated; no answer, or no usable entry, is stated as that and
-# the next person is asked all the same.
+# the next person is asked all the same. `vpn_unanswered` keeps them: the play that includes
+# this ends the run non-zero over it, since an unanswered question must not look like a pass.
 - name: Ask about {{ vpn_login }}
   block:
     - name: Read the person's groups
@@ -14,6 +15,12 @@
             - login: "{{ vpn_login }}"
               member_of: "{{ vpn_member_of }}"
   rescue:
+    - name: Keep that there is no answer
+      ansible.builtin.set_fact:
+        vpn_unanswered: >-
+          {{ vpn_unanswered | default([]) + [vpn_login ~ ': ' ~ ansible_failed_task.name
+             ~ ' failed: ' ~ ansible_failed_result.msg | default('no message')] }}
+
     - name: State that there is none
       ansible.builtin.set_stats:
         per_host: true

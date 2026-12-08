@@ -313,8 +313,7 @@ def _run_play(path: Path, playbook: str, extra: list[str], check: bool, ask: boo
     """A play through the runner: its exit code and what it reported."""
     from .converge import play as plays
 
-    run = argparse.Namespace(site=str(path), playbook=playbook, extra=extra, check=check,
-                             diff=False)
+    run = plays.arguments(path, playbook, extra, check)
     seen: dict[str, Any] = {}
 
     def body(facts: dict[str, Any]) -> int:
@@ -536,8 +535,7 @@ def _asked(path: Path, site: Site, login: str, playbook: str, check: bool, ask: 
     from .converge import play as plays
 
     plan = leaver.holders(site, login)
-    run = argparse.Namespace(site=str(path), playbook=playbook,
-                             extra=[f"person={login}"], check=check, diff=False)
+    run = plays.arguments(path, playbook, [f"person={login}"], check)
     seen: dict[str, Any] = {}
 
     def body(facts: dict[str, Any]) -> int:

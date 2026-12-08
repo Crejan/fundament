@@ -80,7 +80,8 @@ DIRECTORY = textwrap.dedent('''
 @pytest.fixture
 def run(monkeypatch, capfd):
     """`run(fixture, playbook, *args)`: the play of a site made from the fixture, its exit code,
-    what it printed, the persons the hosted directory was asked about."""
+    what it printed, the persons the hosted directory was asked about. `held` are further slots
+    of the store; `real_directory` leaves the release's own action of the hosted directory."""
     top = None
     for base in (None, "/tmp/claude"):
         if base is not None and not os.path.isdir(base):
@@ -111,10 +112,11 @@ def run(monkeypatch, capfd):
         sys.executable, "-I", str(top / "child.py"), str(ROOT / "tests"), str(top),
         *argv(run_dir, playbook, **flags)[5:]])
 
-    def go(fixture: str, playbook: str, *args: str, edit=None):
+    def go(fixture: str, playbook: str, *args: str, edit=None, held=(), real_directory=False):
         site = top / fixture
         shutil.copytree(SITES / fixture, site)
-        slots, values = [], []
+        slots = [(ref, kind, "stop") for ref, kind, _ in held]
+        values = [data for _, _, data in held]
         for ref, name in (("site/ca/vpn", "x509-ca"), ("site/ca/x509", "x509-ca")):
             data = generator(name).generate()[0]
             half = site / "public" / f"{ref}.pub"
@@ -151,8 +153,10 @@ def run(monkeypatch, capfd):
         (settings / f"{model.info.name}.{model.info.base_domain}.toml").chmod(0o600)
         groups = sorted({g for s in certificate_segments(model)
                          for g in segment_groups(model, s)})
-        (root / "ansible_collections" / "fundament" / "identity" / "plugins" / "action"
-         / "workspace_person.py").write_text(DIRECTORY.format(asked=str(asked), groups=groups))
+        if not real_directory:
+            (root / "ansible_collections" / "fundament" / "identity" / "plugins" / "action"
+             / "workspace_person.py").write_text(
+                DIRECTORY.format(asked=str(asked), groups=groups))
         code = play_module.main(["--site", str(site), playbook, *args])
         said = capfd.readouterr()
         out = said.out + said.err
@@ -217,9 +221,7 @@ def test_a_play_with_a_rightly_empty_added_group_ends_zero_after_its_work_vpn_cl
 
 
 @pytest.mark.parametrize(("fixture", "playbook", "args", "asks"), [
-    # The directory answers (its failure would be stated, not raised: the line is the proof).
     ("example-hosted", "network.vpn_groups", ["-e", "person=ann"], ["vpn_groups ann"]),
-    ("example-two", "network.vpn_groups", ["-e", "person=carol"], []),
     # No window to open, no home to make.
     ("example-hosted", "identity.onboard", ["-e", "person=ann"], ["onboard ann"]),
     ("example-two", "storage.make_homes", [], []),
