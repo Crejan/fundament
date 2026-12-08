@@ -389,6 +389,13 @@ def _deliver_backup(world, host_key: str = TWO) -> None:
         "  mac_backup: {}\n"))
 
 
+def test_a_bundle_takes_a_backup_account_that_starts_with_a_digit(world):
+    _deliver_backup(world)
+    text = (world.site / "site.yml").read_text()
+    (world.site / "site.yml").write_text(text.replace('"mac-{login}"', '"9-{login}"'))
+    assert world.invite()["backup"]["user"] == "9-carol"
+
+
 def test_a_persons_bundle_names_their_backup_target_only_where_the_site_delivers_it(world):
     assert "backup" not in world.invite()  # the provider states none
     assert json.loads(world.provider.data[SLOT])["backup"] == "no"

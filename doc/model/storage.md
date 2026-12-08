@@ -253,7 +253,8 @@ An entry states `timeout` and `stale_after`, each scheduled `prune`, `check` and
 engine that does not fit ([../storage.md#backup](../storage.md#backup)). `engine: preserve` hands a
 `service` or `tree` entry to procession's `preserve` ([../storage.md#preserve](../storage.md#preserve));
 without the word a restic target is the kit's. A repository takes
-`account`, its login, unless its provider states one.
+`account`, its login at the provider ([people.md#login-fields](people.md#login-fields)),
+unless its provider states one.
 
 `preserve_release` pins the program such entries run: per architecture (`x86_64`, `aarch64`)
 procession's Linux archive as `{path, sha256}` or `{url, sha256}`, its file named as procession
@@ -281,7 +282,7 @@ account (`snapshot_ttl`).
 
 | Key | Meaning |
 |---|---|
-| `account` | the account as a function of the login, with `{login}` in it (`mac-{login}`); a login name |
+| `account` | the account as a function of the login, with `{login}` in it (`mac-{login}`); filled in, an off-site login ([people.md#login-fields](people.md#login-fields)) |
 | `path` | the repository's path in the account: relative, `/`-separated, no empty segment, no `.` or `..`; `{login}` may stand in it |
 | `host_key` | the provider's host key, pinned and never scanned: one key line of type Ed25519 or ECDSA P-256 (a known_hosts line serves, its host field is dropped). Never one of the site's anchors' keys |
 | `fresh_within_hours`, `stale_after_hours` | the hours within which a Mac's last backup counts as fresh and after which it is stale, 1 to 8760, the second above the first. A laptop is closed for days: the numbers are the site's, the product has none |

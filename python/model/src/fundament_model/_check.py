@@ -51,6 +51,12 @@ ANSIBLE_TAGS = ("all", "always", "never", "tagged", "untagged")
 # Always fullmatch: with match, `$` admits a trailing newline.
 LOGIN = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 LOGIN_RULE = "a lowercase letter or _, then lowercase letters, digits, _ or -, at most 32"
+# The login of an account at an off-site provider: the provider names it, so it may start with a
+# digit. It stands in `user@host`, restic's `sftp:` location and the words of its ssh command:
+# never a leading dash (an option), a blank, a quote, `@`, `:`, `/`, `%` or a line break.
+OFFSITE_LOGIN = re.compile(r"[a-z0-9_][a-z0-9_-]{0,31}")
+OFFSITE_LOGIN_RULE = ("a lowercase letter, a digit or _, then lowercase letters, digits, _ or -, "
+                      "at most 32; in quotes where it is all digits")
 
 
 def ref_entity(login: str) -> str:
@@ -110,11 +116,19 @@ class Check:
 
     def login(self, data: dict, key: str, where: str, default: Any = _MISSING) -> Any:
         """A field naming a remote account: a LOGIN, or a problem naming the field."""
+        return self._login(data, key, where, default, LOGIN, LOGIN_RULE)
+
+    def offsite_login(self, data: dict, key: str, where: str, default: Any = _MISSING) -> Any:
+        """A field naming an account at an off-site provider: an OFFSITE_LOGIN."""
+        return self._login(data, key, where, default, OFFSITE_LOGIN, OFFSITE_LOGIN_RULE)
+
+    def _login(self, data: dict, key: str, where: str, default: Any,
+               pattern: re.Pattern[str], rule: str) -> Any:
         value = data.get(key)
         if value is None:
             return self._absent(key, where, default)
-        if not isinstance(value, str) or not LOGIN.fullmatch(value):
-            self.add(f"{where}: {key} {value!r} is not a login name ({LOGIN_RULE})")
+        if not isinstance(value, str) or not pattern.fullmatch(value):
+            self.add(f"{where}: {key} {value!r} is not a login name ({rule})")
             return None
         return value
 

@@ -326,7 +326,7 @@ def backups_of(c: Check, data: Any) -> Backups:
             out.repositories[name] = Repository(
                 name, c.text(raw, "provider", where, pattern=NAME) or "",
                 c.text(raw, "path", where) or "", c.names(raw, "known_hosts", where),
-                c.login(raw, "account", where, default=None))
+                c.offsite_login(raw, "account", where, default=None))
     for name, raw in table(c, data, "pool_classes", "backups.yml"):
         where = f"pool class {name}"
         if named(c, name, where) and c.mapping(raw, where, ("prefix", "numbers", "retention")):
@@ -396,7 +396,7 @@ def offsite_problems(site: Site) -> list[str]:
                             f"{', '.join((*required, *optional))})")
         c = Check()
         for key in OFFSITE_LOGINS:
-            c.login(spec, key, where, default=None)
+            c.offsite_login(spec, key, where, default=None)
         problems += c.problems
         problems += block_problems(where, spec)
     return problems

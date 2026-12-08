@@ -572,20 +572,26 @@ else the provider's `quota`.
 
 ## Login fields
 
-Every model field that names a remote account is a login name,
+Every model field that names a remote account, an off-site provider's apart (below), is a login name,
 `_check.LOGIN` (a portable POSIX login, at most the shadow-utils length),
 checked at load through `Check.login`, always as a full match; anything
 else is a problem naming the field. The fields: a play target's
 `login.user` ([inventory.md](inventory.md)), a grant's `runas`
 ([Grants](#grants)), a share's `owner` and
-`group` ([storage.md#shares](storage.md#shares)), an offsite provider's
-`admin_login` and `account` (`load_storage.OFFSITE_LOGINS`), an edge
+`group` ([storage.md#shares](storage.md#shares)), an edge
 `web-hosting` provider's `account`
 ([edge.md#providers](edge.md#providers)), and the product's system
 logins and groups ([System logins and groups](#system-logins-and-groups)).
 Reason: such a string reaches ssh, sudoers or `chown` as one word, and a
 free-text login reached the converge's `ProxyCommand`
 ([../converge/index.md#ssh_config](../converge/index.md#ssh_config)).
+
+The account at an off-site provider has its own rule, `_check.OFFSITE_LOGIN`: the provider
+names it, so it may also start with a digit. A lowercase letter, a digit or `_`, then
+lowercase letters, digits, `_` or `-`, at most 32; one of digits only is written in quotes.
+It holds for a repository's `account`, an offsite provider's `admin_login` and `account`
+(`load_storage.OFFSITE_LOGINS`) and `person_backups`' `account` once `{login}` is filled in
+([storage.md](storage.md)).
 
 An entity's login (`load_identity.login_of`: persons, identity accounts,
 command accounts, diag identities) is a `LOGIN` whose secret ref segment,

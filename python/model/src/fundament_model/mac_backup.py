@@ -14,7 +14,7 @@ from typing import Any
 
 from fundament_secrets.generators import ssh_line, ssh_public_key
 
-from ._check import LOGIN, LOGIN_RULE, Check
+from ._check import OFFSITE_LOGIN, OFFSITE_LOGIN_RULE, Check
 from .entities import APPROVAL_KEY_TYPES, Person, Site
 
 BLOCK = "person_backups"
@@ -74,8 +74,9 @@ def block_problems(where: str, spec: dict[str, Any]) -> list[str]:
     if isinstance(account, str) and "{login}" not in account:
         c.add(f"{here}: account {account!r} has no {{login}}; one account per person is keyed by "
               "the login")
-    if isinstance(account, str) and not LOGIN.fullmatch(_fill(account, "a")):
-        c.add(f"{here}: account {account!r} is no login name ({LOGIN_RULE}) with a login in it")
+    if isinstance(account, str) and not OFFSITE_LOGIN.fullmatch(_fill(account, "a")):
+        c.add(f"{here}: account {account!r} is no login name "
+              f"({OFFSITE_LOGIN_RULE}) with a login in it")
     path = raw.get("path")
     if isinstance(path, str) and path:
         segments = _fill(path, "a").split("/")
@@ -115,9 +116,9 @@ def problems(site: Site) -> list[str]:
         if found is None:
             out.append(f"{where}: no offsite-backup provider of site.yml states {BLOCK}")
         elif isinstance(account := found[1][BLOCK].get("account"), str) \
-                and not LOGIN.fullmatch(_fill(account, login)):
+                and not OFFSITE_LOGIN.fullmatch(_fill(account, login)):
             out.append(f"{where}: the account {_fill(account, login)!r} is no login name "
-                       f"({LOGIN_RULE})")
+                       f"({OFFSITE_LOGIN_RULE})")
     return out
 
 

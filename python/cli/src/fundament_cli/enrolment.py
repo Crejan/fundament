@@ -33,7 +33,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtensionOID, NameOID
 
-from fundament_model._check import DOTTED, LOGIN, SITE_NAME
+from fundament_model._check import DOTTED, LOGIN, OFFSITE_LOGIN, SITE_NAME
 from fundament_model.approvals import RELEASE_TAG
 from fundament_model.entities import APPROVAL_KEY_TYPES, APPROVAL_PURPOSES
 from fundament_secrets.generators import ssh_line, ssh_public_key
@@ -200,7 +200,7 @@ BUNDLE_MEMBERS = (
     Member("backup", _object(
         Member("host", _matches(DOTTED, "a DNS name")),
         Member("port", _number(1, 65535)),
-        Member("user", _matches(LOGIN, "a plain word")),
+        Member("user", _matches(OFFSITE_LOGIN, "a plain word")),
         Member("path", _matches(_REPO_PATH, "a relative path of `/`-separated segments")),
         Member("host_key", _key),
         Member("fresh_within_hours", _number(1, 8760)),
