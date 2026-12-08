@@ -91,6 +91,9 @@ multi whatever its type. A second run plans nothing.
 
 `ionos_dns_record` upserts one record: the imperative path for a dynamic name, after `provision`'s guard (a
 dotted-quad public IPv4, the driver's answer, never a connection address).
+Before `provision` orders anything it lists the zones with the token (`tasks_from: zone`): a refused token
+or a zone the account does not hold stops the run with nothing billed. A stop after the order is repeated:
+the instance is found by its name, and a record already written is updated.
 
 A `public` extra name on a cloud VM and an estate's anchor endpoint are the dynamic records. The API key is
 `<prefix>.<secret>`, the slot `site/provider/<provider>/token`.

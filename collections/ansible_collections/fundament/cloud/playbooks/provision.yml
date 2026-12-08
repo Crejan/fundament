@@ -21,6 +21,20 @@
         that: cloud_inputs.driver == 'verda'
         fail_msg: "{{ host }}: no driver for {{ cloud_inputs.driver }} in fundament.cloud."
 
+    # The record is written after the instance exists and bills: the token and the zone are
+    # read first.
+    - name: Require the DNS zone to answer before anything is ordered
+      ansible.builtin.include_role:
+        name: fundament.cloud.ionos_dns_record
+        tasks_from: zone
+      vars:
+        ionos_dns_record_token: "{{ lookup('fundament.core.secret', cloud_inputs.dns.token_ref) }}"
+        ionos_dns_record_zone: "{{ cloud_inputs.dns.zone }}"
+      when:
+        - cloud_inputs.dns is not none
+        - cloud_inputs.dns.driver == 'ionos'
+        - cloud_inputs.dns.names | length > 0
+
     - name: Create or reuse the instance
       ansible.builtin.include_role:
         name: fundament.cloud.verda_provision

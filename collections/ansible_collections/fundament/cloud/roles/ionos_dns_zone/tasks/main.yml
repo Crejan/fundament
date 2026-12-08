@@ -69,7 +69,7 @@
 
 - name: "Delete the {{ ionos_dns_plan_result.to_remove | length }} withdrawn records"
   ansible.builtin.uri:
-    url: "{{ ionos_dns_zone_api_base }}/zones/{{ ionos_dns_zone_id }}/records/{{ item }}"
+    url: "{{ ionos_dns_zone_api_base }}/zones/{{ _ionos_dns_zone_id }}/records/{{ item }}"
     method: DELETE
     headers: { X-API-Key: "{{ ionos_dns_zone_token }}" }
     status_code: [200]

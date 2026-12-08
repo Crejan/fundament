@@ -1,0 +1,34 @@
+---
+# The zone's id, read with the token: main's first step, and what a play that bills before it
+# writes a record runs ahead of the order (tasks_from: zone).
+- name: "List IONOS zones"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_record_api_base }}/zones"
+    headers: { X-API-Key: "{{ ionos_dns_record_token }}" }
+    timeout: "{{ ionos_dns_record_timeout }}"
+  register: ionos_dns_zones
+  until: ionos_dns_zones is success
+  retries: "{{ ionos_dns_record_retries }}"
+  delay: "{{ ionos_dns_record_retry_delay }}"
+  check_mode: false
+  # The refusal is the next task's: no_log would hide why.
+  ignore_errors: true
+  no_log: true
+
+- name: "Require IONOS to list its zones for the token"
+  ansible.builtin.assert:
+    that: ionos_dns_zones is success
+    fail_msg: >-
+      IONOS did not list its zones (HTTP {{ ionos_dns_zones.status | default('?') }}):
+      check the public-dns provider's token slot and the API.
+    quiet: true
+
+- name: "Require the token to hold {{ ionos_dns_record_zone }}"
+  ansible.builtin.assert:
+    that: ionos_dns_record_zone in (ionos_dns_zones.json | map(attribute='name'))
+    fail_msg: The token's account holds no zone {{ ionos_dns_record_zone }}.
+    quiet: true
+
+- name: "Note the zone id for {{ ionos_dns_record_zone }}"
+  ansible.builtin.set_fact:
+    ionos_dns_zone_id: "{{ (ionos_dns_zones.json | selectattr('name', 'equalto', ionos_dns_record_zone) | first).id }}"
