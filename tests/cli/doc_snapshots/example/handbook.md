@@ -66,6 +66,13 @@ Explained in [`model/findings.md#finding-appliance-no-subscription`](product/mod
 
 - slot host/fw/firmware-subscription (class firewall): without a business key this delivered appliance runs the community firmware, and the site states no fundament.network.opnsense_converge.opnsense_converge_firmware_mirror: put the key into the slot and set the vendor's business mirror on the host, or acknowledge the line where the community firmware is accepted for good
 
+## Off-site repositories without their host or host key
+
+Explained in [`model/findings.md#finding-offsite-repository`](product/model/findings.md#finding-offsite-repository).
+
+- host hv1: repository offsite (backup homes): provider vault-box states host backup.example.net, a documentation or example name; state the provider's host in site.yml providers.vault-box.host
+- host jump: repository offsite (backup wiki-state): provider vault-box states host backup.example.net, a documentation or example name; state the provider's host in site.yml providers.vault-box.host
+
 ## policy.lock and proposed rows
 
 Explained in [`model/findings.md#what-fundament-check-prints`](product/model/findings.md#what-fundament-check-prints); in depth: [`model/policy.md#policylock`](product/model/policy.md#policylock).
@@ -132,7 +139,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Providers](providers.md) | 5 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 3 pools, 6 datasets, 3 shares, 3 backups |
 | [People](people.md) | 1 person |
-| [Findings](findings.md) | 43 findings |
+| [Findings](findings.md) | 45 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -247,7 +254,7 @@ Hosts kept in the model that no converge reaches.
 
 ## Findings
 
-43 findings, as `fundament check` lists them: [findings](findings.md).
+45 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

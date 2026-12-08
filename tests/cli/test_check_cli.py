@@ -33,12 +33,13 @@ def site(tmp_path: Path, monkeypatch) -> Path:
     """The fixture site without its findings: the automation key's and the managed hosts'
     host key public halves written, the laptop no rule reaches (the unreachable-host
     contract's) parked, the policy.lock written, the node's firewall switched on with the
-    hand check's date beside it, and neither the unread slots nor the appliance's missing
-    subscription asked for."""
+    hand check's date beside it, and neither the unread slots, the appliance's missing
+    subscription nor the off-site provider's example name asked for."""
     inventory = importlib.import_module("fundament_model.inventory")
     monkeypatch.setattr(inventory, "FINDING_SOURCES", tuple(
         s for s in inventory.FINDING_SOURCES
-        if s not in (inventory.unread_slots, inventory.unkeyed_appliances)))
+        if s not in (inventory.unread_slots, inventory.unkeyed_appliances,
+                     inventory.offsite_findings)))
     shutil.copytree(EXAMPLE, tmp_path / "example")
     node = "  fundament.virt.proxmox_firewall.proxmox_firewall_"
     with (tmp_path / "example" / "hosts" / "hv1.yml").open("a") as handle:

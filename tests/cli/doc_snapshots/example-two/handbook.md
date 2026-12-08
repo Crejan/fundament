@@ -63,6 +63,13 @@ Explained in `model/findings.md#finding-appliance-no-subscription`.
 
 - slot host/fw/firmware-subscription (class firewall): without a business key this delivered appliance runs the community firmware, and the site states no fundament.network.opnsense_converge.opnsense_converge_firmware_mirror: put the key into the slot and set the vendor's business mirror on the host, or acknowledge the line where the community firmware is accepted for good
 
+## Off-site repositories without their host or host key
+
+Explained in `model/findings.md#finding-offsite-repository`.
+
+- host hv1: repository far (backup family): provider far-box states host far.example.net, a documentation or example name; state the provider's host in site.yml providers.far-box.host
+- host hv1: repository far (backup family): states no known_hosts line; the converge pins only the lines repositories state, and ssh refuses a host without one; record the provider's host key line in backups.yml repositories.far.known_hosts
+
 ## policy.lock and proposed rows
 
 Explained in `model/findings.md#what-fundament-check-prints`; in depth: `model/policy.md#policylock`.
@@ -117,7 +124,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | [Providers](providers.md) | 3 providers: the outside parties `site.yml` names |
 | [Storage](storage.md) | 2 pools, 3 datasets, 3 shares, 1 backup |
 | [People](people.md) | 2 persons |
-| [Findings](findings.md) | 29 findings |
+| [Findings](findings.md) | 31 findings |
 | [Catalogue](reference/catalogue/index.md) | what the release ships: classes, service types, profiles, roles |
 
 ## Hosts by converge tier
@@ -221,7 +228,7 @@ Hosts no run reaches: devices, or hosts without the class `managed`.
 
 ## Findings
 
-29 findings, as `fundament check` lists them: [findings](findings.md).
+31 findings, as `fundament check` lists them: [findings](findings.md).
 
 ## The site's own pages
 

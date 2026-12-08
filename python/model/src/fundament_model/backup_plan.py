@@ -18,6 +18,7 @@ from .entities import BackupEntry, Repository, Site, SnapshotPolicy
 from .errors import ModelError
 from .homes import homes_on_pools
 from .homes import zfs_name as home_name
+from .people import converged
 
 PROGRAM = "/usr/local/sbin/fundament-backup"
 PRESERVE = "/usr/local/bin/preserve"
@@ -41,6 +42,8 @@ ENGINES = {"restic": (frozenset({"zfs", "service", "tree"}), "restic"),
            "zfs_send": (frozenset({"zfs"}), "zpool_class"),
            "preserve": (frozenset({"service", "tree"}), "restic")}
 ENGINE_OF_TARGET = {"restic": "restic", "zpool_class": "zfs_send"}
+# Reserved for documentation and tests (RFC 2606, RFC 6761): no provider answers under them.
+EXAMPLE_DOMAINS = ("example", "invalid", "test", "example.com", "example.net", "example.org")
 MARGIN_SEC = 600  # a unit outlives the waits and deadlines inside it
 STOP_TIMEOUT = "5min"  # exports and unmounts after SIGTERM need more than systemd's 90 s
 MOUNT_HOURS = 2  # the default lifetime of a mount, which holds the repository lock as a run does
@@ -464,6 +467,40 @@ def preserve_findings(site: Site) -> dict[str, str]:
         if left:
             out[name] = (f"backup {name}: engine preserve does not take yet, and the converge "
                          f"leaves out: {'; '.join(left)}")
+    return out
+
+
+def _example_name(name: str) -> bool:
+    name = name.lower().rstrip(".")
+    return any(name == d or name.endswith(f".{d}") for d in EXAMPLE_DOMAINS)
+
+
+def offsite_findings(site: Site) -> list[str]:
+    """Per host a run reaches and restic repository it writes: what reaching the repository
+    over sftp needs and the load lets a site leave open, a pinned host key line and a
+    provider host that is no placeholder. The account, the path and the provider's other
+    fields are load problems."""
+    out = []
+    for host in sorted(site.hosts):
+        if not (site.hosts[host].reached and converged(site, host)):
+            continue
+        written: dict[str, list[str]] = {}
+        for entry in backups_on(site, host):
+            if entry.target[0] == "restic":
+                written.setdefault(entry.target[1], []).append(entry.name)
+        for name, entries in sorted(written.items()):
+            repo = site.backups.repositories[name]
+            where = f"host {host}: repository {name} (backup {', '.join(sorted(entries))})"
+            address = str(site.info.providers[repo.provider]["host"])
+            if _example_name(address):
+                out.append(f"{where}: provider {repo.provider} states host {address}, a "
+                           "documentation or example name; state the provider's host in "
+                           f"site.yml providers.{repo.provider}.host")
+            if not repo.known_hosts:
+                out.append(f"{where}: states no known_hosts line; the converge pins only the "
+                           "lines repositories state, and ssh refuses a host without one; "
+                           "record the provider's host key line in backups.yml "
+                           f"repositories.{name}.known_hosts")
     return out
 
 

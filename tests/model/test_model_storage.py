@@ -20,6 +20,7 @@ from fundament_model import (
     snapshot_policy,
     volumes_on,
 )
+from fundament_model.backup_plan import offsite_findings
 from fundament_model.backup_plan import settings as backup_settings
 from fundament_model.bindings import bind_nfs_server
 from fundament_model.datasets import Restorable
@@ -102,6 +103,40 @@ def test_backups(site, second):
                                                   "wiki-stop", "wiki-load")
     assert restorable(site, "files") is None
     assert second.info.providers["far-box"]["accounts"]["site"]["uid"] == 2001
+
+
+def test_check_names_an_offsite_repository_that_lacks_its_host_or_host_key(copy):
+    pinned = ', known_hosts: ["backup.example.net ssh-ed25519 AAAAexample"]'
+    # The fixture's provider is under an example name; a real one with its key line is silent.
+    placeholder = offsite_findings(copy.load())
+    assert [line.split(" (")[0] for line in placeholder] == [
+        "host hv1: repository offsite", "host jump: repository offsite"]
+    assert all("states host backup.example.net, a documentation or example name" in line
+               for line in placeholder)
+    copy.replace("site.yml", "host: backup.example.net", "host: box.provider.net")
+    assert offsite_findings(copy.load()) == []
+    copy.replace("backups.yml", pinned, "")
+    site = copy.load()
+    lines = offsite_findings(site)
+    assert [line.split(": states no known_hosts line")[0] for line in lines] == [
+        "host hv1: repository offsite (backup homes)",
+        "host jump: repository offsite (backup wiki-state)"]
+    assert set(lines) <= set(site.findings)
+    # No run reaches a planned host: its line comes with the word's removal.
+    for host in ("jump", "robot1"):  # robot1 is reached through jump
+        copy.append(f"hosts/{host}.yml", "planned: true\n")
+    assert [line.split(":")[0] for line in offsite_findings(copy.load())] == ["host hv1"]
+    copy.replace("site.yml", "host: box.provider.net", 'host: ""')
+    fails(copy, "provider vault-box: missing host")
+
+
+@pytest.mark.parametrize("host, example", [
+    ("rsync.example.net", True), ("Box.Example.COM.", True), ("example.org", True),
+    ("box.invalid", True), ("box.test", True), ("box.example", True),
+    ("box.myexample.net", False), ("example.net.provider.de", False), ("latest", False)])
+def test_which_provider_hosts_are_example_names(copy, host, example):
+    copy.replace("site.yml", "host: backup.example.net", f"host: {host}")
+    assert bool(offsite_findings(copy.load())) is example
 
 
 @pytest.mark.parametrize("rel, old, new, problem", [

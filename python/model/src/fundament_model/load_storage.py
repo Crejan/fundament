@@ -387,7 +387,7 @@ def offsite_problems(site: Site) -> list[str]:
             continue
         required, optional = OFFSITE_FIELDS[kind]
         keys = set(spec) - {"type", "kind"}
-        missing = [k for k in required if k not in spec]
+        missing = [k for k in required if spec.get(k) in (None, "")]
         unknown = sorted(keys - set(required) - set(optional))
         if missing:
             problems.append(f"{where}: missing {', '.join(missing)}")

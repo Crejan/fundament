@@ -293,7 +293,9 @@ Traps:
   repository: an unreachable host, a failed login, a wrong password or a lock is fatal, and a missing
   config beside surviving files is no fresh account. A scheduled run never initialises a repository.
 - A repository without `known_hosts` fails: BatchMode refuses an unknown host. The product pins, it
-  does not keyscan.
+  does not keyscan. `fundament check` names such a repository, and a provider still under an example
+  name, before the host is provisioned
+  ([model/findings.md#finding-offsite-repository](model/findings.md#finding-offsite-repository)).
 - `backup-*` units and `fundament_backup_*`, `fundament_job_backup-*` metric files are this role's
   namespace: the sweep removes what no entry accounts for. Keep `jobs.yml` names off `backup-*`.
 - `backup_writer: false` on a rehearsal or an old instance: no unit, `run` and `prune` refused. A

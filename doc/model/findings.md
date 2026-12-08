@@ -389,6 +389,23 @@ result metrics, which `BackupCheckCompleted` announces
 `prune.keep` preserve cannot say is no finding but a refusal. Listed only: acknowledge it where
 the entry may run so.
 
+<a id="finding-offsite-repository"></a>
+### Off-site repository without its host or host key
+
+`backup_plan.offsite_findings`: per host a run reaches and restic repository an entry of it
+writes over sftp, one line where the repository states no `known_hosts` line, and one where its
+provider's `host` lies under a name reserved for documentation and tests (`.example`,
+`.invalid`, `.test`, `example.com`, `example.net`, `example.org`). Where the converge reaches the
+repository (a service entry, any entry on engine preserve) a new host's run stops at `backup`, in
+phase `storage`: before the host's service, but after its `os`, `access` and `identity` phases, so
+on a cloud host after the instance is ordered and billed. A `zfs` or `tree` entry of the kit
+converges, and its first scheduled run fails. Fill both before provisioning. The line is per
+repository: it shows also where another repository of the host states the same provider's key. The
+account, the path and the fields of the provider's kind are load problems when left out or empty.
+Not checked: whether a stated line is the key of the stated host. Listed only; a parked or planned
+host has no line until a run reaches it.
+[../storage.md#backup](../storage.md#backup).
+
 <a id="finding-mac-backup-release"></a>
 ### A Mac's backup and the pinned pledge
 
