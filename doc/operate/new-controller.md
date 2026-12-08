@@ -32,10 +32,16 @@ The state and output directories hold no secret.
 ## The controller account
 
 The Mac is also the operator's own machine, so the controller is a second macOS account on it:
-a taken session of the operator's account then reads no store, no key and no CA root. Everything
-on this page from here is done in the controller account, and nothing of the store, the run state
-or the CA root lies in the operator's. A store that was there first leaves its clone behind:
-[end it](#end-a-store-clone-in-the-operators-account).
+a taken session of the operator's account then reads no store, no key and no CA root among the
+controller's files. Everything on this page from here is done in the controller account, and
+nothing of the store, the run state or the CA root lies in the operator's. A store that was there
+first leaves its clone behind: [end it](#end-a-store-clone-in-the-operators-account).
+
+**The limit.** The controller keeps its tools (`git-crypt`, `age`, `age-plugin-se`, `uv`) under
+`/opt/homebrew`, which the operator's account can change. A session of that account that changes
+`/opt/homebrew` therefore reaches the store: the next run executes what it put there, with the
+store open. The two accounts keep that session from reading the controller's files, not from this
+([the decision](../adr/controller-keeps-its-tools-under-homebrews-prefix.md)).
 
 **Run it.** A hand step of more than one command is a script with its checks, its cleanup and one
 log. In the operator's own account, as an administrator, in the product's checkout at the commit
@@ -117,8 +123,11 @@ scripts set it themselves.
 `fundament controller check` says where it found each program, and raises a finding where an
 account other than this one and root owns, or can write, the program or a directory on its way,
 links followed; the finding names the entry and the account. It reads owners and mode bits, not
-access control lists. Homebrew's prefix belongs to the account that installed it, so what lies
-there is a finding in the controller account: that account chooses what runs.
+access control lists. One case is no finding: what lies under `/opt/homebrew` and only
+administrator accounts (the group `admin`) can change is [the limit](#the-controller-account)
+above. Its line starts `limit:` instead of `ok:`, a last line `limit: Homebrew's prefix: accepted:`
+names the accounts, and the check's exit stays 0 where nothing else is a finding. What another
+account can change there, and what lies elsewhere (`/usr/local` included), is a finding.
 
 What a converge and `fundament secret` start in the account, and the line that judges it:
 
@@ -196,10 +205,10 @@ configuration.
    appends the repository to the store's settings file. Run it
    ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
 4. `fundament controller check`, or `make init` in the site directory, which runs it once
-   `fundament` is on `PATH`: one line per prerequisite, `ok:` or `finding:` with its fix (the
-   release at the pin, the docs extra, the tools, the converge settings, the store and its clone,
-   the automation key, the site checkout, the host keys). Exit 0 ready, 1 findings, 2 the site
-   does not load. It writes nothing; every fix that creates or imports is a command it names.
+   `fundament` is on `PATH`: one line per prerequisite, `ok:`, [`limit:`](#the-accounts-own-path) or
+   `finding:` with its fix (the release at the pin, the docs extra, the tools, the converge
+   settings, the store and its clone, the automation key, the site checkout, the host keys). Exit 0
+   ready, 1 findings, 2 the site does not load. It writes nothing; every fix that creates or imports is a command it names.
 5. Import the carried `known_hosts` of the first controller (its `<state>/known_hosts`, by default
    `~/.local/state/fundament/<site>.<base domain>/known_hosts`, which holds no secret), copied over
    as a file:

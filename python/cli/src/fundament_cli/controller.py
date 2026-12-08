@@ -1,10 +1,12 @@
 """`fundament controller check [--site DIR]` and `fundament controller
 import-known-hosts [--site DIR] FILE`: a controller made ready to converge a site.
 
-`check` is read-only: one line per prerequisite, `ok:` or `finding:` with its fix. It reads
-no secret value (the automation key by `exists` only) and writes nothing. Each program is
-named with where it was found, and is a finding where an account other than this one and root
-can change it or a directory on its way (`programs`), PATH's directories too. The network: one
+`check` is read-only: one line per prerequisite, `ok:`, `limit:` or `finding:` with its fix.
+It reads no secret value (the automation key by `exists` only) and writes nothing. Each program
+is named with where it was found, and is a finding where an account other than this one and root
+can change it or a directory on its way (`programs`), PATH's directories too. What only
+administrator accounts can change under Homebrew's prefix is `limit:` instead, with one line at
+the end that says what that means; it is no finding. The network: one
 ls-remote of the store's remote and one of the site's, no connection to a host. The store's
 clone and the site checkout are two clones of two remotes; each is reported from its own
 configuration, neither derived from the other. Exit 0 ready, 1 findings, 2 refused (usage,
@@ -65,10 +67,11 @@ class Line:
     text: str
     fix: str | None = None  # a finding's, "" where the steps say it; None: ok
     steps: tuple[str, ...] = ()  # an OperatorStep's, a printed line each
+    limit: frozenset[str] = frozenset()  # the accounts of the accepted limit, where ok
 
     def __str__(self) -> str:
         if self.fix is None:
-            return f"ok: {self.what}: {self.text}"
+            return f"{'limit' if self.limit else 'ok'}: {self.what}: {self.text}"
         return f"finding: {self.what}: {self.text}" + (f"; fix: {self.fix}" if self.fix else "")
 
 
@@ -131,7 +134,17 @@ def check(site_dir: Path) -> list[Line]:
     lines += _site(site_dir, top, product)
     if settings is not None:
         lines += _trust(site, site_dir, settings)
-    return lines
+    return lines + _limit(lines)
+
+
+def _limit(lines: list[Line]) -> list[Line]:
+    """What the `limit:` lines above mean, said once."""
+    accounts = frozenset().union(*(line.limit for line in lines))
+    if not accounts:
+        return []
+    return [Line("Homebrew's prefix", f"accepted: {', '.join(sorted(accounts))} can change "
+                 f"{programs.HOMEBREW}, so a session of such an account that changes it reaches "
+                 "the store (doc/operate/new-controller.md)", limit=accounts)]
 
 
 def _open(site_dir: Path) -> Any:
@@ -158,9 +171,10 @@ def _program(what: str, path: str, shown: str | None = None,
     """The line of a program found at `path`, a finding where another account can change it,
     or one of the files `also` handed to it."""
     shown = shown or path
-    problem = next(filter(None, map(programs.changeable, (path, *also))), None)
+    limit: set[str] = set()
+    problem = next(filter(None, (programs.changeable(p, limit) for p in (path, *also))), None)
     if problem is None:
-        return Line(what, shown)
+        return Line(what, shown, limit=frozenset(limit))
     me = programs.account(os.geteuid())
     return Line(what, f"{shown}: {problem}, so an account other than {me} and root chooses "
                 "what runs here", f"run one that only {me} and root can change, unless that "
@@ -235,11 +249,13 @@ def _path() -> Line:
     """The directories a bare name is looked up in: the programs above, and the ones a play
     or a store's command starts without a line of their own."""
     entries = dict.fromkeys(os.environ.get("PATH", os.defpath).split(os.pathsep))
+    limit: set[str] = set()
     bad = [f"{entry or '.'} ({problem})" for entry in entries
-           if (problem := programs.changeable(entry))]
+           if (problem := programs.changeable(entry, limit))]
     if not bad:
+        but = f", but for those under {programs.HOMEBREW}" if limit else ""
         return Line("PATH", f"only {programs.account(os.geteuid())} and root can change its "
-                    "directories")
+                    f"directories{but}", limit=frozenset(limit))
     return Line("PATH", f"another account can put a program into {', '.join(bad)}",
                 "start with a PATH of this account's own bin and the system's "
                 "(doc/operate/new-controller.md), without a directory of an account that is "

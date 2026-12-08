@@ -87,3 +87,8 @@ path rule under the second home are the hand check of
   `age-plugin-se keygen --access-control=any-biometry`, in a shell opened by `sudo -u` into the
   account made that day, ended with `Authentication failure`. No key of the account exists, and
   why it failed is not known.
+- 2026-12-08: the first of the two cases above, the Homebrew prefix, stays as it is, by the
+  operator's decision
+  ([controller-keeps-its-tools-under-homebrews-prefix](controller-keeps-its-tools-under-homebrews-prefix.md)):
+  a session of the operator's account that changes `/opt/homebrew` reaches the store. The
+  separation of the two accounts holds against reading files, not against that.

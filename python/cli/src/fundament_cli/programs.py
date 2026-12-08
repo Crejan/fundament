@@ -2,8 +2,9 @@
 
 A program, or a directory on the way to it, that an account other than this one and root can
 change lets that account choose what runs here, with whatever this account holds open then.
-Read from owners and mode bits along the path, every link followed; an access control list is
-not read.
+One case is accepted (doc/adr/controller-keeps-its-tools-under-homebrews-prefix.md): what lies
+under Homebrew's prefix and only administrator accounts can change. Read from owners and mode
+bits along the path, every link followed; an access control list is not read.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ import stat
 
 # Links followed before a path counts as a loop.
 MAX_LINKS = 40
+HOMEBREW = "/opt/homebrew"
+ADMINS = "admin"  # macOS' group of the administrator accounts
 
 
 def account(uid: int) -> str:
@@ -24,23 +27,43 @@ def account(uid: int) -> str:
         return f"uid {uid}"
 
 
-def _group(gid: int) -> str | None:
-    """The group and who is in it, None where that is nobody but this account and root."""
+def _members(group: grp.struct_group) -> set[str]:
+    return set(group.gr_mem) | {p.pw_name for p in pwd.getpwall() if p.pw_gid == group.gr_gid}
+
+
+def _accepted(path: str) -> set[str]:
+    """The accounts that may change the entry at `path` as the accepted limit: the
+    administrators under Homebrew's prefix, none anywhere else."""
+    if path != HOMEBREW and not path.startswith(HOMEBREW + os.sep):
+        return set()
+    try:
+        return _members(grp.getgrnam(ADMINS))
+    except KeyError:
+        return set()
+
+
+def _group(path: str, gid: int, limit: set[str]) -> str | None:
+    """Why the group's write bit on `path` is a reason: the group and who is in it. None where
+    that is nobody but this account and root, or, added to `limit`, the accepted accounts."""
     try:
         group = grp.getgrgid(gid)
     except KeyError:
-        return f"the group gid {gid}"
-    members = set(group.gr_mem) | {p.pw_name for p in pwd.getpwall() if p.pw_gid == gid}
-    others = sorted(members - {"root", account(os.geteuid())})
-    if not others:
+        return f"the group gid {gid} can write {path}"
+    others = _members(group) - {"root", account(os.geteuid())}
+    if others <= _accepted(path):
+        limit |= others
         return None
-    more = ", ..." if len(others) > 3 else ""
-    return f"the group {group.gr_name} ({', '.join(others[:3])}{more})"
+    names = sorted(others)
+    more = ", ..." if len(names) > 3 else ""
+    return f"the group {group.gr_name} ({', '.join(names[:3])}{more}) can write {path}"
 
 
-def _entry(path: str, info: os.stat_result) -> str | None:
+def _entry(path: str, info: os.stat_result, limit: set[str]) -> str | None:
     if info.st_uid not in (0, os.geteuid()):
-        return f"the account {account(info.st_uid)} owns {path}"
+        owner = account(info.st_uid)
+        if owner not in _accepted(path):
+            return f"the account {owner} owns {path}"
+        limit.add(owner)  # its mode may still let a further account write it
     if stat.S_ISLNK(info.st_mode):
         return None  # a link's mode means nothing; its directory says who can replace it
     # Sticky: others add entries and replace none of another's; each entry is looked at.
@@ -48,21 +71,23 @@ def _entry(path: str, info: os.stat_result) -> str | None:
         return None
     if info.st_mode & stat.S_IWOTH:
         return f"every account can write {path}"
-    if info.st_mode & stat.S_IWGRP and (group := _group(info.st_gid)):
-        return f"{group} can write {path}"
+    if info.st_mode & stat.S_IWGRP:
+        return _group(path, info.st_gid, limit)
     return None
 
 
-def changeable(path: str | os.PathLike) -> str | None:
+def changeable(path: str | os.PathLike, limit: set[str] | None = None) -> str | None:
     """Why an account other than this one and root can change what `path` names: the first
-    entry on the way to it, itself included, and that account; None where there is none."""
+    entry on the way to it, itself included, and that account; None where there is none.
+    The accepted limit is no reason: its accounts are added to `limit`."""
     text = os.fspath(path)
     if not os.path.isabs(text):
         return f"{text!r} is relative: it names whatever lies in the working directory"
+    limit = set() if limit is None else limit
     current, links = os.sep, 0
     parts = [p for p in text.split(os.sep) if p not in ("", ".")]
     try:
-        problem = _entry(current, os.lstat(current))
+        problem = _entry(current, os.lstat(current), limit)
         while parts and problem is None:
             name = parts.pop(0)
             if name == "..":
@@ -72,11 +97,11 @@ def changeable(path: str | os.PathLike) -> str | None:
             try:
                 info = os.lstat(current)
             except (FileNotFoundError, NotADirectoryError):
-                mode = os.stat(parent).st_mode
-                open_ = mode & stat.S_IWOTH or (
-                    mode & stat.S_IWGRP and _group(os.stat(parent).st_gid))
+                held = os.stat(parent)
+                open_ = held.st_mode & stat.S_IWOTH or (
+                    held.st_mode & stat.S_IWGRP and _group(parent, held.st_gid, limit))
                 return f"another account can make {current}" if open_ else None
-            problem = _entry(current, info)
+            problem = _entry(current, info, limit)
             if problem is None and stat.S_ISLNK(info.st_mode):
                 links += 1
                 if links > MAX_LINKS:

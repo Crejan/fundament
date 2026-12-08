@@ -579,12 +579,13 @@ fundament controller [--site DIR] import-known-hosts FILE
 Code: `fundament_cli.controller`. The operator's verbs for a controller, a second one above all
 ([../operate/new-controller.md](../operate/new-controller.md)).
 
-`check` is read-only: one line per prerequisite of a converge here, `ok:` or `finding:` with its
-fix. The release against the site's pin; zensical, the `docs` extra `fundament doc --serve`
+`check` is read-only: one line per prerequisite of a converge here, `ok:`, `limit:` or `finding:`
+with its fix. The release against the site's pin; zensical, the `docs` extra `fundament doc --serve`
 runs; `ssh`, `ssh-agent`, `ssh-add`, the rsync [fundament cp](#fundament-cp) finds (its path and
 version, as information), `git` against the store's `MIN_GIT`, `git-crypt` where the store is one,
 the programs the store names, and the `PATH`'s directories, each a finding where another account
-than this one and root can change it
+than this one and root can change it, but `limit:` for what only administrator accounts can
+change under `/opt/homebrew`, which does not change the exit
 ([../operate/new-controller.md#the-accounts-own-path](../operate/new-controller.md#the-accounts-own-path)); the [controller settings](#controller-settings),
 the store refresh setting and the run's socket path lengths; the store's clone (path, remote,
 upstream, behind, ahead or fresh against the remote's tip, unlocked, mode) and every other

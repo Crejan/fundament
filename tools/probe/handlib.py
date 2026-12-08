@@ -38,7 +38,9 @@ from pathlib import Path
 SCRIPTS = ("handlib.py", "controller_account.py", "store_closing.py", "controller_check.py")
 LOG_DIR = Path("Library/Logs/fundament")
 # After the account's own bin: the system's directories, then Homebrew's, for what macOS has
-# none of (git-crypt, age, uv), so nothing there stands in for a system program.
+# none of (git-crypt, age, uv), so nothing there stands in for a system program. What an
+# administrator can change under /opt/homebrew is the accepted limit
+# (doc/adr/controller-keeps-its-tools-under-homebrews-prefix.md).
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
 
 # In front of a command for `Hand.asks` whose standard output is wanted too: both come back on

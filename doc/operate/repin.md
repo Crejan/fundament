@@ -1169,6 +1169,18 @@ No file has to change; a site with a pool class reads the last two rows.
 | a pool class (rotation drives): a scheduled `check` or `verify` with no drive of the class attached | the run fails. `SystemdServiceFailed` says so, a `check` also announces itself as failed (`BackupCheckCompleted`), and `BackupJobNoRecentSuccess` joins once the last success is older than the block's `stale_after` (where none ever succeeded: an hour after the first failed run). It stays until a run succeeds with a drive attached: the next scheduled one, or the unit started by hand |
 | `backups.yml`, the `stale_after` of such a `check` or `verify` | cover the longest gap between two successful runs that the drives' rotation allows: more than n + 1 schedule periods, n the scheduled runs in a row that may find no drive, plus a day or two for how long a run takes. A monthly `check` that may miss one date: `65d`; a weekly `verify` that may miss one: `16d`. `BackupJobStale` reads the same value, so a timer that stopped is reported that much later. Then converge the metrics server |
 
+### The controller check takes Homebrew's prefix as the accepted limit
+
+From the release where `fundament controller check` has `limit:` lines
+([../adr/controller-keeps-its-tools-under-homebrews-prefix.md](../adr/controller-keeps-its-tools-under-homebrews-prefix.md)).
+No model file changes.
+
+| File or step | Change |
+|---|---|
+| `fundament controller check` on a Mac whose tools are Homebrew's | what only administrator accounts can change under `/opt/homebrew` reads `limit:` where it read `finding:`, and a last line says what that means; the exit is 1 only for other findings |
+| a line of the site's own pages or `decisions.md` that has the check end 1 for those programs, or plans tools of the controller account's own | say instead that the tools stay under `/opt/homebrew` and that a session of the operator's account that changes it reaches the store |
+| the controller account | nothing to set up |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;
