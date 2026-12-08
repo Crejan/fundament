@@ -221,7 +221,7 @@ ran. Import, then:
 | `site/provider/NAME/ACCOUNT/token` | the `cloud.*` plays; converge the booking host and a zone's host |
 | `site/provider/NAME/token` of `mesh` | `fundament play network.mesh_inventory` |
 | `site/provider/NAME/setup-key` | a peer that is not enrolled; no enrolled peer changes |
-| `site/provider/NAME/admin-key` of `hosted-ldap` | `identity.onboard`, `identity.offboard` |
+| `site/provider/NAME/admin-key` of `hosted-ldap` | `identity.onboard`, `identity.offboard`, `identity.person_status`, `network.vpn_groups`, `network.vpn_client_cert`, `network.vpn_list` |
 | `site/provider/NAME/service-account` | converge the gates' hosts |
 | `site/provider/NAME/deploy-key` (generated) | new value, commit the half, authorize it at the host; `fundament play cloud.web_deploy -e service=SERVICE`; remove the old line |
 

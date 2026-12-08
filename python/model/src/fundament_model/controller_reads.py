@@ -44,5 +44,9 @@ def controller_refs(site: Site) -> dict[str, frozenset[str]]:
         "identity.onboard": people,
         "identity.offboard": people,
         "identity.person_status": people,
+        # A person's memberships, where the hosted directory holds them.
+        "network.vpn_client_cert": people,
+        "network.vpn_groups": people,
+        "network.vpn_list": people,
     }
     return {play: frozenset(refs) for play, refs in plays.items() if refs}
