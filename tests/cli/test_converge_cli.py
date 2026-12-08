@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import home_guard
 import pytest
-from fixture_release import fixture_release
+from fixture_release import can_unix_socket, fixture_release
 from secret_fakes import build_store, derived, home_at
 
 from fundament_cli.converge import cli, release
@@ -89,18 +89,6 @@ def test_a_run_ends_with_the_unpushed_commits_and_keeps_its_code(monkeypatch, ca
     assert pushed == []
     assert "not pushed: remote gone" in run("y\n", broken=True)
     assert "pushed 1 commit(s)" in run("y\n") and pushed == ["git-crypt"]
-
-
-def can_unix_socket(directory: Path) -> bool:
-    sock = socket.socket(socket.AF_UNIX)
-    try:
-        sock.bind(str(directory / "probe"))
-    except OSError:
-        return False
-    finally:
-        sock.close()
-        (directory / "probe").unlink(missing_ok=True)
-    return True
 
 
 @pytest.fixture

@@ -6,6 +6,7 @@ named module, since `from conftest import` picks whichever loaded first."""
 from __future__ import annotations
 
 import shutil
+import socket
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,3 +26,16 @@ def fixture_release(base: Path) -> Path:
             target.parent.mkdir(parents=True)
             shutil.copyfile(manifest, target)
     return root
+
+
+def can_unix_socket(directory: Path) -> bool:
+    """Whether a run's agent socket can be made there."""
+    sock = socket.socket(socket.AF_UNIX)
+    try:
+        sock.bind(str(directory / "probe"))
+    except OSError:
+        return False
+    finally:
+        sock.close()
+        (directory / "probe").unlink(missing_ok=True)
+    return True

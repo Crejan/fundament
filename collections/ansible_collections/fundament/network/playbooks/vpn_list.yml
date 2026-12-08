@@ -90,7 +90,8 @@
           ansible.builtin.include_role:
             name: fundament.network.ikev2_responder
             tasks_from: crl_read
-          become: true
+            apply:
+              become: true
           when: vpn_list_engine == 'strongswan'
 
         - name: State the list

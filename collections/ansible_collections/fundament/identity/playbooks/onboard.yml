@@ -69,7 +69,7 @@
     idp: type_idp
     window: open
     recovery_group: "{{ directory_person_recovery_group }}"
-  when: "'directory_person_window' in groups"
+  when: groups['directory_person_window'] | length > 0
 
 - name: Say how the window closes
   hosts: directory_person_window

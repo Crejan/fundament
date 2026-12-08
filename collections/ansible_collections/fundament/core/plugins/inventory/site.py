@@ -6,8 +6,9 @@ author: fundament
 short_description: The site model as the inventory
 description:
   - Loads the site model and renders C(fundament_model.inventory.inventory(site)) as hosts,
-    groups and variables, plus C(fundament_site_dir), the absolute site directory. Nothing
-    else, no SSH option and no secret value (a secret is a lazy lookup expression).
+    groups and variables, plus C(fundament_site_dir), the absolute site directory, and, empty,
+    the groups the product's playbooks fill at run time. Nothing else, no SSH option and no
+    secret value (a secret is a lazy lookup expression).
   - The source is a file named C(*.fundament.yml) that the converge runner writes per run.
   - Refused, before any host is added, are a relative or non-real C(site) (a relative
     path follows the working directory), a C(host_vars/) or C(group_vars/) directory beside
@@ -157,6 +158,28 @@ def refusal(source: str, site: object) -> str | None:
     return None
 
 
+# The groups the product's playbooks make at run time (add_host, group_by) and target in a later
+# play. Declared empty here: a play on one nobody joined is skipped, while a pattern naming no
+# group at all still stops the run (host_pattern_mismatch=error). A playbook asks whether one
+# has members, never whether it exists.
+PLAY_GROUPS = (
+    "ca_revoke_appliances",
+    "directory_person_window",
+    "homes_node",
+    "homes_pool",
+    "homes_server",
+    "nfs_tls_crl",
+    "offboard_asked",
+    "person_status_asked",
+    "vpn_directory",
+    "vpn_groups_directory",
+    "vpn_groups_hosted",
+    "vpn_list_appliances",
+    "vpn_list_directory",
+    "vpn_list_hosted",
+)
+
+
 class InventoryModule(BaseInventoryPlugin):
     NAME = "fundament.core.site"
 
@@ -191,7 +214,7 @@ class InventoryModule(BaseInventoryPlugin):
                                      + "\n".join(f"  {p}" for p in exc.problems)) from None
         _LOADED.update(source=os.path.abspath(path), site=site.info.name)
         variables = list(host_variables(inv))  # every refusal before the first host is added
-        for group in inv.groups:
+        for group in (*inv.groups, *PLAY_GROUPS):
             self.inventory.add_group(group)
         for host in inv.hosts:
             self.inventory.add_host(host)
