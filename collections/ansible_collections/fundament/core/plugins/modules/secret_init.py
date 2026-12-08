@@ -8,7 +8,7 @@ description:
   - Create-only. Runs the generator named by the ref's slot inside the store; the value is
     written and never returned. Returns only what the generator declares public.
   - A present ref is left alone (changed false). The public half of a key pair lands in the
-    site file C(public/<ref>.pub).
+    site file C(public/<ref>.pub), in a run that of the checkout the operator commits.
   - Only a C(generate) slot; a ref no slot derives is refused.
   - Every write is one store transaction under the store's lock, with a pull and a push.
     For many refs use M(fundament.core.secret_gate) once with C(run_once), not this

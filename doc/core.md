@@ -131,7 +131,8 @@ side uses community.crypto for its key and CSR. The firewall appliance makes its
   (`days` is a new list's validity). An empty `revoked` makes a list that names none.
 - `kind: intermediate` (a `ca` service): mints or renews the online signer in
   `site/ca/intermediate` (a mint slot), path length 0, signed by the VPN CA, its key made once
-  and re-signed on renewal (`days`, `renew_days`); writes `public/site/ca/intermediate.pub`.
+  and re-signed on renewal (`days`, `renew_days`); writes `public/site/ca/intermediate.pub`,
+  in a play or converge into the checkout, to commit.
   Making the key and signing its certificate are two acts: whether the held certificate is
   current is asked of `public/site/ca/vpn.pub`, and only a signature reads the VPN CA's key.
   `with_key: true` also returns the signer's key, for `step_ca` alone: on any host but the ca

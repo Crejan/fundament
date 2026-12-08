@@ -61,7 +61,8 @@ class SecretAction(ActionBase):
         return secret_store.scope_refusal(variables, str(parse_ref(ref)))
 
     def public_root(self, args: dict[str, Any]) -> str | None:
-        """Where the store writes public halves; None is the site directory's `public/`."""
+        """Where the store writes public halves; None is `store_for`'s: the run's checkout,
+        outside a run the site directory's `public/`."""
         return None
 
     def act(self, store, args: dict[str, Any], task_vars: dict[str, Any]) -> dict[str, Any]:

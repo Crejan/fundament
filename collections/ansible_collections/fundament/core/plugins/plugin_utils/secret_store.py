@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -19,6 +20,8 @@ PLAY_VAR = "fundament_play"
 # The converge's own; each names the `checkout` the run's snapshot was taken from.
 RUN_VAR = "fundament_run"
 CONTROLLER = "localhost"
+# Where a site's public halves lie, under its directory.
+PUBLIC = "public"
 _SPEC_KEYS = ("type", "required", "default", "choices", "elements", "no_log")
 
 
@@ -44,7 +47,12 @@ def _checkout(variables: dict[str, Any]) -> str | None:
 
 
 def store_for(variables: dict[str, Any], public_root: str | None = None):
-    return open_store(site_dir(variables), public_root, checkout=_checkout(variables))
+    """The site's store of a task. In a run the site loads from the read-only snapshot of
+    the commit, so a public half a task writes goes to the checkout the operator commits."""
+    checkout = _checkout(variables)
+    if public_root is None and checkout is not None:
+        public_root = str(Path(checkout) / PUBLIC)
+    return open_store(site_dir(variables), public_root, checkout=checkout)
 
 
 @cache

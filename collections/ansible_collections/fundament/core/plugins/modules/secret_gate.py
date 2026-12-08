@@ -35,8 +35,8 @@ options:
   public_dir:
     description:
       - Where the public halves the gate generates are written, existence-checked and
-        walked; absolute, its own real path, its parent a directory. Absent is the site
-        directory's C(public/).
+        walked; absolute, its own real path, its parent a directory. Absent is, in a run,
+        the checkout's C(public/), outside one the site directory's.
       - The converge loads the site from its read-only snapshot of the checked commit and
         passes the operator's checkout, C("{{ fundament_run.checkout }}/public"), so the
         halves land where they are committed.

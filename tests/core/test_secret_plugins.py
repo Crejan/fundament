@@ -41,13 +41,15 @@ def mem(store):
 
 @pytest.mark.parametrize("run", ["fundament_run", "fundament_play"])
 def test_a_run_opens_the_store_for_the_checkout_of_its_snapshot(monkeypatch, run):
-    """The site directory of a run is a snapshot, which lies in no repository: without the
-    checkout every lookup of the run would be refused as another repository's."""
+    """The site directory of a run is a snapshot, which lies in no repository and is
+    read-only: without the checkout every lookup of the run would be refused as another
+    repository's, and a public half would be written into the snapshot."""
     from ansible_collections.fundament.core.plugins.plugin_utils import secret_store
 
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d, **kw: (d, kw["checkout"]))
+    monkeypatch.setattr("fundament_secrets.open_store",
+                        lambda d, **kw: (d, kw["checkout"], kw["public_root"]))
     assert secret_store.store_for({**VARS, run: {"checkout": "/checkout/example"}}) == (
-        "/sites/example", "/checkout/example")
+        "/sites/example", "/checkout/example", "/checkout/example/public")
 
 
 # -- lookup ----------------------------------------------------------------------------

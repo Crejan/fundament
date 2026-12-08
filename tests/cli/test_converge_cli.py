@@ -18,6 +18,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
+import home_guard
 import pytest
 from fixture_release import fixture_release
 from secret_fakes import build_store, derived, home_at
@@ -667,6 +668,99 @@ def test_live_a_play_reaches_its_first_task(world, monkeypatch, capfd):
                     "where it allows a socket, lets it")
     assert "TASK [Bind the provider]" in said.out, said.out + said.err
     assert code != 0
+
+
+# What runs in place of `-m ansible`: the child opens the throwaway store, so its home is the
+# test's (`home_guard`), and it records the run's snapshot before and after the play.
+SNAPSHOT_CHILD = textwrap.dedent('''
+    import json, os, runpy, sys
+    from pathlib import Path
+    top = Path(os.environ["HOME"])
+    snapshot = Path(os.environ["ANSIBLE_CONFIG"]).parent / "site"
+    def held():
+        return {str(p.relative_to(snapshot)): p.read_bytes().hex()
+                for p in sorted(snapshot.rglob("*")) if p.is_file()}
+    before = held()
+    sys.argv[0] = "ansible"
+    try:
+        runpy.run_module("ansible", run_name="__main__", alter_sys=True)
+    finally:
+        (top / "snapshot.json").write_text(json.dumps([before, held()]))
+''')
+
+
+@pytest.fixture
+def signer_world(world, monkeypatch):
+    """`world`'s home with a real throwaway git-crypt store in place of the memory one, and
+    a copy of the site that has a `ca` service, its automation key and VPN CA made by the
+    operator's verbs and their public halves committed."""
+    from fundament_secrets import cli as secret_cli
+
+    monkeypatch.undo()
+    top = world["top"]
+    home_at(monkeypatch, top)
+    monkeypatch.delenv(play_module.AGENT_SESSION, raising=False)  # the play is the operator's
+    (top / "gitconfig").write_text("[user]\n\tname = t\n\temail = t@example.org\n"
+                                   "[init]\n\tdefaultBranch = main\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(top / "gitconfig"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    site = top / "example-two"
+    shutil.copytree(EXAMPLE.parent / "example-two", site)
+    for name in ("vpn", "intermediate"):
+        (site / "public" / "site" / "ca" / f"{name}.pub").unlink()
+    shutil.rmtree(site / "public" / "host", ignore_errors=True)  # placeholders, no keys
+    with (site / "site.yml").open("a") as f:
+        f.write("secrets: {type: git-crypt}\n")
+    git(site, "init", "-q", "--template=", "-b", "main")
+    git(site, "add", "-A")
+    git(site, "commit", "-qm", "site")
+    git(top, "init", "-q", "--bare", str(top / "store.git"))
+    for words in (("init-store", "--remote", str(top / "store.git")),
+                  ("init", "site/automation-key"), ("init", "site/ca/vpn")):
+        assert secret_cli.main(["--site", str(site), *words]) == 0, words
+    git(site, "add", "public")
+    git(site, "commit", "-qm", "public halves")
+    monkeypatch.setattr(release, "product_checkout", lambda: None)
+    monkeypatch.setattr(release, "collection_root", lambda: top / "release")
+    child = top / "ansible_child.py"
+    child.write_text(SNAPSHOT_CHILD)
+    argv = play_module.playbook_argv
+
+    def under_test_home(run, playbook, **mode):
+        python, isolated, dash_m, ansible, *rest = argv(run, playbook, **mode)
+        assert (dash_m, ansible) == ("-m", "ansible")
+        return [python, isolated, home_guard.__file__, str(child), *rest]
+
+    monkeypatch.setattr(play_module, "playbook_argv", under_test_home)
+    return {"top": top, "site": site}
+
+
+@pytest.mark.skipif(shutil.which("git-crypt") is None, reason="git-crypt is not installed")
+def test_a_play_that_mints_a_public_half_writes_it_into_the_checkout(signer_world, capfd):
+    """The site a run loads is the read-only snapshot of the commit: the half of the online
+    signer, minted and then renewed, lands in the checkout the operator commits."""
+    top, site = signer_world["top"], signer_world["site"]
+    half = site / "public" / "site" / "ca" / "intermediate.pub"
+
+    def mint(*args: str) -> str:
+        code = play("--site", str(site), "identity.ca_intermediate", *args)
+        said = capfd.readouterr()
+        if "Local RPC server did not start" in said.out + said.err:
+            pytest.skip("ansible-playbook cannot start in the sandbox; TMPDIR under "
+                        "/tmp/claude, where it allows a socket, lets it")
+        assert code == 0, said.out + said.err
+        before, after = json.loads((top / "snapshot.json").read_text())
+        assert before and after == before  # nothing written into the run's snapshot
+        return half.read_text()
+
+    first = mint()
+    assert first.startswith("-----BEGIN CERTIFICATE-----")
+    assert git(site, "status", "--porcelain", "-uall") == "?? public/site/ca/intermediate.pub"
+    git(site, "add", "public")
+    git(site, "commit", "-qm", "the signer")
+    renewed = mint("-e", "renew_days=4000")  # due at once
+    assert renewed != first
+    assert git(site, "status", "--porcelain", "-uall") == "M public/site/ca/intermediate.pub"
 
 
 def test_a_value_reaches_the_playbook_as_data(tmp_path):
