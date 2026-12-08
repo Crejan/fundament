@@ -75,27 +75,52 @@
     wait_delay: "{{ verda_provision_ready_delay }}"
   register: verda_provision_result
 
-# The API's address, a fact on the controller: never the connection address of a host whose
-# inventory pins that to the tunnel, and never a model value, since the provider recycles it.
-- name: Set the instance facts
-  ansible.builtin.set_fact:
-    verda_provision_instance: "{{ verda_provision_result.instance }}"
-    verda_provision_os_volume_id: "{{ verda_provision_result.instance.os_volume_id | default('') }}"
-    verda_provision_public_ip: "{{ verda_provision_result.instance.ip }}"
-
-- name: Expose the instance's address to the next play
-  ansible.builtin.add_host:
-    name: "{{ verda_provision_inventory_name or verda_provision_hostname }}"
-    groups: "{{ verda_provision_group }}"
-    ansible_host: "{{ verda_provision_instance.ip }}"
-    ansible_user: root
-    ansible_python_interpreter: /usr/bin/python3
-    # The address is recycled, so it is no known-hosts identity.
-    ansible_ssh_common_args: "-o StrictHostKeyChecking=accept-new"
-  changed_when: false
-
-- name: Report
+# Check mode with no instance: the module's `order` is all there is, and no address.
+- name: Say what the real run would order
   ansible.builtin.debug:
-    msg: >-
-      {{ verda_provision_hostname }} is {{ verda_provision_instance.status }} at
-      {{ verda_provision_instance.ip }} (id {{ verda_provision_instance.id }})
+    msg:
+      - >-
+        Check mode: {{ verda_provision_hostname }} has no instance and nothing is ordered. The real
+        run orders {{ verda_provision_result.order.instance_type }}
+        ({{ 'spot' if verda_provision_result.order.is_spot else 'on demand' }}) in
+        {{ verda_provision_result.order.location_code }}{{
+        ', the cheapest available now; it takes the next where that has no capacity'
+        if verda_provision_autoselect else '' }}.
+      - >-
+        Image {{ verda_provision_template_volume or verda_provision_image_name
+        or verda_provision_result.order.image }}, SSH key
+        {{ verda_provision_ssh_key_name or verda_provision_result.order.ssh_key_ids | join(', ') }}.
+      - >-
+        OS volume {{ verda_provision_result.order.os_volume.name }},
+        {{ verda_provision_result.order.os_volume.size }} GB{% for v in
+        verda_provision_result.order.volumes | default([]) %}; data volume {{ v.name }},
+        {{ v.size }} GB {{ v.type }}{% endfor %}.
+  when: verda_provision_result.order is defined
+
+- name: Expose the instance
+  when: verda_provision_result.order is not defined
+  block:
+    # The API's address, a fact on the controller: never the connection address of a host whose
+    # inventory pins that to the tunnel, and never a model value, since the provider recycles it.
+    - name: Set the instance facts
+      ansible.builtin.set_fact:
+        verda_provision_instance: "{{ verda_provision_result.instance }}"
+        verda_provision_os_volume_id: "{{ verda_provision_result.instance.os_volume_id | default('') }}"
+        verda_provision_public_ip: "{{ verda_provision_result.instance.ip }}"
+
+    - name: Expose the instance's address to the next play
+      ansible.builtin.add_host:
+        name: "{{ verda_provision_inventory_name or verda_provision_hostname }}"
+        groups: "{{ verda_provision_group }}"
+        ansible_host: "{{ verda_provision_instance.ip }}"
+        ansible_user: root
+        ansible_python_interpreter: /usr/bin/python3
+        # The address is recycled, so it is no known-hosts identity.
+        ansible_ssh_common_args: "-o StrictHostKeyChecking=accept-new"
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: >-
+          {{ verda_provision_hostname }} is {{ verda_provision_instance.status }} at
+          {{ verda_provision_instance.ip }} (id {{ verda_provision_instance.id }})

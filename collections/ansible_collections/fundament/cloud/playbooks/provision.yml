@@ -64,7 +64,20 @@
           - verda_provision_public_ip is match(cloud_public_ipv4)
           - not (verda_provision_public_ip is match(cloud_private_ipv4))
         fail_msg: "{{ verda_provision_public_ip }} is no public IPv4 address."
-      when: cloud_inputs.dns is not none and cloud_inputs.dns.names | length > 0
+      when:
+        - verda_provision_public_ip is defined
+        - cloud_inputs.dns is not none and cloud_inputs.dns.names | length > 0
+
+    # Only check mode comes here without an address.
+    - name: Say which public names the real run would set
+      ansible.builtin.debug:
+        msg: >-
+          Check mode: no instance, so no address, and no record is read or written. The real run
+          points {{ cloud_inputs.dns.names | join(', ') }} (A, zone {{ cloud_inputs.dns.zone }} at
+          {{ cloud_inputs.dns.driver }}) at the address the instance gets.
+      when:
+        - verda_provision_public_ip is not defined
+        - cloud_inputs.dns is not none and cloud_inputs.dns.names | length > 0
 
     - name: Point the dynamic public names at the address
       ansible.builtin.include_role:
@@ -77,6 +90,7 @@
       loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'ionos' else [] }}"
       loop_control:
         loop_var: cloud_name
+      when: verda_provision_public_ip is defined
 
     # The same for a zone at Hetzner.
     - name: Point the dynamic public names at the address (Hetzner)
@@ -90,3 +104,4 @@
       loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'hetzner' else [] }}"
       loop_control:
         loop_var: cloud_name
+      when: verda_provision_public_ip is defined

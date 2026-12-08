@@ -392,17 +392,30 @@ def _body_for(base_body, instance_type, location_code):
     return body
 
 
+def _candidates(client, params, image_type):
+    candidates = client.cheapest_candidates(image_type, bool(params.get("is_spot", False)))
+    if not candidates:
+        raise VerdaError(
+            "autoselect found no available (type, location) supporting image "
+            f"slug '{image_type}'; check /instance-availability and /instance-types"
+        )
+    return candidates
+
+
+def _first_order(client, params, base_body, image_type):
+    """The body of the first create a real run would send, from reads alone."""
+    if params.get("instance_type") == "auto":
+        first = _candidates(client, params, image_type)[0]
+        return _body_for(base_body, first["instance_type"], first["location_code"])
+    return _body_for(base_body, params["instance_type"], params["location"])
+
+
 def _create_with_selection(client, params, base_body, image_type):
     """Create the instance. instance_type=='auto' walks cheapest_candidates and
     advances past CapacityError; an explicit type does a single attempt. Returns
     (new_id, chosen_location_code) so the caller can report the actual region."""
     if params.get("instance_type") == "auto":
-        candidates = client.cheapest_candidates(image_type, bool(params.get("is_spot", False)))
-        if not candidates:
-            raise VerdaError(
-                "autoselect found no available (type, location) supporting image "
-                f"slug '{image_type}'; check /instance-availability and /instance-types"
-            )
+        candidates = _candidates(client, params, image_type)
         max_attempts = int(params.get("autoselect_max_attempts", 8) or 8)
         last = None
         for cand in candidates[:max_attempts]:
@@ -505,6 +518,7 @@ def ensure_present(client, params, check_mode=False, sleep=time.sleep):
         if check_mode:
             result["changed"] = True
             result["instance"] = {"hostname": params["hostname"], "status": "ordered"}
+            result["order"] = _first_order(client, params, base_body, image_type)
             return result
         _create_with_selection(client, params, base_body, image_type)
         result["changed"] = True

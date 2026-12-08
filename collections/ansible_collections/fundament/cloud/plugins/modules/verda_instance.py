@@ -110,6 +110,10 @@ instance:
   description: Instance facts (id, ip, status, os_volume_id, volume_ids, type, location, hostname).
   type: dict
   returned: success
+order:
+  description: The body of the first create the real run would send, ids and sizes, no credential.
+  type: dict
+  returned: present in check mode with no instance
 image_id: {description: Resolved image id (present action)., type: str, returned: success}
 image_type: {description: Resolved image type slug (present action)., type: str, returned: success}
 os_volume_name: {description: Final os-volume name, region filled., type: str, returned: success}

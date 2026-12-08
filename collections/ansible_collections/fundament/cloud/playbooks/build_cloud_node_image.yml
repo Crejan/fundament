@@ -92,6 +92,13 @@
               The builder's provisioning failed at '{{ ansible_failed_task.name }}':
               {{ ansible_failed_result.msg | default(ansible_failed_result) }}
 
+    - name: End a check run here, where there is no builder to converge
+      ansible.builtin.fail:
+        msg: >-
+          Check mode stops here: {{ cloud_inputs.inputs.hostname }} has no instance, so there is
+          nothing to converge.
+      when: verda_provision_public_ip is not defined
+
 # A failure here is rescued into the group cloud_bake_failed, so the next play can clean up on the
 # controller: the provider's API and its token are the controller's, never the builder's.
 - name: Converge the builder into a golden node image

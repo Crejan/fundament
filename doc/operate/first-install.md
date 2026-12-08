@@ -217,7 +217,7 @@ to the hosts' ssh (`{from: admin-sources, to: {service: sshd}}`), and on every o
 
 | Step | Command | What you see |
 |---|---|---|
-| 1. the instances | `fundament play cloud.provision -e host=<vm>` for the gateway and each other cloud VM; billable | the instance, and its public names pointed at the provider's address |
+| 1. the instances | for the gateway and each other cloud VM `fundament play cloud.provision -e host=<vm> --check`, then without `--check`; the second is billable | the check: what would be ordered and which public names would be set, nothing ordered. Then the instance, and its public names pointed at the provider's address |
 | 2. the gateway, dry | `fundament converge --limit <gateway> --no-hubs --check`, with `--at <gateway>=<address>` while its public name does not resolve (the address as the provider's console shows it) | `way to <gateway>:` its public name or the `--at` address; `first contact:` with a fingerprint |
 | 3. the host key | compare that fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` in the provider's console of the instance; commit the `public/` files the report names | the same fingerprint. Another one: `ssh-keygen -R <gateway> -f <state>/known_hosts`, and nothing more is run against that address |
 | 4. the gateway | `fundament converge --limit <gateway> --no-hubs`, with the same `--at` where step 2 needed it | `host key delivery pending` names it: this run installs the slot's key. The responder admits nobody, public SSH is open (step 1 of the table above); its containers are created |

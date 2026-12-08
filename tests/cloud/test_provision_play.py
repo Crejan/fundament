@@ -76,6 +76,12 @@ class Provider(ThreadingHTTPServer):
             return 200, [{"id": "vol-template", "name": self.template, "location": "eu-1"}]
         if (method, path) == ("GET", "/verda/sshkeys"):
             return 200, [{"id": "key-1", "name": "automation"}]
+        if (method, path) == ("GET", "/verda/images"):
+            return 200, [{"id": "img-1", "name": "debian 12", "image_type": "debian-12"}]
+        if (method, path) == ("GET", "/verda/instance-types"):
+            return 200, [{"instance_type": "small-1", "price_per_hour": "1.0", "supported_os": []}]
+        if (method, path) == ("GET", "/verda/instance-availability"):
+            return 200, [{"location_code": "eu-2", "availabilities": ["small-1"]}]
         if (method, path) == ("GET", "/verda/instances"):
             return 200, self.instances
         if (method, path) == ("POST", "/verda/instances"):
@@ -141,8 +147,8 @@ def world(tmp_path: Path):
     server.server_close()
 
 
-def _provision(tmp_path: Path, site: Path, server: Provider, dns_key: str = DNS_KEY
-               ) -> subprocess.CompletedProcess[str]:
+def _provision(tmp_path: Path, site: Path, server: Provider, dns_key: str = DNS_KEY,
+               *flags: str) -> subprocess.CompletedProcess[str]:
     values = {"site/provider/dns-host/token": dns_key,
               "site/provider/cloudy/svc/token": CLOUD_KEY}
     declared = controller_refs(load_site(site))["cloud.provision"]
@@ -156,7 +162,7 @@ def _provision(tmp_path: Path, site: Path, server: Provider, dns_key: str = DNS_
          "fundament.cloud.provision", "-e", f"host={HOST}", "-e", f"fundament_site_dir={site}",
          # The play binds no API base for IONOS: the role's default, replaced from outside.
          "-e", f"ionos_dns_record_api_base={server.url}/ionos",
-         "-e", "ionos_dns_record_retries=0"],
+         "-e", "ionos_dns_record_retries=0", *flags],
         cwd=tmp_path, capture_output=True, text=True, env=env, check=False, timeout=300)
     if "Local RPC server did not start" in done.stdout + done.stderr:
         pytest.skip("ansible-playbook cannot start in the sandbox")
@@ -199,3 +205,23 @@ def test_provision_orders_nothing_when_the_dns_zone_does_not_answer(world, fault
     assert _writes(server) == []
     said = "HTTP 401" if fault == "token" else "holds no zone example.org"
     assert said in done.stdout, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize(("placed", "image", "ordered"), [
+    ({}, "", "orders small-2 (on demand) in eu-1."),
+    # As a node builder is placed: the cheapest type anywhere, from a base image by name.
+    ({"location": "auto", "image": "debian 12"}, "debian 12",
+     "orders small-1 (on demand) in eu-2, the cheapest available now"),
+], ids=["type and location", "autoselect"])
+def test_provision_in_check_mode_orders_nothing_and_says_what_it_would_order(world, placed,
+                                                                           image, ordered):
+    tmp_path, site, server = world
+    _edit(site / "hosts" / f"{HOST}.yml", lambda d: d["placement"].update(placed))
+    done = _provision(tmp_path, site, server, DNS_KEY, "--check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _writes(server) == [] and server.instances == [] and server.records == []
+    for said in ("nothing is ordered", ordered,
+                 f"Image {image or server.template}, SSH key automation.",
+                 f"OS volume os-{HOST}, 20 GB; data volume data, 100 GB ssd.",
+                 f"points {', '.join(NAMES)} (A, zone example.org at ionos)"):
+        assert said in done.stdout, (said, done.stdout)

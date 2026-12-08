@@ -47,7 +47,7 @@ A provider whose `driver` this collection does not ship fails by name before any
 
 | Playbook | Variables | What it does |
 |---|---|---|
-| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge --limit <host>` follows. Billable. |
+| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge --limit <host>` follows. Billable. With `--check` and no instance yet it says the order and the names, and orders and writes nothing. |
 | `delete_cloud_vm` | `host` | Deletes the instance and every volume; a no-op when absent. |
 | `list_cloud_bases` | `provider`, `account` | Prints each base image's id and name. |
 | `sync_public_dns` | none | Reconciles the zone against `public_records`; a dynamic record stays with `provision`. |
