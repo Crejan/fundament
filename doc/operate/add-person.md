@@ -111,7 +111,10 @@ group.
 - **VPN, every backend:** first the membership that stands for the segment (its `members`
   group, or a role that holds it). On a site with a `ca` service the person signs in at the
   signer, where `fundament ca client-config` names a `person` provisioner; where it names none
-  there is no way to a certificate yet. Without a `ca` service the operator signs the request
+  the certificate comes with the enrolment ([Approval keys](#approval-keys)), or for a machine
+  without one from a request in a file, `fundament person vpn-cert`
+  ([../network.md#a-certificate-from-a-request-in-a-file](../network.md#a-certificate-from-a-request-in-a-file)).
+  Without a `ca` service the operator signs the request
   the person sends: `fundament play network.vpn_client_cert -e person=<login> -e csr=<file>
   -e dest=<file>`. The directory's `issue_certificate` gives no VPN credential. Details:
   [../network.md#vpn-client-certificates](../network.md#vpn-client-certificates); a site's first

@@ -319,12 +319,13 @@ def read_document(doc: bytes) -> Enrolment:
                      backup_key=backup)
 
 
-def vpn_request(der: bytes, person: str, keys: Any) -> x509.CertificateSigningRequest:
+def vpn_request(der: bytes, person: str, keys: Any,
+                what: str = "the member vpn_request") -> x509.CertificateSigningRequest:
     """The signing request for the person's VPN key, in the one form the formats allow: ECDSA
     P-256 uncompressed and none of the four keys, a subject of one common name that is the
     person's, no attribute and so no requested extension, signed by its own key with SHA-256.
-    Whoever has it signed takes the public key from it and nothing else."""
-    what = "the member vpn_request"
+    Whoever has it signed takes the public key from it and nothing else. `what` names where it
+    came from in a refusal."""
     if len(der) > MAX_REQUEST:
         raise Invalid(f"{what} is more than {MAX_REQUEST} bytes")
     try:

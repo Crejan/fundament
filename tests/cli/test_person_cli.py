@@ -183,7 +183,7 @@ class World:
         monkeypatch.setattr(person, "open_store", self._open)
         monkeypatch.setattr(person, "_run_play", self._play)
 
-    def _play(self, path, playbook, extra, check, ask):
+    def _play(self, path, playbook, extra, check, ask, at=None):
         """What the signer's host answers: the VPN CA of the test's PKI signs for the names
         the controller named, as `fundament-ca-sign` would have step-ca do."""
         said = dict(pair.split("=", 1) for pair in extra)
@@ -328,12 +328,13 @@ def test_a_tag_of_one_kind_never_verifies_as_the_other(invited):
 # -- the code ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("verb", ["invite", "enrol", "status"])
+@pytest.mark.parametrize("verb", ["invite", "enrol", "status", "vpn-cert"])
 def test_an_agent_session_is_refused_before_the_site_loads_and_the_store_opens(
         world, monkeypatch, verb):
     monkeypatch.setenv(AGENT_SESSION, "1")
     monkeypatch.setattr(person, "load_site", lambda path: pytest.fail("the site was loaded"))
-    code, out, err = world.run(verb, "--site", str(world.site), "carol")
+    more = ["carol.csr"] if verb == "vpn-cert" else []
+    code, out, err = world.run(verb, "--site", str(world.site), "carol", *more)
     assert (code, out, world.opened) == (2, "", 0)
     assert f"fundament person {verb} is the operator's" in err and f"{AGENT_SESSION}=1" in err
 
@@ -832,7 +833,7 @@ def test_where_a_directory_holds_the_memberships_it_is_asked_and_no_answer_is_no
     world.monkeypatch.setattr(person, "backend", lambda site: "directory")
     asked = []
 
-    def answer(path, playbook, extra, check, ask):
+    def answer(path, playbook, extra, check, ask, at=None):
         asked.append(playbook)
         if playbook == person.GROUPS_PLAY:
             return 0, {"stated": {"dir": {"vpn_member_of": [
@@ -842,3 +843,44 @@ def test_where_a_directory_holds_the_memberships_it_is_asked_and_no_answer_is_no
     world.monkeypatch.setattr(person, "_run_play", answer)
     world.refuses(world.request(world.document()), "gave no answer")
     assert asked == [person.GROUPS_PLAY]
+
+
+# -- vpn-cert: the first certificate, without an enrolment -------------------------------------
+
+
+def _request_file(world: World, der: bytes) -> Path:
+    path = world.work / "carol.csr"
+    path.write_bytes(x509.load_der_x509_csr(der).public_bytes(serialization.Encoding.PEM))
+    return path
+
+
+def _vpn_cert(world: World, request: Path) -> tuple[int, str]:
+    code, out, err = world.run("vpn-cert", "--site", str(world.site), "carol", str(request),
+                               terminal=False)
+    return code, out + err
+
+
+def test_a_site_with_a_ca_service_gives_a_first_vpn_certificate_without_an_enrolment(world):
+    """The cloud start's step: a request file, signed at the online signer for the identities
+    the model names, with no invitation, no pledge and no store."""
+    code, said = _vpn_cert(world, _request_file(world, world.vpn_der))
+    assert code == 0, said
+    assert [p for p, _ in world.plays] == [person.SIGN_PLAY] and world.opened == 0
+    written = world.work / "carol-example-two.pem"
+    leaf, intermediate = x509.load_pem_x509_certificates(written.read_bytes())
+    assert leaf.public_key().public_numbers() == world.vpn_key.public_key().public_numbers()
+    leaf.verify_directly_issued_by(intermediate)
+    intermediate.verify_directly_issued_by(x509.load_pem_x509_certificate(world.pki.root_pem))
+    names = leaf.extensions.get_extension_for_class(
+        x509.SubjectAlternativeName).value.get_values_for_type(x509.RFC822Name)
+    assert _identities(world) <= set(names)
+    assert (world.work / "site-ca.pem").read_text() == load_site(world.site).site_ca_cert
+
+
+def test_a_request_that_is_not_the_persons_or_not_signed_by_the_signer_writes_nothing(world):
+    code, said = _vpn_cert(world, _request_file(world, vpn_request("alice")[1]))
+    assert code == 2 and "subject" in said and world.plays == [], said
+    world.monkeypatch.setattr(person, "_run_play", lambda *a: (1, {}))
+    code, said = _vpn_cert(world, _request_file(world, world.vpn_der))
+    assert code == 2 and "did not sign" in said, said
+    assert not list(world.work.glob("*.pem"))

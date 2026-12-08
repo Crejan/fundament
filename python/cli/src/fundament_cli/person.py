@@ -22,12 +22,20 @@ every holder a task file ends (`identity.offboard`), then says what is left as s
 and exits with status's code; a holder that fails is named and the run goes on. `--check`
 is status.
 
+`fundament person vpn-cert [--site DIR] LOGIN REQUEST [--out DIR] [--at HOST=ADDRESS]` is the
+signing of enrol without an invitation, for a site with a `ca` service and a machine that has no
+enrolment: the first certificate of the one who administers over the VPN. REQUEST is a PEM
+signing request in the form of enrol's `vpn_request`, whose key stays on that machine. The holder
+of the memberships is asked, the online signer signs for the segments that admit the person, and
+the command writes `<login>-<site>.pem` (the certificate, then the signer's intermediate) and
+`site-ca.pem` into DIR. Nothing of the site or the store is changed.
+
 `fundament person status [--site DIR] LOGIN [--json]` says what a person still holds, one row per
 holder; it runs `identity.person_status`, which changes no state of the site or of a holder (an
 admin ticket is on the directory's host while its CA is read). Exit 0 only when every row is
 `nothing`.
 
-All four are the operator's: an agent session is refused before the site loads and the store
+All five are the operator's: an agent session is refused before the site loads and the store
 opens.
 The code is shown on a terminal only, never on stderr, in a pipe, a file, an argument or an
 environment (doc/model/approvals.md, "A person's machine").
@@ -51,6 +59,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 from ruamel.yaml.comments import CommentedMap
 
@@ -63,6 +72,7 @@ from fundament_model.approvals import (
     mac_backup_release,
     setup_members,
 )
+from fundament_model.ca import signer
 from fundament_model.entities import APPROVAL_PURPOSES, Person, Site
 from fundament_model.mac_backup import target as mac_target
 from fundament_model.people import backend
@@ -120,7 +130,16 @@ def parser() -> argparse.ArgumentParser:
     off.add_argument("--check", action="store_true",
                      help="status, and what would be ended; writes nothing")
     off.add_argument("--json", action="store_true", help="print the rows as JSON")
-    add_site_option(p, inv, enr, sta, off)
+    crt = verbs.add_parser("vpn-cert", allow_abbrev=False,
+                           help="have the online signer sign a person's VPN request from a file")
+    crt.add_argument("login", metavar="LOGIN", help="the person's login in persons.yml")
+    crt.add_argument("request", metavar="REQUEST", type=Path,
+                     help="their PEM signing request; the key stays on their machine")
+    crt.add_argument("--out", metavar="DIR", type=Path, default=Path(),
+                     help="where the certificate and site-ca.pem are written (default: the "
+                          "working directory)")
+    cli.add_at_option(crt)
+    add_site_option(p, inv, enr, sta, off, crt)
     return p
 
 
@@ -308,12 +327,12 @@ def _accept_backup(request: enrolment.Enrolment, mine: Invitation, person: Perso
                       "the line in the account at the provider")
 
 
-def _run_play(path: Path, playbook: str, extra: list[str], check: bool, ask: bool
-              ) -> tuple[int, dict[str, Any]]:
+def _run_play(path: Path, playbook: str, extra: list[str], check: bool, ask: bool,
+              at: list[str] | None = None) -> tuple[int, dict[str, Any]]:
     """A play through the runner: its exit code and what it reported."""
     from .converge import play as plays
 
-    run = plays.arguments(path, playbook, extra, check)
+    run = plays.arguments(path, playbook, extra, check, at)
     seen: dict[str, Any] = {}
 
     def body(facts: dict[str, Any]) -> int:
@@ -328,36 +347,36 @@ def _stated(reported: dict[str, Any], key: str) -> list[dict[str, Any]]:
     return [row for host in (reported.get("stated") or {}).values() for row in host.get(key, [])]
 
 
-def _member_of(path: Path, site: Site, login: str) -> list[str] | None:
+def _member_of(path: Path, site: Site, login: str, at: list[str] | None = None, kept: str = ""
+               ) -> list[str] | None:
     """The person's groups from the holder of the memberships, asked now; None on a local site,
     where persons.yml answers. No answer is a refusal, and nothing is kept of an earlier one."""
     if backend(site) == "local":
         return None
-    code, reported = _run_play(path, GROUPS_PLAY, [f"person={login}"], True, True)
+    code, reported = _run_play(path, GROUPS_PLAY, [f"person={login}"], True, True, at)
     rows = _stated(reported, "vpn_member_of")
     if code != OK or len(rows) != 1 or "member_of" not in rows[0]:
         why = rows[0].get("failed", "") if rows else ""
         raise Refused(f"the holder of {login}'s memberships gave no answer, so nothing is "
-                      f"signed and nothing written{': ' + why if why else ''}; the code is kept")
+                      f"signed and nothing written{': ' + why if why else ''}{kept}")
     return [str(g) for g in rows[0]["member_of"]]
 
 
-def _signed(path: Path, site: Site, request: enrolment.Enrolment, names: tuple[str, ...]
-            ) -> list[str]:
+def _signed(path: Path, site: Site, login: str, request: x509.CertificateSigningRequest,
+            names: tuple[str, ...], at: list[str] | None = None, kept: str = "") -> list[str]:
     """The person's certificate and the signer's intermediate, signed at the online signer for
     exactly these identities and checked as the person's machine will check them."""
-    assert request.vpn_request is not None and site.site_ca_vpn is not None
-    der = request.vpn_request.public_bytes(serialization.Encoding.DER)
+    assert site.site_ca_vpn is not None
+    der = request.public_bytes(serialization.Encoding.DER)
     code, reported = _run_play(path, SIGN_PLAY, [
-        f"person={request.person}", f"csr={base64.b64encode(der).decode()}",
-        f"names={' '.join(names)}"], False, True)
+        f"person={login}", f"csr={base64.b64encode(der).decode()}",
+        f"names={' '.join(names)}"], False, True, at)
     rows = _stated(reported, "vpn_signed")
     if code != OK or len(rows) != 1 or "chain" not in rows[0]:
-        raise Refused("the online signer did not sign the request, so nothing is written and "
-                      "the code is kept")
+        raise Refused(f"the online signer did not sign the request, so nothing is written{kept}")
     domain = vpn_domain(site)
     return enrolment.vpn_chain(
-        rows[0]["chain"], site.site_ca_vpn, request.vpn_request, request.person, domain,
+        rows[0]["chain"], site.site_ca_vpn, request, login, domain,
         [n for n in names if n.endswith(f".{domain}")], now())
 
 
@@ -366,14 +385,51 @@ def _vpn_document(path: Path, site: Site, request: enrolment.Enrolment) -> bytes
     segment admits them."""
     if request.vpn_request is None:
         return None
-    member_of = _member_of(path, site, request.person)
+    kept = " and the code is kept"
+    member_of = _member_of(path, site, request.person, kept="; the code is kept")
     if not admitting(site, request.person, member_of):
         _say(f"person enrol {request.person}: no vpn segment admits them: no VPN certificate "
              "was asked for, and the four keys are written as usual")
         return None
     said = vpn_identity(site, request.person, member_of)
-    chain = _signed(path, site, request, said.names)
+    chain = _signed(path, site, request.person, request.vpn_request, said.names, kept=kept)
     return enrolment.vpn_file(site.info.name, request.person, chain)
+
+
+def vpn_cert(args: argparse.Namespace) -> int:
+    """The signature of an enrolment for a request that came as a file: the holder of the
+    memberships first, then the online signer, the answer checked as the machine will."""
+    path, site = _site(args.site)
+    _person(site, args.login)
+    if signer(site) is None:
+        raise Refused("the site has no ca service, so the VPN CA signs: fundament play "
+                      f"network.vpn_client_cert -e person={args.login} -e csr=<path> "
+                      "-e dest=<path>")
+    if site.site_ca_vpn is None or site.site_ca_cert is None:
+        raise Refused("public/site/ca/vpn.pub or public/site/ca/x509.pub is missing: commit the "
+                      "public halves of the VPN CA and the site CA")
+    request = _request_file(args.request, args.login)
+    member_of = _member_of(path, site, args.login, args.at)
+    said = vpn_identity(site, args.login, member_of)
+    chain = _signed(path, site, args.login, request, said.names, args.at)
+    written = args.out / f"{args.login}-{site.info.name}.pem"
+    anchor = args.out / "site-ca.pem"
+    for target, pem in ((written, "".join(chain)), (anchor, site.site_ca_cert)):
+        os.replace(_beside(target, pem.encode("ascii"), 0o644), target)
+    until = x509.load_pem_x509_certificate(chain[0].encode("ascii")).not_valid_after_utc
+    _say(f"{written}: {args.login}'s certificate for {', '.join(said.segments)}, then the "
+         f"signer's intermediate; valid until {until:%Y-%m-%d}")
+    _say(f"{anchor}: the site CA's certificate, which the VPN server's is checked by")
+    return OK
+
+
+def _request_file(path: Path, login: str) -> x509.CertificateSigningRequest:
+    try:
+        csr = x509.load_pem_x509_csr(_read(path))
+    except ValueError:
+        raise Refused(f"{path} is not a PEM signing request") from None
+    return enrolment.vpn_request(csr.public_bytes(serialization.Encoding.DER), login, (),
+                                 what=str(path))
 
 
 def _position(row: CommentedMap) -> int:
@@ -630,12 +686,15 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
     verbs: dict[str, Any] = {"invite": invite, "enrol": enrol, "status": status,
-                             "offboard": offboard}
+                             "offboard": offboard, "vpn-cert": vpn_cert}
     try:
         if agent_session():
-            why = ("it reads the store and every host that holds something of a person"
-                   if args.verb in ("status", "offboard")
-                   else "it works with a one-time code")
+            why = {"status": "it reads the store and every host that holds something of a "
+                             "person",
+                   "offboard": "it reads the store and every host that holds something of a "
+                               "person",
+                   "vpn-cert": "it has the signer sign a person's VPN request"}.get(
+                       args.verb, "it works with a one-time code")
             raise Refused(f"fundament person {args.verb} is the operator's: {why}, and an agent "
                           f"session ({AGENT_SESSION}=1) never runs it")
         return verbs[args.verb](args)

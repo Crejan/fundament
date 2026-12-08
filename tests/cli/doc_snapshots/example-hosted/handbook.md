@@ -247,7 +247,6 @@ controller-side one of a collection the site runs. Each runs as
 | edge.publish_docs | Publish a built static site: pack on the controller, unpack into the portal's incoming tree, call the promote program, which is what every other publisher must use too. |
 | identity.ca_intermediate | Mint or renew the online signer on the controller and write its certificate's public half. |
 | identity.onboard | Onboard a person: the user, its uid, keys and the profile's groups, at the hosted workspace directory or in the site's directory. |
-| network.vpn_client_cert | Issues an IKEv2 client certificate under the VPN CA for one person, on a site without an online signer. |
 | network.vpn_groups | One person's groups at the holder of the memberships, stated as `vpn_member_of`; the enrolment asks it before anything is signed. |
 | storage.empty_scratch | Empties one person's scratch directory on every server of a scratch share, keeping the directory. |
 | storage.nfs_crl | Signs the site CA's CRL of the revoked host certificates anew and takes it to every NFS-over-TLS host, without a converge. |

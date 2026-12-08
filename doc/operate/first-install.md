@@ -194,14 +194,19 @@ creates). The order is the gateway, its signer, the gateway's list
 |---|---|---|
 | 1. the gateway | `fundament converge --limit <gateway> --no-hubs --check`, then without `--check` | the run passes. The check says `the real run fetches <url>. Without a current list the responder is installed and admits nobody`; the real run ends with `The responder is installed and admits nobody: no revocation list is held (no CRL from <url>: <reason>)`. On the host `systemctl is-active strongswan` prints `inactive`, and public SSH is open |
 | 2. the signer | `fundament converge --limit <signer's host> --no-hubs` | `step-ca.service` active |
-| 3. the gateway's list | `fundament converge --limit <gateway> --no-hubs`, or wait: the timer asks every 5 minutes | a changed task `Fetch the CRL from the online signer and let the responder follow it`, no `admits nobody` line; `journalctl -t ikev2-crl` ends with `the list held is current until <time>; a new list; responder started` (from whichever came first). `strongswan` is `active`, and public SSH closes within a minute |
+| 3. the gateway's list | `fundament converge --limit <gateway> --no-hubs` | a changed task `Enable and start the responder where a current revocation list is held`, no `admits nobody` line. `strongswan` is `active`, and public SSH closes within a minute |
+
+The first start is that converge's, never the timer's: from the signer's first run on the timer
+places the list (`journalctl -t ikev2-crl`: `the list held is current until <time>; a new list`)
+and the unit stays disabled, so public SSH stays open until you run step 3. After that first start
+the timer stops and starts the responder by itself.
 
 Step 2 needs the controller to reach the signer's host while the responder does not run. Where the
 gateway is a cloud VM the run goes through it ([below](#a-site-that-starts-in-the-cloud)). A
 gateway that is no cloud VM has no public way: a controller whose only way there is its pool needs
 another path to the signer's host before step 2.
 
-If the line of step 3 stays away, read the reason in `journalctl -t ikev2-crl`: the name does not
+If step 3 leaves the responder down, read the reason in `journalctl -t ikev2-crl`: the name does not
 resolve on the gateway, nothing answers at it, or the list is refused with its reason.
 
 ### A site that starts in the cloud
@@ -223,8 +228,9 @@ to the hosts' ssh (`{from: admin-sources, to: {service: sshd}}`), and on every o
 | 4. the gateway | `fundament converge --limit <gateway> --no-hubs`, with the same `--at` where step 2 needed it | `host key delivery pending` names it: this run installs the slot's key. The responder admits nobody, public SSH is open (step 1 of the table above); its containers are created |
 | 5. behind it | `fundament converge --limit <guest or spoke> --no-hubs`, one or several | a container on the gateway hops through it on the gateway's own way. A spoke VM's first run reads `way to <vm>: its public name` (or give `--at`), checked as steps 2 and 3; from then on its firewall shuts its public side and the report reads `through <gateway>` |
 | 6. the signer | `fundament converge --limit <signer's host> --no-hubs` | through the gateway; `step-ca.service` active |
-| 7. the gateway's list | `fundament converge --limit <gateway> --no-hubs` | `strongswan` active, public SSH closes within a minute |
-| 8. the first dial | connect the controller's machine to the VPN ([../network.md#the-first-vpn-of-a-site](../network.md#the-first-vpn-of-a-site)), then `fundament converge --check` | every `way to <vm>:` line reads `its tunnel address` |
+| 7. the first certificate | `fundament person vpn-cert <login> <request>`, then its import on the machine that dials ([below](#the-controllers-first-certificate)) | `<login>-<site>.pem` and `site-ca.pem`; the identity in the keychain and a VPN profile for it, not yet connected |
+| 8. the gateway's list | `fundament converge --limit <gateway> --no-hubs`. **It closes public SSH** | `strongswan` active, public SSH closes within a minute |
+| 9. the first dial | connect the controller's machine to the VPN ([../network.md#the-first-vpn-of-a-site](../network.md#the-first-vpn-of-a-site)), then `fundament converge --check` | every `way to <vm>:` line reads `its tunnel address` |
 
 - A first contact trusts the key it is shown once and records it. Every later contact, at whatever
   address, checks that line or the committed half under the host's name; a half committed before
@@ -232,9 +238,57 @@ to the hosts' ssh (`{from: admin-sources, to: {service: sshd}}`), and on every o
   ([question b](#b-what-trust-does-a-first-contact-get)).
 - Once `fundament secret init host/<guest>/ssh-host-key` and the commit precede step 4, a
   container is born with its slot key and nothing about it is trusted on first use.
-- Step 7 is a run of the gateway alone: once the responder runs, the door closes within a minute
-  and no new connection opens at the public address.
+- Step 8 is a run of the gateway alone, and the one that starts the responder: once it runs, the
+  door closes within a minute and no new connection opens at the public address. From step 6 until
+  step 7's import, no run converges the gateway, so also no `fundament converge` without
+  `--limit`.
+- Keep a root session on the gateway open (`fundament ssh <gateway>`) from before step 8 until
+  step 9 has passed: the door keeps established connections. If the VPN does not connect,
+  `systemctl disable --now strongswan` there opens public SSH again within a minute, and step 8
+  is run again once the cause is mended.
+- A site without a `ca` service has no steps 6 to 8 and no list to wait for: its responder runs,
+  and the door closes, from step 4. Make the certificate before it, with
+  `fundament play network.vpn_client_cert`
+  ([../network.md#vpn-client-certificates](../network.md#vpn-client-certificates)); this holds
+  where the memberships are persons.yml's or a hosted directory's, which need no host to answer.
 - A host behind an appliance, and the appliance itself, have no way through the gateway's door.
+
+### The controller's first certificate
+
+On a site with a `ca` service the online signer signs it, reached through the gateway's door. The
+person is the one who administers, a row of persons.yml whom a segment of the responder admits. The
+key is made on the machine that dials and never leaves it. How it is kept there until `pledge` holds
+it is a proposal, not yet decided
+([../adr/first-vpn-key-is-a-file-until-pledge-holds-it.md](../adr/first-vpn-key-is-a-file-until-pledge-holds-it.md)).
+No Mac ran the commands of the first and third table.
+
+On the Mac that dials, in the account that holds the VPN profile; `<login>` is also the request's
+one common name:
+
+| Command | What you see |
+|---|---|
+| `mkdir -m 700 ~/vpn-key && cd ~/vpn-key` | nothing |
+| `/usr/bin/openssl ecparam -name prime256v1 -genkey -noout -out vpn.key && chmod 600 vpn.key` | nothing |
+| `/usr/bin/openssl req -new -sha256 -key vpn.key -subj "/CN=<login>" -out vpn.csr` | `vpn.csr`, which holds no secret |
+
+On the controller, with `vpn.csr` copied there:
+
+| Command | What you see |
+|---|---|
+| `fundament person vpn-cert <login> vpn.csr --out <directory>`, with `--at <gateway>=<address>` where step 2 needed it | the memberships are asked, the signer signs; `<directory>/<login>-<site>.pem` (the certificate, then the signer's intermediate), valid until the date it names, and `<directory>/site-ca.pem` |
+
+Back on the Mac, with the two files in `~/vpn-key`:
+
+| Command | What you see |
+|---|---|
+| `/usr/bin/openssl pkcs12 -export -inkey vpn.key -in <login>-<site>.pem -out vpn.p12` | it asks twice for a passphrase of your choice |
+| `security import vpn.p12 -k ~/Library/Keychains/login.keychain-db -x` | it asks for that passphrase; `1 identity imported` |
+| `security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db site-ca.pem` | macOS asks for your password |
+| `rm vpn.key vpn.p12` | nothing |
+| System Settings, VPN, add an IKEv2 configuration: server address and remote ID the gateway's public name, local ID `<login>@<segment>.vpn.<base domain>`, authentication by certificate | the configuration, not yet connected |
+
+The certificate is the signer's: `fundament ca list <login>` shows it and `fundament ca revoke`
+ends it.
 
 ### A converge that fails
 

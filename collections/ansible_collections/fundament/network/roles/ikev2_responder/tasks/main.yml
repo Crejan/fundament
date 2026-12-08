@@ -155,11 +155,33 @@
     - ikev2_responder_rules is changed
     - not (ansible_check_mode and ikev2_responder_install is changed)
 
-- name: Enable strongSwan
+- name: Enable strongSwan where no signer keeps a list
   ansible.builtin.systemd:
     name: strongswan
     enabled: true
-  when: not (ansible_check_mode and ikev2_responder_install is changed)
+  when:
+    - ikev2_responder_crl | length == 0
+    - not (ansible_check_mode and ikev2_responder_install is changed)
+
+# With a signer the first start is a converge's, never the timer's: a running responder shuts the
+# host's public SSH, and where the host is the only way to its signer the first certificate is
+# signed through that SSH. A host that holds no list has never run the responder: its unit stays
+# disabled, which the list's program leaves down, until a converge finds a current list. One that
+# holds a list, current or lapsed, is left as it is, so the timer brings it back after an outage.
+- name: Look for a revocation list the host holds
+  ansible.builtin.stat:
+    path: "/etc/swanctl/x509crl/{{ ikev2_responder_crl_name }}"
+  register: ikev2_responder_crl_before
+  when: ikev2_responder_crl | length > 0
+
+- name: Hold the responder back where it never had a revocation list
+  ansible.builtin.systemd:
+    name: strongswan
+    enabled: false
+  when:
+    - ikev2_responder_crl | length > 0
+    - not ikev2_responder_crl_before.stat.exists
+    - not (ansible_check_mode and ikev2_responder_install is changed)
 
 # After the forward rules: the list is what lets the daemon start.
 - name: Place the online signer's revocation list
@@ -181,7 +203,18 @@
     - ansible_check_mode and ikev2_responder_install is changed
   changed_when: true
 
-# With a signer, the list's program has started or stopped it.
+- name: Enable and start the responder where a current revocation list is held
+  ansible.builtin.systemd:
+    name: strongswan
+    enabled: true
+    state: started
+  when:
+    - ikev2_responder_crl | length > 0
+    - ikev2_responder_crl_answer is defined
+    - ikev2_responder_crl_answer.current | bool
+    - not (ansible_check_mode and ikev2_responder_install is changed)
+
+# With a signer, the list's program and the task above have started or stopped it.
 - name: Start strongSwan where no signer keeps a list
   ansible.builtin.systemd:
     name: strongswan
@@ -279,8 +312,9 @@
       The responder is installed and admits nobody: {{ ikev2_responder_crl_answer.held }}
       {{- ' (' ~ ikev2_responder_crl_answer.why ~ ')' if ikev2_responder_crl_answer.why }}.
       strongSwan does not run and public SSH stays the way in. Next: converge the signer's host,
-      then this host again; the timer fundament-ikev2-crl asks every
-      {{ ikev2_responder_crl_interval }} too and starts the responder when the first list arrives.
+      then this host again, which starts the responder and shuts public SSH. The timer
+      fundament-ikev2-crl never makes the first start: where this SSH is the way to the signer,
+      get the first certificate signed and imported before that converge.
   when:
     - ikev2_responder_crl | length > 0
     - ikev2_responder_crl_answer is defined

@@ -5,8 +5,9 @@ guest is not touched.
 `python ikev2_host_namespace.py <plan.json>`; the plan holds `playbook`, `env`, `scratch`,
 `systemctl` and `swanctl` (stand-in programs), `program` (the host kit's
 fundament-ikev2-crl), `ansible_playbook` and the signer's `crl`, `tls_cert`, `tls_key` and
-`port`. The first two runs have no signer; then the signer serves and the installed timer's
-command runs. Prints JSON.
+`port`. The first two runs have no signer; then the signer serves, the installed timer's
+command runs, the host converges again, the unit is stopped and the timer's command runs once
+more. Prints JSON.
 """
 
 from __future__ import annotations
@@ -89,12 +90,20 @@ def main() -> None:
         if run["rc"]:
             sys.exit(f"the {name} run failed:\n{run['output']}")
     serve(plan)
+    out["timer"] = tick()
+    out["second"] = converge(plan)
+    # As an outage of the signer past the list's end leaves it: stopped, enabled, a list held.
+    subprocess.run(["/usr/bin/systemctl", "stop", "strongswan"], check=True)
+    out["back"] = tick()
+    print(json.dumps(out))
+
+
+def tick() -> dict:
+    """The command of the installed timer."""
     unit = Path("/etc/systemd/system/fundament-ikev2-crl.service").read_text()
     command = shlex.split(re.search(r"^ExecStart=(.*)$", unit, re.M).group(1))
-    timer = subprocess.run(command, capture_output=True, text=True)
-    out["timer"] = {"rc": timer.returncode, "output": timer.stdout + timer.stderr, **host()}
-    out["second"] = converge(plan)
-    print(json.dumps(out))
+    run = subprocess.run(command, capture_output=True, text=True)
+    return {"rc": run.returncode, "output": run.stdout + run.stderr, **host()}
 
 
 if __name__ == "__main__":

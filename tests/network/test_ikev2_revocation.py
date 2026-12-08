@@ -1,5 +1,6 @@
 """The Linux IKEv2 responder and the online signer's revocation list: the gateway converges
-before any signer serves one, and without a current list it admits nobody."""
+before any signer serves one, without a current list it admits nobody, and its first start is a
+converge's."""
 
 from __future__ import annotations
 
@@ -193,11 +194,14 @@ def _cannot_run() -> str | None:
 
 
 @pytest.mark.skipif(_cannot_run() is not None, reason=_cannot_run() or "")
-def test_a_gateway_host_converges_before_its_signer_serves_a_revocation_list(tmp_path):
-    """The role's tasks, check run and real run, on an empty host while nothing answers at the
-    signer's URL; then the signer serves and the command of the installed timer runs. apt,
-    systemd and swanctl are stand-ins; files, templates, the host program, openssl and the TLS
-    fetch are real. Needs user namespaces that may overlay /etc; skipped where it cannot."""
+def test_a_gateway_hosts_responder_starts_first_at_a_converge_never_by_the_timer(tmp_path):
+    """The order of a site's first run: the role's tasks, check run and real run, on an empty
+    host while nothing answers at the signer's URL; then the signer serves, and the command of
+    the installed timer places the list and starts nothing, so public SSH stays open for what
+    is still to be signed; the next converge starts the responder, and from then on the timer
+    brings a stopped one back. apt, systemd and swanctl are stand-ins; files, templates, the
+    host program, openssl and the TLS fetch are real. Needs user namespaces that may overlay
+    /etc; skipped where it cannot."""
     pki = Pki(tmp_path)
     port = _port()
     kit = tmp_path / "kit"
@@ -243,19 +247,22 @@ def test_a_gateway_host_converges_before_its_signer_serves_a_revocation_list(tmp
     assert run.returncode == 0, run.stdout + run.stderr
     result = json.loads(run.stdout.splitlines()[-1])
 
-    check, first, timer, second = (result[k] for k in ("check", "first", "timer", "second"))
+    check, first, timer, second, back = (
+        result[k] for k in ("check", "first", "timer", "second", "back"))
     assert check["rc"] == 0, check["output"]
     assert "admits nobody" in check["output"].split('"msg": "check mode: the real run fetches')[1]
     assert first["rc"] == 0, first["output"]
     said = "The responder is installed and admits nobody"
     assert said in first["output"] and "converge the signer" in first["output"]
     assert not first["running"] and not first["list"]
-    assert first["strongswan_enabled"] and first["timer"]
-    # The signer serves: the timer's own command places the list and starts the responder.
+    assert not first["strongswan_enabled"] and first["timer"]
+    # The signer serves: the timer's own command places the list; the responder stays down.
     assert timer["rc"] == 0, timer["output"]
-    assert timer["running"] and timer["list"]
+    assert timer["list"] and not timer["running"] and not timer["strongswan_enabled"]
     assert second["rc"] == 0, second["output"]
-    assert said not in second["output"] and second["running"]
+    assert said not in second["output"]
+    assert second["running"] and second["strongswan_enabled"]
+    assert back["rc"] == 0 and back["running"], back["output"]
 
 
 def test_a_responder_without_a_current_revocation_list_admits_nobody(tmp_path):

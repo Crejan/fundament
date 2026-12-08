@@ -103,11 +103,13 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def arguments(site: Path, playbook: str, extra: list[str], check: bool) -> argparse.Namespace:
+def arguments(site: Path, playbook: str, extra: list[str], check: bool,
+              at: list[str] | None = None) -> argparse.Namespace:
     """What `play` takes from a command of its own (`person`, `ca list`): through the parser,
     so no option of the verb is missing."""
     return parser().parse_args(["--site", str(site), playbook,
                                 *(word for pair in extra for word in ("-e", pair)),
+                                *(word for pair in at or [] for word in ("--at", pair)),
                                 *(["--check"] if check else [])])
 
 

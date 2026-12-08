@@ -23,6 +23,9 @@ Traps:
   no signer answers and says that the responder admits nobody; a revocation run fails then. A list
   the daemon would ignore (no authority key identifier, another authority's, not the signer's
   signature, lapsed) is refused before it is placed, with its reason.
+- With a signer the first start is a converge's, never the timer's: while the host holds no list the
+  role leaves the unit disabled, so the timer places lists and starts nothing. A running responder
+  shuts public SSH, which a cloud start still needs for the controller's first certificate.
 - `revocation = ifuri` refuses every certificate once the list lapsed. `strict` refuses every client
   (no list exists for the signer's own certificate), `relaxed` admits past a lapsed list.
 - The forward chain is an nftables table `inet fundament_ikev2` of this role: a drop for a pool's address

@@ -817,7 +817,9 @@ Traps:
 Persons' VPN certificates have a root of their own, the VPN CA (`site/ca/vpn`,
 `public/site/ca/vpn.pub`); the IKEv2 server's certificate stays the site CA's. On a site with a
 `ca` service the online signer issues them, where its sign-in can say whom a segment admits
-([identity.md](identity.md#who-the-sign-in-admits)). Without one,
+([identity.md](identity.md#who-the-sign-in-admits)), at the person's enrolment
+([below](#a-persons-vpn-certificate-at-enrolment)) or from a request in a file
+([below](#a-certificate-from-a-request-in-a-file)). Without a `ca` service,
 `fundament.network.vpn_client_cert` (a controller play) does: `-e person=<login>
 -e csr=<path> -e dest=<path>`. The key is made on the person's device, so only its CSR reaches
 the controller; the certificate carries the person's login as subject, their mail and one
@@ -926,6 +928,20 @@ Not verified here: no step-ca, appliance, directory, Google or Mac ran. The temp
 `enrol.tpl` reads the identities from the token's claim `names`, which `fundament-ca-sign` sets
 with `step ca token --set-file`; that step-ca takes the claim and the renewal as written is the
 second hand check.
+
+### A certificate from a request in a file
+
+`fundament person vpn-cert [--site DIR] LOGIN REQUEST [--out DIR] [--at HOST=ADDRESS]` is the
+enrolment's signature without an enrolment, on a site with a `ca` service: for a machine that has
+none, the first of them the controller's on a cloud start. `REQUEST` is a PEM signing request in the
+form of the enrolment's `vpn_request` (ECDSA P-256, one common name that is the login, no attribute,
+signed with SHA-256). The command asks the holder of the memberships, has the signer sign for the
+segments that admit the person, checks the answer as the enrolment does and writes
+`<login>-<site>.pem` (the certificate, then the intermediate) and `site-ca.pem` into `DIR`. It
+writes nothing into the site or the store. No invitation ties the request to the person's machine:
+sign a request only that you made yourself or got from its owner by a way you trust, since the
+certificate renews at the signer until it is revoked. It is the operator's: an agent session is
+refused.
 
 ### The first VPN of a site
 
@@ -1227,6 +1243,7 @@ three places:
 |---|---|
 | `ExecCondition` of `strongswan.service` (a drop-in the role writes before it installs the package) | without a current list the unit stays inactive: at the install, a boot, an upgrade, a start by hand |
 | `fundament-ikev2-crl.timer`, every 5 minutes | fetches the list, places and loads a new one, starts the enabled unit where a current list is held and stops it where none is |
+| the role, while the host holds no list | leaves the unit disabled, so the first start is the converge's that finds a current list, never the timer's |
 | the converge and `fundament ca revoke` | the same, at once |
 
 A converge passes while no signer answers and says so: the responder is installed, admits nobody,
@@ -1241,7 +1258,11 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
   that is between a third of it and all of it, and the alert `CrlStale` fires. Raise `crl_hours` where
   the signer may be down longer.
 - To hold the responder down by hand, `systemctl disable --now strongswan`: the timer starts only an
-  enabled unit. The next converge enables it again.
+  enabled unit. The next converge that holds a current list enables and starts it again.
+- A running responder shuts the host's public SSH. Where that SSH is the way to the signer (a cloud
+  start), the first certificate of the one who administers is signed and imported before the
+  converge that starts it
+  ([operate/first-install.md#a-site-that-starts-in-the-cloud](operate/first-install.md#a-site-that-starts-in-the-cloud)).
 - The signer's name is resolved by whatever resolves names on the host.
 - A site without a `ca` service has no list: the unit is not gated and no timer runs.
 - Not verified: the drop-in, the timer and the start on a real host with strongSwan. The role ran

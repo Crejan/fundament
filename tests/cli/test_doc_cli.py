@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_play_added_groups import with_pool
 
 from fundament_cli import ca, clients, doc, person
 from fundament_cli.check import check
@@ -111,6 +112,30 @@ def test_a_play_on_the_site_ca_or_a_directory_is_listed_where_the_site_has_it(si
         doc.play.playbooks(collections), collections))
     assert "identity.ca_intermediate" in plays
     assert ("identity.onboard" in plays) == (backend(site) != "local")
+
+
+@pytest.mark.parametrize("name", ["example-two", "example-hosted"])
+def test_the_controller_s_vpn_certificate_is_listed_where_no_online_signer_issues_it(
+        tmp_path, name):
+    """It was listed on hosted-directory sites alone, with a VPN or without one."""
+    site_dir = tmp_path / name
+    shutil.copytree(SITES / name, site_dir)
+    collections = ROOT / "collections"
+    books = doc.handbook.playbook_lines(doc.play.playbooks(collections), collections)
+
+    def listed() -> bool:
+        return "network.vpn_client_cert" in doc.handbook.site_plays(load_site(site_dir), books)
+
+    if name == "example-hosted":
+        assert not listed()  # no VPN
+        with_pool(site_dir, tmp_path)
+        assert listed()
+        return
+    assert not listed()  # its ca service issues them
+    services = yaml.safe_load((site_dir / "services.yml").read_text())
+    del services["signer"]
+    (site_dir / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    assert listed()  # a local site
 
 
 def test_the_start_page_lists_every_page_of_the_task_map():

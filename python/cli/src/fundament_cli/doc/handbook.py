@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,7 @@ from fundament_model import (
     tier_of,
     unreachable_targets,
 )
+from fundament_model.ca import signer
 from fundament_model.entities import TIERS, Site
 from fundament_model.guests import operator_run
 from fundament_model.inventory import FINDING_SOURCES, finding_lines
@@ -34,6 +35,7 @@ from fundament_model.policy_lock import LOCK_FILE, lock_finding, proposed_findin
 from fundament_model.profile_table import PREDICATES, carried_targets, input_roles
 from fundament_model.secret_site import view
 from fundament_model.secret_slots import host_slots, installed_hosts, run_slots
+from fundament_model.vpn import certificate_segments
 from fundament_model.vulns import FILE as VULNS_FILE
 from fundament_model.vulns import active as active_acknowledgements
 from fundament_secrets.generators import generator
@@ -376,10 +378,18 @@ MODULE_NEEDS = {"fundament.identity.workspace_person": "ldap_client",
                 "fundament.network.netbird_info": "mesh_peer"}
 # Controller modules that act on what every site has: the site CA.
 EVERY_SITE = frozenset({"fundament.core.site_ca_sign"})
+# Plays with a branch for every kind of directory, so no module of theirs tells where they
+# apply. The controller signs a person's VPN certificate where certificates are taken and no
+# online signer issues them.
+SITE_NEEDS: dict[str, Callable[[Site], bool]] = {
+    "network.vpn_client_cert": lambda site: bool(certificate_segments(site))
+    and signer(site) is None,
+}
 
 
 def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """The playbooks that apply to the site: one whose module acts on a part of the model the
+    """The playbooks that apply to the site: one with a rule of its own (`SITE_NEEDS`) by that
+    rule; else one whose module acts on a part of the model the
     site has (`MODULE_NEEDS`) or every site has (`EVERY_SITE`), one that targets the providers
     of a service type the site has, one whose profile roles some host carries all of, the
     guest play where a guest's run is the operator's, and one that names no profile role and
@@ -395,6 +405,8 @@ def site_plays(site: Site, playbooks: dict[str, dict[str, Any]]) -> dict[str, di
     def applies(play: str, p: dict[str, Any]) -> bool:
         if play == PACK_PLAY:
             return False
+        if play in SITE_NEEDS:
+            return SITE_NEEDS[play](site)
         # A play with a branch for each kind of site (identity.onboard): where its module's
         # part is missing, the profile roles it names decide.
         if needs := {MODULE_NEEDS[m] for m in p["modules"] if m in MODULE_NEEDS}:

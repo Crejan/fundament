@@ -254,8 +254,11 @@ A site of the last row that has a `ca` service gets a person's VPN certificate a
 enrolment: `fundament person enrol` asks the holder of the memberships (the directory, or Google
 as an admin) and has the `enrol` provisioner sign the request
 ([network.md#a-persons-vpn-certificate-at-enrolment](network.md#a-persons-vpn-certificate-at-enrolment)).
-It needs the approval broker and a pinned `pledge` as every invitation does. The controller
-signs none where a signer exists.
+It needs the approval broker and a pinned `pledge` as every invitation does. For a machine
+without one, the controller's at a cloud start among them, `fundament person vpn-cert` has the
+signer sign a request from a file
+([network.md#a-certificate-from-a-request-in-a-file](network.md#a-certificate-from-a-request-in-a-file)).
+The controller signs none where a signer exists.
 
 **The programs** are pinned: `step_ca_version` (`0.30.2-1`) and `step_ca_cli_version` (`0.31.0-1`),
 the exact versions smallstep's apt repository names, so a converge never changes a site's CA

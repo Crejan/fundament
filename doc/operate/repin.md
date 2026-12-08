@@ -1181,6 +1181,20 @@ No model file changes.
 | a line of the site's own pages or `decisions.md` that has the check end 1 for those programs, or plans tools of the controller account's own | say instead that the tools stay under `/opt/homebrew` and that a session of the operator's account that changes it reaches the store |
 | the controller account | nothing to set up |
 
+### A Linux IKEv2 responder starts first at a converge
+
+From the release with `fundament person vpn-cert`
+([first-install.md#a-site-that-starts-in-the-cloud](first-install.md#a-site-that-starts-in-the-cloud)).
+No model file changes.
+
+| File or step | Change |
+|---|---|
+| a gateway whose responder runs or has run (it holds a list of the signer) | nothing |
+| a gateway of a site with a `ca` service that holds no list yet, from its next converge | `strongswan` stays disabled; the timer places the signer's list and starts nothing, and so does a start of the timer or its service by hand. The next `fundament converge --limit <gateway> --no-hubs` that finds a current list starts the responder |
+| a script or page of the site that stops `fundament-ikev2-crl.timer` before the signer's first converge | remove the stop and the later start; the step that opens the VPN is that converge of the gateway |
+| a script of the site that runs `network.vpn_sign` and reads the chain from `report.json` | `fundament person vpn-cert` |
+| `fundament doc`, the handbook's playbooks | `network.vpn_client_cert` is listed where a segment takes certificates and the site has no `ca` service, and nowhere else |
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;

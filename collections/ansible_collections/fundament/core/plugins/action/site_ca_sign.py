@@ -93,7 +93,8 @@ class ActionModule(SecretAction):
         if found := signer(site):
             return {"failed": True,
                     "msg": f"site_ca_sign: the online signer {found.service} issues the "
-                           "persons' VPN certificates; the controller signs none"}
+                           "persons' VPN certificates; the controller signs none. A request "
+                           "in a file goes to the signer with `fundament person vpn-cert`"}
         member_of = args["member_of"]
         said = vpn_identity(site, args["person"],
                             None if member_of is None else [str(g) for g in member_of])
