@@ -92,3 +92,10 @@ path rule under the second home are the hand check of
   ([controller-keeps-its-tools-under-homebrews-prefix](controller-keeps-its-tools-under-homebrews-prefix.md)):
   a session of the operator's account that changes `/opt/homebrew` reaches the store. The
   separation of the two accounts holds against reading files, not against that.
+- 2026-12-08: that "each command that opens the store unlocks it for its run and locks it again",
+  and that a run costs one presence check, holds for a command by itself. A script given to
+  `fundament secret hold` is one run with the commands it starts: one presence check, the store
+  open from its start to its end, the time it waits for a person included, and locked at every
+  end as a run's is
+  ([../secret-store/cli.md#one-opening-for-a-script](../secret-store/cli.md#one-opening-for-a-script)).
+  The store stays closed between runs.

@@ -529,6 +529,16 @@ class GitCrypt(Provider):
                 named.append((what, words[:1]))
         return named
 
+    def hold(self) -> None:
+        self._ready()
+
+    def at_rest(self) -> str:
+        if not self.closes_between_runs():
+            return "the git-crypt store is left open between runs"
+        state = {"closed": "closed", "none": "not readable"}.get(
+            custody.state(self.root), "still open (another run holds it, or a line above says why)")
+        return f"the git-crypt store is {state}"
+
     def release(self) -> None:
         """Close the store now if this was the last process holding it; a command that holds
         it for a part of its run (a session that stays) says where."""

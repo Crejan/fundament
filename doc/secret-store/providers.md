@@ -226,7 +226,9 @@ open nothing.
 What each command holds the store open for: `converge` and `play` the whole run; `ssh` and `cp`
 until the agent has the key and the pins are read (a session that stays for hours keeps no store
 open); `secret`, `person`, `controller check`, intake and iso for the command; `check`, `flows`
-and `doc` open none.
+and `doc` open none. `secret hold` holds it for as long as the command it is given runs, and what
+that command runs finds it held: a held script is one run, with one opening
+([cli.md#one-opening-for-a-script](cli.md#one-opening-for-a-script)).
 
 What it does not cover:
 
@@ -237,7 +239,8 @@ What it does not cover:
   next command that opens finds it open with nobody holding it, says so in one line, uses it and
   closes it at its end.
 - A converge killed with `SIGKILL` while ansible-playbook goes on: the watcher locks the store
-  under the playbook's reads, which then fail as ciphertext. The run was killed.
+  under the playbook's reads, which then fail as ciphertext. The run was killed. The same holds
+  for what a `secret hold` ran when the hold is killed, and for what its command left running.
 - A tree that is not clean cannot be locked (git-crypt refuses): the store stays open and says so.
 
 The operator's trial of `age` with `age-plugin-se` on a Mac (a throwaway key): it asks for a touch

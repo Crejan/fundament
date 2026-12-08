@@ -105,7 +105,11 @@ What the script does:
    edits and commits in their own clone and pushes to the site's remote; before a run on a
    controller that was idle, `sudo -u <controller> -H /usr/bin/git -C <site dir> pull --ff-only`. The
    operator's account cannot write that clone (the home is 0700), which is the point.
-6. Outputs and run records are read the same way (`sudo -u <controller> -H cat <output>/...`);
+6. A script that opens the store many times is asked once under one hold
+   ([../secret-store/cli.md#one-opening-for-a-script](../secret-store/cli.md#one-opening-for-a-script)),
+   started as the run of step 4 is, with `secret hold --site <site dir> -- <script>` in place of
+   `converge --site <site dir> --check`. The script finds `fundament` on the `PATH` given there.
+7. Outputs and run records are read the same way (`sudo -u <controller> -H cat <output>/...`);
    `fundament ssh` and `fundament cp` run as the controller account too, with a terminal.
 
 An agent session on the Mac runs in the operator's account, and its path rule anchors at that
@@ -230,6 +234,9 @@ On a controller that also runs agents: the deny fragment in the site repository'
 A store with an `unlock` command or `key.passphrase.age` is locked between runs: each command
 that opens it unlocks it for the run and locks it at the end, also after a failure or a signal
 ([../secret-store/providers.md#closed-between-runs](../secret-store/providers.md#closed-between-runs)).
+A script run under `fundament secret hold` is one run
+([../secret-store/cli.md#one-opening-for-a-script](../secret-store/cli.md#one-opening-for-a-script));
+the hand check below judges single commands and is not run under one.
 Two independent ways open it: a touch on this Mac, daily, and a passphrase typed, which works on
 any machine, so a dead or lost Mac never closes the store. No agent makes, sees or types either.
 Both wrappings are made by the operator in a Terminal of their own, in the controller account,

@@ -20,13 +20,21 @@ and every `--replace` ask for the ref typed back on a terminal: a typo guard aga
 overwriting the wrong value, not a security control (any pseudo-terminal passes it). One
 stderr line per call: `secret <op> <ref> <outcome>`.
 
-Exit: 0 ok, 1 failure, 2 usage or refused, 3 missing, 4 locked, denied or unreachable.
+`hold -- COMMAND [ARG ...]` opens the store once, runs COMMAND with it held and lets go when
+COMMAND has ended, so a script that calls the product many times is asked once.
+
+Exit: 0 ok, 1 failure, 2 usage or refused, 3 missing, 4 locked, denied or unreachable; `hold`
+exits as its command did, or with one of these where the command never ran.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
+import shutil
+import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -53,6 +61,9 @@ from .site import add_site_option, load_view, parts_of, site_directory, split_pa
 from .store import Store, open_store
 
 OK, FAILED, USAGE, MISSING, UNAVAILABLE = 0, 1, 2, 3, 4
+# What `hold` passes on to its command, and what the terminal sends the command itself.
+PASSED_ON = (signal.SIGTERM, signal.SIGHUP)
+THE_COMMANDS = (signal.SIGINT, signal.SIGQUIT)
 
 
 class Refused(Exception):
@@ -375,6 +386,69 @@ def cmd_init_store(store: Store, args) -> str:
         raise Refused(str(exc)) from None
 
 
+def cmd_hold(store: Store, command: list[str]) -> int:
+    """The store open from before `command` starts until it has ended, however it ends; the
+    product's calls it makes find the store open and ask nothing. Returns its exit status, or
+    ends this process by the signal that ended it."""
+    if not command:
+        raise Refused("hold takes its command after --")
+    if shutil.which(command[0]) is None:  # before the prompt: nothing typed for a typing error
+        raise Refused(f"{command[0]}: no such program, or not executable")
+    previous = {n: signal.getsignal(n) for n in (*PASSED_ON, *THE_COMMANDS)}
+    try:
+        # While the store opens, an end goes through the exit handlers, and takes the unlock
+        # command along.
+        for number in PASSED_ON:
+            if previous[number] == signal.SIG_DFL:
+                signal.signal(number, lambda n, _frame: sys.exit(128 + n))
+        store.hold()
+        status = _run_held(command)
+    finally:
+        # A second Ctrl-C, TERM or hangup must not cut the closing short.
+        for number in previous:
+            signal.signal(number, signal.SIG_IGN)
+        store.release()
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    ended = f"ended by {signal.Signals(-status).name}" if status < 0 else f"exited {status}"
+    with contextlib.suppress(OSError):  # the terminal may be gone
+        _log("hold", "", "; ".join([f"the command {ended}", *store.at_rest()]))
+    if status >= 0:
+        return status
+    # The same end as the command's, for whoever waits for this process.
+    with contextlib.suppress(OSError, ValueError):  # KILL takes no handler and needs none
+        signal.signal(-status, signal.SIG_DFL)
+    os.kill(os.getpid(), -status)
+    return 128 - status
+
+
+def _run_held(command: list[str]) -> int:
+    """`command` on this process's terminal and in its process group, as a shell runs it; its
+    status as `Popen.wait` gives it. INT and QUIT are the command's: the terminal sends them
+    to it too, and passing them on would give it each twice. TERM and HUP are passed on, and
+    the wait goes on until the command has ended. A signal this process was started to ignore
+    stays ignored, in the command too."""
+    child: subprocess.Popen | None = None
+    early: list[int] = []
+
+    def passed_on(number, _frame) -> None:
+        if child is None:
+            early.append(number)
+        else:
+            child.send_signal(number)
+
+    for numbers, handler in ((PASSED_ON, passed_on), (THE_COMMANDS, lambda *_: None)):
+        for number in numbers:
+            if signal.getsignal(number) != signal.SIG_IGN:
+                signal.signal(number, handler)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    child = subprocess.Popen(command)
+    for number in early:
+        child.send_signal(number)
+    return child.wait()
+
+
 COMMANDS = {"init": cmd_init, "init-store": cmd_init_store, "put": cmd_put, "get": cmd_get,
             "exists": cmd_exists, "list": cmd_list, "rm": cmd_rm, "status": cmd_status,
             "check": cmd_check, "import": cmd_import, "slots": cmd_slots}
@@ -428,12 +502,20 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--map", required=True)
     s.add_argument("--from", dest="from_dir", required=True)
     s.add_argument("--apply", action="store_true", help="write; without it a dry run")
+    sub.add_parser("hold", usage="fundament secret hold [--site DIR] -- COMMAND [ARG ...]",
+                   help="open the store once, run COMMAND with it held, close it when COMMAND "
+                        "has ended (operator)")
     add_site_option(p, *sub.choices.values(), part=True)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
+    command: list[str] = []
+    if "--" in argv and "hold" in argv[:argv.index("--")]:
+        # `hold`'s command as it stands: argparse would read its options and `--` as its own.
+        at = argv.index("--")
+        argv, command = argv[:at], argv[at + 1:]
     try:
         args = parser().parse_args(argv)
     except SystemExit as exc:
@@ -448,6 +530,8 @@ def main(argv: list[str] | None = None) -> int:
             site = site_directory(args.site, part=True)
         except SettingsError as exc:
             raise Refused(str(exc)) from None
+        if args.op == "hold":
+            return cmd_hold(open_store(site), command)
         if args.op == "slots":
             outcome = cmd_slots(site)
         else:

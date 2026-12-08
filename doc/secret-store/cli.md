@@ -34,6 +34,7 @@ The command is the operator's; an agent never runs it against a store
 | `exists <ref>` | exit 0 when present, 3 when absent |
 | `list [prefix]` | the refs under a prefix |
 | `rm <ref>` | remove the ref and its public file |
+| `hold -- COMMAND [ARG ...]` | open the store once, run COMMAND with it held, close it when COMMAND has ended ([One opening for a script](#one-opening-for-a-script)) |
 | `status [--remote]` | each provider's state |
 | `check` | the path rule (`Store.boundary`), then the findings of `Store.check`; fails when there is one; prints `Store.walk_warnings` to stderr without changing the exit code |
 | `slots` | the slots the model derives, one line each: the ref, `kind=`, `gate=`, `generator=` (`-` for none), `required=yes\|no` and, for a slot whose generator makes a pair, `public=` the public file's path; reads the site only: no store is opened, no provider read, nothing written, so it runs before a store or a `secrets:` key exists |
@@ -52,6 +53,48 @@ when the store is opened, with the "store unavailable" exit code
 ([index.md#controller-settings](index.md#controller-settings)); so do a store
 of another repository, one that records none, and one still under the bare
 site name ([index.md#whose-store-it-is](index.md#whose-store-it-is)).
+
+## One opening for a script
+
+A [store closed between runs](providers.md#closed-between-runs) asks at every command that opens
+it. A script that makes many such calls is run under one hold:
+
+```
+fundament secret hold --site <site dir> -- <script> [argument ...]
+```
+
+`hold` opens the store as any command does (one touch or one passphrase, on the terminal), runs
+COMMAND, and when COMMAND has ended lets go, so that the store closes unless another run holds
+it. The calls of the product that COMMAND makes for this store, in COMMAND itself or in what it
+starts, find the store open and ask nothing; a call for another site's store asks as ever.
+Everything after the first `--` is COMMAND's, run without a shell, on the same terminal, with the
+caller's environment (and `FUNDAMENT_STORE_HELD`, which names the clone). A hold lasts as long as
+its command and no longer: no daemon, no timeout.
+
+| How it ends | `hold`'s exit | The store |
+|---|---|---|
+| COMMAND exits | COMMAND's status | closed |
+| a signal ends COMMAND | ends by the same signal | closed |
+| Ctrl-C or Ctrl-\\ in the terminal | the terminal sends it to both; `hold` passes none on, and goes on as long as COMMAND does | closed when COMMAND has ended |
+| `INT` or `QUIT` sent to `hold` alone | nothing happens: they are the command's to answer | open while COMMAND runs |
+| `TERM` or `HUP` sent to `hold` | passed on to COMMAND; `hold` waits for it | closed when COMMAND has ended |
+| the terminal is closed | as `HUP` | closed |
+| `KILL` to `hold` | none of its own | closed within a moment by the watcher, under COMMAND, which goes on: its next call asks again |
+| the watcher killed too, or the machine switched off | | stays open; the next command that opens it says so and closes it at its end, or `git-crypt lock` in the clone |
+
+The last line on the terminal is `secret hold - the command <how it ended>; the git-crypt store is
+closed`; `still open` there means another run holds it, or a line above says why it could not be
+locked; `left open between runs` means the store is not one that closes.
+
+COMMAND is not run where the store does not open: no terminal to ask on, a refused or wrong
+passphrase (exit 4), an agent session (exit 4), a COMMAND that is not there or not executable
+(exit 2, nothing asked).
+
+**What a script has to know.** For the whole hold the store is readable to the account, the time
+the script waits for a person included. What COMMAND leaves running when it ends holds nothing:
+the store closes under it, so a script waits for what it starts. A `TERM` sent to `hold` goes to
+COMMAND alone, not to what COMMAND runs. A script that checks that the store is closed does so
+after the hold, not inside it.
 
 ## Rules
 

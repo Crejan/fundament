@@ -74,8 +74,10 @@ def close_if_last(gitdir: Path, root: Path) -> str | None:
     with open(gitdir / OPEN, "a+") as handle:
         if not _try(handle, fcntl.LOCK_EX) or state(root) != "open":
             return None
+        # A session of its own: a Ctrl-C or a hangup of the terminal never cuts a lock short.
         done = subprocess.run(["git-crypt", "lock"], cwd=root, env=git_env(os.environ),
-                              capture_output=True, text=True, check=False)
+                              capture_output=True, text=True, check=False,
+                              start_new_session=True)
     if done.returncode != 0:
         why = " ".join(done.stderr.split()) or f"git-crypt lock exited {done.returncode}"
         return f"the store stays open: {why}"

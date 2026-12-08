@@ -405,6 +405,15 @@ class Store:
     def status(self, *, remote: bool = False) -> dict[str, Status]:
         return {t: p.status(remote=remote) for t, p in self.providers.items()}
 
+    def hold(self) -> None:
+        """Every provider opens now and stays open until `release` (`Provider.hold`)."""
+        for provider in self.providers.values():
+            provider.hold()
+
+    def at_rest(self) -> list[str]:
+        """How each provider's store lies after `release` (`Provider.at_rest`)."""
+        return [line for provider in self.providers.values() if (line := provider.at_rest())]
+
     def release(self) -> None:
         """Every provider lets go of what it holds open (`Provider.release`); a command that
         needs the store for a part of its run calls it when that part is done."""
