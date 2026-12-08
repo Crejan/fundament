@@ -11,3 +11,4 @@ Traps:
 - nut_halt_command is the arm switch: empty logs and stays up.
 - The hook that powers the UPS off is diverted: this host is not the UPS's only load.
 - A wrong SNMPv3 identity fails the driver, not the play.
+- The converge compares node_exporter's live fast timer with nut_psu_collector_seconds: change both.

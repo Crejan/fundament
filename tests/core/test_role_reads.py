@@ -21,7 +21,6 @@ ENVIRONMENT = jinja2.Environment(extensions=["jinja2.ext.do", "jinja2.ext.loopco
 EXEMPT = {
     ("host_kit", "host_kit_unit"): "the argument of tasks/restart_stale.yml, the including "
                                    "task's to pass",
-    ("nut", "nut_fast_cadence"): "a known fault: the task that reads the live timer is missing",
 }
 
 

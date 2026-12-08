@@ -24,17 +24,44 @@
       Raise it, or lower nut_upsc_timeout, nut_decide_debounce_seconds or
       nut_halt_timeout.
 
+# The bound on psu.prom's age rests on the interval of the timer node_exporter owns, so it is
+# read off the host. A dry run writes no timer, so there it would judge the old one or none.
+- name: Say that the real run checks the collector timer's interval
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run compares the interval of node-exporter-collectors-fast.timer
+      with nut_psu_collector_seconds ({{ nut_psu_collector_seconds }}s)
+  when: ansible_check_mode
+
+- name: Read the interval of the collector timer
+  ansible.builtin.command:
+    argv: [systemctl, show, --property=TimersMonotonic, node-exporter-collectors-fast.timer]
+  register: nut_fast_timer
+  changed_when: false
+  when: not ansible_check_mode
+
+# The sum reads minutes and seconds: anything longer is refused rather than misread.
 - name: Assert the live collector timer matches the interval the bound is derived from
+  vars:
+    # One line per trigger, as `{ OnUnitActiveUSec=1min ; next_elapse=... }`; none at all,
+    # and exit 0, where the host has no such timer.
+    nut_fast_cadence: >-
+      {{ nut_fast_timer.stdout | regex_search('(?<=OnUnitActiveUSec=)[^;]*[^; ]')
+         | default('', true) }}
   ansible.builtin.assert:
     that:
+      - nut_fast_cadence is match('([0-9]+min)?( ?[0-9]+s)?\\Z')
       - >-
         ((nut_fast_cadence | regex_search('([0-9]+)min', '\\1') | default(['0'], true) | first | int) * 60
          + (nut_fast_cadence | regex_search('([0-9]+)s\\b', '\\1') | default(['0'], true) | first | int))
         == (nut_psu_collector_seconds | int)
     fail_msg: >-
-      node-exporter-collectors-fast.timer runs at {{ nut_fast_cadence }}, but
-      nut_psu_max_age_seconds derives from {{ nut_psu_collector_seconds }}s. Converge
-      node_exporter here: psu.prom would be older than the bound on every second decision.
+      node-exporter-collectors-fast.timer
+      {{ ('runs at ' ~ nut_fast_cadence) if nut_fast_cadence else 'has no interval on this host' }},
+      but nut_psu_max_age_seconds derives from {{ nut_psu_collector_seconds }}s: psu.prom would
+      be older than the bound. Converge node_exporter here, or set nut_psu_collector_seconds to
+      the fast interval it is given.
+  when: not ansible_check_mode
 
 - name: Install NUT and the SNMP driver
   ansible.builtin.apt:
