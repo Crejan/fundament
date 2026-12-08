@@ -1046,7 +1046,7 @@ A site without `mac_backup` on an enabled person sees no change. A site with one
 | File or step | Change |
 |---|---|
 | `fundament check` | one `finding:` line that names `client_release`'s tag |
-| the pinned `pledge` | check that it is built from the approval tools' commit `3b2686c` or later, as the finding's page says; where it is not, pin one that is before the next `person invite` |
+| the pinned `pledge` | check that it is built from the approval tools' commit `352ee842` or later, as the finding's page says; where it is not, pin one that is before the next `person invite` |
 | `acknowledged.yml` | once checked, the line with the release's commit as its reason; every new pin of `pledge` asks again |
 
 ### The issuer serves around what is not there, and a push arrives as the hub's address
