@@ -105,13 +105,27 @@ wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the 
 # The operator's controller: the CLI wheel as a uv tool, with its docs extra (zensical, for
 # `fundament doc --serve`), the intake and iso wheels (their commands) and the model and store
 # wheels from the same dist/, so `fundament` is on PATH outside any checkout and the release
-# root is the wheel's own package data. uv's own tool directory, not the .cache/ redirect
-# above: a tool under the checkout would go with the worktree. The one make target a site
-# needs. The wheel's name is expanded when the recipe runs, after `wheels` built it: a shell
-# glob cannot carry the `[docs]` suffix.
+# root is the wheel's own package data. uv's own tool and Python directories, not the .cache/
+# redirects above: a tool under the checkout would go with the worktree, and so would the
+# interpreter it runs on. The one make target a site needs. The wheel's name is expanded when
+# the recipe runs, after `wheels` built it: a shell glob cannot carry the `[docs]` suffix.
+# The interpreter is the one .python-version names, never the first python3 on PATH (on a Mac
+# that is Apple's 3.9). uv takes it from PATH or its own Python directory and downloads none
+# here: the build above did not need one either, and a controller account may have no route
+# for it. `make install/interpreter` runs first so a missing one stops before the build.
+PYTHON_VERSION := $(shell cat .python-version)
+UV_OWN := env -u UV_TOOL_DIR -u UV_PYTHON_INSTALL_DIR
+
+.PHONY: install/interpreter
+install/interpreter:
+	@$(UV_OWN) uv python find --system $(PYTHON_VERSION) >/dev/null 2>&1 || { \
+	  echo "install: no Python $(PYTHON_VERSION) (the interpreter .python-version names) on PATH or in uv's own Python directory; nothing is downloaded for it. Install it, then run make install again: brew install python@$(PYTHON_VERSION) (a Mac), or uv python install $(PYTHON_VERSION)" >&2; \
+	  exit 2; }
+
 .PHONY: install
-install: wheels ## Install the CLI with its docs extra and the intake and iso commands from the built wheels as a uv tool: `fundament` on PATH, outside any checkout (DIST=<dir> as for wheels)
-	env -u UV_TOOL_DIR uv tool install --reinstall --find-links $(DIST) \
+install: install/interpreter wheels ## Install the CLI with its docs extra and the intake and iso commands from the built wheels as a uv tool on the interpreter .python-version names: `fundament` on PATH, outside any checkout (DIST=<dir> as for wheels)
+	$(UV_OWN) uv tool install --reinstall --python $(PYTHON_VERSION) --no-python-downloads \
+		--find-links $(DIST) \
 		--with $(DIST)/fundament_intake-*.whl --with $(DIST)/fundament_iso-*.whl \
 		"$(wildcard $(DIST)/fundament_cli-*.whl)[docs]"
 

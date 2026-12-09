@@ -17,6 +17,15 @@ its docs under `<dir>/docs/product/`, this page among them.
 
 ## Build and install
 
+Preconditions, all found on the controller account's own `PATH`
+([new-controller.md](new-controller.md#the-accounts-own-path)): `git`, `make`, `uv` (on a Mac
+Homebrew's, `brew install uv`: the installer script of uv's authors puts it under `~/.local/bin` of
+the account that ran it, which the controller account does not read) and the Python that the
+product's `.python-version` names (on a Mac `brew install python@3.14` for 3.14; the system's
+`python3` is Apple's 3.9 and plays no part). `make install` stops before it builds anything where
+that Python is on neither `PATH` nor uv's own Python directory, and names the install command; it
+downloads none.
+
 The operator's step, in the product checkout at the commit the site is to run:
 
 ```
@@ -33,15 +42,20 @@ records the checkout's commit, and whether its tree held uncommitted changes, in
 `fundament_cli/build-info.json`), then
 
 ```
-env -u UV_TOOL_DIR uv tool install --reinstall --find-links dist \
+env -u UV_TOOL_DIR -u UV_PYTHON_INSTALL_DIR uv tool install --reinstall \
+    --python <the version of .python-version> --no-python-downloads --find-links dist \
     --with dist/fundament_intake-*.whl --with dist/fundament_iso-*.whl \
     "dist/fundament_cli-<version>-py3-none-any.whl[docs]"
 ```
 
-into uv's own tool directory (the Makefile points `UV_TOOL_DIR` into the checkout's `.cache/`, and
-`env -u` drops that), so `fundament` is on `PATH` outside any checkout, with the intake commands,
-`fundament iso` and the `docs` extra, zensical, which `fundament doc --serve` and `--build` run
-([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli)).
+into uv's own tool directory (the Makefile points `UV_TOOL_DIR` and `UV_PYTHON_INSTALL_DIR` into
+the checkout's `.cache/`, and `env -u` drops both), on the interpreter `--python` names: without it
+uv takes the first `python3` on `PATH`, which on a Mac is Apple's 3.9 and cannot install the
+package. `--no-python-downloads` keeps uv from fetching an interpreter the controller account
+may have no route for; where none is found, uv's own refusal names the version, and `make install`
+checks first and says how to install it. So `fundament` is on `PATH` outside any checkout, with the
+intake commands, `fundament iso` and the `docs` extra, zensical, which `fundament doc --serve` and
+`--build` run ([../converge/index.md#installing-the-cli](../converge/index.md#installing-the-cli)).
 `--reinstall` moves an installed tool to a rebuilt wheel of the same version. The `[docs]` suffix
 takes the wheel's file name, not a glob; the Makefile expands it after the build.
 
@@ -52,7 +66,8 @@ takes the wheel's file name, not a glob; the Makefile expands it after the build
 - `make wheels DIST=<dir>` puts the wheels into another directory; the rest of the build still
   writes into the checkout. The product has no form that builds without writing into it.
 - On a controller without the checkout: copy `dist/` over and run the same `uv tool install`
-  there (without `env -u UV_TOOL_DIR` where nothing set it); `uv` takes the public dependencies
+  there (without `env -u ...` where nothing set them, and with `--python` naming the version the
+  release was built on: `fundament-cli`'s `requires-python` is `>=3.12`); `uv` takes the public dependencies
   from its index, zensical among them. After that, nothing of the docs needs the network.
 - An install without the `docs` extra (one made before it was part of `make install`) lacks
   zensical: `fundament doc --serve` and `--build` say so and exit 2, and

@@ -306,7 +306,15 @@ def controller_account_half(hand: Hand, a) -> None:
                                   a.commit]).returncode == 0, f"checkout of {a.commit}")
             hand.expect(not hand.out(["git", "-C", str(checkout), "status", "--porcelain"]),
                         "the product checkout is clean")
-            hand.expect(hand.stream(["make", "install"], cwd=str(checkout)) == 0, "make install")
+            installed = hand.stream(["make", "install"], cwd=str(checkout)) == 0
+            hint = ""
+            if not installed:
+                python = (checkout / ".python-version").read_text().strip()
+                hint = (f"the install runs on Python {python} (the product's .python-version), "
+                        "taken from this account's PATH or uv's own directory and never "
+                        f"downloaded: in the operator's account, brew install python@{python}, "
+                        "then run this command again")
+            hand.expect(installed, "make install", hint=hint)
             have = installed_commit(hand, fundament)
             hand.expect(bool(have) and (a.commit.startswith(have) or have.startswith(a.commit)),
                         f"fundament --version names commit {a.commit}", have or "no commit named")

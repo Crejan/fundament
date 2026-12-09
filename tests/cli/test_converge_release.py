@@ -307,6 +307,95 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
     assert p.stdout.startswith("None ") and "fundament_cli/collections" in p.stdout
 
 
+def _controller_path(tmp_path: Path, *, first: Path | None, repo_python: Path | None) -> dict:
+    """The environment of a controller account for `make install`: uv, make's own tools, a
+    `python3` that is not the repository's first on PATH (Apple's on a Mac, which is 3.9; a
+    real interpreter of another version stands in, which is all uv's discovery sees of it) and
+    the repository's interpreter later, as Homebrew's `python3.14` is. uv's own Python and
+    tool directories and the Makefile's redirect are empty, so nothing managed answers."""
+    bins = tmp_path / "path"
+    first_dir, later_dir, tools_dir = bins / "first", bins / "later", bins / "tools"
+    for d in (first_dir, later_dir, tools_dir):
+        d.mkdir(parents=True)
+    for tool in ("uv", "env", "cat"):
+        (tools_dir / tool).symlink_to(shutil.which(tool))
+    if first:
+        (first_dir / "python3").symlink_to(first)
+    if repo_python:
+        (later_dir / f"python{(ROOT / '.python-version').read_text().strip()}").symlink_to(
+            repo_python)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("UV_") and k != "VIRTUAL_ENV"}
+    return {**env, "PATH": f"{first_dir}:{later_dir}:{tools_dir}",
+            "XDG_DATA_HOME": str(tmp_path / "data"),
+            # The Makefile's own redirect of managed interpreters into the checkout: empty, as
+            # on a controller where `make sync` found the named one on PATH and fetched none.
+            "UV_PYTHON_INSTALL_DIR": str(tmp_path / "managed"),
+            "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR", str(ROOT / ".cache" / "uv")),
+            "UV_TOOL_BIN_DIR": str(tmp_path / "bin")}
+
+
+def _interpreters() -> tuple[Path, Path] | None:
+    """The repository's interpreter (the one this test run is on, which the lock and
+    .python-version agree on) and another one the package accepts, as uv finds it on this
+    host; None where the host has no such pair."""
+    wanted = (ROOT / ".python-version").read_text().strip()
+    if f"{sys.version_info[0]}.{sys.version_info[1]}" != wanted:
+        return None
+    listing = subprocess.run([shutil.which("uv"), "python", "list", "--only-installed",
+                              "--output-format", "json"], capture_output=True, text=True)
+    if listing.returncode != 0:
+        return None
+    other = next((Path(i["path"]) for i in json.loads(listing.stdout)
+                  if i.get("path") and (i["version_parts"]["major"], i["version_parts"]["minor"])
+                  >= (3, 12) and (i["version_parts"]["major"], i["version_parts"]["minor"])
+                  != sys.version_info[:2]), None)
+    return (Path(sys.executable).resolve(), other) if other else None
+
+
+def test_the_release_installs_under_the_interpreter_the_repository_names(tmp_path):
+    """`the_release_installs_under_the_interpreter_the_repository_names`: the first python3
+    on the controller's PATH is not the one .python-version names (on a Mac, Apple's 3.9 came
+    first and the install failed), and the tool is built on the named one. Modelled: a real
+    interpreter of another version first on PATH as `python3`, the named one later as
+    `python<version>`, no managed interpreter. Not modelled: Apple's 3.9 itself, Homebrew's
+    layout. The public dependencies come from the index; where it is denied, the test skips."""
+    dist = ROOT / "dist"
+    pair = _interpreters() if shutil.which("uv") else None
+    if pair is None or not list(dist.glob("fundament_cli-*.whl")) or shutil.which("make") is None:
+        pytest.skip("uv, make, the wheels of `make wheels` in dist/ and two interpreters "
+                    "(the repository's and another) are needed")
+    repo_python, other = pair
+    env = _controller_path(tmp_path, first=other, repo_python=repo_python)
+    # -o wheels: the wheels are built already; the target under test is the install.
+    r = subprocess.run([shutil.which("make"), "-o", "wheels", "install"], capture_output=True,
+                       text=True, env=env, cwd=ROOT)
+    if r.returncode != 0 and (why := _index_unreachable(env)):
+        pytest.skip(f"the install needs the index, which this host cannot reach: {why}")
+    assert r.returncode == 0, r.stderr
+    python = tmp_path / "data" / "uv" / "tools" / "fundament-cli" / "bin" / "python"
+    wanted = (ROOT / ".python-version").read_text().strip()
+    out = subprocess.run([str(python), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+                         capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == wanted
+
+
+def test_install_without_the_repositorys_interpreter_stops_naming_the_fix(tmp_path):
+    """No interpreter of the named version on PATH or in uv's directory: `make install` stops
+    before it builds anything, says which version and how to get it, and downloads none."""
+    if shutil.which("uv") is None or shutil.which("make") is None:
+        pytest.skip("uv and make are needed")
+    env = _controller_path(tmp_path, first=None, repo_python=None)
+    r = subprocess.run([shutil.which("make"), "install"], capture_output=True, text=True,
+                       env=env, cwd=ROOT)
+    wanted = (ROOT / ".python-version").read_text().strip()
+    assert r.returncode == 2
+    assert f"no Python {wanted}" in r.stderr and "nothing is downloaded" in r.stderr
+    assert f"brew install python@{wanted}" in r.stderr and f"uv python install {wanted}" in r.stderr
+    assert not (tmp_path / "data" / "uv" / "python").exists()  # no interpreter was fetched
+    assert "uv build" not in r.stdout  # stopped before the build
+
+
 def _kit(tmp_path: Path, *, wheel: bool = True, lock: bool = True) -> Path:
     root = tmp_path / "collections"
     files = root / release.KIT

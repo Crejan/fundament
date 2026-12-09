@@ -43,6 +43,15 @@ first leaves its clone behind: [end it](#end-a-store-clone-in-the-operators-acco
 store open. The two accounts keep that session from reading the controller's files, not from this
 ([the decision](../adr/controller-keeps-its-tools-under-homebrews-prefix.md)).
 
+**Preconditions.** The tools the account finds on its own PATH
+([below](#the-accounts-own-path)), from Homebrew on a Mac, installed in the operator's account
+before the script runs: `brew install git-crypt age uv python@3.14` (3.14 is what the product's `.python-version` names
+now; `git` and `make` come with the command line tools). `uv` has to be Homebrew's:
+one put under the operator's `~/.local/bin` by uv's own installer is not on the controller's PATH.
+The release is installed on the Python that `.python-version` names, never on the first `python3`
+(Apple's 3.9); the script's `make install` step stops where it is missing and says so
+([install-release.md](install-release.md#build-and-install)).
+
 **Run it.** A hand step of more than one command is a script with its checks, its cleanup and one
 log. In the operator's own account, as an administrator, in the product's checkout at the commit
 the site pins, on the Mac (the interpreter is the command line tools' `python3`):
