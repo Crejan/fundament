@@ -59,13 +59,32 @@ if args[:2] == ["storage", "show"] or args[:2] == ["storage", "list"]:
 if args[:2] == ["admin", "init"]:
     log("init")
     done()
+if args[0] == "list":
+    # `incus list` names the instances; `pct list` prints a header and a row per vmid.
+    if state.get("list_error"):
+        done(1, err="Error: " + state["list_error"] + "\n")
+    if sys.argv[0].endswith("pct"):
+        rows = ["VMID       Status     Lock         Name"] + [
+            "%-10s %-10s %-12s %-20s" % (101, "running", "", "box")] * state["exists"]
+        done(out="".join(row + "\n" for row in rows) if state["exists"] else "")
+    done(out="box\n" * state["exists"])
 if args[0] in ("info", "status"):
+    if state.get("status_error") or not state["exists"]:
+        done(1, err="Error: " + (state.get("status_error") or "not found") + "\n")
     up = state["running"]
     done(out=("Status: " + ("RUNNING" if up else "STOPPED") if args[0] == "info"
               else "status: " + ("running" if up else "stopped")) + "\n")
 if args[:3] == ["config", "device", "list"]:
     done(out="eth0\n")
+if args[:3] == ["config", "device", "set"]:
+    log("nic set")
+    done()
+if args[0] in ("init", "create"):
+    log("create")
+    done()
 if args[:3] == ["config", "device", "get"]:
+    if state.get("mac_error"):
+        done(1, err="Error: " + state["mac_error"] + "\n")
     done(out="02:00:00:00:00:01\n")
 if args[:3] == ["config", "device", "show"]:
     done(out="{}\n")
@@ -125,13 +144,15 @@ done()
 
 
 def _converge(tmp: Path, role: str, include: str, variables: dict, state: dict,
-              *args: str, only: tuple[str, str] | None = None
+              *args: str, only: tuple[str, str] | None = None, tasks: list | None = None
               ) -> tuple[subprocess.CompletedProcess, list[str]]:
     """`tasks/<include>` of the role as it stands, or only the tasks of it from `only[0]` to
     `only[1]`, and what the stand-in was asked to do."""
     copy = tmp / "roles" / role
     shutil.copytree(ROLES / role, copy)
     (copy / "meta" / "argument_specs.yml").unlink()
+    if tasks is not None:
+        (copy / "tasks" / include).write_text(yaml.safe_dump(tasks, width=1000, sort_keys=False))
     if only:
         tasks = yaml.safe_load((copy / "tasks" / include).read_text())
         names = [task["name"] for task in tasks]
@@ -180,8 +201,8 @@ CONVERGED = {
 
 
 def _guest(**state) -> dict:
-    return {"running": True, "boot_asks": 0, "boot_end": "running", "python": True, "sshd": True,
-            "files": {**CONVERGED, **_ruled()}, **state}
+    return {"exists": True, "running": True, "boot_asks": 0, "boot_end": "running", "python": True,
+            "sshd": True, "files": {**CONVERGED, **_ruled()}, **state}
 
 
 def _ruled() -> dict:
@@ -287,3 +308,53 @@ def test_incus_is_initialised_only_where_the_pool_is_not_there(tmp_path, pools, 
     if error:
         assert "Check whether the storage pool exists" in done.stdout
         assert error in done.stdout
+
+
+def _exists_read(tmp: Path, role: str, state: dict, include: str = "guest.yml"):
+    """The tasks of the role that decide whether the guest exists, up to its create."""
+    copy_of = yaml.safe_load((ROLES / role / "tasks" / include).read_text())
+    names = [task["name"] for task in copy_of]
+    last = ("Create {{ _ct.name }}" if include == "guest.yml"
+            else "Say that {{ _ct.name }} is not built yet")
+    upto = [t for t in copy_of[:names.index(last) + 1]
+            if "ansible.builtin.include_tasks" not in t]
+    guest = {"name": "box", "hostname": "box", "mac": "02:00:00:00:00:01", "proxies": [],
+             "mounts": [], "received": [], "features": [], "nics": [], "nameservers": [],
+             "search": [], "swap": None, "disk": 0, "storage": "", "vcpus": 0, "memory": 0,
+             "onboot": True, "unprivileged": True, "host_key": {},
+             "image": {"name": "box", "source": "images:debian/13"}}
+    variables = {"_ct": guest, "_vmid": "101", "_ct_template": "debian.tar.zst",
+                 f"{role}_storage": "local", f"{role}_template_storage": "local",
+                 f"{role}_cores": 1, f"{role}_memory": 512, f"{role}_disk": 8}
+    return _converge(tmp, role, include, variables, state, tasks=upto)
+
+
+@pytest.mark.parametrize("role", CONTAINERS)
+@pytest.mark.parametrize("failure", ["list_error", "status_error"])
+def test_a_guest_read_that_fails_is_not_a_missing_guest(tmp_path, role, failure):
+    done, log = _exists_read(tmp_path, role, _guest(**{failure: "the daemon is restarting"}))
+    assert done.returncode != 0, done.stdout
+    assert "the daemon is restarting" in done.stdout, done.stdout
+    assert "create" not in log, log
+
+
+@pytest.mark.parametrize("role", CONTAINERS)
+@pytest.mark.parametrize("exists", [True, False], ids=["listed", "not-listed"])
+def test_a_guest_is_created_only_where_the_list_does_not_name_it(tmp_path, role, exists):
+    done, log = _exists_read(tmp_path, role, _guest(exists=exists))
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert ("create" in log) is not exists, log
+
+
+def test_the_home_mounts_do_not_take_a_failed_list_for_a_guest_not_built(tmp_path):
+    done, _ = _exists_read(tmp_path, "lxc_container",
+                           _guest(list_error="the daemon is restarting"), "home_mounts.yml")
+    assert done.returncode != 0, done.stdout
+    assert "the daemon is restarting" in done.stdout, done.stdout
+
+
+def test_a_mac_read_that_fails_re_syncs_no_nic(tmp_path):
+    done, log = _one(tmp_path, "incus_container", _guest(mac_error="the daemon is restarting"))
+    assert done.returncode != 0, done.stdout
+    assert "the daemon is restarting" in done.stdout, done.stdout
+    assert "nic set" not in log, log

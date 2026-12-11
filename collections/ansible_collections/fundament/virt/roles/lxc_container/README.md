@@ -6,7 +6,8 @@ reboot when features or devices changed, bootstrap over `pct exec` (python3, ssh
 key, the sshd drop-in), the inbound firewall from outside. The guest's own converge is its own host's
 profile, in a later tier; `pct exec` is only for what must precede the first ssh. Nothing in a guest
 is read or written before it says its boot has ended (`doc/virt.md`), and a read it does not answer
-fails the run, never counts as "not there".
+fails the run, never counts as "not there". The same holds for the guest itself: it is absent where
+`pct list` does not name its vmid, and a failed list or status read fails the run.
 A guest whose record says `operator_run` (presence on-demand) is created with onboot 0 and
 started only when created; a stopped one stays stopped: its config is reconciled, its resolver,
 bootstrap and firewall wait for a converge that finds it running, and it is never rebooted.

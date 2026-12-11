@@ -24,20 +24,21 @@ def forward_limit_rules(limits):
 
 
 def forward_limit_plan(saved, rules):
-    """{current, jump, changed}: the chain as it stands, whether PREROUTING jumps to it, and
-    whether the chain (or, where it holds rules, its jump) differs from `rules`."""
+    """{current, jumps, changed}: the chain as it stands, how often PREROUTING jumps to it, and
+    whether the chain differs from `rules`, a jump is surplus or, with rules, none is there."""
     lines = [line.strip() for line in (saved or "").splitlines()]
     current = [line for line in lines if line.startswith(f"-A {CHAIN} ")]
-    jump = JUMP in lines
-    return {"current": current, "jump": jump,
-            "changed": current != list(rules or []) or bool(rules and not jump)}
+    jumps = lines.count(JUMP)
+    return {"current": current, "jumps": jumps,
+            "changed": current != list(rules or []) or jumps > 1 or bool(rules and not jumps)}
 
 
-def forward_limit_restore(rules, jump):
+def forward_limit_restore(rules, jumps):
     """The input of `iptables-restore --noflush`: the chain emptied and refilled in one commit,
-    and the jump to it inserted first where PREROUTING has none."""
+    and one jump to it: inserted first where PREROUTING has none, the surplus deleted."""
     head = ["*mangle", f":{CHAIN} - [0:0]", f"-F {CHAIN}"]
-    entry = [] if jump else [f"-I PREROUTING 1 -j {CHAIN}"]
+    entry = ([f"-D PREROUTING -j {CHAIN}"] * (jumps - 1) if jumps
+             else [f"-I PREROUTING 1 -j {CHAIN}"])
     return "\n".join([*head, *entry, *(rules or []), "COMMIT", ""])
 
 

@@ -14,15 +14,23 @@
     msg: "check mode: iptables is not installed yet; the real run builds the forward limit chain"
   when: ansible_check_mode and _incus_host_limit_install is changed
 
-# A missing iptables-save reads as no chain: nothing of this role's to retire.
+# A host that never had a limit may have no iptables-save: nothing of this role's to retire.
+# Where the program is there, a read that fails fails the run: read as "no chain", it would put
+# a second jump into PREROUTING, or leave a retired limit standing.
+- name: Look for iptables-save
+  ansible.builtin.stat:
+    path: /usr/sbin/iptables-save
+  register: _incus_host_limit_tool
+
 - name: Read the forward limit chain as it stands
   ansible.builtin.command:
     argv: [iptables-save, -t, mangle]
   register: _incus_host_limit_saved
   changed_when: false
-  failed_when: false
   check_mode: false
-  when: not (ansible_check_mode and _incus_host_limit_install is changed)
+  when:
+    - not (ansible_check_mode and _incus_host_limit_install is changed)
+    - _incus_host_limit_tool.stat.exists
 
 - name: Decide whether the chain changes
   ansible.builtin.set_fact:
@@ -33,7 +41,9 @@
 - name: Say how the real run rebuilds the forward limit chain
   ansible.builtin.debug:
     msg: "{{ ['iptables-restore --noflush: mangle chain fundament-forward'
-               ~ ('' if _incus_host_limit_plan.jump else ', jumped to from PREROUTING')]
+               ~ (', jumped to from PREROUTING' if _incus_host_limit_plan.jumps == 0
+                  else ', its surplus jumps from PREROUTING deleted' if _incus_host_limit_plan.jumps > 1
+                  else '')]
              + (_incus_host_limit_plan.current | map('regex_replace', '^', 'was: ') | list)
              + (_incus_host_limit_rules | map('regex_replace', '^', 'now: ') | list) }}"
   when: [ansible_check_mode, &limit_when _incus_host_limit_plan.changed]
@@ -45,7 +55,7 @@
     argv: [iptables-restore, -w, --noflush]
     stdin: >-
       {{ _incus_host_limit_rules
-         | fundament.virt.forward_limit_restore(_incus_host_limit_plan.jump) }}
+         | fundament.virt.forward_limit_restore(_incus_host_limit_plan.jumps) }}
   when: *limit_when
   changed_when: true
 

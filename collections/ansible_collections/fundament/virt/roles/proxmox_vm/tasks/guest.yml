@@ -1,11 +1,23 @@
 ---
+# "Does not exist" is what the list says by not naming the vmid, never a read that failed.
 - name: "Check whether {{ _vm.name }} exists"
+  ansible.builtin.command:
+    argv: [qm, list]
+  register: _vm_list
+  changed_when: false
+  check_mode: false
+
+- name: "Note whether {{ _vm.name }} exists"
+  ansible.builtin.set_fact:
+    _vm_exists: "{{ _vmid in _vm_list.stdout_lines | map('split') | map('first') }}"
+
+- name: "Read the run state of {{ _vm.name }}"
   ansible.builtin.command:
     argv: [qm, status, "{{ _vmid }}"]
   register: _vm_status
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _vm_exists
 
 - name: "Fetch the image of {{ _vm.name }}"
   ansible.builtin.get_url:
@@ -14,7 +26,7 @@
     mode: '0644'
     checksum: "{{ ('sha256:' ~ _vm.image.sha256) if _vm.image.sha256 else omit }}"
   when:
-    - _vm_status.rc != 0
+    - not _vm_exists
     - "'://' in _source"
 
 - name: "Look for the image of {{ _vm.name }} on the node"
@@ -22,7 +34,7 @@
     path: "{{ _disk_image }}"
   register: _vm_image
   when:
-    - _vm_status.rc != 0
+    - not _vm_exists
     - _disk_image | length > 0
 
 - name: "Assert the image of {{ _vm.name }} is on the node"
@@ -31,7 +43,7 @@
     fail_msg: "{{ _disk_image }} is not on this node; the image's source names it there."
     quiet: true
   when:
-    - _vm_status.rc != 0
+    - not _vm_exists
     - _disk_image | length > 0
 
 # A guest whose resolver is its mesh client's gets none from the product.
@@ -80,7 +92,7 @@
       {{ ('disk imported from ' ~ _disk_image) if _disk_image else ((_vm.disk or proxmox_vm_disk) ~ ' GB disk') }},
       {{ _vm.nics | length }} NIC(s){{ (', ISO ' ~ _iso) if _iso else '' }})
   register: _vm_created_said
-  when: [ansible_check_mode, _vm_status.rc != 0]
+  when: [ansible_check_mode, not _vm_exists]
   changed_when: true
 
 # ide0 is the seed's or the drive's: q35 offers ide0 and ide2, and the install ISO owns ide2.
@@ -124,7 +136,7 @@
          + (['--searchdomain', _vm.search | first]
             if _vm.search and _vm.resolver_owner | default('product') == 'product' else []) }}
   register: _vm_created
-  when: _vm_status.rc != 0
+  when: not _vm_exists
   changed_when: true
 
 - name: "Say that the real run writes the startup order of {{ _vm.name }}"
@@ -228,10 +240,10 @@
 # a real start; `already running` stays tolerated for a VM started in between.
 - name: "Say that the real run starts {{ _vm.name }}"
   ansible.builtin.debug:
-    msg: "{{ _vm.name }}: qm start {{ _vmid }} ({{ 'new' if _vm_status.rc != 0 else _vm_status.stdout | trim }})"
+    msg: "{{ _vm.name }}: qm start {{ _vmid }} ({{ 'new' if not _vm_exists else _vm_status.stdout | trim }})"
   when:
     - ansible_check_mode
-    - &vm_start_when "'status: running' not in _vm_status.stdout"
+    - &vm_start_when "'status: running' not in _vm_status.stdout | default('')"
   changed_when: true
 
 - name: "Start {{ _vm.name }}"

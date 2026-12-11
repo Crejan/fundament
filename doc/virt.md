@@ -519,7 +519,10 @@ it meets the packet before the DNAT, with its original destination: per forward 
 prefix, then a `DROP` of everyone else to that address, protocol and port. The chain is the role's alone,
 compared with `iptables-save -t mangle` and rebuilt whole by one `iptables-restore --noflush` where it
 differs, so a forward or a source that left the model leaves the host; `netfilter-persistent save` then
-writes it to `rules.v4`, restored at boot before Incus starts. It runs before `incus_container`, so a
+writes it to `rules.v4`, restored at boot before Incus starts. A failed `iptables-save` fails the run; only
+a host without the program counts as without the chain. The rebuild leaves one jump: where `PREROUTING`
+holds more than one (`iptables-save -t mangle` lists `-A PREROUTING -j fundament-forward` twice), the
+surplus is deleted in the same restore and the saved rules follow, with or without a limit declared. It runs before `incus_container`, so a
 limited port is never published open. A forward with `from: any` writes no rule.
 
 `incus admin init --preseed` runs only where the pool's name is not in `incus storage list`; a daemon

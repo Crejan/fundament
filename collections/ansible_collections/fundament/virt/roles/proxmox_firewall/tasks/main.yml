@@ -29,12 +29,22 @@
       would lock it out. Add a flow to its ssh service in policy.yml.
   when: proxmox_firewall_enable == 'node'
 
+# Only a file that is not there goes unread. One that is there and cannot be read fails the
+# run: taken as absent, a file written by hand would be replaced.
+- name: Look for the datacenter's and the node's firewall files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: [/etc/pve/firewall/cluster.fw, /etc/pve/local/host.fw]
+  register: _proxmox_firewall_there
+
 - name: Read the datacenter's and the node's firewall files as they stand
   ansible.builtin.slurp:
-    src: "{{ item }}"
-  loop: [/etc/pve/firewall/cluster.fw, /etc/pve/local/host.fw]
+    src: "{{ item.item }}"
+  loop: "{{ _proxmox_firewall_there.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
   register: _proxmox_firewall_live
-  failed_when: false
 
 # A missing cluster.fw is off; a missing host.fw, or one without enable, is on (Proxmox's
 # defaults). The node's input changes only where both are on.
@@ -82,7 +92,7 @@
     _proxmox_firewall_mark: '^# fundament[.]virt[.]proxmox_firewall '
     _proxmox_firewall_held: >-
       {{ _proxmox_firewall_live.results | selectattr('content', 'defined')
-         | map(attribute='item') | list }}
+         | map(attribute='item.item') | list }}
     _proxmox_firewall_text: >-
       {{ _proxmox_firewall_live.results | map(attribute='content', default='')
          | map('b64decode') | list }}

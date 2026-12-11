@@ -22,20 +22,32 @@
   loop_control:
     label: "{{ item.src }}"
 
+# "Does not exist" is what the list says by not naming the vmid, never a read that failed.
 - name: "Check whether {{ _ct.name }} exists"
+  ansible.builtin.command:
+    argv: [pct, list]
+  register: _ct_list
+  changed_when: false
+  check_mode: false
+
+- name: "Note whether {{ _ct.name }} exists"
+  ansible.builtin.set_fact:
+    _ct_exists: "{{ _vmid in _ct_list.stdout_lines | map('split') | map('first') }}"
+
+- name: "Read the run state of {{ _ct.name }}"
   ansible.builtin.command:
     argv: [pct, status, "{{ _vmid }}"]
   register: _ct_status
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _ct_exists
 
 # Only for a guest that does not exist: a converge must not depend on the template cache, and
 # the image an existing guest was built from may have been pruned years ago. It names the file
 # the create below takes (`_ct_template`).
 - name: "Fetch the template of {{ _ct.name }}"
   ansible.builtin.include_tasks: template.yml
-  when: _ct_status.rc != 0
+  when: not _ct_exists
 
 - name: "Say that the real run creates {{ _ct.name }}"
   ansible.builtin.debug:
@@ -44,7 +56,7 @@
       {{ _ct.features | join(',') or '(none)' }}, {{ _ct.nics | length }} NIC(s){{ ''
       if _ct.host_key | length == 0 else ', then its bootstrap pushes the host key of '
       ~ _ct.host_key.ref }}; the guest does not exist yet, so the rest of the dry run skips it
-  when: [ansible_check_mode, _ct_status.rc != 0]
+  when: [ansible_check_mode, not _ct_exists]
   changed_when: true
 
 - name: "Create {{ _ct.name }}"
@@ -67,13 +79,13 @@
          + (['--net0', _ct_nets[0]] if _ct_nets else []) }}
   vars:
     _ct_nets: "{{ _ct.nics | map('fundament.virt.pct_net') | list }}"
-  when: _ct_status.rc != 0
+  when: not _ct_exists
   changed_when: true
 
 # A dry run creates nothing: a guest that does not exist yet has no config to read, no exec to
 # run and nothing to start, so the announcement above is all the dry run says of it.
 - name: "Reconcile, start, bootstrap and firewall {{ _ct.name }}"
-  when: _ct_status.rc == 0 or not ansible_check_mode
+  when: _ct_exists or not ansible_check_mode
   block:
     - name: "Read the config of {{ _ct.name }}"
       ansible.builtin.command:
@@ -286,13 +298,13 @@
     - name: "Say that the real run starts {{ _ct.name }}"
       ansible.builtin.debug:
         msg: >-
-          {{ _ct.name }}: pct start {{ _vmid }} ({{ 'new' if _ct_status.rc != 0 else _ct_status.stdout
+          {{ _ct.name }}: pct start {{ _vmid }} ({{ 'new' if not _ct_exists else _ct_status.stdout
           | trim }}{{ '; on-demand, started this once for its first bootstrap' if _ct.operator_run
           else '' }})
       register: _ct_start_said
       when:
         - ansible_check_mode
-        - &ct_start_when "'status: running' not in _ct_status.stdout and (not _ct.operator_run or _ct_status.rc != 0)"
+        - &ct_start_when "'status: running' not in _ct_status.stdout | default('') and (not _ct.operator_run or not _ct_exists)"
       changed_when: true
 
     - name: "Start {{ _ct.name }}"
@@ -312,8 +324,8 @@
           started nor stopped by a converge{{ '' if _ct_running else ', so its resolver, bootstrap
           and firewall wait for a converge while it runs (fundament.virt.guest_state starts it)' }}
       vars: &ct_running_vars
-        _ct_running: "{{ 'status: running' in _ct_status.stdout }}"
-      when: _ct.operator_run | bool and _ct_status.rc == 0
+        _ct_running: "{{ 'status: running' in _ct_status.stdout | default('') }}"
+      when: _ct.operator_run | bool and _ct_exists
 
     # Features and device lines apply at start only, and the guest's converge needs them live. A
     # hostname alone is no reason: it takes effect at the next start. A stopped
@@ -326,7 +338,7 @@
               + (['device lines'] if _ct_devices_set is changed else [])) | join(' and ') }}
       when:
         - ansible_check_mode
-        - &ct_reboot_when1 "'status: running' in _ct_status.stdout"
+        - &ct_reboot_when1 "'status: running' in _ct_status.stdout | default('')"
         - &ct_reboot_when2 _ct_start is not changed and _ct_start_said is not changed
         - &ct_reboot_when3 _ct_features_set is changed or _ct_features_said is changed or _ct_devices_set is changed
       changed_when: true

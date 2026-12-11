@@ -17,13 +17,25 @@
     quiet: true
   when: _ct.proxies | length > 0
 
+# "Does not exist" is what the list says by not naming it, never a read that failed.
 - name: "Check whether {{ _ct.name }} exists"
+  ansible.builtin.command:
+    argv: [incus, list, --format, csv, --columns, n]
+  register: _ct_list
+  changed_when: false
+  check_mode: false
+
+- name: "Note whether {{ _ct.name }} exists"
+  ansible.builtin.set_fact:
+    _ct_exists: "{{ _ct.name in _ct_list.stdout_lines }}"
+
+- name: "Read the run state of {{ _ct.name }}"
   ansible.builtin.command:
     argv: [incus, info, "{{ _ct.name }}"]
   register: _ct_info
   changed_when: false
-  failed_when: false
   check_mode: false
+  when: _ct_exists
 
 # Each command below is announced by the debug before it, over the same comparison (a
 # YAML alias of its vars and condition), with the live value where the role reads one.
@@ -34,7 +46,7 @@
       {{ _ct.storage or incus_container_storage }}{{ '' if _ct.host_key | length == 0
       else ', then its bootstrap pushes the host key of ' ~ _ct.host_key.ref }}; the guest does
       not exist yet, so the rest of the dry run skips it
-  when: [ansible_check_mode, _ct_info.rc != 0]
+  when: [ansible_check_mode, not _ct_exists]
   changed_when: true
 
 # A dir pool has no quota support and Incus errors rather than ignoring the request: a chassis
@@ -49,13 +61,13 @@
             '--config', 'limits.memory=' ~ (_ct.memory or incus_container_memory) ~ 'MiB',
             '--config', 'boot.autostart=' ~ ('true' if _ct.onboot else 'false'),
             '--config', 'security.privileged=' ~ ('false' if _ct.unprivileged else 'true')] }}
-  when: _ct_info.rc != 0
+  when: not _ct_exists
   changed_when: true
 
 # A dry run creates nothing: a guest that does not exist yet has no config to read, no exec to
 # run and nothing to start, so the announcement above is all the dry run says of it.
 - name: "Reconcile, start, bootstrap and firewall {{ _ct.name }}"
-  when: _ct_info.rc == 0 or not ansible_check_mode
+  when: _ct_exists or not ansible_check_mode
   block:
     - name: "Say that the real run re-sets the limits and autostart of {{ _ct.name }}"
       ansible.builtin.debug:
@@ -105,7 +117,6 @@
       register: _ct_hwaddr
       when: "'eth0' in _ct_devices.stdout_lines"
       changed_when: false
-      failed_when: false
       check_mode: false
 
     - name: "Say that the real run re-syncs the NIC of {{ _ct.name }}"
@@ -240,12 +251,12 @@
     - name: "Say that the real run starts {{ _ct.name }}"
       ansible.builtin.debug:
         msg: >-
-          {{ _ct.name }}: incus start {{ _ct.name }} ({{ 'new' if _ct_info.rc != 0 else 'stopped' }}{{
+          {{ _ct.name }}: incus start {{ _ct.name }} ({{ 'stopped' if _ct_exists else 'new' }}{{
           '; on-demand, started this once for its first bootstrap' if _ct.operator_run else '' }})
       register: _ct_start_said
       when:
         - ansible_check_mode
-        - &ct_start_when "'Status: RUNNING' not in _ct_info.stdout and (not _ct.operator_run or _ct_info.rc != 0)"
+        - &ct_start_when "'Status: RUNNING' not in _ct_info.stdout | default('') and (not _ct.operator_run or not _ct_exists)"
       changed_when: true
 
     - name: "Start {{ _ct.name }}"
@@ -265,8 +276,8 @@
           started nor stopped by a converge{{ '' if _ct_running else ', so its bootstrap and
           firewall wait for a converge while it runs (fundament.virt.guest_state starts it)' }}
       vars: &ct_running_vars
-        _ct_running: "{{ 'Status: RUNNING' in _ct_info.stdout }}"
-      when: _ct.operator_run | bool and _ct_info.rc == 0
+        _ct_running: "{{ 'Status: RUNNING' in _ct_info.stdout | default('') }}"
+      when: _ct.operator_run | bool and _ct_exists
 
     # `exec` answers as soon as the guest's init runs, before its services, bus and network are
     # there. The guest's own word for the end of its boot is waited for (`degraded` has booted,

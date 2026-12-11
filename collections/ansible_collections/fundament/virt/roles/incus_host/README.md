@@ -15,5 +15,5 @@ Traps: a volume is found by its LUKS2 label and set up only on a blank disk
 open it would be privileged. The bridge's address and NAT are re-applied every run. A proxy device (`nat=true`) is a
 DNAT Incus writes at prerouting priority -100 and takes no source: the limit is the chain `fundament-forward`
 in mangle `PREROUTING` (-150), RETURN per source then DROP, rebuilt whole by one `iptables-restore --noflush`
-and saved by `netfilter-persistent`. IPv4 only, as the listener is. The host's own connections to the
+and saved by `netfilter-persistent`; a failed `iptables-save` fails the run, and a surplus jump is deleted. IPv4 only, as the listener is. The host's own connections to the
 listener take `OUTPUT` and are not limited.

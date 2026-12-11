@@ -1,0 +1,307 @@
+"""A branch that changes a host is taken on the fact it names, not on any failure: the reads of
+the node's and the network's roles, their own task files under the real ansible-playbook against
+stand-ins. Each state is set up on purpose; a failed read ends the run before anything changes.
+
+In the sandbox ansible-playbook starts only with TMPDIR under /tmp/claude."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+from stand_in import stand_in
+
+ROOT = Path(__file__).resolve().parents[2]
+FUNDAMENT = ROOT / "collections/ansible_collections/fundament"
+
+# One program under every name: it answers by the longest known beginning of its command line
+# (answers.json beside the link: [rc, stdout, stderr]) and logs the line, a restore's input too.
+PROGRAM = r"""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+
+here = Path(sys.argv[0]).parent
+line = " ".join([Path(sys.argv[0]).name, *sys.argv[1:]])
+with (here / "log").open("a") as f:
+    f.write(json.dumps([line, sys.stdin.read() if "restore" in line else ""]) + "\n")
+answers = json.loads((here / "answers.json").read_text())
+known = max((k for k in answers if line.startswith(k)), key=len, default=None)
+rc, out, err = answers[known] if known else (0, "", "")
+sys.stdout.write(out)
+sys.stderr.write(err)
+sys.exit(rc)
+"""
+
+FAILED = [1, "", "the read did not answer\n"]
+
+
+def _run(tmp: Path, role: str, include: str, variables: dict, answers: dict,
+         only: tuple[str, str] | None = None, replace: dict | None = None
+         ) -> tuple[subprocess.CompletedProcess, list[str], str]:
+    """`tasks/<include>` of the role as it stands, or its tasks from `only[0]` to `only[1]`, with
+    `replace` put for paths of the host; the commands run, and what a restore was fed."""
+    collection, name = role.split(".")
+    copy = tmp / "roles" / name
+    shutil.copytree(FUNDAMENT / collection / "roles" / name, copy)
+    (copy / "meta" / "argument_specs.yml").unlink()
+    bin_ = tmp / "bin"
+    path = copy / "tasks" / include
+    tasks = yaml.safe_load(path.read_text())
+    if only:
+        names = [task["name"] for task in tasks]
+        tasks = tasks[names.index(only[0]):names.index(only[1]) + 1]
+    for task in tasks:
+        if "delay" in task:
+            task["delay"] = 0
+        # What the dataset task would hand the module, said instead.
+        if "community.general.zfs" in task:
+            args = task.pop("community.general.zfs")
+            task["ansible.builtin.debug"] = {
+                "msg": "{{ item.key }} gets " + args["extra_zfs_properties"].strip()}
+    text = yaml.safe_dump(tasks, width=1000, sort_keys=False)
+    for old, new in (replace or {}).items():
+        text = text.replace(old, str(new))
+    path.write_text(text)
+    for program in ("iptables-save", "iptables-restore", "netfilter-persistent", "zfs", "pvesh",
+                    "pvesm", "pvecm", "netbird", "systemctl", "qm", "pct"):
+        if program != "iptables-save" or "iptables-save" in answers:
+            stand_in(bin_ / program, PROGRAM)
+    (bin_ / "answers.json").write_text(json.dumps(answers))
+    play = tmp / "play.yml"
+    environment = {"PATH": f"{bin_}:{os.environ['PATH']}"}
+    play.write_text(yaml.safe_dump([{
+        "hosts": "localhost", "connection": "local", "gather_facts": False,
+        "environment": environment, "vars": variables,
+        "tasks": [{"ansible.builtin.include_role": {"name": name, "tasks_from": include}}]}]))
+    (tmp / "home").mkdir()
+    env = {**os.environ, **environment, "HOME": str(tmp / "home"), "ANSIBLE_NOCOLOR": "1",
+           "ANSIBLE_ROLES_PATH": str(tmp / "roles"),
+           "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections")}
+    done = subprocess.run(
+        [str(Path(sys.executable).parent / "ansible-playbook"), "-i", "localhost,", str(play)],
+        cwd=tmp, capture_output=True, text=True, env=env, check=False)
+    log = bin_ / "log"
+    asked = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    return done, [line for line, _ in asked], "".join(fed for _, fed in asked)
+
+
+def _failed_at(done: subprocess.CompletedProcess, task: str) -> None:
+    assert done.returncode != 0, done.stdout
+    last = done.stdout[:done.stdout.rfind("fatal:")]
+    assert task in last[last.rfind("TASK ["):], done.stdout
+
+
+# --- the forward limit chain
+
+JUMP = "-A PREROUTING -j fundament-forward\n"
+RULE = "-A fundament-forward -d 192.0.2.20/32 -p tcp -m tcp --dport 16514 -j DROP"
+
+
+def _limit(tmp: Path, rules: list[str], answers: dict):
+    return _run(tmp, "virt.incus_host", "forward_limit.yml",
+                {"_incus_host_limit_rules": rules, "incus_host_limit_packages": [],
+                 "_incus_host_limit_install": {"changed": False}}, answers,
+                only=(_first_limit_task(), "Persist the forward limit chain"),
+                replace={"/usr/sbin/iptables-save": tmp / "bin" / "iptables-save"})
+
+
+def _first_limit_task() -> str:
+    """The first task after the install, which these runs leave out."""
+    tasks = yaml.safe_load(
+        (FUNDAMENT / "virt/roles/incus_host/tasks/forward_limit.yml").read_text())
+    return tasks[2]["name"]
+
+
+def _chain(jumps: int, rules: list[str]) -> list:
+    return [0, "*mangle\n" + JUMP * jumps + "".join(r + "\n" for r in rules) + "COMMIT\n", ""]
+
+
+@pytest.mark.parametrize("rules", [[RULE], []], ids=["limits", "none"])
+def test_a_chain_read_that_fails_rebuilds_nothing(tmp_path, rules):
+    done, asked, _ = _limit(tmp_path, rules,
+                            {"iptables-save": [4, "", "Permission denied (you must be root)\n"]})
+    _failed_at(done, "Read the forward limit chain as it stands")
+    assert asked == ["iptables-save -t mangle"]
+
+
+def test_a_host_without_iptables_and_without_limits_is_left_alone(tmp_path):
+    done, asked, _ = _limit(tmp_path, [], {})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert asked == []
+
+
+@pytest.mark.parametrize("jumps, rules, entry", [
+    (0, [RULE], ["-I PREROUTING 1 -j fundament-forward"]),
+    (3, [RULE], ["-D PREROUTING -j fundament-forward"] * 2),
+    (2, [], ["-D PREROUTING -j fundament-forward"]),
+], ids=["no-jump", "surplus", "surplus-and-no-limits"])
+def test_the_rebuild_leaves_one_jump(tmp_path, jumps, rules, entry):
+    done, asked, fed = _limit(tmp_path, rules, {"iptables-save": _chain(jumps, rules)})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert [line for line in fed.splitlines() if "PREROUTING" in line] == entry
+    assert "netfilter-persistent save" in asked
+
+
+# --- the node's datasets and storages
+
+HOMES = {"properties": {"mountpoint": "/srv/homes", "compression": "lz4"}, "received": False}
+STORE = {"local-guests": {"type": "zfspool", "nodes": ["n1"], "backing": "tank/guests"}}
+
+
+def _datasets(tmp: Path, answers: dict, storages: dict | None = None):
+    return _run(tmp, "virt.container_state_datasets", "main.yml",
+                {"container_state_datasets_entries": {"tank/homes": HOMES},
+                 "container_state_datasets_storages": STORE if storages is None else storages},
+                answers)
+
+
+def test_a_dataset_list_that_fails_sets_no_property(tmp_path):
+    done, asked, _ = _datasets(tmp_path, {"zfs": FAILED})
+    assert done.returncode != 0
+    assert "the read did not answer" in done.stdout
+    assert "tank/homes gets" not in done.stdout
+    assert not [line for line in asked if line.startswith("pvesm")]
+
+
+@pytest.mark.parametrize("live, mounted", [
+    ("tank\t/tank\ntank/homes\t/srv/homes\n", False),
+    ("tank\t/tank\ntank/homes\t/tank/homes\n", True),
+    ("tank\t/tank\n", True),
+], ids=["in-place", "elsewhere", "absent"])
+def test_the_mountpoint_is_set_only_where_the_list_has_it_elsewhere(tmp_path, live, mounted):
+    done, _, _ = _datasets(tmp_path, {"zfs list": [0, live, ""]}, storages={})
+    assert done.returncode == 0, done.stdout + done.stderr
+    said = done.stdout[done.stdout.index("tank/homes gets"):].split("\n")[0]
+    assert ("/srv/homes" in said) is mounted, said
+
+
+@pytest.mark.parametrize("answer, rc, added", [
+    (FAILED, 2, False),
+    ([0, '[{"storage": "local-guests"}]', ""], 0, False),
+    ([0, '[{"storage": "local"}]', ""], 0, True),
+], ids=["read-failed", "defined", "missing"])
+def test_a_storage_is_added_only_where_the_list_lacks_it(tmp_path, answer, rc, added):
+    done, asked, _ = _datasets(tmp_path, {"pvesh get /storage": answer})
+    assert done.returncode == rc, done.stdout + done.stderr
+    assert any(line.startswith("pvesm add") for line in asked) is added, asked
+
+
+# --- the node's firewall files
+
+@pytest.mark.parametrize("there, rc", [("directory", 2), ("nothing", 0)],
+                         ids=["unreadable", "absent"])
+def test_a_firewall_file_that_cannot_be_read_is_not_taken_as_absent(tmp_path, there, rc):
+    cluster = tmp_path / "cluster.fw"
+    if there == "directory":  # there, and no read of it succeeds, whoever runs the test
+        cluster.mkdir()
+    tasks = yaml.safe_load((FUNDAMENT / "virt/roles/proxmox_firewall/tasks/main.yml").read_text())
+    names = [task["name"] for task in tasks]
+    last = names.index("Read the datacenter's and the node's firewall files as they stand")
+    first = last - 1 if "stat" in str(tasks[last - 1].keys()) else last
+    done, _, _ = _run(tmp_path, "virt.proxmox_firewall", "main.yml", {}, {},
+                      only=(names[first], names[last]),
+                      replace={"/etc/pve/firewall/cluster.fw": cluster,
+                               "/etc/pve/local/host.fw": tmp_path / "host.fw"})
+    assert done.returncode == rc, done.stdout + done.stderr
+
+
+# --- the node's cluster membership
+
+def _cluster(tmp: Path, answers: dict, only: tuple[str, str], configured: bool, **variables):
+    conf = tmp / "corosync.conf"
+    if configured:
+        conf.write_text("totem {\n  cluster_name: lab\n}\n")
+    return _run(tmp, "virt.proxmox_cluster", "main.yml",
+                {"proxmox_cluster_name": "lab", "proxmox_cluster_create": True,
+                 "proxmox_cluster_link_address": "192.0.2.1",
+                 "proxmox_cluster_members": {"n1": "192.0.2.1", "n2": "192.0.2.2"},
+                 "proxmox_cluster_quorum_device": "", **variables},
+                answers, only=only,
+                replace={"/etc/corosync/corosync.conf": conf, "/etc/pve/corosync.conf": conf})
+
+
+def _state_tasks() -> tuple[str, str]:
+    tasks = yaml.safe_load((FUNDAMENT / "virt/roles/proxmox_cluster/tasks/main.yml").read_text())
+    return tasks[0]["name"], "Refuse a node that is in another cluster"
+
+
+def test_a_cluster_state_that_cannot_be_read_creates_no_cluster(tmp_path):
+    done, asked, _ = _cluster(tmp_path, {"pvecm status": FAILED}, _state_tasks(), configured=True)
+    _failed_at(done, "Read the cluster state")
+    assert asked == ["pvecm status"]
+
+
+def test_a_node_with_no_cluster_configuration_is_in_no_cluster(tmp_path):
+    done, asked, _ = _cluster(tmp_path, {"pvecm status": [2, "", "no such file\n"]},
+                              _state_tasks(), configured=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert asked == []
+
+
+def test_a_member_list_that_fails_removes_no_quorum_device(tmp_path):
+    done, asked, _ = _cluster(
+        tmp_path, {"pvecm nodes": FAILED},
+        ("Read the members present",
+         "Remove the quorum device before members join, or where the model names none"),
+        configured=True, _proxmox_cluster_current="lab")
+    _failed_at(done, "Read the members present")
+    assert set(asked) == {"pvecm nodes"}, asked
+
+
+# --- the mesh client and the responder
+
+@pytest.mark.parametrize("answer, rc, enrolled", [
+    ([1, "", "failed to connect to daemon\n"], 2, False),
+    ([0, "Daemon status: NeedsLogin\n", ""], 0, True),
+    ([0, "Management: Connected\n", ""], 0, False),
+], ids=["read-failed", "not-logged-in", "enrolled"])
+def test_the_setup_key_is_spent_only_on_a_client_that_says_it_is_not_connected(
+        tmp_path, answer, rc, enrolled):
+    done, asked, _ = _run(
+        tmp_path, "network.mesh_peer", "main.yml",
+        {"mesh_peer_install": {"changed": False}, "_mesh_peer_service": {"changed": False},
+         "mesh_peer_setup_key": "not-a-key", "mesh_peer_hostname": "n1", "mesh_peer_dns": False,
+         "mesh_peer_management_url": ""},
+        {"netbird status": answer}, only=("Read the client's state", "Enrol with the setup key"))
+    assert done.returncode == rc, done.stdout + done.stderr
+    assert any(line.startswith("netbird up") for line in asked) is enrolled, asked
+
+
+@pytest.mark.parametrize("answer, rc", [
+    ([1, "", "Failed to connect to bus\n"], 2),
+    ([3, "inactive\n", ""], 0),
+], ids=["read-failed", "inactive"])
+def test_a_responder_state_that_cannot_be_read_is_not_a_stopped_responder(tmp_path, answer, rc):
+    done, _, _ = _run(tmp_path, "network.ikev2_responder", "main.yml",
+                      {"ikev2_responder_install": {"changed": False}},
+                      {"systemctl is-active": answer},
+                      only=("Ask whether strongSwan runs", "Ask whether strongSwan runs"))
+    assert done.returncode == rc, done.stdout + done.stderr
+
+
+# --- the node's virtual machines
+
+@pytest.mark.parametrize("answers", [
+    {"qm list": FAILED},
+    {"qm list": [0, "      VMID NAME\n       101 box\n", ""], "qm status": FAILED},
+], ids=["list-failed", "status-failed"])
+def test_a_vm_read_that_fails_is_not_a_missing_vm(tmp_path, answers):
+    done, asked, _ = _run(
+        tmp_path, "virt.proxmox_vm", "guest.yml", {"_vm": {"name": "box"}, "_vmid": "101"},
+        answers, only=_vm_tasks())
+    assert done.returncode != 0, done.stdout
+    assert "the read did not answer" in done.stdout
+    assert not [line for line in asked if line.startswith(("qm create", "qm start"))]
+
+
+def _vm_tasks() -> tuple[str, str]:
+    """The reads that say whether the VM exists and whether it runs."""
+    tasks = yaml.safe_load((FUNDAMENT / "virt/roles/proxmox_vm/tasks/guest.yml").read_text())
+    names = [task["name"] for task in tasks]
+    return names[0], names[names.index("Fetch the image of {{ _vm.name }}") - 1]

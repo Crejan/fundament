@@ -11,3 +11,4 @@ Traps: `ide0` and `ide2` are q35's only IDE slots. Positional NIC names are the 
 `interfaces`. `citype nocloud` because Proxmox picks the datasource from ostype. Existing VMs are not
 reconciled beyond `hostpci`. A rebuilt VM has new host keys; forgetting them on the controller is the
 operator's (a role does not delegate).
+A VM is absent where `qm list` does not name its vmid; a failed list or status read fails the run.

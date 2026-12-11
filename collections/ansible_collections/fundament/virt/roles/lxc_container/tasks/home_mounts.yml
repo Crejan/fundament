@@ -1,19 +1,23 @@
 ---
+# "Does not exist" is what the list says by not naming the vmid, never a read that failed.
 - name: "Check whether {{ _ct.name }} exists"
   ansible.builtin.command:
-    argv: [pct, status, "{{ _vmid }}"]
-  register: _ct_status
-  failed_when: false
+    argv: [pct, list]
+  register: _ct_list
   changed_when: false
   check_mode: false
+
+- name: "Note whether {{ _ct.name }} exists"
+  ansible.builtin.set_fact:
+    _ct_exists: "{{ _vmid in _ct_list.stdout_lines | map('split') | map('first') }}"
 
 - name: "Say that {{ _ct.name }} is not built yet"
   ansible.builtin.debug:
     msg: "{{ _ct.name }} does not exist on this node; the converge builds it with its mounts"
-  when: _ct_status.rc != 0
+  when: not _ct_exists
 
 - name: "Mount into {{ _ct.name }}"
-  when: _ct_status.rc == 0
+  when: _ct_exists
   block:
     - name: "Read the config of {{ _ct.name }}"
       ansible.builtin.command:

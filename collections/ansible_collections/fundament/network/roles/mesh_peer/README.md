@@ -24,4 +24,5 @@ mesh) on `down`. Where a product role writes the host's resolver file (the node 
 again after the switch through `fundament.linux.resolver_file`, the template the node role uses.
 
 Traps: A changed setup key re-enrols nothing:
-`netbird down` and a converge.
+`netbird down` and a converge. A client that does not answer `netbird status` fails the run; the key is
+used only where the client answers and is not connected.

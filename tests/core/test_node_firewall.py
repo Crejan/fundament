@@ -190,8 +190,9 @@ def _guarded(tasks: list, files: dict, **switch) -> tuple[bool, str]:
     variables = {**OFF, **switch,
                  "_proxmox_firewall_local": {"stat": {"exists": True, "lnk_target": "nodes/n1"}},
                  "_proxmox_firewall_live": {"results": [
-                     {"item": p, **({"content": base64.b64encode(files[p].encode()).decode()}
-                                    if p in files else {})} for p in (CLUSTER_FW, HOST_FW)]}}
+                     {"item": {"item": p},
+                      **({"content": base64.b64encode(files[p].encode()).decode()}
+                         if p in files else {})} for p in (CLUSTER_FW, HOST_FW)]}}
     for name in FACTS:
         task = _task(tasks, name)
         templar = _templar(variables)

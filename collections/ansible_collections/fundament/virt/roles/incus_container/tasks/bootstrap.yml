@@ -109,7 +109,7 @@
 # the key (fundament.linux.ssh_host_key). A dry run skips a guest it did not create
 # (guest.yml), so the create's announcement names the key.
 - name: "Give {{ _ct.name }} its slot's host key at birth"
-  when: [not ansible_check_mode, _ct_info.rc != 0, _ct.host_key | length > 0]
+  when: [not ansible_check_mode, not _ct_exists, _ct.host_key | length > 0]
   block:
     # The host's tmpfs, root only, removed below; the host's root holds the guest's disk anyway.
     - name: "Make a private directory on the host for the key of {{ _ct.name }}"

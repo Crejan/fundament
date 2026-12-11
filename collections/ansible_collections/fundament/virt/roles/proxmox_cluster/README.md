@@ -13,6 +13,8 @@ the join's retries.
 
 Traps: a node in another cluster, a member whose name resolves elsewhere than its link
 address, a join with guests on the node and HA resources under a cluster without `ha` are
-refused by name. A joiner takes the cluster's storage.cfg: the storage phase re-adds the
+refused by name. A node without a `corosync.conf` is in no cluster; with one, a failed `pvecm status` or
+`pvecm nodes` fails the run, so no node is created, joined or stripped of its quorum device on a read
+that did not answer. A joiner takes the cluster's storage.cfg: the storage phase re-adds the
 node's storages onto it. Leaving a cluster is a hand's work (`pvecm delnode`, a reinstall).
 The role never deletes a node and never changes the link of a running cluster.

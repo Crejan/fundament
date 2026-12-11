@@ -1,33 +1,21 @@
 ---
 # Persistent state of the node's guests: they become rebuildable without data loss.
 
+# The module counts an inherited value as unset and sets it again; for the mountpoint that is
+# an unmount and a mount, which fails on a busy dataset and pulls it from under its users.
+# One list answers which datasets exist and where each sits. A failed list fails the run: read
+# as "no mountpoint", a dataset would be remounted under its users.
+- name: List the datasets of the node
+  ansible.builtin.command:
+    argv: [zfs, list, -H, -o, "name,mountpoint"]
+  register: _container_state_datasets_list
+  changed_when: false
+  check_mode: false
+
 # A received dataset arrives by `zfs send` and is never created here: an empty dataset of that
 # name shares no snapshot with the sender, and OpenZFS refuses a full receive over an existing
 # encrypted one. Its properties are still set, once the first receive has created it.
-- name: Find which received datasets exist yet
-  ansible.builtin.command:
-    argv: [zfs, list, -H, -o, name, "{{ item.key }}"]
-  loop: "{{ container_state_datasets_entries | dict2items | selectattr('value.received') | list }}"
-  loop_control:
-    label: "{{ item.key }}"
-  register: _container_state_datasets_received
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-# The module counts an inherited value as unset and sets it again; for the mountpoint that is
-# an unmount and a mount, which fails on a busy dataset and pulls it from under its users.
-- name: Read the live mountpoints
-  ansible.builtin.command:
-    argv: [zfs, get, -H, -o, value, mountpoint, "{{ item.key }}"]
-  loop: "{{ container_state_datasets_entries | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
-  register: _container_state_datasets_mounts
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
+#
 # The mountpoint is in the properties: a dataset mounted elsewhere fails a guest's pre-start
 # hook like a missing one, and `state: present` on an existing dataset would not say so. One
 # that already sits where the model has it is left out.
@@ -41,30 +29,22 @@
          else item.value.properties | dict2items | rejectattr('key', 'equalto', 'mountpoint')
               | items2dict }}
   vars:
-    _live: >-
-      {{ dict(_container_state_datasets_mounts.results | selectattr('rc', 'equalto', 0)
-              | map(attribute='item.key')
-              | zip(_container_state_datasets_mounts.results | selectattr('rc', 'equalto', 0)
-                    | map(attribute='stdout'))) }}
+    # YAML makes the tab: Ansible keeps a backslash inside a template's string as it is.
+    _live: "{{ dict(_container_state_datasets_list.stdout_lines | map('split', '\t')) }}"
   loop: "{{ container_state_datasets_entries | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
-  when: >-
-    not item.value.received
-    or item.key in (_container_state_datasets_received.results
-                    | selectattr('rc', 'equalto', 0)
-                    | map(attribute='item.key') | list)
+  when: not item.value.received or item.key in _live
 
+# The datacenter's list: a storage is missing when it is not named there, not when a status
+# read of it fails.
 - name: Read the Proxmox storages
   ansible.builtin.command:
-    argv: [pvesm, status, --storage, "{{ item.key }}"]
-  loop: "{{ container_state_datasets_storages | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
+    argv: [pvesh, get, /storage, --output-format, json]
   register: _container_state_datasets_store
   changed_when: false
-  failed_when: false
   check_mode: false
+  when: container_state_datasets_storages | length > 0
 
 # Announced storage by storage, over the same read.
 - name: Say which Proxmox storages the real run defines
@@ -73,10 +53,14 @@
       pvesm add {{ _store.value.type }} {{ _store.key }} --nodes {{ _store.value.nodes | join(',') }}
       --content rootdir,images on {{ _store.value.backing }}
   vars: &csd_store_vars
-    _store: "{{ item.item }}"
-  loop: &csd_store_loop "{{ _container_state_datasets_store.results | rejectattr('rc', 'equalto', 0) | list }}"
+    _store: "{{ item }}"
+  loop: &csd_store_loop >-
+    {{ container_state_datasets_storages | dict2items
+       | rejectattr('key', 'in', _container_state_datasets_store.stdout | default('[]')
+                                 | from_json | map(attribute='storage'))
+       | list }}
   loop_control: &csd_store_label
-    label: "{{ item.item.key }}"
+    label: "{{ item.key }}"
   when: ansible_check_mode
   changed_when: true
 
