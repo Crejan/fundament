@@ -4,6 +4,39 @@
 # its node's: a guest the node created and started in this run is converged in the same run, and a
 # stopped one is left out with the line that says how to start it, never failed as unreachable.
 # The node is the model's (`fundament_operator_run`, projected), never a name.
+# "Absent" is what the node's list says by not naming it. A read that failed, the node's
+# unreachability included, is "not read": left out all the same, and `converge.yml` ends the run
+# red for it after every tier.
+- name: Ask the Incus host of {{ inventory_hostname }} whether it exists
+  ansible.builtin.command:
+    argv: [incus, list, --format, csv, --columns, n]
+  delegate_to: "{{ fundament_operator_run.node }}"
+  register: _operator_run_incus_list
+  changed_when: false
+  failed_when: false
+  ignore_unreachable: true
+  check_mode: false
+  when: fundament_operator_run.manager == 'incus'
+
+- name: Ask the Proxmox node of {{ inventory_hostname }} whether it exists
+  ansible.builtin.command:
+    argv: [pct, list]
+  delegate_to: "{{ fundament_operator_run.node }}"
+  register: _operator_run_pct_list
+  changed_when: false
+  failed_when: false
+  ignore_unreachable: true
+  check_mode: false
+  when: fundament_operator_run.manager == 'pct'
+
+- name: Note whether {{ inventory_hostname }} exists
+  ansible.builtin.set_fact:
+    _operator_run_listed: >-
+      {{ _list.rc | default(-1) == 0 and fundament_operator_run.id | string
+         in _list.stdout_lines | map('split') | map('first') }}
+  vars:
+    _list: "{{ _operator_run_incus_list if fundament_operator_run.manager == 'incus' else _operator_run_pct_list }}"
+
 - name: Read the run state of {{ inventory_hostname }} on its Incus host
   ansible.builtin.command:
     argv: [incus, info, "{{ fundament_operator_run.id }}"]
@@ -11,8 +44,9 @@
   register: _operator_run_incus
   changed_when: false
   failed_when: false
+  ignore_unreachable: true
   check_mode: false
-  when: fundament_operator_run.manager == 'incus'
+  when: [fundament_operator_run.manager == 'incus', _operator_run_listed]
 
 - name: Read the run state of {{ inventory_hostname }} on its Proxmox node
   ansible.builtin.command:
@@ -21,20 +55,28 @@
   register: _operator_run_pct
   changed_when: false
   failed_when: false
+  ignore_unreachable: true
   check_mode: false
-  when: fundament_operator_run.manager == 'pct'
+  when: [fundament_operator_run.manager == 'pct', _operator_run_listed]
 
 - name: Name how to start {{ inventory_hostname }}
   ansible.builtin.set_fact:
-    _operator_run_up: "{{ _operator_run_status.rc == 0 and _running in _operator_run_status.stdout }}"
+    _operator_run_up: "{{ _read and _operator_run_listed and _running in _answer.stdout }}"
+    _operator_run_read: "{{ _read }}"
     _operator_run_line: >-
       {{ inventory_hostname }}: on-demand guest of {{ fundament_operator_run.node }},
-      {{ 'stopped' if _operator_run_status.rc == 0 else 'absent' }}; left out of this run.
+      {% if _read %}{{ 'stopped' if _operator_run_listed else 'absent' }}; left out of this run.
       Start it with `fundament play virt.guest_state -e host={{ inventory_hostname }} -e
-      state=started`, then converge it.
+      state=started`, then converge it.{% else %}not read; left out of this run. The read said:
+      {{ _answer.stderr | default('', true) or _answer.msg | default('nothing') }}{% endif %}
   vars:
-    _operator_run_status: "{{ _operator_run_incus if fundament_operator_run.manager == 'incus' else _operator_run_pct }}"
-    _running: "{{ 'Status: RUNNING' if fundament_operator_run.manager == 'incus' else 'status: running' }}"
+    _incus: "{{ fundament_operator_run.manager == 'incus' }}"
+    _list: "{{ _operator_run_incus_list if _incus else _operator_run_pct_list }}"
+    _state: "{{ _operator_run_incus if _incus else _operator_run_pct }}"
+    # The last read made: the state's where the list names the guest, else the list's.
+    _answer: "{{ _state if _operator_run_listed else _list }}"
+    _read: "{{ _answer.rc | default(-1) == 0 }}"
+    _running: "{{ 'Status: RUNNING' if _incus else 'status: running' }}"
 
 # A run that names it alone has nothing else to do: it refuses with the same line.
 - name: Refuse a run that names only {{ inventory_hostname }} while it is down

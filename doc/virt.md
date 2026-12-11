@@ -562,7 +562,8 @@ autostart off and starts it once, when it creates it, for its first bootstrap; a
 neither starts nor stops it, and the dry run says which of the two it does. A stopped one keeps its
 config reconciled; its resolver, bootstrap and firewall (all through the guest) wait for a converge
 while it runs. A converge that targets it while it is down leaves it out with one line naming how to
-start it; a converge naming it alone fails with that line (see the converge guide). Start and stop:
+start it; a converge naming it alone fails with that line. Where a read on the node fails, the line
+says `not read` and the run ends red (see the converge guide). Start and stop:
 
     fundament play virt.guest_state -e host=<guest> -e state=started|stopped [--check]
 

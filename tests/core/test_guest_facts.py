@@ -1,4 +1,4 @@
-"""A branch that changes a host is taken on the fact it names, not on any failure: the roles' own
+"""a_host_changing_branch_is_taken_on_its_named_fact_not_on_any_failure: the guest roles' own
 task files under the real ansible-playbook, against an `incus` and a `pct` that are stand-ins.
 Each state is set up on purpose, and slow is a count of asks, so no verdict here depends on how
 fast the machine is.

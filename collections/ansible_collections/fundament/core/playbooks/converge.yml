@@ -14,6 +14,8 @@
 # three vars are lazy, so an `item` row would be shadowed inside every looped task.
 # A tier gathers its facts as a task: first a container guest whose run state is the
 # operator's is checked on its node (`tasks/operator_run.yml`) and left out while it is down.
+# One whose state was not read fails in the last play, not where it was asked: a tier whose only
+# host fails ends the whole run, and the tiers after it are to be converged all the same.
 # Within a tier the host that writes a slot applies its roles before the hosts that read it
 # (`fundament_run.waves`, `tasks/roles.yml`). Each tier play ends with a mark the report
 # callback reads, per host (`completed`): a post_task, so it follows the roles' handlers. A host
@@ -352,3 +354,13 @@
       ansible.builtin.set_fact:
         fundament_roles_ended: true
       tags: always
+
+- name: On-demand guests left out unread
+  hosts: all
+  gather_facts: false
+  tags: [always]
+  tasks:
+    - name: Fail for a guest whose state was not read
+      ansible.builtin.fail:
+        msg: "{{ _operator_run_line }}"
+      when: not _operator_run_read | default(true)

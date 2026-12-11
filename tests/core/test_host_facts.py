@@ -1,6 +1,7 @@
-"""A branch that changes a host is taken on the fact it names, not on any failure: the reads of
-the node's and the network's roles, their own task files under the real ansible-playbook against
-stand-ins. Each state is set up on purpose; a failed read ends the run before anything changes.
+"""a_host_changing_branch_is_taken_on_its_named_fact_not_on_any_failure: the reads of the node's
+and the network's roles, and the converge's read of an on-demand guest, their own task files under
+the real ansible-playbook against stand-ins. Each state is set up on purpose; a failed read of a
+role ends the run before anything changes.
 
 In the sandbox ansible-playbook starts only with TMPDIR under /tmp/claude."""
 
@@ -16,6 +17,8 @@ from pathlib import Path
 import pytest
 import yaml
 from stand_in import stand_in
+
+from fundament_model.entities import TIERS
 
 ROOT = Path(__file__).resolve().parents[2]
 FUNDAMENT = ROOT / "collections/ansible_collections/fundament"
@@ -305,3 +308,101 @@ def _vm_tasks() -> tuple[str, str]:
     tasks = yaml.safe_load((FUNDAMENT / "virt/roles/proxmox_vm/tasks/guest.yml").read_text())
     names = [task["name"] for task in tasks]
     return names[0], names[names.index("Fetch the image of {{ _vm.name }}") - 1]
+
+
+# The converge's tier plays and what follows them, without phase 0: an on-demand guest alone in
+# the first tier, so that a failure there would end the run before the other host's tier.
+LIST = {"incus": "incus list", "pct": "pct list"}
+STATUS = {"incus": "incus info", "pct": "pct status"}
+IDS = {"incus": "box", "pct": "101"}
+LISTED = {"incus": "box\n", "pct": "VMID       Status\n101        running\n"}
+RUNNING = {"incus": "Status: RUNNING\n", "pct": "status: running\n"}
+STOPPED = {"incus": "Status: STOPPED\n", "pct": "status: stopped\n"}
+
+
+def _tiers(tmp: Path, manager: str, answers: dict, targets: tuple = ("box", "other"),
+           node: dict | None = None) -> tuple[subprocess.CompletedProcess, dict]:
+    """The run's end and its play report."""
+    playbooks = tmp / "playbooks"
+    shutil.copytree(FUNDAMENT / "core/playbooks", playbooks)
+    plays = yaml.safe_load((playbooks / "converge.yml").read_text())
+    (playbooks / "converge.yml").write_text(yaml.safe_dump(plays[1:], width=1000, sort_keys=False))
+    bin_ = tmp / "bin"
+    for program in ("incus", "pct"):
+        stand_in(bin_ / program, PROGRAM)
+    (bin_ / "answers.json").write_text(json.dumps(answers))
+    here = {"ansible_connection": "local", "ansible_python_interpreter": sys.executable}
+    # The OS gate holds against whatever machine runs the test.
+    os_ = {"distributions": ["{{ ansible_facts['distribution'] }}"], "name": "any",
+           "release": "{{ ansible_facts['distribution_version'] }}"}
+    tiers = {tier: [] for tier in TIERS}
+    tiers[TIERS[0]], tiers[TIERS[-1]] = ["box"], ["other"]
+    inventory = {"all": {
+        "vars": {"fundament_os": os_, "fundament_host": "x"},
+        "hosts": {
+            "box": {**here, "fundament_operator_run":
+                    {"manager": manager, "id": IDS[manager], "node": "node1"}},
+            "other": here,
+            "node1": node or here}}}
+    (tmp / "hosts.yml").write_text(yaml.safe_dump(inventory))
+    # Extra vars, as the runner passes them: a play's `hosts` reads nothing else.
+    run = {"tiers": tiers, "tier_roles": {}, "waves": [], "targets": list(targets), "hub_only": []}
+    (tmp / "run.json").write_text(json.dumps({"fundament_run": run}))
+    report = tmp / "report.json"
+    (tmp / "ansible.cfg").write_text(
+        "[defaults]\ncallbacks_enabled = fundament.core.report\n"
+        f"[callback_fundament_report]\npath = {report}\n")
+    (tmp / "home").mkdir()
+    env = {**os.environ, "HOME": str(tmp / "home"), "ANSIBLE_NOCOLOR": "1",
+           "ANSIBLE_CONFIG": str(tmp / "ansible.cfg"),
+           "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections"),
+           "PATH": f"{bin_}:{os.environ['PATH']}"}
+    done = subprocess.run(
+        [str(Path(sys.executable).parent / "ansible-playbook"), "-i", str(tmp / "hosts.yml"),
+         "-e", f"@{tmp / 'run.json'}", "--limit", "box:other", str(playbooks / "converge.yml")],
+        cwd=tmp, capture_output=True, text=True, env=env, check=False)
+    return done, json.loads(report.read_text())
+
+
+@pytest.mark.parametrize("manager", ["incus", "pct"])
+@pytest.mark.parametrize("failing", ["list", "status"])
+def test_a_guest_whose_state_was_not_read_ends_the_run_red_after_the_other_hosts(
+        tmp_path, manager, failing):
+    answers = {LIST[manager]: [0, LISTED[manager], ""], STATUS[manager]: [0, RUNNING[manager], ""]}
+    answers[LIST[manager] if failing == "list" else STATUS[manager]] = FAILED
+    done, report = _tiers(tmp_path, manager, answers)
+    assert done.returncode != 0, done.stdout
+    assert "on-demand guest of node1, not read" in done.stdout, done.stdout
+    assert "the read did not answer" in done.stdout, done.stdout
+    assert "absent" not in done.stdout, done.stdout
+    assert report["completed"] == ["other"], done.stdout
+    assert report["recap"]["box"]["failures"] == 1, done.stdout
+
+
+def test_a_guest_whose_node_is_unreachable_is_not_read(tmp_path):
+    node = {"ansible_connection": "ssh", "ansible_host": "127.0.0.1", "ansible_port": 1}
+    done, report = _tiers(tmp_path, "incus", {}, node=node)
+    assert done.returncode != 0, done.stdout
+    assert "on-demand guest of node1, not read" in done.stdout, done.stdout
+    assert report["completed"] == ["other"], done.stdout
+
+
+@pytest.mark.parametrize("manager", ["incus", "pct"])
+@pytest.mark.parametrize("state", ["absent", "stopped", "running"])
+def test_a_guest_whose_state_was_read_leaves_the_run_green(tmp_path, manager, state):
+    listed = "" if state == "absent" else LISTED[manager]
+    # A guest the list does not name is not asked for its state: that read would fail.
+    status = {"absent": FAILED, "stopped": [0, STOPPED[manager], ""],
+              "running": [0, RUNNING[manager], ""]}[state]
+    done, report = _tiers(tmp_path, manager,
+                          {LIST[manager]: [0, listed, ""], STATUS[manager]: status})
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert report["completed"] == (["box", "other"] if state == "running" else ["other"])
+    if state != "running":
+        assert f"on-demand guest of node1, {state}; left out" in done.stdout, done.stdout
+
+
+def test_a_run_that_names_only_an_unread_guest_fails_with_that_line(tmp_path):
+    done, _ = _tiers(tmp_path, "incus", {LIST["incus"]: FAILED}, targets=("box",))
+    assert done.returncode != 0, done.stdout
+    assert "on-demand guest of node1, not read" in done.stdout, done.stdout

@@ -45,7 +45,7 @@ def test_phase_0_runs_first_always_and_stops_every_host(plays):
 
 
 def test_one_play_per_tier_in_the_model_order(plays):
-    tiers = plays[1:]
+    tiers = plays[1:-1]
     assert [p["hosts"] for p in tiers] == [
         f"{{{{ fundament_run.tiers.{t} }}}}" for t in TIERS]
     for play, tier in zip(tiers, TIERS, strict=True):
@@ -93,7 +93,7 @@ def test_the_gate_holds_model_and_host_to_each_other(distribution, version, dist
                                    "distribution_version": version},
                  "fundament_os": {"distributions": distributions, "release": release}}
     templar = Templar(loader=loader, variables=variables)
-    gates = [p["tasks"][2]["ansible.builtin.assert"]["that"] for p in plays[1:]]
+    gates = [p["tasks"][2]["ansible.builtin.assert"]["that"] for p in plays[1:-1]]
     assert all(g == gates[0] for g in gates)
     assert all(templar.evaluate_conditional(c) for c in gates[0]) is holds
 
