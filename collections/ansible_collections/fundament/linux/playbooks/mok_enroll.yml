@@ -4,6 +4,10 @@
 - name: Queue the MOK import
   hosts: "{{ host }}"
   tasks:
+    - name: Refresh the package lists before the first install
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+
     - name: Run DKMS signing with the enrolment password
       ansible.builtin.include_role:
         name: fundament.linux.dkms_signing

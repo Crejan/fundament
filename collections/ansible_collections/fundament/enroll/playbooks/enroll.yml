@@ -20,9 +20,9 @@
   vars:
     enroll_roles: "{{ fundament_roles | map(attribute='role') | list }}"
   tasks:
-    - name: Force apt cache update (fresh install, cache likely stale)
-      ansible.builtin.apt:
-        update_cache: true
+    - name: Refresh the package lists before the first install
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
 
     - name: Name the interfaces
       ansible.builtin.include_role:

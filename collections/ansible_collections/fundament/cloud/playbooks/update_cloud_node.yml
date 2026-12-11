@@ -52,6 +52,10 @@
       when: seat_probe_blocks | bool
 
   tasks:
+    - name: Refresh the package lists before the first install
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+
     - name: Apply the user-facing layer, the same task file as the bake
       ansible.builtin.include_tasks: tasks/user_layer.yml
 

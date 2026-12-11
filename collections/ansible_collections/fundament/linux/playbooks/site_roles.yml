@@ -21,6 +21,10 @@
     - name: Gather the carrier's facts
       ansible.builtin.setup:
 
+    - name: Refresh the carrier's package lists before the first install
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+
     - name: Run the target's site roles from its carrier
       ansible.builtin.include_role:
         name: fundament.linux.site_role

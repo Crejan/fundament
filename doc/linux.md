@@ -33,6 +33,7 @@ variables, so no site value replaces them.
 | `ticket_sync` | `directory-client`, predicate `realm_member`, `service` | [ticket_sync](#ticket_sync) |
 | `user_scratch` | `storage`, predicate `network_homes`, `storage` | [user_scratch](#user_scratch) |
 | `site_role` | no row; `converge.yml` includes it for a site role | [site_role](#site_role) |
+| `package_lists` | no row; every tier play of `converge.yml` and the `fundament play` playbooks that install include it | [package_lists](#package_lists) |
 | `apt_source` | no row; every role that adds an apt repository includes it | [apt_source](#apt_source) |
 | `resolver_file` | no row; every role that writes the resolver file includes it | [resolver_file](#resolver_file) |
 | `release_archive` | no row; every role that installs from a release archive includes it | [release_archive](#release_archive) |
@@ -1260,6 +1261,22 @@ without a DNS name (an NFS end without one keeps its model name as subject).
 
 Traps: a converge that `--tags` limits to this role renews the pair and leaves a unit another
 role restarts on the old one until a run includes that role.
+
+## package_lists
+
+The apt package lists, refreshed before the first role of a run in a check run too: the one thing
+a check run changes on a host
+([adr/check-run-refreshes-the-package-lists-and-nothing-else.md](adr/check-run-refreshes-the-package-lists-and-nothing-else.md),
+[converge/index.md#the-package-lists](converge/index.md#the-package-lists)). The module
+`apt_lists` runs `apt-get update --error-on=any` where the host holds no list or its last
+successful refresh is older than an hour, and writes apt's `update-success-stamp` after one that
+succeeded. Not `ansible.builtin.apt`: it installs `python3-apt` where that is missing, and a
+refresh that leaves one source unreached would pass for done. A failed update leaves the lists
+directory new, so only the stamp, never the directory's age, says a refresh succeeded. Proxmox's
+enterprise archive (`https://enterprise.proxmox.com/`), which a fresh node has enabled and
+refuses, is a warning, not a failure. Changed where a list differs afterwards; a check run
+reports it unchanged and says it refreshed. No input. `base` has no refresh of its own: this
+replaces its hourly one, and its refresh after its own sources changed stays.
 
 ## apt_source
 

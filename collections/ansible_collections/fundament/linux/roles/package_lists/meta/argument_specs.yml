@@ -1,0 +1,10 @@
+---
+# package_lists takes no input.
+argument_specs:
+  main:
+    short_description: The apt package lists, no older than an hour, before the first role
+    description:
+      - On the Debian family refreshes the package lists where the host has none or they are older
+        than an hour, in a check run too; installs, removes and configures nothing. Nothing on
+        other families. The mechanism is the module fundament.linux.apt_lists.
+    options: {}

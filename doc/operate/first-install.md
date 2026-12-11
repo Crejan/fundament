@@ -458,7 +458,8 @@ host while it was down) costs one out-of-band check and one `--rekey` run.
 
 ### c. What a dry run writes into the site's working tree
 
-A `--check` run writes public halves. Phase 0 runs under `--check`: the pre-flight reads only, and the secret gate
+A `--check` run writes public halves. (On a host it refreshes the apt package lists and changes nothing else,
+[../converge/index.md#the-package-lists](../converge/index.md#the-package-lists).) Phase 0 runs under `--check`: the pre-flight reads only, and the secret gate
 (`fundament.core.secret_gate`, which runs in check mode on purpose) creates every missing
 `generate` slot of the run in the store (the git-crypt provider commits and pushes each write) and writes each public half
 into the checkout's `public/`, `public/host/<host>/ssh-host-key.pub` among them. The report names

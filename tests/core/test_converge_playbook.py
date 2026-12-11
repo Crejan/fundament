@@ -50,7 +50,7 @@ def test_one_play_per_tier_in_the_model_order(plays):
         f"{{{{ fundament_run.tiers.{t} }}}}" for t in TIERS]
     for play, tier in zip(tiers, TIERS, strict=True):
         assert play["force_handlers"] is True and play["gather_facts"] is False
-        [operator_run, facts, gate, task] = play["tasks"]
+        [operator_run, facts, gate, lists, task] = play["tasks"]
         # An on-demand guest's run state is read before any contact, then the facts
         assert operator_run["ansible.builtin.include_tasks"] == {
             "file": "tasks/operator_run.yml", "apply": {"tags": "always"}}
@@ -58,6 +58,12 @@ def test_one_play_per_tier_in_the_model_order(plays):
         assert "ansible.builtin.setup" in facts and facts["tags"] == "always"
         assert gate["tags"] == "always" and "ansible.builtin.assert" in gate
         assert task["tags"] == "always"
+        # The lists are refreshed after the gate and before the first role, whatever --tags
+        # selects, and not on a host that runs no role.
+        assert lists["ansible.builtin.include_role"] == {
+            "name": "fundament.linux.package_lists", "apply": {"tags": "always"}}
+        assert lists["tags"] == "always"
+        assert lists["when"] == "inventory_hostname not in fundament_run.hub_only"
         assert task["loop"] == "{{ fundament_run.waves }}"
         assert task["ansible.builtin.include_tasks"] == "tasks/roles.yml"
         assert task["vars"] == {

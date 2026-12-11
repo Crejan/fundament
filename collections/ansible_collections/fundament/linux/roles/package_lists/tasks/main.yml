@@ -1,0 +1,22 @@
+---
+# package_lists: the one thing a check run changes on a host. Before the first role of a run, so
+# every install after it, and a check run's question what one would change, asks lists the host
+# has now. dnf needs none: it fetches expired metadata itself when it resolves a transaction.
+- name: Refresh package lists older than an hour, changing only the lists, in a check run too
+  fundament.linux.apt_lists:
+  check_mode: false
+  register: package_lists_apt
+  # A first boot may hold apt's lock (cloud-init, the update timers).
+  retries: 3
+  delay: 10
+  until: package_lists_apt is succeeded
+  # A check run counts what a real run would change; this one it made itself.
+  changed_when: package_lists_apt is changed and not ansible_check_mode
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Say that the check run refreshed the package lists
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the package lists were refreshed, the one change a check run makes on a host;
+      nothing was installed, removed or configured
+  when: ansible_check_mode and package_lists_apt.refreshed | default(false) | bool

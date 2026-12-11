@@ -70,6 +70,10 @@ def _check_of_converge(base: Path, tiers: dict[str, dict[str, str]]) -> Path:
     shutil.copytree(PLAYBOOKS / "tasks", book / "tasks")
     zero, *plays = yaml.safe_load((PLAYBOOKS / "converge.yml").read_text())
     assert zero["hosts"] == "all"
+    # The lists' refresh would ask this machine's apt (test_package_lists runs it).
+    for play in plays:
+        play["tasks"] = [t for t in play["tasks"] if t.get("ansible.builtin.include_role", {})
+                         .get("name") != "fundament.linux.package_lists"]
     (book / "converge.yml").write_text(yaml.safe_dump(plays, sort_keys=False))
     hosts = {}
     for name, fate in ((n, f) for members in tiers.values() for n, f in members.items()):

@@ -366,7 +366,9 @@ task that writes a secret (a `no_log` input, a secret lookup) carries `no_log` o
 the terminal or `ansible.log` as a difference; `tests/core/test_check_mode.py` holds every
 product role to it. A site role's inner run: [../linux.md#site_role](../linux.md#site_role).
 
-A dry run on a fresh host only announces what the run would install and write. What
+A dry run first refreshes the host's apt package lists where they are older than an hour
+([The package lists](#the-package-lists)), the one thing it does to a host. On a fresh host it
+then only announces what the run would install and write. What
 depends on that is skipped in check mode, and a `debug` line says what the real run does
 (in `ansible.log`, [The output](#the-output)): a unit the run installs or writes, a program
 it installs, a package of a vendor source it adds, a download into a directory it makes, a
@@ -380,9 +382,7 @@ asks and on an install from a vendor source; the rest it does not see.
 A first dry run can still stop where the real run would wait too: a secret slot with no
 value, a host not reached, a DNS record a mount or a license server needs, a certificate the
 issuer has not delivered (or, on the issuer, a consumer that does not answer), a ZFS pool the
-operator has not created. Ansible does not refresh apt's package lists in check mode: on a
-host whose lists are empty or old an install is refused as `No package matching`, until
-`apt-get update` ran there.
+operator has not created.
 
 Ansible skips a `command` or `shell` task in check mode, so a dry run would hide every change
 a role makes through a program (`pct set`, `pct reboot`, `ufw`, `netbird down`). Each such task
@@ -1351,6 +1351,26 @@ A `hub_only` host runs phase 0 and its tier play but no role until roles carry a
 
 The last play fails for each on-demand guest a tier left out as `not read`
 ([Targets and hubs](#targets-and-hubs)). It is last because a play whose every host failed ends the run.
+
+### The package lists
+
+A task of every tier play, after the OS gate and before the roles, `tags: always`: the role
+`fundament.linux.package_lists`. On the Debian family it runs `apt-get update --error-on=any`
+where the host holds no list or its last successful refresh (apt's
+`periodic/update-success-stamp`, which the module writes) is older than an hour; the same
+refresh runs in a check run, since Ansible's check mode never asks the sources and an install
+would resolve against empty or old lists. It is the one thing a check run does to a host
+([../adr/check-run-refreshes-the-package-lists-and-nothing-else.md](../adr/check-run-refreshes-the-package-lists-and-nothing-else.md)):
+the task name says it changes only the lists, a check run adds a line that it refreshed them, and
+it is not counted among the changes a real run would make. A real run counts it where a list
+differs. A source that cannot be reached fails the task by its name, in either mode; Proxmox's
+enterprise archive alone is a warning, since `proxmox` disables it later. A `hub_only` host and a
+host of another family get nothing; dnf asks its sources itself when it resolves a transaction.
+The playbooks of `fundament play` that install on a host start with the same role.
+
+What a first check run may still stop at: a host without `python3-apt` (the `apt` module
+refuses check mode there rather than install it), and a role that installs from a source the run
+itself adds, which a check run announces and does not write.
 
 ### The OS gate
 

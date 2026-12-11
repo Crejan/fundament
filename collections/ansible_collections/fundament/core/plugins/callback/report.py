@@ -74,6 +74,9 @@ class CallbackModule(CallbackBase):
         if (result._task.resolved_action or result._task.action) in PHASE_0:
             return
         role = getattr(result._task, "_role", None)
+        # The package lists' refresh precedes every host's roles and is none of them.
+        if role is not None and role.get_name() == "fundament.linux.package_lists":
+            role = None
         if role is None and outcome is None:
             return
         host = result._host.get_name()

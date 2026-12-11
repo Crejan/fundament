@@ -118,6 +118,10 @@
         - name: Gather facts once reachable
           ansible.builtin.setup:
 
+        - name: Refresh the package lists before the first install
+          ansible.builtin.include_role:
+            name: fundament.linux.package_lists
+
         - name: Apply the image's substrate
           ansible.builtin.include_role:
             name: fundament.cloud.cloud_node_image

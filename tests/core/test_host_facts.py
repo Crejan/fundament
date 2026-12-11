@@ -336,6 +336,11 @@ def _tiers(tmp: Path, manager: str, answers: dict, targets: tuple = ("box", "oth
     operator_run.write_text(operator_run.read_text().replace("ansible.builtin.apt:",
                                                              "stand_in.host.apt:"))
     plays = yaml.safe_load((playbooks / "converge.yml").read_text())
+    # Stand-ins: phase 0 and the lists' refresh, which would ask this machine's apt
+    # (test_package_lists runs it against an apt root of its own).
+    for play in plays[1:]:
+        play["tasks"] = [t for t in play["tasks"] if t.get("ansible.builtin.include_role", {})
+                         .get("name") != "fundament.linux.package_lists"]
     (playbooks / "converge.yml").write_text(yaml.safe_dump(plays[1:], width=1000, sort_keys=False))
     bin_ = tmp / "bin"
     for program in ("incus", "pct"):

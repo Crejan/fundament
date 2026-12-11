@@ -12,6 +12,8 @@
 # the role itself, or fundament.linux.site_role for a site role, which reads the three vars.
 # The row is `fundament_row`, never `item`: a role's own loops bind `item`, and the
 # three vars are lazy, so an `item` row would be shadowed inside every looped task.
+# Before a tier's first role the host's package lists are refreshed where old
+# (`fundament.linux.package_lists`), the one thing a check run changes on a host.
 # A tier gathers its facts as a task: first a container guest whose run state is the
 # operator's is checked on its node (`tasks/operator_run.yml`) and left out while it is down.
 # One whose state was not read fails in the last play, not where it was asked: a tier whose only
@@ -72,6 +74,13 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
+    - name: Refresh the package lists before the first role
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+        apply: {tags: always}
+      when: inventory_hostname not in fundament_run.hub_only
+      tags: always
+
     - name: Apply the roles, a slot's writer before its readers
       ansible.builtin.include_tasks: tasks/roles.yml
       vars:
@@ -115,6 +124,13 @@
           host {{ fundament_host }}: the model says {{ fundament_os.name }}
           (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
           {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
+    - name: Refresh the package lists before the first role
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+        apply: {tags: always}
+      when: inventory_hostname not in fundament_run.hub_only
       tags: always
 
     - name: Apply the roles, a slot's writer before its readers
@@ -162,6 +178,13 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
+    - name: Refresh the package lists before the first role
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+        apply: {tags: always}
+      when: inventory_hostname not in fundament_run.hub_only
+      tags: always
+
     - name: Apply the roles, a slot's writer before its readers
       ansible.builtin.include_tasks: tasks/roles.yml
       vars:
@@ -205,6 +228,13 @@
           host {{ fundament_host }}: the model says {{ fundament_os.name }}
           (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
           {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
+    - name: Refresh the package lists before the first role
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+        apply: {tags: always}
+      when: inventory_hostname not in fundament_run.hub_only
       tags: always
 
     - name: Apply the roles, a slot's writer before its readers
@@ -252,6 +282,13 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
+    - name: Refresh the package lists before the first role
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+        apply: {tags: always}
+      when: inventory_hostname not in fundament_run.hub_only
+      tags: always
+
     - name: Apply the roles, a slot's writer before its readers
       ansible.builtin.include_tasks: tasks/roles.yml
       vars:
@@ -297,6 +334,13 @@
           {{ ansible_facts['distribution_version'] }}; correct os on the host
       tags: always
 
+    - name: Refresh the package lists before the first role
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+        apply: {tags: always}
+      when: inventory_hostname not in fundament_run.hub_only
+      tags: always
+
     - name: Apply the roles, a slot's writer before its readers
       ansible.builtin.include_tasks: tasks/roles.yml
       vars:
@@ -340,6 +384,13 @@
           host {{ fundament_host }}: the model says {{ fundament_os.name }}
           (release {{ fundament_os.release }}), the host is {{ ansible_facts['distribution'] }}
           {{ ansible_facts['distribution_version'] }}; correct os on the host
+      tags: always
+
+    - name: Refresh the package lists before the first role
+      ansible.builtin.include_role:
+        name: fundament.linux.package_lists
+        apply: {tags: always}
+      when: inventory_hostname not in fundament_run.hub_only
       tags: always
 
     - name: Apply the roles, a slot's writer before its readers

@@ -1,6 +1,6 @@
 ---
 # Package prerequisites, in this order: the needrestart policy before the first package
-# task, the mirror's sources before the cache refresh, then the CLI set and the purge list.
+# task, the mirror's sources and their cache refresh, then the CLI set and the purge list.
 
 - name: Create the needrestart policy directory
   ansible.builtin.file:
@@ -203,12 +203,6 @@
   when:
     - ansible_facts['os_family'] == 'Debian'
     - base_sources_written is changed or base_vendor_converted is changed
-
-- name: Refresh the package cache when older than an hour
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-  when: ansible_facts['os_family'] == 'Debian'
 
 - name: Install the operator CLI set
   ansible.builtin.package:
