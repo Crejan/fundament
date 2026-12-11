@@ -58,8 +58,12 @@ if typed.strip() != b"{PASSPHRASE}":
 sys.stdout.buffer.write(open(sys.argv[-1], "rb").read())
 '''
 
-# Its standard input becomes the controlling terminal of a session of its own, then the command.
-ON_A_TERMINAL = "import os, sys; os.login_tty(0); os.execvp(sys.argv[1], sys.argv[1:])"
+# Its standard input becomes the controlling terminal of a session of its own, then the command,
+# with a terminal's signals: a test run started in the background hands them down ignored.
+ON_A_TERMINAL = ("import os, signal, sys; os.login_tty(0); "
+                 "[signal.signal(n, signal.SIG_DFL) for n in "
+                 "(signal.SIGHUP, signal.SIGINT, signal.SIGQUIT)]; "
+                 "os.execvp(sys.argv[1], sys.argv[1:])")
 
 
 class Terminal:
