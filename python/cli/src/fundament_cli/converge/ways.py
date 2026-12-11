@@ -98,10 +98,18 @@ def choose(inv: Inventory, hosts: Iterable[str], *, known: Mapping[str, set[str]
     through is decided with it. `known`: each host's fingerprints, from its public half and
     the carried file."""
     hosts = list(dict.fromkeys(hosts))
-    if stray := sorted(h for h in at
-                       if h not in hosts or "fundament_public" not in inv.hosts.get(h, {})):
+    # A gateway the run's spokes may hop through: known before the probes say whether they
+    # do, and taken either way, so one command works with the VPN up and down.
+    behind = {(inv.hosts.get(h, {}).get("fundament_behind") or {}).get("host")
+              for h in hosts if h not in at}
+    if stray := sorted(h for h in at if h not in {*hosts, *behind}
+                       or "fundament_public" not in inv.hosts.get(h, {})):
         raise Refused(f"--at {', '.join(stray)}: no cloud VM this run connects to; its tunnel "
                       "is what --at goes around")
+    if unknown := sorted(h for h in at if h not in hosts and not known.get(h)):
+        raise Refused(f"--at {', '.join(unknown)}: no key of it is known here, and a run that "
+                      "only hops through a gateway is not its first contact; run on the "
+                      "gateway itself first")
     ways: dict[str, dict[str, Any]] = {}
     taken: list[Way] = []
     seen: set[str] = set()
@@ -161,6 +169,6 @@ def choose(inv: Inventory, hosts: Iterable[str], *, known: Mapping[str, set[str]
             taken.append(Way(host, f"to {host}: none answers, the tunnel address {tunnel} is "
                                    f"dialled; {'; '.join(tried)}", False))
 
-    for host in hosts:
+    for host in (*hosts, *at):
         decide(host)
     return rerouted(inv, ways), ways, taken

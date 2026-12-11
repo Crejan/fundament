@@ -1220,7 +1220,11 @@ the agent holds the key and before the play or the session:
   tunnel, through the gateway. The host `--rekey` names is tried the same way.
 - `--at HOST=ADDRESS` states the way to a cloud VM, and nothing is probed to choose it: the provider's
   address at the first contact before the public record answers, or any later time the name does
-  not. Refused for a host that is no cloud VM, or none the run connects to.
+  not. Refused for a host that is no cloud VM, or none the run connects to or may hop through.
+- A run on a host behind a gateway takes `--at <gateway>=<address>` where a key of the gateway is
+  known here: the first contact of the gateway is a run on the gateway itself. It is taken also
+  where the host then answers at its tunnel address, so the same command holds once the VPN is up.
+  Refused where `--at` states the way to every host behind it, since no hop is left.
 - No way answers: the run dials the tunnel address, and the report names what was tried. A key that
   answers but is not the host's is the run's [host-key refusal](#host-keys).
 

@@ -17,6 +17,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from fundament_cli.converge import cli, ways
+from fundament_cli.converge.errors import Refused
 from fundament_model import load_site
 from fundament_model.inventory import inventory, rerouted
 from fundament_model.masquerade import host_rules
@@ -191,3 +193,35 @@ def test_the_controller_converges_a_gateway_host_and_what_lies_behind_it_while_i
         "_meta"]["hostvars"]
     assert hostvars["gw"]["ansible_host"] == public["gw"]
     assert hostvars["spoke"]["fundament_jump"]["address"] == public["gw"]
+
+
+def test_a_run_that_may_hop_through_a_gateway_takes_at_for_it(tmp_path):
+    inv = inventory(load_site(_cloud_site(tmp_path)))
+    tunnel = inv.hosts["spoke"]["ansible_host"]
+    stated, known = "198.51.100.7", {"gw": {"k-gw"}, "spoke": {"k-spoke"}}
+
+    def choose(at, known=known, tunnel_up=False, hosts=("spoke",)):
+        def probe(_inv, host, address, hop):
+            through = hop is not None and hop["address"] == stated
+            return [f"k-{host}"] if through or (tunnel_up and address == tunnel) else []
+
+        return ways.choose(inv, cli.contacted(inv, list(hosts)), known=known, at=at,
+                           probe=probe, resolver=lambda name: [])
+
+    # The VPN is down and no public name answers: the spoke through the gateway as stated.
+    chosen, way, taken = choose({"gw": stated})
+    assert way == {"gw": {"address": stated}, "spoke": {"through": True}}
+    assert chosen.hosts["spoke"]["fundament_jump"]["address"] == stated
+    assert f"to gw: {stated}, given by --at" in [w.line for w in taken]
+    # The same command again once the tunnel answers: taken, not refused.
+    _, way, taken = choose({"gw": stated}, tunnel_up=True)
+    assert way == {"gw": {"address": stated}}
+    assert f"to gw: {stated}, given by --at" in [w.line for w in taken]
+    # No key of the gateway known here: a run on the spoke is not its first contact.
+    with pytest.raises(Refused, match="--at gw: no key of it is known here"):
+        choose({"gw": stated}, known={"spoke": {"k-spoke"}})
+    # No run uses it: the spoke's own way is stated, or no host of the run is behind it.
+    with pytest.raises(Refused, match="--at gw: no cloud VM this run connects to"):
+        choose({"gw": stated, "spoke": "198.51.100.8"})
+    with pytest.raises(Refused, match="--at gw: no cloud VM this run connects to"):
+        choose({"gw": stated}, hosts=("fw",))
