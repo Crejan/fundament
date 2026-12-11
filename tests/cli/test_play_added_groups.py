@@ -348,7 +348,9 @@ def test_the_first_vpn_certificate_takes_at_for_a_gateway_whose_key_is_known(
             {g for s in certificate_segments(model) for g in segment_groups(model, s)})).names
         program = root.parent / "fundament-ca-sign"
         answer = json.dumps({"chain": pki.sign("ann", der, list(names))})
-        program.write_text(f"#!/bin/sh\ncat <<'END'\n{answer}\nEND\n")
+        # Reads the request first: a signer that exits unread leaves the module writing to a
+        # closed pipe.
+        program.write_text(f"#!/bin/sh\ncat >/dev/null\ncat <<'END'\n{answer}\nEND\n")
         program.chmod(0o755)
         play = root / "ansible_collections/fundament/network/playbooks/vpn_sign.yml"
         play.write_text(play.read_text()
