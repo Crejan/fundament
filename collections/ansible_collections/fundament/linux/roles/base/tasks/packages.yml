@@ -197,9 +197,12 @@
   register: base_vendor_converted
   when: base_apt_read
 
-- name: Refresh the package cache after the sources changed
-  ansible.builtin.apt:
-    update_cache: true
+# The one refresh a role asks for itself: its sources are new, so the play's lists are stale. Through
+# the module the play uses, which alone knows a source that may refuse (a fresh Proxmox node's
+# enterprise archive, disabled only by a later role); the apt module's update fails on it.
+- name: Refresh the package lists after the sources changed
+  fundament.linux.apt_lists:
+    max_age: 0
   when:
     - ansible_facts['os_family'] == 'Debian'
     - base_sources_written is changed or base_vendor_converted is changed

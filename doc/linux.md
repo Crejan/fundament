@@ -1275,8 +1275,11 @@ refresh that leaves one source unreached would pass for done. A failed update le
 directory new, so only the stamp, never the directory's age, says a refresh succeeded. Proxmox's
 enterprise archive (`https://enterprise.proxmox.com/`), which a fresh node has enabled and
 refuses, is a warning, not a failure. Changed where a list differs afterwards; a check run
-reports it unchanged and says it refreshed. No input. `base` has no refresh of its own: this
-replaces its hourly one, and its refresh after its own sources changed stays.
+reports it unchanged and says it refreshed. No input. No role asks apt for the lists itself:
+the play's refresh serves them, and a role's own `update_cache` fails a fresh Proxmox node's first
+converge on the enterprise archive that `proxmox` has yet to disable (`boot` and `wireguard` ask
+none). The one exception is `base`, whose sources changed and whose lists are therefore stale: it
+refreshes through `apt_lists` with `max_age: 0`, which tolerates that archive.
 
 ## apt_source
 

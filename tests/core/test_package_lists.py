@@ -207,3 +207,77 @@ def test_the_refresh_is_no_role_that_came_to_the_host(tmp_path):
     assert done.returncode == 0, done.stdout + done.stderr
     assert SAID in done.stdout
     assert json.loads(report.read_text())["reached"] == []
+
+
+FUNDAMENT = ROOT / "collections/ansible_collections/fundament"
+ENTERPRISE = "deb https://enterprise.proxmox.com/debian/pve trixie pve-enterprise\n"
+
+
+def real_task(path: str, prefix: str) -> dict:
+    [task] = [t for t in yaml.safe_load((FUNDAMENT / path).read_text())
+              if t.get("name", "").startswith(prefix)]
+    return {k: v for k, v in task.items() if k != "notify"}  # the handler is the role's
+
+
+@pytest.fixture
+def fresh_proxmox_node(tmp_path, refusing):
+    """The enterprise archive a fresh node ships, answering 401 as it does without a
+    subscription (through a proxy of this machine: no network), and the packages the roles
+    install already there, since the test runs no root."""
+    apt = AptRoot(tmp_path)
+    apt.sources(ENTERPRISE)
+    with apt.config.open("a") as handle:
+        handle.write(f'Acquire::https::Proxy "{refusing}";\n')
+    (apt.path / "var/lib/dpkg/status").write_text("".join(
+        f"Package: {name}\nStatus: install ok installed\nVersion: 1\nArchitecture: all\n"
+        f"Maintainer: test\nDescription: of the test\n\n"
+        for name in ("wireguard", "wireguard-tools", "fixture-kernel")))
+    return apt
+
+
+@pytest.mark.parametrize("role_task", [
+    ("network/roles/wireguard/tasks/main.yml", "Install WireGuard"),
+    ("linux/roles/boot/tasks/kernel-debian.yml", "Install the wanted kernel"),
+    ("linux/roles/base/tasks/packages.yml", "Refresh the package "),
+], ids=["wireguard", "boot", "base"])
+def test_a_role_before_proxmox_survives_the_enterprise_source_of_a_fresh_node(
+        tmp_path, fresh_proxmox_node, role_task):
+    """The first converge of a fresh Proxmox node runs these roles' own tasks while its
+    enterprise source still answers 401: a refresh of their own would fail the run."""
+    task = real_task(*role_task)
+    done = run(tmp_path, fresh_proxmox_node, [{
+        "hosts": "node", "gather_facts": True,
+        "vars": {"base_sources_written": {"changed": True},
+                 "base_vendor_converted": {"changed": False},
+                 "boot_kernel": {"packages": {"any": ["fixture-kernel"]}}},
+        "tasks": [task]}])
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def asks_for_lists(node) -> bool:
+    if isinstance(node, dict):
+        return (any(key in node for key in ("update_cache", "cache_valid_time"))
+                or any(asks_for_lists(value) for value in node.values()))
+    if isinstance(node, list):
+        return any(asks_for_lists(value) for value in node)
+    return isinstance(node, str) and "apt-get update" in node
+
+
+def test_no_role_before_proxmox_asks_apt_for_the_lists_itself():
+    """The play refreshed them, tolerating the enterprise source; a role's own refresh does
+    not, and fails the first converge of a fresh node. The one that must refresh (its sources
+    changed) goes through fundament.linux.apt_lists."""
+    rows = yaml.safe_load((ROOT / "python/model/src/fundament_model/catalogue/profiles.yml")
+                          .read_text())["profiles"]
+    roles = [r["role"] for r in rows["base"]["rows"] if r["phase"] == "os"]
+    for row in rows["hypervisor"]["rows"]:
+        if row["role"] == "fundament.virt.proxmox":
+            break
+        roles.append(row["role"])
+    asking = []
+    for role in roles:
+        _, collection, name = role.split(".")
+        for tasks in (FUNDAMENT / collection / "roles" / name / "tasks").rglob("*.yml"):
+            if asks_for_lists(yaml.safe_load(tasks.read_text())):
+                asking.append(str(tasks.relative_to(FUNDAMENT)))
+    assert asking == [], asking

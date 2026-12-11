@@ -1,9 +1,11 @@
 ---
+# No refresh of its own: the play refreshed the lists before the first role, and a role that asks
+# apt for them itself fails on a source the node can only reach after a later role (a fresh
+# Proxmox node's enterprise archive, which answers 401 until fundament.virt.proxmox disables it).
 - name: Install WireGuard
   ansible.builtin.apt:
     name: [wireguard, wireguard-tools]
     state: present
-    update_cache: true
   register: wireguard_install
 
 - name: Say what the real run does after the install

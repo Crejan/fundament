@@ -1,4 +1,6 @@
 ---
+# The lists are the play's (fundament.linux.package_lists): no refresh of its own here, which would
+# fail on a source a later role disables (a fresh Proxmox node's enterprise archive).
 # A held meta makes apt refuse the removal below: the hold (unattended_updates) names the series.
 - name: Install the wanted kernel
   ansible.builtin.apt:
@@ -7,8 +9,6 @@
          | default(boot_kernel.packages[ansible_facts['distribution_version']]
          | default(boot_kernel.packages['any'])) }}
     state: present
-    update_cache: true
-    cache_valid_time: 3600
   environment:
     DEBIAN_FRONTEND: noninteractive
   register: boot_kernel_install
