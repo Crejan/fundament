@@ -37,6 +37,7 @@
     owner: root
     group: root
     mode: "0755"
+  register: nvidia_desktop_dir
 
 - name: Download the installer
   ansible.builtin.get_url:
@@ -46,6 +47,12 @@
     owner: root
     group: root
     mode: "0755"
+  when: not (ansible_check_mode and nvidia_desktop_dir is changed)
+
+- name: Say that the real run downloads the installer
+  ansible.builtin.debug:
+    msg: "check mode: /opt/nvidia is not there yet; the real run downloads the installer into it"
+  when: ansible_check_mode and nvidia_desktop_dir is changed
 
 - name: Install with the display manager down
   block:

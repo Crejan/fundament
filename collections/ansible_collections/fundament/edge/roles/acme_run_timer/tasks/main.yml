@@ -22,6 +22,12 @@
     owner: root
     group: root
     mode: "0644"
+  register: acme_run_timer_unit
+
+- name: Say what the real run does with the timer
+  ansible.builtin.debug:
+    msg: "check mode: the timer is new or changed; the real run enables and starts it"
+  when: ansible_check_mode and acme_run_timer_unit is changed
 
 - name: Enable and start acme-run timer
   ansible.builtin.systemd:
@@ -29,3 +35,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and acme_run_timer_unit is changed)

@@ -366,13 +366,23 @@ task that writes a secret (a `no_log` input, a secret lookup) carries `no_log` o
 the terminal or `ansible.log` as a difference; `tests/core/test_check_mode.py` holds every
 product role to it. A site role's inner run: [../linux.md#site_role](../linux.md#site_role).
 
-A dry run on a fresh host only announces an install. A task that enables, starts or
-restarts the unit that install brings, or runs its program, is skipped in check mode
-when the install reported a change, and a `debug` line says what the real run does
-(in `ansible.log`, [The output](#the-output)); on a
-converged host the install reports nothing and the task (a restart handler too) shows as
-it would run. The same test holds every role to the guard
-`not (ansible_check_mode and <install> is changed)`.
+A dry run on a fresh host only announces what the run would install and write. What
+depends on that is skipped in check mode, and a `debug` line says what the real run does
+(in `ansible.log`, [The output](#the-output)): a unit the run installs or writes, a program
+it installs, a package of a vendor source it adds, a download into a directory it makes, a
+command as an account it creates, and a requirement on what an earlier role of the same run
+sets (the admin keys path, the host's name and host key, the join, pool keys). On a
+converged host nothing reports a change and those tasks (a restart handler too) show as they
+would run. The same test holds every role to the guard
+`not (ansible_check_mode and <register> is changed)` on services, on the programs a role
+asks and on an install from a vendor source; the rest it does not see.
+
+A first dry run can still stop where the real run would wait too: a secret slot with no
+value, a host not reached, a DNS record a mount or a license server needs, a certificate the
+issuer has not delivered (or, on the issuer, a consumer that does not answer), a ZFS pool the
+operator has not created. Ansible does not refresh apt's package lists in check mode: on a
+host whose lists are empty or old an install is refused as `No package matching`, until
+`apt-get update` ran there.
 
 Ansible skips a `command` or `shell` task in check mode, so a dry run would hide every change
 a role makes through a program (`pct set`, `pct reboot`, `ufw`, `netbird down`). Each such task

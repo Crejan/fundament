@@ -1,9 +1,26 @@
 ---
 # Written to a temporary file first, so xorg.conf changes, and the display manager restarts, only on a difference.
+- name: Look for the display manager
+  ansible.builtin.stat:
+    path: "/usr/sbin/{{ nvidia_desktop_display_manager }}"
+    get_checksum: false
+    get_mime: false
+  register: nvidia_desktop_dm_program
+
+- name: Say that a dry run has no display manager to restart yet
+  ansible.builtin.debug:
+    msg: "check mode: {{ nvidia_desktop_display_manager }} is not installed yet; the real run restarts it where its configuration changes"
+  when: ansible_check_mode and not nvidia_desktop_dm_program.stat.exists
+
 - name: Generate the wanted xorg.conf
   ansible.builtin.command:
     argv: [nvidia-xconfig, --allow-empty-initial-configuration, -o, /run/fundament-xorg.conf]
   changed_when: false
+
+- name: Say what the real run does with xorg.conf
+  ansible.builtin.debug:
+    msg: "check mode: the real run generates xorg.conf and installs it where it differs"
+  when: ansible_check_mode
 
 - name: Install the dummy plug's EDID
   ansible.builtin.copy:
@@ -24,7 +41,7 @@
       {{ '    Option         "CustomEDID" "' ~ (nvidia_desktop_customedid_targets
          | product([nvidia_desktop_edid]) | map('join', ':') | join(';')) ~ '"' }}
   changed_when: false
-  when: nvidia_desktop_customedid
+  when: [nvidia_desktop_customedid, not ansible_check_mode]
 
 - name: Update xorg.conf
   ansible.builtin.copy:
@@ -35,6 +52,7 @@
     group: root
     mode: "0644"
   notify: "nvidia_desktop: restart the display manager"
+  when: not ansible_check_mode
 
 - name: Remove the temporary xorg.conf
   ansible.builtin.file:

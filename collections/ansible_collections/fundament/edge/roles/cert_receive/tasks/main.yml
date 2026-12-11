@@ -2,11 +2,13 @@
 # A delivered certificate where the host's servers read it, installed by the kit's receiver in
 # both modes. push: the issuer sends it at its own converge, through the cert-push account;
 # site-ca: a key kept here, signed by the site CA on the controller at this converge.
-- name: Install openssl and sudo
+# python3-cryptography is what the key and certificate modules run on.
+- name: Install openssl, sudo and the key modules' library
   ansible.builtin.apt:
-    name: [openssl, sudo]
+    name: [openssl, sudo, python3-cryptography]
     state: present
     cache_valid_time: 3600
+  register: cert_receive_install
 
 - name: Put the receiver on the path
   ansible.builtin.file:

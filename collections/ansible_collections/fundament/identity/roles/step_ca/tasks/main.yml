@@ -23,13 +23,14 @@
     state: present
     update_cache: "{{ apt_source_changed | default(false) }}"
   register: step_ca_install
+  when: not (ansible_check_mode and apt_source_changed)
 
 - name: Say what the real run does after the install
   ansible.builtin.debug:
     msg: >-
-      check mode: step-ca is not installed yet; the real run mints the signer, makes the
+      check mode: the real run installs step-ca and step-cli, mints the signer, makes the
       revoke key, writes ca.json and starts step-ca
-  when: ansible_check_mode and step_ca_install is changed
+  when: ansible_check_mode and (step_ca_install is skipped or step_ca_install is changed)
 
 - name: Create the signer's user
   ansible.builtin.user:
@@ -113,7 +114,7 @@
            --no-password, --insecure]
     creates: "/etc/step-ca/secrets/{{ item }}.json"
   loop: [revoke, enrol]
-  when: not (ansible_check_mode and step_ca_install is changed)
+  when: not (ansible_check_mode and (step_ca_install is skipped or step_ca_install is changed))
 
 - name: Keep those keys root's alone
   ansible.builtin.file:
@@ -122,7 +123,7 @@
     group: root
     mode: '0600'
   loop: [revoke, enrol]
-  when: not (ansible_check_mode and step_ca_install is changed)
+  when: not (ansible_check_mode and (step_ca_install is skipped or step_ca_install is changed))
 
 - name: Read the JWK provisioners' public keys
   ansible.builtin.slurp:
@@ -192,4 +193,4 @@
     enabled: true
     state: started
     daemon_reload: true
-  when: not (ansible_check_mode and step_ca_install is changed)
+  when: not (ansible_check_mode and (step_ca_install is skipped or step_ca_install is changed))

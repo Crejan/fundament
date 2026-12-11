@@ -5,6 +5,7 @@
     name: prometheus
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (prometheus_unit_file | default({})) is changed)
 
 # The unit is Type=simple and Restart=always: systemctl returns once the process is forked, and a
 # server that dies of its files is started again. `/-/ready` answers 200 only after the data and
@@ -74,6 +75,7 @@
   ansible.builtin.systemd_service:
     name: prometheus
     state: reloaded
+  when: not (ansible_check_mode and (prometheus_unit_file | default({})) is changed)
 
 # Ended: the same process moved the success timestamp, or "successful" fell from 1 to 0. After a refused reload
 # that was already 0, a second refusal changes nothing and takes the whole wait, which is only a

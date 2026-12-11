@@ -54,6 +54,7 @@
     owner: root
     group: root
     mode: "0644"
+  register: node_exporter_runner_unit
 
 - name: Create the slow tier's drop-in directory
   ansible.builtin.file:
@@ -79,6 +80,7 @@
     group: root
     mode: "0644"
   loop: [fast, slow]
+  register: node_exporter_timer_files
 
 # A kit program takes the file it writes: the wrapper is what the runner executes.
 - name: Register the contributed collectors
@@ -92,6 +94,11 @@
   loop_control:
     label: "{{ item.key }}"
 
+- name: Say what the real run does with the runner
+  ansible.builtin.debug:
+    msg: "check mode: the runner's units are new or changed; the real run enables the timers and runs both tiers"
+  when: ansible_check_mode and (node_exporter_runner_unit is changed or node_exporter_timer_files is changed)
+
 - name: Enable and start the runner timers
   ansible.builtin.systemd_service:
     name: "node-exporter-collectors-{{ item }}.timer"
@@ -99,6 +106,7 @@
     state: started
     daemon_reload: true
   loop: [fast, slow]
+  when: not (ansible_check_mode and node_exporter_timer_files is changed)
 
 # So metrics exist before the first timer.
 - name: Prime the collector tiers once
@@ -106,6 +114,7 @@
     name: "node-exporter-collectors@{{ item }}.service"
     state: started
   loop: [fast, slow]
+  when: not (ansible_check_mode and node_exporter_runner_unit is changed)
 
 - name: Create the node_exporter account
   ansible.builtin.user:
@@ -122,6 +131,7 @@
     group: root
     mode: "0644"
   notify: "node_exporter: restart"
+  register: node_exporter_unit_file
 
 - name: Look for firewalld
   ansible.builtin.stat:
@@ -155,9 +165,15 @@
   changed_when: "'ALREADY_ENABLED' not in node_exporter_permanent_rule.stderr"
   when: *node_exporter_firewalld_when
 
+- name: Say what the real run does with the exporter's unit
+  ansible.builtin.debug:
+    msg: "check mode: the exporter's unit is new or changed; the real run enables, starts and restarts it"
+  when: ansible_check_mode and node_exporter_unit_file is changed
+
 - name: Enable and start node_exporter
   ansible.builtin.systemd_service:
     name: node_exporter
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and node_exporter_unit_file is changed)

@@ -11,10 +11,24 @@
   failed_when: false
   check_mode: false
 
+# admin_keys writes it earlier in the same run: a dry run of a fresh host has none yet.
+- name: Look for the admin keys directory
+  ansible.builtin.stat:
+    path: /etc/ssh/admin_keys
+    get_checksum: false
+    get_mime: false
+  register: pull_source_admin_keys
+
+- name: Say that a dry run does not require the admin keys path yet
+  ansible.builtin.debug:
+    msg: "check mode: /etc/ssh/admin_keys is not there yet; the real run requires sshd to read it"
+  when: ansible_check_mode and not pull_source_admin_keys.stat.exists
+
 - name: Require sshd to read the admin keys path
   ansible.builtin.assert:
     that: pull_source_sshd.stdout_lines | default([]) | select('match', '^authorizedkeysfile ') | select('search', '/etc/ssh/admin_keys/%u') | list | length > 0
     fail_msg: sshd does not read /etc/ssh/admin_keys/%u, which fundament.linux.admin_keys sets; converge it first.
+  when: not (ansible_check_mode and not pull_source_admin_keys.stat.exists)
 
 - name: Install rsync and sudo
   ansible.builtin.package:

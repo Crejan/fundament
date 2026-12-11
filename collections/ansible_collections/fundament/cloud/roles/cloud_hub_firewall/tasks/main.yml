@@ -36,6 +36,13 @@
     update_cache: true
   register: cloud_hub_firewall_install
 
+- name: Say that a dry run cannot compare the rules yet
+  ansible.builtin.debug:
+    msg: >-
+      check mode: iptables is not installed yet; the real run adds the forward and input rules
+      and then the default-drop input policy
+  when: ansible_check_mode and cloud_hub_firewall_install is changed
+
 # FORWARD policy deliberately stays ACCEPT. Incus keeps its bridge rules in its
 # own nftables table, so a DROP policy here would cut container egress without
 # anything in the Incus config changing to explain it.
@@ -47,6 +54,7 @@
     action: insert
     rule_num: 1
   notify: Save iptables
+  when: &hub_iptables_there not (ansible_check_mode and cloud_hub_firewall_install is changed)
 
 - name: Forward - allow the declared paths through the hub
   ansible.builtin.iptables:
@@ -61,6 +69,7 @@
   vars:
     src: "{{ item.1 }}"
   notify: Save iptables
+  when: *hub_iptables_there
 
 - name: Forward - admins may reach nodes
   ansible.builtin.iptables:
@@ -71,6 +80,7 @@
     action: insert
   loop: "{{ cloud_hub_firewall_admin_sources }}"
   notify: Save iptables
+  when: *hub_iptables_there
 
 - name: Forward - drop anything else a node initiates (node to node, node to site)
   ansible.builtin.iptables:
@@ -79,6 +89,7 @@
     jump: DROP
     action: append
   notify: Save iptables
+  when: *hub_iptables_there
 
 # node_exporter binds the WG address, never the public one; scope 9100 here
 # because the hub has no ufw. ACCEPT is inserted before the DROP so the
@@ -94,6 +105,7 @@
     rule_num: 1
   loop: "{{ cloud_hub_firewall_metrics_sources }}"
   notify: Save iptables
+  when: *hub_iptables_there
 
 - name: Metrics - drop any other attempt to reach node_exporter
   ansible.builtin.iptables:
@@ -103,6 +115,7 @@
     jump: DROP
     action: append
   notify: Save iptables
+  when: *hub_iptables_there
 
 # Allow-list first, default-drop policy LAST. On a host with no out-of-band
 # console, applying the policy before the ACCEPT rules is unrecoverable.
@@ -112,6 +125,7 @@
     in_interface: lo
     jump: ACCEPT
   notify: Save iptables
+  when: *hub_iptables_there
 
 - name: Input - allow established/related return traffic
   ansible.builtin.iptables:
@@ -119,6 +133,7 @@
     ctstate: [ESTABLISHED, RELATED]
     jump: ACCEPT
   notify: Save iptables
+  when: *hub_iptables_there
 
 # Tunnel-scoped, so the public listener exists only while the fallback door has its own
 # tagged rule in place. Untagged, so that role never matches it.
@@ -130,6 +145,7 @@
     destination_port: "{{ cloud_hub_firewall_ssh_port }}"
     jump: ACCEPT
   notify: Save iptables
+  when: *hub_iptables_there
 
 - name: Input - allow WireGuard (nodes and backbone peers dial in)
   ansible.builtin.iptables:
@@ -139,6 +155,7 @@
     jump: ACCEPT
   loop: "{{ cloud_hub_firewall_wg_ports }}"
   notify: Save iptables
+  when: *hub_iptables_there
 
 # The IKEv2 responder's endpoints (IKE, NAT traversal, ESP) as the model's flows to its
 # service state them; the responder role renders its own forward chain.
@@ -153,6 +170,7 @@
   loop_control:
     label: "{{ item.0.proto }} {{ item.0.port | default('') }} from {{ item.1 }}"
   notify: Save iptables
+  when: *hub_iptables_there
 
 # What the flows of the site allow a pool the host terminates IKEv2 for to reach on the host itself
 # (the controller's ssh, a scrape). A pool's decrypted traffic enters here on the public interface
@@ -225,6 +243,7 @@
   loop_control:
     label: "{{ item.0.proto }} {{ item.0.port }} on {{ item.0.interface }} from {{ item.1 }}"
   notify: Save iptables
+  when: *hub_iptables_there
 
 # Incus' own table accepts these, which does not lift this chain's drop: without them a guest
 # gets no lease and resolves nothing.
@@ -240,6 +259,7 @@
   loop_control:
     label: "{{ item.proto }} {{ item.port }}"
   notify: Save iptables
+  when: *hub_iptables_there
 
 - name: Input - allow ICMP (ping / PMTU discovery)
   ansible.builtin.iptables:
@@ -247,9 +267,11 @@
     protocol: icmp
     jump: ACCEPT
   notify: Save iptables
+  when: *hub_iptables_there
 
 - name: Input - default-drop policy (LAST, after the allow-list)
   ansible.builtin.iptables:
     chain: INPUT
     policy: DROP
   notify: Save iptables
+  when: *hub_iptables_there

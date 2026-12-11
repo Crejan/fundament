@@ -50,6 +50,7 @@
     dest: "/root/zulip-server-{{ zulip_version }}.tar.gz"
     mode: "0644"
   when: not zulip_deployment.stat.exists
+  register: zulip_installer
 
 - name: Create the installer's directory
   ansible.builtin.file:
@@ -60,6 +61,12 @@
     mode: "0755"
   when: not zulip_deployment.stat.exists
 
+- name: Say what the real run does with the installer
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the real run unpacks and runs the installer of {{ zulip_version }}{{ ', then configures the IdP login' if zulip_oidc_issuer else '' }}
+  when: ansible_check_mode and not zulip_deployment.stat.exists
+
 - name: Unpack the installer
   ansible.builtin.unarchive:
     src: "/root/zulip-server-{{ zulip_version }}.tar.gz"
@@ -67,7 +74,9 @@
     remote_src: true
     extra_opts: [--strip-components=1]
     creates: /root/zulip-server/scripts/setup/install
-  when: not zulip_deployment.stat.exists
+  when:
+    - not zulip_deployment.stat.exists
+    - not (ansible_check_mode and zulip_installer is changed)
 
 # A self-signed certificate: the trusted one is the issuer's, pushed in by the product; certbot
 # would prompt for the ToS and die on EOF.
@@ -97,7 +106,9 @@
     path: /etc/zulip/settings.py
     marker: "# {mark} MANAGED BLOCK: the IdP login (fundament.edge.zulip)"
     block: "{{ lookup('template', 'zulip-oidc.py.j2') }}"
-  when: zulip_oidc_issuer | length > 0
+  when: &zulip_idp_when
+    - zulip_oidc_issuer | length > 0
+    - not (ansible_check_mode and not zulip_deployment.stat.exists)
   notify: Restart Zulip
 
 - name: Set the IdP client secret
@@ -110,7 +121,7 @@
     group: zulip
     mode: "0640"
   no_log: true
-  when: zulip_oidc_issuer | length > 0
+  when: *zulip_idp_when
   notify: Restart Zulip
 
 - name: Make the organisation and the bots

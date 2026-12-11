@@ -41,6 +41,12 @@
     src: acme-cert-reload.path.j2
   when: acme_cert_reload_units | length > 0
   notify: "acme_cert: reload systemd"
+  register: acme_cert_path_unit
+
+- name: Say what the real run does with the path watcher
+  ansible.builtin.debug:
+    msg: "check mode: the path watcher is new or changed; the real run enables and starts it"
+  when: ansible_check_mode and acme_cert_path_unit is changed
 
 - name: Enable and start path watcher
   ansible.builtin.systemd:
@@ -48,4 +54,6 @@
     enabled: true
     state: started
     daemon_reload: true
-  when: acme_cert_reload_units | length > 0
+  when:
+    - acme_cert_reload_units | length > 0
+    - not (ansible_check_mode and acme_cert_path_unit is changed)

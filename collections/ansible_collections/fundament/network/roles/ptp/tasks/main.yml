@@ -160,6 +160,18 @@
   register: ptp_client_phc
   loop: "{{ ptp_client_ports }}"
 
+- name: Look for chrony
+  ansible.builtin.stat:
+    path: /usr/sbin/chronyd
+    get_checksum: false
+    get_mime: false
+  register: ptp_chrony
+
+- name: Say that a dry run has no chrony to restart yet
+  ansible.builtin.debug:
+    msg: "check mode: chrony is not installed yet; the real run restarts it on the new reference clocks"
+  when: ansible_check_mode and not ptp_chrony.stat.exists
+
 - name: Give chrony the PTP hardware clock of every client port
   ansible.builtin.template:
     dest: /etc/chrony/conf.d/ptp-refclock.conf

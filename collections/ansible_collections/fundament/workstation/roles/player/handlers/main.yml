@@ -7,7 +7,10 @@
     name: "{{ player_unit }}"
     state: restarted
     daemon_reload: true
-  when: not (ansible_check_mode and (player_unit_file | default({})) is changed)
+  # A dry run with a new archive skipped the unit's copy, whose register then says no change.
+  when: >-
+    not (ansible_check_mode and ((player_unit_file | default({})) is changed
+    or (player_release_new | default({})) is changed))
 
 # The daemon serves only a loopback Host, which this URL sends.
 - name: "player: ask the daemon over its view socket"

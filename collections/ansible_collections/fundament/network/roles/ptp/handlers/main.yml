@@ -7,6 +7,7 @@
   ansible.builtin.systemd:
     name: chrony
     state: restarted
+  when: not (ansible_check_mode and not ptp_chrony.stat.exists)
 
 # A template unit has no single instance to restart, so both walk the ports that have one.
 - name: Restart ptp4l instances

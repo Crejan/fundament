@@ -3,7 +3,12 @@
   ansible.builtin.stat:
     path: /etc/krb5.keytab
   register: nfs_client_keytab
-  failed_when: not nfs_client_keytab.stat.exists
+  failed_when: not nfs_client_keytab.stat.exists and not ansible_check_mode
+
+- name: Say that a dry run does not find the host joined yet
+  ansible.builtin.debug:
+    msg: "check mode: /etc/krb5.keytab is not there yet; the real run requires the join before it goes on"
+  when: ansible_check_mode and not nfs_client_keytab.stat.exists
 
 - name: Install the Kerberos client support
   ansible.builtin.apt:

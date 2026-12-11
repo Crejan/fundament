@@ -16,3 +16,4 @@
     name: dcv-rlm.service
     state: restarted
     daemon_reload: true
+  when: not (ansible_check_mode and (dcv_license_server_unit | default({})) is changed)

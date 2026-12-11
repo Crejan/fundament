@@ -3,8 +3,8 @@
 - name: Refuse a release the archive cannot be taken from
   ansible.builtin.assert:
     that:
-      - (release_archive_release.path | length > 0) != (release_archive_release.url | length > 0)
-      - release_archive_release.url == '' or release_archive_release.url is match('https://')
+      - (_release_archive_path | length > 0) != (_release_archive_url | length > 0)
+      - _release_archive_url == '' or _release_archive_url is match('https://')
       - release_archive_release.sha256 is match('[0-9a-f]{64}\Z')
       - _release_archive_name is match('[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.gz\Z')
     fail_msg: >-

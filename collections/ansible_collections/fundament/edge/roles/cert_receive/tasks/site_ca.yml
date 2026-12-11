@@ -8,6 +8,12 @@
     owner: root
     group: root
     mode: "0700"
+  register: cert_receive_key_dir
+
+- name: Say that the real run makes the key
+  ansible.builtin.debug:
+    msg: "check mode: the real run makes /etc/fundament/cert/site-ca.key where there is none"
+  when: ansible_check_mode and (cert_receive_install is changed or cert_receive_key_dir is changed)
 
 - name: Make the key
   community.crypto.openssl_privatekey:
@@ -17,6 +23,7 @@
     owner: root
     group: root
     mode: "0600"
+  when: not (ansible_check_mode and (cert_receive_install is changed or cert_receive_key_dir is changed))
 
 - name: Say what the real run signs
   ansible.builtin.debug:

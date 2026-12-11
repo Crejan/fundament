@@ -75,6 +75,7 @@
     home: "{{ keycloak_install_dir }}"
     shell: /usr/sbin/nologin
     create_home: false
+  register: keycloak_account
 
 - name: Create the directories
   ansible.builtin.file:
@@ -99,6 +100,12 @@
     checksum: "sha256:{{ keycloak_sha256 }}"
     mode: "0644"
   when: not keycloak_binary.stat.exists
+  register: keycloak_download
+
+- name: Say what the real run does with the engine
+  ansible.builtin.debug:
+    msg: "check mode: version {{ keycloak_version }} is not on the host yet; the real run downloads, extracts and links it"
+  when: ansible_check_mode and keycloak_download is changed
 
 - name: Extract the engine
   ansible.builtin.unarchive:
@@ -107,7 +114,9 @@
     remote_src: true
     owner: keycloak
     group: keycloak
-  when: not keycloak_binary.stat.exists
+  when:
+    - not keycloak_binary.stat.exists
+    - not (ansible_check_mode and keycloak_download is changed)
 
 # The one switch between versions: it flips the running one on the next build and restart.
 - name: Point the stable symlink at the version
@@ -160,6 +169,8 @@
     KC_DB: postgres
   register: keycloak_build
   changed_when: "'Server configuration updated' in keycloak_build.stdout"
+  # A dry run skips a command but not the switch to an account it has not created.
+  when: not (ansible_check_mode and keycloak_account is changed)
 
 # Read only on a first start against an empty database, so no restart on change. A root-only
 # file: the unit is world-readable.

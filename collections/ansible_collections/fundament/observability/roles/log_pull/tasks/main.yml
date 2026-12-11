@@ -41,26 +41,34 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: Require every source to have answered the keyscan
-  ansible.builtin.assert:
-    that: item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | list | length > 0
-    fail_msg: >-
-      {{ item.item.host }} did not answer an ssh-keyscan from this host. The path to a
-      source that cannot dial in needs the firewall's rules for this host's source address,
-      and the far side must admit the translated address on its ssh port.
-  loop: "{{ log_pull_keyscan.results }}"
-  loop_control:
-    label: "{{ item.item.name }}"
+- name: Say that the real run pins each source's host key
+  ansible.builtin.debug:
+    msg: "check mode: the real run requires every source to answer ssh-keyscan and pins its key"
+  when: ansible_check_mode
 
-- name: Pin each source's host key
-  ansible.builtin.known_hosts:
-    name: "{{ item.item.host }}"
-    key: "{{ item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | first }}"
-    path: "{{ log_pull_known_hosts }}"
-    state: present
-  loop: "{{ log_pull_keyscan.results }}"
-  loop_control:
-    label: "{{ item.item.name }}"
+- name: Require and pin each source's host key
+  when: not ansible_check_mode
+  block:
+    - name: Require every source to have answered the keyscan
+      ansible.builtin.assert:
+        that: item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | list | length > 0
+        fail_msg: >-
+          {{ item.item.host }} did not answer an ssh-keyscan from this host. The path to a
+          source that cannot dial in needs the firewall's rules for this host's source address,
+          and the far side must admit the translated address on its ssh port.
+      loop: "{{ log_pull_keyscan.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+
+    - name: Pin each source's host key
+      ansible.builtin.known_hosts:
+        name: "{{ item.item.host }}"
+        key: "{{ item.stdout_lines | select('match', '^' ~ item.item.host ~ ' ') | first }}"
+        path: "{{ log_pull_known_hosts }}"
+        state: present
+      loop: "{{ log_pull_keyscan.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
 
 # The per-host directories of the archive tree, owned exactly as rsyslog's
 # dynaFile creates them, so one dataset and one reader cover both.

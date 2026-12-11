@@ -11,7 +11,14 @@
     dest: "/srv/pxe/http/proxmox/proxmox-ve_{{ pxe_server_proxmox_version }}.iso"
     checksum: "{{ ('sha256:' ~ pxe_server_proxmox_iso_sha256) if pxe_server_proxmox_iso_sha256 else omit }}"
     mode: "0644"
-  when: not pxe_server_proxmox_iso.stat.exists
+  when:
+    - not pxe_server_proxmox_iso.stat.exists
+    - not (ansible_check_mode and pxe_server_tree is changed)
+
+- name: Say that the real run downloads the Proxmox ISO
+  ansible.builtin.debug:
+    msg: "check mode: /srv/pxe is not there yet; the real run downloads the ISO of {{ pxe_server_proxmox_version }}"
+  when: ansible_check_mode and pxe_server_tree is changed
 
 - name: Check if Proxmox kernel is already extracted
   ansible.builtin.stat:

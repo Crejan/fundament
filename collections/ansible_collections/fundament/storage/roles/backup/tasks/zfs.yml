@@ -17,6 +17,15 @@
   loop: "{{ backup_key_files }}"
   register: backup_pool_keys
 
+# zfs_pool places them earlier in the same run: a dry run of a fresh host has none yet.
+- name: Say which pool keys a dry run does not find yet
+  ansible.builtin.debug:
+    msg: "check mode: {{ item.item }} is not there yet; the real run requires it, as zfs_pool places it"
+  loop: "{{ backup_pool_keys.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: ansible_check_mode and not item.stat.exists
+
 - name: Require the pool keys
   ansible.builtin.assert:
     that: item.stat.exists
@@ -25,6 +34,7 @@
   loop: "{{ backup_pool_keys.results }}"
   loop_control:
     label: "{{ item.item }}"
+  when: not (ansible_check_mode and not item.stat.exists)
 
 - name: Ensure the sanoid directory exists
   ansible.builtin.file:

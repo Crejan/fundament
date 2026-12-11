@@ -4,4 +4,4 @@
     name: step-ca
     state: restarted
     daemon_reload: true
-  when: not (ansible_check_mode and (step_ca_install | default({})) is changed)
+  when: not (ansible_check_mode and ((step_ca_install | default({})) is skipped or (step_ca_install | default({})) is changed))

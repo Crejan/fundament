@@ -100,6 +100,20 @@
     - ((porter_live_host_key.content | default('')) | b64decode).split()[:2] | join(' ')
       != porter_host_key_public
 
+# The key is ssh_host_key's, placed earlier in the same run: a dry run of a host the
+# program is not on yet still reads the image's own key.
+- name: Look for an installed porter
+  ansible.builtin.stat:
+    path: /usr/local/bin/porter
+    get_checksum: false
+    get_mime: false
+  register: porter_installed_program
+
+- name: Say that a dry run does not hold the host key to the committed half yet
+  ansible.builtin.debug:
+    msg: "check mode: porter is not installed yet; the real run refuses the host unless its host key is the committed one by then"
+  when: ansible_check_mode and not porter_installed_program.stat.exists
+
 - name: Refuse a host whose live host key is not the committed half
   ansible.builtin.assert:
     that: >-
@@ -116,6 +130,7 @@
       converge installs the slot key (fundament.linux.ssh_host_key, phase access) before
       this role: converge the host without --tags, so that role runs first.
     quiet: true
+  when: not (ansible_check_mode and not porter_installed_program.stat.exists)
 
 # porter reaches the catalogue's account through it, and so does Ansible's become.
 - name: Install sudo

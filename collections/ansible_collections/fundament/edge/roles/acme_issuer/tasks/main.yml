@@ -25,6 +25,7 @@
       - openssl
     state: present
     update_cache: true
+  register: acme_issuer_packages_install
 
 - name: Read the installed acme.sh version
   ansible.builtin.command:
@@ -42,9 +43,12 @@
     version: "{{ acme_issuer_client_version }}"
   # Also where another tag is installed: the installer replaces the program and its hooks in
   # place and keeps account.conf and the certificates.
-  when: &acme_install_when >-
-    'v' ~ (acme_issuer_client_version | regex_replace('^v', ''))
-    not in acme_issuer_installed.stdout_lines | default([])
+  when:
+    - &acme_install_when >-
+      'v' ~ (acme_issuer_client_version | regex_replace('^v', ''))
+      not in acme_issuer_installed.stdout_lines | default([])
+    # The module runs git in a dry run too, which the run may only now install.
+    - not (ansible_check_mode and acme_issuer_packages_install is changed)
 
 - name: Say that the real run installs acme.sh
   ansible.builtin.debug:
@@ -188,6 +192,7 @@
   loop: "{{ acme_issuer_certificates }}"
   loop_control: *acme_install_label
 
+# The install above writes the key, and a dry run skips it: nothing to set a mode on.
 - name: Lock down key file permissions on the share
   ansible.builtin.file:
     path: "{{ acme_issuer_share_dir }}/{{ item.primary }}/server.key"
@@ -197,6 +202,7 @@
   loop: "{{ acme_issuer_certificates }}"
   loop_control:
     label: "{{ item.primary }}"
+  when: not ansible_check_mode
 
 - name: Deploy acme-run oneshot service
   ansible.builtin.template:

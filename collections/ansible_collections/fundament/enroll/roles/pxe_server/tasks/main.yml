@@ -40,6 +40,7 @@
     - "/srv/pxe/http/ubuntu/wipe"
     - "/srv/pxe/http/proxmox"
     - "/srv/pxe/http/memtest"
+  register: pxe_server_tree
 
 # 3. Shim, signed GRUB, font
 # Secure Boot on: the firmware trusts the Microsoft-signed shim, shim trusts

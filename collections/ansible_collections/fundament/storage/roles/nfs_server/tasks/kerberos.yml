@@ -3,7 +3,12 @@
   ansible.builtin.stat:
     path: /etc/krb5.keytab
   register: nfs_server_host_keytab
-  failed_when: not nfs_server_host_keytab.stat.exists
+  failed_when: not nfs_server_host_keytab.stat.exists and not ansible_check_mode
+
+- name: Say that a dry run does not find the host joined yet
+  ansible.builtin.debug:
+    msg: "check mode: /etc/krb5.keytab is not there yet; the real run requires the join, then adds nfs/{{ nfs_server_fqdn }}"
+  when: ansible_check_mode and not nfs_server_host_keytab.stat.exists
 
 - name: Install the Kerberos support packages
   ansible.builtin.apt:
@@ -117,9 +122,12 @@
   register: nfs_server_keytab
   changed_when: false
   check_mode: false
+  when: &nfs_joined not (ansible_check_mode and not nfs_server_host_keytab.stat.exists)
 
 - name: Add the nfs/ principal
-  when: ('nfs/' ~ nfs_server_fqdn ~ '@' ~ nfs_server_realm) not in nfs_server_keytab.stdout
+  when:
+    - *nfs_joined
+    - ('nfs/' ~ nfs_server_fqdn ~ '@' ~ nfs_server_realm) not in nfs_server_keytab.stdout
   block:
     - name: Look for an admin ticket
       ansible.builtin.stat:

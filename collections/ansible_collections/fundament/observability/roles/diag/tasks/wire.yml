@@ -12,10 +12,24 @@
   changed_when: false
   check_mode: false
 
+# admin_keys writes it earlier in the same run: a dry run of a fresh host has none yet.
+- name: Look for the admin keys directory
+  ansible.builtin.stat:
+    path: /etc/ssh/admin_keys
+    get_checksum: false
+    get_mime: false
+  register: diag_admin_keys
+
+- name: Say that a dry run does not require the admin keys path yet
+  ansible.builtin.debug:
+    msg: "check mode: /etc/ssh/admin_keys is not there yet; the real run requires sshd to read it"
+  when: ansible_check_mode and not diag_admin_keys.stat.exists
+
 - name: Require sshd to read the admin keys path
   ansible.builtin.assert:
     that: diag_sshd.stdout_lines | select('match', '^authorizedkeysfile ') | select('search', '/etc/ssh/admin_keys/%u') | list | length > 0
     fail_msg: sshd does not read /etc/ssh/admin_keys/%u, which fundament.linux.admin_keys sets.
+  when: not (ansible_check_mode and not diag_admin_keys.stat.exists)
 
 # A forced command has nobody to answer a prompt, and only -C replays the Match blocks.
 - name: Read sshd's view of the account
@@ -42,6 +56,7 @@
     owner: root
     group: root
     mode: "0755"
+  register: diag_prefix_dir
 
 - name: Fetch the wheel
   ansible.builtin.get_url:
@@ -49,28 +64,36 @@
     dest: "{{ diag_prefix }}/{{ diag_wheel | basename }}"
     checksum: "sha256:{{ diag_wheel_sha256 }}"
     mode: "0644"
-  when: diag_wheel is match('https://')
+  when:
+    - diag_wheel is match('https://')
+    - not (ansible_check_mode and diag_prefix_dir is changed)
   register: diag_fetched
 
 - name: Ship the wheel
   ansible.builtin.copy:
     src: "{{ diag_wheel }}"
     dest: "{{ diag_prefix }}/{{ diag_wheel | basename }}"
-    checksum: "{{ diag_wheel_sha256 }}"
     mode: "0644"
   when: diag_wheel is not match('https://')
   register: diag_shipped
+
+- name: Say that a dry run has no wheel to hold against its hash
+  ansible.builtin.debug:
+    msg: "check mode: the wheel is not on the host yet; the real run places it and refuses one that does not match"
+  when: ansible_check_mode and (diag_prefix_dir is changed or diag_fetched is changed or diag_shipped is changed)
 
 - name: Hold the shipped wheel against its hash
   ansible.builtin.stat:
     path: "{{ diag_prefix }}/{{ diag_wheel | basename }}"
     checksum_algorithm: sha256
   register: diag_wheel_stat
+  when: &diag_wheel_there not (ansible_check_mode and (diag_prefix_dir is changed or diag_fetched is changed or diag_shipped is changed))
 
 - name: Refuse a wheel that does not match
   ansible.builtin.assert:
     that: diag_wheel_stat.stat.checksum == diag_wheel_sha256
     fail_msg: The wheel on the host does not hash to diag_wheel_sha256.
+  when: *diag_wheel_there
 
 - name: Read the installed hash
   ansible.builtin.stat:
@@ -94,6 +117,7 @@
     src: "{{ diag_prefix }}/venv/bin/diag-arm"
     dest: "{{ diag_sbin }}/diag-arm"
     state: link
+  when: not (ansible_check_mode and (diag_install | default({})) is changed)
 
 - name: Create the account
   ansible.builtin.user:
@@ -178,7 +202,7 @@
 
 - name: Say what the real run does after the install
   ansible.builtin.debug:
-    msg: "check mode: the diag package is not installed yet; the real run derives and writes its sudoers file and entrance"
+    msg: "check mode: the diag package is not installed yet; the real run links its arming program, derives and writes its sudoers file and entrance"
   when: ansible_check_mode and (diag_install | default({})) is changed
 
 - name: Derive the sudoers file

@@ -28,12 +28,12 @@
   ansible.builtin.debug:
     msg:
       - "git config --system {{ item.item.key }}"
-      - "before: {{ item.stdout | trim or '(unset)' }}"
+      - "before: {{ item.stdout | default('') | trim or '(unset)' }}"
       - "after:  {{ item.item.value }}"
   loop: &developer_git_loop "{{ developer_git_now.results | default([]) }}"
   loop_control: &developer_git_label
     label: "{{ item.item.key }}"
-  when: [ansible_check_mode, &developer_git_when item.stdout | trim != item.item.value]
+  when: [ansible_check_mode, &developer_git_when item.stdout | default('') | trim != item.item.value]
   changed_when: true
 
 - name: Configure git for NFS-backed working trees

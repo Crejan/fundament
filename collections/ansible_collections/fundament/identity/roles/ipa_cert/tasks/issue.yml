@@ -46,6 +46,7 @@
           {{ ipa_cert_required_groups | join(', ') }}, so they get no certificate. Add them with
           `ipa group-add-member {{ ipa_cert_required_groups | first }} --users={{ ipa_cert_cn }}`.
       when:
+        - not ansible_check_mode
         - ipa_cert_type == 'user'
         - ipa_cert_required_groups | length > 0
         - >-
@@ -83,9 +84,18 @@
         state: directory
         mode: "0700"
 
+    # A dry run skips the commands that read, make and sign: nothing to decide on or to read.
+    - name: Say what the real run does with the certificate
+      ansible.builtin.debug:
+        msg: >-
+          check mode: {{ ipa_cert_ref }}: the real run keeps a stored certificate that is neither
+          expiring nor revoked, and issues one where there is none
+      when: ansible_check_mode
+
     - name: Read the reuse decision
       ansible.builtin.include_tasks: reuse.yml
       when:
+        - not ansible_check_mode
         - ipa_cert_stored
         - not ipa_cert_force_issue
 
@@ -116,7 +126,9 @@
 
     - name: Issue the certificate
       ansible.builtin.include_tasks: sign.yml
-      when: ipa_cert_force_issue or not (ipa_cert_reuse | default(false) | bool)
+      when:
+        - not ansible_check_mode
+        - ipa_cert_force_issue or not (ipa_cert_reuse | default(false) | bool)
   always:
     - name: Remove the admin ticket
       ansible.builtin.file:

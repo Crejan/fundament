@@ -1,6 +1,9 @@
 ---
+# A caller names the one it has: the argument spec's defaults are not written into the dict.
+_release_archive_path: "{{ release_archive_release.path | default('') }}"
+_release_archive_url: "{{ release_archive_release.url | default('') }}"
 _release_archive_name: >-
-  {{ (release_archive_release.path or release_archive_release.url) | urlsplit('path') | basename }}
+  {{ (_release_archive_path or _release_archive_url) | urlsplit('path') | basename }}
 _release_archive_file: "{{ release_archive_root }}/{{ _release_archive_name }}"
 # The name less `.tar.gz`, which refuse.yml requires: the archive's top directory.
 _release_archive_dir: "{{ release_archive_root }}/{{ _release_archive_name[:-7] }}"

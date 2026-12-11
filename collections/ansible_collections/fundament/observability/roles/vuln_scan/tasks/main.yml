@@ -36,6 +36,7 @@
     - "{{ vuln_scan_findings_dir }}"
     - "{{ vuln_scan_settings_file | dirname }}"
     - "{{ vuln_scan_textfile_dir }}"
+  register: vuln_scan_dirs
 
 - name: Install rsync for the inventory pull
   ansible.builtin.package:
@@ -93,6 +94,12 @@
     group: root
     mode: "0644"
   register: vuln_scan_grype_fetch
+  when: not (ansible_check_mode and vuln_scan_dirs is changed)
+
+- name: Say what the real run does with Grype
+  ansible.builtin.debug:
+    msg: "check mode: the real run downloads and unpacks Grype {{ vuln_scan_grype_release.version }}"
+  when: ansible_check_mode and (vuln_scan_grype_fetch is skipped or vuln_scan_grype_fetch is changed)
 
 - name: Unpack Grype {{ vuln_scan_grype_release.version }}
   ansible.builtin.unarchive:
@@ -102,7 +109,7 @@
     owner: root
     group: root
     creates: "{{ vuln_scan_grype }}"
-  when: not (ansible_check_mode and vuln_scan_grype_fetch is changed)
+  when: not (ansible_check_mode and (vuln_scan_grype_fetch is skipped or vuln_scan_grype_fetch is changed))
 
 - name: List the Grype releases under the program directory
   ansible.builtin.find:
@@ -145,6 +152,7 @@
   loop_control:
     label: "{{ item.target }}"
   register: vuln_scan_fetched
+  when: not (ansible_check_mode and vuln_scan_dirs is changed)
 
 - name: Say what the real run does with a release not on the host yet
   ansible.builtin.debug:
@@ -152,7 +160,7 @@
   loop: "{{ vuln_scan_fetched.results }}"
   loop_control:
     label: "{{ item.item.target }}"
-  when: ansible_check_mode and item is changed
+  when: ansible_check_mode and (item is skipped or item is changed)
 
 # Kept beside the archive, so the digest is checked once and the binary unpacked once.
 - name: Unpack each compressed binary
@@ -162,7 +170,7 @@
   loop: "{{ vuln_scan_fetched.results | selectattr('item.form', 'equalto', 'bz2') | list }}"
   loop_control:
     label: "{{ item.item.target }}"
-  when: not (ansible_check_mode and item is changed)
+  when: not (ansible_check_mode and (item is skipped or item is changed))
 
 - name: Unpack each package's files
   ansible.builtin.command:
@@ -172,7 +180,7 @@
   loop: "{{ vuln_scan_fetched.results | selectattr('item.form', 'equalto', 'deb') | list }}"
   loop_control:
     label: "{{ item.item.target }}"
-  when: not (ansible_check_mode and item is changed)
+  when: not (ansible_check_mode and (item is skipped or item is changed))
 
 - name: List what the artifact directory holds
   ansible.builtin.find:
@@ -222,7 +230,9 @@
     msg: >-
       check mode: the units are not written yet; the real run enables the three timers, updates
       the database where it has none and starts a first pull and scan
-  when: ansible_check_mode and (vuln_scan_units is changed or vuln_scan_grype_fetch is changed)
+  when: >-
+    ansible_check_mode and (vuln_scan_units is changed or vuln_scan_grype_fetch is skipped
+    or vuln_scan_grype_fetch is changed)
 
 - name: Enable and start the timers
   ansible.builtin.systemd_service:
@@ -252,4 +262,6 @@
          fundament-vuln-scan.service]
   when:
     - vuln_scan_db.matched == 0
-    - not (ansible_check_mode and (vuln_scan_units is changed or vuln_scan_grype_fetch is changed))
+    - >-
+      not (ansible_check_mode and (vuln_scan_units is changed or vuln_scan_grype_fetch is skipped
+      or vuln_scan_grype_fetch is changed))

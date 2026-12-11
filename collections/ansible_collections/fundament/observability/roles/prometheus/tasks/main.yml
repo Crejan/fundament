@@ -91,6 +91,12 @@
     group: root
     mode: "0644"
   notify: "prometheus: restart"
+  register: prometheus_unit_file
+
+- name: Say what the real run does with the unit
+  ansible.builtin.debug:
+    msg: "check mode: the server's unit is new or changed; the real run enables and starts it, and the handlers restart or reload it"
+  when: ansible_check_mode and prometheus_unit_file is changed
 
 - name: Enable and start prometheus
   ansible.builtin.systemd_service:
@@ -98,3 +104,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and prometheus_unit_file is changed)

@@ -36,6 +36,7 @@
         owner: root
         group: root
         mode: "0700"
+      register: dcv_server_download_dir
 
     - name: Download the DCV bundle
       ansible.builtin.get_url:
@@ -44,13 +45,14 @@
         checksum: "{{ ('sha256:' + dcv_server_bundle_sha256) if dcv_server_bundle_sha256 else omit }}"
         mode: "0600"
       register: dcv_server_bundle
+      when: not (ansible_check_mode and dcv_server_download_dir is changed)
 
     - name: Extract the DCV bundle
       ansible.builtin.unarchive:
         src: /tmp/dcv/dcv.tgz
         dest: /tmp/dcv/
         remote_src: true
-      when: not (ansible_check_mode and dcv_server_bundle is changed)
+      when: not (ansible_check_mode and (dcv_server_bundle is skipped or dcv_server_bundle is changed))
 
     - name: Find the bundle's packages
       ansible.builtin.find:
@@ -78,14 +80,14 @@
 - name: Say what the real run does after the install
   ansible.builtin.debug:
     msg: "check mode: the DCV bundle is not downloaded yet; the real run installs its packages, then enables and starts dcvserver"
-  when: ansible_check_mode and (dcv_server_bundle | default({})) is changed
+  when: ansible_check_mode and ((dcv_server_download_dir | default({})) is changed or (dcv_server_bundle | default({})) is changed)
 
 - name: Enable and start DCV
   ansible.builtin.systemd_service:
     name: dcvserver
     enabled: true
     state: started
-  when: not (ansible_check_mode and (dcv_server_bundle | default({})) is changed)
+  when: not (ansible_check_mode and ((dcv_server_download_dir | default({})) is changed or (dcv_server_bundle | default({})) is changed))
 
 # An endpoint that does not resolve surfaces only at `dcv create-session`, as RLM -17, the same
 # code as a dead license server. Name the cause here instead.
@@ -116,6 +118,19 @@
     mode: "0644"
   notify: "dcv_server: restart dcvserver"
 
+# gdm's package brings the file; a dry run of a fresh host has none yet.
+- name: Look for gdm's greeter defaults
+  ansible.builtin.stat:
+    path: /etc/gdm3/greeter.dconf-defaults
+    get_checksum: false
+    get_mime: false
+  register: dcv_server_greeter
+
+- name: Say what the real run does at the greeter
+  ansible.builtin.debug:
+    msg: "check mode: gdm is not installed yet; the real run hides its user list"
+  when: [ansible_check_mode, dcv_server_display_manager == 'gdm3', not dcv_server_greeter.stat.exists]
+
 # LightDM's user list is hidden by gnome_desktop's lightdm.conf, which has to be the last file read.
 - name: Hide the gdm user list at the greeter
   ansible.builtin.lineinfile:
@@ -127,7 +142,9 @@
     group: root
     mode: "0644"
   notify: "dcv_server: restart gdm"
-  when: dcv_server_display_manager == 'gdm3'
+  when:
+    - dcv_server_display_manager == 'gdm3'
+    - not (ansible_check_mode and not dcv_server_greeter.stat.exists)
 
 - name: Install what the token verifier and the claim CLI use
   ansible.builtin.apt:
@@ -367,6 +384,18 @@
     group: root
     mode: "0755"
   when: dcv_server_display_manager == 'lightdm'
+
+- name: Look for LightDM
+  ansible.builtin.stat:
+    path: /usr/sbin/lightdm
+    get_checksum: false
+    get_mime: false
+  register: dcv_server_lightdm
+
+- name: Say that a dry run has no LightDM to restart yet
+  ansible.builtin.debug:
+    msg: "check mode: LightDM is not installed yet; the real run restarts it on the new drop-in"
+  when: [ansible_check_mode, dcv_server_display_manager == 'lightdm', not dcv_server_lightdm.stat.exists]
 
 - name: Name the display setup script in LightDM's configuration
   ansible.builtin.copy:

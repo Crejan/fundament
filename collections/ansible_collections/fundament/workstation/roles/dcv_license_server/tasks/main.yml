@@ -24,6 +24,7 @@
   loop:
     - /opt/nice/rlm
     - /opt/nice/rlm/license
+  register: dcv_license_server_dirs
 
 # Fetched by the VM, extracted only when the rlm binary is absent (a version
 # bump means bumping the URL and removing the binary, or a new host).
@@ -35,6 +36,13 @@
     owner: "{{ dcv_license_server_user }}"
     group: "{{ dcv_license_server_user }}"
     mode: '0644'
+  register: dcv_license_server_bundle
+  when: not (ansible_check_mode and dcv_license_server_dirs is changed)
+
+- name: Say what the real run does with the bundle
+  ansible.builtin.debug:
+    msg: "check mode: the real run downloads the RLM bundle and extracts it where /opt/nice/rlm/rlm is absent"
+  when: ansible_check_mode and (dcv_license_server_bundle is skipped or dcv_license_server_bundle is changed)
 
 # The bundle is flat (README, rlm, rlmutil, ... at the top level, no
 # enclosing directory) - no --strip-components.
@@ -46,6 +54,7 @@
     owner: "{{ dcv_license_server_user }}"
     group: "{{ dcv_license_server_user }}"
     creates: /opt/nice/rlm/rlm
+  when: not (ansible_check_mode and (dcv_license_server_bundle is skipped or dcv_license_server_bundle is changed))
 
 - name: Deploy the ISV settings (nice.set)
   no_log: true
@@ -84,6 +93,12 @@
     group: root
     mode: '0644'
   notify: "dcv_license_server: restart RLM"
+  register: dcv_license_server_unit
+
+- name: Say what the real run does with the unit
+  ansible.builtin.debug:
+    msg: "check mode: the RLM unit is new or changed; the real run enables, starts and restarts it"
+  when: ansible_check_mode and dcv_license_server_unit is changed
 
 - name: Enable and start RLM
   ansible.builtin.systemd_service:
@@ -91,3 +106,4 @@
     enabled: true
     state: started
     daemon_reload: true
+  when: not (ansible_check_mode and dcv_license_server_unit is changed)

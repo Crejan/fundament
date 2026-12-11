@@ -12,6 +12,7 @@
     owner: root
     group: root
     mode: "0755"
+  register: _release_archive_root_dir
 
 # Through the controller, an url is fetched only where the host lacks the pinned archive.
 - name: "Look for {{ _release_archive_name }} on the host"
@@ -20,40 +21,44 @@
     checksum_algorithm: sha256
     get_mime: false
   register: _release_archive_there
-  when: release_archive_via_controller and release_archive_release.url | length > 0
+  when: release_archive_via_controller and _release_archive_url | length > 0
 
 - name: "Fetch {{ _release_archive_name }} on the controller"
   fundament.core.controller_release:
     release: "{{ release_archive_release }}"
   register: _release_archive_local
   when:
-    - release_archive_via_controller and release_archive_release.url | length > 0
+    - release_archive_via_controller and _release_archive_url | length > 0
     - _release_archive_there.stat.checksum | default('') != release_archive_release.sha256
 
 - name: "Copy {{ _release_archive_name }} from the controller"
   ansible.builtin.copy:
-    src: "{{ release_archive_release.path or _release_archive_local.path }}"
+    src: "{{ _release_archive_path or _release_archive_local.path }}"
     dest: "{{ _release_archive_file }}"
     owner: root
     group: root
     mode: "0644"
   register: _release_archive_copied
-  when: release_archive_release.path | length > 0 or _release_archive_local.path is defined
+  when: _release_archive_path | length > 0 or _release_archive_local.path is defined
 
 - name: "Fetch {{ _release_archive_name }}"
   ansible.builtin.get_url:
-    url: "{{ release_archive_release.url }}"
+    url: "{{ _release_archive_url }}"
     dest: "{{ _release_archive_file }}"
     checksum: "sha256:{{ release_archive_release.sha256 }}"
     owner: root
     group: root
     mode: "0644"
   register: _release_archive_fetched
-  when: release_archive_release.url | length > 0 and not release_archive_via_controller
+  when:
+    - _release_archive_url | length > 0 and not release_archive_via_controller
+    - not (ansible_check_mode and _release_archive_root_dir is changed)
 
 - name: "Tell the caller whether {{ _release_archive_name }} is new"
   ansible.builtin.set_fact:
-    release_archive_new: "{{ _release_archive_copied is changed or _release_archive_fetched is changed }}"
+    release_archive_new: >-
+      {{ _release_archive_copied is changed or _release_archive_fetched is changed
+         or (ansible_check_mode and _release_archive_root_dir is changed) }}
     release_archive_unpacked: "{{ _release_archive_dir }}"
 
 - name: "Say what the real run does with {{ _release_archive_name }}"

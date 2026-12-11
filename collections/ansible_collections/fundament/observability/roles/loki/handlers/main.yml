@@ -4,4 +4,4 @@
     name: loki
     state: restarted
     daemon_reload: true
-  when: not (ansible_check_mode and (loki_install | default({})) is changed)
+  when: not (ansible_check_mode and ((loki_install | default({})) is skipped or (loki_install | default({})) is changed))

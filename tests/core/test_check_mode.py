@@ -2,19 +2,22 @@
 
 This reads every role's task files; `test_check_mode_runs.py` runs some in check mode.
 
-On a fresh host a dry run only announces an install: a
-`systemd`/`service` task that enables, starts, stops or restarts the unit the install brings
-(or a unit file the run writes) fails with `Could not find the requested service`, and a
-command run in check mode (`check_mode: false`) finds no program. Such a task, and such a
-handler, carries the guard `not (ansible_check_mode and <register> is changed)` over the
-install's (or the unit file's) register, and a `debug` task in check mode says what the real
-run does. On a converged host the install reports no change and the task runs in check mode
-too, so a restart still shows. A task whose unit or program the base system or another role
-brings is listed in EXEMPT with the reason.
+On a fresh host a dry run only announces what the run installs and writes. A `systemd`/`service`
+task that enables, starts, stops, restarts or reloads a unit the run brings (or a `systemctl` it
+asks in check mode) fails with `Could not find the requested service`, a command run in check
+mode (`check_mode: false`) finds no program, the iptables module no `iptables`, and a package of
+a vendor source the dry run did not write is unknown to apt. Such a task, and such a handler,
+carries the guard `not (ansible_check_mode and <register> is changed)` over the register of the
+install, of the unit file or of a look at the host, and a `debug` task in check mode says what
+the real run does. On a converged host nothing reports a change and the task runs in check mode
+too, so a restart still shows. A task whose unit or program is there before the role runs is
+listed in EXEMPT with the reason.
 
-A role that installs nothing is held to the same for each program it asks in check mode that is
-not among HOST_PROGRAMS: another role of the run may be what installs it. Its services are not
-held.
+A role that installs nothing is held to the same for its services and for each program it asks in
+check mode that is not among HOST_PROGRAMS: another role of the run may be what installs it.
+
+What it does not see: a path a task reads or downloads into that only the run creates, an
+account a command switches to, and a state another role of the same run establishes.
 """
 
 from __future__ import annotations
@@ -42,9 +45,14 @@ GUARD = re.compile(r"^not \(ansible_check_mode and (.+)\)$", re.S)
 # A variable of the expression; an attribute after a dot is none.
 WORD = re.compile(r"(?<![.\w])[a-z_][a-z0-9_]*")
 WRITTEN = WRITERS | {"get_url", "unarchive"}
+IPTABLES = {"iptables"}
+# The fact fundament.linux.apt_source sets where it changed a source.
+SOURCE_CHANGED = "apt_source_changed"
+# What a guard may say besides the names it asks about.
+OPERATORS = {"is", "changed", "skipped", "or", "and", "default", "not"}
 
 # What a host has before a run touches it: the base system's and a Proxmox VE node's.
-HOST_PROGRAMS = {"date", "find", "findmnt", "ldd", "lsblk", "ssh-keygen", "systemctl", "resolvectl",
+HOST_PROGRAMS = {"date", "find", "findmnt", "ldd", "lsblk", "ssh-keygen", "resolvectl",
                  "/usr/sbin/sshd", "pct", "qm", "pvecm", "pvesh", "pveam", "pve-firewall", "zfs",
                  "zpool"}
 
@@ -104,10 +112,20 @@ EXEMPT: dict[tuple[str, str], str] = {
         "hostname ships with the base system",
     ("linux.local_accounts", "Read the expiry of the host's accounts"):
         "cut ships with coreutils; failed_when false: a read that fails is named",
-    ("linux.site_role", "Run the role in check mode"):
-        "its block carries the guard over site_role_package",
-    ("linux.site_role", "Run the role against the play target in check mode"):
-        "its block carries the guard over site_role_package",
+    ("linux.ca_trust", "Restart the units that read the store"):
+        "it loops over the units service_facts found on the host",
+    ("linux.host_kit", "Restart {{ host_kit_unit }} when it runs on another build"):
+        "only a unit with a running process",
+    ("linux.host_kit", "Read the main pid of {{ host_kit_unit }}"):
+        "systemctl show answers 0 for a unit it does not know",
+    ("linux.ticket_sync", "Stop and disable the timer"):
+        "it runs only when the stat found the timer's unit on the host",
+    ("network.split_dns", "Restart systemd-resolved on a changed drop-in"):
+        "the role requires a host that resolves through resolved's stub, so the unit runs",
+    ("storage.zfs_pool", "Enable zfs-load-key"):
+        "the unit ships with ZFS, on a host whose pool the operator created",
+    ("virt.proxmox", "Install the node's packages"):
+        "python3 and python3-proxmoxer are Debian's own, no vendor source needed",
     ("linux.unattended_updates", "Ask whether update-notifier-common has a candidate"):
         "apt-cache ships with apt",
     ("storage.backup", "Read the installed restic version"):
@@ -118,10 +136,14 @@ EXEMPT: dict[tuple[str, str], str] = {
         "only after a reprovision ran, never in check mode",
     ("storage.nfs_client", "Resolve the server of {{ nfs_client_item.key }}"):
         "getent ships with the C library",
-    ("storage.nfs_server", "Read the host keytab"):
-        "klist comes with identity_client's Kerberos client on a joined host",
     ("virt.proxmox_cluster", "Run the HA services where the cluster declares HA"):
         "the HA services ship with Proxmox VE, which proxmox converged",
+    ("virt.proxmox", "Ensure the masquerade rules"):
+        "iptables ships with Proxmox VE",
+    ("virt.proxmox", "Ensure the forwards take the traffic"):
+        "iptables ships with Proxmox VE",
+    ("virt.proxmox", "Ensure the forwards answer through this host"):
+        "iptables ships with Proxmox VE",
     ("virt.proxmox", "Disable the HA services"):
         "the HA services ship with Proxmox VE, the node's base",
     ("virt.proxmox", "Read the NAT table as it stands"):
@@ -138,8 +160,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         "it loops over unit links found on the host, so each unit exists",
     ("network.ikev2_responder", "Stop the timer of a revocation list"):
         "it runs only when the stat found the timer's unit on the host",
-    ("network.ptp", "Restart chrony"):
-        "chrony is the base role's, installed before this role",
     ("identity.approval_broker", "Read the host's clock"):
         "date ships with coreutils, part of the base system",
     ("observability.alertmanager", "Read the installed alertmanager version"):
@@ -170,10 +190,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         "dpkg-query ships with the base system",
     ("workstation.dcv_server", "Resolve the license endpoint"):
         "getent ships with the base system",
-    ("workstation.dcv_server", "dcv_server: restart gdm"):
-        "gdm3 is the desktop role's, installed before this one",
-    ("workstation.dcv_server", "dcv_server: restart lightdm"):
-        "lightdm is the desktop role's, installed before this one",
     ("workstation.nvidia_desktop", "List the installed packages"):
         "dpkg-query ships with the base system",
     ("workstation.nvidia_desktop", "Ask which driver is installed"):
@@ -181,8 +197,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         " as no driver",
     ("workstation.nvidia_desktop", "Ask whether the {{ nvidia_desktop_patch }} patch is applied"):
         "grep ships with the base system",
-    ("workstation.nvidia_desktop", "nvidia_desktop: restart the display manager"):
-        "gdm3 is the desktop role's, installed before this one",
     ("workstation.realtime_tuning", "Stop irqbalance"):
         "the base system's unit; failed_when: false takes its absence as the wanted state",
     ("edge.acme_issuer", "Read the installed acme.sh version"):
@@ -206,21 +220,22 @@ def _short(module: str) -> str:
     return module.removeprefix("ansible.builtin.").removeprefix("ansible.legacy.")
 
 
-def _walk(items):
+def _walk(items, outer: tuple = ()):
+    """Every task, with the conditions of the blocks around it among its own."""
     for task in items or []:
         if not isinstance(task, dict):
             continue
         blocks = [task[k] for k in ("block", "rescue", "always") if k in task]
         if blocks:
             for block in blocks:
-                yield from _walk(block)
+                yield from _walk(block, (*outer, *_whens(task)))
         else:
-            yield task
+            yield {**task, "when": [*outer, *_whens(task)]} if outer else task
 
 
 def _module(task: dict) -> str | None:
     for key in task:
-        if _short(key) in INSTALL | SERVICE | COMMAND | WRITERS | {"debug"}:
+        if _short(key) in INSTALL | SERVICE | COMMAND | WRITERS | IPTABLES | {"debug"}:
             return _short(key)
     return None
 
@@ -256,15 +271,20 @@ def _written(tasks) -> set[str]:
             and "dest" in a}
 
 
-def _needs_guard(task: dict, written: set[str] = frozenset()) -> bool:
+def _needs_guard(task: dict, written: set[str], installing: bool) -> bool:
     module = _module(task)
     args = next((v for k, v in task.items() if _short(k) == module), None)
+    if module in SERVICE:  # in every role: the unit may be this run's, written or another role's
+        return isinstance(args, dict) and ("state" in args or "enabled" in args)
+    asks = module in COMMAND and task.get("check_mode") is False
+    if asks and _program(task) == "systemctl":
+        return True
+    if not installing:
+        return asks and _program(task) not in HOST_PROGRAMS
     link = _args(task, {"file"})
     if isinstance(link, dict) and link.get("state") == "link" and not link.get("force"):
         return str(link.get("src")) in written  # a dry run did not write the link's target
-    if module in SERVICE:
-        return isinstance(args, dict) and ("state" in args or "enabled" in args)
-    return module in COMMAND and task.get("check_mode") is False
+    return asks or module in IPTABLES
 
 
 def _guarded_by(task: dict) -> set[str]:
@@ -285,34 +305,69 @@ def _name(role: Path) -> str:
     return f"{role.parents[1].name}.{role.name}"
 
 
+def _said(tasks) -> str:
+    """The conditions of the check-mode debug tasks."""
+    return " ".join(w for _, t in tasks if _module(t) == "debug" for w in _whens(t)
+                    if "ansible_check_mode" in " ".join(_whens(t)))
+
+
 @pytest.mark.parametrize("role", ROLES, ids=_name)
 def test_a_task_on_what_the_run_installs_is_guarded_in_check_mode(role):
     tasks = _tasks(role)
-    installs = any(_installs(t) for _, t in tasks)
+    installing = any(_installs(t) for _, t in tasks)
     registers = {t["register"] for _, t in tasks if isinstance(t.get("register"), str)}
-    said = " ".join(w for _, t in tasks if _module(t) == "debug" for w in _whens(t)
-                    if "ansible_check_mode" in w)
+    said = _said(tasks)
     unguarded, unknown, silent = [], [], []
     written = _written(tasks)
     for kind, task in tasks:
-        if not _needs_guard(task, written):
-            continue
-        if not installs and (_module(task) not in COMMAND or _program(task) in HOST_PROGRAMS):
+        if not _needs_guard(task, written, installing):
             continue
         name = task.get("name", "?")
-        names = _guarded_by(task) & registers
+        names = _guarded_by(task) & (registers | {SOURCE_CHANGED})
         if (_name(role), name) in EXEMPT:
             continue
         if not names:
             unguarded.append(f"{kind}: {name}")
             continue
-        if _guarded_by(task) - registers - {"is", "changed", "or", "and", "default", "not"}:
+        index = (task.get("loop_control") or {}).get("index_var")
+        if _guarded_by(task) - registers - {SOURCE_CHANGED, index} - OPERATORS:
             unknown.append(f"{kind}: {name}")
         silent += [f"{kind}: {name} ({n})" for n in sorted(names)
                    if not re.search(rf"\b{n}\b", said)]
     assert not unguarded, ("no `not (ansible_check_mode and <register> is changed)` guard "
                            "and no EXEMPT entry", unguarded)
     assert not unknown, ("a guard names a variable the role does not register", unknown)
+    assert not silent, ("no check-mode debug task says what the real run does", silent)
+
+
+def _after_a_source(role: Path):
+    """The installs that follow an include of apt_source in their file: a role installs what its
+    source brings in the file that adds it, its prerequisites before it."""
+    for path in sorted((role / "tasks").glob("*.yml")):
+        added = False
+        for task in _walk(yaml.safe_load(path.read_text())):
+            include = _args(task, {"include_role", "import_role"})
+            if isinstance(include, dict) and include.get("name") == "fundament.linux.apt_source":
+                added = True
+            elif added and _installs(task):
+                yield task
+
+
+@pytest.mark.parametrize("role", ROLES, ids=_name)
+def test_an_install_from_a_vendor_source_is_guarded_in_check_mode(role):
+    """A dry run does not write the source, so apt knows no such package."""
+    said = _said(_tasks(role))
+    unguarded, silent = [], []
+    for task in _after_a_source(role):
+        name = task.get("name", "?")
+        if (_name(role), name) in EXEMPT:
+            continue
+        if SOURCE_CHANGED not in _guarded_by(task):
+            unguarded.append(name)
+        elif not any(re.search(rf"\b{n}\b", said)
+                     for n in (SOURCE_CHANGED, str(task.get("register")))):
+            silent.append(name)
+    assert not unguarded, (f"no guard over {SOURCE_CHANGED} and no EXEMPT entry", unguarded)
     assert not silent, ("no check-mode debug task says what the real run does", silent)
 
 
@@ -531,7 +586,8 @@ def _announces(debug: dict, task: dict) -> bool:
     said = debug.get("changed_when")
     if _module(debug) != "debug" or said is None or str(said).strip().lower() == "false":
         return False
-    whens = sorted(w for w in _whens(task) if w != "not ansible_check_mode")
+    whens = sorted(w for w in _whens(task)
+                   if w != "not ansible_check_mode" and not GUARD.match(w))
     if sorted(_whens(debug)) != sorted([*whens, "ansible_check_mode"]):
         return False
     if debug.get("loop") != task.get("loop") or debug.get("with_items") != task.get("with_items"):

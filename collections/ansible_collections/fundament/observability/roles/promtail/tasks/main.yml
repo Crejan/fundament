@@ -17,11 +17,12 @@
     state: present
     update_cache: true
   register: promtail_install
+  when: not (ansible_check_mode and apt_source_changed)
 
 - name: Say what the real run does after the install
   ansible.builtin.debug:
-    msg: "check mode: promtail is not installed yet; the real run enables, starts and restarts it"
-  when: ansible_check_mode and promtail_install is changed
+    msg: "check mode: the real run installs promtail, then enables, starts and restarts it"
+  when: ansible_check_mode and (promtail_install is skipped or promtail_install is changed)
 
 - name: Ensure the promtail group exists
   ansible.builtin.group:
@@ -60,4 +61,4 @@
     enabled: true
     state: started
     daemon_reload: true
-  when: not (ansible_check_mode and promtail_install is changed)
+  when: not (ansible_check_mode and (promtail_install is skipped or promtail_install is changed))
