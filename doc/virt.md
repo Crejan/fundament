@@ -172,6 +172,13 @@ is made and committed before the node's run (`fundament secret init
 host/<guest>/ssh-host-key`). An existing guest is never touched here; its converge installs the key
 ([linux.md#ssh_host_key](linux.md#ssh_host_key)). A VM is born with its own key.
 
+**Booted, then asked.** Before anything is read or written in a running guest, the run waits for the
+guest's own word that its boot has ended (`systemctl is-system-running`: `running`, or `degraded` with
+a failed unit), 150 asks two seconds apart, and then fails naming the guest and the answer. Each read
+that decides a step (a package, the key file, the drop-in, sshd, the resolver, the firewall's state)
+says what it finds and exits 0, so a guest that does not answer fails the run and nothing is taken
+for missing. A dry run asks a guest it would start nothing and announces every step.
+
 Traps:
 
 - **Create-only values.** A changed privilege or a vmid holding another hostname is refused. A changed
@@ -515,6 +522,9 @@ differs, so a forward or a source that left the model leaves the host; `netfilte
 writes it to `rules.v4`, restored at boot before Incus starts. It runs before `incus_container`, so a
 limited port is never published open. A forward with `from: any` writes no rule.
 
+`incus admin init --preseed` runs only where the pool's name is not in `incus storage list`; a daemon
+that does not answer the list fails the run with its own error.
+
 IPv6: the proxy device listens on the host's IPv4 address on the segment, so nothing reaches the guest over
 IPv6 through a forward; a source's IPv6 prefixes are left out, and a source with none is refused at load.
 The host's own connections to the listener take `OUTPUT`, not `PREROUTING`, and are not limited.
@@ -526,7 +536,8 @@ not a live VM. The host owns the volume, because a guest able to open it would b
 ## incus_container
 
 The contract of `lxc_container` on `incus`: init when absent; limits, NIC, disk and proxy devices re-applied;
-start; bootstrap; firewall. A guest is reached by ssh with its host as the hop.
+start; the wait for its boot; bootstrap; firewall, with the same reads
+([lxc_container](#lxc_container)). A guest is reached by ssh with its host as the hop.
 
 Inputs, bound: `incus_container_guests`, `incus_container_automation_key`. A `forwards` row through the host
 becomes a `nat=true` proxy device, so the guest sees the client's own address.

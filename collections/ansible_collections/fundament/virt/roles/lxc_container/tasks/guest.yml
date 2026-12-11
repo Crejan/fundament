@@ -337,10 +337,34 @@
       changed_when: true
       when: [*ct_reboot_when1, *ct_reboot_when2, *ct_reboot_when3]
 
-    - name: "Wait for {{ _ct.name }} to run"
-      ansible.builtin.pause:
-        seconds: 5
-      when: _ct_start is changed
+    # `exec` answers as soon as the guest's init runs, before its services, bus and network are
+    # there. The guest's own word for the end of its boot is waited for (`degraded` has booted,
+    # with a failed unit). The loop ends itself at its last try, so the assert names the failure.
+    - name: "Wait for {{ _ct.name }} to have booted"
+      ansible.builtin.command:
+        argv: [pct, exec, "{{ _vmid }}", --, systemctl, is-system-running]
+      register: _ct_booted
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      retries: "{{ lxc_container_boot_tries }}"
+      delay: 2
+      until: >-
+        _ct_booted.stdout | default('') in ['running', 'degraded']
+        or _ct_booted.attempts > lxc_container_boot_tries | int
+      vars: *ct_running_vars
+      when: [_ct_running or _ct_start is changed, _ct_start_said is not changed]
+
+    - name: "Refuse {{ _ct.name }} before it has booted"
+      ansible.builtin.assert:
+        that: _ct_booted.stdout | default('') in ['running', 'degraded']
+        fail_msg: >-
+          {{ _ct.name }} has not booted: `systemctl is-system-running` in it says
+          `{{ _ct_booted.stdout | default('') or '(nothing)' }}`
+          {{ _ct_booted.stderr | default('') }} after {{ lxc_container_boot_tries }} asks 2 s apart. Nothing
+          in it was read or written.
+        quiet: true
+      when: _ct_booted is not skipped
 
     # PVE regenerates resolv.conf at start only, and the very next role runs apt. The same lines
     # PVE would write, between its markers, now; nothing else in the guest owns the file.
@@ -363,10 +387,9 @@
     # stopped has nothing to reach.
     - name: "Read the resolver of the running {{ _ct.name }}"
       ansible.builtin.command:
-        argv: [pct, exec, "{{ _vmid }}", --, cat, /etc/resolv.conf]
+        argv: [pct, exec, "{{ _vmid }}", --, sh, -c, "if [ -e /etc/resolv.conf ]; then cat /etc/resolv.conf; fi"]
       register: _ct_resolv_running
       changed_when: false
-      failed_when: false
       check_mode: false
       vars: *ct_running_vars
       when:

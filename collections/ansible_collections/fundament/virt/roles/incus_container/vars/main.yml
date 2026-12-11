@@ -14,3 +14,5 @@ incus_container_family:
     install_sshd: dnf install -y openssh-server
     sshd: sshd
     install_ufw: [dnf, install, -y, ufw]
+# The wait for a guest's boot, in asks two seconds apart: a guard against a hang, no verdict.
+incus_container_boot_tries: 150

@@ -268,10 +268,34 @@
         _ct_running: "{{ 'Status: RUNNING' in _ct_info.stdout }}"
       when: _ct.operator_run | bool and _ct_info.rc == 0
 
-    - name: "Wait for {{ _ct.name }} to settle"
-      ansible.builtin.pause:
-        seconds: 5
-      when: _ct_start is changed
+    # `exec` answers as soon as the guest's init runs, before its services, bus and network are
+    # there. The guest's own word for the end of its boot is waited for (`degraded` has booted,
+    # with a failed unit). The loop ends itself at its last try, so the assert names the failure.
+    - name: "Wait for {{ _ct.name }} to have booted"
+      ansible.builtin.command:
+        argv: [incus, exec, "{{ _ct.name }}", --, systemctl, is-system-running]
+      register: _ct_booted
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      retries: "{{ incus_container_boot_tries }}"
+      delay: 2
+      until: >-
+        _ct_booted.stdout | default('') in ['running', 'degraded']
+        or _ct_booted.attempts > incus_container_boot_tries | int
+      vars: *ct_running_vars
+      when: [_ct_running or _ct_start is changed, _ct_start_said is not changed]
+
+    - name: "Refuse {{ _ct.name }} before it has booted"
+      ansible.builtin.assert:
+        that: _ct_booted.stdout | default('') in ['running', 'degraded']
+        fail_msg: >-
+          {{ _ct.name }} has not booted: `systemctl is-system-running` in it says
+          `{{ _ct_booted.stdout | default('') or '(nothing)' }}`
+          {{ _ct_booted.stderr | default('') }} after {{ incus_container_boot_tries }} asks 2 s apart. Nothing
+          in it was read or written.
+        quiet: true
+      when: _ct_booted is not skipped
 
     # Over `incus exec`: a stopped guest the run left stopped has nothing to reach.
     - name: Bootstrap

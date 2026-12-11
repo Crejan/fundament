@@ -10,11 +10,11 @@
 
 - name: "Read the firewall state of {{ _ct.name }}"
   ansible.builtin.command:
-    argv: [pct, exec, "{{ _vmid }}", --, cat, /var/lib/fundament-ufw-state.sha1]
+    argv: [pct, exec, "{{ _vmid }}", --, sh, -c, "if [ -f /var/lib/fundament-ufw-state.sha1 ]; then cat /var/lib/fundament-ufw-state.sha1; fi"]
   register: _ct_ufw_current
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _ct_start_said is not changed
 
 # An earlier generation kept the state under another name. Its hash is of another rule
 # structure and never equals ours, so a guest that has only that file is taken as ruled: the first
@@ -22,20 +22,16 @@
 # change of the guest's rule set (doc/virt.md says when this read can go).
 - name: "Read the previous generation's firewall state of {{ _ct.name }}"
   ansible.builtin.command:
-    argv: [pct, exec, "{{ _vmid }}", --, cat, /var/lib/ansible-ufw-state.sha1]
+    argv: [pct, exec, "{{ _vmid }}", --, sh, -c, "if [ -f /var/lib/ansible-ufw-state.sha1 ]; then cat /var/lib/ansible-ufw-state.sha1; fi"]
   register: _ct_ufw_previous
-  failed_when: false
   changed_when: false
   check_mode: false
-  when: _ct_ufw_current.rc | default(1) != 0 or not (_ct_ufw_current.stdout | default('') | trim)
+  when: [_ct_start_said is not changed, not (_ct_ufw_current.stdout | default('') | trim)]
 
 - name: "Adopt the previous generation's firewall state of {{ _ct.name }}"
   vars:
     _ct_ufw_hash: "{{ _ct.firewall | to_json | hash('sha1') }}"
-  when:
-    - _ct_ufw_previous is not skipped
-    - _ct_ufw_previous.rc | default(1) == 0
-    - _ct_ufw_previous.stdout | default('') | trim | length > 0
+  when: _ct_ufw_previous.stdout | default('') | trim | length > 0
   block:
     - name: "Say that {{ _ct.name }} keeps its live firewall and records the state"
       ansible.builtin.debug:
@@ -53,7 +49,7 @@
 
     - name: "Take the recorded state as the current one of {{ _ct.name }}"
       ansible.builtin.set_fact:
-        _ct_ufw_current: {rc: 0, stdout: "{{ _ct_ufw_hash }}"}
+        _ct_ufw_current: {stdout: "{{ _ct_ufw_hash }}"}
 
 - name: "Reconcile the firewall of {{ _ct.name }}"
   vars:

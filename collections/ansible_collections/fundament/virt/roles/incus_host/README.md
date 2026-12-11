@@ -7,7 +7,8 @@ through it. Not the tunnel, nor the host firewall.
 Inputs: bound (`bind_incus_host`: the bridge on the host's `backend` segment, the volumes with their
 `luks-<name>` slots, the forwards with a `from` limit); pool and driver by option.
 
-A host with a volume gets `cryptsetup`.
+A host with a volume gets `cryptsetup`. `incus admin init` runs only where `incus storage list` does not
+name the pool; a failed list fails the run.
 
 Traps: a volume is found by its LUKS2 label and set up only on a blank disk
 (`fundament.linux.luks_volume`, `doc/linux.md#luks_volume`). The host owns the volume: device-mapper needs `CAP_SYS_ADMIN`, and a guest that could

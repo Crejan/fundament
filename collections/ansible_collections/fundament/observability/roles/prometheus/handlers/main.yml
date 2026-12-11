@@ -1,9 +1,59 @@
 ---
-- name: "prometheus: restart"
+- name: "prometheus: restart the service"
+  listen: "prometheus: restart"
   ansible.builtin.systemd_service:
     name: prometheus
     state: restarted
     daemon_reload: true
+
+# The unit is Type=simple and Restart=always: systemctl returns once the process is forked, and a
+# server that dies of its files is started again. `/-/ready` answers 200 only after the data and
+# the configuration are loaded; a restart by hand sets systemd's NRestarts to 0, so with that and
+# the port in the hands of the unit's MainPID the answer is this start's own. The loop ends itself
+# at its last try, so the assert names the failure.
+- name: "prometheus: wait until the restarted server is ready"
+  listen: "prometheus: restart"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ prometheus_port }}/prometheus/-/ready"
+  register: prometheus_ready
+  failed_when: false
+  retries: "{{ prometheus_ready_tries }}"
+  delay: 2
+  until: >-
+    prometheus_ready.status | default(0) == 200
+    or prometheus_ready.attempts > prometheus_ready_tries | int
+  when: not ansible_check_mode
+
+- name: "prometheus: read the unit's process"
+  listen: "prometheus: restart"
+  ansible.builtin.command:
+    argv: [systemctl, show, --property=MainPID, --property=NRestarts, prometheus.service]
+  register: prometheus_unit
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: "prometheus: read who holds the port"
+  listen: "prometheus: restart"
+  ansible.builtin.command:
+    argv: [ss, --no-header, --listening, --tcp, --numeric, --processes, "sport = :{{ prometheus_port }}"]
+  register: prometheus_listener
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: "prometheus: assert the process this restart started answers ready"
+  listen: "prometheus: restart"
+  ansible.builtin.assert:
+    that:
+      - prometheus_ready.status | default(0) == 200
+      - "'NRestarts=0' in prometheus_unit.stdout_lines"
+      - prometheus_listens
+    fail_msg: >-
+      prometheus did not come up from this restart: /-/ready says
+      {{ prometheus_ready.status | default('nothing') }}, systemd reads
+      {{ prometheus_unit.stdout_lines | join(' ') }}, the port {{ prometheus_port }} is held by
+      {{ prometheus_listener.stdout or '(nobody)' }}. journalctl -u prometheus says why.
+    quiet: true
+  when: not ansible_check_mode
 
 # ExecReload is kill -HUP: systemctl returns before the server has read a file, and exits 0
 # whatever it makes of them. This reload's end is read from the server's gauges against what they

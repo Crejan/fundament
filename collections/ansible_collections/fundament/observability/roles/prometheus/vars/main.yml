@@ -16,3 +16,9 @@ prometheus_reload_taken: >-
          == prometheus_reload_before.content | regex_search(prometheus_reload_process_line) }}
 # The wait for a reload's end, in tries two seconds apart: a guard against a hang, no verdict.
 prometheus_reload_tries: 150
+# The wait for a restarted server to be ready, the same kind of guard: it replays its log first.
+prometheus_ready_tries: 150
+# `ss --processes` names each holder of a listener as `pid=<n>,`.
+prometheus_listens: >-
+  {{ (prometheus_unit.stdout_lines | select('match', 'MainPID=[1-9]') | first | default('MainPID=none')
+      | replace('MainPID=', 'pid=')) ~ ',' in prometheus_listener.stdout }}

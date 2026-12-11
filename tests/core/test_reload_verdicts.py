@@ -30,6 +30,7 @@ SLOW = 3  # reads after the signal that still answer with the state from before 
 SYSTEMCTL = """#!/bin/sh
 here=$(dirname "$0")
 case "$*" in
+  *NRestarts*) printf 'MainPID=4242\\nNRestarts=%s\\n' "$(cat "$here/restarts")" ;;
   *MainPID*) echo 4242 ;;
   *is-active*) echo active ;;
   *show*) printf 'LoadState=loaded\\nActiveState=active\\n' ;;
@@ -72,6 +73,30 @@ def _server(mark: Path, was_good: bool, end: str):
             self.send_response(200)
             self.end_headers()
             self.wfile.write(after if len(reads) > SLOW else before)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield server.server_address[1]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@contextlib.contextmanager
+def _ready(after: int | None):
+    """`/-/ready`: 503 while the server loads, for `after` reads (None: for good), then 200."""
+    reads = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            reads.append(None)
+            up = after is not None and len(reads) > after
+            self.send_response(200 if up and self.path == "/prometheus/-/ready" else 503)
+            self.end_headers()
 
         def log_message(self, *args):
             pass
@@ -144,6 +169,31 @@ def test_a_reload_is_judged_by_its_own_end_not_by_a_pause(tmp_path, can_bind):
     assert "has not taken" in failed["refused"]
     assert "has not taken" in failed["still_refused"]
     assert "has not taken" in failed["died"]
+
+
+def test_a_restart_is_good_only_where_the_process_it_started_answers_ready(tmp_path, can_bind):
+    """The unit is Type=simple and comes back by itself: "active" says nothing of a server that
+    died of its files."""
+    if not can_bind:
+        pytest.skip("the stand-in server binds a local port, which this sandbox refuses")
+    # host: (reads before ready, whose pid holds the port, restarts systemd counts since)
+    cases = {"ready_late": (SLOW, 4242, 0), "never_ready": (None, 4242, 0),
+             "died_and_came_back": (0, 4242, 1), "another_answers": (0, 42420, 0)}
+    with contextlib.ExitStack() as servers:
+        hosts = {}
+        for host, (after, pid, restarts) in cases.items():
+            bin_ = tmp_path / host
+            stand_in(bin_ / "systemctl", SYSTEMCTL)
+            stand_in(bin_ / "ss", SS)
+            for name, value in (("ss-pid", pid), ("ss-slow", 0), ("restarts", restarts)):
+                (bin_ / name).write_text(f"{value}\n")
+            hosts[host] = {"bin": str(bin_),
+                           "prometheus_port": servers.enter_context(_ready(after))}
+        failed = _converge(tmp_path, "observability.prometheus", "prometheus: restart", hosts,
+                           "-e", json.dumps({"prometheus_ready_tries": SLOW + 2}))
+    assert failed["ready_late"] == ""
+    for host in ("never_ready", "died_and_came_back", "another_answers"):
+        assert "prometheus did not come up from this restart" in failed[host], host
 
 
 def test_porter_runs_only_where_the_restarted_process_holds_the_listener(tmp_path, can_bind):

@@ -10,11 +10,11 @@
 
 - name: "Read the firewall state of {{ _ct.name }}"
   ansible.builtin.command:
-    argv: [incus, exec, "{{ _ct.name }}", --, cat, /var/lib/fundament-ufw-state.sha1]
+    argv: [incus, exec, "{{ _ct.name }}", --, sh, -c, "if [ -f /var/lib/fundament-ufw-state.sha1 ]; then cat /var/lib/fundament-ufw-state.sha1; fi"]
   register: _ct_ufw_current
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _ct_start_said is not changed
 
 - name: "Reconcile the firewall of {{ _ct.name }}"
   vars:

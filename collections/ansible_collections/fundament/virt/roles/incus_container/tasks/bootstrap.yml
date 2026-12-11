@@ -3,18 +3,19 @@
 # and the drop-in from the guest's own converge on.
 - name: "Check python3 in {{ _ct.name }}"
   ansible.builtin.command:
-    argv: [incus, exec, "{{ _ct.name }}", --, which, python3]
+    argv: [incus, exec, "{{ _ct.name }}", --, sh, -c, "command -v python3 >/dev/null && echo present || echo absent"]
   register: _ct_python
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _ct_start_said is not changed
 
-# Each bootstrap step is announced by the debug before it, on the same read. A guest
-# the dry run would start is not running yet, so its reads fail and every step is announced.
+# Each bootstrap step is announced by the debug before it, on the same read. A read says what it
+# finds and exits 0, so an exec the guest does not answer fails the run instead of reading as
+# "not there". A guest the dry run would start is not asked; every step is announced.
 - name: "Say that the real run installs python3 in {{ _ct.name }}"
   ansible.builtin.debug:
     msg: "{{ _ct.name }}: no python3; incus exec {{ _ct.name }} -- sh -c '{{ _family.install_python }}'"
-  when: [ansible_check_mode, _ct_python.rc != 0]
+  when: [ansible_check_mode, _ct_python.stdout | default('absent') == 'absent']
   changed_when: true
 
 # Retried: a guest boots before its network and DNS are up.
@@ -22,7 +23,7 @@
   ansible.builtin.command:
     argv: [incus, exec, "{{ _ct.name }}", --, sh, -c, "{{ _family.install_python }}"]
   register: _ct_python_install
-  when: _ct_python.rc != 0
+  when: _ct_python.stdout | default('absent') == 'absent'
   retries: 5
   delay: 10
   until: _ct_python_install.rc == 0
@@ -30,33 +31,40 @@
 
 - name: "Read the root key in {{ _ct.name }}"
   ansible.builtin.command:
-    argv: [incus, exec, "{{ _ct.name }}", --, cat, /etc/ssh/admin_keys/root]
+    argv:
+      - incus
+      - exec
+      - "{{ _ct.name }}"
+      - --
+      - sh
+      - -c
+      - if [ -f /etc/ssh/admin_keys/root ]; then echo present; cat /etc/ssh/admin_keys/root; else echo absent; fi
   register: _ct_keys
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _ct_start_said is not changed
 
 - name: "Say that the real run creates the admin keys directory in {{ _ct.name }}"
   ansible.builtin.debug:
     msg: "{{ _ct.name }}: install -d -m 0755 /etc/ssh/admin_keys"
-  when: [ansible_check_mode, _ct_keys.rc != 0]
+  when: [ansible_check_mode, _ct_keys.stdout | default('absent') == 'absent']
   changed_when: true
 
 - name: "Create the admin keys directory in {{ _ct.name }}"
   ansible.builtin.command:
     argv: [incus, exec, "{{ _ct.name }}", --, install, -d, -m, "0755", /etc/ssh/admin_keys]
-  when: _ct_keys.rc != 0
+  when: _ct_keys.stdout | default('absent') == 'absent'
   changed_when: true
 
 - name: "Say that the real run deploys the automation key in {{ _ct.name }}"
   ansible.builtin.debug:
     msg: >-
       {{ _ct.name }}: /etc/ssh/admin_keys/root
-      {{ 'missing' if _ct_keys.rc != 0 else 'holds another key' }}; the real run writes the
+      {{ 'missing' if _ct_keys.stdout | default('absent') == 'absent' else 'holds another key' }}; the real run writes the
       automation key ({{ (incus_container_automation_key.split() + ['', ''])[:3:2] | join(' ') | trim }})
   when:
     - ansible_check_mode
-    - &ct_key_when _ct_keys.rc != 0 or incus_container_automation_key not in _ct_keys.stdout
+    - &ct_key_when incus_container_automation_key not in _ct_keys.stdout | default('')
   changed_when: true
 
 - name: "Deploy the automation key in {{ _ct.name }}"
@@ -68,22 +76,29 @@
 
 - name: "Check the SSH server in {{ _ct.name }}"
   ansible.builtin.command:
-    argv: "{{ ['incus', 'exec', _ct.name, '--'] + _family.query_sshd }}"
+    argv:
+      - incus
+      - exec
+      - "{{ _ct.name }}"
+      - --
+      - sh
+      - -c
+      - if {{ _family.query_sshd | join(' ') }} >/dev/null 2>&1; then echo present; else echo absent; fi
   register: _ct_sshd
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _ct_start_said is not changed
 
 - name: "Say that the real run installs the SSH server in {{ _ct.name }}"
   ansible.builtin.debug:
     msg: "{{ _ct.name }}: no SSH server; incus exec {{ _ct.name }} -- sh -c '{{ _family.install_sshd }}'"
-  when: [ansible_check_mode, _ct_sshd.rc != 0]
+  when: [ansible_check_mode, _ct_sshd.stdout | default('absent') == 'absent']
   changed_when: true
 
 - name: "Install the SSH server in {{ _ct.name }}"
   ansible.builtin.command:
     argv: [incus, exec, "{{ _ct.name }}", --, sh, -c, "{{ _family.install_sshd }}"]
-  when: _ct_sshd.rc != 0
+  when: _ct_sshd.stdout | default('absent') == 'absent'
   changed_when: true
 
 # ws-8ug: a guest this run created, whose half the site holds, is born with its slot's host
@@ -141,18 +156,25 @@
 
 - name: "Check the sshd drop-in in {{ _ct.name }}"
   ansible.builtin.command:
-    argv: [incus, exec, "{{ _ct.name }}", --, test, -f, /etc/ssh/sshd_config.d/03-admin-keys.conf]
+    argv:
+      - incus
+      - exec
+      - "{{ _ct.name }}"
+      - --
+      - sh
+      - -c
+      - if [ -f /etc/ssh/sshd_config.d/03-admin-keys.conf ]; then echo present; else echo absent; fi
   register: _ct_dropin
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _ct_start_said is not changed
 
 - name: "Say that the real run bootstraps sshd for root's key in {{ _ct.name }}"
   ansible.builtin.debug:
     msg: >-
       {{ _ct.name }}: writes /etc/ssh/sshd_config.d/03-admin-keys.conf (PermitRootLogin
       prohibit-password, AuthorizedKeysFile /etc/ssh/admin_keys/%u) and restarts {{ _family.sshd }}
-  when: [ansible_check_mode, _ct_dropin.rc != 0]
+  when: [ansible_check_mode, _ct_dropin.stdout | default('absent') == 'absent']
   changed_when: true
 
 # Create-only: without it sshd would not read the key written above.
@@ -170,7 +192,7 @@
         printf 'PermitRootLogin prohibit-password\nAuthorizedKeysFile /etc/ssh/admin_keys/%%u\n'
         > /etc/ssh/sshd_config.d/03-admin-keys.conf &&
         systemctl restart {{ _family.sshd }}
-  when: _ct_dropin.rc != 0
+  when: _ct_dropin.stdout | default('absent') == 'absent'
   changed_when: true
 
 # On every converge: the gates above ask whether a file is there, not whether sshd runs, and
@@ -184,20 +206,22 @@
       - --
       - sh
       - -c
-      - systemctl is-enabled --quiet {{ _family.sshd }} && systemctl is-active --quiet {{ _family.sshd }}
+      - >-
+        if systemctl is-enabled --quiet {{ _family.sshd }} && systemctl is-active --quiet {{ _family.sshd }};
+        then echo present; else echo absent; fi
   register: _ct_sshd_running
-  failed_when: false
   changed_when: false
   check_mode: false
+  when: _ct_start_said is not changed
 
 - name: "Say that the real run enables and starts sshd in {{ _ct.name }}"
   ansible.builtin.debug:
     msg: "{{ _ct.name }}: systemctl enable --now {{ _family.sshd }}"
-  when: [ansible_check_mode, _ct_sshd_running.rc != 0]
+  when: [ansible_check_mode, _ct_sshd_running.stdout | default('absent') == 'absent']
   changed_when: true
 
 - name: "Ensure sshd is enabled and running in {{ _ct.name }}"
   ansible.builtin.command:
     argv: [incus, exec, "{{ _ct.name }}", --, systemctl, enable, --now, "{{ _family.sshd }}"]
-  when: _ct_sshd_running.rc != 0
+  when: _ct_sshd_running.stdout | default('absent') == 'absent'
   changed_when: true
