@@ -103,7 +103,8 @@ def main() -> None:
     daemon = subprocess.Popen(["ip", "netns", "exec", "g", sys.executable, "-I", "-c", (
         "import socket, time\nheld = [socket.socket() for _ in (22, 23)]\n"
         f"for sock, port in zip(held, (22, 23)):\n sock.bind(('{guest['address']}', port))\n"
-        " sock.listen()\ntime.sleep(600)")])
+        " sock.listen()\nprint(flush=True)\ntime.sleep(600)")], stdout=subprocess.PIPE)
+    assert daemon.stdout.readline(), "the guest's daemon exited"  # it listens once it speaks
 
     listeners = []
     for address, port in sorted({(c["address"], c["port"]) for c in plan["cases"]

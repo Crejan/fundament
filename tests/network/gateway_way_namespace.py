@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from fundament_cli.converge import cli, ssh, ways
@@ -98,15 +99,28 @@ def keygen(path: Path) -> str:
     return path.with_name(path.name + ".pub").read_text()
 
 
-def sshd(program: str, ns: Namespace, work: Path, host: str, authorized: Path) -> str:
-    """The host's own sshd and key; the key's public line."""
+def sshd(program: str, ns: Namespace, work: Path, host: str,
+         authorized: Path) -> tuple[str, subprocess.Popen]:
+    """The host's own sshd and key, listening; the key's public line and the daemon."""
     public = keygen(work / f"{host}-key")
     config = work / f"{host}-sshd_config"
     config.write_text(f"HostKey {work / f'{host}-key'}\nAuthorizedKeysFile {authorized}\n"
                       "PidFile none\nUsePAM no\nStrictModes no\nPasswordAuthentication no\n"
                       "AllowTcpForwarding local\n")
-    ns(program, "-f", str(config), "-E", str(work / f"{host}-sshd.log"))
-    return public
+    # In the foreground: a daemonised sshd returns before it listens, this one says when it does.
+    daemon = subprocess.Popen(
+        ["nsenter", "-t", str(ns.holder.pid), "-n", "--preserve-credentials", program, "-D",
+         "-e", "-f", str(config)],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    said = []
+    for line in daemon.stderr:
+        said.append(line)
+        if line.startswith(b"Server listening on 0.0.0.0 "):
+            break
+    else:
+        raise SystemExit(f"{host}: sshd exited: {b''.join(said).decode(errors='replace')}")
+    threading.Thread(target=daemon.stderr.read, daemon=True).start()  # a full pipe would stop it
+    return public, daemon
 
 
 def main(plan: dict) -> dict:
@@ -138,8 +152,9 @@ def main(plan: dict) -> dict:
         authorized = work / "authorized_keys"
         authorized.write_text(keygen(work / "automation"))
         authorized.chmod(0o600)
-        public = {h: sshd(program, ns, work, h, authorized)
-                  for h, ns in zip(HOSTS, (gw, guest, spoke), strict=True)}
+        started = {h: sshd(program, ns, work, h, authorized)
+                   for h, ns in zip(HOSTS, (gw, guest, spoke), strict=True)}
+        public = {h: key for h, (key, _) in started.items()}
 
         site_dir = Path(plan["site"])
         automation = site_dir / "public/site/automation-key.pub"
@@ -151,12 +166,9 @@ def main(plan: dict) -> dict:
         ways.CONNECT_SECONDS = 2
         tools = ssh.resolve_tools(plan["path"])
         agent = subprocess.Popen([tools["ssh-agent"], "-D", "-a", str(work / "a")],
-                                 stdout=subprocess.DEVNULL)
+                                 stdout=subprocess.PIPE)
         try:
-            for _ in range(200):
-                if (work / "a").exists():
-                    break
-                subprocess.run(["sleep", "0.05"], check=True)
+            assert agent.stdout.readline(), "ssh-agent exited"  # printed once it listens
             env = {**os.environ, "SSH_AUTH_SOCK": str(work / "a"), "SHELL": "/bin/sh"}
             os.environ.update(env)
             run(tools["ssh-add"], "-q", str(work / "automation"))
@@ -206,8 +218,10 @@ def main(plan: dict) -> dict:
         finally:
             agent.terminate()
             agent.wait()
-            for ns, host in zip((gw, guest, spoke), HOSTS, strict=True):
-                subprocess.run(["pkill", "-f", str(work / f"{host}-sshd_config")], check=False)
+            for _, daemon in started.values():
+                daemon.terminate()
+                daemon.wait()
+            for ns in (gw, guest, spoke):
                 ns.holder.kill()
 
 

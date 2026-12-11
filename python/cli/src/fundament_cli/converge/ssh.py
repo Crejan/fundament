@@ -19,7 +19,6 @@ import shutil
 import signal
 import stat
 import subprocess
-import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,8 +49,7 @@ MISMATCH = "refused"  # the probe saw neither the half nor the carried line
 # for this run only, so its converge can install the slot key (a reinstalled host).
 REKEY = "rekey"
 AGENT_PID = "agent.pid"
-# How long the agent may take to create its socket, and to exit on TERM.
-AGENT_START_SEC = 5.0
+# How long the agent may take to exit on TERM.
 AGENT_STOP_SEC = 5.0
 TOOLS = ("ssh", "ssh-agent", "ssh-add")
 # Options every connection of the run takes; host blocks come first, so theirs win.
@@ -646,17 +644,14 @@ class Agent:
         self.socket.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.process = subprocess.Popen(
             [self.tools["ssh-agent"], "-D", "-a", str(self.socket)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             env=self._env(), start_new_session=True)
         (self.run / AGENT_PID).write_text(f"{self.process.pid}\n")
-        deadline = time.monotonic() + AGENT_START_SEC
-        while not self.socket.exists():
-            if self.process.poll() is not None:
-                err = self.process.stderr.read().decode(errors="replace").strip()
-                raise ConvergeError(f"ssh-agent exited: {err or self.process.returncode}")
-            if time.monotonic() > deadline:
-                raise ConvergeError(f"ssh-agent made no socket at {self.socket}")
-            time.sleep(0.05)
+        # The socket file is there from bind(), before listen() takes a connection. The line
+        # `-D` prints on stdout comes after both; end of file instead: the agent is gone.
+        if not self.process.stdout.readline():
+            err = self.process.stderr.read().decode(errors="replace").strip()
+            raise ConvergeError(f"ssh-agent exited: {err or self.process.wait()}")
 
     def add(self, key: bytes, lifetime: int) -> None:
         r = subprocess.run([self.tools["ssh-add"], "-q", "-t", str(lifetime), "-"],

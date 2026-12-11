@@ -222,6 +222,34 @@ def test_the_agent_holds_exactly_the_key_and_is_gone_after_stop(short_run, tools
             assert base64.b64encode(private) not in path.read_bytes()
 
 
+# ssh-agent with its socket file there well before anything listens on it, as between its own
+# bind() and listen() on a busy controller.
+LATE_AGENT = """#!/usr/bin/env python3
+import os, socket, sys, time
+path = sys.argv[sys.argv.index("-a") + 1]
+early = socket.socket(socket.AF_UNIX)
+early.bind(path)
+time.sleep(0.5)
+os.unlink(path)
+with open(os.path.join(os.path.dirname(sys.argv[0]), "real-agent")) as handle:
+    real = handle.read()
+os.execv(real, [real, *sys.argv[1:]])
+"""
+
+
+def test_a_run_adds_its_key_only_to_an_agent_that_listens(short_run, tools, tmp_path):
+    late = stand_in(tmp_path / "bin" / "ssh-agent", LATE_AGENT)
+    (tmp_path / "bin" / "real-agent").write_text(tools["ssh-agent"])
+    private, _ = SshKey().generate({})
+    agent = ssh.Agent(short_run, {**tools, "ssh-agent": late})
+    agent.start()
+    try:
+        agent.add(private, 60)
+        assert len(agent.keys()) == 1
+    finally:
+        agent.stop()
+
+
 # -- known hosts seeded from the site's public halves ---------
 
 
