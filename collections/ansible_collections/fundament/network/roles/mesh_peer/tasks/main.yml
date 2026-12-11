@@ -12,17 +12,25 @@
     apt_source_components: [main]
     apt_source_key_url: "{{ mesh_peer_key_url }}"
 
+- name: Look for the client
+  ansible.builtin.stat:
+    path: /usr/bin/netbird
+  register: _mesh_peer_client
+
+# A dry run writes no source, so apt knows no netbird on a host without one and would fail the
+# run: there the install is announced instead. A client that is there is asked as before.
 - name: Install the client
   ansible.builtin.apt:
     name: netbird
     state: present
     cache_valid_time: 3600
   register: mesh_peer_install
+  when: not (ansible_check_mode and apt_source_changed and not _mesh_peer_client.stat.exists)
 
 - name: Say what the real run does after the install
   ansible.builtin.debug:
-    msg: "check mode: the mesh client is not installed yet; the real run enables and starts it, then enrols"
-  when: ansible_check_mode and mesh_peer_install is changed
+    msg: "check mode: the mesh client is not installed yet; the real run installs, enables and starts it, then enrols"
+  when: ansible_check_mode and (mesh_peer_install is changed or not _mesh_peer_client.stat.exists)
 
 - name: Run the client
   ansible.builtin.systemd:
@@ -30,7 +38,7 @@
     enabled: true
     state: started
   register: _mesh_peer_service
-  when: not (ansible_check_mode and mesh_peer_install is changed)
+  when: not (ansible_check_mode and (mesh_peer_install is changed or not _mesh_peer_client.stat.exists))
 
 - name: Say that the real run reads the client's state once it runs
   ansible.builtin.debug:
@@ -50,7 +58,9 @@
   delay: 2
   until: _mesh_peer_status.rc == 0
   # A dry run starts nothing: a client it would start is not asked.
-  when: not (ansible_check_mode and (mesh_peer_install is changed or _mesh_peer_service is changed))
+  when: >-
+    not (ansible_check_mode and (mesh_peer_install is changed or _mesh_peer_service is changed
+    or not _mesh_peer_client.stat.exists))
 
 # Announced without the key.
 - name: Say that the real run enrols the peer

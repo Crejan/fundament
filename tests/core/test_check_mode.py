@@ -1,7 +1,8 @@
 """Every role survives a dry run on a fresh host, and a dry run's diff shows no secret.
 
-ansible-playbook cannot start in the sandbox, so this reads the roles' task files instead of
-running the converge in check mode. On a fresh host a dry run only announces an install: a
+This reads every role's task files; `test_check_mode_runs.py` runs some in check mode.
+
+On a fresh host a dry run only announces an install: a
 `systemd`/`service` task that enables, starts, stops or restarts the unit the install brings
 (or a unit file the run writes) fails with `Could not find the requested service`, and a
 command run in check mode (`check_mode: false`) finds no program. Such a task, and such a
@@ -10,6 +11,10 @@ install's (or the unit file's) register, and a `debug` task in check mode says w
 run does. On a converged host the install reports no change and the task runs in check mode
 too, so a restart still shows. A task whose unit or program the base system or another role
 brings is listed in EXEMPT with the reason.
+
+A role that installs nothing is held to the same for each program it asks in check mode that is
+not among HOST_PROGRAMS: another role of the run may be what installs it. Its services are not
+held.
 """
 
 from __future__ import annotations
@@ -38,8 +43,33 @@ GUARD = re.compile(r"^not \(ansible_check_mode and (.+)\)$", re.S)
 WORD = re.compile(r"(?<![.\w])[a-z_][a-z0-9_]*")
 WRITTEN = WRITERS | {"get_url", "unarchive"}
 
+# What a host has before a run touches it: the base system's and a Proxmox VE node's.
+HOST_PROGRAMS = {"date", "find", "findmnt", "ldd", "lsblk", "ssh-keygen", "systemctl", "resolvectl",
+                 "/usr/sbin/sshd", "pct", "qm", "pvecm", "pvesh", "pveam", "pve-firewall", "zfs",
+                 "zpool"}
+
+_LISTED = "only for a guest `incus list` named; a dry run of a node without incus names none"
+_NO_PROGRAM = "failed_when false: a missing program reads as not installed"
+_ONBOARD = "the playbook onboard runs it on the directory server a converge built, never a converge"
+
 # (<collection>.<role>, task name): why its unit or program exists before the role runs.
 EXEMPT: dict[tuple[str, str], str] = {
+    **{("virt.incus_container", name): _LISTED for name in (
+        "Read the run state of {{ _ct.name }}", "Read the devices of {{ _ct.name }}",
+        "Read the MAC of {{ _ct.name }}", "Read the disk devices of {{ _ct.name }}",
+        "Wait for {{ _ct.name }} to have booted", "Check python3 in {{ _ct.name }}",
+        "Read the root key in {{ _ct.name }}", "Check the SSH server in {{ _ct.name }}",
+        "Check the sshd drop-in in {{ _ct.name }}",
+        "Check that sshd is enabled and running in {{ _ct.name }}",
+        "Read the firewall state of {{ _ct.name }}")},
+    **{("identity.directory_person", name): _ONBOARD for name in (
+        "Cache an admin ticket", "Read the entry", "Read the profile's groups")},
+    **{("storage.pack", f"{name} {{{{ pack_archive_found.name }}}} {where}"):
+       "a pipeline of find, sort, xargs and sha256sum, the base system's"
+       for name, where in (("Digest", "on the source"), ("Look for", "on the target"))},
+    ("linux.host_kit", "Probe the installed uv version"): _NO_PROGRAM,
+    ("observability.node_exporter", "Read the installed node_exporter version"): _NO_PROGRAM,
+    ("observability.prometheus", "Read the installed prometheus version"): _NO_PROGRAM,
     ("cloud.booking", "Check that the state directory's mount point is mounted"):
         "mountpoint ships with util-linux, part of the base system",
     ("linux.base", "Read the volume group of the root device"):
@@ -245,6 +275,12 @@ def _guarded_by(task: dict) -> set[str]:
     return out
 
 
+def _program(task: dict) -> str:
+    args = _args(task, COMMAND)
+    line = args.get("argv") or args["cmd"] if isinstance(args, dict) else args
+    return str((line.split() if isinstance(line, str) else line)[0])
+
+
 def _name(role: Path) -> str:
     return f"{role.parents[1].name}.{role.name}"
 
@@ -252,8 +288,7 @@ def _name(role: Path) -> str:
 @pytest.mark.parametrize("role", ROLES, ids=_name)
 def test_a_task_on_what_the_run_installs_is_guarded_in_check_mode(role):
     tasks = _tasks(role)
-    if not any(_installs(t) for _, t in tasks):
-        return
+    installs = any(_installs(t) for _, t in tasks)
     registers = {t["register"] for _, t in tasks if isinstance(t.get("register"), str)}
     said = " ".join(w for _, t in tasks if _module(t) == "debug" for w in _whens(t)
                     if "ansible_check_mode" in w)
@@ -261,6 +296,8 @@ def test_a_task_on_what_the_run_installs_is_guarded_in_check_mode(role):
     written = _written(tasks)
     for kind, task in tasks:
         if not _needs_guard(task, written):
+            continue
+        if not installs and (_module(task) not in COMMAND or _program(task) in HOST_PROGRAMS):
             continue
         name = task.get("name", "?")
         names = _guarded_by(task) & registers

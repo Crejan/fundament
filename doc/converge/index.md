@@ -1382,7 +1382,8 @@ Around a release upgrade the gate refuses rather than warns:
   run. Start it with fundament play virt.guest_state ...`, instead of failing as unreachable; a
   run whose only target it is fails with that line. Where a read fails, an unreachable node
   included, the line says `not read` with the read's own error: the guest is left out, every
-  tier still converges, and the run's last play fails for that guest. Asked in the play, not by
+  tier still converges, and the run's last play fails for that guest. In a dry run of a node still
+  to get Incus the line says `to be created` and no `incus` is asked. Asked in the play, not by
   the pre-flight: the node's tier in the same run may just have created and started it, and only
   the node holds the state. The node is a contacted host of the run.
 

@@ -1,4 +1,18 @@
 ---
+# The question incus_host skips its own reads on, asked again: a role reads no other role's
+# result. While it holds, the node has no incus to ask, and no guest.
+- name: Ask whether the install of Incus is still pending
+  ansible.builtin.apt:
+    name: "{{ incus_container_incus_packages }}"
+    state: present
+  register: incus_container_install
+  when: ansible_check_mode
+
+- name: Say that no guest exists on a node without Incus
+  ansible.builtin.debug:
+    msg: "check mode: Incus is not installed yet; the real run creates every guest below"
+  when: ansible_check_mode and incus_container_install is changed
+
 - name: One guest
   ansible.builtin.include_tasks: guest.yml
   loop: "{{ incus_container_guests | dict2items }}"

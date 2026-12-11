@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 from stand_in import stand_in
+from test_check_mode_runs import ACTION
 
 from fundament_model.entities import TIERS
 
@@ -321,10 +322,19 @@ STOPPED = {"incus": "Status: STOPPED\n", "pct": "status: stopped\n"}
 
 
 def _tiers(tmp: Path, manager: str, answers: dict, targets: tuple = ("box", "other"),
-           node: dict | None = None) -> tuple[subprocess.CompletedProcess, dict]:
-    """The run's end and its play report."""
+           node: dict | None = None, installed: list | None = None
+           ) -> tuple[subprocess.CompletedProcess, dict]:
+    """The run's end and its play report; with `installed`, of a dry run on a node whose apt
+    has those packages."""
     playbooks = tmp / "playbooks"
     shutil.copytree(FUNDAMENT / "core/playbooks", playbooks)
+    collections = tmp / "collections"
+    plugins = collections / "ansible_collections/stand_in/host/plugins/action"
+    plugins.mkdir(parents=True)
+    (plugins / "apt.py").write_text(ACTION)
+    operator_run = playbooks / "tasks/operator_run.yml"
+    operator_run.write_text(operator_run.read_text().replace("ansible.builtin.apt:",
+                                                             "stand_in.host.apt:"))
     plays = yaml.safe_load((playbooks / "converge.yml").read_text())
     (playbooks / "converge.yml").write_text(yaml.safe_dump(plays[1:], width=1000, sort_keys=False))
     bin_ = tmp / "bin"
@@ -337,8 +347,9 @@ def _tiers(tmp: Path, manager: str, answers: dict, targets: tuple = ("box", "oth
            "release": "{{ ansible_facts['distribution_version'] }}"}
     tiers = {tier: [] for tier in TIERS}
     tiers[TIERS[0]], tiers[TIERS[-1]] = ["box"], ["other"]
+    apt = {"installed": installed or [], "offered": ["incus", "incus-client"]}
     inventory = {"all": {
-        "vars": {"fundament_os": os_, "fundament_host": "x"},
+        "vars": {"fundament_os": os_, "fundament_host": "x", "stand_in_host": apt},
         "hosts": {
             "box": {**here, "fundament_operator_run":
                     {"manager": manager, "id": IDS[manager], "node": "node1"}},
@@ -355,11 +366,12 @@ def _tiers(tmp: Path, manager: str, answers: dict, targets: tuple = ("box", "oth
     (tmp / "home").mkdir()
     env = {**os.environ, "HOME": str(tmp / "home"), "ANSIBLE_NOCOLOR": "1",
            "ANSIBLE_CONFIG": str(tmp / "ansible.cfg"),
-           "ANSIBLE_COLLECTIONS_PATH": str(ROOT / "collections"),
+           "ANSIBLE_COLLECTIONS_PATH": f"{collections}:{ROOT / 'collections'}",
            "PATH": f"{bin_}:{os.environ['PATH']}"}
     done = subprocess.run(
         [str(Path(sys.executable).parent / "ansible-playbook"), "-i", str(tmp / "hosts.yml"),
-         "-e", f"@{tmp / 'run.json'}", "--limit", "box:other", str(playbooks / "converge.yml")],
+         "-e", f"@{tmp / 'run.json'}", "--limit", "box:other", str(playbooks / "converge.yml"),
+         *([] if installed is None else ["--check"])],
         cwd=tmp, capture_output=True, text=True, env=env, check=False)
     return done, json.loads(report.read_text())
 
@@ -406,3 +418,16 @@ def test_a_run_that_names_only_an_unread_guest_fails_with_that_line(tmp_path):
     done, _ = _tiers(tmp_path, "incus", {LIST["incus"]: FAILED}, targets=("box",))
     assert done.returncode != 0, done.stdout
     assert "on-demand guest of node1, not read" in done.stdout, done.stdout
+
+
+# a_task_on_what_the_run_installs_is_guarded_in_check_mode: the node's incus comes with the run.
+@pytest.mark.parametrize("installed", [[], ["incus", "incus-client"]], ids=["fresh", "installed"])
+def test_a_dry_run_says_an_on_demand_guest_of_a_fresh_incus_node_is_to_be_created(
+        tmp_path, installed):
+    answers = {LIST["incus"]: [0, "", ""] if installed else FAILED}
+    done, report = _tiers(tmp_path, "incus", answers, installed=installed)
+    assert done.returncode == 0, done.stdout + done.stderr
+    said = "absent" if installed else "to be created"
+    assert f"on-demand guest of node1, {said}" in done.stdout, done.stdout
+    assert "node1, not read" not in done.stdout, done.stdout
+    assert report["completed"] == ["other"], done.stdout

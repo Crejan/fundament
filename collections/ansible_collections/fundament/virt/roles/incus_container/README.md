@@ -18,7 +18,8 @@ A guest's image is a row of kind `incus-image`, its `source` an Incus image refe
 OS family with a collection (`like` picks it for a site's own family).
 
 Traps: a dry run of a guest that does not exist yet announces its `incus init`, then skips the guest (no
-devices to read, no `incus exec`). The MAC is authoritative (a licence hostid can be it) and re-applied. The host key goes in at
+devices to read, no `incus exec`); on a node where Incus is still to be installed no guest exists and
+incus is not asked. The MAC is authoritative (a licence hostid can be it) and re-applied. The host key goes in at
 creation only: a guest that exists keeps its own key until its converge installs the slot's. `shift` comes from the mount
 row; set it where the guest's own root must own the directory. A disk device `mpN` keeps the number the live
 config holds for its path, as in `lxc_container`; a proxy's index is positional. A placement still names a `vmid`, which Incus does not read.

@@ -25,4 +25,5 @@ again after the switch through `fundament.linux.resolver_file`, the template the
 
 Traps: A changed setup key re-enrols nothing:
 `netbird down` and a converge. A client that does not answer `netbird status` fails the run; the key is
-used only where the client answers and is not connected.
+used only where the client answers and is not connected. A dry run of a host without the client
+announces the install and the enrolment and asks nothing.

@@ -6,7 +6,18 @@
 # The node is the model's (`fundament_operator_run`, projected), never a name.
 # "Absent" is what the node's list says by not naming it. A read that failed, the node's
 # unreachability included, is "not read": left out all the same, and `converge.yml` ends the run
-# red for it after every tier.
+# red for it after every tier. A dry run of a node still to get Incus has no incus to ask: apt's
+# answer, the one incus_host skips its own reads on, says so, and the guest is to be created.
+- name: Ask whether Incus is still to be installed for {{ inventory_hostname }}
+  ansible.builtin.apt:
+    name: [incus, incus-client]
+    state: present
+  delegate_to: "{{ fundament_operator_run.node }}"
+  register: _operator_run_install
+  failed_when: false
+  ignore_unreachable: true
+  when: [ansible_check_mode, fundament_operator_run.manager == 'incus']
+
 - name: Ask the Incus host of {{ inventory_hostname }} whether it exists
   ansible.builtin.command:
     argv: [incus, list, --format, csv, --columns, n]
@@ -16,7 +27,7 @@
   failed_when: false
   ignore_unreachable: true
   check_mode: false
-  when: fundament_operator_run.manager == 'incus'
+  when: [fundament_operator_run.manager == 'incus', _operator_run_install is not changed]
 
 - name: Ask the Proxmox node of {{ inventory_hostname }} whether it exists
   ansible.builtin.command:
@@ -65,7 +76,9 @@
     _operator_run_read: "{{ _read }}"
     _operator_run_line: >-
       {{ inventory_hostname }}: on-demand guest of {{ fundament_operator_run.node }},
-      {% if _read %}{{ 'stopped' if _operator_run_listed else 'absent' }}; left out of this run.
+      {% if _pending %}to be created, Incus not being installed there yet; left out of this dry run.
+      A converge of {{ fundament_operator_run.node }} creates and starts it.
+      {%- elif _read %}{{ 'stopped' if _operator_run_listed else 'absent' }}; left out of this run.
       Start it with `fundament play virt.guest_state -e host={{ inventory_hostname }} -e
       state=started`, then converge it.{% else %}not read; left out of this run. The read said:
       {{ _answer.stderr | default('', true) or _answer.msg | default('nothing') }}{% endif %}
@@ -75,7 +88,8 @@
     _state: "{{ _operator_run_incus if _incus else _operator_run_pct }}"
     # The last read made: the state's where the list names the guest, else the list's.
     _answer: "{{ _state if _operator_run_listed else _list }}"
-    _read: "{{ _answer.rc | default(-1) == 0 }}"
+    _pending: "{{ _operator_run_install is changed }}"
+    _read: "{{ _pending or _answer.rc | default(-1) == 0 }}"
     _running: "{{ 'Status: RUNNING' if _incus else 'status: running' }}"
 
 # A run that names it alone has nothing else to do: it refuses with the same line.

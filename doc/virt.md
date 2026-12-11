@@ -552,7 +552,8 @@ place; at creation only.
 Traps: the MAC is authoritative and re-applied; a licence hostid can be it. A disk device `mpN` is numbered
 as in `lxc_container`, from `incus config device show`; a proxy's index is its position. A dir pool has no quota: leave `disk` out, or Incus errors at creation. Only the first
 NIC is attached. A dry run announces the `incus init` of a guest that does not exist yet and skips the rest
-of that guest, as in `lxc_container`.
+of that guest, as in `lxc_container`. On a node where Incus is still to be installed it asks no `incus`:
+every guest is to be created.
 
 ## An on-demand container
 

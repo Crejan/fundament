@@ -149,8 +149,10 @@ EXCEPTIONS: dict[tuple[str, str, str, str, str, str], str] = {
     **{(_CONVERGE, "tasks/operator_run.yml", "delegate", task, digest, "delegate_to"):
         _GUEST_NODE
        for task, digest in (
+           ("Ask whether Incus is still to be installed for {{ inventory_hostname }}",
+            "2bf54dc2d9979c92"),
            ("Ask the Incus host of {{ inventory_hostname }} whether it exists",
-            "1fb83fa32614907f"),
+            "48a33285f5241535"),
            ("Ask the Proxmox node of {{ inventory_hostname }} whether it exists",
             "dacbd2c44df5b62c"),
            ("Read the run state of {{ inventory_hostname }} on its Incus host",
