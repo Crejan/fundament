@@ -1233,7 +1233,8 @@ first use again. A guest of the gateway and a `pct` guest of a cloud node follow
 The report has one `way to <host>:` line per host with more than one way: the way taken and why.
 A session prints it where the way is not the tunnel and keeps it in its record (`ways`). A play
 also chooses the way to every cloud VM that is an IKEv2 responder and has a known key, named or
-not, since a revocation or a leaver reaches it.
+not, since a revocation or a leaver reaches it. `--at` for one of those that has no known key and
+that no `-e` value names is refused with that reason: a play makes no first contact with it.
 
 A way holds for the whole run. A responder that starts during a run closes the door within a
 minute: an open connection survives, a new one to the public address does not, and the hosts that

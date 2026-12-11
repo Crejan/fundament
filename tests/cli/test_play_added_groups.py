@@ -7,6 +7,7 @@ child that opens that store before it starts Ansible."""
 
 from __future__ import annotations
 
+import json
 import os
 import pickle
 import shutil
@@ -24,11 +25,13 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from fixture_release import can_unix_socket, fixture_release
 from secret_fakes import build_store, derived, home_at
+from test_person_cli import Pki
 
+from fundament_cli import person
 from fundament_cli.converge import play as play_module
 from fundament_cli.converge import release
 from fundament_model import load_site
-from fundament_model.vpn import certificate_segments, segment_groups
+from fundament_model.vpn import certificate_segments, segment_groups, vpn_identity
 from fundament_secrets import decode
 from fundament_secrets.generators import SshKey, generator
 from fundament_secrets.provider import AGENT_SESSION
@@ -81,7 +84,8 @@ DIRECTORY = textwrap.dedent('''
 def run(monkeypatch, capfd):
     """`run(fixture, playbook, *args)`: the play of a site made from the fixture, its exit code,
     what it printed, the persons the hosted directory was asked about. `held` are further slots
-    of the store; `real_directory` leaves the release's own action of the hosted directory."""
+    of the store; `real_directory` leaves the release's own action of the hosted directory;
+    `verb(site)` runs a verb that starts plays of its own, in place of `playbook`."""
     top = None
     for base in (None, "/tmp/claude"):
         if base is not None and not os.path.isdir(base):
@@ -112,7 +116,8 @@ def run(monkeypatch, capfd):
         sys.executable, "-I", str(top / "child.py"), str(ROOT / "tests"), str(top),
         *argv(run_dir, playbook, **flags)[5:]])
 
-    def go(fixture: str, playbook: str, *args: str, edit=None, held=(), real_directory=False):
+    def go(fixture: str, playbook: str, *args: str, edit=None, held=(), real_directory=False,
+           verb=None):
         site = top / fixture
         shutil.copytree(SITES / fixture, site)
         slots = [(ref, kind, "stop") for ref, kind, _ in held]
@@ -157,7 +162,8 @@ def run(monkeypatch, capfd):
             (root / "ansible_collections" / "fundament" / "identity" / "plugins" / "action"
              / "workspace_person.py").write_text(
                 DIRECTORY.format(asked=str(asked), groups=groups))
-        code = play_module.main(["--site", str(site), playbook, *args])
+        code = verb(site) if verb else \
+            play_module.main(["--site", str(site), playbook, *args])
         said = capfd.readouterr()
         out = said.out + said.err
         if "Local RPC server did not start" in out:
@@ -284,6 +290,83 @@ def test_a_pattern_that_names_no_group_still_stops_the_run(run):
 
     code, out, _ = run("example-two", "storage.make_homes", edit=misspelt)
     assert code != 0 and "Could not match supplied host pattern" in out and "homes_pol" in out
+
+
+def cloud_start(site: Path) -> None:
+    """The hosted site as one that starts in the cloud: the controller sits in the pool the
+    responder of a cloud VM ends, and that VM is the online signer too."""
+    for name, old, new in (
+            ("site.yml", "providers:\n", "providers:\n"
+             "  nimbus: {type: cloud, driver: verda, accounts: {lookup: {purpose: service}}, "
+             "image_prefix: _nb_}\n"
+             "  dns-host: {type: public-dns, zone: example.org, driver: rfc2136}\n"),
+            ("site.yml", "controller: {segment: office}", "controller: {segment: roam}"),
+            ("policy.yml", "admin-sources: {segments: [office]}",
+             "admin-sources: {segments: [office, roam]}")):
+        text = (site / name).read_text()
+        assert old in text, f"{old!r} not in {name}"
+        (site / name).write_text(text.replace(old, new))
+    for name, text in (
+            ("segments.yml", "roam:\n  members: engineers\n  role: vpn\n"
+                             "  prefix: 192.0.2.128/27\n  gateway: 1\n"),
+            ("services.yml", "ike:\n  type: ikev2\n  provided_by: {host: gw}\n  segments: []\n"
+                             "signer:\n  type: ca\n  provided_by: {host: gw}\n"
+                             "  segments: [roam]\n"),
+            ("hosts/gw.yml", "kind: cloud_vm\nos: debian-12\nclasses: [managed, cloud-hub]\n"
+                             "placement: {provider: nimbus, account: lookup, "
+                             "instance_type: small-2, location: eu-1,\n"
+                             "            image: {template: debian}, os_volume: {size: 20}}\n"
+                             "interfaces:\n  - {name: eth0, type: ethernet}\n"
+                             "  - {name: ipsec0, type: ipsec}\n"
+                             "names:\n  - {name: remote-gw, public: true}\n"),
+            ("cloud.yml", "templates:\n  - {provider: nimbus, families: [debian], "
+                          "name: _nb_ debian 12, version: '12', region: eu-1}\n"),
+            ("attachments/roam.yml", "1: {owner: gw, interface: ipsec0, static: true}\n")):
+        with open(site / name, "a") as handle:
+            handle.write(text)
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["key-known", "no-key"])
+def test_the_first_vpn_certificate_takes_at_for_a_gateway_whose_key_is_known(
+        run, monkeypatch, capfd, known):
+    """A hosted directory, whose question connects to no host, and `--at` for the gateway
+    before its public name answers: signed where the controller holds a key of it; else
+    refused with that reason, and nobody is asked, since a play makes no first contact."""
+    pki = Pki()
+    csr = request(run.top, "ann")
+    der = x509.load_pem_x509_csr(Path(csr).read_bytes()).public_bytes(serialization.Encoding.DER)
+
+    def edit(site: Path, root: Path) -> None:
+        cloud_start(site)
+        (site / "public" / "site" / "ca" / "vpn.pub").write_bytes(pki.root_pem)
+        if known:
+            half = site / "public" / "host" / "gw" / "ssh-host-key.pub"
+            half.parent.mkdir(parents=True)
+            half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
+        model = load_site(site)
+        names = vpn_identity(model, "ann", sorted(
+            {g for s in certificate_segments(model) for g in segment_groups(model, s)})).names
+        program = root.parent / "fundament-ca-sign"
+        answer = json.dumps({"chain": pki.sign("ann", der, list(names))})
+        program.write_text(f"#!/bin/sh\ncat <<'END'\n{answer}\nEND\n")
+        program.chmod(0o755)
+        play = root / "ansible_collections/fundament/network/playbooks/vpn_sign.yml"
+        play.write_text(play.read_text()
+                        .replace("/usr/local/sbin/fundament-ca-sign", str(program))
+                        .replace("  hosts: type_ca\n", "  hosts: type_ca\n  connection: local\n"))
+
+    code, out, asked = run(
+        "example-hosted", "person vpn-cert", edit=edit,
+        verb=lambda site: person.main(["vpn-cert", "--site", str(site), "ann", csr, "--out",
+                                          str(run.top), "--at", "gw=203.0.113.7"]))
+    written = run.top / "ann-example-hosted.pem"
+    if known:
+        assert code == 0, out
+        assert "way to gw: 203.0.113.7, given by --at" in out
+        assert asked == ["vpn_groups ann", "vpn_groups ann"] and written.is_file()
+    else:
+        assert code == 2 and "--at gw: no key of it is known here" in out, out
+        assert asked == [] and not written.exists()
 
 
 def tasks(items):

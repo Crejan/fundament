@@ -28,7 +28,8 @@ enrolment: the first certificate of the one who administers over the VPN. REQUES
 signing request in the form of enrol's `vpn_request`, whose key stays on that machine. The holder
 of the memberships is asked, the online signer signs for the segments that admit the person, and
 the command writes `<login>-<site>.pem` (the certificate, then the signer's intermediate) and
-`site-ca.pem` into DIR. Nothing of the site or the store is changed.
+`site-ca.pem` into DIR. Nothing of the site or the store is changed. `--at` is for the cloud VM
+whose responder ends the VPN, and is refused where no key of it is known here.
 
 `fundament person status [--site DIR] LOGIN [--json]` says what a person still holds, one row per
 holder; it runs `identity.person_status`, which changes no state of the site or of a holder (an
@@ -138,7 +139,9 @@ def parser() -> argparse.ArgumentParser:
     crt.add_argument("--out", metavar="DIR", type=Path, default=Path(),
                      help="where the certificate and site-ca.pem are written (default: the "
                           "working directory)")
-    cli.add_at_option(crt)
+    cli.add_at_option(crt, "dial the cloud VM whose responder ends the VPN at this address; "
+                           "only where a key of it is known here already, as its converge "
+                           "leaves one")
     add_site_option(p, inv, enr, sta, off, crt)
     return p
 

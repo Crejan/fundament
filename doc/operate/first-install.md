@@ -315,7 +315,7 @@ On the controller, with `vpn.csr` copied there:
 
 | Command | What you see |
 |---|---|
-| `fundament person vpn-cert <login> vpn.csr --out <directory>`, with `--at <gateway>=<address>` where step 2 needed it | the memberships are asked, the signer signs; `<directory>/<login>-<site>.pem` (the certificate, then the signer's intermediate), valid until the date it names, and `<directory>/site-ca.pem` |
+| `fundament person vpn-cert <login> vpn.csr --out <directory>`, with `--at <gateway>=<address>` where step 2 needed it | the memberships are asked, the signer signs; `<directory>/<login>-<site>.pem` (the certificate, then the signer's intermediate), valid until the date it names, and `<directory>/site-ca.pem`. With `--at`, `way to <gateway>:` names that address: it holds because the gateway's converge left a key of it here. Without one the command refuses, `no key of it is known here`, and nothing is signed |
 
 Back on the Mac, with the two files in `~/vpn-key`:
 

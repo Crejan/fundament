@@ -938,10 +938,13 @@ form of the enrolment's `vpn_request` (ECDSA P-256, one common name that is the 
 signed with SHA-256). The command asks the holder of the memberships, has the signer sign for the
 segments that admit the person, checks the answer as the enrolment does and writes
 `<login>-<site>.pem` (the certificate, then the intermediate) and `site-ca.pem` into `DIR`. It
-writes nothing into the site or the store. No invitation ties the request to the person's machine:
-sign a request only that you made yourself or got from its owner by a way you trust, since the
-certificate renews at the signer until it is revoked. It is the operator's: an agent session is
-refused.
+writes nothing into the site or the store. `--at` is for the cloud VM whose responder ends the VPN,
+while its public name does not answer; its plays make no first contact, so it is refused where no
+key of that VM is known here
+([converge/index.md#the-way-to-a-cloud-vm](converge/index.md#the-way-to-a-cloud-vm)). No invitation
+ties the request to the person's machine: sign a request only that you made yourself or got from
+its owner by a way you trust, since the certificate renews at the signer until it is revoked. It is
+the operator's: an agent session is refused.
 
 ### The first VPN of a site
 

@@ -110,10 +110,12 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def add_at_option(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--at", metavar="HOST=ADDRESS", action="append",
-                   help="dial this cloud VM at this address and not in its tunnel (the "
-                        "provider's address at its first contact); repeatable")
+AT_HELP = ("dial this cloud VM at this address and not in its tunnel (the provider's address "
+           "at its first contact); repeatable")
+
+
+def add_at_option(p: argparse.ArgumentParser, text: str = AT_HELP) -> None:
+    p.add_argument("--at", metavar="HOST=ADDRESS", action="append", help=text)
 
 
 def parse(argv: list[str]) -> argparse.Namespace:
@@ -496,10 +498,14 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             prints = ssh.known_prints(halves, known.carried)
             if plan.rekey is not None:
                 prints.pop(plan.rekey, None)  # a new key: its way is any that answers
+            dialled = [*contacted(inv, plan.probed),
+                       *(h for h in plan.gateways if prints.get(h))]
+            # Else `choose` calls such a gateway no host of the run, which hides the reason.
+            if unkeyed := sorted(set(plan.at) & set(plan.gateways) - set(dialled)):
+                raise Refused(f"--at {unkeyed[0]}: no key of it is known here, and a play makes "
+                              "no first contact: converge it first, with the same --at")
             inv, chosen, taken = ways.choose(
-                inv, [*contacted(inv, plan.probed),
-                      *(h for h in plan.gateways if prints.get(h))],
-                known=prints, at=plan.at,
+                inv, dialled, known=prints, at=plan.at,
                 probe=ways.prober(run, tools, snap, modes, plan.ends))
             facts["ways"] = [w.line for w in taken]
             targets.add_ways(run, chosen)
