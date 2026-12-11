@@ -181,6 +181,7 @@ def test_a_plain_upstream_runs_on_a_backend_segment_or_loopback(copy):
     ("storage.yml", "    mounts: [{host: acme1, path: /srv/certificates}]\n",
      "    mounts: [{host: acme1, path: /srv/store}]\n",
      "certificate of jump: delivered by share, but no dataset is mounted on acme1"),
+    ("site.yml", "dns_hook: dns_nsupdate", "dns_hook: dns_hetzner", "name dns_hetznercloud"),
 ])
 def test_edge_refusals(copy, rel, old, new, problem):
     copy.replace(rel, old, new)

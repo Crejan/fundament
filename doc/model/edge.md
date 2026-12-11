@@ -149,6 +149,17 @@ the public zone answers for a publication, on the publication's own port, else 4
 [cloud.md#the-provider-entry](cloud.md#the-provider-entry). Each provider type
 has its own secret slots ([secrets.md#entity-slots](secrets.md#entity-slots)).
 
+An `acme` provider's `dns_hook` is the ACME client's name for the DNS host's
+API, and the record `service/<issuer>/dns-env` holds the variables that hook
+reads. For the zones the product's `public-dns` drivers manage:
+
+| `driver` | `dns_hook` | Variables of `dns-env` |
+|---|---|---|
+| `ionos` | `dns_ionos` | `IONOS_PREFIX`, `IONOS_SECRET`: the two halves of the API key `<prefix>.<secret>` |
+| `hetzner` | `dns_hetznercloud` | `HETZNER_TOKEN`: the project's Cloud API token, the value of `site/provider/<provider>/token` |
+
+`dns_hetzner`, the hook of Hetzner's retired DNS console API, is refused.
+
 A `web-hosting` provider states `host` (a DNS name), `account`
 (a login), `docroot` (a relative path of plain segments), `transport` (`sftp`
 or `rsync`), `keep` (plain names under the docroot that are another

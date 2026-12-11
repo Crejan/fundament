@@ -88,8 +88,8 @@ argument_specs:
       acme_issuer_client_repo:
         type: str
         default: https://github.com/acmesh-official/acme.sh.git
-        description: Where the client is cloned from at first install.
+        description: Where the client is cloned from, at first install and at a change of tag.
       acme_issuer_client_version:
         type: str
-        default: "3.1.1"
-        description: The client's release tag.
+        default: "3.1.7"
+        description: The client's release tag; a host with another one gets this one installed.

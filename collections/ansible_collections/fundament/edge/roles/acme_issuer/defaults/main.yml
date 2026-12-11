@@ -13,4 +13,4 @@ acme_issuer_connect_timeout: 10
 acme_issuer_renew_days: 30
 acme_issuer_client_repo: https://github.com/acmesh-official/acme.sh.git
 # A release tag, not the default branch: a rebuilt issuer gets the client this collection ran with.
-acme_issuer_client_version: "3.1.1"
+acme_issuer_client_version: "3.1.7"

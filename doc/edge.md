@@ -271,12 +271,12 @@ Traps:
 | `nginx_reverse_proxy_index_logout_url` (str, default empty) | host `params` | The landing page's logout link |
 | `nginx_reverse_proxy_rate_limits` (dict, default general 30r/s, auth 5r/s) | class | Rate classes; the model's `general` and `auth` must stay keys |
 | An IdP service with a public publication `via` a proxy | `services.yml` | The landing page's account link (bound); the gate's issuer. The `idp` type is `tls_front`: `via: self` and a public flow to its ports are refused; a `reverse-proxy` service on the IdP host fronts it |
-| `acme` provider: `directory`, `dns`, `dns_hook`; `contact`, `key_type` | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` |
+| `acme` provider: `directory`, `dns`, `dns_hook`; `contact`, `key_type` | `site.yml` `providers` | The CA's ACME URL, the `public-dns` provider, acme.sh's hook name (`dns_nsupdate`, ...; per `public-dns` driver below; `dns_hetzner` is refused), the account's role address (else `site.yml` `contact`), `ec-256` or `ec-384` |
 | `acme-issuer` service: `provided_by`; `store` (str, default `/srv/certificates`) | `services.yml` | A container on a Proxmox node; where it keeps certificates |
 | A dataset mounted on the issuer at `store` | `storage.yml` | The share a consumer's directory is mounted from; refused at load without one |
 | `presence: ephemeral`, `classes: [managed]` on the issuer's host | `hosts/<name>.yml` | Not expected up between runs; the row needs the class |
-| `service/<issuer>/dns-env` (record, gate stop) | secret store | The hook's environment, variable name to value: `fundament secret put service/<issuer>/dns-env --from-file F --kind record` |
-| `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.1`) | class | The renewal window; the client's tag |
+| `service/<issuer>/dns-env` (record, gate stop) | secret store | The hook's environment, variable name to value: `fundament secret put service/<issuer>/dns-env --from-file F --kind record`. For a zone at `ionos`: `dns_ionos` reads `IONOS_PREFIX` and `IONOS_SECRET`, the two halves of the API key `<prefix>.<secret>`; at `hetzner`: `dns_hetznercloud` reads `HETZNER_TOKEN`, the project's Cloud API token, the value of `site/provider/<provider>/token` |
+| `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.7`) | class | The renewal window; the client's tag |
 | `acme_run_timer_on_calendar`, `acme_run_timer_randomized_delay` | class | The daily schedule, default 02:30 plus an hour |
 | `static-site` service: `provided_by`, `segments`, `endpoints.http` (default 8080), `sites` (one name without `target`, `keep_releases` default 3), `publish` | `services.yml` | The portal, on a backend segment; the site name is the publish entry's |
 | `sites.<name>` with `target` and `source` | `services.yml` | A site the `web_deploy` play mirrors onto a `web-hosting` provider ([cloud.md](cloud.md#web_deploy)); never this role's |

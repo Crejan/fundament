@@ -26,10 +26,13 @@
     state: present
     update_cache: true
 
-- name: Check if acme.sh is installed
-  ansible.builtin.stat:
-    path: /root/.acme.sh/acme.sh
+- name: Read the installed acme.sh version
+  ansible.builtin.command:
+    argv: [/root/.acme.sh/acme.sh, --version]
   register: acme_issuer_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
 
 - name: Clone acme.sh
   ansible.builtin.git:
@@ -37,12 +40,19 @@
     dest: /tmp/acme.sh-src
     depth: 1
     version: "{{ acme_issuer_client_version }}"
-  when: not acme_issuer_installed.stat.exists
+  # Also where another tag is installed: the installer replaces the program and its hooks in
+  # place and keeps account.conf and the certificates.
+  when: &acme_install_when >-
+    'v' ~ (acme_issuer_client_version | regex_replace('^v', ''))
+    not in acme_issuer_installed.stdout_lines | default([])
 
 - name: Say that the real run installs acme.sh
   ansible.builtin.debug:
-    msg: "./acme.sh --install --home /root/.acme.sh --nocron from {{ acme_issuer_client_repo }} at {{ acme_issuer_client_version }}"
-  when: [ansible_check_mode, &acme_install_when not acme_issuer_installed.stat.exists]
+    msg: >-
+      ./acme.sh --install --home /root/.acme.sh --nocron from {{ acme_issuer_client_repo }} at
+      {{ acme_issuer_client_version }}; installed now:
+      {{ acme_issuer_installed.stdout_lines | default([]) | last | default('none') }}
+  when: [ansible_check_mode, *acme_install_when]
   changed_when: true
 
 - name: Run the acme.sh installer
@@ -50,7 +60,8 @@
     argv: "{{ ['./acme.sh', '--install', '--home', '/root/.acme.sh', '--nocron'] + (['--accountemail', acme_issuer_contact] if acme_issuer_contact else []) }}"
     chdir: /tmp/acme.sh-src
   changed_when: true
-  when: *acme_install_when
+  # The command module enters chdir in a dry run too, where nothing was cloned.
+  when: [not ansible_check_mode, *acme_install_when]
 
 - name: Remove the acme.sh source tree
   ansible.builtin.file:

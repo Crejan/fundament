@@ -155,6 +155,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "gdm3 is the desktop role's, installed before this one",
     ("workstation.realtime_tuning", "Stop irqbalance"):
         "the base system's unit; failed_when: false takes its absence as the wanted state",
+    ("edge.acme_issuer", "Read the installed acme.sh version"):
+        "failed_when false: a missing program reads as not installed",
     ("edge.acme_issuer", "Read the SANs of the existing certificates"):
         "failed_when false: a missing openssl reads as no certificate",
     ("virt.proxmox", "Look for the nag"): "grep ships with the base system",

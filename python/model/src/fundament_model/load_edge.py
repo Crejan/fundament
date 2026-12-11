@@ -178,6 +178,11 @@ def provider_problems(site: Site) -> list[str]:
                 problems.append(f"{where}: dns {spec.get('dns')} is no public-dns provider")
             if spec.get("challenge", "dns-01") not in CHALLENGES:
                 problems.append(f"{where}: challenge is one of {', '.join(sorted(CHALLENGES))}")
+            if spec.get("dns_hook") == "dns_hetzner":
+                problems.append(f"{where}: dns_hook dns_hetzner speaks the retired DNS console "
+                                "API and the ACME client no longer ships it; name "
+                                "dns_hetznercloud, whose dns-env record is HETZNER_TOKEN, a "
+                                "Cloud API token")
         if kind == "web-hosting" and spec.get("transport") not in TRANSPORTS:
             problems.append(f"{where}: transport is one of {', '.join(sorted(TRANSPORTS))}")
         if kind == "web-hosting":  # the deploy role's sftp or rsync login
