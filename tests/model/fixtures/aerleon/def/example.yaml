@@ -609,7 +609,7 @@ services:
   - port: 443
     protocol: tcp
   flow-syslog-logs-managed-tcp:
-  - port: 6514
+  - port: 514
     protocol: tcp
   - port: 16514
     protocol: tcp

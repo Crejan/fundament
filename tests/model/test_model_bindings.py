@@ -256,7 +256,8 @@ def test_d5_a_missing_half_loads_and_the_binding_refuses_naming_the_file(site, c
 
 def test_log_sink_listens_on_udp_only_when_its_service_declares_it(site, copy):
     assert bindings_module.bind_log_aggregator(site, "store")["log_aggregator_udp_port"] == 0
-    copy.replace("services.yml", "  params: {transport: tls}\n",
-                 "  params: {transport: tls}\n  endpoints:\n    udp: {port: 5514, proto: udp}\n")
+    copy.replace("services.yml", "  params: {transport: plain-tcp}\n",
+                 "  params: {transport: plain-tcp}\n"
+                 "  endpoints:\n    udp: {port: 5514, proto: udp}\n")
     out = bindings_module.bind_log_aggregator(copy.load(), "store")
     assert (out["log_aggregator_udp_port"], out["log_aggregator_tcp_port"]) == (5514, 514)

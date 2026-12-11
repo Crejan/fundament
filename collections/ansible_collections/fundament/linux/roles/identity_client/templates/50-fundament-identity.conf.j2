@@ -7,7 +7,7 @@ CanonicalDomains {{ identity_client_canonical_domains | join(' ') }}
 CanonicalizeFallbackLocal no
 CanonicalizeMaxDots 0
 
-Host *.{{ identity_client_domain }}
+Host *.{{ identity_client_domain }}{% if identity_client_base_domain != identity_client_domain %} *.{{ identity_client_base_domain }}{% endif +%}
     GSSAPIAuthentication yes
     GSSAPIDelegateCredentials yes
     PreferredAuthentications gssapi-with-mic,publickey

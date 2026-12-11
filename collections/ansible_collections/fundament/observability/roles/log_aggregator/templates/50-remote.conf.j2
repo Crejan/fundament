@@ -19,9 +19,9 @@ if $fromhost-ip != '127.0.0.1' then {
            dynaFile="RemoteHost"
            dirCreateMode="0750"
            fileCreateMode="0640"
-           dirOwner="syslog"
+           dirOwner="{{ log_aggregator_owner }}"
            dirGroup="adm"
-           fileOwner="syslog"
+           fileOwner="{{ log_aggregator_owner }}"
            fileGroup="adm")
     stop
 }

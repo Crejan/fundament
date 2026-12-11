@@ -4,3 +4,6 @@
 log_pull_jobs: "{{ log_pull_sources.values() | list }}"
 log_pull_key_dest: /root/.ssh/id_log_pull
 log_pull_settings_file: /etc/fundament/log-pull.json
+# Owner of the mirror, as rsyslog's: Ubuntu's package creates the syslog user and drops to it,
+# Debian's creates none and stays root.
+log_pull_archive_owner: "{{ 'syslog' if ansible_facts['distribution'] == 'Ubuntu' else 'root' }}"

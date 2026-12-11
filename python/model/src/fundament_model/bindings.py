@@ -594,6 +594,7 @@ def bind_identity_client(site: Site, host: str) -> dict[str, Any]:
     return {
         "identity_client_realm": info.name,
         "identity_client_domain": info.domain,
+        "identity_client_base_domain": site.info.base_domain,
         "identity_client_servers": servers,
         "identity_client_fqdn": own,
         "identity_client_reenrol": site.hosts[host].reenrol,

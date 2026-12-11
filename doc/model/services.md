@@ -147,7 +147,7 @@ it: then the site loads and the providers carry the finding above
 
 ### Single types
 
-`syslog`'s `transport` (`plain-tcp`, `tls` or `pull`) has no default and
+`syslog`'s `transport` (`plain-tcp` or `pull`) has no default and
 every binding states it: a safety-relevant attribute is declared, never
 defaulted, the pattern of a publication's `auth` and a segment's `egress`.
 

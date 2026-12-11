@@ -63,7 +63,7 @@ entered on this segment.
 
 | Service | Endpoint | Port | Entered at | Who may come | Provider |
 |---|---|---|---|---|---|
-| [logs](../services.md#service-logs) | tls | tcp/16514 | [hv1](../hosts/hv1.md): 192.0.2.10 | segment [office](office.md); arrives as 192.0.2.69, [hv1](../hosts/hv1.md) translates it | [store](../hosts/store.md) |
+| [logs](../services.md#service-logs) | plain | tcp/16514 | [hv1](../hosts/hv1.md): 192.0.2.10 | segment [office](office.md); arrives as 192.0.2.69, [hv1](../hosts/hv1.md) translates it | [store](../hosts/store.md) |
 <!-- network/backend.md -->
 # backend
 
@@ -256,7 +256,7 @@ The flows that name the segment: itself, an address on it, or a source group it 
 | [ping-office-fw](../flows/gateway-echo.md#flow-ping-office-fw) | segment office | segment office | allow | icmp echo-request icmpv6 echo-request | router [fw](../hosts/fw.md) |
 | [share-homes](../flows/index.md#flow-share-homes) | group [staff](../flows/index.md#group-staff) | service [files](../services.md#service-files) | allow | tcp/2049 | nowhere |
 | [share-scratch](../flows/index.md#flow-share-scratch) | segment office | service [files](../services.md#service-files) | allow | tcp/2049 | nowhere |
-| [forward-logs-office](../flows/index.md#flow-forward-logs-office) | segment office | service [logs](../services.md#service-logs) | allow | tcp/6514 | nowhere |
+| [forward-logs-office](../flows/index.md#flow-forward-logs-office) | segment office | service [logs](../services.md#service-logs) | allow | tcp/514 | nowhere |
 | [egress-office](../flows/egress.md#flow-egress-office) | segment office | internet | allow | any | router [fw](../hosts/fw.md) |
 <!-- network/remote.md -->
 # remote

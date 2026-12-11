@@ -496,7 +496,7 @@ a public segment).
 | Service | Endpoint | Port | Entered at | Segment | Who may come | Provider |
 |---|---|---|---|---|---|---|
 | [bastion](services.md#service-bastion) | ssh, echo, echo6 | tcp/22 | [fw](hosts/fw.md): 198.51.100.194 | [uplink](network/uplink.md) (public) | as the flows admit | [jump](hosts/jump.md) |
-| [logs](services.md#service-logs) | tls | tcp/16514 | [hv1](hosts/hv1.md): 192.0.2.10 | [admin](network/admin.md) (management) | segment [office](network/office.md); arrives as 192.0.2.69, [hv1](hosts/hv1.md) translates it | [store](hosts/store.md) |
+| [logs](services.md#service-logs) | plain | tcp/16514 | [hv1](hosts/hv1.md): 192.0.2.10 | [admin](network/admin.md) (management) | segment [office](network/office.md); arrives as 192.0.2.69, [hv1](hosts/hv1.md) translates it | [store](hosts/store.md) |
 | [pages](services.md#service-pages) | http | tcp/8080 | [fw](hosts/fw.md): vpn.example.org | [uplink](network/uplink.md) (public) | foreign partner; arrives as 198.51.100.129, [fw](hosts/fw.md) translates it | [spoke1](hosts/spoke1.md) |
 | [proxy](services.md#service-proxy) | https | tcp/443 | [fw](hosts/fw.md): vpn.example.org | [uplink](network/uplink.md) (public) | anyone | [jump](hosts/jump.md) |
 | [proxy](services.md#service-proxy) | http, https | tcp/80, tcp/443 | [fw](hosts/fw.md): 198.51.100.194 | [uplink](network/uplink.md) (public) | as the flows admit | [jump](hosts/jump.md) |

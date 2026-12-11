@@ -390,9 +390,9 @@ an implicit one takes its place; a declared deny is matched before any implicit 
 | [oidc-handbook](oidc.md#flow-oidc-handbook) | oidc | host [store](../hosts/store.md) | service [proxy](../services.md#service-proxy) | tcp/443 | handbook reaches the IdP's public front. | auto | applied |
 | [share-homes](index.md#flow-share-homes) | share | group [staff](index.md#group-staff) | service [files](../services.md#service-files) | tcp/2049 | The clients of homes, user-scratch mount from store. | auto | off (implicit_off) |
 | [share-scratch](index.md#flow-share-scratch) | share | segment [office](../network/office.md) | service [files](../services.md#service-files) | tcp/2049 | The clients of scratch mount from store. | auto | covered by [staff-to-files](general.md#flow-staff-to-files) |
-| [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | syslog | class managed | service [logs](../services.md#service-logs) | tcp/6514 | The managed hosts deliver their logs to logs. | auto | applied |
+| [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | syslog | class managed | service [logs](../services.md#service-logs) | tcp/514 | The managed hosts deliver their logs to logs. | auto | applied |
 | [directory-directory-directory-client](directory.md#flow-directory-directory-directory-client) | directory | class directory-client | service [directory](../services.md#service-directory) | tcp/443 tcp/464 tcp/636 tcp/88 udp/88 | The realm members of directory-client reach the directory directory. | auto | applied |
-| [forward-logs-office](index.md#flow-forward-logs-office) | forward | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | tcp/6514 | The forward of logs admits office. | auto | covered by [office-logs](general.md#flow-office-logs) |
+| [forward-logs-office](index.md#flow-forward-logs-office) | forward | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | tcp/514 | The forward of logs admits office. | auto | covered by [office-logs](general.md#flow-office-logs) |
 | [forward-proxy-any](forward-internet.md#flow-forward-proxy-any) | forward-internet | group any | service [proxy](../services.md#service-proxy) | tcp/443 | The forward of proxy admits any. | auto | applied |
 | [forward-pages-partner](forward-internet.md#flow-forward-pages-partner) | forward-internet | foreign partner | service [pages](../services.md#service-pages) | tcp/8080 | The forward of pages admits partner. | auto | applied |
 | [listener-wg-listen](listener.md#flow-listener-wg-listen) | listener | group any | service [wg-listen](../services.md#service-wg-listen) | udp/51820 | The internet reaches wg-listen. | auto | applied |
@@ -513,7 +513,7 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 | [scrape-store-node-metrics](scrape.md#flow-scrape-store-node-metrics) | [Metrics scraping](scrape.md) | host [store](../hosts/store.md) | service [node-metrics](../services.md#service-node-metrics) | allow | tcp/9100 | normal | router [fw](../hosts/fw.md); 6 hosts |
 | [scrape-store-metrics](scrape.md#flow-scrape-store-metrics) | [Metrics scraping](scrape.md) | host [store](../hosts/store.md) | service [metrics](../services.md#service-metrics) | allow | tcp/9090 | normal | host [store](../hosts/store.md) |
 | [scrape-store-directory](scrape.md#flow-scrape-store-directory) | [Metrics scraping](scrape.md) | host [store](../hosts/store.md) | service [directory](../services.md#service-directory) | allow | tcp/9105 | normal | host [dir1](../hosts/dir1.md) |
-| [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | [Log shipping](syslog.md) | class managed | service [logs](../services.md#service-logs) | allow | tcp/6514 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
+| [syslog-logs-managed](syslog.md#flow-syslog-logs-managed) | [Log shipping](syslog.md) | class managed | service [logs](../services.md#service-logs) | allow | tcp/514 | normal | router [fw](../hosts/fw.md); host [store](../hosts/store.md) |
 
 ## Covered, rendered nowhere
 
@@ -526,7 +526,7 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 | <a id="flow-command-diag-agent-jump"></a>command-diag-agent-jump | segment [admin](../network/admin.md) | service [bastion](../services.md#service-bastion) | tcp/22 | command-account |
 | <a id="flow-share-homes"></a>share-homes | group [staff](#group-staff) | service [files](../services.md#service-files) | tcp/2049 | share |
 | <a id="flow-share-scratch"></a>share-scratch | segment [office](../network/office.md) | service [files](../services.md#service-files) | tcp/2049 | share |
-| <a id="flow-forward-logs-office"></a>forward-logs-office | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | tcp/6514 | forward |
+| <a id="flow-forward-logs-office"></a>forward-logs-office | segment [office](../network/office.md) | service [logs](../services.md#service-logs) | tcp/514 | forward |
 | <a id="flow-pve-management-hv1-admin-sources"></a>pve-management-hv1-admin-sources | group [admin-sources](#group-admin-sources) | segment [admin](../network/admin.md) | tcp/3128 tcp/5900-5999 tcp/60000-60050 | pve-management |
 
 ## Source groups
@@ -679,7 +679,7 @@ hosts whose own firewall a role writes and leaves on (host), or nowhere.
 flowchart LR
   external_class_managed_b3b65d["managed<br/>class"]
   service_logs["logs<br/>syslog on store"]
-  external_class_managed_b3b65d -->|"syslog-logs-managed: tcp/6514"| service_logs
+  external_class_managed_b3b65d -->|"syslog-logs-managed: tcp/514"| service_logs
   classDef external fill:#fdf2f8,stroke:#db2777,stroke-dasharray:4 2
   classDef service fill:#ecfdf5,stroke:#059669
   class external_class_managed_b3b65d external
@@ -688,4 +688,4 @@ flowchart LR
 
 | Flow | From | To | Action | Ports | At | Derived | Why |
 |---|---|---|---|---|---|---|---|
-| <a id="flow-syslog-logs-managed"></a>syslog-logs-managed | class managed | service [logs](../services.md#service-logs) | allow | tcp/6514 | router [fw](../hosts/fw.md); host [store](../hosts/store.md) | syslog | The managed hosts deliver their logs to logs. |
+| <a id="flow-syslog-logs-managed"></a>syslog-logs-managed | class managed | service [logs](../services.md#service-logs) | allow | tcp/514 | router [fw](../hosts/fw.md); host [store](../hosts/store.md) | syslog | The managed hosts deliver their logs to logs. |

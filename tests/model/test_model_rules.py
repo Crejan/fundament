@@ -168,7 +168,7 @@ def test_nat(site, second):
     assert nat(site, "hv1") == [
         Nat("masquerade", "backend", "198.51.100.0/26", "vmbr0", None, None, None, None, None,
             None),
-        Nat("dnat", "admin", None, None, "192.0.2.10", "tcp", 16514, "192.0.2.66", 6514,
+        Nat("dnat", "admin", None, None, "192.0.2.10", "tcp", 16514, "192.0.2.66", 514,
             "logs", ("192.0.2.64/26",), "192.0.2.69")]
     assert [(n.kind, n.service, n.port) for n in nat(site, "fw")] == [
         ("dnat", "proxy", 443), ("dnat", "pages", 8080)]
@@ -177,21 +177,22 @@ def test_nat(site, second):
 
 def test_a_forward_reaches_one_provider(copy):
     copy.replace("services.yml", "  provided_by: {host: store}\n  segments: [office]\n  params: "
-                 "{transport: tls}", "  provided_by: {class: file-server}\n  segments: [office]\n"
-                 "  params: {transport: tls}")
+                 "{transport: plain-tcp}",
+                 "  provided_by: {class: file-server}\n  segments: [office]\n"
+                 "  params: {transport: plain-tcp}")
     fails(copy, "service logs: a forward reaches one provider; name the host")
 
 
 @pytest.mark.parametrize("forwards, problem", [
     # hv1 provides sshd (class managed) on its admin address: port 22 is taken.
-    ("    - {endpoint: tls, via: hv1, segment: admin, port: 22, from: any}\n",
-     "service logs forward tls: port 22/tcp on hv1 admin is sshd's endpoint ssh there"),
-    ("    - {endpoint: tls, via: hv1, segment: admin, port: 16514, from: any}\n"
-     "    - {endpoint: plain, via: hv1, segment: admin, port: 16514, from: any}\n",
-     "service logs forward plain: port 16514/tcp on hv1 admin is taken by logs forward tls"),
+    ("    - {endpoint: plain, via: hv1, segment: admin, port: 22, from: any}\n",
+     "service logs forward plain: port 22/tcp on hv1 admin is sshd's endpoint ssh there"),
+    ("    - {endpoint: plain, via: hv1, segment: admin, port: 16514, from: any}\n"
+     "    - {endpoint: tls, via: hv1, segment: admin, port: 16514, from: any}\n",
+     "service logs forward tls: port 16514/tcp on hv1 admin is taken by logs forward plain"),
 ])
 def test_a_forward_port_never_takes_a_used_port(copy, forwards, problem):
-    copy.replace("services.yml", "    - {endpoint: tls, via: hv1, segment: admin, port: 16514, "
+    copy.replace("services.yml", "    - {endpoint: plain, via: hv1, segment: admin, port: 16514, "
                  "from: {segment: office}}\n", forwards)
     fails(copy, problem)
 
@@ -557,7 +558,7 @@ def test_a_forward_through_a_node_is_admitted_as_the_nodes_address(copy):
     site = copy.load()
     assert _forwarded(site) == [("192.0.2.69/32",)]
     assert [line for line in lock_lines(site) if line.startswith("dnat hv1")] == [
-        "dnat hv1 on admin tcp/16514 from 192.0.2.64/26 to 192.0.2.10 forward 192.0.2.66:6514 "
+        "dnat hv1 on admin tcp/16514 from 192.0.2.64/26 to 192.0.2.10 forward 192.0.2.66:514 "
         "service logs as 192.0.2.69"]
 
 
@@ -609,7 +610,7 @@ def test_forward_admits_its_sources_as_they_arrive_at_the_forwarding_host(copy_t
 def test_a_forward_admitted_as_translated_is_no_finding(copy):
     """Through the node every source arrives as hv1's address, so the check tests that one
     address: with no flow from the office to the sink (office-logs gone, the forward's kind in
-    check), the syslog clients' flow admits hv1 to its tls endpoint, so the forward is no
+    check), the syslog clients' flow admits hv1 to its plain endpoint, so the forward is no
     finding; without that flow it is."""
     def unadmitted() -> list[str]:
         return [f for f in copy.load().findings if "its source is not admitted to" in f]
@@ -619,6 +620,6 @@ def test_a_forward_admitted_as_translated_is_no_finding(copy):
     copy.replace("policy.yml", "implicit_off: [share-homes]",
                  "implicit_off: [share-homes, syslog-logs-managed]")
     assert unadmitted() == [
-        "service logs: forward tls via hv1 port 16514: every source arrives as 192.0.2.69/32, "
-        "which no flow admits to service logs tls on store; the forward publishes a port its "
+        "service logs: forward plain via hv1 port 16514: every source arrives as 192.0.2.69/32, "
+        "which no flow admits to service logs plain on store; the forward publishes a port its "
         "source is not admitted to"]

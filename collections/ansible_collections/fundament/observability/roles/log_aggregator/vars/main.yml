@@ -1,0 +1,4 @@
+---
+# Who rsyslog writes as: Ubuntu's package creates the syslog user and drops to it, Debian's
+# creates none and stays root.
+log_aggregator_owner: "{{ 'syslog' if ansible_facts['distribution'] == 'Ubuntu' else 'root' }}"

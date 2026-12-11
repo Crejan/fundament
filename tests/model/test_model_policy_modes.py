@@ -136,7 +136,7 @@ def test_twin_deletion_effect_names_a_lost_node_tunnel_destination(copy):
     copy.replace("services.yml", "via: hv1, segment: admin, port: 16514, from: {segment: office}",
                  "via: anchor1, segment: admin, port: 16514, from: any")
     copy.append("policy.yml", "  nodes-logs: {from: {segment: nodes}, to: {service: logs, "
-                              "endpoints: [tls]}, action: allow}\n")
+                              "endpoints: [plain]}, action: allow}\n")
     assert [f for f in _policy(copy.load().findings) if "flow nodes-logs " in f] == [
         "policy: flow nodes-logs lies within implicit forward-logs-any (forward-internet); "
         "keep nodes-logs: deleting it takes 192.0.2.66/32 out of the node tunnel of estate lab"]
@@ -255,7 +255,7 @@ def test_a_consumer_relation_admits_its_clients_class_on_the_endpoints_it_uses(s
     flows = {f.origin: f for s in (second, site) for f in all_flows(s)
              if f.origin in ("syslog", "directory", "license")}
     assert (flows["syslog"].source, flows["syslog"].endpoints) == (
-        Ref("class", "managed"), ("tls",))
+        Ref("class", "managed"), ("plain",))
     assert (flows["directory"].source, flows["directory"].endpoints) == (
         Ref("class", "directory-client"),
         ("kerberos-tcp", "kerberos-udp", "kpasswd-tcp", "ldaps", "https"))

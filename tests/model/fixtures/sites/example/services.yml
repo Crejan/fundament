@@ -54,9 +54,9 @@ logs:
   type: syslog
   provided_by: {host: store}
   segments: [office]
-  params: {transport: tls}
+  params: {transport: plain-tcp}
   forwards:
-    - {endpoint: tls, via: hv1, segment: admin, port: 16514, from: {segment: office}}
+    - {endpoint: plain, via: hv1, segment: admin, port: 16514, from: {segment: office}}
 directory:
   type: identity
   provided_by: {host: dir1}

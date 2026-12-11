@@ -142,7 +142,7 @@ def jumps(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
 SYSLOG_TYPE = "syslog"
 SYSLOG_CLIENT_ROLE = "fundament.observability.syslog_client"
 # The sink's endpoint per transport; with `pull` the sink fetches (a command account's flow).
-SYSLOG_ENDPOINTS = {"plain-tcp": "plain", "tls": "tls"}
+SYSLOG_ENDPOINTS = {"plain-tcp": "plain"}
 DCV_TYPE, DCV_LICENSE_TYPE = "dcv", "dcv-license"
 LISTENER_TYPES = ("wireguard", "ikev2")  # the appliance's own listeners on an uplink
 FORWARD_INTERNET = "forward-internet"  # a forward from `any` or a foreign row

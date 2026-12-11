@@ -25,6 +25,11 @@ argument_specs:
         type: str
         required: true
         description: The realm's DNS domain, the SSSD domain section's name. Bound.
+      identity_client_base_domain:
+        type: str
+        required: true
+        description: The site's base domain, under which a member named on a segment's zone
+          lies whatever the realm's domain is; the SSH drop-in covers both. Bound.
       identity_client_servers:
         type: list
         elements: str
@@ -61,8 +66,7 @@ argument_specs:
         type: list
         elements: str
         required: true
-        description: The domains a short name is canonicalised in, the base domain last.
-          Bound.
+        description: The domains a short name is canonicalised in, in the order tried. Bound.
       identity_client_ifp_uids:
         type: list
         elements: str

@@ -3,6 +3,7 @@
 bound:
   - identity_client_realm
   - identity_client_domain
+  - identity_client_base_domain
   - identity_client_servers
   - identity_client_fqdn
   - identity_client_reenrol

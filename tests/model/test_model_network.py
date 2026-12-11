@@ -289,8 +289,8 @@ def test_a_forward_from_a_list_admits_each_source_and_is_internet_facing_as_a_wh
     copy.replace("policy.yml", "implicit_off: [share-homes]",
                  "implicit_off: [share-homes, forward-logs-partner]")
     assert [f for f in copy.load().findings if "its source is not admitted to" in f] == [
-        "service logs: forward tls via anchor1 port 16514: no flow from segment office, group "
-        "visitors, foreign partner reaches service logs tls (203.0.113.128/25 not admitted on "
+        "service logs: forward plain via anchor1 port 16514: no flow from segment office, group "
+        "visitors, foreign partner reaches service logs plain (203.0.113.128/25 not admitted on "
         "store); the forward publishes a port its source is not admitted to"]
 
 
@@ -301,10 +301,10 @@ def test_a_forward_from_a_foreign_row_without_ipv4_is_refused(copy):
 
 
 WANT = {"source": "192.0.2.64/26", "address": "192.0.2.10", "proto": "tcp", "port": 16514,
-        "to_address": "192.0.2.66", "to_port": 6514, "comment": "fundament forward logs"}
+        "to_address": "192.0.2.66", "to_port": 514, "comment": "fundament forward logs"}
 SAVED = """*nat
--A PREROUTING -s 192.0.2.64/26 -d 192.0.2.10/32 -p tcp -m tcp --dport 16514 -m comment --comment "fundament forward logs" -j DNAT --to-destination 192.0.2.66:6514
--A POSTROUTING -d 192.0.2.66/32 -p tcp -m tcp --dport 6514 -m comment --comment "fundament forward logs" -j MASQUERADE
+-A PREROUTING -s 192.0.2.64/26 -d 192.0.2.10/32 -p tcp -m tcp --dport 16514 -m comment --comment "fundament forward logs" -j DNAT --to-destination 192.0.2.66:514
+-A POSTROUTING -d 192.0.2.66/32 -p tcp -m tcp --dport 514 -m comment --comment "fundament forward logs" -j MASQUERADE
 COMMIT
 """  # noqa: E501
 
@@ -348,8 +348,8 @@ def test_a_limited_forward_no_flow_covers_is_a_finding(copy):
     copy.replace("policy.yml", "  office-logs:\n    from: {segment: office}\n",
                  "  office-logs:\n    from: {host: desk1}\n")
     assert unadmitted() == [
-        "service logs: forward tls via anchor1 port 16514: no flow from segment office reaches "
-        "service logs tls (192.0.2.64/26 not admitted on store); the forward publishes a port "
+        "service logs: forward plain via anchor1 port 16514: no flow from segment office reaches "
+        "service logs plain (192.0.2.64/26 not admitted on store); the forward publishes a port "
         "its source is not admitted to"]
     copy.replace("services.yml", "port: 16514, from: {segment: office}}", "port: 16514, from: any}")
     assert unadmitted() == []

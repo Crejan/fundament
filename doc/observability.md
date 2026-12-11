@@ -167,7 +167,7 @@ Rendering and syntax checks only, on a copy of the fixture with every service de
 - **No authentication on the APIs.** Reachability is the control: neither is published.
 - **Mountstats cardinality.** The `node` job drops the families no dashboard reads at scrape time.
 - **Syslog files lines under the sender-claimed name.** The archive trusts the segment.
-- **Transport `tls`** has no rendering: `syslog_client` refuses it at converge.
+- **Transport `tls`** has no rendering: the type does not offer it, so the load refuses it.
 - **A wrong SNMPv3 identity** fails the driver, not the play; it reads like an unreachable card.
 - **A chat driver other than `zulip`** is a refusal: the bridge has no driver interface.
 
@@ -453,7 +453,7 @@ A service left out leaves its role out. "Default" is what applies when the row i
 | `alerting` service | `services.yml` | routing; needs a receiver to deliver | none |
 | `dashboards` service, `publish` | `services.yml` | the dashboard server; its first publication gives the alert link; the type is `own_auth`, so a publication at a path behind the proxy (`auth: none`) needs no second gate | none, no link |
 | `log-store` service | `services.yml` | the log store; adds `promtail` on the sink | none |
-| `syslog` service, `transport` | `services.yml` | the sink: `plain-tcp` or `pull`; `tls` is refused | required by the type |
+| `syslog` service, `transport` | `services.yml` | the sink: `plain-tcp` or `pull`; the load refuses another | required by the type |
 | `log-source` service, `directory`, `include` | `services.yml` | a host whose log directory the sink mirrors | none |
 | `ups` service | `services.yml` | see below | none |
 | `gpu-exporter`, `topology-exporter` services | `services.yml` | the live exporters | none |

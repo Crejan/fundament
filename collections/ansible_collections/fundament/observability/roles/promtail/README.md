@@ -6,5 +6,5 @@ Inputs: `meta/argument_specs.yml`. Bound from the model: `promtail_loki_url`.
 
 Traps:
 
-- The account joins adm: the archive's files are 0640 syslog:adm.
+- The account joins adm: the archive's files are 0640, group adm.
 - The labels come from the path, so the path layout is log_aggregator's contract.

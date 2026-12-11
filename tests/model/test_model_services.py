@@ -31,7 +31,7 @@ def test_the_product_ships_the_types_the_areas_name():
     assert types["smb"].exports == "smb"
     assert [e.name for e in types["syslog"].endpoints] == ["plain", "tls"]
     transport = types["syslog"].params["transport"]
-    assert (transport.required, transport.choices) == (True, ("plain-tcp", "tls", "pull"))
+    assert (transport.required, transport.choices) == (True, ("plain-tcp", "pull"))
     assert {k: v.default for k, v in types["dhcp"].params.items()} == {
         "reservations": True, "owns_subnets": True}
     assert types["identity"].params["restored_copy"].default is False
@@ -44,23 +44,30 @@ def test_bindings_take_params_and_forwards(site, second):
     assert site.services["resolver"].params == {"suffixes": ["intra.example"], "upstreams": []}
     assert site.services["dhcp"].params == {"reservations": True, "owns_subnets": True}
     assert site.services["logs"].forwards == (
-        Forward("tls", "hv1", "admin", 16514, (Ref("segment", "office"),)),)
+        Forward("plain", "hv1", "admin", 16514, (Ref("segment", "office"),)),)
     assert second.services["logs"].params == {"transport": "plain-tcp"}
     assert second.services["mesh"].params == {"provider": "overlay", "routes": ["admin"],
                                               "exit_node": False}
 
 
 @pytest.mark.parametrize("old, new, problem", [
-    ("{endpoint: tls, via: hv1,", "{endpoint: syslog, via: hv1,",
+    ("{endpoint: plain, via: hv1,", "{endpoint: syslog, via: hv1,",
      "forward 0: endpoint syslog is no one-port endpoint of the service"),
     ("via: hv1, segment: admin", "via: hv1, segment: guest",
-     "service logs forward tls: hv1 holds no address on guest"),
+     "service logs forward plain: hv1 holds no address on guest"),
     ("via: hv1, segment: admin", "via: store, segment: office",
      "store provides the service itself; a forward crosses hosts"),
 ])
 def test_bad_forwards(copy, old, new, problem):
     copy.replace("services.yml", old, new)
     fails(copy, problem)
+
+
+def test_a_syslog_transport_no_role_renders_is_refused_at_load(copy):
+    copy.replace("services.yml", "{transport: plain-tcp}", "{transport: tls}")
+    with pytest.raises(ModelError, match=r"transport.*tls") as refused:
+        copy.load()
+    assert "plain-tcp" in str(refused.value)
 
 
 @pytest.mark.parametrize("segment, port, problem", [

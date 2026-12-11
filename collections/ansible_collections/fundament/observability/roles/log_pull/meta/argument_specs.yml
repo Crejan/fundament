@@ -31,10 +31,6 @@ argument_specs:
         type: path
         description: The aggregator's tree.
         default: /var/log/remote
-      log_pull_archive_owner:
-        type: str
-        description: Owner of the mirror, as rsyslog's.
-        default: syslog
       log_pull_archive_group:
         type: str
         description: Group of the mirror, as rsyslog's.

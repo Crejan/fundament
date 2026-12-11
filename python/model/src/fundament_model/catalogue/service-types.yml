@@ -97,7 +97,7 @@ syslog:
     tls: {port: 6514, proto: tcp}
   units: [rsyslog.service]
   params:
-    transport: {type: enum, choices: [plain-tcp, tls, pull]}
+    transport: {type: enum, choices: [plain-tcp, pull]}
 
 identity:
   description: Directory and Kerberos KDC of the realm.

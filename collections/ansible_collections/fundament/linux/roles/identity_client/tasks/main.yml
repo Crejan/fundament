@@ -13,7 +13,8 @@
       - identity_client_ca | length > 0
       - identity_client_ca | reject('match', identity_client_base64) | list | length == 0
       - identity_client_canonical_domains | reject('match', identity_client_dotted) | list | length == 0
-      - identity_client_canonical_domains | last == identity_client_domain
+      - identity_client_canonical_domains | length > 0
+      - identity_client_base_domain is match(identity_client_dotted)
       - identity_client_ifp_uids | reject('match', identity_client_login) | list | length == 0
       - identity_client_ifp_uids | first == 'root'
       - identity_client_addresses | reject('match', identity_client_address) | list | length == 0
@@ -24,7 +25,7 @@
       - identity_client_renew_interval > 0
     fail_msg: >-
       identity_client takes the realm, its
-      domain, the servers, the FQDN, the canonical domains (the base domain last), the CA
+      domain, the base domain, the servers, the FQDN, the canonical domains, the CA
       certificates, the InfoPipe logins (root first) and the host's own join slot as the
       model's names, and positive timings
 

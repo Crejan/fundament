@@ -29,7 +29,7 @@
     name: promtail
     system: true
 
-# The archive's files are 0640 syslog:adm.
+# The archive's files are 0640, group adm.
 - name: Set the primary group and join adm
   ansible.builtin.user:
     name: promtail

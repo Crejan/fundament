@@ -6,7 +6,6 @@ log_pull_sources: {}
 log_pull_cmd: /usr/local/lib/fundament-log-pull/fundament-log-pull
 log_pull_known_hosts: /root/.ssh/known_hosts_log_pull
 log_pull_archive_dir: /var/log/remote
-log_pull_archive_owner: syslog
 log_pull_archive_group: adm
 log_pull_archive_file_mode: '0640'
 log_pull_archive_dir_mode: '0750'

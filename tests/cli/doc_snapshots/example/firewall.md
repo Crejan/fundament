@@ -140,9 +140,9 @@ The plan of the appliance [fw](../hosts/fw.md) as its converge derives it
 | 54 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | command_inventory_pull__30869ebe | command_inventory_pull__a61ba924 | 22 |  |  | [command-inventory-pull-anchor1-store](../flows/command-account.md#flow-command-inventory-pull-anchor1-store) | implicit command-account | [fundament] command-inventory-pull-anchor1-store office tcp-22 |
 | 55 | pass | opt1 ([admin](../network/admin.md)) | inet | TCP | 192.0.2.10/32 | 198.51.100.138/32 | 22 |  |  | [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store) | implicit command-account | [fundament] command-inventory-pull-spoke1-store admin tcp-22 |
 | 56 | pass | opt2 ([office](../network/office.md)) | inet46 | TCP | command_inventory_pull__30869ebe | command_inventory_pull__825a8a86 | 22 |  |  | [command-inventory-pull-spoke1-store](../flows/command-account.md#flow-command-inventory-pull-spoke1-store) | implicit command-account | [fundament] command-inventory-pull-spoke1-store office tcp-22 |
-| 57 | pass | opt1 ([admin](../network/admin.md)) | inet46 | TCP | syslog_logs_managed_cf68e462 | syslog_logs_managed_30869ebe | 6514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed admin tcp-6514 |
+| 57 | pass | opt1 ([admin](../network/admin.md)) | inet46 | TCP | syslog_logs_managed_cf68e462 | syslog_logs_managed_30869ebe | 514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed admin tcp-514 |
 | 58 | pass | opt2 ([office](../network/office.md)) | inet | TCP | syslog_logs_managed_90ece8a9 | 192.0.2.10/32 | 16514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed office tcp-16514 |
-| 59 | pass | opt4 ([remote](../network/remote.md)) | inet46 | TCP | syslog_logs_managed_825a8a86 | syslog_logs_managed_30869ebe | 6514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed remote tcp-6514 |
+| 59 | pass | opt4 ([remote](../network/remote.md)) | inet46 | TCP | syslog_logs_managed_825a8a86 | syslog_logs_managed_30869ebe | 514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed remote tcp-514 |
 | 60 | pass | opt4 ([remote](../network/remote.md)) | inet | TCP | 198.51.100.138/32 | 192.0.2.10/32 | 16514 |  |  | [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | implicit syslog | [fundament] syslog-logs-managed remote tcp-16514 |
 | 61 | pass | wan ([uplink](../network/uplink.md)) | inet | UDP | 0.0.0.0/0 | 198.51.100.194/32 | 51820 |  |  | [listener-wg-listen](../flows/listener.md#flow-listener-wg-listen) | implicit listener | [fundament] listener-wg-listen uplink udp-51820 |
 | 62 | pass | opt2 ([office](../network/office.md)) | inet46 | any | egress_office_522db19a | not egress_office_not_ee0cd4d3 |  |  |  | [egress-office](../flows/egress.md#flow-egress-office) | implicit egress | [fundament] egress-office office any |
@@ -259,7 +259,7 @@ Not enforced: the firewall is off. `policy.lock` holds these rules and a `firewa
 | Kind | Segment | Match | To |
 |---|---|---|---|
 | masquerade | [backend](../network/backend.md) | 198.51.100.0/26 | vmbr0 |
-| dnat | [admin](../network/admin.md) | 192.0.2.10 tcp/16514 | 192.0.2.66:6514 as 192.0.2.69 |
+| dnat | [admin](../network/admin.md) | 192.0.2.10 tcp/16514 | 192.0.2.66:514 as 192.0.2.69 |
 <!-- firewall/jump.md -->
 # Firewall: jump
 
@@ -326,8 +326,8 @@ renderer has them.
 | [scrape](../flows/general.md#flow-scrape) | allow | 4 | tcp | 9100 | 192.0.2.0/26, 198.51.100.128/26 | 192.0.2.66/32, 198.51.100.2/32 | normal | explicit |
 | [scrape](../flows/general.md#flow-scrape) | allow | 6 | tcp | 9100 | 2001:db8:0:10::/64, 2001:db8:0:40::/64 | 2001:db8:0:20::66/128 | normal | explicit |
 | [visitors-demo](../flows/general.md#flow-visitors-demo) | allow | 4 | tcp | 8443 | 192.0.2.128/26 | 192.0.2.66/32 | normal | explicit |
-| [office-logs](../flows/general.md#flow-office-logs) | allow | 4 | tcp | 514 | 192.0.2.64/26 | 192.0.2.66/32 | normal | explicit |
-| [office-logs](../flows/general.md#flow-office-logs) | allow | 4 | tcp | 6514 | 192.0.2.64/26, 192.0.2.69/32 | 192.0.2.66/32 | normal | explicit |
+| [office-logs](../flows/general.md#flow-office-logs) | allow | 4 | tcp | 514 | 192.0.2.64/26, 192.0.2.69/32 | 192.0.2.66/32 | normal | explicit |
+| [office-logs](../flows/general.md#flow-office-logs) | allow | 4 | tcp | 6514 | 192.0.2.64/26 | 192.0.2.66/32 | normal | explicit |
 | [office-logs](../flows/general.md#flow-office-logs) | allow | 6 | tcp | 514 | 2001:db8:0:20::/64 | 2001:db8:0:20::66/128 | normal | explicit |
 | [office-logs](../flows/general.md#flow-office-logs) | allow | 6 | tcp | 6514 | 2001:db8:0:20::/64 | 2001:db8:0:20::66/128 | normal | explicit |
 | [scrape-store-node-metrics](../flows/scrape.md#flow-scrape-store-node-metrics) | allow | 4 | tcp | 9100 | 192.0.2.66/32, 198.51.100.2/32 | 192.0.2.66/32 | normal | implicit scrape |
@@ -340,5 +340,5 @@ renderer has them.
 | [command-inventory-pull-store-store](../flows/command-account.md#flow-command-inventory-pull-store-store) | allow | 6 | tcp | 22 | 2001:db8:0:20::66/128 | 2001:db8:0:20::66/128 | normal | implicit command-account |
 | [proxy-proxy-handbook](../flows/proxy.md#flow-proxy-proxy-handbook) | allow | 4 | tcp | 8445 | 192.0.2.67/32, 198.51.100.3/32 | 198.51.100.2/32 | normal | implicit proxy |
 | [proxy-proxy-login](../flows/proxy.md#flow-proxy-proxy-login) | allow | 4 | tcp | 8080 | 192.0.2.67/32, 198.51.100.3/32 | 198.51.100.2/32 | normal | implicit proxy |
-| [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | allow | 4 | tcp | 6514 | 192.0.2.10/32, 192.0.2.20/32, 192.0.2.66/32, 192.0.2.67/32, 192.0.2.68/32, 192.0.2.69/32, 192.0.2.84/32, 198.51.100.1/32, 198.51.100.2/32, 198.51.100.3/32, 198.51.100.65/32, 198.51.100.66/32, 198.51.100.138/32 | 192.0.2.66/32 | normal | implicit syslog |
-| [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | allow | 6 | tcp | 6514 | 2001:db8:0:10::10/128, 2001:db8:0:10::20/128, 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::68/128, 2001:db8:0:20::69/128, 2001:db8:0:20::84/128, 2001:db8:0:40::138/128 | 2001:db8:0:20::66/128 | normal | implicit syslog |
+| [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | allow | 4 | tcp | 514 | 192.0.2.10/32, 192.0.2.20/32, 192.0.2.66/32, 192.0.2.67/32, 192.0.2.68/32, 192.0.2.69/32, 192.0.2.84/32, 198.51.100.1/32, 198.51.100.2/32, 198.51.100.3/32, 198.51.100.65/32, 198.51.100.66/32, 198.51.100.138/32 | 192.0.2.66/32 | normal | implicit syslog |
+| [syslog-logs-managed](../flows/syslog.md#flow-syslog-logs-managed) | allow | 6 | tcp | 514 | 2001:db8:0:10::10/128, 2001:db8:0:10::20/128, 2001:db8:0:20::a/128, 2001:db8:0:20::66/128, 2001:db8:0:20::68/128, 2001:db8:0:20::69/128, 2001:db8:0:20::84/128, 2001:db8:0:40::138/128 | 2001:db8:0:20::66/128 | normal | implicit syslog |

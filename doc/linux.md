@@ -801,7 +801,7 @@ step before the SSSD plumbing is about the join: a host whose name, principal or
 wrong stops there. The rows carry `os` (the apt families); a realm member on a family
 the rows do not admit is refused at load.
 
-Inputs bound by `bind_identity_client`: `identity_client_realm`, `_domain`, `_servers`,
+Inputs bound by `bind_identity_client`: `identity_client_realm`, `_domain`, `_base_domain`, `_servers`,
 `_fqdn` (the realm name, a `Refusal` without one), `_reenrol` (the host's `realm.reenrol`),
 `_join_slot` (the ref as plain text), `_ca`,
 `_renew_lifetime`, `_canonical_domains`, `_ifp_uids`, `_mkhomedir`, `_addresses`. Class
@@ -854,7 +854,8 @@ Traps:
   drop-in's `Match Address` can differ by source. sshd takes them through
   `fundament.linux.sshd_service` ([sshd](#sshd)).
 - **SSH client drop-in** `50-fundament-identity.conf`, the only one the product writes:
-  GSSAPI with delegation for `Host *.<domain>`, `CanonicalizeHostname always` (`yes` is
+  GSSAPI with delegation for `Host *.<domain>` and, where the realm's domain is another one,
+  `*.<base domain>` (a member named on a segment's zone lies there), `CanonicalizeHostname always` (`yes` is
   skipped under the installer's `ProxyCommand`). No `ForwardAgent`.
 - One dependency on SSSD remains for local accounts: `group: files sss` asks it for
   supplementary groups.

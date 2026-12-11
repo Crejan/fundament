@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.serialization import Encoding
@@ -16,6 +17,7 @@ from fundament_model import (
     inventory,
     params_for,
     pubkey_only,
+    realm,
     realm_member,
     role_list,
     run_slots,
@@ -31,6 +33,8 @@ from fundament_model.secret_slots import derive
 IDENTITY_ROLES = ("fundament.linux.identity_client", "fundament.linux.login_gate",
                   "fundament.linux.ticket_sync")
 CA = "public/realm-ca.pem"
+ROLE = (Path(__file__).resolve().parents[2]
+        / "collections/ansible_collections/fundament/linux/roles/identity_client")
 
 
 def roles(site, host):
@@ -108,6 +112,27 @@ def test_the_client_binding_on_both_kinds_of_member(site):
     jump = bound(site, "jump", "identity_client")
     assert jump["identity_client_mkhomedir"] is True
     assert jump["identity_client_ifp_uids"] == ["root", "wiki"]  # the site type's reader
+
+
+def test_the_role_takes_what_is_bound_for_a_realm_off_the_base_domain(site):
+    """The role's own input guard, over the values of every member of a site whose realm
+    domain is not its base domain."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar
+
+    loader = DataLoader()
+    role = ROLE / "tasks" / "main.yml"
+    guard = loader.load_from_file(str(role), trusted_as_template=True)[0]
+    assert site.info.base_domain != realm(site).domain
+    for host in (h for h in sorted(site.hosts) if realm_member(site, h)):
+        variables = {}
+        for name in ("defaults", "vars"):
+            variables |= loader.load_from_file(str(ROLE / name / "main.yml"),
+                                               trusted_as_template=True)
+        variables |= bound(site, host, "identity_client")
+        templar = Templar(loader=loader, variables=variables)
+        for condition in guard["ansible.builtin.assert"]["that"]:
+            assert templar.evaluate_conditional(condition), (host, condition)
 
 
 def test_the_exemption_is_root_then_command_accounts_then_unattended_accounts(site):
