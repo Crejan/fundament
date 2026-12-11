@@ -26,8 +26,8 @@ argument_specs:
         type: list
         elements: dict
         default: []
-        description: Records to withdraw, each C(name) and C(type); empty unless the provider sets
-          deletes.
+        description: Records to withdraw, each C(name), C(type) and optionally C(values), which
+          withdraws only those; empty unless the provider sets deletes.
       ionos_dns_zone_default_ttl:
         type: int
         default: 3600

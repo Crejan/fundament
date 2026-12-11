@@ -62,7 +62,7 @@ from .hostnet import check_network
 from .idp import check_idp
 from .inventory import check_findings, check_inventory
 from .load_cloud import check_cloud, cloud_of
-from .load_edge import check_edge, records_of
+from .load_edge import check_edge, check_records, records_of
 from .load_identity import SSH_KEY, check_identity, identity_of, people_of, persons_of
 from .load_names import names_of
 from .load_net import (
@@ -737,6 +737,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         c.problems += check_rules(site, addresses)
         check_ops(c, site)
     if not c.problems:
+        c.problems += check_records(site)
         c.problems += check_servers(site)
         c.problems += check_resolvers(site)
         c.problems += check_zones(site) + check_jobs(site, declared_jobs)  # dns-zone

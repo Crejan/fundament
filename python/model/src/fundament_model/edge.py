@@ -61,13 +61,15 @@ class Record:
     ttl: int | None = None
     prio: int | None = None
     dynamic: str | None = None  # the host whose current public address a driver fills in
+    mode: str | None = None  # single or multi, where the site overrides the type's default
 
 
 @dataclass(frozen=True)
 class PublicRecords:
     zone: str
     records: tuple[Record, ...]
-    remove: tuple[tuple[str, str], ...]  # (name, type) withdrawn
+    # (name, type, values) withdrawn; no values: every value at that name and type
+    remove: tuple[tuple[str, str, tuple[str, ...]], ...]
     deletes: bool  # the site lets the reconciler delete what `remove` lists
 
 
@@ -312,10 +314,11 @@ def public_records(site: Site) -> PublicRecords | None:
             out.append(Record(name, "A", (), dynamic=anchor.provider_host))
     for rec in site.dns_records:
         out.append(Record(str(rec["name"]), str(rec["type"]), tuple(rec["values"]),
-                          rec.get("ttl"), rec.get("prio")))
+                          rec.get("ttl"), rec.get("prio"), mode=rec.get("mode")))
     unique = list(dict.fromkeys(out))
     return PublicRecords(zone, tuple(unique),
-                         tuple((r["name"], r["type"]) for r in site.dns_remove),
+                         tuple((r["name"], r["type"], tuple(r.get("values", ())))
+                               for r in site.dns_remove),
                          bool(provider.get("deletes", False)))
 
 
@@ -334,15 +337,16 @@ def public_dns_inputs(site: Site, host: str | None = None) -> dict[str, Any]:
 
     def row(rec: Record, value: str) -> dict[str, Any]:
         out: dict[str, Any] = {"name": rec.name, "type": rec.type, "content": value}
-        if len(rec.values) > 1:  # several values at one name, whatever the type's default
-            out["mode"] = "multi"
+        # several values at one name stand side by side, whatever the type's default
+        if mode := rec.mode or ("multi" if len(rec.values) > 1 else None):
+            out["mode"] = mode
         return {**out, **({"ttl": rec.ttl} if rec.ttl is not None else {}),
                 **({"prio": rec.prio} if rec.prio is not None else {})}
 
     return {**inputs,
             "records": [row(r, v) for r in records.records for v in r.values],
-            "remove": [{"name": n, "type": t} for n, t in records.remove] if records.deletes
-            else []}
+            "remove": [{"name": n, "type": t, **({"values": list(v)} if v else {})}
+                       for n, t, v in records.remove] if records.deletes else []}
 
 
 def web_deploy_inputs(site: Site, service: str) -> dict[str, Any]:

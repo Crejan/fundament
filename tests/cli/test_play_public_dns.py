@@ -60,8 +60,9 @@ def api():
 
 def zone(deletes: bool, driver: str = "ionos", static: str = "", url: str = ""):
     """The zone holds the estate's endpoint, whose value the provider gives, and the `static`
-    rows; the site withdraws one name, which `deletes` lets the play act on. Hetzner's modules
-    take no API base: the release's copy of them is pointed at `url`."""
+    rows; the site withdraws one name, which `deletes` lets the play act on. Both drivers use
+    community.dns, as the release carries it; Hetzner's modules take no API base, so the copy
+    of them is pointed at `url`."""
     def edit(site: Path, root: Path) -> None:
         for name, old, new in (
                 ("site.yml", "zone: example.org, driver: rfc2136",
@@ -71,9 +72,9 @@ def zone(deletes: bool, driver: str = "ionos", static: str = "", url: str = ""):
             assert old in text, (name, old)
             (site / name).write_text(text.replace(old, new))
         (site / "dns-records.yml").write_text(f"{static}remove:\n  - {{name: legacy, type: A}}\n")
+        vendored = Path("ansible_collections", "community", "dns")
+        shutil.copytree(ROOT / "collections" / vendored, root / vendored, dirs_exist_ok=True)
         if driver == "hetzner":
-            vendored = Path("ansible_collections", "community", "dns")
-            shutil.copytree(ROOT / "collections" / vendored, root / vendored, dirs_exist_ok=True)
             client = root / vendored / "plugins" / "module_utils" / "hetzner" / "api.py"
             text, real = client.read_text(), "'https://api.hetzner.cloud/'"
             assert real in text

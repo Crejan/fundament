@@ -71,8 +71,48 @@ def test_public_records(site, second):
         Record("nodes-gw", "A", (), dynamic="anchor1"),  # the estate's anchor endpoint
         Record("@", "MX", ("10 mail.example.net.",), 3600, 10),
         Record("www", "CNAME", ("wiki.example.org.",)))
-    assert records.remove == (("legacy", "A"),)
+    assert records.remove == (("legacy", "A", ()),)
     assert public_records(second) is None
+
+
+@pytest.mark.parametrize(("rows", "problem"), [
+    ("{name: www, type: CNAME}",
+     "dns-records.yml remove 1 (www CNAME): withdraws a record the model states; drop the row"),
+    ("{name: example.org., type: mx}", "remove 1 (example.org. MX): withdraws a record the "
+     "model states; drop the row, or name in `values` what goes"),
+    ("{name: wiki, type: A}", "remove 1 (wiki A): withdraws a record the model states"),
+    ('{name: "@", type: MX, values: [mx.example.com, MAIL.example.net]}',
+     "remove 1 (@ MX): value 'MAIL.example.net' is both stated and withdrawn"),
+    ("{name: legacy, type: A, values: [192.0.2.9]}",
+     "remove 1: values name single records of TXT, MX, CAA, SRV, NS"),
+])
+def test_check_refuses_a_withdrawal_of_what_the_model_states(copy, rows, problem):
+    copy.append("dns-records.yml", f"  - {rows}\n")
+    fails(copy, problem)
+
+
+def test_values_withdraw_beside_a_stated_record_where_the_provider_deletes(copy):
+    from fundament_model.edge import public_dns_inputs
+
+    copy.append("dns-records.yml", '  - {name: "@", type: MX, values: ["20 mail.example.net"]}\n')
+    assert public_dns_inputs(copy.load())["remove"] == []
+    copy.replace("site.yml", "driver: rfc2136", "driver: rfc2136, deletes: true")
+    assert public_dns_inputs(copy.load())["remove"] == [
+        {"name": "legacy", "type": "A"},
+        {"name": "@", "type": "MX", "values": ["20 mail.example.net"]}]
+
+
+def test_a_records_mode_reaches_the_driver(copy):
+    from fundament_model.edge import public_dns_inputs
+
+    copy.replace("dns-records.yml", "values: [wiki.example.org.]",
+                 "values: [wiki.example.org.], mode: single")
+    rows = public_dns_inputs(copy.load())["records"]
+    assert next(r for r in rows if r["name"] == "www")["mode"] == "single"
+    copy.replace("dns-records.yml", "prio: 10}", "prio: 10, mode: single}")
+    copy.replace("dns-records.yml", "records:\n",
+                 'records:\n  - {name: "@", type: MX, values: [mx.example.com.], prio: 20}\n')
+    fails(copy, "record 1 (@ MX): mode single, but the model states more than one value there")
 
 
 def test_the_dashboards_type_authenticates_its_own_users(site, copy):

@@ -60,3 +60,34 @@ def test_a_second_single_value_is_refused():
     with pytest.raises(AnsibleFilterError, match="declared twice"):
         hetzner_dns_plan([{"name": "www", "type": "A", "content": "203.0.113.9"},
                           {"name": "www", "type": "A", "content": "203.0.113.10"}], [], ZONE)
+
+
+def test_a_withdrawn_value_goes_and_its_stated_sibling_stays():
+    spf = "v=spf1 include:_spf.example.com ~all"
+    held = [live(value=(SEED, spf, "added by hand")),
+            live(rtype="MX", value=("10 mx.example.com.", "10 mail.example.net.")),
+            live("sub." + ZONE, "NS", value=("ns.example.com.",)),
+            live("keep." + ZONE, "NS", value=("ns.example.com.", "ns.example.net."))]
+    records = [{"name": "@", "type": "TXT", "content": SEED},
+               {"name": "@", "type": "MX", "content": "mail.example.net.", "prio": 10}]
+    remove = [{"name": "@", "type": "TXT", "values": [spf]},
+              {"name": "@", "type": "MX", "values": ["mx.example.com"]},
+              {"name": "sub", "type": "NS", "values": ["ns.example.com"]},
+              {"name": "keep", "type": "NS", "values": ["ns.example.com"]}]
+    plan = hetzner_dns_plan(records, held, ZONE, remove=remove)
+    assert {(s["record"], s["type"]): s["value"] for s in plan["to_set"]} == {
+        (ZONE, "TXT"): [SEED, "added by hand"], (ZONE, "MX"): ["10 mail.example.net."],
+        ("keep." + ZONE, "NS"): ["ns.example.net."]}
+    assert plan["to_remove"] == [{"record": "sub." + ZONE, "type": "NS"}]  # left empty
+    after = [live(s["record"], s["type"], value=s["value"]) for s in plan["to_set"]]
+    again = hetzner_dns_plan(records, after, ZONE, remove=remove)
+    assert again["to_set"] == [] and again["to_remove"] == []
+    with pytest.raises(AnsibleFilterError, match="declared and removed"):
+        hetzner_dns_plan(records, [], ZONE,
+                         remove=[{"name": "@", "type": "MX", "values": ["mail.example.net"]}])
+
+
+def test_an_srv_priority_stated_apart_joins_the_value():
+    plan = hetzner_dns_plan([{"name": "_sip._tcp", "type": "SRV",
+                              "content": "5 5060 sip.example.org.", "prio": 10}], [], ZONE)
+    assert plan["to_set"][0]["value"] == ["10 5 5060 sip.example.org."]

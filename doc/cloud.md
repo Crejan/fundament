@@ -86,9 +86,11 @@ Traps, all in the module's seam (`plugins/module_utils/verda.py`):
 ## ionos_dns_zone, ionos_dns_record
 
 `ionos_dns_zone` plans against one snapshot of the zone (filter `ionos_dns_plan`): adds, updates in place,
-deletes only rows of `remove`, which the model empties unless the provider sets `deletes`. A and AAAA and
-CNAME match on name and type; TXT, MX, CAA, SRV and NS on content too. A record with several values goes
-multi whatever its type. A second run plans nothing.
+deletes only what `remove` names, which the model empties unless the provider sets `deletes`: every record at
+a name and type, or only the row's `values`. A and AAAA and CNAME match on name and type; TXT, MX, CAA, SRV
+and NS on content too. A record with several values goes multi whatever its type. A second run plans nothing.
+A TXT value is the same value bare, quoted whole or as several quoted strings; one over 255 octets is sent as
+quoted strings of at most 255. An MX or SRV priority written in front of the value goes into `prio`.
 
 `ionos_dns_record` upserts one record: the imperative path for a dynamic name, after `provision`'s guard (a
 dotted-quad public IPv4, the driver's answer, never a connection address).
@@ -107,7 +109,8 @@ against one snapshot of the zone's record sets (`hetzner_dns_record_set_info`, f
 `hetzner_dns_plan`, the IONOS contract over sets): A, AAAA and CNAME replace their set with the
 declared value; TXT, MX, CAA, SRV and NS keep the live siblings and add the declared values beside
 them (`mode` overrides per record); a TTL is the set's; an MX or SRV `prio` joins the value as its
-first word; deletes only rows of `remove`, which the model empties unless the provider sets `deletes`.
+first word; deletes only what `remove` names, which the model empties unless the provider sets `deletes`:
+a set by name and type, or the row's `values` out of it, which keeps the siblings and deletes a set left empty.
 A second run plans nothing. `hetzner_dns_record` sets one record set to one value: `provision`'s
 dynamic names. The token is `site/provider/<provider>/token`, the project's Cloud API token.
 
@@ -338,7 +341,7 @@ credential from the token file the settings name. A new source is one adapter an
 | `site.yml` `providers.<name>` `type: web-hosting`: `host`, `account`, `docroot` (relative, plain segments), `transport` (`sftp`, `rsync`), `keep` (plain names), `known_hosts` (the host's key lines, `ssh-keyscan`) | strings, lists | Where a static site is mirrored, as what, what stays; the host key the deploy pins to, a site fact |
 | `site/provider/<name>/deploy-key` | secret, generated | The deploy's identity; its public half goes to the hosting account by hand |
 | `static-site` service `sites.<name>`: `target`, `source: {git, ref?, build?, dist?}` | map | The repository (https, ssh or scp form), the ref (default `main`), the make target (none: no build), the tree to mirror (default the clone) |
-| `dns-records.yml` `records`, `remove` | rows | Declared records; withdrawals |
+| `dns-records.yml` `records`, `remove` | rows | Declared records; withdrawals, whole or by `values` ([schema](../model/README.md#dns-recordsyml)) |
 | A host's `public` extra name, on a cloud VM | name | A dynamic record `provision` fills |
 | Host `kind: cloud_vm`, `placement` | map | provider, account, type, location (the provider's own spelling) or `auto`, `spot`, `image` or `{template}`, OS volume |
 | `storage.yml` volume on a cloud host | row | At most one data volume, created with the instance |

@@ -189,3 +189,71 @@ def test_only_the_remove_list_deletes():
             {"id": "a2", "name": "keep." + ZONE, "type": "A", "content": "192.0.2.2"}]
     plan = ionos_dns_plan([], live, ZONE, remove=[{"name": "old", "type": "A"}])
     assert plan["to_remove"] == ["a1"]
+
+
+# --- long TXT values ----------------------------------------------------------
+
+LONG = "v=DKIM1; k=rsa; p=" + "Ab1+/x9Q" * 49  # 410 octets, as a 2048 bit key's record
+SPLIT = f'"{LONG[:255]}" "{LONG[255:]}"'
+DKIM = {"name": "mail._domainkey", "type": "TXT", "content": LONG}
+
+
+@pytest.mark.parametrize("returned", [LONG, f'"{LONG}"', SPLIT, SPLIT.replace('" "', '""')],
+                         ids=["bare", "quoted-whole", "several-strings", "no-space"])
+def test_a_long_txt_value_is_recognised_however_the_provider_returns_it(returned):
+    held = live(name="mail._domainkey." + ZONE, content=returned)
+    plan = ionos_dns_plan([DKIM], [held], ZONE)
+    assert plan["to_add"] == [] and plan["to_change"] == [] and len(plan["unchanged"]) == 1
+
+
+def test_a_long_txt_value_is_sent_as_strings_of_255_octets_and_then_plans_nothing():
+    [sent] = ionos_dns_plan([DKIM], [], ZONE)["to_add"]
+    assert sent["content"] == SPLIT
+    again = ionos_dns_plan([DKIM], [{**sent, "id": "r1"}], ZONE)
+    assert again["to_add"] == [] and again["to_change"] == []
+
+
+# --- withdrawal by value ------------------------------------------------------
+
+SPF = "v=spf1 include:_spf.example.com ~all"
+
+
+def test_a_withdrawn_value_goes_and_its_stated_sibling_stays():
+    held = [live(id="own", content=f'"{SEED}"'), live(id="spf", content=f'"{SPF}"'),
+            live(id="hand", content="added by hand"),
+            live(id="mx-old", type="MX", content="mx.example.com", prio=10),
+            live(id="mx-own", type="MX", content="mail.example.net", prio=10)]
+    records = [{"name": "@", "type": "TXT", "content": SEED},
+               {"name": "@", "type": "MX", "content": "mail.example.net.", "prio": 10}]
+    remove = [{"name": "@", "type": "TXT", "values": [SPF]},
+              {"name": "@", "type": "MX", "values": ["MX.example.com."]}]
+    plan = ionos_dns_plan(records, held, ZONE, remove=remove)
+    assert plan["to_remove"] == ["spf", "mx-old"]
+    assert plan["to_add"] == [] and plan["to_change"] == [] and len(plan["unchanged"]) == 2
+    left = [r for r in held if r["id"] not in plan["to_remove"]]
+    again = ionos_dns_plan(records, left, ZONE, remove=remove)
+    assert again["to_remove"] == again["to_add"] == again["to_change"] == []
+
+
+def test_a_withdrawn_record_is_not_updated_in_place():
+    entry = {"name": "@", "type": "TXT", "content": "new", "mode": "single"}
+    plan = ionos_dns_plan([entry], [live(id="t1", content="old")], ZONE,
+                          remove=[{"name": "@", "type": "TXT", "values": ["old"]}])
+    assert plan["to_remove"] == ["t1"] and plan["to_change"] == []
+    assert [r["content"] for r in plan["to_add"]] == ["new"]
+
+
+def test_a_value_declared_and_removed_is_refused():
+    with pytest.raises(AnsibleFilterError, match="declared and removed"):
+        ionos_dns_plan([{"name": "@", "type": "MX", "content": "mail.example.net", "prio": 10}],
+                       [], ZONE,
+                       remove=[{"name": "@", "type": "MX", "values": ["10 mail.example.net."]}])
+
+
+def test_a_priority_in_front_of_the_value_is_the_records_own():
+    # IONOS holds it apart: sent in the content it would never match and be added again.
+    entry = {"name": "@", "type": "MX", "content": "10 mail.example.net."}
+    [sent] = ionos_dns_plan([entry], [], ZONE)["to_add"]
+    assert (sent["content"], sent["prio"]) == ("mail.example.net.", 10)
+    held = live(type="MX", content="mail.example.net", prio=10)
+    assert ionos_dns_plan([entry], [held], ZONE)["to_add"] == []

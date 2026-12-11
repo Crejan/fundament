@@ -769,10 +769,22 @@ the site has an issuer.
 ### dns-records.yml
 
 `{records: [{name, type, values, ttl?, prio?, mode?}], remove: [{name,
-type}]}`: the declared records of the public zone beside the derived ones,
-and the withdrawn ones. The record set is reconciled additively; only
+type, values?}]}`: the declared records of the public zone beside the derived
+ones, and the withdrawn ones. The record set is reconciled additively; only
 `remove` deletes, and only where the `public-dns` provider sets
 `deletes: true`.
+
+`mode` is `single` (the value replaces what stands at the name and type) or
+`multi` (it stands beside it). Absent: TXT, MX, CAA, SRV and NS and a record
+with several values are multi, the rest single. `single` with a second stated
+value at that name and type is refused.
+
+A `remove` row without `values` withdraws everything at its name and type.
+With `values` (TXT, MX, CAA, SRV, NS) it withdraws only those and may stand
+beside a stated record of the same name and type; an MX or SRV value without a
+priority names it at every priority. The load refuses a row that withdraws
+what the model states, derived records included: the whole of a stated name
+and type, or a value both stated and withdrawn.
 
 ### policy.yml
 

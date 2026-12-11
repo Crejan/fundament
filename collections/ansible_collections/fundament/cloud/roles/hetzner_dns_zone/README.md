@@ -17,4 +17,5 @@ Traps: the API works in record sets, so the plan (filter `hetzner_dns_plan`) doe
 and CNAME replace their set with the declared value; TXT, MX, CAA, SRV and NS keep the live
 siblings and add the declared values beside them (`mode` overrides per record). An MX or SRV
 `prio` joins the value as its first word. A set that vanishes from the model stays until
-`remove` lists it. The token is the project's Cloud API token, not the retired DNS console's.
+`remove` lists it; a `remove` row with `values` takes only those out of the set and deletes a set
+left empty. The token is the project's Cloud API token, not the retired DNS console's.

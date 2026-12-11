@@ -189,6 +189,9 @@ names the host and carries no value, since the provider's address changes
 on a rebuild and only the provider driver knows it; the driver fills it
 ([cloud.md#booking-estates](cloud.md#booking-estates)). The reconciler is additive: it deletes
 only what `remove` lists, and only where the `public-dns` provider sets
-`deletes: true`. A record that vanishes from the model is therefore left
+`deletes: true`. A row of `remove` takes a name and type whole, or with
+`values` only those, so a zone host's default MX or SPF goes while the
+site's own stays; the load refuses a row that withdraws a stated record
+([schema](../../model/README.md#dns-recordsyml)). A record that vanishes from the model is therefore left
 in the zone until a person lists it; nothing is deleted by inference.
 `None` without a `public-dns` provider.

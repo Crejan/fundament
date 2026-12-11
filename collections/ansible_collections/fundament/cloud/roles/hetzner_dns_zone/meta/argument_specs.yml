@@ -28,8 +28,8 @@ argument_specs:
         type: list
         elements: dict
         default: []
-        description: Record sets to withdraw, each C(name) and C(type); empty unless the
-          provider sets deletes.
+        description: Record sets to withdraw, each C(name), C(type) and optionally C(values),
+          which withdraws only those values; empty unless the provider sets deletes.
       hetzner_dns_zone_default_ttl:
         type: int
         default: 3600

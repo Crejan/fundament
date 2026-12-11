@@ -13,5 +13,6 @@ Inputs: `meta/argument_specs.yml`. Required: `ionos_dns_zone_token`, `ionos_dns_
 
 Traps: A, AAAA and CNAME match on name and type and update in place; TXT, MX, CAA, SRV and NS match on
 content too, since several values at a name are ordinary DNS (`mode` overrides per record). A record
-that vanishes from the model stays in the zone until `remove` lists it. A bucket is never called
+that vanishes from the model stays in the zone until `remove` lists it, whole or by `values`. A TXT
+value over 255 octets is sent as several quoted strings and matches however it comes back. A bucket is never called
 `update`: Jinja resolves `plan.update` to the dict method and the loop iterates nothing.

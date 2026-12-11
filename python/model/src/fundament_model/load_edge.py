@@ -6,11 +6,13 @@ import re
 from typing import Any
 
 from ._check import DOTTED, NAME, Check
-from .edge import certificate_share, certificates, is_proxy
+from .dns_values import MULTI_VALUE_TYPES, record_fqdn, withdraws
+from .edge import certificate_share, certificates, is_proxy, public_records
 from .entities import (
     ANY,
     AUTH_KINDS,
     RATE_CLASSES,
+    RECORD_MODES,
     RECORD_TYPES,
     TLS_MODES,
     UPSTREAM_TLS,
@@ -150,11 +152,56 @@ def records_of(c: Check, data: Any) -> tuple[tuple[dict, ...], tuple[dict, ...]]
             if not isinstance(rec["values"], list) or not rec["values"]:
                 c.add(f"{here}: values is a non-empty list")
                 continue
+            c.text(rec, "mode", here, default=None, choices=RECORD_MODES)
             records.append({**rec, "values": [str(v) for v in rec["values"]]})
     for n, rec in enumerate(data.get("remove") or []):
-        if c.mapping(rec, f"{where} remove {n}", ("name", "type")):
-            remove.append({"name": str(rec["name"]), "type": str(rec["type"])})
+        here = f"{where} remove {n}"
+        if not c.mapping(rec, here, ("name", "type"), ("values",)):
+            continue
+        row = {"name": str(rec["name"]), "type": str(rec["type"]).upper()}
+        if "values" in rec:
+            values = rec["values"]
+            if row["type"] not in MULTI_VALUE_TYPES:
+                c.add(f"{here}: values name single records of {', '.join(MULTI_VALUE_TYPES)}; "
+                      f"a {row['type']} is withdrawn whole, without values")
+            elif not isinstance(values, list) or not values:
+                c.add(f"{here}: values is a non-empty list")
+            else:
+                row["values"] = [str(v) for v in values]
+        remove.append(row)
     return tuple(records), tuple(remove)
+
+
+def check_records(site: Site) -> list[str]:
+    """dns-records.yml against what the model states, derived records included: nothing is
+    stated and withdrawn at once, and `mode: single` has no second value beside it."""
+    found = public_records(site)
+    if found is None:
+        return []
+    stated: dict[tuple[str, str], list[tuple[str | None, int | None]]] = {}
+    for rec in found.records:  # a dynamic record states its name, its value is the driver's
+        stated.setdefault((record_fqdn(rec.name, found.zone), rec.type), []).extend(
+            (v, rec.prio) for v in rec.values or (None,))
+    problems = []
+    for n, row in enumerate(site.dns_remove):
+        here = f"dns-records.yml remove {n} ({row['name']} {row['type']})"
+        there = stated.get((record_fqdn(row["name"], found.zone), row["type"]), [])
+        if "values" not in row:
+            if there:
+                hint = (", or name in `values` what goes" if row["type"] in MULTI_VALUE_TYPES
+                        else "")
+                problems.append(f"{here}: withdraws a record the model states; drop the "
+                                f"row{hint}")
+            continue
+        problems += [f"{here}: value {w!r} is both stated and withdrawn" for w in row["values"]
+                     if any(v is not None and withdraws(row["type"], w, v, prio)
+                            for v, prio in there)]
+    for n, rec in enumerate(site.dns_records):
+        key = (record_fqdn(rec["name"], found.zone), rec["type"])
+        if rec.get("mode") == "single" and len(set(stated.get(key, []))) > 1:
+            problems.append(f"dns-records.yml record {n} ({rec['name']} {rec['type']}): mode "
+                            "single, but the model states more than one value there")
+    return problems
 
 
 def provider_problems(site: Site) -> list[str]:

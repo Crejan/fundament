@@ -106,6 +106,7 @@ UPSTREAM_TLS = frozenset({"none", "plain", "internal-ca", "insecure"})
 RATE_CLASSES = frozenset({"general", "auth"})
 AUTH_KINDS = frozenset({"oidc", "basic", "network"})
 RECORD_TYPES = frozenset({"A", "AAAA", "CNAME", "MX", "TXT", "SRV", "CAA", "NS"})
+RECORD_MODES = frozenset({"single", "multi"})
 SHARE_PROTOCOLS = frozenset({"nfs", "smb"})
 NFS_SEC = frozenset({"sys", "krb5", "krb5i", "krb5p"})
 KERBEROS_SEC = NFS_SEC - {"sys"}

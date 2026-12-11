@@ -3,7 +3,8 @@
 Folds a declared record list and a snapshot of the zone's live records into
 to_add / to_change / unchanged buckets. A live record that no declaration names
 lands in none of them: only a record the remove list names is ever deleted, into
-to_remove, by its id, every value at that name and type.
+to_remove, by its id: every value at that name and type, or only the entry's
+`values`.
 
 The buckets are not called `update`: Jinja resolves `plan.update` to the dict
 method, not the key, and the loop over it then silently iterates nothing.
@@ -12,38 +13,50 @@ Matching depends on the type. A second value at one name is a misconfiguration
 for A/AAAA/CNAME, so those match on (name, type) and are updated in place. For
 TXT/MX/CAA/SRV/NS several values at one name are ordinary DNS, so those match on
 (name, type, content) and a missing content is added beside its siblings.
+
+IONOS's API documents a TXT `content` as a string and says nothing of quoting or
+of the 255 octets one DNS string holds. So a value read bare, quoted whole or as
+several quoted strings compares as the same value. A value over 255 octets is
+sent as quoted strings, the zone file's form, in which the API's CAA example
+quotes; a shorter one is sent verbatim.
 """
 from ansible.errors import AnsibleFilterError
+from ansible_collections.community.dns.plugins.filter.txt import quote_txt, unquote_txt
+from ansible_collections.community.dns.plugins.module_utils.conversion.base import (
+    DNSConversionError,
+)
 
-# Types where several values at one name are DNS, not drift.
-MULTI_VALUE_TYPES = ("TXT", "MX", "CAA", "SRV", "NS")
-# Types whose content is a host name, where case and a trailing dot are not data.
-HOSTNAME_TYPES = ("CNAME", "MX", "NS", "SRV", "PTR", "ALIAS")
+from fundament_model.dns_values import (
+    MULTI_VALUE_TYPES,
+    record_fqdn,
+    split_prio,
+    value_key,
+    withdraws,
+)
 
 
-def _fqdn(name, zone):
-    """Zone-file naming: `@`, the bare zone and a relative label all resolve."""
-    n = str(name if name is not None else "").strip().rstrip(".")
-    if n in ("", "@", zone):
-        return zone
-    if n.endswith("." + zone):
-        return n
-    return n + "." + zone
+def _joined(content):
+    """A TXT value out of its quoted form, however many strings it is; what is no
+    quoted form stays as it is, so bare spaces are kept."""
+    if not (len(content) > 1 and content[0] == content[-1] == '"'):
+        return content
+    try:
+        return unquote_txt(content)
+    except DNSConversionError:  # a quote inside that is data: only the outer pair is spelling
+        return content[1:-1]
 
 
 def _canonical(rtype, content):
-    """Content in the form the two sides are comparable in.
+    """Content in the form the two sides are comparable in."""
+    return value_key(rtype, content, unquote=_joined)[1]
 
-    TXT loses one pair of surrounding double quotes, because whether the API
-    stores a TXT value quoted is not established and a hand-created record may
-    carry them either way; submitting stays verbatim, only matching normalises.
-    """
-    c = str(content if content is not None else "").strip()
-    if rtype == "TXT" and len(c) > 1 and c.startswith('"') and c.endswith('"'):
-        c = c[1:-1]
-    if rtype in HOSTNAME_TYPES:
-        c = c.rstrip(".").lower()
-    return c
+
+def _wire(rtype, content):
+    """Content as it is submitted."""
+    if rtype != "TXT":
+        return content
+    plain = _canonical(rtype, content)
+    return quote_txt(plain, always_quote=True) if len(plain.encode()) > 255 else content
 
 
 def _mode_of(entry, rtype):
@@ -66,6 +79,7 @@ def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
     live = list(live or [])
     plan = {"to_add": [], "to_change": [], "unchanged": [], "to_remove": [], "warnings": []}
     seen = set()
+    declared = []
 
     for entry in records or []:
         if not isinstance(entry, dict):
@@ -76,9 +90,12 @@ def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
         if not rtype or name is None or content is None:
             raise AnsibleFilterError(f"ionos_dns_plan: {entry!r} needs name, type and content")
 
-        fqdn = _fqdn(name, zone)
+        fqdn = record_fqdn(name, zone)
         ttl = _as_int(entry.get("ttl"), int(default_ttl))
         prio = _as_int(entry.get("prio"))
+        # IONOS holds an MX or SRV priority apart from the content.
+        own_prio, content = split_prio(rtype, str(content))
+        prio = prio if own_prio is None else own_prio
         mode = _mode_of(entry, rtype)
         want = _canonical(rtype, content)
 
@@ -86,10 +103,36 @@ def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
         if key in seen:
             raise AnsibleFilterError(f"ionos_dns_plan: {fqdn} {rtype} is declared twice")
         seen.add(key)
+        declared.append((fqdn, rtype, mode, want, {
+            "name": fqdn, "type": rtype, "content": _wire(rtype, content),
+            "ttl": ttl, "prio": prio, "disabled": False}))
 
-        at_name = [r for r in live
-                   if _fqdn(r.get("name"), zone) == fqdn
-                   and str(r.get("type") or "").strip().upper() == rtype]
+    def at(fqdn, rtype):
+        return [r for r in live if record_fqdn(r.get("name"), zone) == fqdn
+                and str(r.get("type") or "").strip().upper() == rtype]
+
+    gone = {}  # the ids to delete, each once
+    for entry in remove or []:
+        fqdn = record_fqdn(entry.get("name"), zone)
+        rtype = str(entry.get("type") or "").strip().upper()
+        values = entry.get("values")
+        stated = [d for f, t, _, _, d in declared if (f, t) == (fqdn, rtype)]
+        if not values:
+            if stated:
+                raise AnsibleFilterError(f"ionos_dns_plan: {fqdn} {rtype} is declared and removed")
+            gone.update((r["id"], True) for r in at(fqdn, rtype))
+            continue
+        for value in values:
+            if any(withdraws(rtype, value, d["content"], d["prio"], _joined) for d in stated):
+                raise AnsibleFilterError(
+                    f"ionos_dns_plan: {fqdn} {rtype} {value!r} is declared and removed")
+            gone.update((r["id"], True) for r in at(fqdn, rtype)
+                        if withdraws(rtype, value, r.get("content"), r.get("prio"), _joined))
+    plan["to_remove"] = list(gone)
+
+    for fqdn, rtype, mode, want, desired in declared:
+        # A record that goes is no record to update in place.
+        at_name = [r for r in at(fqdn, rtype) if r.get("id") not in gone]
         if mode == "multi":
             matches = [r for r in at_name if _canonical(rtype, r.get("content")) == want]
         else:
@@ -100,16 +143,14 @@ def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
                     "the first"
                 )
 
-        desired = {"name": fqdn, "type": rtype, "content": str(content),
-                   "ttl": ttl, "prio": prio, "disabled": False}
         if not matches:
             plan["to_add"].append(desired)
             continue
 
         current = matches[0]
         unchanged = (_canonical(rtype, current.get("content")) == want
-                     and _as_int(current.get("ttl")) == ttl
-                     and _as_int(current.get("prio")) == prio
+                     and _as_int(current.get("ttl")) == desired["ttl"]
+                     and _as_int(current.get("prio")) == desired["prio"]
                      and not current.get("disabled"))
         if unchanged:
             plan["unchanged"].append(desired)
@@ -118,17 +159,10 @@ def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
                 "id": current.get("id"),
                 "name": fqdn,
                 "type": rtype,
-                "content": str(content),
-                "ttl": ttl,
-                "body": {"disabled": False, "content": str(content), "ttl": ttl, "prio": prio},
+                "content": desired["content"],
+                "ttl": desired["ttl"],
+                "body": {k: desired[k] for k in ("disabled", "content", "ttl", "prio")},
             })
-    for entry in remove or []:
-        fqdn = _fqdn(entry.get("name"), zone)
-        rtype = str(entry.get("type") or "").strip().upper()
-        if any((fqdn, rtype) == k[:2] for k in seen):
-            raise AnsibleFilterError(f"ionos_dns_plan: {fqdn} {rtype} is declared and removed")
-        plan["to_remove"] += [r["id"] for r in live if _fqdn(r.get("name"), zone) == fqdn
-                              and str(r.get("type") or "").strip().upper() == rtype]
     return plan
 
 
