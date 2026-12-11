@@ -1,3 +1,18 @@
 ---
 # The rule packs this role carries a template for; a contribution outside it is reported.
 prometheus_shipped_packs: ['approval-directory', 'backup', 'directory-access', 'disk-unseal', 'fallback-ssh', 'hypervisors', 'jobs', 'log-pull', 'network', 'nfs-server', 'node', 'psu', 'smart', 'updates', 'ups', 'vulnerabilities', 'watchdog', 'zfs-backup']
+
+# Lines of the server's metrics page, whose HELP lines name the same words. A reload that
+# succeeds moves the timestamp; so does a start, before it has loaded, so "taken" also asks for
+# the process that was read before the signal.
+prometheus_reload_stamp_line: '\nprometheus_config_last_reload_success_timestamp_seconds \S+\n'
+prometheus_reload_good_line: '\nprometheus_config_last_reload_successful 1\n'
+prometheus_reload_process_line: '\nprocess_start_time_seconds \S+\n'
+prometheus_reload_taken: >-
+  {{ prometheus_reload_after.content | default('') is search(prometheus_reload_stamp_line)
+     and prometheus_reload_after.content | regex_search(prometheus_reload_stamp_line)
+         != prometheus_reload_before.content | regex_search(prometheus_reload_stamp_line)
+     and prometheus_reload_after.content | regex_search(prometheus_reload_process_line)
+         == prometheus_reload_before.content | regex_search(prometheus_reload_process_line) }}
+# The wait for a reload's end, in tries two seconds apart: a guard against a hang, no verdict.
+prometheus_reload_tries: 150

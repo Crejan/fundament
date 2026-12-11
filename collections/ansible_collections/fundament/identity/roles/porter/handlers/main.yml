@@ -31,16 +31,35 @@
     daemon_reload: true
   when: not (ansible_check_mode and ((porter_unit_file | default({})) is changed or (porter_release_new | default({})) is changed))
 
-# porter has no status command: the listener, then the unit still running (it exits where it
-# cannot bind, and another program on the port would answer for it).
-- name: "porter: wait for the listener"
+# porter has no status command and its unit is Type=simple: where another program holds the
+# port, an answering port and an active unit are both true until porter's bind has failed. The
+# verdict is the listener in the hands of the process this restart started. The loop ends itself
+# at its last try, so the assert names the failure.
+- name: "porter: read the process the restart started"
   listen: "porter: check and restart"
-  ansible.builtin.wait_for:
-    host: 127.0.0.1
-    port: "{{ porter_listen.rsplit(':', 1) | last | int }}"
-    timeout: "{{ porter_ready_timeout }}"
+  ansible.builtin.command:
+    argv: [systemctl, show, --property=MainPID, --value, porter.service]
+  register: porter_pid
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: "porter: wait for that process's listener"
+  listen: "porter: check and restart"
+  ansible.builtin.command:
+    argv:
+      - ss
+      - --no-header
+      - --listening
+      - --tcp
+      - --numeric
+      - --processes
+      - "sport = :{{ porter_listen.rsplit(':', 1) | last | int }}"
   register: porter_listener
+  changed_when: false
   failed_when: false
+  retries: "{{ porter_ready_timeout }}"
+  delay: 1
+  until: porter_listens or porter_listener.attempts > porter_ready_timeout
   when: not ansible_check_mode
 
 - name: "porter: read the service's state"
@@ -65,10 +84,11 @@
   listen: "porter: check and restart"
   ansible.builtin.assert:
     that:
-      - porter_listener.state is defined
+      - porter_listens
       - porter_state.stdout == 'active'
     fail_msg: >-
-      {{ porter_unit }} is {{ porter_state.stdout }} after its restart and
-      {{ 'its listener answers' if porter_listener.state is defined else porter_listener.msg }};
+      {{ porter_unit }} is {{ porter_state.stdout }} after its restart and the process it started
+      (pid {{ porter_pid.stdout }}) {{ 'holds' if porter_listens else 'does not hold' }} the
+      listener on {{ porter_listen }} ({{ porter_listener.stdout_lines | default([]) }});
       its journal: {{ porter_journal.stdout_lines | default([]) }}
   when: not ansible_check_mode

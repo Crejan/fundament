@@ -1,7 +1,7 @@
 ---
 # porter in the order its unit needs: everything it refuses first, then sudo, account,
 # release, files, the key's certificate, units, start. Every change notifies one handler chain:
-# `porter check` as the account with the TLS credential, restart, wait for the listener.
+# `porter check` as the account with the TLS credential, restart, wait for the new process's listener.
 
 - name: Refuse a malformed release
   ansible.builtin.include_role:

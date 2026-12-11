@@ -151,7 +151,9 @@ Rendering and syntax checks only, on a copy of the fixture with every service de
 ## Traps
 
 - **Reload and restart lie.** `ExecReload` is a HUP and `Restart=always` hides a rejected config:
-  the handlers read `prometheus_config_last_reload_successful` and poll `/-/healthy`.
+  after a HUP the handler waits for `prometheus_config_last_reload_success_timestamp_seconds` to
+  move past what it read before the signal, in the same process, and after a restart of alertmanager, which loads its
+  configuration before it listens, it polls `/-/healthy`.
 - **`absent()` takes no regex.** With a regex matcher it yields no `instance`, and
   `and on(instance) up` then never fires. A guard pins one host, so a pack names one: the first
   provider. Several providers of one pack are not covered.

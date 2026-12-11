@@ -10,7 +10,7 @@ rule: `porter run mail *` as the catalogue's account), `/etc/porter/site-ca.pub`
 `/etc/porter.json` and the check's copy, the drop-in `tls.conf` with the host's TLS key from the
 site CA as a systemd credential, `porter setup --if-due` as root, key and certificate given to
 `porter-svc`, the renewal timer and the unit. A change runs `porter check` in a transient unit,
-restarts, and waits for the listener.
+restarts, and waits until the process it started holds the listener.
 
 Inputs: all bound by `bind_porter`; a mechanism default for the wait.
 

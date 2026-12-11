@@ -5,26 +5,52 @@
     state: restarted
     daemon_reload: true
 
+# ExecReload is kill -HUP: systemctl returns before the server has read a file, and exits 0
+# whatever it makes of them. This reload's end is read from the server's gauges against what they
+# said before the signal. That first read also shows a server that listens for the signal.
+- name: "prometheus: read the reload gauges before the signal"
+  listen: "prometheus: reload"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ prometheus_port }}/prometheus/metrics"
+    return_content: true
+  register: prometheus_reload_before
+  retries: 30
+  delay: 2
+  until: prometheus_reload_before.content | default('') is search(prometheus_reload_stamp_line)
+  when: not ansible_check_mode
+
 - name: "prometheus: reload the service"
   listen: "prometheus: reload"
   ansible.builtin.systemd_service:
     name: prometheus
     state: reloaded
 
-# ExecReload is kill -HUP, so systemctl exits 0 whatever the server makes of the files.
-- name: "prometheus: settle after the SIGHUP"
-  listen: "prometheus: reload"
-  ansible.builtin.wait_for:
-    timeout: 3
-
-- name: "prometheus: verify the server accepted the reload"
+# Ended: the same process moved the success timestamp, or "successful" fell from 1 to 0. After a refused reload
+# that was already 0, a second refusal changes nothing and takes the whole wait, which is only a
+# guard against a hang. The loop ends itself at its last try, so the assert names the failure.
+- name: "prometheus: wait for the end of this reload"
   listen: "prometheus: reload"
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ prometheus_port }}/prometheus/metrics"
     return_content: true
-  register: prometheus_reload_check
-  retries: 5
+  register: prometheus_reload_after
+  failed_when: false
+  retries: "{{ prometheus_reload_tries }}"
   delay: 2
   until: >-
-    prometheus_reload_check.content | default('')
-    is search('\nprometheus_config_last_reload_successful 1\n')
+    prometheus_reload_taken
+    or (prometheus_reload_after.content | default('') is search(prometheus_reload_stamp_line)
+        and prometheus_reload_after.content is not search(prometheus_reload_good_line)
+        and prometheus_reload_before.content is search(prometheus_reload_good_line))
+    or prometheus_reload_after.attempts > prometheus_reload_tries | int
+  when: not ansible_check_mode
+
+- name: "prometheus: assert the server took this run's files"
+  listen: "prometheus: reload"
+  ansible.builtin.assert:
+    that: prometheus_reload_taken
+    fail_msg: >-
+      prometheus has not taken the files of this run: it refused them, or the reload did not
+      end in time. It runs on with what it had; journalctl -u prometheus says which.
+    quiet: true
+  when: not ansible_check_mode

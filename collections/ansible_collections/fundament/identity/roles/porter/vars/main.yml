@@ -76,3 +76,6 @@ porter_config_base:
       home: "{{ porter_mail.home }}"
       city: "{{ porter_mail.city }}"
       gc: "{{ porter_mail.gc }}"
+
+# `ss --processes` names each holder of a listener as `pid=<n>,`.
+porter_listens: "{{ ('pid=' ~ porter_pid.stdout ~ ',') in porter_listener.stdout | default('') }}"

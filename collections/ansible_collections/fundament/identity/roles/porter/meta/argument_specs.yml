@@ -13,7 +13,7 @@ argument_specs:
         URL and a valid certificate of its live host key), the approvals CA's public half
         and the drop-in that hands the unit the host's TLS key from the site CA as a systemd
         credential, runs `porter setup --if-due`, enables the renewal timer, and after every
-        change checks, restarts and waits for the listener.
+        change checks, restarts and waits for the new process's listener.
     options:
       porter_release:
         type: dict
@@ -106,4 +106,6 @@ argument_specs:
       porter_ready_timeout:
         type: int
         default: 20
-        description: Seconds a handler waits for the listener after a restart.
+        description: >-
+          How often, a second apart, a handler looks for the restarted process's listener
+          before it fails.

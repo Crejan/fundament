@@ -847,9 +847,10 @@ in check mode.
 
 The settings, the drop-in, the CA file, the binary, the service's unit, a new
 key and a newer TLS pair notify one chain: `porter check` as `porter-svc` in a
-transient unit given the TLS key; restart; the listener answers on its port and
-the unit is active, else the host fails with the unit's last journal lines. The
-sudo rule notifies nothing: sudo reads it at each call.
+transient unit given the TLS key; restart; the process the restart started
+holds the listener on its port and the unit is active, else the host fails with
+the unit's last journal lines. The sudo rule notifies nothing: sudo reads it at
+each call.
 
 `porter check` runs neither sudo nor anything under the catalogue's account,
 and does not bind the port or reach the broker: the
