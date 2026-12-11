@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import select
 import signal
 import subprocess
 import sys
@@ -185,6 +186,32 @@ def loaded_at(root: Path, part: str | None) -> Path:
     """What a loader takes for the site at `root` (a checkout's directory, a snapshot's), or
     for its part."""
     return root if part is None else root / part
+
+
+def outputs_gone() -> list[str]:
+    """The run's standard streams nobody reads any more (a pipe closed at its other end, a
+    terminal that hung up). Ansible stops at its next line to one of them."""
+    gone = []
+    for fd, name in ((1, "stdout"), (2, "stderr")):
+        poller = select.poll()
+        try:
+            poller.register(fd, select.POLLOUT)
+            events = poller.poll(0)
+        except (OSError, ValueError):  # no such stream: not a reader that went away
+            continue
+        if any(event & (select.POLLERR | select.POLLHUP) for _, event in events):
+            gone.append(name)
+    return gone
+
+
+def say(text: str) -> None:
+    """The report to stderr; where nobody reads it any more, the run's directory holds it. The
+    stream is then pointed at the null device, else the flush at exit fails again."""
+    try:
+        sys.stderr.write(text)
+        sys.stderr.flush()
+    except OSError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
 
 
 def _stop(child: subprocess.Popen | None) -> None:
@@ -539,6 +566,12 @@ def run_playbook(site_text: str, facts: dict[str, Any],
                                      pass_fds=lock.fds)
             lock.write(f"{line}, ansible-playbook pid {child.pid}")
             returncode = child.wait()
+            if returncode != 0 and (gone := outputs_gone()):
+                facts.setdefault("warnings", []).append(
+                    f"nobody reads {' and '.join(gone)} any more: ansible stops at its next "
+                    "line to it, so a run that ended after that point was cut short and its "
+                    "hosts may be half changed; the log holds the whole record, run it again "
+                    "to finish")
             play = report.read_play(out / PLAY_REPORT)
             facts["play"] = play
             generated = ((play or {}).get("gate") or {}).get("generated") or {}
@@ -704,11 +737,11 @@ def run_verb(body: Callable[[dict[str, Any]], int], verb: str = "converge",
     def written() -> str:
         return report.write(out, facts) if out is not None and out.is_dir() else report.text(facts)
 
-    sys.stderr.write(written())
+    say(written())
     for type_, count in unpushed.items():
         line = push_answer(store, type_, count, ask)
         facts.setdefault("store_push", []).append(line)
-        sys.stderr.write(report.escaped(f"store push: {line}") + "\n")
+        say(report.escaped(f"store push: {line}") + "\n")
         written()  # the kept report says what became of them
     return code
 
