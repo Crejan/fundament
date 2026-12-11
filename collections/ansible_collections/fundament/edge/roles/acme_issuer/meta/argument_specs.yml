@@ -84,7 +84,15 @@ argument_specs:
       acme_issuer_renew_days:
         type: int
         default: 30
-        description: The days before expiry a certificate renews.
+        description:
+          - The client's C(--days). A positive value counts from the issue, not back from the
+            expiry. A certificate is due one day short of that many days after its issue (30, on
+            day 29), and at the latest one day before it ends.
+          - Keep it well below the lifetime of the CA's certificates. At or above that lifetime
+            the renewal comes on the last day, and one failed run lets the certificate lapse.
+          - A negative value counts back from the expiry; keep that one below the lifetime too,
+            or every run reissues. A CA that states a renewal window (ARI) can bring either
+            forward.
       acme_issuer_client_repo:
         type: str
         default: https://github.com/acmesh-official/acme.sh.git

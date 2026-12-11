@@ -109,6 +109,11 @@ Traps:
 
 - A public host never holds the credential. It writes the whole zone.
 - The client renews by age only; only the SAN comparison reissues on a changed list.
+- `acme_issuer_renew_days` is the client's `--days`: it counts from the issue, not back from the
+  expiry (30: due on day 29 of a certificate's life). Keep it well below the lifetime of the CA's
+  certificates. At or above that lifetime the client renews one day before the end, and one
+  failed run lets the certificate lapse. A negative value counts back from the expiry. A CA that
+  states a renewal window (ARI) can bring the renewal forward.
 - Exit code 2 is "still fresh"; `changed` is read from the output.
 - The install step runs every converge: it is what refreshes the share.
 - First converge: the issuer before its consumers, or `acme_cert` stops the consumer, naming both
@@ -117,7 +122,7 @@ Traps:
   firewall set applied at create, or stale rules lock the controller out of the run that would fix
   them. A standalone issuer is up: it states no `presence`, so monitoring alerts when it is down.
 - A rebuild reissues, it does not restore; a rebuild loop runs into the CA's duplicate limit.
-- `3.1.1` of acme.sh is pinned by tag, and was not verified against a CA in the sandbox.
+- `3.1.7` of acme.sh is pinned by tag, and was not verified against a CA in the sandbox.
 
 A converge of the issuer also pushes each `push` certificate whose consumer has a receiver
 ([cert_receive](#cert_receive)): the consumer's ed25519 host key pinned by a keyscan from the issuer,
@@ -276,7 +281,7 @@ Traps:
 | A dataset mounted on the issuer at `store` | `storage.yml` | The share a consumer's directory is mounted from; refused at load without one |
 | `presence: ephemeral`, `classes: [managed]` on the issuer's host | `hosts/<name>.yml` | Not expected up between runs; the row needs the class |
 | `service/<issuer>/dns-env` (record, gate stop) | secret store | The hook's environment, variable name to value: `fundament secret put service/<issuer>/dns-env --from-file F --kind record`. For a zone at `ionos`: `dns_ionos` reads `IONOS_PREFIX` and `IONOS_SECRET`, the two halves of the API key `<prefix>.<secret>`; at `hetzner`: `dns_hetznercloud` reads `HETZNER_TOKEN`, the project's Cloud API token, the value of `site/provider/<provider>/token` |
-| `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.7`) | class | The renewal window; the client's tag |
+| `acme_issuer_renew_days` (int, default 30), `acme_issuer_client_version` (str, default `3.1.7`) | class | The client's `--days`, days after the issue, below the CA's certificate lifetime; the client's tag |
 | `acme_run_timer_on_calendar`, `acme_run_timer_randomized_delay` | class | The daily schedule, default 02:30 plus an hour |
 | `static-site` service: `provided_by`, `segments`, `endpoints.http` (default 8080), `sites` (one name without `target`, `keep_releases` default 3), `publish` | `services.yml` | The portal, on a backend segment; the site name is the publish entry's |
 | `sites.<name>` with `target` and `source` | `services.yml` | A site the `web_deploy` play mirrors onto a `web-hosting` provider ([cloud.md](cloud.md#web_deploy)); never this role's |

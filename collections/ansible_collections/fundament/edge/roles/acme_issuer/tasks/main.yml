@@ -138,7 +138,7 @@
       {{ 'new certificate' if item.rc != 0 else ('reissued with --force, SAN set '
          ~ (item.stdout | regex_findall('DNS:([^,\\s]+)') | sort | join(',')) ~ ' -> '
          ~ (([item.item.primary] + item.item.sans) | sort | join(','))) if _acme_force | bool
-         else 'renewed only when within ' ~ acme_issuer_renew_days ~ ' days of expiry' }}
+         else 'renewed only when the client has it due (acme_issuer_renew_days ' ~ acme_issuer_renew_days ~ ')' }}
   vars: &acme_issue_vars
     _acme_force: "{{ item.rc == 0 and (item.stdout | regex_findall('DNS:([^,\\s]+)') | sort) != (([item.item.primary] + item.item.sans) | sort) }}"
   loop: "{{ acme_issuer_current.results }}"

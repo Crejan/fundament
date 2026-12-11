@@ -19,8 +19,11 @@ schedule of a standalone issuer is a default. The hook's environment is the reco
 Traps: a public host never holds this credential. A consumer beside a standalone issuer on its
 Incus host is pushed to like any other: `share` is a directory of a Proxmox node's dataset. The
 client renews by age only, so a changed SAN set forces a reissue. Exit 2 is success. The install
-registers on every run. A raised tag is installed over the old client. A changed
-`dns_hook` reaches an issued certificate only when `--issue` is next due: until then the
-sweep renews with the saved hook. A tag from 3.1.8 on refuses a new `ec-256` key without
-`--force`. EC keys only: the client's `_ecc` directory and `--ecc` are fixed. DNS-01
-only; wildcards are not built. A renewal by the sweep is pushed at the next converge.
+registers on every run. A raised tag is installed over the old client.
+`acme_issuer_renew_days` is the client's `--days`, days after the issue and not before the
+expiry: keep it well below the lifetime of the CA's certificates, or the renewal comes on the
+last day. A changed `dns_hook` or `acme_issuer_renew_days` reaches an issued certificate only
+when `--issue` is next due: until then the sweep renews with the saved one. A tag from 3.1.8
+on refuses a new `ec-256` key without `--force`. EC keys only: the client's `_ecc` directory
+and `--ecc` are fixed. DNS-01 only; wildcards are not built. A renewal by the sweep is pushed
+at the next converge.
