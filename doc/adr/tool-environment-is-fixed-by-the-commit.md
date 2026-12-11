@@ -2,7 +2,7 @@
 id: tool-environment-is-fixed-by-the-commit
 title: The installed tool takes its Python dependencies at the versions the commit's uv.lock names
 date: 2026-12-11
-status: proposed
+status: accepted
 ---
 
 # The installed tool takes its Python dependencies at the versions the commit's uv.lock names
@@ -36,6 +36,12 @@ and place environments).
 
 ## Decision
 
+Accepted on 2026-12-11 by the mayor, option A, as working out two rules that already hold: the
+landing check's test run is the review of what is installed, and an install on a controller
+fetches nothing the commit does not name. Option B (hashes verified, an installer of our own) is
+not taken now: the files are taken at the index's word, the same limit the accepted record on
+Homebrew's tools names. It stays the stricter way, the operator's to ask for.
+
 The commit fixes the Python packages of the installed tool.
 
 - **`uv.lock` is the one home.** `make wheels` exports it into `dist/constraints.txt`
@@ -58,13 +64,13 @@ had the versions of `uv.lock`.
 
 | Option | What the commit fixes | Cost |
 |---|---|---|
-| A, proposed: constraints exported from `uv.lock` | every version, the tested one | a line in `wheels`, a line in `install`, the install page |
+| A, taken: constraints exported from `uv.lock` | every version, the tested one | a line in `wheels`, a line in `install`, the install page |
 | B: A with the hashes verified | every version and the files' bytes | `uv tool install` gives way to a `uv venv`, `uv pip install --require-hashes` (which refused a wrong hash in the same trial), the own wheels with `--no-deps` and a link on `PATH`: an installer of our own, and what reads the tool's directory moves with it |
 | C: `--exclude-newer` with the commit's date | the newest of that day | one option, no file; installs what no test ran wherever the lock is older than the commit |
 | D: exact or capped ranges in `pyproject.toml` | the direct dependencies only | the transitive ones still move; two places to refresh |
 | E: as today | the product's own packages | none; one commit, different code |
 
-A is recommended: it is the form the booking host already has, "the tested environment", at the
+A is taken: it is the form the booking host already has, "the tested environment", at the
 price of two lines. B guards against an index that serves other bytes under a locked version, a
 risk the product also takes with Homebrew's packages
 ([the record above](controller-keeps-its-tools-under-homebrews-prefix.md)).
@@ -73,9 +79,9 @@ risk the product also takes with Homebrew's packages
 
 - One commit installs one set of Python packages, and it is the set the landing check ran.
 - No dependency moves by itself: a security fix reaches a controller only after a refresh has
-  landed and the operator has installed it. Nothing in this proposal watches for the need.
+  landed and the operator has installed it. Nothing here watches for the need.
 - A controller that holds a newer version than the lock is taken back to the locked one at its
-  next install (on the day of the measurement, `ansible-core` 2.22.1 to 2.21.5). A refresh
-  before the first install under this rule avoids that.
+  next install (on the day of the measurement, `ansible-core` 2.22.1 to 2.21.5). No refresh
+  precedes the first install under this rule: the installed versions become the tested ones.
 - The sentence of the Homebrew record on dependencies "resolved at install and not from a lock"
-  becomes wrong and gets an entry under its `## Corrections`.
+  is wrong from here on and has an entry under its `## Corrections`.

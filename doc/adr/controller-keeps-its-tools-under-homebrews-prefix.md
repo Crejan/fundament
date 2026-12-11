@@ -81,3 +81,7 @@ a taken session of the operator's account that changes `/opt/homebrew`.
 - Not verified on a Mac: which accounts and groups own and can write the entries of
   `/opt/homebrew`, that the check reads the operator's account as an administrator there, and
   which interpreter the first installation took.
+
+## Corrections
+
+- 2026-12-11: among the further limits, "the Python dependencies are taken at the package index's word, resolved at install and not from a lock" is wrong in its second half: the install takes them at the versions of the commit's `uv.lock` ([tool-environment-is-fixed-by-the-commit](tool-environment-is-fixed-by-the-commit.md)). Their files are still taken at the index's word; no hash is checked.

@@ -7,9 +7,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 import urllib.error
 import urllib.request
 import zipfile
@@ -18,6 +20,7 @@ from pathlib import Path
 import pytest
 import yaml
 from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 from fundament_cli import doc
@@ -262,10 +265,67 @@ def _index_unreachable(env: dict[str, str]) -> str | None:
         return str(exc)
 
 
+def _assert_locked_versions(python: Path) -> None:
+    """Every package in the tool's environment, at a version uv.lock names for it."""
+    out = subprocess.run([str(python), "-I", "-c", "import importlib.metadata as m, json; "
+                          "print(json.dumps([(d.name, d.version) for d in m.distributions()]))"],
+                         capture_output=True, text=True, check=True)
+    installed = {canonicalize_name(name): version for name, version in json.loads(out.stdout)}
+    assert {"fundament-cli", "ansible-core", "cryptography", "zensical"} <= set(installed)
+    locked: dict[str, set[str]] = {}
+    for package in tomllib.loads((ROOT / "uv.lock").read_text())["package"]:
+        locked.setdefault(canonicalize_name(package["name"]), set()).add(package["version"])
+    assert {n: v for n, v in installed.items() if v not in locked.get(n, set())} == {}
+
+
+def test_every_install_of_the_tool_is_given_the_locked_versions():
+    """`installed_tool_runs_the_locked_versions`, the half that needs no network: `make
+    install` and the page's command for a copied dist/ hand uv the constraints file, and that
+    file is the export of the tracked uv.lock."""
+    uv, make = shutil.which("uv"), shutil.which("make")
+    dist = ROOT / "dist"
+    if uv is None or make is None or not list(dist.glob("fundament_cli-*.whl")):
+        pytest.skip("uv, make and the wheels of `make wheels` in dist/ are needed")
+    dry = subprocess.run([make, "-n", "-o", "wheels", "-o", "install/interpreter", "install",
+                          "DIST=dist"], capture_output=True, text=True, check=True, cwd=ROOT)
+    words = shlex.split(dry.stdout.replace("\\\n", " "))
+    assert words[words.index("--constraints") + 1] == "dist/constraints.txt"
+    page = (ROOT / "doc" / "operate" / "install-release.md").read_text()
+    (command,) = [b for b in page.split("```")[1::2] if "uv tool install" in b]  # fenced
+    assert "--constraints dist/constraints.txt" in command
+    export = subprocess.run([uv, "export", "--no-header", "--frozen", "--all-packages",
+                             "--all-extras", "--no-dev", "--no-emit-workspace"],
+                            capture_output=True, text=True, check=True, cwd=ROOT,
+                            env={**os.environ, "UV_CACHE_DIR": os.environ.get(
+                                "UV_CACHE_DIR", str(ROOT / ".cache" / "uv"))})
+    written = (dist / "constraints.txt").read_text().splitlines(keepends=True)
+    assert "".join(line for line in written if not line.startswith("#")) == export.stdout
+
+
+def test_installed_tool_runs_the_locked_versions(tmp_path):
+    """`installed_tool_runs_the_locked_versions`: after `make install` every package of the
+    tool has the version uv.lock names, the one the tests run. The public dependencies come
+    from the index; where it is denied, the test skips."""
+    dist = ROOT / "dist"
+    wanted = (ROOT / ".python-version").read_text().strip()
+    if (shutil.which("uv") is None or shutil.which("make") is None
+            or f"{sys.version_info[0]}.{sys.version_info[1]}" != wanted
+            or not list(dist.glob("fundament_cli-*.whl"))):
+        pytest.skip(f"uv, make, Python {wanted} and the wheels of `make wheels` are needed")
+    env = _controller_path(tmp_path, first=None, repo_python=Path(sys.executable).resolve())
+    r = subprocess.run([shutil.which("make"), "-o", "wheels", "install", "DIST=dist"],
+                       capture_output=True, text=True, env=env, cwd=ROOT)
+    if r.returncode != 0 and (why := _index_unreachable(env)):
+        pytest.skip(f"the install needs the index, which this host cannot reach: {why}")
+    assert r.returncode == 0, r.stderr
+    _assert_locked_versions(tmp_path / "data" / "uv" / "tools" / "fundament-cli" / "bin" / "python")
+
+
 def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
-    """`make install`'s command: `fundament` on PATH outside any checkout, naming the commit it
-    was built from, with the intake and iso commands and the docs extra's zensical, its
-    collections its own package data, and `fundament check` runs from it.
+    """The install from a copied dist/, no checkout: `fundament` on PATH, at uv.lock's
+    versions, naming the commit it was built from, with the intake and iso commands and the
+    docs extra's zensical, its collections its own package data, and `fundament check` runs
+    from it.
     The public dependencies come from the index; where the network is denied (a sandbox), the
     test says so and skips."""
     uv = shutil.which("uv")
@@ -277,12 +337,14 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
     env = {**os.environ, "UV_CACHE_DIR": os.environ.get("UV_CACHE_DIR",
                                                         str(ROOT / ".cache" / "uv")),
            "UV_TOOL_DIR": str(tmp_path / "tools"), "UV_TOOL_BIN_DIR": str(tmp_path / "bin")}
+    dist = Path(shutil.copytree(dist, tmp_path / "dist"))
     (cli_wheel,) = dist.glob("fundament_cli-*.whl")
     (intake_wheel,) = dist.glob("fundament_intake-*.whl")
     (iso_wheel,) = dist.glob("fundament_iso-*.whl")
     # --reinstall as `make install` passes it: a wheel of the same version built earlier sits
     # in uv's cache and shadows the fresh one in dist/ otherwise (versions are not bumped).
     r = subprocess.run([uv, "tool", "install", "--reinstall", "--find-links", str(dist),
+                        "--constraints", str(dist / "constraints.txt"),
                         "--with", str(intake_wheel), "--with", str(iso_wheel),
                         f"{cli_wheel}[docs]"],
                        capture_output=True, text=True, env=env, cwd=tmp_path)
@@ -305,6 +367,7 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
                         "print(release.product_checkout(), release.collection_root())"],
                        capture_output=True, text=True, check=True, env=env)
     assert p.stdout.startswith("None ") and "fundament_cli/collections" in p.stdout
+    _assert_locked_versions(python)
 
 
 def _controller_path(tmp_path: Path, *, first: Path | None, repo_python: Path | None) -> dict:

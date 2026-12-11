@@ -39,11 +39,13 @@ it runs.
 `make install` runs `make wheels` (the catalogue's `roles.yml`, the vendored collections, the host
 kit's wheel, then the model, store, CLI, iso and intake wheels into `dist/`; the CLI wheel
 records the checkout's commit, and whether its tree held uncommitted changes, in
-`fundament_cli/build-info.json`), then
+`fundament_cli/build-info.json`; beside the wheels `constraints.txt`, the versions `uv.lock` names),
+then
 
 ```
 env -u UV_TOOL_DIR -u UV_PYTHON_INSTALL_DIR uv tool install --reinstall \
-    --python <the version of .python-version> --no-python-downloads --find-links dist \
+    --python <the version of .python-version> --no-python-downloads \
+    --find-links dist --constraints dist/constraints.txt \
     --with dist/fundament_intake-*.whl --with dist/fundament_iso-*.whl \
     "dist/fundament_cli-<version>-py3-none-any.whl[docs]"
 ```
@@ -59,16 +61,25 @@ intake commands, `fundament iso` and the `docs` extra, zensical, which `fundamen
 `--reinstall` moves an installed tool to a rebuilt wheel of the same version. The `[docs]` suffix
 takes the wheel's file name, not a glob; the Makefile expands it after the build.
 
+The public Python packages of the tool are taken at the versions of `constraints.txt`, so the
+installed tool runs what the tests of its commit ran
+([../adr/tool-environment-is-fixed-by-the-commit.md](../adr/tool-environment-is-fixed-by-the-commit.md)):
+`uv tool install` reads no lock, and without the file takes the newest the index has. A newer
+version a controller holds goes back to the locked one at the install. uv checks no hash of the
+file here: the packages' bytes are taken at the index's word. The interpreter's patch release and
+`uv` itself are the machine's own.
+
 - The build writes into the product checkout: `dist/`, `.venv`, the caches under `.cache/`, the
   vendored collections under `collections/`, the host wheel under the `host_kit` role and the
   booking wheel under the `booking` role, all untracked. A session working in a site repository
   does not run it.
 - `make wheels DIST=<dir>` puts the wheels into another directory; the rest of the build still
   writes into the checkout. The product has no form that builds without writing into it.
-- On a controller without the checkout: copy `dist/` over and run the same `uv tool install`
-  there (without `env -u ...` where nothing set them, and with `--python` naming the version the
-  release was built on: `fundament-cli`'s `requires-python` is `>=3.12`); `uv` takes the public dependencies
-  from its index, zensical among them. After that, nothing of the docs needs the network.
+- On a controller without the checkout: copy `dist/` over, `constraints.txt` with it, and run the
+  same `uv tool install` there (without `env -u ...` where nothing set them, and with `--python`
+  naming the version the release was built on: `fundament-cli`'s `requires-python` is `>=3.12`);
+  `uv` takes the public dependencies from its index at the file's versions, zensical among them.
+  After that, nothing of the docs needs the network.
 - An install without the `docs` extra (one made before it was part of `make install`) lacks
   zensical: `fundament doc --serve` and `--build` say so and exit 2, and
   `fundament controller check` names it.

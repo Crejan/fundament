@@ -81,8 +81,10 @@ PLACE_WHEELS := collections/ansible_collections/fundament/workstation/roles/plac
 # The controller wheels, one flat directory `uv tool install --find-links` reads: the model
 # (built after its role catalogue: the build hook refuses it otherwise), the store, the
 # runner (every collection, the host wheel inside fundament.linux and the vendored ones
-# included: built last) and the image builder.
+# included: built last) and the image builder. Beside them uv.lock as constraints:
+# `uv tool install` reads no lock, and would take the newest of the index, which no test ran.
 DIST := dist
+CONSTRAINTS = $(DIST)/constraints.txt
 
 # A converge from a source checkout ships it to every host: the pre-flight refuses a release
 # without it (`release.kit_refusals`).
@@ -94,13 +96,15 @@ kit: ## Build the host wheel into the host_kit and place roles and the booking w
 	rm -rf $(PLACE_WHEELS) && mkdir -p $(PLACE_WHEELS) && cp $(WHEELS)/fundament_host-*.whl $(PLACE_WHEELS)/
 
 .PHONY: wheels
-wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the host_kit role, then the model, store, CLI (with every collection), iso and intake wheels into dist/ (DIST=<dir> for another; no build isolation: the lock pins the backend)
+wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the host_kit role, then the model, store, CLI (with every collection), iso and intake wheels into dist/ with uv.lock's versions as constraints.txt (DIST=<dir> for another; no build isolation: the lock pins the backend)
 	rm -rf $(DIST)
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/model
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/secret_store
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/cli
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/iso
 	uv build --wheel --no-build-isolation --out-dir $(DIST) python/intake
+	uv export --quiet --frozen --all-packages --all-extras --no-dev --no-emit-workspace \
+		--output-file $(CONSTRAINTS)
 
 # The operator's controller: the CLI wheel as a uv tool, with its docs extra (zensical, for
 # `fundament doc --serve`), the intake and iso wheels (their commands) and the model and store
@@ -123,9 +127,9 @@ install/interpreter:
 	  exit 2; }
 
 .PHONY: install
-install: install/interpreter wheels ## Install the CLI with its docs extra and the intake and iso commands from the built wheels as a uv tool on the interpreter .python-version names: `fundament` on PATH, outside any checkout (DIST=<dir> as for wheels)
+install: install/interpreter wheels ## Install the CLI with its docs extra and the intake and iso commands from the built wheels as a uv tool, at uv.lock's versions, on the interpreter .python-version names: `fundament` on PATH, outside any checkout (DIST=<dir> as for wheels)
 	$(UV_OWN) uv tool install --reinstall --python $(PYTHON_VERSION) --no-python-downloads \
-		--find-links $(DIST) \
+		--find-links $(DIST) --constraints $(CONSTRAINTS) \
 		--with $(DIST)/fundament_intake-*.whl --with $(DIST)/fundament_iso-*.whl \
 		"$(wildcard $(DIST)/fundament_cli-*.whl)[docs]"
 

@@ -324,7 +324,8 @@ make install
 
 It builds the model, store, CLI (with every collection), iso and intake wheels into `dist/`
 and installs the CLI with its `docs` extra (zensical, for `fundament doc --serve` and
-`--build`) and the intake and iso commands as a uv tool into uv's own tool directory, so
+`--build`) and the intake and iso commands as a uv tool into uv's own tool directory, its public
+Python packages at the versions the commit's `uv.lock` names, so
 `fundament` is on `PATH` outside any checkout; the wheel's own package data is the release
 root ([What the release carries](#what-the-release-carries)). The command it
 runs, the install on a controller without the checkout and the checks before a site session

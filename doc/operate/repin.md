@@ -1207,6 +1207,14 @@ No model file changes.
 | a new gateway of a site with a directory server and no `ca` service, while `public/realm-ca.pem` is not committed | `strongswan` stays down and public SSH open; the next converge after the commit starts it |
 | `fundament doc`, the handbook's playbooks | `network.vpn_groups` is listed where a directory or a hosted directory can answer, no longer on a local site |
 
+### The installed tool runs the versions the tests ran
+
+No new word in the model, and no file changes to load. `make install` takes the tool's public
+Python packages at the versions of the commit's `uv.lock`, no longer the newest of the package
+index, so a controller that holds newer ones goes back to the locked ones. An install from a
+copied `dist/` passes `dist/constraints.txt`
+([install-release.md](install-release.md#build-and-install)).
+
 ## Who does what
 
 - **Agent:** adapts the files to what the check and the lock show, runs the commands above, commits;
