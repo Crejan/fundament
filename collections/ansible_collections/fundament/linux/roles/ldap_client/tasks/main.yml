@@ -281,3 +281,6 @@
     - ldap_client_online.stdout is defined
     - "'Online status: Online' not in ldap_client_online.stdout"
   changed_when: true
+
+- name: Report which of the admitted groups the host and the directory know
+  ansible.builtin.import_tasks: group_report.yml

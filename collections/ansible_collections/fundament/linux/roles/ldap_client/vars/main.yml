@@ -1,7 +1,8 @@
 ---
 # Product constants, not inputs (role vars outrank host vars).
 # Debian family only: the PAM stacks are pam-auth-update's.
-ldap_client_packages: [sssd, sssd-ldap, sssd-tools, libpam-sss, libnss-sss]
+# ldap-utils: the group report reads the directory the way the provider's testing page does.
+ldap_client_packages: [sssd, sssd-ldap, sssd-tools, libpam-sss, libnss-sss, ldap-utils]
 # InfoPipe, only where a service of the host reads it.
 ldap_client_infopipe_packages: [sssd-dbus]
 ldap_client_login: '^[a-z_][a-z0-9_-]{0,31}\Z'
@@ -28,3 +29,14 @@ ldap_client_sssd_group: >-
 ldap_client_sssd_conf_mode: >-
   {{ '0640' if ldap_client_sssd_group == 'sssd' or (ansible_facts['distribution'] == 'Debian'
      and ansible_facts['distribution_major_version'] is version('13', '>=')) else '0600' }}
+# The groups the host admits or a grant names: what the group report looks up.
+ldap_client_report_groups: >-
+  {{ (ldap_client_access_groups + ldap_client_grants | map(attribute='groups') | flatten)
+     | unique | sort }}
+# The escape of a filter value (RFC 4515); a Jinja literal cannot hold a single backslash.
+ldap_client_report_escape: '\'
+# The numbers the directory gave the groups it answered for.
+ldap_client_report_numbers: >-
+  {{ ldap_client_report_read.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0)
+     | map(attribute='stdout') | map('regex_findall', '(?m)^gidNumber: ([0-9]+)$')
+     | flatten | list }}

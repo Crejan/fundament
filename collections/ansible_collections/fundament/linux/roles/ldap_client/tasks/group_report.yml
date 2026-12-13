@@ -1,0 +1,148 @@
+---
+# A probe, not a gate: nothing here fails a run or changes the host. What SSSD ignores (a group
+# whose number lies outside min_id and max_id) admits nobody and says nothing, so the run reads
+# each admitted group on the host and in the directory and says what it found.
+
+- name: Say what the real run reports of the admitted groups
+  ansible.builtin.debug:
+    msg: "ldap_client group: not read, SSSD and ldapsearch are installed by the real run"
+  when: ansible_check_mode and ldap_client_install is changed
+
+- name: Read the admitted groups
+  when: not (ansible_check_mode and ldap_client_install is changed)
+  block:
+    - name: Ask the host which of the admitted groups it knows
+      ansible.builtin.command:
+        argv: [getent, group, "{{ item }}"]
+      loop: "{{ ldap_client_report_groups }}"
+      register: ldap_client_report_known
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    # No -x and no bind DN: the provider's testing page authorises the search by the client
+    # certificate alone, and a simple bind lists nothing. The group's name goes into a filter: its own characters are escaped, never trusted.
+    - name: Ask the directory for the admitted groups
+      ansible.builtin.command:
+        argv:
+          - ldapsearch
+          - -LLL
+          - -o
+          - nettimeout=30
+          - -l
+          - "30"
+          - -H
+          - "{{ ldap_client_uri }}"
+          - -b
+          - "{{ ldap_client_group_base }}"
+          - >-
+            (cn={{ item | replace(ldap_client_report_escape, ldap_client_report_escape ~ '5c')
+                   | replace('*', ldap_client_report_escape ~ '2a')
+                   | replace('(', ldap_client_report_escape ~ '28')
+                   | replace(')', ldap_client_report_escape ~ '29') }})
+          - cn
+          - gidNumber
+          - objectClass
+      environment:
+        LDAPTLS_CERT: /etc/sssd/ldap/client.crt
+        LDAPTLS_KEY: /etc/sssd/ldap/client.key
+        LDAPTLS_CACERT: "{{ ldap_client_cacert }}"
+      loop: "{{ ldap_client_report_groups }}"
+      register: ldap_client_report_read
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Ask the directory for the group of the first number it gave
+      ansible.builtin.command:
+        argv:
+          - ldapsearch
+          - -LLL
+          - -o
+          - nettimeout=30
+          - -l
+          - "30"
+          - -H
+          - "{{ ldap_client_uri }}"
+          - -b
+          - "{{ ldap_client_group_base }}"
+          - "(&(objectClass=posixGroup)(gidNumber={{ ldap_client_report_numbers | first }}))"
+          - cn
+          - gidNumber
+      environment:
+        LDAPTLS_CERT: /etc/sssd/ldap/client.crt
+        LDAPTLS_KEY: /etc/sssd/ldap/client.key
+        LDAPTLS_CACERT: "{{ ldap_client_cacert }}"
+      register: ldap_client_report_by_number
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: ldap_client_report_numbers | length > 0
+
+    - name: Report each admitted group
+      ansible.builtin.debug:
+        msg: >-
+          ldap_client group: {{ item }} ({{ _ldap_client_uses | join(', ') }}):
+          {{ _ldap_client_on_host }}; {{ _ldap_client_in_directory }}
+      loop: "{{ ldap_client_report_groups }}"
+      loop_control:
+        index_var: ldap_client_report_index
+        label: "{{ item }}"
+      vars:
+        _ldap_client_known: "{{ ldap_client_report_known.results[ldap_client_report_index] }}"
+        _ldap_client_read: "{{ ldap_client_report_read.results[ldap_client_report_index] }}"
+        _ldap_client_uses: >-
+          {{ (['login'] if item in ldap_client_access_groups else [])
+             + (['sudo grant'] if item in (ldap_client_grants | map(attribute='groups') | flatten)
+                else []) }}
+        _ldap_client_numbers: >-
+          {{ _ldap_client_read.stdout | default('') | regex_findall('(?m)^gidNumber: ([0-9]+)$')
+             | map('int') | list }}
+        _ldap_client_on_host: >-
+          {{ 'known to the host, gid ' ~ (_ldap_client_known.stdout.split(':')[2] | default('?'))
+             if _ldap_client_known.rc | default(-1) == 0
+             else 'unknown to the host: no account is admitted by it on this host'
+             if _ldap_client_known.rc | default(-1) == 2
+             else 'not asked: getent failed (rc ' ~ _ldap_client_known.rc | default('none') ~ ')' }}
+        _ldap_client_in_directory: >-
+          {{ 'not read: ldapsearch could not be run, it is not installed on this host yet'
+             if _ldap_client_read.rc | default(-1) == 2
+                and 'Error executing command' in _ldap_client_read.msg | default('')
+             else 'not read: ldapsearch failed (rc ' ~ _ldap_client_read.rc | default('none') ~ '): '
+                  ~ ((_ldap_client_read.stderr | default('') | trim).splitlines() | first
+                     | default(_ldap_client_read.msg | default('no message')))
+             if _ldap_client_read.rc | default(-1) != 0
+             else 'the directory gives gidNumber ' ~ (_ldap_client_numbers | join(', ')) ~ ', which lies '
+                  ~ ('below' if _ldap_client_numbers | min < ldap_client_min_id | int
+                     else 'above' if _ldap_client_numbers | max > ldap_client_max_id | int
+                     else 'inside')
+                  ~ ' min_id and max_id (' ~ ldap_client_min_id ~ ' to ' ~ ldap_client_max_id ~ ')'
+             if _ldap_client_numbers
+             else 'the directory gives the group no gidNumber'
+             if _ldap_client_read.stdout | default('') | regex_search('(?m)^dn: ')
+             else 'the directory gave no entry (no such group, or no permission to read groups)' }}
+
+    - name: Report the lookup by number
+      ansible.builtin.debug:
+        msg: >-
+          ldap_client group: lookup by number {{ ldap_client_report_numbers | first }}:
+          {{ 'not read (rc ' ~ ldap_client_report_by_number.rc | default('none') ~ ')'
+             if ldap_client_report_by_number.rc | default(-1) != 0
+             else 'answered with one entry' if _ldap_client_answered == 1
+             else 'answered with no entry: the directory does not look a group up by its number'
+             if _ldap_client_answered == 0
+             else 'answered with ' ~ _ldap_client_answered ~ ' entries: the number is not unique' }}
+      vars:
+        _ldap_client_answered: >-
+          {{ ldap_client_report_by_number.stdout | default('') | regex_findall('(?m)^dn: ') | length }}
+      when: ldap_client_report_numbers | length > 0
+
+    - name: Say that no group has a number to look up
+      ansible.builtin.debug:
+        msg: "ldap_client group: lookup by number: not tried, the directory gave no group a number"
+      when: ldap_client_report_groups | length > 0 and ldap_client_report_numbers | length == 0
+
+    - name: Say that the host admits no group
+      ansible.builtin.debug:
+        msg: "ldap_client group: the host admits no group and no grant names one: nothing to read"
+      when: ldap_client_report_groups | length == 0

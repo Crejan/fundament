@@ -8,6 +8,14 @@ classes name, serves keys to sshd through `sss_ssh_authorizedkeys`, creates home
 host's sudo grants as one drop-in validated by `visudo -cf`. Where a service of the host
 reads user attributes (the booking service), InfoPipe serves it the mail.
 
+After the online probe the run reports, one line per group the host admits or a grant names,
+what the host and the directory hold of it, each line starting `ldap_client group:`: whether
+`getent group` knows it (an unknown group admits no account on the host), the `gidNumber` the
+directory gives it, read with the client certificate through `ldapsearch` (package
+`ldap-utils`), and whether that number lies below, inside or above `min_id` and `max_id`; then
+one line for a search by the first number found. A probe, not a gate: an offline directory, no
+permission to read groups, an empty answer or no `ldapsearch` yet is one line and fails nothing.
+
 Inputs, bound by `bind_ldap_client`: URI, search bases, id range, the slot
 `host/<host>/ldap-client` ({certificate, key}), access groups, grants, InfoPipe readers,
 `ldap_client_mkhomedir` (false where a class of the host mounts a share at /home);

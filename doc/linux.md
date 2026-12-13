@@ -755,7 +755,7 @@ What it renders, in order:
 
 - Refuses another family than Debian, a URI that is not `ldaps://`, an id range below
   1000 and a slot that is no PEM pair.
-- `sssd`, `sssd-ldap`, `sssd-tools`, `libpam-sss`, `libnss-sss`; the certificate and key
+- `sssd`, `sssd-ldap`, `sssd-tools`, `libpam-sss`, `libnss-sss`, `ldap-utils`; the certificate and key
   under `/etc/sssd/ldap`, readable by the user SSSD runs as.
 - `/etc/sssd/sssd.conf`, owned as [the release's SSSD wants it](#sssd-files-by-release),
   checked by `sssctl config-check` before it lands: the LDAP id
@@ -777,6 +777,17 @@ What it renders, in order:
   takes the drop-ins through `fundament.linux.sshd_service` ([sshd](#sshd)).
 - The grants as `/etc/sudoers.d/fundament-grants`, validated by `visudo -cf`.
 - A probe of SSSD's online state, reported and never fatal: the cache keeps the host usable.
+- The group report, after the probe, reported and never fatal. For every group the host
+  admits or a grant names, one line starting `ldap_client group:` says whether the host knows
+  it (`getent group`; an unknown group admits no account here, and SSSD ignores a group whose
+  number lies outside `min_id` and `max_id` without a word), what the directory holds of it
+  (`ldapsearch` with the client certificate and no simple bind, the way the provider's testing
+  page reads: its `gidNumber`, or that it gave none or no entry) and where that number lies
+  against the range (below, inside, above). One more line says whether a search by the first
+  number found is answered, with one entry or none. The directory offline, no permission to read
+  groups, or no `ldapsearch` yet in a dry run before the install is one line each. It runs in a
+  dry run of an installed host and reads only. The numbers of a later run are the ones to
+  compare with the first.
 
 Traps:
 

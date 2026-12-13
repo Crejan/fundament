@@ -121,30 +121,20 @@ it also needs the group search filtered to the model's groups, and neither was t
   `doc/cloud.md`, `doc/linux.md`, the repin guide and the broker's README.
 - Directory and local sites are unchanged.
 
-### The hand check
+### The reading
 
-The guest cannot show the real Secure LDAP. It takes a client certificate and a converged host
-that runs `ldap_client`, with "read group information" on for its LDAP client at the provider,
-and a few minutes. On that host, as root (`ldap-utils` is installed for it; the server and search
-base come from the host's `sssd.conf`):
+The guest cannot show the real Secure LDAP, but the first converge of a host that runs
+`ldap_client` with a real client certificate ("read group information" on for its LDAP client at
+the provider) does: after the online probe the role reports one line per group the host admits
+or a grant names, each starting `ldap_client group:`, and one line for a search by the first
+number found. They give the host's `getent group` answer, the directory's `gidNumber` (read the
+way the provider's
+[testing page](https://knowledge.workspace.google.com/admin/apps/secure-ldap-connectivity-testing)
+reads, with the certificate and no `-x`), where the number lies against `min_id` and `max_id`,
+and whether a lookup by number is answered: one entry, or none. The lines are grepped from the
+converge's output; nothing is run by hand. They were not seen against the provider.
 
-```bash
-apt-get install -y ldap-utils
-uri=$(sed -n 's/^ldap_uri = //p' /etc/sssd/sssd.conf)
-base=$(sed -n 's/^ldap_group_search_base = //p' /etc/sssd/sssd.conf)
-export LDAPTLS_CERT=/etc/sssd/ldap/client.crt LDAPTLS_KEY=/etc/sssd/ldap/client.key
-ldapsearch -LLL -H "$uri" -b "$base" '(objectClass=posixGroup)' cn objectClass gidNumber
-n=$(ldapsearch -LLL -H "$uri" -b "$base" '(objectClass=posixGroup)' gidNumber | awk '/^gidNumber:/ {print $2; exit}')
-ldapsearch -LLL -H "$uri" -b "$base" "(&(objectClass=posixGroup)(gidNumber=$n))" cn gidNumber
-```
-
-No `-x`: with it a client certificate lists no users, says Google's
-[testing page](https://knowledge.workspace.google.com/admin/apps/secure-ldap-connectivity-testing).
-The commands were not run against the provider.
-
-The first search shows whether each group has a `gidNumber` and how large the numbers are. A
-number below `id_range`'s `first` would be ignored, and one inside `id_range` could be a uid's too:
-either sends the proposal back. The second shows whether a lookup by number is answered: one
-entry, or none. Neither shows that a number stays (run the first again later and compare) or what
-SSSD does with it, which the converge of the changed role shows with `getent group <name>` and one
-login.
+A number below `id_range`'s `first` would be ignored, and one inside `id_range` could be a uid's
+too: either sends the proposal back. A number above is the case the option rests on. What stays
+for a person is comparing a later converge's numbers with the first (do they stay), and `getent
+group <name>` with one login for what SSSD does with a number.
