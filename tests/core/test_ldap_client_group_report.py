@@ -49,6 +49,10 @@ args = sys.argv[1:]
 with (here / "log").open("a") as log:
     log.write(" ".join(args) + "\\n")
 directory = json.loads((here / "directory.json").read_text())
+# A call that may prompt hangs a real run on a mechanism that wants a password: -Q is required.
+if "-Q" not in args:
+    sys.stderr.write("SASL password: asked, nobody can answer\\n")
+    sys.exit(1)
 # The provider lists nothing to a bind with -x and takes no other credential than the certificate.
 if "-x" in args or not (os.environ.get("LDAPTLS_CERT") and os.environ.get("LDAPTLS_KEY")):
     sys.stderr.write("ldap_bind: Insufficient access (50)\\n")

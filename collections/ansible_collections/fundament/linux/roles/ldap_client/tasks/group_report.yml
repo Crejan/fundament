@@ -20,12 +20,17 @@
       failed_when: false
       check_mode: false
 
+    # -Q: the library picks a SASL mechanism from what the server offers, and one that wants a
+    # password would make ldapsearch ask; quiet mode ends the call with an error instead, which
+    # the report says as "not read".
     # No -x and no bind DN: the provider's testing page authorises the search by the client
-    # certificate alone, and a simple bind lists nothing. The group's name goes into a filter: its own characters are escaped, never trusted.
+    # certificate alone, and a simple bind lists nothing. The group's name goes into a filter:
+    # its own characters are escaped, never trusted.
     - name: Ask the directory for the admitted groups
       ansible.builtin.command:
         argv:
           - ldapsearch
+          - -Q
           - -LLL
           - -o
           - nettimeout=30
@@ -57,6 +62,7 @@
       ansible.builtin.command:
         argv:
           - ldapsearch
+          - -Q
           - -LLL
           - -o
           - nettimeout=30
