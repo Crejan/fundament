@@ -52,7 +52,7 @@ from .entities import (
     Site,
 )
 from .entitlements import site_entitlements_of
-from .hosted import HOSTED_LDAP, hosted_ldap, primary_mail
+from .hosted import HOSTED_LDAP, alias_problems, hosted_ldap, primary_mail
 from .params import parse_specs
 from .people import (
     DEFAULT_SHELL,
@@ -412,7 +412,7 @@ def date_of(c: Check, data: dict, key: str, where: str) -> str | None:
 
 PERSON_KEYS = ("display", "mail", "uid", "keys", "login", "profile", "quotas", "deliveries",
                "left", "root", "groups", "enabled", "secrets", "approval_keys", "note",
-               "mac_backup")
+               "mac_backup", "alias")
 QUOTA_KEYS = ("home", "offsite")
 
 
@@ -520,7 +520,8 @@ def persons_of(c: Check, data: Any) -> dict[str, Person]:
             approval_keys=_approval_keys(c, raw.get("approval_keys"), where),
             note=c.text(raw, "note", where, default=None),
             mac_backup=_mac_backup(c, raw.get("mac_backup"), where) if "mac_backup" in raw
-            else None)
+            else None,
+            alias=c.text(raw, "alias", where, default=None))
     return out
 
 
@@ -736,6 +737,7 @@ def check_identity(site: Site, backend: str) -> list[str]:
                 problems.append(f"{kind} {login}: {other} has the same secret refs "
                                 f"({kind}/{ref_entity(login)}/...); rename one")
     problems += _one_address_one_login(site)
+    problems += alias_problems(site)
     # Files on a shared pool belong to a number: one uid, one login, persons and accounts.
     uids: dict[int, str] = {}
     for kind, name, uid in [("person", p.login, p.uid) for p in site.persons.values()] + [

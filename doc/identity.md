@@ -374,7 +374,14 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   uid; a full range is refused. It writes `posixAccounts` (the login, uid, gid = uid,
   `/home/<login>`, `/bin/bash`, primary) and `sshPublicKeys` exactly as the row lists them: this is
   the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
-  An existing user is updated, not recreated. Before any step is planned it asks the provider
+  An existing user is updated, not recreated. Where the provider states `name_alias`
+  ([model/people.md#a-hosted-directory](model/people.md#a-hosted-directory)) it also adds the alias
+  `<given>.<family>@<base domain>` (`users.aliases.insert`, with the `user` scope the action asks
+  for already) to a user whose record lacks it, so a user that exists gets it at the next
+  onboarding; a record that has it gets no line. It never removes an alias: a user's other aliases
+  are not the site's to know, and the address of a site's super admin can be one of them. Where
+  the provider answers that the alias is another user's or a group's, the plan fails before any
+  write and names the alias and its holder. Before any step is planned it asks the provider
   for each of those groups (`groups.get`); the check run and the real run both fail, before
   the first write, naming every group the provider does not have. Create each at the provider
   (the run does not), then run again.
@@ -385,6 +392,8 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   so a run that stops half way has taken the rights first. A user the provider does not know is
   no failure, and a run on a person already offboarded changes nothing. The sign-out is no read of
   the Directory API: it runs at every offboarding and is never counted as a change.
+  The alias `name_alias` set stays with the suspended account, so that the address is not free
+  for another person while the account exists; it is removed with the account.
   The check run and the real run refuse, before any write, the person whose account at the
   provider is the one the play acts as: `admin_email` is its primary address or one of its
   aliases. Suspending it would cut off every later onboarding, offboarding, status and VPN signing,

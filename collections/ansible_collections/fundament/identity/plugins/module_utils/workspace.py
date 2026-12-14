@@ -84,6 +84,35 @@ def absent_groups(svc: Any, addresses: list[str]) -> list[str]:
     return absent
 
 
+def alias_holder(svc: Any, alias: str) -> tuple[str, str] | None:
+    """(kind, address) of the user or group that has `alias` at the provider, None where nobody
+    has it. `users.get` and `groups.get` take any alias as the key, and answer with the one
+    record.
+
+    Google's reference for users.aliases.insert (developers.google.com/workspace/admin/
+    directory/reference/rest/v1/users.aliases/insert) and its guide (developers.google.com/
+    workspace/admin/directory/v1/guides/manage-user-aliases), read 2026-12-14, name the scope
+    `admin.directory.user` for the insert and a 201 for success, and say nothing of what is
+    answered for an alias another user or group has. So the plan asks first, and fails with the
+    alias and the status on any answer but a record or a 404. Not verified against Google."""
+    from googleapiclient.errors import HttpError
+
+    def ask(call: Any) -> dict[str, Any] | None:
+        try:
+            return call.execute()
+        except HttpError as exc:
+            if _missing(exc):
+                return None
+            raise ValueError(f"cannot tell whether the alias {alias} is taken: the provider "
+                             f"answered status {exc.resp.status}") from exc
+
+    if (found := ask(svc.users().get(userKey=alias, projection="full"))) is not None:
+        return "user", str(found.get("primaryEmail") or alias)
+    if (found := ask(svc.groups().get(groupKey=alias))) is not None:
+        return "group", str(found.get("email") or alias)
+    return None
+
+
 def posix(record: dict[str, Any]) -> dict[str, Any] | None:
     """The user's primary POSIX account, else its first."""
     accounts = record.get("posixAccounts") or []
@@ -115,6 +144,27 @@ def next_uid(used: set[int], first: int, last: int, retired: list[int]) -> int:
     if uid > last:
         raise ValueError(f"the id range {first}-{last} is full")
     return uid
+
+
+def alias_to_set(svc: Any, inputs: dict[str, Any], record: dict[str, Any] | None) -> str | None:
+    """The alias the person lacks, None where the record has it or the site states none. It
+    never reads the user's other aliases as anything to remove: a site's super admin address can
+    be one of them. An alias another user or group has fails the plan, before any write."""
+    alias = inputs.get("alias")
+    if not alias:
+        return None
+    mine = record or {}
+    have = {a.lower() for a in (mine.get("aliases") or []) + (mine.get("nonEditableAliases") or [])}
+    if alias.lower() in have:
+        return None
+    holder = alias_holder(svc, alias)
+    if holder is not None and holder[1].lower() == inputs["primary_email"].lower():
+        return None
+    if holder is not None:
+        raise ValueError(f"the alias {alias} is the {holder[0]} {holder[1]}'s at the provider: "
+                         "state another for the person with alias: in persons.yml, or free "
+                         "this one at the provider, then run again")
+    return str(alias)
 
 
 def onboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
@@ -157,8 +207,12 @@ def onboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str,
             continue
         groups.append(group)
         steps.append(f"add {email} to {group}")
+    update = bool(steps) and record is not None
+    alias = alias_to_set(svc, inputs, record)
+    if alias:
+        steps.append(f"add the alias {alias} to {email}")
     return steps, {"create": record is None, "uid": uid, "posix": posix_row, "keys": keys,
-                   "groups": groups, "update": bool(steps) and record is not None}
+                   "groups": groups, "update": update, "alias": alias}
 
 
 def onboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any],
@@ -172,6 +226,8 @@ def onboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any],
             "password": password, "changePasswordAtNextLogin": True, **body}).execute()
     elif plan["update"]:
         svc.users().update(userKey=email, body=body).execute()
+    if plan["alias"]:
+        svc.users().aliases().insert(userKey=email, body={"alias": plan["alias"]}).execute()
     for group in plan["groups"]:
         svc.members().insert(groupKey=group, body={"email": email, "role": "MEMBER"}).execute()
 

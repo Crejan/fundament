@@ -43,6 +43,7 @@ from fundament_model.errors import ModelError
 from fundament_model.firewalls import firewall_off, firewall_role
 from fundament_model.holders import NARROWS, WIDENS, held_rows
 from fundament_model.holds import role_holds
+from fundament_model.hosted import hosted_ldap, person_alias
 from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
 from fundament_model.people import (
@@ -806,6 +807,7 @@ def entitlement_rows(site: Site, link: Linker) -> list[dict[str, Any]]:
 
 def people(site: Site, link: Linker) -> dict[str, Any]:
     ident = site.identity
+    hosted = hosted_ldap(site)
     uses = group_uses(site, link)
     accounts = person_accounts(site, link)
     root_where: dict[str, list[str]] = {}
@@ -840,6 +842,7 @@ def people(site: Site, link: Linker) -> dict[str, Any]:
         "root_where": root_where,
         "accounts": accounts,
         "persons": [{"login": p.login, "display": p.display, "groups": p.groups or (),
-                     "login_method": p.login_method,
+                     "login_method": p.login_method, "alias": person_alias(site, p.login),
                      "accounts": accounts, "note": p.note} for p in persons(site)],
+        "aliased": bool(hosted and hosted.name_alias),
     }

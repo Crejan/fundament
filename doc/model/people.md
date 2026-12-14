@@ -75,6 +75,16 @@ Kerberos, no HBAC and no sync job.
   only at the provider logs in and has neither. A row needs `given` and `family`, `keys` for
   `identity.onboard` to write, and `mail` where a delivery addresses persons by one or the
   primary address is one of the base domain other than `<login>@<base domain>`.
+- The provider may state `name_alias: true` (needs `admin_email`): every person also has the mail
+  alias `<given>.<family>@<base domain>`, which `identity.onboard` sets
+  ([../identity.md#people-on-a-hosted-directory](../identity.md#people-on-a-hosted-directory)).
+  The load derives it from the row's names: lower case, `ae oe ue ss` for the umlauts and the
+  sharp s, any other mark dropped, an apostrophe dropped, a run of white space one `-`, a hyphen
+  kept; each name holds `a-z`, `0-9` and `-` only. A name outside that, or a second claim on the
+  address (another person's alias or address, a group's address at the provider, `admin_email`),
+  is refused naming the row. The row's `alias` states the local part itself and settles it. The
+  alias is not a sign-in address: it is no part of `person_addresses`, and a sign-in by it is not
+  mapped to the row. Without `name_alias` a row's `alias` is refused.
 - `identity.yml` `groups` name the provider's groups by their LDAP `cn`, with `gid` as
   the provider holds it (a pin inside the range); `access` and `grants` work as on a
   directory site, enforced by SSSD's access provider and one sudoers drop-in. A group

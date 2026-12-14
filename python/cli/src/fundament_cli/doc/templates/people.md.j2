@@ -99,5 +99,9 @@ offboarding included. Neither this page nor `fundament person status` knows who 
 login){% if p.accounts %}; "Service accounts" are the services where every person has an account
 of its own, and how it signs in{% endif %}.
 
-{{ p.persons | table([("login", "Login", "home:person"), ("display", "Name"), ("groups", "Groups", "identity"), ("login_method", "Host login"), ("accounts", "Service accounts"), ("note", "Note", "note")], link) }}
+{% set columns = [("login", "Login", "home:person"), ("display", "Name"), ("groups", "Groups", "identity"), ("login_method", "Host login"), ("accounts", "Service accounts"), ("note", "Note", "note")] %}
+{% if p.aliased %}
+{% set columns = columns[:4] + [("alias", "Mail alias")] + columns[4:] %}
+{% endif %}
+{{ p.persons | table(columns, link) }}
 {% endif %}

@@ -197,3 +197,160 @@ def test_infrastructure_is_no_class_name(copy_hosted):
                       {"infrastructure": {"description": "x", "implies": ["managed"]}})
     with pytest.raises(ModelError, match="class infrastructure: the name is a grant's"):
         copy_hosted.load()
+
+
+# The mail alias <given>.<family> of a person on a hosted directory (name_alias).
+
+def aliased(copy_hosted, persons: dict):
+    """The hosted site stating name_alias, with `persons` as its rows."""
+    copy_hosted.replace("site.yml", "    id_range: {first: 10000, last: 59999}\n",
+                        "    id_range: {first: 10000, last: 59999}\n    name_alias: true\n")
+    copy_hosted.write("persons.yml", persons)
+    return copy_hosted
+
+
+def row(given: str, family: str, **more) -> dict:
+    return {"given": given, "family": family, **more}
+
+
+DERIVED = [
+    (("Ann", "Sample"), "ann.sample"),
+    (("Jörg", "Müller"), "joerg.mueller"),
+    (("Berthold", "Bäuml"), "berthold.baeuml"),
+    (("ÄÖÜ", "Straße"), "aeoeue.strasse"),
+    (("José", "Núñez"), "jose.nunez"),
+    (("Zoë", "Ångström"), "zoe.angstroem"),
+    (("Anna Maria", "Sample"), "anna-maria.sample"),
+    (("Anna   Maria", "von  Sample"), "anna-maria.von-sample"),
+    (("Jean-Luc", "Sample"), "jean-luc.sample"),
+    ((" Ann ", "O'Brien"), "ann.obrien"),
+    (("Ann", "O’Brien"), "ann.obrien"),
+    # NFD input (a letter and its mark apart) is the same name.
+    (("Jörg", "Sample"), "joerg.sample"),
+]
+REFUSED = [("Søren", "Sample"), ("Ann", "Smith.Jones"), ("Ann", "Smith_Jones"), ("李", "Wang"),
+           ("Ann", "Sample-"), ("Ann", "-Sample"), ("Ann - Marie", "Sample"), ("Ann", "")]
+
+
+@pytest.mark.parametrize("names,local", DERIVED)
+def test_the_alias_of_a_name_is_derived_by_the_rule(names, local):
+    from types import SimpleNamespace
+
+    from fundament_model.hosted import alias_local
+
+    assert alias_local(SimpleNamespace(given=names[0], family=names[1], alias=None)) == local
+
+
+@pytest.mark.parametrize("names", REFUSED)
+def test_a_name_outside_the_rule_gives_no_alias(names):
+    from types import SimpleNamespace
+
+    from fundament_model.hosted import alias_local
+
+    assert alias_local(SimpleNamespace(given=names[0], family=names[1], alias=None)) is None
+
+
+def test_a_name_that_gives_no_clean_alias_is_refused_at_load(copy_hosted):
+    site = aliased(copy_hosted, {"sig": row("Søren", "Sample"), "ann": row("Ann", "Sample")})
+    with pytest.raises(ModelError) as refusal:
+        site.load()
+    assert "person sig" in str(refusal.value) and "alias: in persons.yml" in str(refusal.value)
+    assert "person ann" not in str(refusal.value)
+
+
+def test_the_override_settles_a_name_outside_the_rule(copy_hosted):
+    from fundament_model.hosted import onboard_inputs
+
+    site = aliased(copy_hosted, {"sig": row("Søren", "Sample", alias="soeren.sample")}).load()
+    assert onboard_inputs(site, "sig")["alias"] == "soeren.sample@example.org"
+
+
+@pytest.mark.parametrize("alias", ["Soeren", "so eren", "soeren_s", "-soeren", "soeren.", ".a",
+                                   "a..b", "a@example.org"])
+def test_an_override_holds_the_character_rule_too(copy_hosted, alias):
+    site = aliased(copy_hosted, {"sig": row("Søren", "Sample", alias=alias)})
+    with pytest.raises(ModelError, match="person sig: alias"):
+        site.load()
+
+
+def test_an_override_without_the_option_is_refused(copy_hosted):
+    copy_hosted.write("persons.yml", {"ann": row("Ann", "Sample", alias="ann")})
+    with pytest.raises(ModelError, match=r"person ann: alias is the local part.*name_alias"):
+        copy_hosted.load()
+
+
+@pytest.mark.parametrize("old,new", [
+    ("    name_alias: true\n", "    name_alias: yes please\n"),
+    ("    admin_email: admin@example.org\n  workspace-sso:", "  workspace-sso:"),
+])
+def test_the_option_is_a_flag_and_needs_the_admin(copy_hosted, old, new):
+    site = aliased(copy_hosted, {"ann": row("Ann", "Sample")})
+    site.replace("site.yml", old, new)
+    with pytest.raises(ModelError, match="name_alias"):
+        site.load()
+
+
+def test_the_option_on_another_provider_is_refused(copy_hosted):
+    copy_hosted.replace("site.yml", "    group_domain: example.org\n",
+                        "    group_domain: example.org\n    name_alias: true\n")
+    with pytest.raises(ModelError, match="name_alias"):
+        copy_hosted.load()
+
+
+def test_two_rows_never_claim_one_mail_alias(copy_hosted):
+    # Two persons that derive one alias.
+    site = aliased(copy_hosted, {"ann": row("Ann", "Sample"), "ann2": row("ann", "SAMPLE")})
+    with pytest.raises(ModelError) as refusal:
+        site.load()
+    text = str(refusal.value)
+    assert "person ann2: alias ann.sample@example.org is person ann's too" in text
+    # The override is what settles it.
+    site.write("persons.yml", {"ann": row("Ann", "Sample"),
+                               "ann2": row("ann", "SAMPLE", alias="ann2.sample")})
+    site.load()
+
+
+@pytest.mark.parametrize("rows,problem", [
+    # another person's primary address
+    ({"bob": row("Bob", "Other", mail="ann.sample@example.org"), "ann": row("Ann", "Sample")},
+     "person ann: alias ann.sample@example.org is person bob's address"),
+    # a group's address at the provider
+    ({"cy": row("Cy", "Third", alias="engineers")},
+     "person cy: alias engineers@example.org is the address of group engineers"),
+    # the provider's admin
+    ({"cy": row("Cy", "Third", alias="admin")},
+     "person cy: alias admin@example.org is the admin_email of provider workspace-ldap"),
+])
+def test_an_alias_that_is_taken_by_something_else_is_refused(copy_hosted, rows, problem):
+    with pytest.raises(ModelError, match=re.escape(problem)):
+        aliased(copy_hosted, rows).load()
+
+
+def test_an_alias_equal_to_the_persons_own_primary_address_is_no_collision(copy_hosted):
+    from fundament_model.hosted import onboard_inputs
+
+    site = aliased(copy_hosted, {"ann": row("Ann", "Sample", mail="ann.sample@example.org")}).load()
+    assert onboard_inputs(site, "ann")["alias"] is None
+
+
+def test_a_site_without_the_option_has_no_alias(hosted):
+    from fundament_model.hosted import onboard_inputs, person_alias
+
+    assert person_alias(hosted, "ann") is None and onboard_inputs(hosted, "ann")["alias"] is None
+
+
+def test_the_option_gives_the_onboarding_the_alias_and_the_people_page_shows_it(copy_hosted):
+    from fundament_cli import doc
+    from fundament_model.hosted import onboard_inputs
+
+    site = aliased(copy_hosted, {"ann": row("Ann", "Sample")}).load()
+    assert onboard_inputs(site, "ann")["alias"] == "ann.sample@example.org"
+    page = "".join(doc.GENERATORS["services"](doc.environment(), site).values())
+    assert "Mail alias" in page and "ann.sample@example.org" in page
+
+
+def test_a_site_without_the_option_has_no_alias_column(hosted):
+    from fundament_cli import doc
+
+    pages = doc.GENERATORS["services"](doc.environment(), hosted)
+    assert "Mail alias" not in "".join(pages.values())

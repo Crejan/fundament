@@ -5,6 +5,7 @@ issuer. Both are `site.yml` providers: `hosted-ldap` and `oidc-issuer`."""
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +21,12 @@ _DN = re.compile(r"[A-Za-z]+=[^,=]+(,[A-Za-z]+=[^,=]+)*")
 _HTTPS = re.compile(r"https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?")
 _MAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+")
 _DOMAIN = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
+# One name of the alias: a-z, 0-9 and -, a hyphen only between two of the others. A person's
+# own `alias` is such names joined by dots.
+_NAME = r"[a-z0-9]+(-[a-z0-9]+)*"
+_ALIAS_NAME = re.compile(_NAME)
+_ALIAS_LOCAL = re.compile(rf"{_NAME}(\.{_NAME})*")
+_UMLAUTS = (("\u00e4", "ae"), ("\u00f6", "oe"), ("\u00fc", "ue"), ("\u00df", "ss"))
 
 
 @dataclass(frozen=True)
@@ -30,6 +37,7 @@ class HostedLdap:
     groups: str  # the group search base
     id_range: tuple[int, int]  # the uids and gids the provider hands out
     admin_email: str | None = None  # the admin the people actions act as
+    name_alias: bool = False  # every person also gets <given>.<family>@<base domain>
 
 
 @dataclass(frozen=True)
@@ -54,7 +62,7 @@ def hosted_ldap(site: Site) -> HostedLdap | None:
     rng = spec.get("id_range") or {}
     return HostedLdap(name, str(spec["uri"]), str(spec["users"]), str(spec["groups"]),
                       (int(rng.get("first", 0)), int(rng.get("last", 0))),
-                      spec.get("admin_email"))
+                      spec.get("admin_email"), spec.get("name_alias") is True)
 
 
 def admin_key_ref(provider: str) -> str:
@@ -99,6 +107,11 @@ def hosted_problems(site: Site) -> list[str]:
         if "admin_email" in spec and not _MAIL.fullmatch(str(spec["admin_email"])):
             problems.append(f"{where}: admin_email is the mail of the admin the people "
                             "actions act as")
+        if not isinstance(spec.get("name_alias", False), bool):
+            problems.append(f"{where}: name_alias is true or false")
+        elif spec.get("name_alias") and not spec.get("admin_email"):
+            problems.append(f"{where}: name_alias is set by the people actions, which act as "
+                            "an admin; state admin_email")
     for name, spec in _of(site, OIDC_ISSUER):
         where = f"site {site.info.name} provider {name}"
         if not _HTTPS.fullmatch(str(spec.get("issuer", ""))):
@@ -145,6 +158,91 @@ def primary_mail(site: Site, login: str) -> str:
     return f"{login}@{site.info.base_domain}"
 
 
+def alias_names(given: str, family: str) -> tuple[str, str]:
+    """The two names of a person's mail alias, as the rule writes them: lower case, the
+    umlauts and the sharp s spelt out, any other mark dropped, an apostrophe dropped, a run of
+    white space one hyphen. Text outside a-z, 0-9 and - is left in, for the caller to refuse."""
+    out = []
+    for name in (given, family):
+        text = unicodedata.normalize("NFC", name.strip()).lower()
+        for old, new in _UMLAUTS:
+            text = text.replace(old, new)
+        text = "".join(c for c in unicodedata.normalize("NFKD", text)
+                       if not unicodedata.combining(c))
+        out.append(re.sub(r"\s+", "-", text.replace("'", "").replace("\u2019", "")))
+    return out[0], out[1]
+
+
+def alias_local(person: Any) -> str | None:
+    """The local part of the person's alias, the row's own or <given>.<family>; None where
+    the names give no clean one."""
+    if person.alias is not None:
+        return person.alias if _ALIAS_LOCAL.fullmatch(person.alias) else None
+    given, family = alias_names(person.given, person.family)
+    if _ALIAS_NAME.fullmatch(given) and _ALIAS_NAME.fullmatch(family):
+        return f"{given}.{family}"
+    return None
+
+
+def person_alias(site: Site, login: str) -> str | None:
+    """The mail alias a person has at the hosted directory, None where the site states no
+    `name_alias`."""
+    hosted = hosted_ldap(site)
+    person = site.persons.get(login)
+    if hosted is None or not hosted.name_alias or person is None:
+        return None
+    local = alias_local(person)
+    return f"{local}@{site.info.base_domain}" if local else None
+
+
+def alias_problems(site: Site) -> list[str]:
+    """What keeps the aliases of the site's persons from being set: a row's `alias` where the
+    site states no `name_alias`, a name that gives no clean alias, an address two claims share.
+    A person who has left counts: the alias stays with the suspended account."""
+    hosted = hosted_ldap(site)
+    base = site.info.base_domain
+    persons = sorted(site.persons.values(), key=lambda p: p.login)
+    if hosted is None or not hosted.name_alias:
+        return [f"person {p.login}: alias is the local part of the mail alias a hosted "
+                "directory gives (name_alias on its provider), which this site does not state"
+                for p in persons if p.alias is not None]
+    problems: list[str] = []
+    claimed: dict[str, str] = {}  # an address -> what has it, apart from the aliases
+    for p in persons:
+        for address in (primary_mail(site, p.login), p.mail or f"{p.login}@{base}"):
+            claimed.setdefault(address.lower(), f"person {p.login}'s address")
+    for group in site.identity.groups:
+        claimed.setdefault(group_mail(site, group).lower(), f"the address of group {group}")
+    if hosted.admin_email:
+        claimed[hosted.admin_email.lower()] = f"the admin_email of provider {hosted.name}"
+    held: dict[str, str] = {}
+    for p in persons:
+        where = f"person {p.login}"
+        local = alias_local(p)
+        if local is None:
+            if p.alias is not None:
+                problems.append(f"{where}: alias {p.alias!r} holds a-z, 0-9 and - in names "
+                                "joined by dots; a hyphen sits between two others")
+            else:
+                given, family = alias_names(p.given, p.family)
+                problems.append(f"{where}: the name gives the alias {given!r}.{family!r}, but "
+                                "each side holds a-z, 0-9 and - only, a hyphen between two "
+                                "others, and is not empty; state the local part itself with "
+                                "alias: in persons.yml")
+            continue
+        address = f"{local}@{base}"
+        key = address.lower()
+        own = {primary_mail(site, p.login).lower(), (p.mail or f"{p.login}@{base}").lower()}
+        if key in held:
+            problems.append(f"{where}: alias {address} is person {held[key]}'s too; state "
+                            "another with alias: in persons.yml")
+        elif key not in own and key in claimed:
+            problems.append(f"{where}: alias {address} is {claimed[key]}; state another with "
+                            "alias: in persons.yml")
+        held.setdefault(key, p.login)
+    return problems
+
+
 def _require(site: Site) -> HostedLdap:
     from .errors import ModelError
 
@@ -180,10 +278,14 @@ def onboard_inputs(site: Site, login: str) -> dict[str, Any]:
         raise ModelError([f"person {login}: has left; onboarding is for an active person"])
     profile = person_profile(site, login)
     retired = sorted(r.uid for r in site.people.retired_uids)
+    primary = primary_mail(site, login)
+    alias = person_alias(site, login)
     return {
         "provider": hosted.name, "admin_email": hosted.admin_email,
         "key_ref": admin_key_ref(hosted.name),
-        "login": login, "primary_email": primary_mail(site, login),
+        "login": login, "primary_email": primary,
+        # An alias the primary address already is needs no setting.
+        "alias": None if alias is None or alias.lower() == primary.lower() else alias,
         "given": person.given, "family": person.family,
         "uid": person.uid, "id_range": list(hosted.id_range), "retired_uids": retired,
         "home": DEFAULT_HOME.format(login=login), "shell": DEFAULT_SHELL,

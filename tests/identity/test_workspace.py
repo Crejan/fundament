@@ -108,6 +108,25 @@ def test_a_second_run_finishes_a_half_offboarding():
     assert offboard(svc) is False
 
 
+class Chain:
+    """One step of the client's call chain, `svc.users().aliases().insert(...).execute()`:
+    notes the dotted name of the method, `users.aliases.insert`, when it is executed."""
+
+    def __init__(self, me, path: list[str], kwargs: dict | None = None) -> None:
+        self.me, self.path, self.kwargs = me, path, kwargs or {}
+
+    def __call__(self, **kwargs):
+        return Chain(self.me, self.path, kwargs)
+
+    def __getattr__(self, name: str):
+        return Chain(self.me, [*self.path, name])
+
+    def execute(self):
+        name = ".".join(self.path)
+        self.me.calls.add(name)
+        return self.me.answer(name, self.kwargs)
+
+
 class Recorder:
     """Any resource and method of the client: notes `resource.method` and answers as little
     as the module needs. `record` is the user the provider has, None for none."""
@@ -117,17 +136,7 @@ class Recorder:
         self.calls: set[str] = set()
 
     def __getattr__(self, resource: str):
-        me = self
-
-        class Resource:
-            def __getattr__(self, method: str):
-                name = f"{resource}.{method}"
-
-                def call(**_kwargs):
-                    me.calls.add(name)
-                    return Call(lambda: me.answer(name, _kwargs))
-                return call
-        return Resource
+        return Chain(self, [resource])
 
     def answer(self, name: str, _kwargs: dict) -> dict:
         if name == "users.get":
@@ -146,6 +155,10 @@ PERSON = {**INPUTS, "login": "carol", "given": "Carol", "family": "Example", "ke
 def onboard(svc: Recorder) -> None:
     _steps, plan = workspace.onboard_plan(svc, PERSON)
     workspace.onboard_apply(svc, PERSON, plan, "x")
+    # The alias is asked for and set at a provider that has no such address yet.
+    aliased = Hosted({"carol@example.org": {"primaryEmail": "carol@example.org"}})
+    run_onboarding(aliased, {**PERSON, "groups": [], "alias": "carol.example@example.org"})
+    svc.calls |= aliased.calls
 
 
 ACTIONS = {
@@ -157,12 +170,26 @@ ACTIONS = {
 
 
 def calls_in_the_source() -> set[str]:
-    """Every `svc.<resource>().<method>` the module writes."""
+    """Every method the module reaches on `svc`, as `resource.method` or
+    `resource.subresource.method`."""
     tree = ast.parse(Path(workspace.__file__).read_text())
-    return {f"{node.value.func.attr}.{node.attr}" for node in ast.walk(tree)
-            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Call)
-            and isinstance(node.value.func, ast.Attribute)
-            and isinstance(node.value.func.value, ast.Name) and node.value.func.value.id == "svc"}
+    found: set[tuple[str, ...]] = set()
+    for node in ast.walk(tree):
+        names: list[str] = []
+        while isinstance(node, (ast.Attribute, ast.Call)):
+            if isinstance(node, ast.Attribute):
+                names.append(node.attr)
+                node = node.value
+            else:
+                node = node.func
+        if isinstance(node, ast.Name) and node.id == "svc" and len(names) >= 2:
+            found.add(tuple(reversed(names)))
+    # What follows `.execute()` is the answer's, not the client's.
+    methods = {c[:c.index("execute")] if "execute" in c else c for c in found}
+    methods = {c for c in methods if len(c) >= 2}
+    # `users.aliases` is a resource on the way to `users.aliases.insert`, no call of its own.
+    return {".".join(c) for c in methods
+            if not any(o != c and o[:len(c)] == c for o in methods)}
 
 
 def test_every_directory_call_is_covered_by_a_scope_its_action_asks_for():
@@ -178,8 +205,11 @@ def test_every_directory_call_is_covered_by_a_scope_its_action_asks_for():
             run(svc)
             calls |= svc.calls
         for name in calls:
-            resource, method = name.split(".")
-            accepted = resources[resource]["methods"][method]["scopes"]
+            *path, method = name.split(".")
+            node = {"resources": resources}
+            for part in path:
+                node = node["resources"][part]
+            accepted = node["methods"][method]["scopes"]
             assert set(accepted) & set(workspace.SCOPES[action]), (action, name, accepted)
         made |= calls
     # A call none of the runs above reaches would be a call nothing checked.
@@ -252,3 +282,121 @@ def test_the_offboarding_of_another_person_is_as_before():
     assert steps[-2:] == ["suspend carol@example.org",
                           "sign carol@example.org out of every session"]
     assert plan["suspend"]
+
+
+class Hosted(Recorder):
+    """A provider with users (each with the aliases it has) and groups, answering the calls an
+    onboarding makes and noting the writes in order. `refuse` makes the named call fail with
+    that status."""
+
+    def __init__(self, users: dict[str, dict], groups: tuple[str, ...] = (),
+                 refuse: dict[str, int] | None = None) -> None:
+        super().__init__(None)
+        self.accounts, self.known_groups, self.refuse = users, set(groups), refuse or {}
+        self.writes: list[str] = []
+
+    def find(self, key: str) -> dict | None:
+        key = key.lower()
+        return next((u for u in self.accounts.values()
+                     if key in {u["primaryEmail"].lower(), *map(str.lower, u.get("aliases", []))}),
+                    None)
+
+    def answer(self, name: str, kwargs: dict) -> dict:
+        if name in self.refuse:
+            raise HttpError(SimpleNamespace(status=self.refuse[name], reason="x"), b"")
+        if name == "users.get":
+            if (user := self.find(kwargs["userKey"])) is None:
+                raise HttpError(SimpleNamespace(status=404, reason="Not Found"), b"")
+            return user
+        if name == "groups.get":
+            if kwargs["groupKey"] not in self.known_groups:
+                raise HttpError(SimpleNamespace(status=404, reason="Not Found"), b"")
+            return {"email": kwargs["groupKey"]}
+        if name == "users.insert":
+            self.writes.append(name)
+            email = kwargs["body"]["primaryEmail"]
+            self.accounts[email] = {"primaryEmail": email, "aliases": []}
+        elif name == "users.aliases.insert":
+            self.writes.append(f"{name} {kwargs['body']['alias']}")
+            self.find(kwargs["userKey"]).setdefault("aliases", []).append(kwargs["body"]["alias"])
+        elif name in ("users.update", "members.insert", "users.aliases.delete"):
+            self.writes.append(name)
+        return {"users.list": {"users": []}, "members.hasMember": {"isMember": False}
+                }.get(name, {})
+
+
+ALIASED = {**PERSON, "groups": [], "alias": "carol.example@example.org"}
+ADD = "add the alias carol.example@example.org to carol@example.org"
+
+
+def run_onboarding(svc: Hosted, inputs: dict = ALIASED) -> list[str]:
+    steps, plan = workspace.onboard_plan(svc, inputs)
+    workspace.onboard_apply(svc, inputs, plan, "x")
+    return steps
+
+
+@pytest.mark.parametrize("have", [
+    None,
+    {"primaryEmail": "carol@example.org", "aliases": ["other@example.org", "admin@example.org"],
+     "nonEditableAliases": ["carol@other.example"], "sshPublicKeys": [{"key": "k"}],
+     "posixAccounts": [{"username": "carol", "uid": "10000", "primary": True}]},
+], ids=["no user yet", "a user with other aliases"])
+def test_a_person_on_a_hosted_directory_gets_the_alias_of_their_name(have):
+    svc = Hosted({"carol@example.org": have} if have else {})
+    assert ADD in run_onboarding(svc)
+    assert svc.writes[-1] == "users.aliases.insert carol.example@example.org"
+    mine = svc.accounts["carol@example.org"].get("aliases")
+    assert "carol.example@example.org" in mine
+    # What else the account has is not the site's to remove.
+    assert {"other@example.org", "admin@example.org"} <= set(mine) or have is None
+    assert "users.aliases.delete" not in svc.calls
+    # The next onboarding finds it there and says nothing.
+    svc.writes.clear()
+    assert ADD not in run_onboarding(svc)
+    assert not any(w.startswith("users.aliases") for w in svc.writes)
+
+
+def test_a_person_with_the_alias_gets_no_line_and_no_write():
+    have = {"primaryEmail": "carol@example.org", "aliases": ["Carol.Example@Example.org", "x@y.z"],
+            "sshPublicKeys": [{"key": "k"}],
+            "posixAccounts": [{"username": "carol", "uid": "10000", "primary": True}]}
+    svc = Hosted({"carol@example.org": have})
+    assert run_onboarding(svc) == [] and svc.writes == []
+    assert have["aliases"] == ["Carol.Example@Example.org", "x@y.z"]
+
+
+def test_a_site_without_the_alias_asks_the_provider_for_none():
+    svc = Hosted({})
+    run_onboarding(svc, {**ALIASED, "alias": None})
+    assert not any(c.startswith("users.aliases") for c in svc.calls)
+
+
+@pytest.mark.parametrize("holder,named", [
+    ({"someone@example.org": {"primaryEmail": "someone@example.org",
+                              "aliases": ["carol.example@example.org"]}},
+     "user someone@example.org"),
+    ({"carol.example@example.org": {"primaryEmail": "carol.example@example.org"}},
+     "user carol.example@example.org"),
+])
+def test_an_alias_another_user_has_fails_the_plan_before_any_write(holder, named):
+    svc = Hosted(holder)
+    with pytest.raises(ValueError, match=r"alias carol\.example@example\.org is the " + named):
+        run_onboarding(svc)
+    assert svc.writes == []
+
+
+def test_an_alias_a_group_has_fails_the_plan_before_any_write():
+    svc = Hosted({}, groups=("carol.example@example.org",))
+    with pytest.raises(ValueError, match="alias carol.example@example.org is the group"):
+        run_onboarding(svc)
+    assert svc.writes == []
+
+
+@pytest.mark.parametrize("call", ["users.get", "groups.get"])
+def test_an_answer_that_says_nothing_of_the_alias_fails_with_its_status(call):
+    svc = Hosted({}, refuse={call: 403})
+    with pytest.raises((ValueError, HttpError)) as refusal:
+        run_onboarding(svc)
+    assert svc.writes == []
+    if isinstance(refusal.value, ValueError):
+        assert "carol.example@example.org" in str(refusal.value) and "403" in str(refusal.value)
