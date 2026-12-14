@@ -176,6 +176,21 @@ def onboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any],
         svc.members().insert(groupKey=group, body={"email": email, "role": "MEMBER"}).execute()
 
 
+def acts_as(record: dict[str, Any], admin_email: str) -> bool:
+    """Whether the user `record` is the account the service account acts as: `admin_email` is
+    its primary address or one of its aliases. `users.get` answers for an alias with the one
+    record, so the person's own address needs no separate test.
+
+    The last super administrator is not told here: that needs a count over all users, which the
+    record does not carry, so only the account the play acts as is refused. Not verified against
+    Google's real API: that `aliases` and `nonEditableAliases` of a `projection=full` record list
+    every address of the account, and whether Google itself refuses to suspend a super admin."""
+    mine = admin_email.lower()
+    names = [record.get("primaryEmail"), *(record.get("aliases") or []),
+             *(record.get("nonEditableAliases") or [])]
+    return mine in {n.lower() for n in names if n}
+
+
 def offboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
     """What ends access, in the order that holds: the memberships and the keys first (they carry
     the rights, and a run that stops after them has taken the most), then the suspension, then
@@ -187,6 +202,12 @@ def offboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str
     if record is None:
         return [], {"known": False, "groups": [], "keys": False, "suspend": False,
                     "changed": False}
+    if acts_as(record, inputs["admin_email"]):
+        raise ValueError(
+            f"{email} is the account the provider is administered as (admin_email "
+            f"{inputs['admin_email']}): suspending it would cut off the access this run and every "
+            "later one uses, and only the provider's console brings it back. Give another account "
+            "the super admin role and point admin_email at it, then run again")
     groups = [g["email"] for g in _pages(svc.groups().list, "groups", userKey=email,
                                          maxResults=_PAGE)]
     keys = bool(record.get("sshPublicKeys"))

@@ -84,7 +84,7 @@ class Directory:
         return Members()
 
 
-INPUTS = {"primary_email": "carol@example.org"}
+INPUTS = {"primary_email": "carol@example.org", "admin_email": "admin@example.org"}
 
 
 def offboard(svc: Directory) -> bool:
@@ -229,3 +229,26 @@ def test_a_person_in_none_of_the_groups_gets_an_add_line_for_each(record):
     assert [s for s in steps if s.startswith("add")] == [
         "add carol@example.org to g1", "add carol@example.org to g2"]
     assert plan["groups"] == ["g1", "g2"]
+
+
+@pytest.mark.parametrize("record", [
+    {"primaryEmail": "admin@example.org"},
+    {"primaryEmail": "Admin@Example.org"},
+    {"primaryEmail": "carol@example.org", "aliases": ["admin@example.org"]},
+    {"primaryEmail": "carol@example.org", "nonEditableAliases": ["admin@example.org"]},
+])
+def test_an_offboarding_refuses_the_account_the_provider_is_administered_as(record):
+    svc = Provider(record, have=set())
+    with pytest.raises(ValueError, match="admin@example.org.*another account.*super admin"):
+        _steps, plan = workspace.offboard_plan(svc, INPUTS)
+        workspace.offboard_apply(svc, INPUTS, plan)
+    assert svc.writes == set() and "users.signOut" not in svc.calls
+
+
+def test_the_offboarding_of_another_person_is_as_before():
+    svc = Provider({"primaryEmail": "carol@example.org", "aliases": ["c@example.org"],
+                    "isAdmin": True}, have=set())
+    steps, plan = workspace.offboard_plan(svc, INPUTS)
+    assert steps[-2:] == ["suspend carol@example.org",
+                          "sign carol@example.org out of every session"]
+    assert plan["suspend"]

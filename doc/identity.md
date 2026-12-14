@@ -385,6 +385,13 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   so a run that stops half way has taken the rights first. A user the provider does not know is
   no failure, and a run on a person already offboarded changes nothing. The sign-out is no read of
   the Directory API: it runs at every offboarding and is never counted as a change.
+  The check run and the real run refuse, before any write, the person whose account at the
+  provider is the one the play acts as: `admin_email` is its primary address or one of its
+  aliases. Suspending it would cut off every later onboarding, offboarding, status and VPN signing,
+  and only the provider's console brings it back. Give another account the super admin role, point
+  `admin_email` at it, then run again. Any other administrator is offboarded as a person; the
+  last super administrator is not told from the user record, so only the account the play acts as
+  is refused.
   A holder that fails or is not reached is recorded and the next is attempted all the same; the
   last task fails the run and names each holder not ended, with its host.
 - **A dashboards user from the provider**: Grafana refuses to disable a user with external auth
