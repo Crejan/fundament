@@ -374,7 +374,10 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   uid; a full range is refused. It writes `posixAccounts` (the login, uid, gid = uid,
   `/home/<login>`, `/bin/bash`, primary) and `sshPublicKeys` exactly as the row lists them: this is
   the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
-  An existing user is updated, not recreated.
+  An existing user is updated, not recreated. Before any step is planned it asks the provider
+  for each of those groups (`groups.get`); the check run and the real run both fail, before
+  the first write, naming every group the provider does not have. Create each at the provider
+  (the run does not), then run again.
 - **offboard**: removes every group membership and the SSH keys, suspends the user, then
   `users.signOut` (web and device sessions, sign-in cookies); the same command goes on to the
   online signer's certificates and the dashboards' sessions through Grafana's admin API (logout on
@@ -401,7 +404,7 @@ scopes, all under `https://www.googleapis.com/auth/`:
 |---|---|---|
 | `admin.directory.user` | `users.get`, `users.list`, `users.insert`, `users.update` | `onboard`, `offboard`, `status`, `vpn_groups` |
 | `admin.directory.group.member` | `members.hasMember`, `members.insert`, `members.delete` | `onboard`, `offboard`, `vpn_groups` |
-| `admin.directory.group.readonly` | `groups.list` | `offboard`, `status` |
+| `admin.directory.group.readonly` | `groups.get`, `groups.list` | `onboard`, `offboard`, `status` |
 | `admin.directory.user.security` | `users.signOut` | `offboard` |
 
 An action of `workspace_person` asks for its own scopes only. Google refuses the whole token

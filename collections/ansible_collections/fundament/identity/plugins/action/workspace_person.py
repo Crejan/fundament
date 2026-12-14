@@ -42,9 +42,14 @@ class ActionModule(SecretAction):
                                       inputs["admin_email"], args["action"])
             return {**workspace.status_answer(svc, inputs), "changed": False}
         if args["action"] == "onboard":
-            svc = workspace.directory(store.get(inputs["key_ref"], "text"),
-                                      inputs["admin_email"], args["action"])
-            steps, plan = workspace.onboard_plan(svc, inputs)
+            try:
+                svc = workspace.directory(store.get(inputs["key_ref"], "text"),
+                                          inputs["admin_email"], args["action"])
+                steps, plan = workspace.onboard_plan(svc, inputs)
+            except Exception as exc:
+                return {"failed": True,
+                        "msg": f"workspace_person: {describe(store, inputs['key_ref'], exc)}",
+                        **exit_code(exc)}
             out = {"steps": steps, "changed": bool(steps)}
             if plan["create"]:
                 directory = site_dir(task_vars)

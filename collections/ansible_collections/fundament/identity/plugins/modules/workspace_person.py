@@ -10,8 +10,9 @@ description:
   - C(onboard) creates or updates the user (primary mail in the base domain), allocates the
     next free uid in the provider's id range unless the person pins one, writes the POSIX
     account (gid = uid, home, shell) and the person's SSH keys, and adds the profile's
-    groups; a new user gets the one-time password from C(person/<login>/initial-password),
-    generated in the store if absent.
+    groups, none of which it creates, and fails, in check mode too and before any write, naming
+    each group the provider does not have; a new user gets the one-time password from
+    C(person/<login>/initial-password), generated in the store if absent.
   - C(offboard) removes every group membership and the SSH keys, then suspends the user, then
     signs it out. A user the provider does not know has nothing to end and is no failure.
   - C(status) reads what the person still holds there (an active user, memberships, keys) and

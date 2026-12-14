@@ -11,14 +11,14 @@ import json
 from typing import Any
 
 _SCOPE = "https://www.googleapis.com/auth/admin.directory."
-_USER, _MEMBER = _SCOPE + "user", _SCOPE + "group.member"
+_USER, _MEMBER, _GROUPS = _SCOPE + "user", _SCOPE + "group.member", _SCOPE + "group.readonly"
 # What each action asks for, all of it part of the admin key's delegation
 # (doc/identity.md#people-on-a-hosted-directory). Google refuses a token request as a whole
 # when one scope in it is not delegated, so an action asks for no scope only another needs.
 SCOPES = {
-    "onboard": (_USER, _MEMBER),
-    "offboard": (_USER, _MEMBER, _SCOPE + "group.readonly", _SCOPE + "user.security"),
-    "status": (_USER, _SCOPE + "group.readonly"),
+    "onboard": (_USER, _MEMBER, _GROUPS),
+    "offboard": (_USER, _MEMBER, _GROUPS, _SCOPE + "user.security"),
+    "status": (_USER, _GROUPS),
     "vpn_groups": (_USER, _MEMBER),
 }
 _PAGE = 200
@@ -61,6 +61,29 @@ def user(svc: Any, email: str) -> dict[str, Any] | None:
         raise
 
 
+def absent_groups(svc: Any, addresses: list[str]) -> list[str]:
+    """The addresses of `addresses` the provider has no group for. `members.hasMember` cannot
+    tell a missing group from a missing user, so each group is asked for itself.
+
+    Google's reference for groups.get (developers.google.com/workspace/admin/directory/
+    reference/rest/v1/groups/get, read 2026-12-14) names the scopes of `groups.get` but not what
+    it answers for a group that does not exist. 404 is taken as that answer, as `users.get` is
+    above; any other status fails with the address and the status instead of a guess.
+    This is not verified against Google."""
+    from googleapiclient.errors import HttpError
+
+    absent = []
+    for address in addresses:
+        try:
+            svc.groups().get(groupKey=address).execute()
+        except HttpError as exc:
+            if not _missing(exc):
+                raise ValueError(f"cannot tell whether the group {address} exists: the provider "
+                                 f"answered status {exc.resp.status}") from exc
+            absent.append(address)
+    return absent
+
+
 def posix(record: dict[str, Any]) -> dict[str, Any] | None:
     """The user's primary POSIX account, else its first."""
     accounts = record.get("posixAccounts") or []
@@ -98,6 +121,9 @@ def onboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str,
     """(the steps, what apply needs): create or update the user, its POSIX account and keys,
     its groups."""
     email = inputs["primary_email"]
+    if absent := absent_groups(svc, list(inputs["groups"])):
+        raise ValueError("the provider has no group " + ", ".join(absent)
+                         + ": create each at the provider, then run again")
     record = user(svc, email)
     steps: list[str] = []
     account = posix(record or {})
@@ -125,13 +151,10 @@ def onboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str,
             steps.append(f"set the SSH keys of {email} ({len(keys)})")
     groups = []
     for group in inputs["groups"]:
-        try:
-            member = svc.members().hasMember(groupKey=group, memberKey=email).execute()
-            if member.get("isMember"):
-                continue
-        except Exception as exc:  # a user that does not exist yet is no member
-            if not _missing(exc) and record is not None:
-                raise
+        # A user that does not exist yet is no member of anything.
+        if record is not None and svc.members().hasMember(
+                groupKey=group, memberKey=email).execute().get("isMember"):
+            continue
         groups.append(group)
         steps.append(f"add {email} to {group}")
     return steps, {"create": record is None, "uid": uid, "posix": posix_row, "keys": keys,

@@ -125,11 +125,11 @@ class Recorder:
 
                 def call(**_kwargs):
                     me.calls.add(name)
-                    return Call(lambda: me.answer(name))
+                    return Call(lambda: me.answer(name, _kwargs))
                 return call
         return Resource
 
-    def answer(self, name: str) -> dict:
+    def answer(self, name: str, _kwargs: dict) -> dict:
         if name == "users.get":
             if self.record is None:
                 raise HttpError(SimpleNamespace(status=404, reason="Not Found"), b"")
@@ -184,3 +184,48 @@ def test_every_directory_call_is_covered_by_a_scope_its_action_asks_for():
         made |= calls
     # A call none of the runs above reaches would be a call nothing checked.
     assert made == calls_in_the_source()
+
+
+class Provider(Recorder):
+    """The Directory API with a few groups: `groups.get` answers `status` for a group it does
+    not have. Notes each write, so a test sees that none was made."""
+
+    def __init__(self, record: dict | None, have: set[str], status: int = 404) -> None:
+        super().__init__(record)
+        self.have, self.status = have, status
+
+    @property
+    def writes(self) -> set[str]:
+        return self.calls & {"users.insert", "users.update", "members.insert"}
+
+    def answer(self, name: str, kwargs: dict) -> dict:
+        if name == "groups.get" and kwargs["groupKey"] not in self.have:
+            raise HttpError(SimpleNamespace(status=self.status, reason="x"), b"")
+        return super().answer(name, kwargs)
+
+
+@pytest.mark.parametrize("record", [None, {"sshPublicKeys": []}])
+def test_an_onboarding_names_a_group_the_provider_does_not_have(record):
+    svc = Provider(record, have={"g2"})
+    person = {**PERSON, "groups": ["g1", "g2", "g3"]}
+    with pytest.raises(ValueError) as refusal:
+        _steps, plan = workspace.onboard_plan(svc, person)
+        workspace.onboard_apply(svc, person, plan, "x")
+    assert "g1, g3" in str(refusal.value) and "g2" not in str(refusal.value)
+    assert "create each at the provider, then run again" in str(refusal.value)
+    assert svc.writes == set()
+
+
+def test_a_status_that_says_nothing_of_the_group_fails_with_its_address_and_status():
+    svc = Provider({"sshPublicKeys": []}, have=set(), status=403)
+    with pytest.raises(ValueError, match="group g2 exists.*status 403"):
+        workspace.onboard_plan(svc, PERSON)
+
+
+@pytest.mark.parametrize("record", [None, {"sshPublicKeys": []}])
+def test_a_person_in_none_of_the_groups_gets_an_add_line_for_each(record):
+    svc = Provider(record, have={"g1", "g2"})
+    steps, plan = workspace.onboard_plan(svc, {**PERSON, "groups": ["g1", "g2"]})
+    assert [s for s in steps if s.startswith("add")] == [
+        "add carol@example.org to g1", "add carol@example.org to g2"]
+    assert plan["groups"] == ["g1", "g2"]
