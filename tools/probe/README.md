@@ -196,3 +196,25 @@ controller account, which the next run reads); `--again` sets earlier results as
 
 Its landing check is part of `tests/test_hand_scripts.py` (what it decides from the commands'
 outputs). Not tried on a Mac: every command's behaviour there.
+
+## How the PATH entries of macOS's cryptexes lie
+
+`path_reading.py` (with `handlib.py` beside it): a reading, no check and no verdict, of the
+directories `fundament controller check` names as ones another account can put a program into
+(`/System/Cryptexes/App/usr/bin` and the three `.../codex.system/bootstrap/...` entries), of every
+entry on the way to each, and of the cryptex entries of the PATH that `/usr/libexec/path_helper`
+prints. For each: whether it exists, its type, owner, group, mode, flags and access control list,
+its device, whether it is a mount point or lies on one and that mount's options (read-only,
+sealed); then who mounted the cryptex images (`cryptexd`, `hdiutil info`, `diskutil info`) and the
+members of the group `daemon`. It changes nothing and takes a few seconds. In the operator's own
+account, on the Mac, in the workspace checkout after `gastown/sync --apply`:
+
+```
+bash <(git show agent/main:gastown/hand) fundament tools/probe/path_reading.py
+```
+
+Its last line is the log's path (`~/Library/Logs/fundament/path-reading-<time>-<pid>.log`); send that
+one file back. The log names accounts and paths of the Mac; it holds no secret. Its landing check is
+part of `tests/test_hand_scripts.py`, on a fixture tree and a model of macOS's `mount` lines, not on
+a Mac: what the Mac's mount table, `diskutil`, `hdiutil` and `cryptexd` print is what the first run
+shows.

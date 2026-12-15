@@ -1,7 +1,7 @@
 """The flow of the operator's hand scripts for the controller account and the closed store
 (tools/probe/controller_account.py, store_closing.py, controller_check.py), of the end of a store
-clone in the operator's account (store_end.py) and of the probe of the touch (touch_probe.py),
-against the stand-in
+clone in the operator's account (store_end.py), of the probe of the touch (touch_probe.py) and of
+the reading of the PATH entries (path_reading.py), against the stand-in
 Mac of hand_mac.py: their refusals, their order, their one log with its last line, their cleanup,
 and that no secret reaches the log. This is those scripts' landing check; what only a Mac shows
 (macOS's account creation and dialogs, sudo's PATH and timestamp, the Secure Enclave, the touch
@@ -19,6 +19,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import time
 import tomllib
 from pathlib import Path
@@ -33,6 +34,7 @@ CHECK = PROBE / "controller_check.py"
 SCRIPTS = ["handlib.py", "controller_account.py", "store_closing.py", "controller_check.py"]
 TOUCH = PROBE / "touch_probe.py"
 END = PROBE / "store_end.py"
+READING = PROBE / "path_reading.py"
 
 
 @pytest.fixture
@@ -65,7 +67,7 @@ def account_args(mac: Mac, *extra: str) -> list[str]:
 # -- all of them -----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("script", [*SCRIPTS, "touch_probe.py", "store_end.py"])
+@pytest.mark.parametrize("script", [*SCRIPTS, "touch_probe.py", "store_end.py", "path_reading.py"])
 def test_the_scripts_run_on_the_python_macos_ships(script):
     """They run before fundament is installed, on the interpreter of the command line tools."""
     source = (PROBE / script).read_text()
@@ -78,6 +80,7 @@ def test_the_scripts_run_on_the_python_macos_ships(script):
     (CHECK, ["--controller", "ctl", "--site", ".", "--checkout", "/x"]),
     (TOUCH, []),
     (END, ["--site", "/x"]),
+    (READING, []),
 ])
 def test_no_hand_script_runs_in_an_agent_session(mac, script, args):
     code, out, shown = mac.run(script, *args, "--log-dir", str(mac.log_dir),
@@ -855,3 +858,125 @@ def test_the_touch_the_closing_set_up_here_does_not_stop_the_end(ended):
     code, log, _ = ended.run("--dry-run")
     assert code == 0, log
 
+
+
+# -- the reading of macOS's PATH entries (path_reading.py) -------------------------------------
+# The guest is Linux: the script runs on a fixture tree and a stand-in for path_helper. What
+# only the Mac shows (its mount table's options, diskutil, hdiutil, cryptexd, the group daemon) is
+# modelled by the shape of macOS's `mount` lines below, not observed, and is what the first run
+# on the Mac reports.
+
+MAC_MOUNTS = """\
+/dev/disk3s1s1 on / (apfs, sealed, local, read-only, journaled)
+devfs on /dev (devfs, local, nobrowse)
+/dev/disk3s6 on /System/Volumes/VM (apfs, local, noexec, journaled, nobrowse)
+/dev/disk4s1 on /System/Volumes/Preboot/Cryptexes/App (apfs, local, read-only, nobrowse)
+/dev/disk5s1 on /private/var/run/com.apple.security.cryptexd/mnt/a b (apfs, local, read-only)
+"""
+
+
+def reading_module():
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    saved = list(sys.path)
+    sys.path.insert(0, str(PROBE))  # handlib lies beside the script
+    try:
+        spec = spec_from_file_location("path_reading", READING)
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = saved
+    return module
+
+
+def test_the_mount_table_is_read_with_its_options_and_a_point_with_a_space():
+    reading = reading_module()
+    table = reading.mounts(MAC_MOUNTS)
+    assert table["/"] == ("/dev/disk3s1s1", "apfs, sealed, local, read-only, journaled")
+    assert table["/private/var/run/com.apple.security.cryptexd/mnt/a b"][1] == \
+        "apfs, local, read-only"
+    assert len(table) == 5
+
+
+@pytest.mark.parametrize("path,point", [
+    ("/System/Cryptexes/App/usr/bin", "/"),
+    ("/System/Volumes/Preboot/Cryptexes/App/usr/bin", "/System/Volumes/Preboot/Cryptexes/App"),
+    ("/System/Volumes/Preboot/Cryptexes", "/"),
+    ("/System/Volumes/VMx/y", "/"),
+])
+def test_a_path_lies_on_the_longest_mount_above_it(path, point):
+    reading = reading_module()
+    assert reading.enclosing(reading.mounts(MAC_MOUNTS), path) == point
+
+
+@pytest.fixture
+def tree(tmp_path: Path):
+    """What the Mac's entries look like in the bits the check reads, in a tree of our own: a
+    link on the way (as /var is), a directory every account can write, one only a group can
+    write, one nobody else can, and an entry that does not exist."""
+    base = tmp_path / "tree"
+    (base / "real" / "ex").mkdir(parents=True)
+    (base / "link").symlink_to("real")
+    (base / "real" / "open").mkdir(mode=0o777)
+    (base / "real" / "open").chmod(0o777)
+    (base / "real" / "closed").mkdir()
+    (base / "real" / "closed").chmod(0o755)
+    (base / "real" / "ex" / "bin").mkdir()
+    helper = tmp_path / "path_helper"
+    entries = f"{base}/link/ex/bin:{base}/real/closed:/usr/bin"
+    helper.write_text(f'#!/bin/sh\necho \'PATH="{entries}"; export PATH;\'\n')
+    helper.chmod(0o755)
+    return base, helper
+
+
+def reading_run(tmp_path: Path, tree, *finding: str, env=None):
+    base, helper = tree
+    done = subprocess.run(
+        [sys.executable, str(READING), "--log-dir", str(tmp_path / "logs"),
+         "--path-helper", str(helper), "--parents", str(base / "real" / "open"),
+         "--finding", *finding],
+        capture_output=True, text=True, check=False, cwd=str(tmp_path),
+        env={k: v for k, v in {**os.environ, **(env or {})}.items() if k != "CLAUDECODE"})
+    logs = list((tmp_path / "logs").glob("path-reading-*.log"))
+    return done, logs[0].read_text() if logs else ""
+
+
+def test_the_reading_names_every_directory_on_the_way_and_what_the_check_would_look_at(
+        tmp_path, tree):
+    base, _ = tree
+    done, log = reading_run(tmp_path, tree, str(base / "link" / "ex" / "bin"),
+                            str(base / "real" / "absent" / "bin"))
+    assert done.returncode == 0, done.stderr + log
+    assert last_line(log) == "RESULT: PASS"
+    # the path-helper entries are read too, once; the link's target is walked as the lookup does
+    assert f"{base}/link: link" in log and "link to: real" in log
+    assert f"{base}/real/ex/bin: dir" in log
+    assert f"not read (not named by the finding, no cryptex in its name): {base}/real/closed" in log
+    assert "not read (not named by the finding, no cryptex in its name): /usr/bin" in log
+    assert "exists: False" in log and "a program can only be put there" in log
+    assert "mount point:" in log
+    assert f"{base}/real/open: dir drwxrwxrwx" in log
+    assert "other-write" in log
+    # printed last: the log's path
+    assert done.stdout.rstrip("\n").splitlines()[-1] == f"the log: {tmp_path / 'logs'}/" + \
+        next((tmp_path / "logs").glob("path-reading-*.log")).name
+
+
+def test_the_reading_changes_nothing_it_reads(tmp_path, tree):
+    base, _ = tree
+
+    def snapshot():
+        return sorted((str(p), p.lstat().st_mode, p.lstat().st_mtime_ns)
+                      for p in base.rglob("*"))
+
+    before = snapshot()
+    done, log = reading_run(tmp_path, tree, str(base / "link" / "ex" / "bin"))
+    assert done.returncode == 0, done.stderr + log
+    assert snapshot() == before
+
+
+def test_the_reading_says_where_it_is_not_on_a_mac(tmp_path, tree):
+    base, _ = tree
+    done, log = reading_run(tmp_path, tree, str(base / "real" / "ex" / "bin"))
+    if os.uname().sysname != "Darwin":
+        assert "NOT A MAC" in log
