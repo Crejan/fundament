@@ -57,7 +57,10 @@ global address (the hub firewall is IPv4 only).
 
 Inputs: `proxmox_install_node_name` (bound: the host's own name; its hostname must be it and must
 resolve to an address that is not loopback, which `base` writes); `proxmox_install_kernel`,
-`proxmox_install_packages` and `proxmox_install_reboot_timeout` by option.
+`proxmox_install_packages` and `proxmox_install_reboot_timeout` by option; `proxmox_install_subscription`
+(bound: the host states a subscription; the install still reads `pve-no-subscription` while Proxmox is not
+installed, since the key is set with a tool the packages bring, and leaves the repository to the baseline
+afterwards).
 
 The provider's network stays as it is. A `cloud_vm` has `network_managed: false` unless it says
 otherwise, and a `cloud_vm` that carries guests refuses `true`: the product writes no interfaces file on
@@ -95,7 +98,9 @@ default route's bridge ignores its routes without carrier, and `away` it gives u
 `proxmox_pool_properties`, `proxmox_nat` (masquerades of the backend segments it gateways, forwards
 through it, one row per source, each with whether the node translates its reply),
 `proxmox_nat_persist_whole`, `proxmox_guest_bridge` (a cloud hub's guests, below), `proxmox_unlock` (passphrase pools and the vmids to start after them),
-`proxmox_mask_nfs_server` (a guest serves NFS), `proxmox_kit_prefix`, `proxmox_wakeonlan_mac` (the
+`proxmox_mask_nfs_server` (a guest serves NFS), `proxmox_kit_prefix`, `proxmox_subscription_key`
+(the host's `proxmox-subscription` slot where the host states `subscription: true`, else empty;
+[A subscription](#a-subscription)), `proxmox_wakeonlan_mac` (the
 MAC of the port `fundament.linux.boot` sets wake-on-LAN on, for a board with `wol`; the role records it
 in the node config with `pvenode config set --wakeonlan`, the tool's own mechanism, so a peer's
 `pvenode wakeonlan <node>` knows where to send; empty records nothing). The rest: see
@@ -114,7 +119,10 @@ Traps:
   every package name fails to resolve until the sources are rewritten. The no-subscription pve and
   ceph repositories go through `fundament.linux.apt_source` ([linux.md](linux.md#apt_source)), which
   retires an older copy of either (a `.list`, a line of `sources.list`); the enterprise sources are
-  another URI and stay disabled by the role.
+  another URI and stay disabled by the role, unless the host states a subscription
+  ([A subscription](#a-subscription)).
+- **A subscription is the site's statement, never assumed.** Without `subscription: true` a node reads
+  the free repositories and the nag patch applies, as before; see [A subscription](#a-subscription).
 - **Never `systemctl restart networking`.** It re-creates the bridges and detaches every running guest;
   the handler is `ifreload -a`, which does not re-attach a detached guest either.
 - **The wrong command-line file is silent.** `/etc/kernel/proxmox-boot-uuids` decides between
@@ -155,6 +163,22 @@ Traps:
 - **The role never reboots and never upgrades.** A node's reboot takes every guest down.
 - **`fundament-guests-up` has never run on a host;** `pvenode startall --force --vms` is from the manual.
   Root runs it after each boot of a node with a `prompt` pool; `--vms` also starts that pool's VMs.
+
+### A subscription
+
+A host that states `subscription: true` holds a Proxmox subscription, and nothing else says so: the
+product buys and assumes none. It needs the host's slot `host/<h>/proxmox-subscription` (a `stop` slot, the
+key as the vendor's shop gives it, imported by the operator), and is refused at load on a host that runs no
+`fundament.virt.proxmox` row. The node then reads the enterprise repository of pve and of Ceph and no other:
+`pvesubscription set` first, because it writes the apt login the enterprise archive answers 401 without
+(`/etc/apt/auth.conf.d/pve.conf`, `ceph.conf`), and a key the vendor does not take as active stops the run
+before a repository changes; then every copy of the free repositories goes (the product's file, a `.list`, a
+line of `sources.list`) and the enterprise sources are written; the nag patch and its apt hook are removed
+and not applied again. Without the statement a node reads `pve-no-subscription` and the nag patch applies.
+Withdrawing the statement puts the free repositories back and leaves the key set on the node.
+
+On a rented VM the install reads `pve-no-subscription` once, because the tool that sets the key comes with
+the packages; the baseline, which runs after it, switches to the enterprise repository in the same converge.
 
 ## proxmox_listeners
 
@@ -727,7 +751,8 @@ of `presence: always` keeps the old contract (started on every run).
 
 - `public/site/automation-key.pub`, committed: every bootstrap and seed writes it.
 - Hosts: class `hypervisor` or `incus-host`; on a node `interfaces`, `default_route`, `routes`, `passthrough`
-  (every function), `network_managed: false` on a cold spare; `mac_from: <port>` on a bridge whose MAC
+  (every function), `subscription: true` where the node holds a subscription, with its key imported
+  ([A subscription](#a-subscription)), `network_managed: false` on a cold spare; `mac_from: <port>` on a bridge whose MAC
   must survive a bond failover (`hwaddress ether` in its stanza).
 - A hardware row with `memory` for the memory budget; `memory_reserve` where the product's default
   (2 GiB plus a tenth of the memory, the ARC's default ceiling) is not the node's

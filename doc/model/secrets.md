@@ -126,6 +126,10 @@ derives; the finding lists it and the site acknowledges the line with that use. 
   authorized by `admin_keys` on every member and on the device; its public
   half `public/host/<h>/cluster-key.pub` is a committed site file the
   bindings read ([virt.md#virtyml](virt.md#virtyml));
+- per Proxmox node that states `subscription: true` its subscription key `host/<h>/proxmox-subscription`
+  (the `slots.yml` WHEN key `subscription`), imported: the key as the vendor's shop gives it;
+  `fundament.virt.proxmox` sets it and reads the enterprise repository
+  ([virt.md#a-subscription](../virt.md#a-subscription));
 - per converged host of a hosted-ldap site its LDAP client certificate and key
   `host/<h>/ldap-client`, a record `{certificate, key}` issued in the provider's
   console, imported (WHEN `ldap_client`: a converged host of such a site that does not run

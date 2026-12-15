@@ -188,6 +188,9 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
             problems += _roaming_problems(site, host, addrs)
         if host.network_managed and runs_row(site, host.name, PROXMOX):
             problems += wiring_problems(site, host, addrs)
+        if host.subscription and not runs_row(site, host.name, PROXMOX):
+            problems.append(f"{where}: subscription is a Proxmox node's: the host runs no "
+                            f"{PROXMOX} row")
     return problems
 
 

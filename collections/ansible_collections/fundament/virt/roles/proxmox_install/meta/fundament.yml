@@ -2,3 +2,4 @@
 # Options the profile row's binding (bind_proxmox_install) alone sets; no level may.
 bound:
   - proxmox_install_node_name
+  - proxmox_install_subscription

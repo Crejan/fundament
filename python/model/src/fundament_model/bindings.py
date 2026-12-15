@@ -956,15 +956,19 @@ def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
         # A kernel nfsd in a guest shares the node's kernel: the node's must not bind :2049.
         "proxmox_mask_nfs_server": any(shares_on(site, g, "nfs") for g in guests),
         "proxmox_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+        # The key of a node that states a subscription; none: the free repositories.
+        "proxmox_subscription_key": Lookup(f"host/{host}/proxmox-subscription")
+                                    if h.subscription else "",
     }
 
 
 def bind_proxmox_install(site: Site, host: str) -> dict[str, Any]:
     """The node's name, which is the host's own: Proxmox names a node by its hostname, and the
     hosts line mapping that name to the model's address is base's (`base_hosts_loopback` is
-    false on a hypervisor)."""
-    require_host(site, host)
-    return {"proxmox_install_node_name": host}
+    false on a hypervisor). A subscription leaves the repository to the baseline, which holds
+    the enterprise one."""
+    h = require_host(site, host)
+    return {"proxmox_install_node_name": host, "proxmox_install_subscription": h.subscription}
 
 
 def bind_container_state_datasets(site: Site, host: str) -> dict[str, Any]:

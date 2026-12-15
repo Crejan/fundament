@@ -4,8 +4,10 @@ argument_specs:
   main:
     short_description: A Proxmox node's baseline
     description:
-      - Renders /etc/network/interfaces and the resolver, rewrites the repositories to the
-        free edition before any package, removes the subscription nag, turns HA off where no
+      - Renders /etc/network/interfaces and the resolver, rewrites the repositories before any
+        package (the free edition, or, where the site states a subscription, the enterprise one
+        with the key set), removes the subscription nag where there is no subscription, turns
+        HA off where no
         cluster wants it, binds passthrough devices to vfio-pci with a merged kernel command
         line, reconciles the masquerade and forward rules, sets the pool roots' properties,
         ZFS module options and the host-wide NFS settings, and deploys the post-boot start
@@ -100,7 +102,19 @@ argument_specs:
       proxmox_ceph_release:
         type: str
         default: ceph-squid
-        description: The Ceph repository directory of the no-subscription source.
+        description: The Ceph repository directory of the source, the free or the enterprise one.
+      proxmox_subscription_key:
+        type: str
+        default: ""
+        no_log: true
+        description: >-
+          The node's subscription key, the host's proxmox-subscription slot where the site states
+          a subscription, else empty. A key is set with pvesubscription (it must be active at the
+          vendor, or the run refuses before it changes a repository), the enterprise
+          repositories of pve and Ceph are the only Proxmox ones the node reads, and the nag
+          patch with its apt hook is not applied. Without a key the free repositories and the nag
+          patch apply. Withdrawing the statement puts the free repositories back and leaves the
+          key in place. Bound.
       proxmox_bond_parameters:
         type: dict
         default:

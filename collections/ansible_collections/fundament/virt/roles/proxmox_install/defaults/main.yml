@@ -3,3 +3,4 @@
 proxmox_install_kernel: proxmox-default-kernel
 proxmox_install_packages: [proxmox-ve, postfix]
 proxmox_install_reboot_timeout: 900
+proxmox_install_subscription: false

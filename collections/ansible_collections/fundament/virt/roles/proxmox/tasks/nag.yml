@@ -1,0 +1,45 @@
+---
+- name: Deploy the nag removal script
+  ansible.builtin.copy:
+    src: fundament-pve-remove-nag
+    dest: /usr/local/bin/fundament-pve-remove-nag
+    mode: '0755'
+  notify: "proxmox: restart pveproxy"
+
+# The nag comes back with every pve-manager update.
+- name: Install the apt hook that re-patches after updates
+  ansible.builtin.copy:
+    src: no-nag-script
+    dest: /etc/apt/apt.conf.d/no-nag-script
+    mode: '0644'
+
+# The script's own test, read in a dry run too, so the patch is announced and run only
+# where the nag is back.
+- name: Look for the nag
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -l
+      - "data\\.status.*!==.*'active'"
+      - /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+      - /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.mobile.js
+  register: _proxmox_nag_seen
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Say that the real run removes the nag
+  ansible.builtin.debug:
+    msg: "fundament-pve-remove-nag patches {{ _proxmox_nag_seen.stdout_lines | join(', ') }}"
+  when:
+    - ansible_check_mode
+    - &proxmox_nag_when _proxmox_nag_seen.stdout | length > 0
+  changed_when: true
+
+- name: Remove the nag
+  ansible.builtin.command:
+    argv: [/usr/local/bin/fundament-pve-remove-nag]
+  register: _proxmox_nag
+  when: *proxmox_nag_when
+  changed_when: "'Patched' in _proxmox_nag.stdout"
+  notify: "proxmox: restart pveproxy"

@@ -1319,7 +1319,7 @@ python3-debian and python3-apt it says the real run installs them first. The cac
 anything changed; `apt_source_changed` is the caller's guard for its install. The key is fetched as
 text (`uri`, in a dry run too) and written with `copy`, which compares it: `get_url` in check mode
 sends a HEAD only and reported a changed key, and so a cache refresh, on every converged host. Callers: `mesh_peer`,
-`proxmox` (pve and ceph; the enterprise sources stay disabled by the role, another URI),
+`proxmox` (pve and ceph; the free sources, or the enterprise ones where the host states a subscription),
 `grafana`, `loki`, `promtail`, `meshcentral`, `developer`, `gnome_desktop`. `base` keeps its own
 path through the same module (`inspect`, `convert`): the distribution's sources are matched by
 archive pattern, since a mirror replaces the URI.

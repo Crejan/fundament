@@ -545,7 +545,7 @@ HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes"
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
              "planned", "os", "kernel", "console", "resolver", "realm", "serial", "board_serial",
-             "note", "roaming_uplink", "part")
+             "note", "roaming_uplink", "subscription", "part")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -629,6 +629,7 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         board_serial=_serial(c, data, "board_serial", where),
         note=c.text(data, "note", where, default=None),
         roaming_uplink=_roaming(c, data.get("roaming_uplink"), where),
+        subscription=c.flag(data, "subscription", where),
         part=c.text(data, "part", where, default=None, pattern=SITE_NAME))
 
 

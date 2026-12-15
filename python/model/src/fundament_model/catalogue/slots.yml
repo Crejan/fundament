@@ -41,6 +41,9 @@ host:
   # 2048 bits or more, `init` makes 4096.
   - {ns: host, key: cluster-key, kind: blob, gate: generate, generator: ssh-key,
      params: {type: rsa, bits: 4096}, when: {cluster_member: true}}
+  # A Proxmox node's subscription key (`subscription: true` on the host): bought by the site and
+  # imported; fundament.virt.proxmox sets it and reads the enterprise repository.
+  - {ns: host, key: proxmox-subscription, kind: text, gate: stop, when: {subscription: true}}
 
 pool:
   # A file-keyed pool's raw key: 32 random bytes, hex, delivered as a root-only file.

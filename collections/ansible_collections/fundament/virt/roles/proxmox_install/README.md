@@ -20,6 +20,9 @@ Traps:
   holds loopback only. The role compares address and gateway before and after and fails if they moved.
 - The reboot happens only while `pve-manager` is not installed, so only a host with no guest. A host that has
   Proxmox and runs the Debian kernel gets `/var/run/reboot-required` and no reboot.
+- A host that states a subscription is installed from `pve-no-subscription` all the same (the tool that sets
+  the key is a package of the install); once Proxmox is installed this role writes no repository, and the
+  baseline holds the enterprise one.
 - The key is placed while the package `proxmox-archive-keyring` is absent; the package then owns the path and
   ships another file there (three releases' keys), so the pinned checksum is the first install's alone.
 - Packages install without recommends: `grub-pc` (a second boot loader), `proxmox-firewall` (the nftables

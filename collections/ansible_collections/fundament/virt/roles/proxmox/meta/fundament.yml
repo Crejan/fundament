@@ -16,3 +16,4 @@ bound:
   - proxmox_unlock
   - proxmox_mask_nfs_server
   - proxmox_kit_prefix
+  - proxmox_subscription_key

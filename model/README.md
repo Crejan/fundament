@@ -441,6 +441,10 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   (`flavour`, `cmdline`), a CPU row (`isolated_cpus`, `cmdline`) and a hardware row (`cmdline`).
 - `network_managed` (default true): false leaves a cold spare's installer
   network alone.
+- `subscription` (default false): the host is a Proxmox node that holds a subscription; its key is the
+  host's slot `proxmox-subscription`, imported, and the node reads the enterprise repository instead of
+  `pve-no-subscription` (`../doc/virt.md#a-subscription`). Refused on a host that runs no
+  `fundament.virt.proxmox` row. No site states it until it has bought one.
 - `roaming_uplink`: `{wired, wireless, away}`, on a travelling Proxmox node: its egress uplink is
   whatever appears at a venue, taken on site by `fundament.network.roaming_uplink`, never a model
   value per venue. `wired` (false): any USB Ethernet port or tether but the home ports;

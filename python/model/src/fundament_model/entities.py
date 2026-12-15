@@ -756,6 +756,9 @@ class Host:
     board_serial: str | None = None
     note: str | None = None  # `notes`
     roaming_uplink: RoamingUplink | None = None
+    # A Proxmox node that holds a subscription: its key is the host's slot, and the node reads
+    # the enterprise repository instead of the free one. Money is the site's to state.
+    subscription: bool = False
     # The part of the site the host file belongs to (`part: <name>`): the site's load leaves
     # the host out, that part's load takes it; None: the site's own.
     part: str | None = None

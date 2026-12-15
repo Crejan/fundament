@@ -63,7 +63,7 @@ ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wiregua
 NESTED = ("provider", "account", "receiver")
 WHEN_KEYS = ("backend", "active", "key", "auth", "managed", "become", "password", "estate",
              "param", "protocol", "target", "realm_member", "cluster_member", "carrier",
-             "ldap_client",
+             "ldap_client", "subscription",
              # hosted-dir: engine (the site's IdP) or external (a provider's issuer);
              # groups_api and kind, a provider entry's fields
              "issuer", "groups_api", "kind",

@@ -95,6 +95,12 @@ The account keys expire after a year (`expiry_days`): the yearly rotation is thi
 | `host/HOST/join-password` | new value, converge the directory, then HOST | arms an entry that holds no keytab; a joined host never reads it | none. A joined host's keytab: [replace-host.md](replace-host.md) |
 | `host/HOST/ldap-client` | import (a record `{certificate, key}`), converge HOST | installs the pair, restarts SSSD | issue the pair in the provider's console first, revoke the old one there last |
 
+## Proxmox subscription key
+
+| Slot | Run | The run does | By hand |
+|---|---|---|---|
+| `host/HOST/proxmox-subscription` | import (the key as the shop gives it), converge HOST | sets the key where the node holds another or none, and refuses before it changes a repository if the vendor does not take it as active | buy the key for the node's socket count first |
+
 ## Disk passphrase
 
 `host/HOST/disk-passphrase`. **Hand step; the product does not carry it out.** The

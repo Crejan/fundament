@@ -124,6 +124,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "the role requires a host that resolves through resolved's stub, so the unit runs",
     ("storage.zfs_pool", "Enable zfs-load-key"):
         "the unit ships with ZFS, on a host whose pool the operator created",
+    ("virt.proxmox", "Install the libraries the free repositories are read with"):
+        "python3-debian and python3-apt are Debian's own, no vendor source needed",
     ("virt.proxmox", "Install the node's packages"):
         "python3 and python3-proxmoxer are Debian's own, no vendor source needed",
     ("linux.unattended_updates", "Ask whether update-notifier-common has a candidate"):
@@ -216,6 +218,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         "failed_when false: a missing openssl reads as no certificate",
     ("virt.proxmox", "Look for the nag"): "grep ships with the base system",
     ("virt.proxmox", "Read the node config"): "pvenode ships with Proxmox VE",
+    **{("virt.proxmox", name): "pvesubscription ships with Proxmox VE, which proxmox converged"
+       for name in ("Read the node's subscription", "Read the node's subscription again")},
     ("virt.proxmox_cluster", "Read the cluster state"): "pvecm ships with Proxmox VE",
     ("virt.proxmox_cluster", "Resolve every member's name"): "getent ships with the C library",
     ("virt.proxmox_cluster", "Read the members present"): "pvecm ships with Proxmox VE",

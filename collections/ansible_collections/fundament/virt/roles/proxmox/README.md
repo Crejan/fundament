@@ -1,13 +1,20 @@
 # proxmox
 
-A Proxmox node's baseline: `/etc/network/interfaces` and the resolver, free-edition repositories
-before any package, the nag, HA off, passthrough (IOMMU by CPU vendor, bootloader by `stat`, merged
+A Proxmox node's baseline: `/etc/network/interfaces` and the resolver, repositories before any package
+(the free edition, or the enterprise one where the host states a subscription), the nag, HA off, passthrough (IOMMU by CPU vendor, bootloader by `stat`, merged
 command line, VFIO ids read with `lspci`), masquerade and forward rules, pool root properties, ZFS
 module options, the host-wide NFS settings, the post-boot `fundament-guests-up` of a
 passphrase-keyed pool.
 
 Inputs: bound from the model (`bind_proxmox`); `proxmox_zfs_arc_max`, `proxmox_packages` and
 `proxmox_vfio_disable_vga` per host.
+
+A subscription (`proxmox_subscription_key`, the host's `proxmox-subscription` slot, non-empty only where the
+host states one): `pvesubscription set` first (it writes the apt login the enterprise archive needs), a key
+the vendor does not take as active stops the run before a repository changes, then the enterprise sources of
+pve and Ceph are the only Proxmox ones left, and the nag patch and its apt hook are gone. The key is an
+argument of the vendor's tool, so it is in the process list for the second the call takes. Withdrawing the
+statement restores the free repositories and the patch; the key stays set on the node.
 
 Traps: never `systemctl restart networking` (it detaches every guest; `ifreload -a` is the handler).
 On a node with a roaming uplink the default route's bridge ignores its routes without carrier, so

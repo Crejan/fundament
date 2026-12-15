@@ -222,6 +222,8 @@
     mode: "0644"
   when: proxmox_install_keyring_package not in _proxmox_install_have
 
+# A node with a subscription reads the enterprise repository, the baseline's: once Proxmox is
+# there the baseline holds it, and this role must not write the free one back beside it.
 - name: Configure the Proxmox no-subscription repository
   ansible.builtin.include_role:
     name: fundament.linux.apt_source
@@ -231,6 +233,12 @@
     apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
     apt_source_components: ["{{ proxmox_install_component }}"]
     apt_source_keyring: "{{ proxmox_install_keyring }}"
+  when: not proxmox_install_subscription or 'pve-manager' not in _proxmox_install_have
+
+- name: Leave the repository to the baseline
+  ansible.builtin.set_fact:
+    apt_source_changed: false
+  when: proxmox_install_subscription and 'pve-manager' in _proxmox_install_have
 
 - name: Say that a dry run cannot read the packages of a repository it would add
   ansible.builtin.debug:

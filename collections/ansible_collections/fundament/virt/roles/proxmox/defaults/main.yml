@@ -17,6 +17,7 @@ proxmox_unlock: {}
 proxmox_mask_nfs_server: false
 proxmox_kit_prefix: ""
 proxmox_ceph_release: ceph-squid
+proxmox_subscription_key: ""
 proxmox_bond_parameters:
   mode: 802.3ad
   lacp-rate: fast

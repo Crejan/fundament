@@ -19,6 +19,13 @@ argument_specs:
         type: str
         required: true
         description: The node's name, the host's own; the hostname must already be it. Bound.
+      proxmox_install_subscription:
+        type: bool
+        default: false
+        description: The site states a subscription for the node. The install still reads the
+          pve-no-subscription repository while Proxmox is not installed (the key is set with a
+          Proxmox tool, which the packages bring); once it is, the baseline holds the enterprise
+          repository and this role leaves the repository alone. Bound.
       proxmox_install_kernel:
         type: str
         default: proxmox-default-kernel

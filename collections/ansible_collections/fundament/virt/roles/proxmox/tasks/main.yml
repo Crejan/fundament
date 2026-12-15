@@ -5,16 +5,7 @@
 - name: Network
   ansible.builtin.include_tasks: network.yml
 
-# Repositories first: a fresh node has only the enterprise source, which answers 401, so the
-# cache holds no candidate and every package name below fails to resolve.
-- name: Disable the PVE enterprise repository
-  ansible.builtin.lineinfile:
-    path: /etc/apt/sources.list.d/pve-enterprise.sources
-    regexp: '^Enabled:'
-    line: 'Enabled: false'
-    create: false
-  failed_when: false
-
+# A Ceph source of another name is a stray of either edition.
 - name: Find the Ceph sources
   ansible.builtin.find:
     paths: /etc/apt/sources.list.d
@@ -31,27 +22,16 @@
   loop_control:
     label: "{{ item.path }}"
 
-# The packaged keyring; an older copy of either repository (a .list, a line of sources.list)
-# is retired by URI and suite.
-- name: Configure the PVE no-subscription repository
-  ansible.builtin.include_role:
-    name: fundament.linux.apt_source
-  vars:
-    apt_source_name: proxmox
-    apt_source_uris: [http://download.proxmox.com/debian/pve]
-    apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
-    apt_source_components: [pve-no-subscription]
-    apt_source_keyring: /usr/share/keyrings/proxmox-archive-keyring.gpg
+# Repositories first: a fresh node has only the enterprise source, which answers 401, so the
+# cache holds no candidate and every package name below fails to resolve. A node with a
+# subscription reads that source, and no other; the others read the free one.
+- name: Repositories of a node with a subscription
+  ansible.builtin.include_tasks: subscription.yml
+  when: proxmox_subscription_key | length > 0
 
-- name: Configure the Ceph no-subscription repository
-  ansible.builtin.include_role:
-    name: fundament.linux.apt_source
-  vars:
-    apt_source_name: ceph
-    apt_source_uris: ["http://download.proxmox.com/debian/{{ proxmox_ceph_release }}"]
-    apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
-    apt_source_components: [no-subscription]
-    apt_source_keyring: /usr/share/keyrings/proxmox-archive-keyring.gpg
+- name: Repositories of a node without one
+  ansible.builtin.include_tasks: free_repositories.yml
+  when: proxmox_subscription_key | length == 0
 
 - name: Install the node's packages
   ansible.builtin.apt:
@@ -60,50 +40,11 @@
     update_cache: true
     cache_valid_time: 3600
 
-- name: Deploy the nag removal script
-  ansible.builtin.copy:
-    src: fundament-pve-remove-nag
-    dest: /usr/local/bin/fundament-pve-remove-nag
-    mode: '0755'
-  notify: "proxmox: restart pveproxy"
-
-# The nag comes back with every pve-manager update.
-- name: Install the apt hook that re-patches after updates
-  ansible.builtin.copy:
-    src: no-nag-script
-    dest: /etc/apt/apt.conf.d/no-nag-script
-    mode: '0644'
-
-# The script's own test, read in a dry run too, so the patch is announced and run only
-# where the nag is back.
-- name: Look for the nag
-  ansible.builtin.command:
-    argv:
-      - grep
-      - -l
-      - "data\\.status.*!==.*'active'"
-      - /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
-      - /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.mobile.js
-  register: _proxmox_nag_seen
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Say that the real run removes the nag
-  ansible.builtin.debug:
-    msg: "fundament-pve-remove-nag patches {{ _proxmox_nag_seen.stdout_lines | join(', ') }}"
-  when:
-    - ansible_check_mode
-    - &proxmox_nag_when _proxmox_nag_seen.stdout | length > 0
-  changed_when: true
-
-- name: Remove the nag
-  ansible.builtin.command:
-    argv: [/usr/local/bin/fundament-pve-remove-nag]
-  register: _proxmox_nag
-  when: *proxmox_nag_when
-  changed_when: "'Patched' in _proxmox_nag.stdout"
-  notify: "proxmox: restart pveproxy"
+# Without a subscription the web interface asks for one at every login; the patch removes the
+# question. With one there is nothing to remove, and the patch's apt hook is gone.
+- name: The subscription nag of a node without a subscription
+  ansible.builtin.include_tasks: nag.yml
+  when: proxmox_subscription_key | length == 0
 
 - name: Disable the HA services
   ansible.builtin.systemd:

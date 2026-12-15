@@ -1,0 +1,139 @@
+---
+# A node with a subscription: the key is set first, because pvesubscription writes the apt login
+# (/etc/apt/auth.conf.d/pve.conf, and ceph.conf for the Ceph archives) the enterprise source
+# answers 401 without; then the enterprise sources are written, and only then the free ones go,
+# so a key the vendor refuses leaves the node on the repository it had.
+
+- name: Name the key
+  ansible.builtin.set_fact:
+    _proxmox_subscription_key: "{{ proxmox_subscription_key | trim }}"
+  no_log: true
+
+# The vendor's own pattern (pve<sockets><level>-<serial>, an arm64 key with `-arm-` before the
+# serial), so a stray line in the imported file is refused before it reaches a command.
+- name: Refuse a value that is no Proxmox VE subscription key
+  ansible.builtin.assert:
+    that: _proxmox_subscription_key is match('pve[1248][cbsp]-(arm-)?[0-9a-f]{10}\Z')
+    fail_msg: >-
+      the subscription slot of {{ inventory_hostname }} holds no Proxmox VE key
+      (pve<sockets><level>-<serial>); import the key from the vendor's shop with
+      fundament secret put host/{{ inventory_hostname }}/proxmox-subscription
+  no_log: true
+
+# `get` prints `status:` and `key:` lines from /etc/subscription, which the node updates daily
+# against the vendor. A node that has no pvesubscription yet (a dry run of a first run) answers
+# a failed command, read as no subscription.
+- name: Read the node's subscription
+  ansible.builtin.command:
+    argv: [pvesubscription, get]
+  register: _proxmox_subscription
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Judge whether the key is set and active
+  ansible.builtin.set_fact:
+    _proxmox_subscription_set: >-
+      {{ _proxmox_subscription.rc | default(1) == 0
+         and ('key: ' ~ _proxmox_subscription_key) in _proxmox_subscription.stdout_lines
+         and 'status: active' in _proxmox_subscription.stdout_lines }}
+  no_log: true
+
+- name: Say that the real run sets the subscription key
+  ansible.builtin.debug:
+    msg: "pvesubscription set: the node's subscription key is not set or not active"
+  when:
+    - ansible_check_mode
+    - not _proxmox_subscription_set
+  changed_when: true
+
+# The key is an argument of the vendor's tool, which has no other way in: it is in the process
+# list for the second the call takes.
+- name: Set the subscription key
+  ansible.builtin.command:
+    argv: [pvesubscription, set, "{{ _proxmox_subscription_key }}"]
+  when: not _proxmox_subscription_set
+  changed_when: true
+  no_log: true
+
+- name: Read the node's subscription again
+  ansible.builtin.command:
+    argv: [pvesubscription, get]
+  register: _proxmox_subscription_after
+  changed_when: false
+  check_mode: false
+  no_log: true
+  when: not (ansible_check_mode or _proxmox_subscription_set)
+
+# The vendor answers `set` with a status: notfound, invalid, expired or suspended leave the
+# node on the repository it had, and the run says what the vendor said.
+- name: Refuse a key the vendor does not take as active
+  ansible.builtin.assert:
+    that: "'status: active' in _proxmox_subscription_after.stdout_lines"
+    fail_msg: >-
+      the vendor does not take the subscription key of {{ inventory_hostname }} as active:
+      {{ _proxmox_subscription_after.stdout_lines | select('match', '(status|message): ')
+         | join('; ') }}
+  when: not (ansible_check_mode or _proxmox_subscription_set)
+
+# The libraries apt_sources reads the sources with; fundament.linux.apt_source installs the same
+# ones, but only when it is included, and the free copies go before that.
+- name: Install the libraries the free repositories are read with
+  ansible.builtin.apt:
+    name: [python3-debian, python3-apt]
+    state: present
+
+# Every copy of the free repositories goes: the product's file of the Proxmox one, and a .list
+# or a line another tool wrote. The free Ceph source shares its file with the enterprise one,
+# which replaces it below. Before the enterprise sources are written, so the cache refresh that
+# follows them holds the enterprise repositories alone.
+- name: Retire every copy of the free repositories
+  fundament.linux.apt_sources:
+    uris: ["{{ item.uri }}"]
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    signed_by: /usr/share/keyrings/proxmox-archive-keyring.gpg
+    own_file: "/etc/apt/sources.list.d/{{ item.file }}"
+    state: claim
+  loop:
+    - {uri: http://download.proxmox.com/debian/pve, file: proxmox.sources}
+    - {uri: "http://download.proxmox.com/debian/{{ proxmox_ceph_release }}", file: ceph.sources}
+  loop_control:
+    label: "{{ item.uri }}"
+  register: _proxmox_free_claimed
+
+- name: Remove the product's file of the no-subscription repository
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/proxmox.sources
+    state: absent
+  register: _proxmox_free_removed
+
+- name: Configure the PVE enterprise repository
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: pve-enterprise
+    apt_source_uris: [https://enterprise.proxmox.com/debian/pve]
+    apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
+    apt_source_components: [pve-enterprise]
+    apt_source_keyring: /usr/share/keyrings/proxmox-archive-keyring.gpg
+
+- name: Configure the Ceph enterprise repository
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: ceph
+    apt_source_uris: ["https://enterprise.proxmox.com/debian/{{ proxmox_ceph_release }}"]
+    apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
+    apt_source_components: [enterprise]
+    apt_source_keyring: /usr/share/keyrings/proxmox-archive-keyring.gpg
+
+# The node asks for nothing now, so the patch of the web interface is not applied again after an
+# update. The pages it patched stay as they are until the package that ships them is replaced.
+- name: Remove the nag patch and the apt hook that applies it
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/apt.conf.d/no-nag-script
+    - /usr/local/bin/fundament-pve-remove-nag
