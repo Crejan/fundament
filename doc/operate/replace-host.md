@@ -71,10 +71,49 @@ fundament converge --limit <host>
   `fundament names retire <old> --went-to <where> --apply`
   ([../enroll.md#names](../enroll.md#names)).
 - `fundament check`, `fundament flows`, `--apply`, commit.
-- The converge never deletes what it no longer derives: the old host's reservations, names and
-  rules stay on the appliance until removed there by hand ([../enroll.md#adopt](../enroll.md#adopt),
-  traps). Its refs stay in the store; `fundament secret check` lists them as orphans, and the
-  operator removes them with `rm`.
+- What the old host leaves on other hosts and in the store is listed below: most of it the next
+  converge of its holder removes, the rest stays until removed by hand. Its refs stay in the
+  store; `fundament secret check` lists them as orphans, and the operator removes them with `rm`.
+
+## What a departed host leaves behind
+
+The model refuses a site in which anything still names the host (a service's `provided_by`, a
+flow, a WireGuard peer, a placement, a dataset mount), so the edit that removes it also removes
+every reference, and what the other hosts derive for it disappears from their inputs at once. Then
+a converge of the holder either rewrites what it holds whole, or only adds. Read from the roles at
+the landed `agent/main`; the appliance row also by rendering the fixture site with and without a
+host and comparing the derived items.
+
+Gone with the converge of its holder, because the role writes the whole file or corrects the list:
+
+| What | Held by | How |
+|---|---|---|
+| Scrape target and its rule pack | the metrics server | `prometheus.yml` and `rules/*.yml` are templates; a pack no longer active is deleted |
+| Export to the host | an NFS server | `/etc/exports` is a template |
+| A peer of a tunnel | the other end of a WireGuard interface | `wg.conf` is a template, a changed file restarts the tunnel ([../network.md](../network.md)) |
+| The host in a backup job's guest list | the Proxmox node holding the job | `vzdump_job_plan` corrects the job |
+| Known-hosts line of the backup and `place` roles | the backup client, the workstation | the file is a template |
+| The host's scan inventory | the vulnerability scan host | the directory of a host no longer scanned is deleted |
+| A WireGuard peer replayed at run time | a cloud node's anchor | `node_anchor` removes the peers its own state file lists |
+
+Stays until removed by hand or by an explicit input:
+
+| What | Held by | Why it stays |
+|---|---|---|
+| DHCP reservation, Unbound override per live name, rules, aliases, NAT and forwards derived for the host | the appliance | `opnsense_plan` only creates and updates; nothing is pruned ([../enroll.md#adopt](../enroll.md#adopt), traps) |
+| An allow rule for a flow that named the host, once the flow is removed | every host with `ufw_base` | ufw is additive: `ufw delete` by hand ([../linux.md](../linux.md)) |
+| The host's entry and its hostgroup memberships | the directory | binds only add; `ipa host-del` and `ipa hostgroup-remove-member` by hand ([../identity.md](../identity.md)) |
+| The host's key line in `/root/.ssh/known_hosts` | a Proxmox cluster node | the `known_hosts` module only adds |
+| The host's line in `/root/.ssh/known_hosts_inventory_pull` | the vulnerability scan host | pinned on the first pull, never rewritten |
+| The host's records in a public DNS zone | the cloud DNS provider | a set that vanishes from the model stays until the role's `remove` input lists it; no binding feeds that input from the model |
+| The container or VM of a guest | its node | the guest roles loop over the modelled guests only and destroy nothing |
+| The instance and its volumes of a cloud node | the cloud provider | `fundament.cloud.delete_cloud_vm` deletes them and is run on purpose |
+| A mesh peer, setup key or group of a NetBird account | the mesh provider | `mesh_inventory` only reads the account and reports what the model does not derive |
+
+The converge's `--check` of the appliance and of a ufw host reports nothing for an item it no longer
+derives, so no plan shows these before the removal. Not looked at: the appliance's rules and aliases
+derived from a flow that named the host (the fixture hosts that carry such a flow cannot be
+removed without removing the flow too), and the roles of other collections than those named.
 
 ## Who does what
 
