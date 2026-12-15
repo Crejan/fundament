@@ -204,14 +204,15 @@ def test_a_site_with_hand_written_pages_loads(copy):
 
 @pytest.mark.parametrize("new, problem", [
     ("", "site example: missing release"),
-    ("release: 0.6\n", 'release 0.6 is a number; quote the pin (release: "0.6")'),
-    ("release: 0.10\n", 'release 0.1 is a number; quote the pin'),
-    ("release: v0.6\n", "release 'v0.6' is not a valid name"),
+    ("release: 0.7\n", 'release 0.7 is not an exact release; write the release the site runs on, '
+                      'quoted, as three numbers: release: "0.7.0"'),
+    ('release: "0.7"\n', "release '0.7' is not an exact release"),
+    ('release: "v0.7.0"\n', "release 'v0.7.0' is not an exact release"),
 ])
-def test_the_release_pin_is_a_quoted_major_minor(site, copy, new, problem):
-    """cli-iface: the site names the product release it is written against; YAML would read
-    an unquoted 0.10 as 0.1, so a number is refused by name."""
-    assert site.info.release == "0.7"
-    copy.replace("site.yml", 'release: "0.7"\n', new)
+def test_the_release_pin_is_the_exact_release_quoted(site, copy, new, problem):
+    """cli-iface: the site names the exact product release it runs on; another shape is
+    refused and says what to write."""
+    assert site.info.release == "0.7.0"
+    copy.replace("site.yml", 'release: "0.7.0"\n', new)
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy.load()

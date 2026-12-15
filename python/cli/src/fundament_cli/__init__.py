@@ -1,5 +1,7 @@
-"""The `fundament` command, a site's interface: `fundament <command> [--site DIR] [args]`, one
-command per entry point; a command that works on a site takes it as `--site DIR`.
+"""The `fundament` command, a site's interface: `fundament [--other-release] <command> [--site
+DIR] [args]`, one command per entry point; a command that works on a site takes it as `--site
+DIR`. `--other-release` lets the run go on against a fundament that is not the release the
+site pins, with a warning.
 
 A package registers a command in the group `fundament.commands` as a callable taking the
 remaining argv and returning an exit code. It stays a dispatcher, so a command's package owns
@@ -21,7 +23,7 @@ def _commands() -> dict[str, object]:
 
 def _usage(stream) -> None:
     names = sorted(_commands())
-    print("usage: fundament <command> [--site DIR] [args]", file=stream)
+    print("usage: fundament [--other-release] <command> [--site DIR] [args]", file=stream)
     print(f"commands: {', '.join(names) or 'none installed'}", file=stream)
 
 
@@ -35,9 +37,21 @@ def main(argv: list[str] | None = None) -> int:
 
         print(identity())
         return 0
-    command = _commands().get(argv[0])
+    from .converge import release
+
+    other = argv[0] == release.OTHER_RELEASE
+    if other:
+        argv = argv[1:]
+    command = _commands().get(argv[0]) if argv else None
     if command is None:
-        print(f"fundament: unknown command {argv[0]!r}", file=sys.stderr)
+        print(f"fundament: unknown command {argv[0] if argv else ''!r}", file=sys.stderr)
         _usage(sys.stderr)
         return USAGE
-    return int(command.load()(argv[1:]) or 0)
+    release.ask_other_release(other)
+    try:
+        return int(command.load()(argv[1:]) or 0)
+    finally:
+        # The last line of the run, after its report, so a pasted run ends on it.
+        for line in release.warned():
+            print(f"warning: {line}", file=sys.stderr, flush=True)
+        release.ask_other_release(False)

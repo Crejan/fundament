@@ -52,6 +52,27 @@ def tmp_path(tmp_path: Path):
 
 
 @pytest.fixture(autouse=True)
+def the_source_tree_is_the_release_a_site_pins():
+    """A run from the checkout is no release, so no fixture site could pin it; here it is the
+    release of its own version, and a pin of another version differs as it does for a build.
+    The tests of the pin itself put the real check back (`release.why_not_release` as imported
+    by their module)."""
+    from fundament_cli.converge import release
+
+    real = release.why_not_release
+
+    def tree(wanted=None):
+        if wanted is None:
+            return real()
+        return [] if wanted == release.installed() else [f"another release than {wanted}"]
+
+    # Its own patcher: a test that calls `monkeypatch.undo()` leaves this one in place.
+    with pytest.MonkeyPatch.context() as patcher:
+        patcher.setattr(release, "why_not_release", tree)
+        yield
+
+
+@pytest.fixture(autouse=True)
 def no_test_looks_below_the_operators_secrets():
     """The look itself raises; this fails the test that swallowed it."""
     home_guard.reached.clear()

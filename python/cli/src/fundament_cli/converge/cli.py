@@ -9,8 +9,9 @@ product checkout that is not the operator's clean `main` (a guard, decision 40).
 ansible-playbook argument passes: the caller cannot extend the configuration.
 
 Exit: 0 ok; 1 a host failed or was unreachable, or a play or load error; 2 usage or
-refused (the site's release pin among it); 3 the automation key or a `stop` slot is
-missing; 4 the store or the site's run lock is locked, denied or unreachable.
+refused (the site's release pin among it, unless `fundament --other-release` asks); 3 the
+automation key or a `stop` slot is missing; 4 the store or the site's run lock is locked,
+denied or unreachable.
 """
 
 from __future__ import annotations
@@ -455,6 +456,9 @@ def run_playbook(site_text: str, facts: dict[str, Any],
     info = loaded(load_site_info, loaded_at(site_dir, part))
     if refusal := release.pin_refusal(info.release):
         raise Refused(refusal)
+    if warning := release.pin_warning(info.release):
+        facts.setdefault("warnings", []).append(warning)
+        say(f"warning: {warning}\n")
     settings = load_run_settings(info, site_dir, outside=outside)
     if not settings.store_refresh:
         facts["store_refresh"] = (f"skipped: store_refresh = false in {settings.file}; the "
@@ -497,6 +501,8 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             keys = host_keys(site)
             out.mkdir(mode=0o700)
             facts.update(run_id=rid, output=str(out), log=str(out / LOG))
+            if warning:
+                (out / LOG).write_text(f"warning: {warning}\n", encoding="utf-8")
             write_config(run, out, root, tools["ssh"], plan.output)
             plan.write(run)
             # The view from the snapshot; public halves the gate writes go to the checkout.

@@ -128,8 +128,8 @@ def test_another_release_is_a_finding_naming_both(site, monkeypatch, capsys):
     monkeypatch.setattr(release, "installed", lambda: "0.8.1")
     assert check_cmd.main(["--site", str(site)]) == 1
     out = capsys.readouterr().out
-    assert out.startswith('release: site.yml release "0.7"')
-    assert "fundament-cli 0.8.1 (release 0.8)" in out and 'set release: "0.8"' in out
+    assert out.startswith('release: site.yml release "0.7.0", installed fundament 0.8.1 (')
+    assert "another release than 0.7.0" in out
 
 
 def test_the_hand_written_layout_is_listed_never_refused(site, capsys):
@@ -218,11 +218,6 @@ def test_site_makefile_check_runs_flows_after_findings(tmp_path):
     (bin_dir / "fundament").chmod(0o755)
     assert _make("check", site, bin_dir).returncode != 0
     assert calls.read_text().splitlines() == ["check", "flows"]
-
-
-def test_a_patch_within_the_minor_passes(site, monkeypatch):
-    monkeypatch.setattr(release, "installed", lambda: "0.7.9")
-    assert check_cmd.main(["--site", str(site)]) == 0
 
 
 @pytest.mark.parametrize("argv", [["--rolesout", "x"], ["a", "b"]])

@@ -129,8 +129,8 @@ from .yamlio import MAX_BYTES, load_budget, read_yaml
 AUTOMATION_KEY = "site/automation-key"
 
 _REALM = re.compile(r"[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?(\.[A-Z0-9]([A-Z0-9-]*[A-Z0-9])?)+")
-# cli-iface: the release pin, major.minor of a fundament-cli version, quoted ("0.10" is not 0.1).
-RELEASE = re.compile(r"[0-9]+\.[0-9]+")
+# cli-iface: the release pin, the exact release of the product, quoted ("0.7.0").
+RELEASE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 
 def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
@@ -181,9 +181,9 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
     if data.get("secrets") is not None:
         secrets = parse_config(data["secrets"], where, c.problems)
     release = data.get("release")
-    if isinstance(release, int | float) and not isinstance(release, bool):
-        c.add(f"{where}: release {release!r} is a number; quote the pin (release: \"{release}\"), "
-              "since YAML reads 0.10 as 0.1")
+    if release is not None and not (isinstance(release, str) and RELEASE.fullmatch(release)):
+        c.add(f"{where}: release {release!r} is not an exact release; write the release the "
+              "site runs on, quoted, as three numbers: release: \"0.7.0\"")
         release = None
     else:
         release = c.text(data, "release", where, pattern=RELEASE)

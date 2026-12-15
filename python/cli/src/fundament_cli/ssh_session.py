@@ -223,6 +223,9 @@ def session(site_text: str | None, host: str, record: dict[str, Any],
         info = loaded(load_site_info, where)
         if refusal := release.pin_refusal(info.release):
             raise Refused(refusal)
+        if warning := release.pin_warning(info.release):
+            record.setdefault("warnings", []).append(warning)
+            print(f"warning: {warning}", file=sys.stderr, flush=True)
         settings = load_run_settings(info, site_dir, outside=outside)
         tools = ssh.resolve_tools()
     sid = run_id()

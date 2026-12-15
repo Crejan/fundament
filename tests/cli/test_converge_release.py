@@ -276,15 +276,6 @@ def test_a_role_in_a_collection_without_metadata_is_refused(release_root):
 # -- the release pin and the tool install (cli-iface) ------------------------------
 
 
-def test_the_pin_is_major_minor_and_a_patch_within_it_passes(monkeypatch):
-    assert release.pin_of("0.6.3") == "0.6" and release.pin_of("1.0") == "1.0"
-    monkeypatch.setattr(release, "installed", lambda: "0.6.3")
-    assert release.pin_refusal("0.6") is None
-    refusal = release.pin_refusal("0.5")
-    assert refusal.startswith('site.yml release "0.5"')
-    assert "fundament-cli 0.6.3 (release 0.6)" in refusal and 'set release: "0.6"' in refusal
-
-
 def _index_unreachable(env: dict[str, str]) -> str | None:
     """Why the package index uv installs from cannot be reached, or None when it answers: the
     network decides, not uv's wording, which differs between a sandbox's proxy, no route

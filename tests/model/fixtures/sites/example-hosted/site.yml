@@ -2,7 +2,7 @@
 # directory server, no IdP engine: hosts read the provider's LDAP, web services sign in
 # at the provider's issuer.
 name: example-hosted
-release: "0.7"
+release: "0.7.0"
 base_domain: example.org
 realm: EXAMPLE.ORG
 providers:

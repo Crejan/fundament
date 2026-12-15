@@ -2,11 +2,13 @@
 
 *Task.*
 
-`site.yml` `release` names the product release the site is written against: the major.minor of
-`fundament --version`, quoted (`release: "0.7"`). `converge` and `play` refuse another
-major.minor with exit 2 before the store opens; `check` lists it as a `release:` line. Another
-patch of the same major.minor passes. Nothing moves the pin for you, and no flag accepts an
-older release ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)).
+`site.yml` `release` names the exact product release the site runs on, the version of
+`fundament --version`, quoted (`release: "0.7.0"`). `converge`, `play` and every verb that opens
+the store or reaches a host refuse another version, and the same version from a build that is
+no release, with exit 2 before the store opens; `check` lists it as a `release:` line. To run
+the site on another fundament state on purpose, `fundament --other-release <command> ...` goes
+on and warns, in its first and last line and in its record. Nothing moves the pin for you
+([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)).
 
 ## Files
 
@@ -35,7 +37,7 @@ Commit the pin, the lock and the adaptations together; the message names the pro
 `fundament --version` printed: `repinned to <commit>`. That line is where the site records the
 commit it was read against, not its README
 ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)). A new build of the same
-major.minor moves no pin: where the site adapts to one all the same, its commit says
+version moves no pin: where the site adapts to one all the same, its commit says
 `repinned to <commit>` too.
 
 ## What a repin brings

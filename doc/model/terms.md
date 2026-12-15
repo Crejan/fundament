@@ -148,7 +148,7 @@ Field lists: [model/README.md](../../model/README.md).
 | ref | the one name of a secret | [secrets.md](secrets.md) |
 | relation | one implicit flow seen as the fact it states, a source reaching a target, which a declared row may hold | [policy.md#declared-implicit-rendered](policy.md#declared-implicit-rendered) |
 | rendered flows | every flow but the implicit ones not applied: what every renderer reads | [policy.md#declared-implicit-rendered](policy.md#declared-implicit-rendered) |
-| release pin | `site.yml` `release`, the major.minor a site is written against | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) |
+| release pin | `site.yml` `release`, the exact release a site runs on | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) |
 | role | an Ansible role of a collection, with its declared options | [roles.md#how-a-host-gets-its-roles-and-their-inputs](roles.md#how-a-host-gets-its-roles-and-their-inputs) |
 | role list | the roles a host runs, in order, from its classes' profiles | [roles.md#the-role-list](roles.md#the-role-list) |
 | runner | the `fundament converge` or `fundament play` process | [Base terms](#base-terms) |

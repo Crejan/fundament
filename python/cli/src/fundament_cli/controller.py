@@ -159,11 +159,10 @@ def _open(site_dir: Path) -> Any:
 
 def _release(site) -> Line:
     pinned = site.info.release
-    if refusal := release.pin_refusal(pinned):
-        return Line("release", refusal, f"install a fundament-cli {pinned} release on this "
+    if difference := release.pin_difference(pinned):
+        return Line("release", difference, f"install the fundament {pinned} release on this "
                     "controller, or move the site's pin")
-    return Line("release", f"fundament-cli {release.installed()} matches the site's pin "
-                f"{pinned}")
+    return Line("release", f"fundament {release.installed()} is the release the site pins")
 
 
 def _program(what: str, path: str, shown: str | None = None,

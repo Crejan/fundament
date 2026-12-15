@@ -1,7 +1,7 @@
 """The installed release the runner ships with: its collection root, its product docs, its
 source checkout when it runs from one, the docs extra's site builder, the versions it
 reports, the commit it was built from and whether that is the release, the ansible-core
-floor (runner brief B2, B5), and the site's release pin against its own version (cli-iface).
+floor (runner brief B2, B5), and the site's release pin against this build (cli-iface).
 """
 
 from __future__ import annotations
@@ -205,7 +205,7 @@ def why_not_release(wanted: str | None = None) -> list[str]:
     else, a source tree included, says why it is none."""
     found = installed()
     if wanted is not None and wanted != found:
-        return [f"this is fundament {found}, not {wanted}"]
+        return [f"another release than {wanted}"]
     built = build_record()
     if built is None:
         return ["a source tree, no build commit"]
@@ -232,23 +232,56 @@ def identity() -> str:
     return f"fundament {installed()} ({text})"
 
 
-def pin_of(text: str) -> str:
-    """A version's release pin, its major.minor: what a site writes in `site.yml release`."""
-    major, minor, *_ = (*Version(text).release, 0)
-    return f"{major}.{minor}"
+# A run against another fundament state is asked for on the run (`fundament --other-release
+# <command> ...`, read by the dispatcher), never by a field of the site, so nothing
+# experimental stays committed.
+OTHER_RELEASE = "--other-release"
+_asked = False
+_warned: list[str] = []
+
+
+def ask_other_release(asked: bool) -> None:
+    """The dispatcher's word for the run: whether a build other than the site's pin may run."""
+    global _asked
+    _asked = asked
+    _warned.clear()
+
+
+def pin_difference(pinned: str) -> str | None:
+    """How this build differs from the release the site pins, or None where it is that
+    release: the pin, the installed version and commit, and why it is no such release."""
+    if not (why := why_not_release(pinned)):
+        return None
+    built = build_record()
+    commit = built["commit"] if built else "no build commit"
+    return (f'site.yml release "{pinned}", installed fundament {installed()} ({commit}): '
+            + ", ".join(why))
 
 
 def pin_refusal(pinned: str) -> str | None:
-    """Why the site's `release` pin and this fundament-cli disagree, or None: a site is
-    written against one major.minor of the product, and another one may read its files
-    differently or run other roles; a patch within the minor passes. The site moves the pin
-    by hand after reading the release's changes (doc/converge/index.md)."""
-    found = installed()
-    if pin_of(found) == pinned:
+    """Why the run may not go on against the site's pin, or None where this build is the
+    release it pins or the run asked for another fundament state (`pin_warning`). The site
+    moves its pin by hand after reading the release's changes (doc/operate/repin.md)."""
+    if (found := pin_difference(pinned)) is None or _asked:
         return None
-    return (f"site.yml release \"{pinned}\": the site is written against fundament {pinned}, "
-            f"this is fundament-cli {found} (release {pin_of(found)}); read the release's "
-            f"changes, adapt the site, then set release: \"{pin_of(found)}\"")
+    return (f"{found}; a run takes the release it pins: install fundament {pinned}, or run "
+            f"it all the same with `fundament {OTHER_RELEASE} <command> ...`, which warns")
+
+
+def pin_warning(pinned: str) -> str | None:
+    """The warning of a run that asked for another fundament state and got one, or None; the
+    run says it first, in its record and last (`warned`)."""
+    if (found := pin_difference(pinned)) is None or not _asked:
+        return None
+    line = f"other fundament state than the site pins: {found}"
+    if line not in _warned:
+        _warned.append(line)
+    return line
+
+
+def warned() -> list[str]:
+    """The warnings this run raised, for the last lines of its output."""
+    return list(_warned)
 
 
 def versions() -> dict[str, str]:

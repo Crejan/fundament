@@ -1,8 +1,8 @@
 # An independent second site: the example's hosts and indices on other
 # prefixes and another domain, to prove names and indices are site-neutral.
 name: example-two
-# The product release the site is written against: major.minor of fundament-cli.
-release: "0.7"
+# The product release the site is written against: the exact release of fundament.
+release: "0.7.0"
 # The hosts that name no os of their own take this one.
 default_os: debian-12
 base_domain: example.net

@@ -105,8 +105,8 @@ def check(site_dir: Path, roles_out: Path | None) -> tuple[list[str], list[str]]
         findings += [f"role: {p}" for p in role_problems(site_dir, roles_out)]
     except ModelError as exc:  # the roles directory itself (site_roles) is refused
         findings += [f"role: {p}" for p in exc.problems]
-    if refusal := release.pin_refusal(site.info.release):
-        findings.append(f"release: {refusal}")
+    if difference := release.pin_difference(site.info.release):
+        findings.append(f"release: {difference}")
     findings += [f"layout: {p}" for p in layout.problems(site, site_dir)]
     return [], findings
 

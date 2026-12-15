@@ -164,7 +164,7 @@ def test_no_site_is_named_like_a_directory_beside_the_stores(home, tmp_path):
         site = tmp_path / "sites" / name
         site.mkdir(parents=True)
         (site / "site.yml").write_text(f"name: {name}\nbase_domain: example.org\n"
-                                       'realm: EXAMPLE.ORG\nrelease: "0.6"\n')
+                                       'realm: EXAMPLE.ORG\nrelease: "0.7.0"\n')
         if name in beside:
             with pytest.raises(ModelError, match=f"no site is named {name}: .*converge settings"):
                 load_site_info(site)

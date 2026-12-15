@@ -88,9 +88,9 @@ file here: the packages' bytes are taken at the index's word. The interpreter's 
 
 | Check | Expect |
 |---|---|
-| `fundament --version` | `fundament <version> (release v<version>, built from <commit>)`; its major.minor is the pin, the commit the product's the build was made at ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)). A build that is no release says so instead: `(not a release: <why>; built from <commit>)`, with the why `no tag v<version>`, `tag v<version> is on another commit` or `changed files` |
-| `release` in `site.yml` | the same major.minor, quoted ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
-| `fundament check` | no `release:` line; one says `site.yml release "<pin>": ... this is fundament-cli <version>`, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree |
+| `fundament --version` | `fundament <version> (release v<version>, built from <commit>)`; its version is the pin, the commit the product's the build was made at ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)). A build that is no release says so instead: `(not a release: <why>; built from <commit>)`, with the why `no tag v<version>`, `tag v<version> is on another commit` or `changed files` |
+| `release` in `site.yml` | the same version, quoted, three numbers ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
+| `fundament check` | no `release:` line; one names the pin, the installed version and commit and why they differ, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree, unless the run asks for another fundament state with `fundament --other-release` |
 | `fundament doc --reference-only --out <dir>` | the reference and `<dir>/docs/product/operate/index.md` |
 | `fundament doc --serve` | `doc: serving <dir> at http://localhost:<port>/`; the handbook there until Ctrl-C (an operator's terminal: an agent sandbox may deny the user's cache and a local port) |
 

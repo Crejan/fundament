@@ -92,8 +92,8 @@ directory. A site given as a positional is a usage error (exit 2). Every rule a 
 characters ssh cannot carry) then runs on the resolved absolute path, and a refusal
 names that path. Nothing at or above the working directory is a refusal (exit 2).
 
-Every verb compares the site's
-[release pin](#the-release-pin) with its own version. The command is installed as a tool
+Every verb that opens the store or reaches a host compares the site's
+[release pin](#the-release-pin) with its own build. The command is installed as a tool
 from the built wheels ([Installing the CLI](#installing-the-cli)); `fundament --version`
 names the release and the product commit its wheel was built from,
 `fundament <version> (release v<version>, built from <commit>)` or, for a build that is no
@@ -293,27 +293,38 @@ site's commits; rebuild it, never edit it.
 
 ## The release pin
 
-`site.yml` names the product release the site is written against:
+`site.yml` names the exact product release the site runs on:
 
 ```
-release: "0.7"
+release: "0.7.0"
 ```
 
-The value is the major.minor of the `fundament-cli` version (`fundament --version`),
-quoted, since YAML reads an unquoted `0.10` as `0.1`; the loader refuses a number
-([../../model/README.md#siteyml](../../model/README.md#siteyml)). It states that the
-site's files were written for, and last checked against, that release: another minor
-may read a field differently, run other roles or need a value the site does not
-have. Every verb compares (`release.pin_refusal`): `converge` and `play` refuse another
-major.minor with exit 2 as soon as `site.yml` is read, before the controller settings and the
-store, naming the pin and the installed version; `check` lists it as a finding. The same
-major.minor with another patch passes.
+The value is the version of a release, three numbers, quoted (`fundament --version` prints it);
+the loader refuses another shape, a major.minor or an unquoted number among them, and says what
+to write ([../../model/README.md#siteyml](../../model/README.md#siteyml)). It states that the
+site's files were written for, and last checked against, that release: another may read a
+field differently, run other roles or need a value the site does not have. Every verb that
+opens the store or reaches a host compares (`release.pin_refusal`) before it opens the store:
+the installed tool must be exactly that release, the tag `v<version>` on the commit it was built
+from with no changed files. `converge`, `play` and
+the other verbs refuse another version, and the same version from a build that is no release,
+with exit 2, naming the pin, the installed version and commit and the option that runs it all
+the same; `check` lists the difference as its `release:` line and never refuses for it.
+
+**Another fundament state, on purpose.** `fundament --other-release <command> ...` runs it
+anyway, for an experiment with a build of a branch or a release other than the pin. The option
+is of the run, never a field of the site, so nothing experimental stays committed; it changes
+nothing else (the boundary on committed code of `main`, the store and the checks all hold).
+The run warns: `warning: other fundament state than the site pins: site.yml release "0.7.0",
+installed fundament <version> (<commit>): <why>` is its first line, a `warning:` line of its
+report and `report.json`, the first line of its `ansible.log`, and its last line, so a run on
+another state stays visible afterwards.
 
 A site moves its pin by hand: install the release, read its changes, adapt the site,
 run `fundament check`, then `fundament flows` to see what the new release changes in the
 applied rules ([../model/policy.md#policylock](../model/policy.md#policylock)) and
-`fundament flows --apply`, then edit the field to the new major.minor and commit. Nothing
-moves it for you, and no older release is accepted by flag.
+`fundament flows --apply`, then edit the field to the new release and commit. Nothing
+moves it for you.
 
 ## Installing the CLI
 
@@ -1468,7 +1479,7 @@ path rule: [../secret-store/index.md](../secret-store/index.md).
 
 - The site checkout as a clean clone on `main`, run from by the operator, with none of what
   [The boundary](#the-boundary) refuses; no git filter (git LFS included).
-- `release` in `site.yml`, the major.minor of the installed `fundament-cli`
+- `release` in `site.yml`, the exact release the controller installs
   ([The release pin](#the-release-pin)); `fundament check` clean before a commit.
 - `site/automation-key` in the store and its public half in `public/`.
 - Every play target's host key imported; every managed host's public half committed.

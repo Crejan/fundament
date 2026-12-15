@@ -99,7 +99,8 @@ controller-side one of a collection the site runs. Each runs as
 ## The release pin
 
 The site is written against release {{ o.release }}, stated as `release:` in `site.yml`. Every
-command refuses another major.minor. Moving it: {{ repin }}.
+command refuses a fundament that is not that release, unless the run asks for it with
+`--other-release`. Moving it: {{ repin }}.
 
 ## The rule set and policy.lock
 

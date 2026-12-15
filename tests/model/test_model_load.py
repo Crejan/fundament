@@ -96,7 +96,7 @@ def test_a_site_name_is_one_a_persons_machine_takes(tmp_path, name):
     """The approval tools' grammar for a site's name, narrower than a slug."""
     (tmp_path / name).mkdir()
     (tmp_path / name / "site.yml").write_text(
-        f'name: "{name}"\nbase_domain: example.org\nrealm: EXAMPLE.ORG\nrelease: "0.6"\n')
+        f'name: "{name}"\nbase_domain: example.org\nrealm: EXAMPLE.ORG\nrelease: "0.7.0"\n')
     with pytest.raises(ModelError, match="is no site name"):
         load_site_info(tmp_path / name)
     assert SITE_NAME.fullmatch("a" * 32) and SITE_NAME.fullmatch("a")

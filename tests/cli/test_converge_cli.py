@@ -22,6 +22,7 @@ import pytest
 from fixture_release import fixture_release
 from secret_fakes import build_store, derived, home_at
 
+import fundament_cli
 from fundament_cli.converge import cli, release
 from fundament_cli.converge import play as play_module
 from fundament_cli.converge.ansible_cfg import PLAY_VARS
@@ -30,6 +31,8 @@ from fundament_cli.converge.targets import params_yaml
 from fundament_model.inventory import PCT_CONNECTION
 from fundament_secrets.generators import SshKey
 
+# Before the suite puts its stand-in over it (conftest): the tests of the pin use the real one.
+REAL_WHY_NOT_RELEASE = release.why_not_release
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "tests" / "model" / "fixtures" / "sites" / "example"
 GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
@@ -279,18 +282,42 @@ def test_check_mode_is_in_the_summary(world, fake_child, capsys):
     assert "targets: anchor1\nmode: diff\n" in capsys.readouterr().err
 
 
-def test_another_release_pin_is_refused_before_the_store(world, monkeypatch, capsys):
-    """cli-iface: the site is written against one minor; another refuses converge and play,
-    naming both versions, before any role check or the store."""
-    site_yml = world["site"] / "site.yml"
-    site_yml.write_text(site_yml.read_text().replace('release: "0.7"', 'release: "0.4"'))
-    git(world["site"], "commit", "-qam", "pin")
-    monkeypatch.setattr(release, "installed", lambda: "0.6.2")
-    monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))
-    assert converge("--site", str(world["site"])) == 2
-    err = capsys.readouterr().err
-    assert 'release "0.4"' in err and "fundament-cli 0.6.2 (release 0.6)" in err
-    assert play("--site", str(world["site"]), "enroll.enroll") == 2
+def _a_build(monkeypatch, version: str, dirty: bool = False, tagged: bool = True) -> None:
+    """What a wheel's build hook records, under the real check of the pin."""
+    monkeypatch.setattr(release, "why_not_release", REAL_WHY_NOT_RELEASE)
+    monkeypatch.setattr(release, "installed", lambda: version)
+    monkeypatch.setattr(release, "build_record", lambda: {
+        "commit": "c0ffee1", "dirty": dirty, "tag_commit": "c0ffee1" if tagged else None})
+
+
+def test_a_site_release_runs_only_on_the_release_it_pins(world, monkeypatch, capsys):
+    """Another version, and the same version from a build that is no release: both refused
+    before the store opens, naming the pin, the version, the commit and the option."""
+    monkeypatch.setattr("fundament_secrets.open_store", lambda d, **kw: pytest.fail("opened"))
+    for version, tagged in (("0.7.1", True), ("0.7.0", False)):
+        _a_build(monkeypatch, version, tagged=tagged)
+        for run in (lambda: converge("--site", str(world["site"])),
+                    lambda: play("--site", str(world["site"]), "enroll.enroll")):
+            assert run() == 2
+            err = capsys.readouterr().err
+            assert (f'site.yml release "0.7.0", installed fundament {version} (c0ffee1)' in err
+                    and "--other-release" in err)
+
+
+def test_a_run_on_another_fundament_state_says_so(world, fake_child, monkeypatch, capsys):
+    """With the option the run goes on and warns, first line and last, in its report and in
+    its log."""
+    _a_build(monkeypatch, "0.7.1")
+    assert fundament_cli.main(["--other-release", "converge", "--site", str(world["site"]),
+                               "--limit", "anchor1"]) == 0
+    lines = capsys.readouterr().err.splitlines()
+    warning = ('warning: other fundament state than the site pins: site.yml release "0.7.0", '
+               "installed fundament 0.7.1 (c0ffee1): another release than 0.7.0")
+    assert lines[0] == lines[-1] == warning
+    [out] = (world["state"] / "out").iterdir()
+    assert warning in (out / "report.txt").read_text().splitlines()
+    assert (out / "ansible.log").read_text().splitlines()[0] == warning
+    assert converge("--site", str(world["site"])) == 2  # the option is of the one run
 
 
 def test_this_worktree_is_refused_as_the_product(world, monkeypatch, capsys):

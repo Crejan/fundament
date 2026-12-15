@@ -162,6 +162,8 @@ def _site(site_dir: str | None) -> tuple[Path, Site]:
         raise Refused(str(exc)) from None
     if refusal := release.pin_refusal(site.info.release):
         raise Refused(refusal)
+    if warning := release.pin_warning(site.info.release):
+        _say(f"warning: {warning}")
     return path, site
 
 

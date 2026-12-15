@@ -28,3 +28,7 @@ the site; no flag accepts an older release.
 - An unquoted number is refused at load, since YAML reads `0.10` as `0.1`.
 - Implemented in `fundament_cli.converge.release` (`pin_of`, `pin_refusal`)
   and the `site.yml` check in `fundament_model.loader`.
+
+## Corrections
+
+- 2026-12-15: the pin is the exact release, and another fundament state runs only where the run asks for it, with a warning; "another patch of the same minor passes" and "no flag accepts an older release" no longer hold. Superseded by [A site pins the exact release; another fundament state runs only when asked for, and warns](a-site-pins-the-exact-release-another-fundament-state-runs-only-when-asked-for-and-warns.md), proposed that day.
