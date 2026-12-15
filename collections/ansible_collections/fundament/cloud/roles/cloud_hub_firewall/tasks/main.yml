@@ -36,6 +36,19 @@
     update_cache: true
   register: cloud_hub_firewall_install
 
+# Debian's default is the nftables backend; pve-firewall.service selects the legacy one at every
+# start. Rules set before that would stay in the kernel under nftables, invisible to `iptables -C`
+# and absent from the file saved afterwards from the legacy tables, so the host that is to carry
+# Proxmox has the legacy tables from the first rule.
+- name: Select the legacy iptables tables
+  community.general.alternatives:
+    name: "{{ item }}"
+    path: "/usr/sbin/{{ item }}-legacy"
+  loop: [iptables, ip6tables]
+  when:
+    - cloud_hub_firewall_legacy_tables
+    - not (ansible_check_mode and cloud_hub_firewall_install is changed)
+
 - name: Say that a dry run cannot compare the rules yet
   ansible.builtin.debug:
     msg: >-

@@ -73,6 +73,13 @@ argument_specs:
           C(out_interface), the interface the host's NAT takes it out by; a guest packet that
           leaves by another is dropped. Empty on an Incus host, whose own table holds its
           bridge. Bound.
+      cloud_hub_firewall_legacy_tables:
+        type: bool
+        default: false
+        description: Select the legacy iptables tables (iptables-legacy, ip6tables-legacy) before
+          the first rule, where Debian's default is nftables. True on a host that carries Proxmox,
+          whose firewall service selects the legacy tables at every start and would leave the rules
+          set here in a second ruleset. Bound.
       cloud_hub_firewall_metrics_sources:
         type: list
         elements: str

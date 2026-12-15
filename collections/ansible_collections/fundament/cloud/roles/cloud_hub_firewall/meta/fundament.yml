@@ -13,3 +13,4 @@ bound:
   - cloud_hub_firewall_resolver
   - cloud_hub_firewall_guest_bridge
   - cloud_hub_firewall_guest_egress
+  - cloud_hub_firewall_legacy_tables

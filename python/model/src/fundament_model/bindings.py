@@ -1896,6 +1896,9 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
         "cloud_hub_firewall_resolver": _resolver_rows(site, host),
         "cloud_hub_firewall_guest_egress": _guest_egress(site, host),
         "cloud_hub_firewall_guest_bridge": bridge.interface if bridge else "",
+        # Proxmox's firewall service sets the legacy tables at every start, so a host that is to
+        # carry Proxmox has them from the first rule on: one ruleset, and the file saved from it.
+        "cloud_hub_firewall_legacy_tables": "hypervisor" in classes_of(site, host),
         "cloud_hub_firewall_wg_ports": ports or Refusal(
             f"host {host}: no WireGuard interface with a listen_port; the hub's tunnel has no "
             "public listener to admit"),

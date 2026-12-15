@@ -149,7 +149,9 @@ on the host itself: [network.md](network.md#the-ikev2-responder-of-a-linux-host)
 flows let ask the host's resolver, per interface: the guests of a Proxmox hub on their bridge), `_guest_egress`
 (on a Proxmox hub, the guests' bridge prefix and the interface the host's NAT takes it out by; the role drops a
 guest packet that leaves by another, so the NAT is the guests' only way out, and what the NAT does not
-translate never reaches the tunnel). Each missing fact is a `Refusal`, so the role does not run half-configured.
+translate never reaches the tunnel), `_legacy_tables` (on a host of class `hypervisor`, the legacy iptables tables are
+selected before the first rule: Proxmox's firewall service selects them at every start). Each missing fact is a `Refusal`,
+so the role does not run half-configured.
 
 IPv6: the hub serves nothing over it. Policy DROP for `INPUT` and `FORWARD`; loopback, established and
 related, the ICMPv6 a host needs to keep its address and route (destination unreachable, packet too big,
@@ -162,7 +164,8 @@ bound as rows of the second family, beside the IPv4 ones. The rule files the boo
 (`rules.v4`, `rules.v6`) are written by `netfilter-persistent save` at the end of the role wherever
 they do not hold the live filter table, not only where a task changed something.
 
-Traps: `README.md` of the role. Order is the rule set; the default-drop policy lands last. A hub is reached
+Traps: `README.md` of the role. Order is the rule set; the default-drop policy lands last, and the rule files the
+boot restores are saved before the role ends, since the next role may reboot the host. A hub is reached
 only over its tunnel once this ran: confirm SSH from a second session before closing the first. It does not
 assert the live WireGuard port against the listen port; a config without one takes a random port at every
 start, and `wg show` looks right.

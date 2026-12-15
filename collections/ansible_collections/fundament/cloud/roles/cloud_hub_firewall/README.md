@@ -19,6 +19,10 @@ Traps:
   default drop in `rules.v4` and `rules.v6`.
 - The default-drop `INPUT` policy is applied last. On a host with no console, applying it first is an
   outage with no way back.
+- On a host of class `hypervisor` the legacy tables (`iptables-legacy`, `ip6tables-legacy`) are selected before
+  the first rule: Debian's default is nftables, and `pve-firewall.service` selects the legacy ones at every
+  start, which would leave this role's rules in a second ruleset and save a file from the wrong one. A host
+  that already holds rules under nftables keeps them there; a hub is built whole, not converted.
 - `FORWARD` stays `ACCEPT`: node traffic is scoped by an explicit DROP on the spoke subnet. Incus keeps
   its bridge rules in its own nftables table, and a DROP policy cuts container egress with nothing in
   its configuration to explain it.

@@ -10,6 +10,7 @@ cloud_hub_firewall_pool_flows: []
 cloud_hub_firewall_resolver: []
 cloud_hub_firewall_guest_bridge: ""
 cloud_hub_firewall_guest_egress: []
+cloud_hub_firewall_legacy_tables: false
 # node_exporter's own port.
 cloud_hub_firewall_metrics_port: 9100
 cloud_hub_firewall_metrics_sources: []
