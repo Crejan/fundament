@@ -37,7 +37,15 @@ full = [
 #
 # Shared by the files that go through the runner (`fundament play`, the converge CLI): the
 # runner python/cli/*, the controller plugins and playbooks of fundament.core, and every
-# collection's plugins. The files that copy a role into a scratch tree do not share them.
+# collection's filter, lookup, inventory, callback and plugin_utils plugins (a loader imports
+# those by name for any play that templates or looks something up). The files that copy a role
+# into a scratch tree do not share them.
+#
+# A module or an action plugin (and the module_utils it imports) is called by name from a task,
+# so it joins only the files whose plays or roles name it: read the playbooks and the roles they
+# include for `fundament.<collection>.<name>`. Today the plays under test call workspace_person
+# (identity: vpn_*, onboard) and the verda modules (cloud: provision); fundament.core's modules
+# stay with the groups whose areas name core/plugins/*.
 #
 # Not in any group, so they run at every landing: test_roles (every role: argument spec against
 # defaults, tasks load, the converge syntax check; it covers a role no group below names) and
@@ -78,7 +86,14 @@ areas = [
     "python/cli/*",
     "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
-    "collections/ansible_collections/fundament/*/plugins/*",
+    "collections/ansible_collections/fundament/*/plugins/filter/*",
+    "collections/ansible_collections/fundament/*/plugins/lookup/*",
+    "collections/ansible_collections/fundament/*/plugins/inventory/*",
+    "collections/ansible_collections/fundament/*/plugins/callback/*",
+    "collections/ansible_collections/fundament/*/plugins/plugin_utils/*",
+    "collections/ansible_collections/fundament/identity/plugins/action/workspace_person.py",
+    "collections/ansible_collections/fundament/identity/plugins/modules/workspace_person.py",
+    "collections/ansible_collections/fundament/identity/plugins/module_utils/workspace.py",
     "collections/ansible_collections/fundament/network/playbooks/*",
     "collections/ansible_collections/fundament/identity/playbooks/*",
     "collections/ansible_collections/fundament/storage/playbooks/*",
@@ -93,7 +108,14 @@ areas = [
     "python/cli/*",
     "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
-    "collections/ansible_collections/fundament/*/plugins/*",
+    "collections/ansible_collections/fundament/*/plugins/filter/*",
+    "collections/ansible_collections/fundament/*/plugins/lookup/*",
+    "collections/ansible_collections/fundament/*/plugins/inventory/*",
+    "collections/ansible_collections/fundament/*/plugins/callback/*",
+    "collections/ansible_collections/fundament/*/plugins/plugin_utils/*",
+    "collections/ansible_collections/fundament/identity/plugins/action/workspace_person.py",
+    "collections/ansible_collections/fundament/identity/plugins/modules/workspace_person.py",
+    "collections/ansible_collections/fundament/identity/plugins/module_utils/workspace.py",
     "collections/ansible_collections/fundament/network/playbooks/*",
     "collections/ansible_collections/fundament/identity/playbooks/*",
     "tests/cli/test_play_added_groups.py",
@@ -105,9 +127,12 @@ tests = [
 [groups.live_play_public_dns]
 areas = [
     "python/cli/*",
-    "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
-    "collections/ansible_collections/fundament/*/plugins/*",
+    "collections/ansible_collections/fundament/*/plugins/filter/*",
+    "collections/ansible_collections/fundament/*/plugins/lookup/*",
+    "collections/ansible_collections/fundament/*/plugins/inventory/*",
+    "collections/ansible_collections/fundament/*/plugins/callback/*",
+    "collections/ansible_collections/fundament/*/plugins/plugin_utils/*",
     "collections/ansible_collections/fundament/cloud/playbooks/sync_public_dns.yml",
     "collections/ansible_collections/fundament/cloud/roles/ionos_dns_zone/*",
     "collections/ansible_collections/fundament/cloud/roles/ionos_dns_record/*",

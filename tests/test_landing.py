@@ -21,6 +21,9 @@ def test_a_change_in_a_slow_groups_area_runs_that_group_at_the_landing(run_tool)
     assert ran(f"{roles}/fail2ban/meta/argument_specs.yml") == []
     assert "live_runner" in ran(f"{roles}/fail2ban/meta/fundament.yml")
     assert ran(f"{roles}/ldap_client/README.md") == []
+    # A module is called by name: the provision play runs the Verda modules, no other play does.
+    verda = "collections/ansible_collections/fundament/cloud/plugins/modules/verda_image_info.py"
+    assert ran(verda) == ["live_provision"]
     assert ran("python/secret_store/src/fundament_secrets/store.py") == [
         "secret_hold", "person_commands", "handbook_docs"]
     assert ran("python/model/src/fundament_model/catalogue/profiles.yml") == ["handbook_docs"]
