@@ -69,6 +69,10 @@ class ClonePool:
     def release_finished_clones(self) -> None:
         """Drop the in-flight records whose clone has landed or vanished.
 
+        Landed means no longer copying: a clone booted at once (on demand) is
+        listed attached, never detached, and must not hold its source for the
+        life of the instance.
+
         A clone just asked for is not in the listing yet, so an unseen one is
         held for a grace period rather than released immediately - releasing it
         would let a second clone start from the same source, which is the whole
@@ -90,7 +94,7 @@ class ClonePool:
                                         clone=rec.clone_id,
                                         source=rec.source_id))
                 continue
-            if vol.status != clones.READY_STATUS:
+            if vol.status in clones.PENDING_STATUS:
                 keep.append(rec)
             else:
                 log.info(fields(event="clone-landed", clone=rec.clone_id,

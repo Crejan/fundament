@@ -136,8 +136,12 @@ def test_the_login_line_names_the_booking(booking):
 # --- the rules the fakes enforce -------------------------------------------
 def test_one_clone_per_source_makes_the_second_booking_wait(booking):
     svc, verda, _ = booking
-    # Only FIN-01 has capacity, so both bookings want the same one template.
+    # Only FIN-01 has capacity and one template volume there, so both bookings
+    # want the same source, and the second may start once the first clone landed
+    # and was booted.
     verda._free = {("1V100.6V", "FIN-01")}
+    verda.delete_volume(next(v.id for v in verda.volumes()
+                             if v.region == "FIN-02"), permanent=True)
     first, second = submit(svc, "one"), submit(svc, "two")
 
     with inline_threads(service_mod):
