@@ -280,14 +280,16 @@ profiles:
       - {role: fundament.virt.proxmox_cluster, phase: storage, when: cluster_member, os: [debian],
          bind: proxmox_cluster, after: [fundament.virt.proxmox, fundament.linux.admin_keys],
          why: "the link is up and root's key file holds the members' cluster keys"}
+      # The volume is opened and mounted on the node, never in a guest; a node of a rented VM
+      # (class cloud-hub) holds its data on one. Ahead of the storages (a dir storage may lie on
+      # the volume, and pvesm makes its directory) and of the guests' rows: a directory made
+      # before the volume is mounted would lie under the mount. By the place in this table, which
+      # no `after` can say: the incus-host profile has a row of the same role further down.
+      - {role: fundament.virt.guest_volumes, phase: storage, when: encrypted_volumes,
+         os: [debian, ubuntu], bind: guest_volumes}
       - {role: fundament.virt.container_state_datasets, phase: storage,
          bind: container_state_datasets, after: [fundament.virt.proxmox_cluster],
          why: "a join takes the cluster's storage.cfg; the node's storages are added onto it"}
-      # The volume is opened and mounted on the node, never in a guest; a node of a rented VM
-      # (class cloud-hub) holds its data on one. Ahead of the guests' rows: a directory made
-      # before the volume is mounted would lie under the mount.
-      - {role: fundament.virt.guest_volumes, phase: storage, when: encrypted_volumes,
-         os: [debian, ubuntu], bind: guest_volumes}
       - {role: fundament.virt.lxc_container, phase: service, when: guest_containers,
          bind: lxc_container,
          after: [fundament.virt.container_state_datasets, fundament.storage.homes,

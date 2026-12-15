@@ -7,7 +7,7 @@ status: proposed
 
 # The cloud hub's container host is Proxmox VE 9 on Debian 13, and every service on it answers only over the VPN
 
-A draft for the operator to decide. The four decisions below are the operator's of 2026-12-15;
+A draft for the operator to decide. The five decisions below are the operator's of 2026-12-15;
 the seams after them are the mayor's, open to the operator's objection. This record states them;
 the roles, the model and the provision are built in separate parts.
 
@@ -54,17 +54,19 @@ The operator's, 2026-12-15:
 4. **The repository is `pve-no-subscription` now.** The enterprise repository comes later, as an
    option that switches on when a subscription is set.
 
+5. **On a host of class `cloud-hub` the firewall stays `fundament.cloud.cloud_hub_firewall`**
+   (the operator's "ok" of 2026-12-15 to the mayor's proposal; it narrows the decision of
+   2026-11-27 on the node's own firewall): raw iptables, the default drop applied last, the
+   fallback door. Three reasons: the host has no console, so a firewall that is not standing
+   before the default drop is an outage with no way back; its IPsec rules need a policy match,
+   which only iptables has here; and the firewall must stand before the Proxmox packages are
+   installed. Proxmox's own firewall stays at `none` on such a host: the model refuses another
+   level there, and the finding for a node whose firewall is off does not fire for it.
+
 The seams, set by the mayor:
 
 - The hub stays `kind: cloud_vm` with the classes `cloud-hub` and `hypervisor`. The class
   `hypervisor` admits the kind `cloud_vm`. The class `incus-host` stays as it is.
-- On a host of class `cloud-hub` the firewall stays `fundament.cloud.cloud_hub_firewall`: raw
-  iptables, the default drop applied last, the fallback door. Three reasons: the host has no
-  console, so a firewall that is not standing before the default drop is an outage with no way
-  back; its IPsec rules need a policy match, which only iptables has here; and the firewall must
-  stand before the Proxmox packages are installed. Proxmox's own firewall stays at `none` on such
-  a host: the model refuses another level there, and the finding for a node whose firewall is off
-  does not fire for it.
 - A host that carries no guest yet may be rebooted by its install and awaited. A host with guests
   is never rebooted by a role.
 
@@ -95,7 +97,7 @@ The seams, set by the mayor:
 - Decision 4 adds one site fact: that a subscription is set. Without it the node uses
   `pve-no-subscription`. The form of that option is the install part's to choose and name.
 - Rejected, Incus from `universe` on Ubuntu with no security commitment: see Context.
-- Rejected, Proxmox's own firewall on the hub: see the seam above.
+- Rejected, Proxmox's own firewall on the hub: see decision 5.
 
 Not verified:
 
@@ -106,5 +108,5 @@ Not verified:
   image's Debian 13, that the cloud image's network configuration survives them, and that every
   listener of decision 1 can be bound to the tunnel side or switched off, are read from the
   vendor's pages and the packages, not run. The first real run is the operator's.
-- Whether a failed install leaves the host reachable. The hub has no console; the firewall seam
+- Whether a failed install leaves the host reachable. The hub has no console; the firewall of decision 5
   is meant to keep the public ssh door standing, and that is not run on a Proxmox install either.
