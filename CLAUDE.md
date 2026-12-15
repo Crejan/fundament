@@ -61,7 +61,10 @@ site's inventory needs it, never designed ahead.
 
 ## How the work runs
 
-- The gates are `make check` and the token check; the token check is never relaxed.
+- The gates are `make check` and the token check; the token check is never relaxed. A landing
+  and a builder's hand-over run `make check/landing`: every test but the slow groups whose area the
+  change did not touch (`tools/landing.toml`), held to 90 seconds. `make check` is the full check:
+  nightly on `agent/main` and at a candidate.
 - One version for the product (the root `pyproject.toml`), 0.x, moved only by a release.
 - Verification is the acceptance site: it loads, then it converges; what breaks is
   fixed where it breaks.

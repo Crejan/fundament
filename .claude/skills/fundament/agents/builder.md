@@ -32,7 +32,8 @@ the role or a site's inventory needs it, never ahead.
 ## Doing it
 
 - Read what exists first and reuse the primitive that is there.
-- `make check` in your worktree before you report, and the token check when the brief names it.
+- `make check/landing` in your worktree before you report (the full `make check` only where the
+  brief says so), and the token check when the brief names it.
 - Commits on your branch only: `<kind>(<area>): <what>`, with a body saying why. Commit finished
   work without asking. Never amend what is on `agent/main`.
 - You never create a worktree, touch `main`, push or pass `--no-verify`. The guard refuses writes
@@ -50,5 +51,5 @@ Your final message, terse, English, ASCII hyphens:
 - what was relaxed (check, why);
 - the inputs created;
 - the model facts needed;
-- `make check` and token check results; what did not run;
+- `make check/landing` and token check results, with the skipped cases it printed; what did not run;
 - traps you hit in this tree (a test harness quirk, an Ansible behaviour that bit you).

@@ -1,0 +1,86 @@
+# The landing set: what a change runs. `make check/landing` reads this file through
+# tools/landing.py; `make check` ignores it and runs everything.
+#
+# Everything outside the slow groups below runs at every landing. A slow group runs where the
+# change touches one of its `areas` (an fnmatch pattern over the changed path) or one of its own
+# `tests`. The rest of the groups is left to the full check, and the program says which.
+
+# The wall time the landing set is held to, in seconds. The program prints its run against it;
+# nothing fails on it.
+budget_seconds = 90
+
+# A change to one of these runs the full check: the selection itself and what every test shares.
+full = [
+    "tools/landing.py",
+    "tools/landing.toml",
+    "tests/conftest.py",
+    "tests/*/conftest.py",
+    "tests/home_guard.py",
+    "tests/stand_in.py",
+    "tests/collection_loader.py",
+    "tests/fixture_release.py",
+    "tests/intake_fakes.py",
+    "tests/secret_fakes.py",
+    "tests/site_role_secrets.py",
+    "pyproject.toml",
+    "*/pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    "Makefile",
+]
+
+# The test files that run a real ansible-playbook (the roles' own task files under the real
+# Ansible, with stand-ins for what a host would answer).
+[groups.ansible_live]
+areas = [
+    "collections/*",
+    "python/cli/*",
+    "tests/*_namespace.py",
+]
+tests = [
+    "tests/cli/test_converge_cli.py",
+    "tests/cli/test_converge_hermetic.py",
+    "tests/cli/test_overview_cli.py",
+    "tests/cli/test_play_added_groups.py",
+    "tests/cli/test_play_membership_answer.py",
+    "tests/cli/test_play_public_dns.py",
+    "tests/cloud/test_provision_play.py",
+    "tests/core/test_check_mode_runs.py",
+    "tests/core/test_compact_output.py",
+    "tests/core/test_guest_facts.py",
+    "tests/core/test_host_facts.py",
+    "tests/core/test_host_kit.py",
+    "tests/core/test_ldap_client_group_report.py",
+    "tests/core/test_ldap_client_sockets.py",
+    "tests/core/test_local_accounts.py",
+    "tests/core/test_nut_collector_timer.py",
+    "tests/core/test_package_lists.py",
+    "tests/core/test_reload_verdicts.py",
+    "tests/core/test_roles.py",
+    "tests/core/test_site_roles.py",
+    "tests/identity/test_offboard.py",
+    "tests/model/test_model_chat.py",
+    "tests/model/test_model_cloud_part_resolver.py",
+    "tests/model/test_model_hub_pool_flows.py",
+    "tests/network/test_ikev2_revocation.py",
+    "tests/network/test_opnsense_root_password.py",
+]
+
+# Real processes and signals: a held script opens the store once and closes it at every end.
+[groups.secret_hold]
+areas = [
+    "python/secret_store/*",
+]
+tests = [
+    "tests/secret_store/test_secret_hold.py",
+]
+
+# The operator's Mac scripts against a stand-in Mac.
+[groups.hand_scripts]
+areas = [
+    "tools/probe/*",
+    "tests/hand_mac.py",
+]
+tests = [
+    "tests/test_hand_scripts.py",
+]

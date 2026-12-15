@@ -134,7 +134,17 @@ install: install/interpreter wheels ## Install the CLI with its docs extra and t
 		"$(wildcard $(DIST)/fundament_cli-*.whl)[docs]"
 
 .PHONY: check
-check: wheels lint test ## Build the wheels, lint and test: the landing check on agent/main (with the token check)
+check: wheels lint test ## Build the wheels, lint and test everything: the full check, nightly on agent/main and at a candidate (with the token check)
+
+# The landing set: lint, the wheels and every test but the slow groups whose area the change
+# did not touch (tools/landing.toml). It prints which groups it ran and left, the skipped cases
+# and why, the slowest cases and its wall time against the budget. BASE is what the change is
+# checked against.
+BASE ?= origin/agent/main
+
+.PHONY: check/landing
+check/landing: wheels lint ## Build the wheels, lint and run the landing set for the change against BASE (default origin/agent/main): the check at a landing and before hand-over
+	uv run --locked python tools/landing.py --base $(BASE)
 
 # The docratchet plugin's linter against docslint.toml. The plugin is a checkout of the
 # workspace, not a dependency: the default finds it beside the beads database BEADS_DIR names;
