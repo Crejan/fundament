@@ -11,6 +11,8 @@ ldap_client_domain: hosted
 # The provider's server certificate chains to a public CA: the distribution's bundle.
 ldap_client_cacert: /etc/ssl/certs/ca-certificates.crt
 ldap_client_keys_command: /usr/bin/sss_ssh_authorizedkeys
+# Merged /usr (mandatory since bookworm) puts every package's units under /usr/lib/systemd/system.
+ldap_client_unit_dir: /usr/lib/systemd/system
 ldap_client_sockets: [sssd-nss.socket, sssd-pam.socket, sssd-pam-priv.socket, sssd-ssh.socket]
 ldap_client_ldaps: '^ldaps://[A-Za-z0-9.-]+(:[0-9]+)?\Z'
 ldap_client_pam_profiles: >-

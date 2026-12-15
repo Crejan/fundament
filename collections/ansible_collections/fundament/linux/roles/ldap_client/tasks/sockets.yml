@@ -1,0 +1,28 @@
+---
+# Which responder sockets exist depends on the SSSD release: newer packages ship no separate
+# privileged PAM socket, and the PAM responder's own serves privileged callers. identity_client
+# holds the same three tasks; two roles of a collection share no task file, and a role for
+# these few lines would cost more than the copy.
+- name: Look for SSSD's privileged PAM socket unit
+  ansible.builtin.stat:
+    path: "{{ ldap_client_unit_dir }}/sssd-pam-priv.socket"
+  register: ldap_client_pam_priv_unit
+
+- name: Note an SSSD without a privileged PAM socket
+  ansible.builtin.debug:
+    msg: >-
+      this SSSD ships no sssd-pam-priv.socket; the PAM responder's own socket serves
+      privileged callers, and the other sockets are enabled
+  when:
+    - not ldap_client_pam_priv_unit.stat.exists
+    - not (ansible_check_mode and ldap_client_install is changed)
+
+- name: Run the responder sockets
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: >-
+    {{ ldap_client_sockets if ldap_client_pam_priv_unit.stat.exists
+       else ldap_client_sockets | reject('eq', 'sssd-pam-priv.socket') | list }}
+  when: not (ansible_check_mode and ldap_client_install is changed)

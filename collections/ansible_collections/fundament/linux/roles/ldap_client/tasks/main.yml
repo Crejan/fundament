@@ -119,13 +119,8 @@
                else 'started' }}"
   when: not (ansible_check_mode and ldap_client_install is changed)
 
-- name: Run the responder sockets
-  ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    enabled: true
-    state: started
-  loop: "{{ ldap_client_sockets }}"
-  when: not (ansible_check_mode and ldap_client_install is changed)
+- name: Run the responder sockets this SSSD ships
+  ansible.builtin.import_tasks: sockets.yml
 
 # The one responder without a socket: reached over the system bus.
 - name: Run the InfoPipe responder
@@ -227,6 +222,15 @@
 - name: Create the sshd drop-in directory
   ansible.builtin.file:
     path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# sshd -t fails without its privilege separation directory (bastion trap).
+- name: Create sshd's runtime directory for the validation
+  ansible.builtin.file:
+    path: /run/sshd
     state: directory
     owner: root
     group: root

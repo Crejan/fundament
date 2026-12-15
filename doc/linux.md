@@ -767,7 +767,9 @@ What it renders, in order:
   `sssd-dbus`, the readers as system users, the mail as an extra attribute, the `ifp`
   section admitting root and them, and `sssd-ifp.service`.
 - The responder sockets and SSSD (restart on a changed configuration or certificate),
-  the unit drop-in that waits for the network and restarts SSSD.
+  the unit drop-in that waits for the network and restarts SSSD. `sssd-pam-priv.socket`
+  is skipped with a note where the package ships none, as in `identity_client`.
+- `/run/sshd` before the drop-ins are validated: `sshd -t` fails without it.
 - `sss` after `files` for passwd, group and shadow in `nsswitch.conf`.
 - `pam-auth-update` with `sss`, `mkhomedir` and the product's local-accounts profile, then
   a check of `common-session`: GDM and sshd share the stack. Where `/home` is a share,
@@ -855,7 +857,7 @@ Traps:
   over a login of `_ifp_uids` that does not exist, so the role creates the missing ones as system
   users before it writes the file; a host with such a reader serves it `nsAccountLock` beside the
   address. `sssd-pam-priv.socket`
-  is skipped with a note where the package ships none.
+  is skipped with a note where the package ships none, as in `ldap_client`.
 - **ccache**: template and path are constants, since the NFS GSS upcall fixes them. The KCM
   drop-in sssd ships is overwritten with an inert body (a removed conffile comes back).
   `krb5_ccache_guard` holds `10-ccache-path` as the one setter, because MIT keeps the first
