@@ -1,0 +1,15 @@
+---
+# Every input of guest_volumes; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: The host side of the LUKS volumes a container host hands to its guests
+    description:
+      - Per volume the key file, the volume found by its LUKS2 label and opened, its crypttab line
+        (so it is open again after a reboot), the mount and the directories its guests receive.
+        The same for a Proxmox node and an Incus host; the guest's mount is its manager's role.
+    options:
+      guest_volumes_volumes:
+        type: dict
+        default: {}
+        description: Volume name to {mount, size, device, slot, subdirs}; size in GiB, device
+          empty unless stated, slot is the key's ref. Bound.

@@ -1,0 +1,77 @@
+---
+# The LUKS2 volume, on the host because device-mapper is not namespaced and a guest able to open
+# it would be privileged. It is found by its label; only a blank disk is ever formatted. The key
+# sits on the running root disk, so this protects a detached, decommissioned or snapshotted
+# volume, not a live-VM compromise.
+
+- name: Install cryptsetup
+  ansible.builtin.apt:
+    name: cryptsetup
+    state: present
+
+# The crypttab line below is unlocked at boot by this generator, and without it the volume stays
+# closed after a reboot with nothing failing (`nofail`). Debian from 13 and Ubuntu from 26.04 ship
+# it in systemd-cryptsetup, which systemd merely recommends, so an image may lack it; a release
+# that carries it in systemd has the file, and the package is not asked for.
+- name: Look for the crypttab generator
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system-generators/systemd-cryptsetup-generator
+  register: _guest_volumes_generator
+
+- name: Install the crypttab generator where systemd ships it separately
+  ansible.builtin.apt:
+    name: systemd-cryptsetup
+    state: present
+  when: not _guest_volumes_generator.stat.exists
+
+- name: "Deploy the key of volume {{ _mapper }}"
+  ansible.builtin.copy:
+    content: "{{ lookup('fundament.core.secret', guest_volumes_volume.value.slot) }}"
+    dest: "/root/.{{ _mapper }}-luks.key"
+    owner: root
+    group: root
+    mode: '0400'
+  no_log: true
+
+- name: "Find and open volume {{ _mapper }}"
+  fundament.linux.luks_volume:
+    name: "{{ _mapper }}"
+    size: "{{ guest_volumes_volume.value.size }}"
+    device: "{{ guest_volumes_volume.value.device }}"
+    key_file: "{{ _keyfile }}"
+  register: _guest_volumes_luks
+
+- name: Persist the crypttab auto-unlock entry
+  community.general.crypttab:
+    name: "{{ _mapper }}"
+    backing_device: "UUID={{ _guest_volumes_luks.uuid }}"
+    password: "{{ _keyfile }}"
+    opts: luks,nofail
+    state: present
+
+- name: Ensure the data mountpoint exists
+  ansible.builtin.file:
+    path: "{{ guest_volumes_volume.value.mount }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Mount the encrypted data volume + persist in fstab
+  ansible.posix.mount:
+    path: "{{ guest_volumes_volume.value.mount }}"
+    src: "/dev/mapper/{{ _mapper }}"
+    fstype: ext4
+    opts: defaults,nofail
+    state: mounted
+
+# Made root-owned and then left as they are: the owner of a directory handed to a guest is its
+# manager's (an Incus disk device with shift=true gives the container's own root authority over it;
+# a Proxmox node gives the directory to the guest's root, `lxc_container`), and a converge that
+# set it back each run would undo that.
+- name: Ensure the per-service backing dirs on the encrypted volume
+  ansible.builtin.file:
+    path: "{{ guest_volumes_volume.value.mount }}/{{ item }}"
+    state: directory
+    mode: '0755'
+  loop: "{{ guest_volumes_volume.value.subdirs }}"

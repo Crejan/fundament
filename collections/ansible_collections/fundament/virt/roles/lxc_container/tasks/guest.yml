@@ -11,12 +11,14 @@
   check_mode: false
 
 # The one source no dataset owns: an empty share is a legitimate state its consumer tolerates.
+# A volume's directory handed over as `shift` to an unprivileged guest is its root's: `pct` binds the
+# directory unshifted, so one left to the node's root would show the guest's own root as nobody.
 - name: "Ensure the mount sources of {{ _ct.name }} no dataset owns"
   ansible.builtin.file:
     path: "{{ item.src }}"
     state: directory
-    owner: root
-    group: root
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.owner | default('root') }}"
     mode: '0755'
   loop: "{{ _ct.mounts | selectattr('ensure') | list }}"
   loop_control:

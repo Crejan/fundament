@@ -6,3 +6,5 @@ lxc_container_modules: []
 lxc_container_storage: local-zfs
 lxc_container_disk: 8
 lxc_container_template_storage: local
+# The directory of that storage; a bound input, derived from it.
+lxc_container_template_dir: /var/lib/vz/template/cache

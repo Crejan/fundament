@@ -22,7 +22,8 @@ Inputs: bound (`bind_lxc_container`: the guests, the automation key, the kernel 
 tunnels need); the image is a row of kind `template`, never an `incus-image`; `lxc_container_family`
 holds a row for every OS family with a collection (`like` picks it for a site's own family);
 `lxc_container_storage`, `lxc_container_disk` when the placement names none;
-`lxc_container_template_storage`.
+`lxc_container_template_storage`; `lxc_container_template_dir` is bound, the directory that storage keeps
+its templates in (a dir storage's path with `template/cache`, else the node's `local`).
 
 Traps: create-only values are refused, not ignored (privilege); a disk change is not reconciled.
 A dry run of a guest that does not exist yet announces its template and `pct create`, then skips the
@@ -37,6 +38,9 @@ the names the index offers that share its first word (`debian-13`).
 The host key goes in at creation only: a guest that exists (created before its half was committed,
 or a creating run that failed before the bootstrap) keeps its own key until its converge installs the
 slot's, and its first contact takes `--rekey`.
+A directory of a LUKS volume (opened by `guest_volumes`, never by a guest) handed over with `shift` to an
+unprivileged guest is made owned by the guest's root on the node (uid 100000, or the idmap's), as `pct`
+shifts nothing on a bind mount.
 A mount is its path: `pct set -mpN` replaces whatever holds `mpN`, so each path keeps the number
 the live config holds, a new one takes the lowest free number, a pinned `slot` that holds another path
 is refused, and a number the model no longer has is named and left (removal by hand). `pct` mounts in

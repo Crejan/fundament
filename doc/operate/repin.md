@@ -262,8 +262,8 @@ converge each such host (`fundament converge --limit HOST`). A host without a co
 ### A data volume is found by its label
 
 From the release where an encrypted data volume is found by its LUKS2 label
-([../linux.md#luks_volume](../linux.md#luks_volume)), a `storage.yml` volume of an `incus_host`
-or a `zulip` host needs no `device`, and the finding `volume NAME: state its device; the chat
+([../linux.md#luks_volume](../linux.md#luks_volume)), a `storage.yml` volume of a container host
+(`guest_volumes`) or a `zulip` host needs no `device`, and the finding `volume NAME: state its device; the chat
 server does not probe for it` is gone; delete an acknowledged entry under that text.
 
 A volume set up before carries no label. Per such volume, before the host's next converge:

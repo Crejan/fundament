@@ -4,3 +4,4 @@ bound:
   - lxc_container_guests
   - lxc_container_automation_key
   - lxc_container_modules
+  - lxc_container_template_dir

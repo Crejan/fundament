@@ -2,5 +2,4 @@
 # Options the profile row's binding (bind_incus_host) alone sets; no level may.
 bound:
   - incus_host_bridge
-  - incus_host_volumes
   - incus_host_forward_limits

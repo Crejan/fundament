@@ -18,7 +18,9 @@ argument_specs:
           resolver_owner (product, or mesh where the guest's mesh client writes resolv.conf),
           features, devices, idmap, mounts, received, firewall, onboot, startup, operator_run, whether its run state is the operator's,
           host_key, the ref of its ssh-host-key slot and its committed Ed25519 half `{ref, public}` that a guest this run creates is
-          born with, or empty where the site holds no half). Bound.
+          born with, or empty where the site holds no half). A mount row of a volume's directory
+          handed to an unprivileged guest as `shift` carries `owner`, the node's uid of the guest's
+          root. Bound.
       lxc_container_automation_key:
         type: str
         default: ""
@@ -40,4 +42,9 @@ argument_specs:
       lxc_container_template_storage:
         type: str
         default: local
-        description: The Proxmox storage that caches templates.
+        description: The Proxmox storage that caches templates; a dir storage of virt.yml holds
+          them where `pveam` needs it to, a storage the product defines has the template content.
+      lxc_container_template_dir:
+        type: str
+        default: /var/lib/vz/template/cache
+        description: The directory that storage keeps its templates in, derived from it. Bound.

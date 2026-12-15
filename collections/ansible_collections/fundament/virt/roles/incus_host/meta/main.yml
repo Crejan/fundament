@@ -3,7 +3,7 @@
 dependencies: []
 galaxy_info:
   author: fundament
-  description: "An Incus host on a plain VM: runtime, pool, NAT bridge, LUKS volumes"
+  description: "An Incus host on a plain VM: runtime, pool, NAT bridge"
   license: MIT
   min_ansible_version: "2.18"
   platforms:

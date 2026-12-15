@@ -15,6 +15,7 @@ mount rows, queries, connection) is [model/virt.md](model/virt.md). Options of e
 | `proxmox_cluster` | `hypervisor`, predicate `cluster_member`, `storage` | [proxmox_cluster](#proxmox_cluster) |
 | `qnetd` | `base`, predicate `qnetd_provider`, `service` | [qnetd](#qnetd) |
 | `container_state_datasets` | `hypervisor`, phase `storage` | [container_state_datasets](#container_state_datasets) |
+| `guest_volumes` | `hypervisor` and `incus-host`, predicate `encrypted_volumes`, `storage` | [guest_volumes](#guest_volumes) |
 | `lxc_container` | `hypervisor`, predicate `guest_containers`, `service` | [lxc_container](#lxc_container) |
 | `proxmox_vm` | `hypervisor`, predicate `guest_vms`, `service` | [proxmox_vm](#proxmox_vm) |
 | `cloudinit_seed` | no row; `proxmox_vm` includes it | [cloudinit_seed](#cloudinit_seed) |
@@ -154,10 +155,47 @@ The members reach its `qnetd` endpoint by an implicit flow of kind `cluster`
 Inputs, bound: `container_state_datasets_entries` (every dataset of the node's pools, parents first),
 `container_state_datasets_storages` (the Proxmox storages the node is a node of, added with `pvesm add`).
 
+A rented VM has no pool: its storage is a `dir` one, a row of `virt.yml storages` (`{type: dir, backing:
+/srv/pve, nodes: [hub]}`, on the OS volume or a data volume the provider attached), which a guest names as
+its `storage` or the class as `lxc_container_storage`. It is defined with the content `rootdir,images,vztmpl`;
+a node with no dataset in the model asks ZFS nothing.
+
 Traps: a received dataset is never created, because OpenZFS refuses a full receive over an existing
 encrypted one; its properties apply once it has arrived. The mountpoint is always set: a dataset mounted
 elsewhere fails a guest's pre-start hook like a missing one. The pool comes first from the storage phase,
 and a `prompt` pool must be unlocked before this runs.
+
+## guest_volumes
+
+The host side of every LUKS volume of `storage.yml` on the host, the same on a Proxmox node and on an
+Incus host: `cryptsetup`, the crypttab generator, the key file, the volume found and opened
+([linux.md#luks_volume](linux.md#luks_volume)), its crypttab and fstab lines, the mount and the
+directories (`subdir` of the volume's `mounts`) its guests receive. The guest's mount of such a
+directory is its manager's: `lxc_container` (`pct set -mpN`, numbered by path like every mount) or
+`incus_container` (a disk device).
+
+Inputs, bound: `guest_volumes_volumes` (`bind_guest_volumes`: per volume the mount, the size in GiB, the
+device, the key's slot `host/<host>/luks-<name>` and the subdirectories).
+
+What the site states. On a rented VM that is no Incus host (a Proxmox hub of class `cloud-hub`) the volume
+is a `storage.yml` row, `volumes: {data: {host: hub, mount: /srv/data, size: 100, mounts: [{host: guest, path:
+/srv, subdir: guest, shift: true}]}}`, and a provider data volume of `type` is set up the same way. Its slot
+is made by `fundament secret init`.
+
+Traps:
+
+- **The host owns the volume.** Device-mapper needs `CAP_SYS_ADMIN`, and a guest able to open it would be
+  privileged: no guest role opens a volume, and the guest only ever sees a mounted directory.
+- **Open again after a reboot** takes the crypttab line, the key file (root, 0400) and the unlock generator.
+  From Debian 13 and Ubuntu 26.04 the generator (`systemd-cryptsetup-generator`) is in the package
+  `systemd-cryptsetup`, which `systemd` only recommends, so an image may lack it and the volume stays
+  closed with nothing failing (`nofail`); the role installs the package where the file is missing.
+- **The key is on the root disk**, so the volume protects a detached or snapshotted disk, not a running VM.
+- **The directories are root-owned here and left alone.** An unprivileged container on a Proxmox node needs
+  the directory to be its root's (uid 100000, or the idmap's): `lxc_container` sets that for a `shift` mount
+  of a volume (`pct` shifts nothing on a bind mount, Incus' `shift=true` does).
+- **Before the guests.** A directory made before the volume is mounted would lie under the mount, so the
+  row stands ahead of `lxc_container` and `incus_container`.
 
 ## lxc_container
 
@@ -195,7 +233,10 @@ Traps:
 
 - **Create-only values.** A changed privilege or a vmid holding another hostname is refused. A changed
   template, storage or disk size is ignored on an existing guest, without a message; rebuild it.
-- **The container template.** It is fetched only for a guest that does not exist yet. The Proxmox
+- **The container template.** `lxc_container_template_storage` names the storage that caches the templates:
+  `local` (the node's own, `/var/lib/vz`) or a `dir` storage of `virt.yml` that has the template content
+  (`pveam download` takes no other); `lxc_container_template_dir` is derived from it (`<path>/template/cache`),
+  and a storage the model cannot place is a refusal of the host. It is fetched only for a guest that does not exist yet. The Proxmox
   mirror drops a release's older point releases, so an exact name (`debian-13-standard_13.1-2_amd64.tar.zst`)
   goes stale and its download fails. An image `source` without the archive suffix (`.tar.`) is a prefix:
   a node whose template cache holds a file starting with it keeps that file (the newest by version order
@@ -515,11 +556,11 @@ product-wide outputs are recorded once; until they are, no default switches anyt
 
 ## incus_host
 
-The runtime, one pool, one managed NAT bridge re-applied every run, the host side of each LUKS volume, and
-the source limit of each forward through the host.
+The runtime, one pool, one managed NAT bridge re-applied every run, and the source limit of each forward
+through the host.
 
 Inputs, bound: `incus_host_bridge` (the bridge on the host's `backend` segment; none refuses the host),
-`incus_host_volumes`, `incus_host_forward_limits` (each forward through the host whose `from` is not `any`:
+`incus_host_forward_limits` (each forward through the host whose `from` is not `any`:
 its listen address, protocol, port and IPv4 source prefixes as they arrive at the host: a source the
 appliance translates into a tunnel on the way is its tunnel address too, `masquerade.forward_sources`).
 
@@ -543,10 +584,6 @@ that does not answer the list fails the run with its own error.
 IPv6: the proxy device listens on the host's IPv4 address on the segment, so nothing reaches the guest over
 IPv6 through a forward; a source's IPv6 prefixes are left out, and a source with none is refused at load.
 The host's own connections to the listener take `OUTPUT`, not `PREROUTING`, and are not limited.
-
-Traps: a volume is found by its LUKS2 label and set up only on a blank disk
-([linux.md#luks_volume](linux.md#luks_volume)). The key is on the root disk, so the volume protects a detached or snapshotted disk,
-not a live VM. The host owns the volume, because a guest able to open it would be privileged.
 
 ## incus_container
 
@@ -647,7 +684,7 @@ Role options a site may set; every other input is bound:
 | `proxmox_ceph_release` | str | `ceph-squid` | class | The Ceph repository directory for the node's release |
 | `lxc_container_storage` | str | `local-zfs` | class | Rootfs storage where a placement names none |
 | `lxc_container_disk` | int | `8` | class | Rootfs GiB where a chassis names none |
-| `lxc_container_template_storage` | str | `local` | class | The storage caching templates |
+| `lxc_container_template_storage` | str | `local` | class | The storage caching templates: `local`, or a dir storage of `virt.yml` |
 | `proxmox_vm_storage` | str | `local-zfs` | class | Disk storage where a placement names none |
 | `proxmox_vm_cores` | int | `4` | class | vCPUs where a chassis names none |
 | `proxmox_vm_memory` | int | `16384` | class | MiB where a chassis names none |

@@ -109,9 +109,9 @@ slot is changed on every host that points there.
 
 ## A LUKS volume's key
 
-`host/HOST/luks-VOLUME` (`fundament.virt.incus_host`, `fundament.edge.zulip`). **Hand step; the
+`host/HOST/luks-VOLUME` (`fundament.virt.guest_volumes`, `fundament.edge.zulip`). **Hand step; the
 product does not carry it out.** Both roles write the store's value into a key file on the host
-(`encrypted_volume.yml`, the zulip role's key file) and add no key slot to the volume. A converge
+(`guest_volumes`, the zulip role's key file) and add no key slot to the volume. A converge
 after a bare `rm` and `init` leaves a volume that the key file no longer opens at the next boot.
 Order: keep the old value, new value, add the new key to the volume on HOST at the LUKS tool by
 hand (not described by the product: gap), only then converge HOST so the file matches, and

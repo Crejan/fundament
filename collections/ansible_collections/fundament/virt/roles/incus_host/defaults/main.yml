@@ -1,7 +1,6 @@
 ---
 # Mechanism defaults only; meta/argument_specs.yml describes each input.
 incus_host_bridge: {}
-incus_host_volumes: {}
 incus_host_forward_limits: []
 incus_host_limit_packages: [iptables, netfilter-persistent, iptables-persistent]
 incus_host_packages: [incus, incus-client]

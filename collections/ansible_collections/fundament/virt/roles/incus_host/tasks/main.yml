@@ -75,13 +75,3 @@
   ansible.builtin.include_tasks: forward_limit.yml
   vars:
     _incus_host_limit_rules: "{{ incus_host_forward_limits | fundament.virt.forward_limit_rules }}"
-
-- name: The host side of a LUKS volume
-  ansible.builtin.include_tasks: encrypted_volume.yml
-  loop: "{{ incus_host_volumes | dict2items }}"
-  loop_control:
-    loop_var: incus_host_volume
-    label: "{{ incus_host_volume.key }}"
-  vars:
-    _mapper: "{{ incus_host_volume.key }}"
-    _keyfile: "/root/.{{ incus_host_volume.key }}-luks.key"

@@ -1,0 +1,10 @@
+---
+- name: The host side of a LUKS volume
+  ansible.builtin.include_tasks: volume.yml
+  loop: "{{ guest_volumes_volumes | dict2items }}"
+  loop_control:
+    loop_var: guest_volumes_volume
+    label: "{{ guest_volumes_volume.key }}"
+  vars:
+    _mapper: "{{ guest_volumes_volume.key }}"
+    _keyfile: "/root/.{{ guest_volumes_volume.key }}-luks.key"

@@ -1,0 +1,3 @@
+---
+# Mechanism defaults only; meta/argument_specs.yml describes each input.
+guest_volumes_volumes: {}

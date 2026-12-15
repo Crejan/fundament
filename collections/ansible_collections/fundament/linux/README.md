@@ -33,7 +33,7 @@ release missing this collection fails per role, by name.
 | Module | Called by | Documentation |
 |---|---|---|
 | `apt_sources`, `hosts_line` | `base`; `apt_sources` also `apt_source` | `doc/linux.md#base`, `#apt_source` |
-| `luks_volume` | `fundament.virt.incus_host`, `fundament.edge.zulip` | `doc/linux.md#luks_volume` |
+| `luks_volume` | `fundament.virt.guest_volumes`, `fundament.edge.zulip` | `doc/linux.md#luks_volume` |
 | `ca_anchors` | `ca_trust` | `doc/linux.md#ca_trust` |
 | `sshd_service` | `sshd`, every role that changes sshd's configuration, `fundament.cloud.cloud_node_image` | `doc/linux.md` |
 | `ipa_join`, `krb5_keytab`, `krb5_host_ticket`, `krb5_ccache_guard` (with `module_utils/krb5_host.py`) | `identity_client` | `doc/linux.md#identity_client` |

@@ -31,7 +31,7 @@ def fails(copy, expected: str) -> None:
 
 def test_virt_yml(site, second):
     assert site.virt.storages["guests"].backing == "tank/guests"
-    assert second.virt.storages["local"].nodes == ("hv1", "hv2")
+    assert second.virt.storages["local-lvm"].nodes == ("hv1", "hv2")
     image = site.virt.images["debian-cloud"]
     assert (image.kind, image.cloud_init, image.ostype, image.secure_boot) == (
         "cloud", "nocloud", "l26", True)
@@ -434,3 +434,26 @@ def test_an_on_demand_container_is_the_operators_to_run(site, copy):
         "node": "hv1", "manager": "pct", "id": "204"}
     copy.replace("hosts/acme1.yml", "disk: 2}", "disk: 2, onboot: true}")
     fails(copy, "container acme1: onboot on a guest of presence on-demand")
+
+
+def test_a_guests_encrypted_directory_is_opened_by_its_host_only(copy):
+    """The volume is the node's: its row opens it before the guests' rows run, no guest runs the
+    row, and the guest receives the directory as a mount its root owns (`pct` shifts nothing)."""
+    from fundament_model.bindings import bind_guest_volumes
+    from fundament_model.profile_table import role_list
+
+    copy.replace("storage.yml", "volumes:\n",
+                 "volumes:\n  vault-data: {host: hv1, mount: /srv/vault, size: 20, mounts: "
+                 "[{host: store, path: /srv/vault, subdir: files, shift: true}]}\n")
+    site = copy.load()
+    opens = "fundament.virt.guest_volumes"
+    node = [r.role for r in role_list(site, "hv1")]
+    assert node.index(opens) < node.index("fundament.virt.lxc_container")
+    assert [h for h in site.hosts if opens in {r.role for r in role_list(site, h)}] == ["hv1"]
+    assert bind_guest_volumes(site, "hv1")["guest_volumes_volumes"] == {"vault-data": {
+        "mount": "/srv/vault", "size": 20, "device": "", "slot": "host/hv1/luks-vault-data",
+        "subdirs": ["files"]}}
+    [mount] = [m for m in bind_lxc_container(site, "hv1")["lxc_container_guests"]["store"]["mounts"]
+               if m["dest"] == "/srv/vault"]
+    assert (mount["src"], mount["dest"], mount["shift"], mount["owner"]) == (
+        "/srv/vault/files", "/srv/vault", True, 100000)

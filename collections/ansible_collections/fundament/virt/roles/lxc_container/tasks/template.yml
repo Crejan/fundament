@@ -5,7 +5,7 @@
 - name: "Download the template {{ _ct.image.name }} from its URL"
   ansible.builtin.get_url:
     url: "{{ _ct.image.source }}"
-    dest: "/var/lib/vz/template/cache/{{ _ct.image.source | basename }}"
+    dest: "{{ lxc_container_template_dir }}/{{ _ct.image.source | basename }}"
     mode: '0644'
     checksum: "{{ ('sha256:' ~ _ct.image.sha256) if _ct.image.sha256 else omit }}"
   when: "'://' in _ct.image.source"
@@ -14,7 +14,7 @@
 # download leaves a `.tmp` file, which is none.
 - name: "Check the cache for {{ _ct.image.name }}"
   ansible.builtin.find:
-    paths: /var/lib/vz/template/cache
+    paths: "{{ lxc_container_template_dir }}"
     patterns: ["{{ _ct.image.source if '.tar.' in _ct.image.source else _ct.image.source ~ '*.tar.*' }}"]
     excludes: ["*.tmp*"]
   register: _ct_cached

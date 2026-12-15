@@ -5,5 +5,5 @@ interfaces:
 placement:
   parent: hv1
   vmid: 250
-  storage: local
+  storage: local-lvm
   chassis: {memory: 256, vcpus: 1, disk: 2}

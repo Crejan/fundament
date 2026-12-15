@@ -21,7 +21,13 @@ from . import bindings
 # ROLE and ANSIBLE_TAGS are the runner's too: a role it resolves, a --tags it passes.
 from ._check import ANSIBLE_TAGS, ROLE, Check, ref_entity  # noqa: F401
 from .catalogue import row_key
-from .datasets import backups_on, scratch_datasets_on, scratch_shares_on, shares_on
+from .datasets import (
+    backups_on,
+    scratch_datasets_on,
+    scratch_shares_on,
+    shares_on,
+    volumes_on,
+)
 from .dns_zone import forwards as zone_forwards
 from .edge import certificates
 from .entities import Cpu, HardwareProfile, ProfileRow, Site
@@ -298,6 +304,9 @@ PREDICATES: dict[str, Predicate] = {
     "guest_containers": Predicate(
         "The node carries containers.",
         lambda site, host: bool(bindings.guests_on(site, host, "container"))),
+    "encrypted_volumes": Predicate(
+        "The host holds a LUKS volume of storage.yml, whose directories its guests receive.",
+        lambda site, host: bool(volumes_on(site, host))),
     "guest_vms": Predicate(
         "The node carries VMs.",
         lambda site, host: bool(bindings.guests_on(site, host, "vm"))),

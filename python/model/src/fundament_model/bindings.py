@@ -53,6 +53,7 @@ from .datasets import (
     share_protocol,
     shares_on,
     size_bytes,
+    volumes_on,
     zfs_dataset,
 )
 from .derived import NODE_FIREWALL
@@ -751,7 +752,6 @@ def bind_zulip(site: Site, host: str) -> dict[str, Any]:
     """The server's name (its first `via: self` publication, else the host's), the host's one
     LUKS volume with its slot, the sign-in at the site's issuer where it has one, and the bots
     whose slots its converge writes."""
-    from .datasets import volumes_on
     from .idp import _fqdn, has_issuer
     from .secret_slots import written_slots
 
@@ -1222,6 +1222,31 @@ def _mount_rows(spec: GuestSpec) -> list[dict[str, Any]]:
     return rows
 
 
+# The first host id of an unprivileged container's range where the node's /etc/subuid and
+# /etc/subgid give it nothing else (pve-container, LXC's default for a guest without idmap lines).
+PVE_ID_BASE = 100000
+
+
+def _root_host_uid(spec: GuestSpec) -> int:
+    """The host uid the guest's root is: LXC maps container uid 0 to the base of the range, or
+    through the idmap row that covers it where the site states the map."""
+    for kind, inside, outside, count in spec.options["idmap"]:
+        if kind.startswith("u") and inside <= 0 < inside + count:
+            return outside - inside
+    return PVE_ID_BASE
+
+
+def _volume_owners(spec: GuestSpec, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A directory of a LUKS volume handed to an unprivileged container as `shift` is owned by
+    the guest's root on the node: a bind mount shifts nothing under `pct` (Incus' `shift=true`
+    does), so the guest's own root would find it owned by nobody."""
+    if not spec.options["unprivileged"]:
+        return rows
+    volume_dests = {m.path for m in spec.mounts if m.source.startswith("volume ")}
+    uid = _root_host_uid(spec)
+    return [{**r, "owner": uid} if r["shift"] and r["dest"] in volume_dests else r for r in rows]
+
+
 def _birth_keys(site: Site, node: str) -> dict[str, dict[str, str]]:
     """ws-8ug: per container the node creates, the ref (a pointer resolved) and the committed
     Ed25519 half of its ssh-host-key slot, which the node places at the guest's birth. None for
@@ -1234,6 +1259,30 @@ def _birth_keys(site: Site, node: str) -> dict[str, dict[str, str]]:
         if half := _slot_key(site, name):
             out[name] = {"ref": key.ref, "public": half}
     return out
+
+
+# Where Proxmox's own `local` storage keeps its templates, and the directory under a dir
+# storage's path that holds them (pve-storage, Plugin.pm: vztmpl => 'template/cache').
+LOCAL_TEMPLATE_DIR = "/var/lib/vz/template/cache"
+TEMPLATE_SUBDIR = "template/cache"
+
+
+def _template_dir(site: Site, host: str) -> str | Refusal:
+    """The directory `pveam` caches templates in on the storage the level names: the node's
+    `local` where virt.yml states no such storage, else a dir storage's path. Any other storage
+    is one the model cannot place."""
+    name = _level_value(site, host, "fundament.virt.lxc_container.lxc_container_template_storage")
+    store = site.virt.storages.get(name)
+    if store is None:
+        return LOCAL_TEMPLATE_DIR if name == "local" else Refusal(
+            f"host {host}: lxc_container_template_storage {name} is no storage of virt.yml; "
+            "state it there as a dir storage, or leave the default `local`")
+    if store.type != "dir" or host not in store.nodes:
+        return Refusal(f"host {host}: lxc_container_template_storage {name} is "
+                       + ("not a node of it" if store.type == "dir" else f"a {store.type} storage")
+                       + "; templates are cached on a dir storage of this node (`pveam` needs "
+                       "the template content)")
+    return f"{store.backing.rstrip('/')}/{TEMPLATE_SUBDIR}"
 
 
 def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
@@ -1264,7 +1313,7 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
             "devices": list(spec.options["devices"]),
             "idmap": [{"type": t, "inside": i, "outside": o, "count": n}
                       for t, i, o, n in spec.options["idmap"]],
-            "mounts": _mount_rows(spec),
+            "mounts": _volume_owners(spec, _mount_rows(spec)),
             "received": sorted(
                 {zfs_dataset(site, d.name).name for d in site.storage.datasets.values()
                  if d.received and any(r.host == name for r in d.mounts)}
@@ -1277,7 +1326,8 @@ def bind_lxc_container(site: Site, host: str) -> dict[str, Any]:
         }
     return {"lxc_container_guests": guests,
             "lxc_container_automation_key": _automation_key(site, host, "lxc_container"),
-            "lxc_container_modules": sorted(modules)}
+            "lxc_container_modules": sorted(modules),
+            "lxc_container_template_dir": _template_dir(site, host)}
 
 
 def bind_proxmox_vm(site: Site, host: str) -> dict[str, Any]:
@@ -1304,9 +1354,8 @@ def bind_proxmox_vm(site: Site, host: str) -> dict[str, Any]:
 
 
 def bind_incus_host(site: Site, host: str) -> dict[str, Any]:
-    """The bridge its guests sit on (the host-only segment it gateways, IPv4 and NAT), its
-    LUKS volumes with their slots (refs: only the volume block resolves them), and the forwards
-    through it that admit only some sources, each with its IPv4 prefixes."""
+    """The bridge its guests sit on (the host-only segment it gateways, IPv4 and NAT), and the
+    forwards through it that admit only some sources, each with its IPv4 prefixes."""
     require_host(site, host)
     found = incus_bridge(site, host)
     bridge: Any = {"name": found.interface, "ipv4": found.cidr} if found else \
@@ -1314,15 +1363,21 @@ def bind_incus_host(site: Site, host: str) -> dict[str, Any]:
                 "guests' only way out")
     return {
         "incus_host_bridge": bridge,
-        "incus_host_volumes": {
-            v.name: {"mount": v.mount, "size": v.size, "device": v.device or "",
-                     "slot": f"host/{host}/luks-{v.name}",
-                     "subdirs": sorted({r.subdir for r in v.mounts if r.subdir})}
-            for v in site.storage.volumes.values() if v.host == host},
         "incus_host_forward_limits": [
             {"address": r.address, "proto": r.proto, "port": r.port, "sources": list(r.sources)}
             for r in nat(site, host) if r.kind == "dnat" and r.sources],
     }
+
+
+def bind_guest_volumes(site: Site, host: str) -> dict[str, Any]:
+    """The host's LUKS volumes with their slots (refs: only the volume block resolves them) and
+    the directories each hands to guests: one binding for the Proxmox node and the Incus host."""
+    require_host(site, host)
+    return {"guest_volumes_volumes": {
+        v.name: {"mount": v.mount, "size": v.size, "device": v.device or "",
+                 "slot": f"host/{host}/luks-{v.name}",
+                 "subdirs": sorted({r.subdir for r in v.mounts if r.subdir})}
+        for v in volumes_on(site, host)}}
 
 
 def bind_incus_container(site: Site, host: str) -> dict[str, Any]:

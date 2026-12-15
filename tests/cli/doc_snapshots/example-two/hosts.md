@@ -453,7 +453,7 @@ On this host's pools; [storage](../storage.md) lists every pool and dataset.
 | Kind | container |
 | Classes | managed |
 | OS | debian-12 (the site's default, `default_os` of `site.yml`) |
-| Placement | on [hv1](hv1.md), id 250; disk 2 GiB, memory 256 MiB, 1 vcpu; storage local |
+| Placement | on [hv1](hv1.md), id 250; disk 2 GiB, memory 256 MiB, 1 vcpu; storage local-lvm |
 | Provides | [quorum](../services.md#service-quorum), [sshd](../services.md#service-sshd) |
 | Who logs in | members of [team](../people.md#identity-team), by the access entries of its classes ([people](../people.md)) |
 | Commands | `fundament converge --site <site-dir> --limit quorum`; `fundament ssh --site <site-dir> quorum` |

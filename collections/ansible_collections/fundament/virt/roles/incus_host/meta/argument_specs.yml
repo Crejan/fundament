@@ -4,20 +4,14 @@ argument_specs:
   main:
     short_description: An Incus host on a plain VM
     description:
-      - The runtime, one storage pool, one managed NAT bridge re-asserted every run, and the host
-        side of each LUKS volume its guests receive directories of, and the source limit of a
-        forward through it. The part Proxmox ships as a
-        distribution and a provider VM does not.
+      - The runtime, one storage pool, one managed NAT bridge re-asserted every run, and the source
+        limit of a forward through it. The part Proxmox ships as a distribution and a provider VM
+        does not.
     options:
       incus_host_bridge:
         type: dict
         default: {}
         description: The managed bridge, {name, ipv4}. Bound.
-      incus_host_volumes:
-        type: dict
-        default: {}
-        description: Volume name to {mount, size, device, slot, subdirs}; size in GiB, device
-          empty unless stated, slot is the key's ref. Bound.
       incus_host_forward_limits:
         type: list
         elements: dict

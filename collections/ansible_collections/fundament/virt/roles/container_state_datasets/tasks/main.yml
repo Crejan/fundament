@@ -4,13 +4,15 @@
 # The module counts an inherited value as unset and sets it again; for the mountpoint that is
 # an unmount and a mount, which fails on a busy dataset and pulls it from under its users.
 # One list answers which datasets exist and where each sits. A failed list fails the run: read
-# as "no mountpoint", a dataset would be remounted under its users.
+# as "no mountpoint", a dataset would be remounted under its users. A node with no dataset in the
+# model (a rented VM with no pool) has no ZFS to ask, and the list is not made.
 - name: List the datasets of the node
   ansible.builtin.command:
     argv: [zfs, list, -H, -o, "name,mountpoint"]
   register: _container_state_datasets_list
   changed_when: false
   check_mode: false
+  when: container_state_datasets_entries | length > 0
 
 # A received dataset arrives by `zfs send` and is never created here: an empty dataset of that
 # name shares no snapshot with the sender, and OpenZFS refuses a full receive over an existing
@@ -51,9 +53,12 @@
   ansible.builtin.debug:
     msg: >-
       pvesm add {{ _store.value.type }} {{ _store.key }} --nodes {{ _store.value.nodes | join(',') }}
-      --content rootdir,images on {{ _store.value.backing }}
+      --content {{ _content }} on {{ _store.value.backing }}
   vars: &csd_store_vars
     _store: "{{ item }}"
+    # A template is cached only on a storage with the template content, which a dir storage
+    # (the one kind of a rented VM, with no pool to put datasets or a volume group on) can hold.
+    _content: "rootdir,images{{ ',vztmpl' if item.value.type == 'dir' else '' }}"
   loop: &csd_store_loop >-
     {{ container_state_datasets_storages | dict2items
        | rejectattr('key', 'in', _container_state_datasets_store.stdout | default('[]')
@@ -69,7 +74,7 @@
   ansible.builtin.command:
     argv: >-
       {{ ['pvesm', 'add', _store.value.type, _store.key, '--nodes', _store.value.nodes | join(','),
-          '--content', 'rootdir,images']
+          '--content', _content]
          + (['--pool', _store.value.backing] if _store.value.type == 'zfspool'
             else (['--path', _store.value.backing] if _store.value.type == 'dir'
                   else ['--vgname', _store.value.backing.split('/')[0],

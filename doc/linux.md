@@ -696,7 +696,7 @@ The program writes a report and the gauges `fundament_disk_unseal_state` and
 ## luks_volume
 
 The module `fundament.linux.luks_volume` finds, sets up and opens an encrypted data volume of
-`storage.yml`, for `fundament.virt.incus_host` and `fundament.edge.zulip`.
+`storage.yml`, for `fundament.virt.guest_volumes` and `fundament.edge.zulip`.
 
 - The volume's name is its LUKS2 label. A block device that carries the label is the volume,
   whatever disk or id the provider gives it: a clone or a restored snapshot keeps the label. Two
