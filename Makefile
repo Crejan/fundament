@@ -133,8 +133,15 @@ install: install/interpreter wheels ## Install the CLI with its docs extra and t
 		--with $(DIST)/fundament_intake-*.whl --with $(DIST)/fundament_iso-*.whl \
 		"$(wildcard $(DIST)/fundament_cli-*.whl)[docs]"
 
+# Both checks run in a temporary directory of their own and are red where the run leaves anything
+# in it (leaves_nothing_in_the_temporary_directory; tools/leaves_nothing.py). The wrapper keeps the
+# last line of the run last: the landing's wall time line.
 .PHONY: check
-check: wheels lint test ## Build the wheels, lint and test everything: the full check, nightly on agent/main and at a candidate (with the token check)
+check: ## Build the wheels, lint and test everything: the full check, nightly on agent/main and at a candidate (with the token check)
+	$(PYTHON) tools/leaves_nothing.py $(MAKE) --no-print-directory check/run
+
+.PHONY: check/run
+check/run: wheels lint test
 
 # The landing set: lint, the wheels and every test but the slow groups whose area the change
 # did not touch (tools/landing.toml). It prints which groups it ran and left, the skipped cases
@@ -143,7 +150,11 @@ check: wheels lint test ## Build the wheels, lint and test everything: the full 
 BASE ?= origin/agent/main
 
 .PHONY: check/landing
-check/landing: wheels lint ## Build the wheels, lint and run the landing set for the change against BASE (default origin/agent/main): the check at a landing and before hand-over
+check/landing: ## Build the wheels, lint and run the landing set for the change against BASE (default origin/agent/main): the check at a landing and before hand-over
+	$(PYTHON) tools/leaves_nothing.py $(MAKE) --no-print-directory check/landing/run
+
+.PHONY: check/landing/run
+check/landing/run: wheels lint
 	uv run --locked python tools/landing.py --base $(BASE)
 
 # The docratchet plugin's linter against docslint.toml. The plugin is a checkout of the

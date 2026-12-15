@@ -12,6 +12,7 @@ from pathlib import Path
 
 import home_guard
 import pytest
+from fixture_release import can_unix_socket
 
 from fundament_cli.utf8 import utf8_env
 
@@ -57,6 +58,26 @@ def no_test_looks_below_the_operators_secrets():
     yield
     if home_guard.reached:
         pytest.fail(f"reached the operator's secrets: {home_guard.reached}", pytrace=False)
+
+
+@pytest.fixture
+def short_home(request) -> Path:
+    """A directory short enough for a run's sockets (the run's socket directory under it must
+    fit sun_path, 103 bytes) where unix sockets bind: under the temp directory, else under
+    /tmp/claude, the one socket directory an agent sandbox allows. Its removal is registered
+    before anything else can fail."""
+    for base in (None, "/tmp/claude"):
+        if base is not None and not os.path.isdir(base):
+            continue
+        try:
+            top = Path(os.path.realpath(tempfile.mkdtemp(prefix="f", dir=base)))
+        except OSError:
+            continue
+        request.addfinalizer(lambda top=top: shutil.rmtree(top, ignore_errors=True))
+        if len(str(top)) <= 29 and can_unix_socket(top):
+            return top
+    pytest.skip("no short directory takes a unix socket (can_unix_socket); run unsandboxed: "
+                "make test")
 
 
 def _run_tool(name: str, *args: str, stdin: str = "", env: dict | None = None,

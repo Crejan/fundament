@@ -81,6 +81,9 @@ needed.
 
 - **Everything runs through `make`.** The Makefile redirects the uv, Python-download and
   Ansible caches into `.cache/` of the checkout. `make help` is the ground truth.
+- **`make check` and `make check/landing` run in a temporary directory of their own** and are
+  red where the run leaves anything in it (`tools/leaves_nothing.py`). A killed run leaves its
+  directory, which the next check in the checkout removes.
 - **`$TMPDIR` is shared** between sessions. What you read back goes under the checkout's
   `.cache/` or the session scratchpad.
 - **Shell.** `cd <path> && ...` per command, or `git -C <path>`; shell state does not

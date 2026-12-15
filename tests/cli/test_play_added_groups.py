@@ -13,7 +13,6 @@ import pickle
 import shutil
 import subprocess
 import sys
-import tempfile
 import textwrap
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from fixture_release import can_unix_socket, fixture_release
+from fixture_release import fixture_release
 from secret_fakes import build_store, derived, home_at
 from test_person_cli import Pki
 
@@ -81,24 +80,12 @@ DIRECTORY = textwrap.dedent('''
 
 
 @pytest.fixture
-def run(monkeypatch, capfd):
+def run(monkeypatch, capfd, short_home):
     """`run(fixture, playbook, *args)`: the play of a site made from the fixture, its exit code,
     what it printed, the persons the hosted directory was asked about. `held` are further slots
     of the store; `real_directory` leaves the release's own action of the hosted directory;
     `verb(site)` runs a verb that starts plays of its own, in place of `playbook`."""
-    top = None
-    for base in (None, "/tmp/claude"):
-        if base is not None and not os.path.isdir(base):
-            continue
-        candidate = Path(os.path.realpath(tempfile.mkdtemp(prefix="g", dir=base)))
-        # The run's socket directory under this home must fit sun_path (103 bytes).
-        if len(str(candidate)) <= 29 and can_unix_socket(candidate):
-            top = candidate
-            break
-        shutil.rmtree(candidate, ignore_errors=True)
-    if top is None:
-        pytest.skip("no short directory takes a unix socket (can_unix_socket); run "
-                    "unsandboxed: make test")
+    top = short_home
     home_at(monkeypatch, top)
     # These are the operator's plays; the store, the site and the directory here are the test's.
     monkeypatch.delenv(AGENT_SESSION, raising=False)
@@ -172,8 +159,7 @@ def run(monkeypatch, capfd):
         return code, out, asked.read_text().split("\n")[:-1] if asked.is_file() else []
 
     go.top = top
-    yield go
-    shutil.rmtree(top, ignore_errors=True)
+    return go
 
 
 def without_signer(site: Path, root: Path) -> None:

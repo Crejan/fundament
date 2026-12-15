@@ -5,8 +5,6 @@ from __future__ import annotations
 
 import base64
 import os
-import shutil
-import socket
 import subprocess
 from pathlib import Path
 
@@ -161,42 +159,13 @@ def test_the_scan_reports_and_deletes_the_key(tmp_path):
     assert argv[-2:] == ["198.51.100.10", "true"]
 
 
-def can_unix_socket(directory: Path) -> bool:
-    sock = socket.socket(socket.AF_UNIX)
-    path = directory / "probe"
-    try:
-        sock.bind(str(path))
-    except (PermissionError, OSError):
-        return False
-    finally:
-        sock.close()
-        path.unlink(missing_ok=True)
-    return True
-
-
 @pytest.fixture
-def short_run(monkeypatch):
-    """A run directory short enough for a socket path, where unix sockets may bind: the
-    temp directory, else /tmp/claude (the one socket directory an agent sandbox allows)."""
-    import tempfile
-
-    for base in (None, "/tmp/claude"):
-        if base is not None and not os.path.isdir(base):
-            continue
-        try:
-            top = Path(os.path.realpath(tempfile.mkdtemp(prefix="f", dir=base)))
-        except OSError:
-            continue
-        run = top / "r"
-        run.mkdir(mode=0o700)
-        if len(str(top)) <= 29 and can_unix_socket(run):
-            home_at(monkeypatch, top)  # the socket directory lies under the home
-            yield run
-            shutil.rmtree(top, ignore_errors=True)
-            return
-        shutil.rmtree(top, ignore_errors=True)
-    pytest.skip("no directory here takes a unix socket (can_unix_socket); run "
-                "unsandboxed: make test")
+def short_run(monkeypatch, short_home):
+    """A run directory in a home short enough for a socket path."""
+    run = short_home / "r"
+    run.mkdir(mode=0o700)
+    home_at(monkeypatch, short_home)  # the socket directory lies under the home
+    return run
 
 
 def test_the_agent_holds_exactly_the_key_and_is_gone_after_stop(short_run, tools, tmp_path):

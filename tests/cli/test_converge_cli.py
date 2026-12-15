@@ -11,7 +11,6 @@ import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import textwrap
 from contextlib import ExitStack
 from dataclasses import replace
@@ -20,7 +19,7 @@ from types import SimpleNamespace
 
 import home_guard
 import pytest
-from fixture_release import can_unix_socket, fixture_release
+from fixture_release import fixture_release
 from secret_fakes import build_store, derived, home_at
 
 from fundament_cli.converge import cli, release
@@ -92,23 +91,10 @@ def test_a_run_ends_with_the_unpushed_commits_and_keeps_its_code(monkeypatch, ca
 
 
 @pytest.fixture
-def world(monkeypatch):
-    """A home short enough for the run's sockets (the temp directory, else /tmp/claude,
-    the socket directory an agent sandbox allows), a site checkout on a clean main, its
+def world(monkeypatch, short_home):
+    """A site checkout on a clean main in a home short enough for the run's sockets, its
     automation key in a memory store, the converge settings."""
-    top = None
-    for base in (None, "/tmp/claude"):
-        if base is not None and not os.path.isdir(base):
-            continue
-        candidate = Path(os.path.realpath(tempfile.mkdtemp(prefix="f", dir=base)))
-        # The run's socket directory under this home must fit sun_path (103 bytes).
-        if len(str(candidate)) <= 29 and can_unix_socket(candidate):
-            top = candidate
-            break
-        shutil.rmtree(candidate, ignore_errors=True)
-    if top is None:
-        pytest.skip("no short directory takes a unix socket (can_unix_socket); run "
-                    "unsandboxed: make test")
+    top = short_home
     home_at(monkeypatch, top)
     (top / "secrets" / "s").mkdir(parents=True)
     site = top / "example"
@@ -135,8 +121,7 @@ def world(monkeypatch):
     (settings / "example.example.org.toml").write_text("agent_key_lifetime = 600\n")
     (settings / "example.example.org.toml").chmod(0o600)
     state = top / ".local" / "state" / "fundament" / "example.example.org"
-    yield {"top": top, "site": site, "state": state, "private": private}
-    shutil.rmtree(top, ignore_errors=True)
+    return {"top": top, "site": site, "state": state, "private": private}
 
 
 CHILD = textwrap.dedent('''
