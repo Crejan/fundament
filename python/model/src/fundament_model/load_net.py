@@ -38,6 +38,7 @@ from .entities import (
 from .load_cloud import cloud_placement_of
 from .load_virt import placement_of
 from .netconfig import address_cidr
+from .nodewire import beneath
 from .params import role_values
 from .query import expand_classes, os_stated, os_unknown
 from .yamlio import read_yaml
@@ -380,21 +381,6 @@ def _interface(c: Check, spec: dict, here: str) -> Interface | None:
         why=c.text(spec, "why", here, default=None), sealed=c.flag(spec, "sealed", here))
 
 
-def _beneath(by_name: dict[str, Interface], bridge: str) -> set[str]:
-    """Every interface under a bridge: its ports, their members and parents, and so on down."""
-    out: set[str] = set()
-    todo = [i.name for i in by_name.values() if i.bridge == bridge]
-    while todo:
-        name = todo.pop()
-        if name in out or name not in by_name:
-            continue
-        out.add(name)
-        iface = by_name[name]
-        todo += list(iface.members) + ([iface.parent] if iface.parent else [])
-        todo += [i.name for i in by_name.values() if i.bridge == name]
-    return out
-
-
 def _interfaces(c: Check, raw: Any, where: str, rendered: bool = True
                 ) -> tuple[Interface, ...]:
     """`rendered`: a renderer writes the host's interfaces. An appliance without a placement
@@ -460,7 +446,7 @@ def _interfaces(c: Check, raw: Any, where: str, rendered: bool = True
             c.add(f"{here}: mac and mac_from; a bridge pins its MAC one way")
         elif iface.mac_from:
             source = by_name.get(iface.mac_from)
-            if iface.mac_from not in _beneath(by_name, iface.name) or source is None \
+            if iface.mac_from not in beneath(by_name, iface.name) or source is None \
                     or not source.mac:
                 c.add(f"{here}: mac_from {iface.mac_from} is no port beneath {iface.name} "
                       "with a MAC of its own")

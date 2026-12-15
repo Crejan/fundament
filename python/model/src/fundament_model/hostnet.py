@@ -14,6 +14,7 @@ from ._check import Check
 from ._parse import check_ref
 from .entities import BMC_INTERFACE, TUNNEL_TYPES, Host, Interface, Ref, Site
 from .errors import ModelError
+from .nodewire import wiring_problems
 from .resolve import Address, host_addresses, site_addresses
 from .sources import peer_networks
 
@@ -122,6 +123,8 @@ def default_of(site: Site, host: Host, addrs: list[Address]) -> Address | None:
 def check_network(site: Site, addrs: list[Address]) -> list[str]:
     """What only resolved addresses show: appliance keys, far ends, peers, routes, the
     default route and the uplink."""
+    from .profile_table import runs_row  # profile_table imports the bindings, which import us
+
     problems: list[str] = []
     for host in site.hosts.values():
         where = f"{host.kind} {host.name}"
@@ -183,6 +186,8 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
             problems.append(f"{where}: passthrough lists an address twice")
         if host.roaming_uplink is not None:
             problems += _roaming_problems(site, host, addrs)
+        if host.network_managed and runs_row(site, host.name, PROXMOX):
+            problems += wiring_problems(site, host, addrs)
     return problems
 
 

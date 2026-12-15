@@ -53,6 +53,13 @@ in the node config with `pvenode config set --wakeonlan`, the tool's own mechani
 
 Traps:
 
+- **The file's wiring is refused at load, on a node whose network the role writes.** A physical
+  port beneath a bridge of a `public` segment and beneath a bridge of any other is the outside
+  and the inside on one wire (`outside_and_inside_share_no_nic`; a bridge that carries both is
+  the same refusal, and a vlan id cannot be shared, its name is its id). A port is a member of
+  one bond or a port of one bridge, never of two (`a_port_is_used_once`). An interface holds the
+  attachments of one segment: the file writes one address per interface and a second segment's
+  would not reach it (`a_node_interface_holds_one_address`).
 - **Repositories before packages.** A fresh node has only the enterprise source, which answers 401, so
   every package name fails to resolve until the sources are rewritten. The no-subscription pve and
   ceph repositories go through `fundament.linux.apt_source` ([linux.md](linux.md#apt_source)), which
