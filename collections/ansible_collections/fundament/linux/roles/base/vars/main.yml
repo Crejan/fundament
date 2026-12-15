@@ -65,10 +65,12 @@ base_chrony:
 # Step the clock at any offset, at any time: a defective oscillator or a second clock
 # discipline must not leave it minutes off (baseline trap 7).
 base_chrony_makestep: "3 -1"
-# The locale file per OS family.
+# The locale file per OS family. Debian 13's systemd links /etc/default/locale to /etc/locale.conf
+# at every boot (its tmpfiles rule replaces a file), so a file written there is lost.
 base_locale_file:
   Debian: /etc/default/locale
   RedHat: /etc/locale.conf
+base_locale_file_debian_13: /etc/locale.conf
 base_sleep_targets: [sleep.target, suspend.target, hibernate.target, hybrid-sleep.target]
 # The address of the loopback hosts line (Debian's convention for a host's own names).
 base_loopback_address: 127.0.1.1
