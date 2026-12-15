@@ -75,6 +75,11 @@ Image: a placement's `image` resolves by name; `{template: <family>}` is the new
 resolved to a volume in the location, a detached copy first. So a template takes a stated location: the
 model refuses it with `location: auto`.
 
+The name is the provider's, as its API lists it: the plain Debian 13 image is `Debian 13`, and the CUDA and
+Kubernetes variants beside it are other names. A name the API does not list fails the dry run too, with the
+names it does list. The host is reached as root on `/usr/bin/python3` for a Debian image as for an Ubuntu
+one; the provider's public documentation states neither for an image, so the first real run shows them.
+
 Traps, all in the module's seam (`plugins/module_utils/verda.py`):
 
 - The delete call reads its volume list three ways: empty keeps every volume, omitted deletes the OS
