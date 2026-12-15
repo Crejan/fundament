@@ -1,7 +1,7 @@
 ---
 namespace: fundament
 name: storage
-version: 0.1.0
+version: 0.7.0
 readme: README.md
 authors:
   - fundament
@@ -11,5 +11,5 @@ license:
 tags:
   - infrastructure
 dependencies:
-  fundament.core: ">=0.11.0,<0.12.0"
-  fundament.linux: ">=0.1.0,<0.2.0"
+  fundament.core: "*"
+  fundament.linux: "*"

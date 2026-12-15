@@ -298,7 +298,7 @@ def test_another_release_pin_is_refused_before_the_store(world, monkeypatch, cap
     """cli-iface: the site is written against one minor; another refuses converge and play,
     naming both versions, before any role check or the store."""
     site_yml = world["site"] / "site.yml"
-    site_yml.write_text(site_yml.read_text().replace('release: "0.6"', 'release: "0.4"'))
+    site_yml.write_text(site_yml.read_text().replace('release: "0.7"', 'release: "0.4"'))
     git(world["site"], "commit", "-qam", "pin")
     monkeypatch.setattr(release, "installed", lambda: "0.6.2")
     monkeypatch.setattr("fundament_secrets.open_store", lambda d: pytest.fail("store opened"))

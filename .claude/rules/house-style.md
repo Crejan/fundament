@@ -16,5 +16,5 @@
 - **Migration is deletion.** A change that replaces something deletes it: no compatibility
   layer, no flag for old behaviour.
 - **Nothing generated is tracked.** It is built by a target every consumer runs first.
-- **Versions.** One version per package, read through `importlib.metadata`, 0.x and not
-  bumped per change until the first release.
+- **Versions.** One version for the product, in the root `pyproject.toml`; every package reads
+  it at build and every collection's `galaxy.yml` carries it. Only a release moves it, 0.x.

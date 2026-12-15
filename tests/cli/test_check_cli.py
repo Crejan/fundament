@@ -125,11 +125,11 @@ def test_a_role_the_converge_refuses_is_a_finding(site, tmp_path, capsys):
 
 
 def test_another_release_is_a_finding_naming_both(site, monkeypatch, capsys):
-    monkeypatch.setattr(release, "installed", lambda: "0.7.1")
+    monkeypatch.setattr(release, "installed", lambda: "0.8.1")
     assert check_cmd.main(["--site", str(site)]) == 1
     out = capsys.readouterr().out
-    assert out.startswith('release: site.yml release "0.6"')
-    assert "fundament-cli 0.7.1 (release 0.7)" in out and 'set release: "0.7"' in out
+    assert out.startswith('release: site.yml release "0.7"')
+    assert "fundament-cli 0.8.1 (release 0.8)" in out and 'set release: "0.8"' in out
 
 
 def test_the_hand_written_layout_is_listed_never_refused(site, capsys):
@@ -221,7 +221,7 @@ def test_site_makefile_check_runs_flows_after_findings(tmp_path):
 
 
 def test_a_patch_within_the_minor_passes(site, monkeypatch):
-    monkeypatch.setattr(release, "installed", lambda: "0.6.9")
+    monkeypatch.setattr(release, "installed", lambda: "0.7.9")
     assert check_cmd.main(["--site", str(site)]) == 0
 
 

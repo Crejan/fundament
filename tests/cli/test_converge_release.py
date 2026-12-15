@@ -139,17 +139,51 @@ def test_the_wheel_carries_the_product_docs(wheel):
     assert not [n for n in names if n.startswith("fundament_cli/product/doc/generated/")]
 
 
-def test_the_wheel_records_the_commit_it_was_built_from(wheel, tmp_path):
-    """What a site's repin names: `fundament --version` of the installed release prints it."""
-    head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True,
-                          text=True, check=True).stdout.strip()
-    with zipfile.ZipFile(wheel) as archive:
-        archive.extractall(tmp_path)
+def _identity_of_build(uv: str, clone: Path, out: Path) -> str:
+    """What `fundament --version` prints for the CLI wheel built from `clone`, run from its
+    unpacked files."""
+    subprocess.run([uv, "build", "--wheel", "--no-build-isolation", "--python", sys.executable,
+                    "--out-dir", str(out), str(clone / "python" / "cli")], check=True,
+                   capture_output=True, cwd=clone,
+                   env={**os.environ, "UV_CACHE_DIR": os.environ.get(
+                       "UV_CACHE_DIR", str(ROOT / ".cache" / "uv"))})
+    (built,) = out.glob("*.whl")
+    with zipfile.ZipFile(built) as archive:
+        archive.extractall(out / "unpacked")
+    built.unlink()
     r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); "
                         "from fundament_cli.converge import release; print(release.identity())",
-                        str(tmp_path)], capture_output=True, text=True, check=True,
+                        str(out / "unpacked")], capture_output=True, text=True, check=True,
                        env={k: os.environ[k] for k in ("PATH", "HOME")})
-    assert r.stdout.startswith(f"fundament {release.installed()} (built from {head}")
+    return r.stdout.strip()
+
+
+def test_a_build_says_whether_it_is_a_release(tmp_path):
+    """The three cases, in a throwaway clone so no tag of the repository is touched: the tag
+    `v<version>` on the built commit with a clean tree is the release; no such tag, and the tag
+    on another commit with changed files, each name why they are none."""
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv is not on PATH")
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    clone = tmp_path / "clone"
+    git = ["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(ROOT), str(clone)], check=True)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+    assert _identity_of_build(uv, clone, tmp_path / "none") == (
+        f"fundament {version} (not a release: no tag v{version}; built from {head})")
+    subprocess.run([*git, "tag", f"v{version}"], check=True)
+    assert _identity_of_build(uv, clone, tmp_path / "tagged") == (
+        f"fundament {version} (release v{version}, built from {head})")
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "later"], check=True)
+    (clone / "changed").write_text("")
+    later = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True,
+                           check=True).stdout.strip()
+    assert _identity_of_build(uv, clone, tmp_path / "elsewhere") == (
+        f"fundament {version} (not a release: tag v{version} is on another commit, "
+        f"changed files; built from {later})")
 
 
 DOC_PROBE = ("import sys; sys.path.insert(0, sys.argv[1]); "
@@ -353,8 +387,8 @@ def test_the_cli_wheel_installs_as_a_tool_from_dist(tmp_path):
     assert r.returncode == 0, r.stderr
     fundament = tmp_path / "bin" / "fundament"
     v = subprocess.run([str(fundament), "--version"], capture_output=True, text=True, env=env)
-    assert re.fullmatch(rf"fundament {re.escape(release.installed())} \(built from [0-9a-f]{{40}}"
-                        r"( with uncommitted changes)?\)", v.stdout.strip()), v.stdout
+    assert re.fullmatch(rf"fundament {re.escape(release.installed())} \(.*built from [0-9a-f]{{40}}"
+                        r"\)", v.stdout.strip()), v.stdout
     assert (tmp_path / "tools" / "fundament-cli" / "bin" / "zensical").is_file()
     h = subprocess.run([str(fundament), "--help"], capture_output=True, text=True, env=env)
     assert {"iso", "names", "adopt"} <= set(h.stdout.split("commands: ")[1].strip().split(", "))

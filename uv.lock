@@ -448,7 +448,6 @@ wheels = [
 
 [[package]]
 name = "fundament-booking"
-version = "0.1.0"
 source = { editable = "python/booking" }
 dependencies = [
     { name = "pydantic" },
@@ -469,7 +468,6 @@ requires-dist = [
 
 [[package]]
 name = "fundament-cli"
-version = "0.6.0"
 source = { editable = "python/cli" }
 dependencies = [
     { name = "ansible-core" },
@@ -509,12 +507,10 @@ provides-extras = ["docs"]
 
 [[package]]
 name = "fundament-host"
-version = "0.4.0"
 source = { editable = "python/host" }
 
 [[package]]
 name = "fundament-intake"
-version = "0.1.0"
 source = { editable = "python/intake" }
 dependencies = [
     { name = "ansible-core" },
@@ -537,7 +533,6 @@ requires-dist = [
 
 [[package]]
 name = "fundament-iso"
-version = "0.1.0"
 source = { editable = "python/iso" }
 dependencies = [
     { name = "fundament-cli" },
@@ -556,7 +551,6 @@ requires-dist = [
 
 [[package]]
 name = "fundament-model"
-version = "0.12.0"
 source = { editable = "python/model" }
 dependencies = [
     { name = "cryptography" },
@@ -575,7 +569,6 @@ requires-dist = [
 
 [[package]]
 name = "fundament-secrets"
-version = "0.4.1"
 source = { editable = "python/secret_store" }
 dependencies = [
     { name = "cryptography" },
@@ -595,7 +588,7 @@ provides-extras = ["import"]
 
 [[package]]
 name = "fundament-workspace"
-version = "0.0.0"
+version = "0.7.0"
 source = { virtual = "." }
 dependencies = [
     { name = "fundament-booking" },

@@ -62,7 +62,7 @@ site's inventory needs it, never designed ahead.
 ## How the work runs
 
 - The gates are `make check` and the token check; the token check is never relaxed.
-- Versions stay 0.x and are not bumped per change.
+- One version for the product (the root `pyproject.toml`), 0.x, moved only by a release.
 - Verification is the acceptance site: it loads, then it converges; what breaks is
   fixed where it breaks.
 - A mechanical port follows `doc/adr/port-not-redesign.md`; the report names what was

@@ -1,7 +1,7 @@
 """The installed release the runner ships with: its collection root, its product docs, its
 source checkout when it runs from one, the docs extra's site builder, the versions it
-reports and the commit it was built from, the ansible-core floor (runner brief B2, B5), and
-the site's release pin against its own version (cli-iface).
+reports, the commit it was built from and whether that is the release, the ansible-core
+floor (runner brief B2, B5), and the site's release pin against its own version (cli-iface).
 """
 
 from __future__ import annotations
@@ -186,26 +186,50 @@ def installed() -> str:
 BUILD_INFO = PACKAGE / "build-info.json"
 
 
-def build_commit() -> tuple[str, bool] | None:
-    """The product commit this installed release was built from, and whether the checkout
-    held changes git did not have then; None from a source tree, which records none."""
+def build_record() -> dict | None:
+    """What the wheel's build hook recorded: `commit`, `dirty` (the checkout held changes git
+    did not have) and `tag_commit` (the commit the tag `v<version>` pointed at, or None);
+    None from a source tree, which records none."""
     try:
         data = json.loads(BUILD_INFO.read_text(encoding="utf-8"))
-        return str(data["commit"]), bool(data["dirty"])
+        return {"commit": str(data["commit"]), "dirty": bool(data["dirty"]),
+                "tag_commit": data["tag_commit"] and str(data["tag_commit"])}
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def identity() -> str:
-    """`fundament <version> (<where it was built from>)`: what `fundament --version` and the
-    head of `fundament check` print, and what a site's repin commit names."""
-    built = build_commit()
+def why_not_release(wanted: str | None = None) -> list[str]:
+    """Why this build is not the release `wanted` (its own version when None), or [] when it
+    is: the tag `v<version>` points exactly at the commit it was built from and the tree
+    held no changes. A release is a tag on the operator's main, so a build from anything
+    else, a source tree included, says why it is none."""
+    found = installed()
+    if wanted is not None and wanted != found:
+        return [f"this is fundament {found}, not {wanted}"]
+    built = build_record()
     if built is None:
-        where = "a source tree, no build commit"
+        return ["a source tree, no build commit"]
+    why = []
+    if built["tag_commit"] is None:
+        why.append(f"no tag v{found}")
+    elif built["tag_commit"] != built["commit"]:
+        why.append(f"tag v{found} is on another commit")
+    if built["dirty"]:
+        why.append("changed files")
+    return why
+
+
+def identity() -> str:
+    """`fundament <version> (<what it is>)`: what `fundament --version` and the head of
+    `fundament check` print, and what a site's repin commit names."""
+    built = build_record()
+    where = f"built from {built['commit']}" if built else ""
+    if why := why_not_release():
+        what = f"not a release: {', '.join(why)}"
+        text = f"{what}; {where}" if where else what
     else:
-        commit, dirty = built
-        where = f"built from {commit}" + (" with uncommitted changes" if dirty else "")
-    return f"fundament {installed()} ({where})"
+        text = f"release v{installed()}, {where}"
+    return f"fundament {installed()} ({text})"
 
 
 def pin_of(text: str) -> str:

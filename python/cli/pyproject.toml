@@ -1,25 +1,16 @@
 [project]
 name = "fundament-cli"
-version = "0.6.0"
+dynamic = ["version"]
 description = "The fundament command, a site's interface: `fundament check|secret|converge|play|doc [--site DIR] ...`, a dispatcher over the commands packages register."
 requires-python = ">=3.12"
 dependencies = [
     # The site model: the inventory, the targets, the host keys, the unreachable targets and
-    # the run's slots it derives; 0.7.0: the bundled roles declare bound options, which the
-    # model's bindings set and an older model refuses; 0.7.1: the role surface refuses
-    # variables files and every insecure apt spelling (decision 53); 0.10.0: RoleSpec.site,
-    # site_role_problems and read_roles, a site's roles run on their host (decision 69);
-    # 0.11.0: the host-side roles are fundament.linux's, and an older model names roles the
-    # release no longer has; fundament_os for the gate (decision 72); 0.12.0: the site's
-    # release pin (`SiteInfo.release`), which every verb compares with its own version.
-    "fundament-model>=0.12.0",
+    # the run's slots it derives. The wheels of one release are built together and installed
+    # from one directory, so the sibling dependencies carry no floor.
+    "fundament-model",
     # The store: the automation key, the host-key slots, the hermetic git of the boundary
-    # check; 0.3.5: an imported pair value writes its public half, which the model reads
-    # for root's key file (the first live run imports the automation key); 0.3.6: put
-    # --replace of the pinned automation key is refused (decision 53); 0.4.0: the runner
-    # reads public key lines and fingerprints through the store's cryptography exports;
-    # 0.4.1: a certificate or sk line holds no host key (decision 62).
-    "fundament-secrets>=0.4.1",
+    # check, the runner's reads of public key lines and fingerprints.
+    "fundament-secrets",
     # The converge runs ansible-playbook in-interpreter (`python -I -m ansible`); the
     # configuration the runner writes is enumerated against 2.21's settings.
     "ansible-core>=2.21",
@@ -73,6 +64,9 @@ ssh-config = "fundament_cli.ssh_session:config_main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../../pyproject.toml"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fundament_cli"]

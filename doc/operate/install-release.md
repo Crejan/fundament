@@ -88,7 +88,7 @@ file here: the packages' bytes are taken at the index's word. The interpreter's 
 
 | Check | Expect |
 |---|---|
-| `fundament --version` | `fundament <version> (built from <commit>)`; its major.minor is the pin, the commit the product's the build was made at ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)) |
+| `fundament --version` | `fundament <version> (release v<version>, built from <commit>)`; its major.minor is the pin, the commit the product's the build was made at ([site-pages.md#the-product-commit](site-pages.md#the-product-commit)). A build that is no release says so instead: `(not a release: <why>; built from <commit>)`, with the why `no tag v<version>`, `tag v<version> is on another commit` or `changed files` |
 | `release` in `site.yml` | the same major.minor, quoted ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)) |
 | `fundament check` | no `release:` line; one says `site.yml release "<pin>": ... this is fundament-cli <version>`, and `converge` and `play` refuse the site with exit 2 until the pin and the install agree |
 | `fundament doc --reference-only --out <dir>` | the reference and `<dir>/docs/product/operate/index.md` |
@@ -113,7 +113,7 @@ Run from a checkout's environment (`.venv/bin/fundament`), the release is the ch
   clean, outside `.claude/worktrees`
   ([../converge/index.md#the-product-checkout](../converge/index.md#the-product-checkout));
 - the version is the checkout's, whatever commit it is at; `fundament --version` says
-  `(a source tree, no build commit)`.
+  `(not a release: a source tree, no build commit)`.
 
 A tree that is no git checkout (an export) was not tried; the boundary's rules require one.
 

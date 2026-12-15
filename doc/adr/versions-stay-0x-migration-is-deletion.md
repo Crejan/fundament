@@ -25,3 +25,7 @@ deletes it: no compatibility layer, no flag for old behaviour.
 - A site follows the product by its release pin and adapts at the move.
 - Implemented where versions are read: `fundament_cli.converge.release`
   (`installed`, `versions`) and the package `__init__` modules.
+
+## Corrections
+
+- 2026-12-15: the sentence of the decision that gives each package a version of its own, not bumped per change, is superseded by [One version for the product, moved by a release](one-version-for-the-product-moved-by-a-release.md), proposed that day.

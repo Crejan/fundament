@@ -1,6 +1,6 @@
 [project]
 name = "fundament-intake"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A new machine into the site: name pools, discovery of unknown leases, adoption over Redfish into the model, and one out-of-band boot."
 requires-python = ">=3.12"
 dependencies = [
@@ -8,7 +8,7 @@ dependencies = [
     # ansible's collection loader; the network converge the DHCP step runs.
     "fundament-cli",
     # The site: hosts, segments, catalogue, the derived DHCP items.
-    "fundament-model>=0.12.0",
+    "fundament-model",
     # The factory logins and the per-host BMC login.
     "fundament-secrets",
     # The collection loader the Redfish client is imported through.
@@ -28,6 +28,9 @@ boot = "fundament_intake.cli:boot_main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../../pyproject.toml"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fundament_intake"]

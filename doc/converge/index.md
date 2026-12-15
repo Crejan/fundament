@@ -96,8 +96,9 @@ Every verb compares the site's
 [release pin](#the-release-pin) with its own version. The command is installed as a tool
 from the built wheels ([Installing the CLI](#installing-the-cli)); `fundament --version`
 names the release and the product commit its wheel was built from,
-`fundament <version> (built from <commit>)`, and `fundament check` prints the same line first
-on stderr.
+`fundament <version> (release v<version>, built from <commit>)` or, for a build that is no
+release, `fundament <version> (not a release: <why>; built from <commit>)`, and `fundament check`
+prints the same line first on stderr.
 
 ## fundament check
 
@@ -295,7 +296,7 @@ site's commits; rebuild it, never edit it.
 `site.yml` names the product release the site is written against:
 
 ```
-release: "0.6"
+release: "0.7"
 ```
 
 The value is the major.minor of the `fundament-cli` version (`fundament --version`),

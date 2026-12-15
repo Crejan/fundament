@@ -1,6 +1,6 @@
 [project]
 name = "fundament-model"
-version = "0.12.0"
+dynamic = ["version"]
 description = "The site model of fundament: schema, loader, queries and derivations."
 # fundament-secrets (the ref grammar, the slot contract) needs 3.12.
 requires-python = ">=3.12"
@@ -11,9 +11,8 @@ dependencies = [
     # delimiters misreads string literals (decision 46, ruling 3).
     "Jinja2>=3.1",
     # The ref grammar, the slot contract and the store binding are the store's; the model
-    # registers its site view there and never the other way round; 0.3.6: the catalogue
-    # pins the automation key's slot, a key an older store refuses.
-    "fundament-secrets>=0.3.6",
+    # registers its site view there and never the other way round.
+    "fundament-secrets",
     # The realm CA's certificates are read with cryptography.x509; the floor is the
     # controller's one (fundament-secrets' ssh_key_fingerprint).
     "cryptography>=45.0.1",
@@ -33,6 +32,9 @@ fundament-secrets = { workspace = true }
 # The build hook (hatch_build.py) parses roles.yml.
 requires = ["hatchling", "PyYAML>=6"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../../pyproject.toml"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fundament_model"]

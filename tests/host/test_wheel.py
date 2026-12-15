@@ -73,11 +73,10 @@ def test_pyproject_contract():
         "fundament-seat-command": "fundament_host.seat_command:main",
         "fundament-place-dcv": "fundament_host.place_dcv:main",
         "fundament-ptp-offset": "fundament_host.ptpprobe:main"}
-    assert "version" not in project.get("dynamic", [])
 
 
 def test_wheel_has_no_requires_dist(wheel):
-    version = tomllib.loads((HOST / "pyproject.toml").read_text())["project"]["version"]
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     assert wheel.name == f"fundament_host-{version}-py3-none-any.whl"
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()

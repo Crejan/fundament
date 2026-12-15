@@ -28,14 +28,14 @@ README = Path("model", "README.md")
 BUILD_INFO = "fundament_cli/build-info.json"
 
 
-def _git(checkout: Path, *args: str) -> str:
+def _git(checkout: Path, *args: str, optional: bool = False) -> str:
     try:
         done = subprocess.run(["git", "--no-optional-locks", "-C", str(checkout), *args],
-                              capture_output=True, text=True, check=True)
+                              capture_output=True, text=True, check=not optional)
     except (OSError, subprocess.CalledProcessError) as exc:
         raise RuntimeError(f"git cannot name the commit of {checkout}: {exc}; build "
                            "fundament-cli from a git checkout (`make wheels`)") from None
-    return done.stdout
+    return done.stdout if done.returncode == 0 else ""
 
 
 class ProductDocsHook(BuildHookInterface):
@@ -55,8 +55,11 @@ class ProductDocsHook(BuildHookInterface):
             if rel.parts[1] != GENERATED:
                 forced[str(path)] = f"{TARGET}/{rel.as_posix()}"
         forced[str(checkout / README)] = f"{TARGET}/{README.as_posix()}"
+        tag = _git(checkout, "rev-parse", "--verify", "--quiet",
+                   f"refs/tags/v{self.metadata.version}^{{commit}}", optional=True).strip()
         info = {"commit": _git(checkout, "rev-parse", "--verify", "HEAD").strip(),
-                "dirty": bool(_git(checkout, "status", "--porcelain").strip())}
+                "dirty": bool(_git(checkout, "status", "--porcelain").strip()),
+                "tag_commit": tag or None}
         self._scratch = Path(tempfile.mkdtemp(prefix="fundament-build-info-"))
         written = self._scratch / "build-info.json"
         written.write_text(json.dumps(info, sort_keys=True) + "\n", encoding="utf-8")

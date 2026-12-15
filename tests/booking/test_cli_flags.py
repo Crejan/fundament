@@ -1,22 +1,16 @@
-"""`-h`, `--version`, and where the version comes from.
+"""`-h` and `--version`.
 
 The CLI is also what the Zulip bot runs, so a flag that works in a shell must
 work as a chat message too; both go through the same click tree, which is why
-one test per flag is enough. The last test pins `__version__`, read through
-the installed metadata, to pyproject.toml, the only place the number is written.
+one test per flag is enough.
 """
 
 from __future__ import annotations
-
-import tomllib
-from pathlib import Path
 
 from typer.testing import CliRunner
 
 from fundament_booking import __version__
 from fundament_booking.cli import app
-
-FILES = Path(__file__).resolve().parents[2] / "python" / "booking"
 
 
 def test_short_help_at_every_level():
@@ -51,8 +45,3 @@ def test_storage_completion_offers_what_rm_accepts(monkeypatch):
     assert cli._complete_volumes("") == ["maria-home", "datasets-raw"]
     assert seen["volumes"] == {"all": True}
 
-
-def test_version_is_read_from_pyproject():
-    with open(FILES / "pyproject.toml", "rb") as f:
-        project = tomllib.load(f)["project"]
-    assert __version__ == project["version"]

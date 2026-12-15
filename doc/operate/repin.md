@@ -3,7 +3,7 @@
 *Task.*
 
 `site.yml` `release` names the product release the site is written against: the major.minor of
-`fundament --version`, quoted (`release: "0.6"`). `converge` and `play` refuse another
+`fundament --version`, quoted (`release: "0.7"`). `converge` and `play` refuse another
 major.minor with exit 2 before the store opens; `check` lists it as a `release:` line. Another
 patch of the same major.minor passes. Nothing moves the pin for you, and no flag accepts an
 older release ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)).
@@ -23,7 +23,7 @@ In this order, with the new release installed on the controller
 
 | Command | Expect |
 |---|---|
-| `fundament --version` | the new release and the commit it was built from: `fundament <version> (built from <commit>)` |
+| `fundament --version` | the new release and the commit it was built from: `fundament <version> (release v<version>, built from <commit>)` |
 | `fundament check` | a `release:` line naming the pin and the installed version; every `model:` line is a change the site must adapt to; every new `finding:` line is something the new release refuses on a host ([read-findings.md](read-findings.md)) |
 | `fundament flows` | per host the rules the new release adds, removes or widens, and the appliance's; review each |
 | `fundament flows --apply` | `written: policy.lock` |
