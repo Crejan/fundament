@@ -14,6 +14,9 @@ Inputs: bound `ikev2_responder_server_id`, `_connections`, `_addresses`, `_autho
 
 Traps:
 
+- swanctl runs under an enforcing AppArmor profile that reads `/etc/swanctl/**` only, and AppArmor
+  mediates a link's target: the role adds the host's pair to the profile's local file and loads it, or
+  the daemon would start with no server credential.
 - macOS sends no certificate request, so `send_cert` is `always`; strongSwan's default sends none
   and the Mac fails with "No certificate payload received". Never reset it.
 - With a signer (`_crl`) strongSwan runs only while a current revocation list is held, since it

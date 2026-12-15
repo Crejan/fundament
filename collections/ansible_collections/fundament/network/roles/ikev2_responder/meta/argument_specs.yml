@@ -169,9 +169,10 @@ argument_specs:
       ikev2_responder_packages:
         type: list
         elements: str
-        default: [strongswan-swanctl, charon-systemd, openssl]
-        description: The distribution's strongSwan packages, and openssl, which reads the
-          revocation list.
+        default: [strongswan-swanctl, charon-systemd, openssl, nftables]
+        description: The distribution's strongSwan packages, openssl, which reads the
+          revocation list, and nftables, whose program the forward rules' unit calls (Debian
+          pulls it only as a recommendation).
       ikev2_responder_ike_proposals:
         type: str
         default: aes256-sha256-modp2048,default
