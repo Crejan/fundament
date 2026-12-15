@@ -48,7 +48,9 @@ Playbooks, under `playbooks/`, run by [`fundament play`](converge/index.md#funda
 
 No test runs a role of this collection in a play: the checks read its files or render one, and the
 bindings are tested against the fixture sites. Which roles have run on a site's host is not recorded
-here.
+here. The access exporter's readers and its scrape are tested against certificates and a CRL made in
+the test and read by the real `openssl`, served on loopback, with `ldapsearch` standing in for the
+directory; what only a host shows is the directory's own LDIF and the CRL Dogtag publishes.
 
 ## freeipa_server
 
