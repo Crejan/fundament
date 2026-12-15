@@ -67,7 +67,8 @@ afterwards).
 
 The provider's network stays as it is. A `cloud_vm` has `network_managed: false` unless it says
 otherwise, and a `cloud_vm` that carries guests refuses `true`: the product writes no interfaces file on
-it, and `proxmox_dns_servers` is empty, so the baseline writes no `resolv.conf`. Before anything is
+it, but the baseline writes the node's `resolv.conf` (the site's own resolver first, then the
+network's: [network.md](network.md#the-resolver-file-of-a-proxmox-cloud-node)). Before anything is
 installed the role reads that systemd-networkd configures the default route's interface (the Debian 13
 cloud image gives it to cloud-init and netplan), notes its address and gateway, and compares them after
 the install. A node of a hub keeps Proxmox's own firewall at `none`: `proxmox_firewall_enable` of any

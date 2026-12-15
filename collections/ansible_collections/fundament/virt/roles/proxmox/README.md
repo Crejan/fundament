@@ -24,7 +24,10 @@ Handlers run in definition order: initramfs before `proxmox-boot-tool refresh`. 
 IOMMU group or none. The role never reboots and never upgrades. `fundament-guests-up` has not run
 on a host; `pvenode startall --force --vms` is from the manual. Interface pins are
 `fundament.network.interface_pinning`. `/etc/resolv.conf` has one owner
-(`proxmox_resolver_owner`): where the host's resolver is its mesh client's, the role leaves it.
+(`proxmox_resolver_owner`): where the host's resolver is its mesh client's, the role leaves it. On
+a cloud hub the file opens with the node's own Unbound where it provides the site's `dns`; the
+model refuses a list of loopback alone, and before phase service a refused loopback sends glibc to
+the next server at once (`doc/network.md`, the resolver file of a Proxmox cloud node).
 The IOMMU parameters go into `GRUB_CMDLINE_LINUX` on a GRUB node: `fundament.linux.boot`'s
 drop-in sets `GRUB_CMDLINE_LINUX_DEFAULT` empty on a machine.
 A cloud hub's guests (class `hypervisor` on a `cloud-hub`): the guests' bridge is a drop-in beside the

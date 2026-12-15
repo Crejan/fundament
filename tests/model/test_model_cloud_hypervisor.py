@@ -8,7 +8,7 @@ import re
 import pytest
 
 from fundament_model import ModelError, role_list
-from fundament_model.bindings import bind_proxmox
+from fundament_model.bindings import Refusal, bind_proxmox
 from fundament_model.entities import PHASES
 
 HUB = "anchor1"
@@ -54,6 +54,16 @@ def test_a_proxmox_install_leaves_the_providers_network_as_it_was(copy):
     assert PINNING not in {r.role for r in role_list(site, HUB)}
     node = bind_proxmox(site, HUB)
     assert node["proxmox_network_managed"] is False
-    assert node["proxmox_dns_servers"] == []
     _hub(copy, extra={"network_managed": True})
     _fails(copy, f"cloud_vm {HUB}: network_managed is the provider's to keep")
+
+
+def test_a_cloud_hub_resolves_the_sites_names_through_its_own_resolver(copy):
+    _hub(copy)
+    resolver = ("hub-resolver:\n  type: dns\n  provided_by: {host: %s}\n"
+                "  params: {upstreams: %s}\n")
+    copy.append("services.yml", resolver % (HUB, "[203.0.113.53]"))
+    assert bind_proxmox(copy.load(), HUB)["proxmox_dns_servers"] == ["127.0.0.1", "203.0.113.53"]
+    # Unbound starts in phase service: a file naming loopback alone leaves apt without a resolver.
+    copy.replace("services.yml", "upstreams: [203.0.113.53]", "upstreams: []")
+    assert isinstance(bind_proxmox(copy.load(), HUB)["proxmox_dns_servers"], Refusal)

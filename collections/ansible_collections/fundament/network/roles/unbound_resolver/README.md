@@ -12,5 +12,5 @@ drop-in path.
 Traps: no forwarders, as on the appliance; validation is Debian's default, the appliance's is off.
 A listening address is bound at start (`ip-freebind`: before its interface is up), so a changed
 address restarts Unbound. The service's `upstreams` are never the host itself; a cloud VM's own
-programs reach this Unbound through `split_dns` (a Proxmox node's resolver file lists it first instead). An Incus host's managed bridge address is never
+programs reach this Unbound through `split_dns` (a Proxmox node's resolver file, a cloud hub's too, lists it first instead). An Incus host's managed bridge address is never
 bound, whatever the model says: Incus' own dnsmasq serves DNS there and asks the host for its guests.

@@ -893,13 +893,19 @@ def _node_nat(site: Site, host: str) -> dict[str, list[dict[str, Any]]]:
 
 
 def _node_resolver(site: Site, host: str) -> dict[str, Any]:
-    """The node's resolver file: its servers, search list and owner. A rented VM's resolver is
-    its base's (the split DNS of a cloud VM, the provider's resolved otherwise), so the node
-    writes none."""
+    """The node's resolver file: its servers, search list and owner. The servers are those of
+    `node_resolvers` (the site's own resolver first where the node serves or is handed one, then
+    the network's), on a rented VM too: the provider's resolver does not know the site's names.
+    A list that holds loopback alone is refused: Unbound starts in phase service and the phases
+    before it need a resolver that answers."""
     rec = fqdn_attachment(site, host)
+    servers = list(node_resolvers(site, host))
     return {
-        "proxmox_dns_servers": [] if require_host(site, host).kind == "cloud_vm"
-        else list(node_resolvers(site, host)),
+        "proxmox_dns_servers": Refusal(
+            f"host {host}: the node's resolver file would name only loopback, and Unbound is not "
+            "running before phase service; the host's network hands out no resolver of the site "
+            "or of the world (the `upstreams` of its dns service)")
+        if servers and all(ipaddress.ip_address(s).is_loopback for s in servers) else servers,
         "proxmox_resolver_owner": resolver_owner(site, host),
         "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],
     }
@@ -3261,8 +3267,10 @@ def _mesh_peer_resolver(site: Site, host: str) -> dict[str, list[str]]:
 
     node = _node_resolver(site, host) if any(
         e.role == "fundament.virt.proxmox" for e in role_list(site, host)) else {}
-    writes = node.get("proxmox_resolver_owner") == "product" and node.get("proxmox_dns_servers")
-    return {"mesh_peer_resolver_servers": list(node["proxmox_dns_servers"]) if writes else [],
+    servers = node.get("proxmox_dns_servers")
+    writes = node.get("proxmox_resolver_owner") == "product" and isinstance(servers, list) \
+        and servers
+    return {"mesh_peer_resolver_servers": list(servers) if writes else [],
             "mesh_peer_resolver_search": list(node["proxmox_dns_search"]) if writes else []}
 
 

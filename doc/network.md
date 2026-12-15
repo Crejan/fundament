@@ -1033,7 +1033,7 @@ What the model offers the resolver on, and what the drop-in derives from it:
 |---|---|---|
 | the cloud VM that provides the resolver | its own Unbound, at `127.0.0.1` (`split_dns`) | the resolvers of its network, and its Unbound |
 | another cloud VM the model hands this resolver | the resolver's address it reaches, such as the gateway's on the WireGuard segment (`split_dns`) | the resolvers of its network, and the site's resolver |
-| a cloud VM that is a Proxmox node (class `hypervisor`) | its resolver file, which Proxmox owns as a plain file (Debian has no systemd-resolved to route by): the resolver this table names first, then the network's; a server that is down is skipped at once | the same file, in that order |
+| a cloud VM that is a Proxmox node (class `hypervisor`), a hub included | its resolver file, a plain file the node role writes (`split_dns` leaves the node: the file has no routing by domain): the resolver this table names first (its own Unbound at `127.0.0.1` where it provides the site's `dns`), then the network's (the service's `upstreams` for its own host); a server that is down is skipped at once | the same file, in that order |
 | a guest of an Incus host | the bridge's dnsmasq, which asks the host's resolver, so as the host | as the host |
 | a client of the IKEv2 responder's pool | the pushed address, the host's own in the pool, through the tunnel | the client's own choice |
 | the image builder of a node estate | no way: the resolver of its network alone | the resolver of its network |
@@ -1067,6 +1067,38 @@ three points while it is down; `split_dns`' tasks, all but the restart of system
 there twice (the second changes nothing) and refused both cases of the trap below. Not run: Incus
 itself, Ubuntu's builds, a second host's own systemd-resolved with its drop-in, the units under
 systemd, a real host.
+
+### The resolver file of a Proxmox cloud node
+
+The node role writes `/etc/resolv.conf` in phase os (`fundament.linux.resolver_file`) from
+`proxmox_dns_servers`: the node's own Unbound (`127.0.0.1`) where it provides the site's `dns` and
+chose no other resolver, else the resolver of the site the model hands it, then the network's
+(for a resolver's own host the service's `upstreams`). The model refuses a node whose list would
+hold loopback alone: Unbound starts in phase service, and the phases before it, apt among them,
+would have no resolver. Where the model has no server for the node at all, the file is not written
+and the provider's stays.
+
+Who else writes the file on the provider's Debian 13 image (read from the role, its packages and
+the vendors' documentation; not run on a provider's image):
+
+- The role replaces a link (systemd-resolved's stub) with a plain file and does not write through
+  it. systemd-resolved, where the image has it, writes below `/run/systemd/resolve/` and leaves a
+  plain `/etc/resolv.conf` alone; systemd-networkd hands a lease's DNS to resolved, not to the
+  file. The role installs no other writer: `ifupdown2` only reads the interfaces file, which on a
+  cloud hub is the provider's own and names no lease.
+- cloud-init writes the file only where `manage_resolv_conf` is set, which a stock image does not.
+- Proxmox rewrites it only when its API sets the node's DNS, which nothing here does.
+
+What only the first real run shows: whether the provider's image sets `manage_resolv_conf`, adds a
+cloud-init module that writes the file, or has a unit that links it back at boot. The second
+converge shows it: a file put back between two runs makes the resolver task report `changed`.
+
+Before Unbound runs (the first converge, every phase before service) `127.0.0.1` has no listener.
+A datagram to a loopback port with none is answered by the kernel at once, which glibc's resolver
+takes as a refusal and answers by asking the next server of the file, with no timeout. Measured on
+Debian 13 (glibc 2.41) with a file naming a refused `127.0.0.1` and a second server that answers:
+`getent ahostsv4` (`getaddrinfo`, which apt uses) takes 1 to 2 ms. glibc keeps the file's order, so
+a started Unbound is asked first and the site's names resolve.
 
 Traps:
 
