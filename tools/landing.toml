@@ -162,6 +162,18 @@ tests = [
     "tests/model/test_model_chat.py",
 ]
 
+# The hub firewall's own tasks and the proxmox role's nat save, with real iptables in a namespace.
+[groups.live_hub_rules]
+areas = [
+    "collections/ansible_collections/fundament/cloud/roles/cloud_hub_firewall/*",
+    "collections/ansible_collections/fundament/virt/roles/proxmox/tasks/nat.yml",
+    "collections/ansible_collections/fundament/core/plugins/filter/iptables_persisted.py",
+    "tests/model/hub_rules_namespace.py",
+]
+tests = [
+    "tests/model/test_model_hub_rules.py",
+]
+
 [groups.live_compact_output]
 areas = [
     "python/cli/*",

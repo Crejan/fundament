@@ -13,8 +13,8 @@ Traps:
 
 - The host has no console; every refusal comes before the first change: not Debian 13 amd64, hostname not the
   node's name, the name resolves to loopback only, Secure Boot on, cloud-init managing `/etc/hosts`, Incus
-  installed, the IPv4 input policy not DROP (IPv6 too where the host has a global address: the hub firewall is
-  IPv4 only), the default route's interface not configured by systemd-networkd.
+  installed, the IPv4 input policy not DROP (IPv6 too where the host has a global address: the hub firewall sets
+  that policy as well), the default route's interface not configured by systemd-networkd.
 - The provider's interface is never written: no interfaces file, no `networking` restart (it detaches every
   guest), no netplan apply. `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
   holds loopback only. The role compares address and gateway before and after and fails if they moved.

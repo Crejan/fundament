@@ -53,7 +53,6 @@
     jump: ACCEPT
     action: insert
     rule_num: 1
-  notify: Save iptables
   when: &hub_iptables_there not (ansible_check_mode and cloud_hub_firewall_install is changed)
 
 - name: Forward - allow the declared paths through the hub
@@ -68,7 +67,6 @@
     label: "{{ src }} -> {{ item.0.dest }}"
   vars:
     src: "{{ item.1 }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 - name: Forward - admins may reach nodes
@@ -79,7 +77,6 @@
     jump: ACCEPT
     action: insert
   loop: "{{ cloud_hub_firewall_admin_sources }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 - name: Forward - drop anything else a node initiates (node to node, node to site)
@@ -88,7 +85,6 @@
     source: "{{ cloud_hub_firewall_spoke_subnet }}"
     jump: DROP
     action: append
-  notify: Save iptables
   when: *hub_iptables_there
 
 # The guests of a Proxmox hub leave through the host's NAT and nowhere else: what the NAT does not
@@ -105,7 +101,6 @@
   loop: "{{ cloud_hub_firewall_guest_egress }}"
   loop_control:
     label: "{{ item.source }} not out of {{ item.out_interface }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 # node_exporter binds the WG address, never the public one; scope 9100 here
@@ -121,7 +116,6 @@
     action: insert
     rule_num: 1
   loop: "{{ cloud_hub_firewall_metrics_sources }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 - name: Metrics - drop any other attempt to reach node_exporter
@@ -131,7 +125,6 @@
     destination_port: "{{ cloud_hub_firewall_metrics_port }}"
     jump: DROP
     action: append
-  notify: Save iptables
   when: *hub_iptables_there
 
 # Allow-list first, default-drop policy LAST. On a host with no out-of-band
@@ -141,7 +134,6 @@
     chain: INPUT
     in_interface: lo
     jump: ACCEPT
-  notify: Save iptables
   when: *hub_iptables_there
 
 - name: Input - allow established/related return traffic
@@ -149,7 +141,6 @@
     chain: INPUT
     ctstate: [ESTABLISHED, RELATED]
     jump: ACCEPT
-  notify: Save iptables
   when: *hub_iptables_there
 
 # Tunnel-scoped, so the public listener exists only while the fallback door has its own
@@ -161,7 +152,6 @@
     protocol: tcp
     destination_port: "{{ cloud_hub_firewall_ssh_port }}"
     jump: ACCEPT
-  notify: Save iptables
   when: *hub_iptables_there
 
 # A hub that is a Proxmox node: its management (web interface, SPICE proxy) is bound to the
@@ -188,7 +178,6 @@
     destination_port: "{{ item }}"
     jump: ACCEPT
   loop: "{{ cloud_hub_firewall_wg_ports }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 # The IKEv2 responder's endpoints (IKE, NAT traversal, ESP) as the model's flows to its
@@ -203,7 +192,6 @@
   loop: "{{ cloud_hub_firewall_listeners | subelements('from') }}"
   loop_control:
     label: "{{ item.0.proto }} {{ item.0.port | default('') }} from {{ item.1 }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 # What the flows of the site allow a pool the host terminates IKEv2 for to reach on the host itself
@@ -260,7 +248,6 @@
   loop: "{{ hub_pool_missing }}"
   loop_control:
     label: "{{ item.flow }}"
-  notify: Save iptables
 
 # The resolver of this host, for the clients the flows name that do not come through the
 # responder (a pool's are among the pool flows above): each on the interface of the address asked.
@@ -276,7 +263,6 @@
   loop: "{{ cloud_hub_firewall_resolver | subelements('from') }}"
   loop_control:
     label: "{{ item.0.proto }} {{ item.0.port }} on {{ item.0.interface }} from {{ item.1 }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 # Incus' own table accepts these, which does not lift this chain's drop: without them a guest
@@ -292,7 +278,6 @@
              {'proto': 'tcp', 'port': '53'}] if cloud_hub_firewall_guest_bridge else [] }}"
   loop_control:
     label: "{{ item.proto }} {{ item.port }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 - name: Input - allow ICMP (ping / PMTU discovery)
@@ -300,12 +285,81 @@
     chain: INPUT
     protocol: icmp
     jump: ACCEPT
-  notify: Save iptables
   when: *hub_iptables_there
 
 - name: Input - default-drop policy (LAST, after the allow-list)
   ansible.builtin.iptables:
     chain: INPUT
     policy: DROP
-  notify: Save iptables
+  when: *hub_iptables_there
+
+# IPv6: a rented VM has a global address the IPv4 rules do not cover, and every listener on `[::]`
+# (rpcbind, the web interface and the proxies of Proxmox) is open to the internet on it. The hub
+# serves nothing over IPv6, so nothing is admitted but what the host needs to keep its address
+# and its route, and the policy is DROP. No flow of the model names an IPv6 source or destination
+# for the hub today; one that did would need a row here per family (see the README).
+# Same order as above: allow-list first, policy last.
+- name: IPv6 input - allow loopback
+  ansible.builtin.iptables:
+    ip_version: ipv6
+    chain: INPUT
+    in_interface: lo
+    jump: ACCEPT
+  when: *hub_iptables_there
+
+- name: IPv6 input - allow established/related return traffic
+  ansible.builtin.iptables:
+    ip_version: ipv6
+    chain: INPUT
+    ctstate: [ESTABLISHED, RELATED]
+    jump: ACCEPT
+  when: *hub_iptables_there
+
+# Neighbour discovery and the router's advertisement keep the address and the route; the error
+# types keep path MTU discovery alive. The kernel itself drops a neighbour or router message whose
+# hop limit is not 255. No echo request: the hub answers no ping over IPv6.
+- name: IPv6 input - allow the ICMPv6 a host needs to keep its address and route
+  ansible.builtin.iptables:
+    ip_version: ipv6
+    chain: INPUT
+    protocol: ipv6-icmp
+    icmp_type: "{{ item }}"
+    jump: ACCEPT
+  loop: [destination-unreachable, packet-too-big, time-exceeded, parameter-problem,
+         router-advertisement, neighbour-solicitation, neighbour-advertisement]
+  when: *hub_iptables_there
+
+# A provider that hands the address out by DHCPv6 answers from a link-local address to the
+# client's port; conntrack does not match a reply to a multicast request.
+- name: IPv6 input - allow the DHCPv6 reply of the link
+  ansible.builtin.iptables:
+    ip_version: ipv6
+    chain: INPUT
+    protocol: udp
+    source: fe80::/10
+    destination: fe80::/10
+    source_port: "547"
+    destination_port: "546"
+    jump: ACCEPT
+  when: *hub_iptables_there
+
+- name: IPv6 input - default-drop policy (LAST, after the allow-list)
+  ansible.builtin.iptables:
+    ip_version: ipv6
+    chain: INPUT
+    policy: DROP
+  when: *hub_iptables_there
+
+# Nothing is routed over IPv6: forwarding is off, and the policy keeps it so if a package turns it on.
+- name: IPv6 forward - default-drop policy
+  ansible.builtin.iptables:
+    ip_version: ipv6
+    chain: FORWARD
+    policy: DROP
+  when: *hub_iptables_there
+
+# One saver for what the boot restores, last: whatever was applied above, by this run or by an
+# earlier one that never saved, the file ends up holding the live rules with the default drop.
+- name: Save the rules the boot restores
+  ansible.builtin.include_tasks: persist.yml
   when: *hub_iptables_there

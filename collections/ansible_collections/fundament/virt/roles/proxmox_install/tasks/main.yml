@@ -156,7 +156,8 @@
       install
   when: not ansible_check_mode
 
-# The hub's firewall is iptables, IPv4 alone: a global IPv6 address is a path around it.
+# The hub's firewall drops IPv6 too, in the same run before this one: a global IPv6 address with
+# another policy is a path around it.
 - name: Refuse to install on a host with a public IPv6 address and no IPv6 firewall
   ansible.builtin.assert:
     that:
@@ -164,8 +165,9 @@
       - "'-P INPUT DROP' in _proxmox_install_input6.stdout_lines"
     fail_msg: >-
       the host has a global IPv6 address ({{ _proxmox_install_v6.stdout_lines | first }}) and
-      its IPv6 input policy is not DROP; the hub's firewall is IPv4 only, so every Proxmox
-      listener would answer on it
+      its IPv6 input policy is not DROP; the hub's firewall
+      (fundament.cloud.cloud_hub_firewall) has not set it, so every Proxmox listener would
+      answer on it
   when:
     - not ansible_check_mode
     - _proxmox_install_v6.stdout | trim | length > 0

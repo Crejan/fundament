@@ -150,7 +150,7 @@
     - ansible_check_mode
     - &proxmox_whole_when >-
       proxmox_nat_persist_whole and not (_proxmox_nat_live.stdout | default('')
-      | fundament.virt.nat_persisted(_proxmox_rules_file.content | default('') | b64decode))
+      | fundament.core.iptables_persisted(_proxmox_rules_file.content | default('') | b64decode, 'nat'))
   changed_when: true
 
 - name: Persist the whole rule set

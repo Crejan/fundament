@@ -1,5 +1,0 @@
----
-- name: Save iptables
-  ansible.builtin.command:
-    argv: [netfilter-persistent, save]
-  changed_when: true

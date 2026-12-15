@@ -53,7 +53,7 @@ Order on the hub, by the profile table: the firewall `cloud_hub_firewall` stands
 this role is the first of phase `identity`, so no Proxmox package, and no Proxmox listener (`pveproxy`
 8006, `spiceproxy`, `rpcbind`), exists while the host's input policy is still ACCEPT. The role reads
 the policy as well and refuses to install while it is not DROP, for IPv6 too where the host has a
-global address (the hub firewall is IPv4 only).
+global address (the hub firewall drops IPv6 as it does IPv4).
 
 Inputs: `proxmox_install_node_name` (bound: the host's own name; its hostname must be it and must
 resolve to an address that is not loopback, which `base` writes); `proxmox_install_kernel`,
@@ -146,8 +146,9 @@ Traps:
   forward keeps the client's address, as an Incus proxy device does: the hub is the guests' gateway, the
   reply returns through its own conntrack, and the guest's rules name the client. A source the DNAT rows
   do not name is not translated and meets the hub's default drop. The rule file is the hub's whole rule
-  set (`netfilter-persistent save`, only where it differs from the live nat table), never the nat table
-  alone: the default drop is in it. The resolver the guests ask is the hub's `dns` service, admitted on
+  set (`netfilter-persistent save`, only where the file's nat table differs from the live one; the hub
+  firewall saves where its filter table differs), never the nat table alone: the default drop is in
+  it, whichever of the two ran last. The resolver the guests ask is the hub's `dns` service, admitted on
   the bridge by `cloud_hub_firewall` from the flows; the guests' egress is dropped there for anything the
   NAT does not take out ([cloud.md](cloud.md#cloud_hub_firewall)). Proxmox's own firewall stays at
   `none` on such a host: another level is refused, and no finding says that its firewall is off. A site

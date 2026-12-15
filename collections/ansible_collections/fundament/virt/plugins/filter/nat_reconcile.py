@@ -95,22 +95,6 @@ def forward_reconcile(saved, desired):
         for w in desired)]}
 
 
-def nat_persisted(live, rules_file):
-    """Whether the rule file holds the nat table's rules exactly as `iptables-save -t nat` (`live`)
-    prints them: the boot restore then brings back what runs now. Counters and comments of the
-    tool's header are no rule."""
-    def rules(text, table):
-        found, inside = [], False
-        for line in (text or "").splitlines():
-            line = line.strip()
-            if line.startswith("*"):
-                inside = line == f"*{table}"
-            elif inside and line.startswith("-A "):
-                found.append(line)
-        return found
-    return rules(live, "nat") == rules(rules_file, "nat")
-
-
 def iptables_argv(rule):
     """A saved rule's `<chain> <args>` as the words `iptables -D` takes: a comment is quoted."""
     return shlex.split(rule)
@@ -119,4 +103,4 @@ def iptables_argv(rule):
 class FilterModule:
     def filters(self):
         return {"nat_reconcile": nat_reconcile, "forward_reconcile": forward_reconcile,
-                "iptables_argv": iptables_argv, "nat_persisted": nat_persisted}
+                "iptables_argv": iptables_argv}

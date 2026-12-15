@@ -1872,7 +1872,10 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
     tunnel's destinations), who may scrape it, who may ask its resolver, the bridge of its Incus
     guests and what a pool the host terminates reaches on it.
-    IPv4 alone: iptables is the IPv4 rule set."""
+    IPv4 alone: every row is an IPv4 one. The role drops IPv6 whole, as no flow of the model names
+    an IPv6 source or destination for the hub: one that did would need the rows below (the
+    listeners, the ssh and the resolver's, the forwards) in both families, and the bindings
+    that skip a prefix with a colon would bind it."""
     h = require_host(site, host)
     wireguard = [i for i in h.interfaces or () if i.type == "wireguard"]
     ports = [str(i.listen_port) for i in wireguard if i.listen_port]

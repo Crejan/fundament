@@ -8,6 +8,15 @@ Inputs: bound from the model (`bind_cloud_hub_firewall`), see `meta/argument_spe
 
 Traps:
 
+- IPv6 is dropped, not served: policy DROP for `INPUT` and `FORWARD` in `ip6tables`, with loopback, established
+  and related, the ICMPv6 a host needs to keep its address and route and the DHCPv6 reply of the link admitted,
+  nothing else (a rented VM has a global address, and every listener on `[::]` would answer on it). No flow of
+  the model names an IPv6 source or destination for the hub; the rows of the other sections are IPv4 only. A
+  kernel without IPv6 has no `ip6tables` table, and the run fails there.
+- The rule files the boot restores are saved once, at the end, wherever they do not hold the live filter table
+  (`fundament.core.iptables_persisted`; the `proxmox` role asks it of the nat table), whether or not a task
+  changed: a save that never ran, or the other writer saving before these rules stood, still leaves the
+  default drop in `rules.v4` and `rules.v6`.
 - The default-drop `INPUT` policy is applied last. On a host with no console, applying it first is an
   outage with no way back.
 - `FORWARD` stays `ACCEPT`: node traffic is scoped by an explicit DROP on the spoke subnet. Incus keeps

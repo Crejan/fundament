@@ -151,6 +151,17 @@ flows let ask the host's resolver, per interface: the guests of a Proxmox hub on
 guest packet that leaves by another, so the NAT is the guests' only way out, and what the NAT does not
 translate never reaches the tunnel). Each missing fact is a `Refusal`, so the role does not run half-configured.
 
+IPv6: the hub serves nothing over it. Policy DROP for `INPUT` and `FORWARD`; loopback, established and
+related, the ICMPv6 a host needs to keep its address and route (destination unreachable, packet too big,
+time exceeded, parameter problem, router advertisement, neighbour solicitation and advertisement) and the
+DHCPv6 reply of the link are admitted, nothing else. No flow of the model names an IPv6 source or
+destination for the hub today, and the role has no row for one. What the model would need: the
+bindings keep an IPv6 prefix of a flow out (`admin_sources`, the listeners, the resolver's and the
+metrics sources) and the hub's addresses in an IPv6 segment prefix; a flow that did name them would be
+bound as rows of the second family, beside the IPv4 ones. The rule files the boot restores
+(`rules.v4`, `rules.v6`) are written by `netfilter-persistent save` at the end of the role wherever
+they do not hold the live filter table, not only where a task changed something.
+
 Traps: `README.md` of the role. Order is the rule set; the default-drop policy lands last. A hub is reached
 only over its tunnel once this ran: confirm SSH from a second session before closing the first. It does not
 assert the live WireGuard port against the listen port; a config without one takes a random port at every
