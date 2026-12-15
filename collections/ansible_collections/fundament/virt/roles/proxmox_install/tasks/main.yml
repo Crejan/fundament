@@ -17,11 +17,19 @@
       install follows Proxmox's page for Debian 13 on amd64
 
 # Proxmox names the node by its hostname; the hosts line that maps it to an address is base's.
+# Read now and not from the facts of the play's start: base may have set the name since.
+- name: Ask the hostname
+  ansible.builtin.command:
+    argv: [hostname, --short]
+  register: _proxmox_install_hostname
+  changed_when: false
+  check_mode: false
+
 - name: Refuse a host whose hostname is not the node's name
   ansible.builtin.assert:
-    that: ansible_facts['hostname'] == proxmox_install_node_name
+    that: _proxmox_install_hostname.stdout | trim == proxmox_install_node_name
     fail_msg: >-
-      the hostname is {{ ansible_facts['hostname'] }}, the model's name is
+      the hostname is {{ _proxmox_install_hostname.stdout | trim }}, the model's name is
       {{ proxmox_install_node_name }}; a node renamed after the install loses its guests'
       configuration, so the name is set on the VM before it (the provider's hostname setting)
 
@@ -68,27 +76,44 @@
       Secure Boot is on, and Proxmox's page names it unsupported for an install on Debian:
       the kernel fails with "bad shim signature". Order the VM with it off
 
-# cloud-init rewrites /etc/hosts at every boot where it is told to manage it; the node's
-# line would be gone after the reboot below.
-- name: Look for a cloud-init setting that manages /etc/hosts
+# cloud-init renames the host and rewrites /etc/hosts at a boot where it is told to, and the
+# reboot below is such a boot: the node's name and its hosts line would be gone after it. A file
+# in /etc/cloud/cloud.cfg.d beats the image's own settings and loses to the instance's
+# cloud-config (the user-data and the vendor-data the provider handed over), which only the VM's
+# order can change: that one is refused.
+- name: Look for the cloud-init configuration directory
+  ansible.builtin.stat:
+    path: /etc/cloud/cloud.cfg.d
+  register: _proxmox_install_cloud_dir
+
+- name: Keep cloud-init from renaming the host and managing /etc/hosts
+  ansible.builtin.copy:
+    src: cloud-init-names.cfg
+    dest: /etc/cloud/cloud.cfg.d/99-fundament-names.cfg
+    owner: root
+    group: root
+    mode: "0644"
+  when: _proxmox_install_cloud_dir.stat.exists
+
+- name: Look for an instance setting that manages /etc/hosts or the hostname
   ansible.builtin.command:
     argv:
       - grep
       - -rlsE
-      - '^[[:space:]]*manage_etc_hosts:[[:space:]]*(true|True|yes|localhost|template)'
-      - /etc/cloud
+      - '^[[:space:]]*(manage_etc_hosts:[[:space:]]*(true|True|yes|localhost|template)|preserve_hostname:[[:space:]]*(false|False|no))'
       - /var/lib/cloud/instance/
   register: _proxmox_install_cloud_hosts
   changed_when: false
   failed_when: false
   check_mode: false
 
-- name: Refuse a cloud-init that manages /etc/hosts
+- name: Refuse a cloud-init instance configuration that manages the name
   ansible.builtin.assert:
     that: _proxmox_install_cloud_hosts.stdout | trim | length == 0
     fail_msg: >-
-      cloud-init manages /etc/hosts (set in {{ _proxmox_install_cloud_hosts.stdout_lines
-      | join(', ') }}) and would write the node's name back to loopback at the next boot
+      the instance's cloud-config manages the hostname or /etc/hosts (set in
+      {{ _proxmox_install_cloud_hosts.stdout_lines | join(', ') }}) and would write the node's
+      name back at the next boot; a file of the host cannot override it, the VM's user-data can
 
 - name: Read the installed packages
   ansible.builtin.command:
@@ -112,65 +137,10 @@
 
 # The hub's firewall must stand before the first Proxmox package: pveproxy, spiceproxy and
 # rpcbind listen on every address as soon as they install. The profile table runs the firewall
-# a phase earlier; this reads that it did. A dry run on a host that has no firewall yet cannot
-# tell.
-- name: Read the IPv4 input policy
-  ansible.builtin.command:
-    argv: [iptables, -w, -S, INPUT]
-  register: _proxmox_install_input4
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: List the global IPv6 addresses
-  ansible.builtin.command:
-    argv: [ip, -o, -6, addr, show, scope, global]
-  register: _proxmox_install_v6
-  changed_when: false
-  check_mode: false
-
-- name: Read the IPv6 input policy
-  ansible.builtin.command:
-    argv: [ip6tables, -w, -S, INPUT]
-  register: _proxmox_install_input6
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  when: _proxmox_install_v6.stdout | trim | length > 0
-
-- name: Say that a dry run cannot see the firewall of a first run
-  ansible.builtin.debug:
-    msg: >-
-      check mode: the input policy is {{ _proxmox_install_input4.stdout_lines | first
-      | default('not readable') }}; the real run refuses to install while it is not DROP
-  when: ansible_check_mode
-
-- name: Refuse to install while the hub's firewall does not stand
-  ansible.builtin.assert:
-    that:
-      - _proxmox_install_input4.rc == 0
-      - "'-P INPUT DROP' in _proxmox_install_input4.stdout_lines"
-    fail_msg: >-
-      the IPv4 input policy is not DROP: the hub's firewall (fundament.cloud.cloud_hub_firewall)
-      has not run, and Proxmox's listeners would be open to the internet while the packages
-      install
-  when: not ansible_check_mode
-
-# The hub's firewall drops IPv6 too, in the same run before this one: a global IPv6 address with
-# another policy is a path around it.
-- name: Refuse to install on a host with a public IPv6 address and no IPv6 firewall
-  ansible.builtin.assert:
-    that:
-      - _proxmox_install_input6.rc == 0
-      - "'-P INPUT DROP' in _proxmox_install_input6.stdout_lines"
-    fail_msg: >-
-      the host has a global IPv6 address ({{ _proxmox_install_v6.stdout_lines | first }}) and
-      its IPv6 input policy is not DROP; the hub's firewall
-      (fundament.cloud.cloud_hub_firewall) has not set it, so every Proxmox listener would
-      answer on it
-  when:
-    - not ansible_check_mode
-    - _proxmox_install_v6.stdout | trim | length > 0
+# a phase earlier; this reads that it did, here before the first change and again after the
+# reboot, which is where a rule file that did not come back would show.
+- name: Refuse to go on while the hub's firewall does not stand
+  ansible.builtin.include_tasks: input_policy.yml
 
 # The interface that gives the host its address: kept as it is. The install never writes an
 # interfaces file, never restarts or reloads a network service. ifupdown2, which pve-manager
@@ -331,6 +301,12 @@
     value: Local only
     vtype: select
   when: "'postfix' not in _proxmox_install_have"
+
+# The rules the boot restored, read where the first package that listens on every address is
+# about to go in: a rule file that did not come back with the reboot stops the run here, not
+# after the install.
+- name: Refuse to install Proxmox VE while the rules of this boot do not stand
+  ansible.builtin.include_tasks: input_policy.yml
 
 # Without recommends: the recommended proxmox-firewall is the nftables backend, the node
 # firewall of the product is the classic one, and the rest (zfs, frr, a media stack through

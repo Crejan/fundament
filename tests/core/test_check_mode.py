@@ -154,8 +154,6 @@ EXEMPT: dict[tuple[str, str], str] = {
         "iptables ships with Proxmox VE",
     ("virt.proxmox", "Read the NAT table as it stands, for the rule file"):
         "iptables ships with Proxmox VE",
-    ("virt.proxmox", "Look for the include of the interfaces drop-in directory"):
-        "grep ships with the base system",
     ("virt.proxmox", "Read the vendor:device ID of each passed-through device"):
         "pciutils ships with Proxmox VE",
     ("virt.proxmox", "proxmox: restart pveproxy"):
@@ -231,7 +229,9 @@ EXEMPT: dict[tuple[str, str], str] = {
     **{("virt.proxmox_install", name): why for name, why in (
         ("Ask what the node's name resolves to", "getent ships with the C library"),
         ("Read whether Secure Boot is on", "od ships with coreutils"),
-        ("Look for a cloud-init setting that manages /etc/hosts", "grep is the base system's"),
+        ("Ask the hostname", "hostname ships with the base system"),
+        ("Look for an instance setting that manages /etc/hosts or the hostname",
+         "grep is the base system's"),
         ("Read the installed packages", "dpkg-query ships with the base system"),
         ("Read the installed packages again", "dpkg-query ships with the base system"),
         ("Read the IPv4 input policy", _NO_PROGRAM),

@@ -28,6 +28,7 @@ on a host; `pvenode startall --force --vms` is from the manual. Interface pins a
 The IOMMU parameters go into `GRUB_CMDLINE_LINUX` on a GRUB node: `fundament.linux.boot`'s
 drop-in sets `GRUB_CMDLINE_LINUX_DEFAULT` empty on a machine.
 A cloud hub's guests (class `hypervisor` on a `cloud-hub`): the guests' bridge is a drop-in beside the
-provider's interfaces file (`proxmox_guest_bridge`), the forwards keep the client's address (no masquerade of
+provider's interfaces file (`proxmox_guest_bridge`; the file ifupdown2 makes on such a host holds the loopback only, so a
+`source` line for the directory is added where there is none, and the network is reloaded before the guests start), the forwards keep the client's address (no masquerade of
 the reply), and the rule file holds the whole rule set, the hub firewall's default drop included, not the nat
 table alone (`proxmox_nat_persist_whole`). Proxmox's own firewall stays `none` there.

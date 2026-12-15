@@ -6,13 +6,14 @@ argument_specs:
     description:
       - Installs Proxmox VE 9 on the Debian 13 image of a provider, by the vendor's page for it.
         Refuses, before it changes anything, a host that is no Debian 13, whose name does not
-        resolve to a non-loopback address, with Secure Boot on, whose cloud-init manages
-        /etc/hosts, whose IPv4 (or, with a global IPv6 address, IPv6) input policy is not DROP,
-        or whose default route's interface systemd-networkd does not configure. Places the
-        vendor's key by its pinned checksum, adds the pve-no-subscription repository, installs the
+        resolve to a non-loopback address, with Secure Boot on, whose instance's cloud-config
+        manages the hostname or /etc/hosts, whose IPv4 (or, with a global IPv6 address, IPv6)
+        input policy is not DROP, or whose default route's interface systemd-networkd does not
+        configure. Tells cloud-init by a file of /etc/cloud/cloud.cfg.d to leave the hostname and
+        /etc/hosts alone. Places the vendor's key by its pinned checksum, adds the pve-no-subscription repository, installs the
         Proxmox kernel, reboots into it once and awaits the host (only while no Proxmox package
-        is installed, so no guest exists), installs Proxmox VE, removes the Debian kernel and
-        os-prober, and refuses to finish if the provider's interface changed address or gateway.
+        is installed, so no guest exists), reads the input policy again after the reboot and installs Proxmox VE, removes the Debian
+        kernel and os-prober, and refuses to finish if the provider's interface changed address or gateway.
         Never touches the network configuration.
     options:
       proxmox_install_node_name:

@@ -47,24 +47,16 @@
   when: proxmox_resolver_owner == 'mesh'
 
 # A host whose network is its provider's (a cloud hub) keeps its interfaces file; the guests' bridge
-# is a drop-in, which Debian's file sources by default. A file that does not source it would leave
-# the bridge out with no sign, so the run says so.
-- name: Look for the include of the interfaces drop-in directory
-  ansible.builtin.command:
-    argv: [grep, -Eq, '^source(-directory)?[[:space:]]+/etc/network/interfaces\.d', /etc/network/interfaces]
-  register: _proxmox_sources_dropins
-  changed_when: false
-  failed_when: _proxmox_sources_dropins.rc not in [0, 1]
-  check_mode: false
-  when: proxmox_guest_bridge | length > 0
-
-- name: Assert that the interfaces file sources its drop-ins
-  ansible.builtin.assert:
-    that: _proxmox_sources_dropins.rc == 0
-    fail_msg: >-
-      /etc/network/interfaces does not source /etc/network/interfaces.d, so the guests' bridge
-      {{ proxmox_guest_bridge.name }} would never come up.
-    quiet: true
+# is a drop-in, which ifupdown2 reads only where the file sources the directory. The file ifupdown2
+# makes on a host that had none holds the loopback alone, and one that already sources it is left as
+# it is.
+- name: Make the interfaces file source its drop-in directory
+  ansible.builtin.lineinfile:
+    path: /etc/network/interfaces
+    regexp: '^source(-directory)?[[:space:]]+/etc/network/interfaces\.d'
+    line: source /etc/network/interfaces.d/*
+    insertafter: EOF
+    create: false
   when: proxmox_guest_bridge | length > 0
 
 # No dot in the name: ifupdown's glob skips such a file.
@@ -74,4 +66,10 @@
     dest: /etc/network/interfaces.d/fundament-guest-bridge
     mode: '0644'
   notify: "proxmox: reload network"
+  when: proxmox_guest_bridge | length > 0
+
+# The guests start in the same play, in the service phase, and `pct start` fails on a bridge that
+# does not exist: the handlers run at the end of the play, so the reload is made here.
+- name: Bring the guests' bridge up before anything attaches to it
+  ansible.builtin.meta: flush_handlers
   when: proxmox_guest_bridge | length > 0

@@ -12,9 +12,15 @@ Inputs: bound from the model (`bind_proxmox_install`), see `meta/argument_specs.
 Traps:
 
 - The host has no console; every refusal comes before the first change: not Debian 13 amd64, hostname not the
-  node's name, the name resolves to loopback only, Secure Boot on, cloud-init managing `/etc/hosts`, Incus
+  node's name, the name resolves to loopback only, Secure Boot on, the instance's cloud-config managing the name or `/etc/hosts`, Incus
   installed, the IPv4 input policy not DROP (IPv6 too where the host has a global address: the hub firewall sets
   that policy as well), the default route's interface not configured by systemd-networkd.
+- A file in `/etc/cloud/cloud.cfg.d` (`preserve_hostname`, `manage_etc_hosts: false`) keeps cloud-init from
+  renaming the host or rewriting `/etc/hosts` at the reboot; it beats the image's own settings and loses to the
+  instance's cloud-config (user-data, vendor-data), which only the VM's order can change, so that one is refused.
+- The input policy is read twice: before the first change, and again after the reboot, directly before
+  `proxmox-ve`. The rules of the new boot come from the file the firewall role saved; a host that came back without
+  them stops the run before the packages that listen on every address.
 - The provider's interface is never written: no interfaces file, no `networking` restart (it detaches every
   guest), no netplan apply. `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
   holds loopback only. The role compares address and gateway before and after and fails if they moved.

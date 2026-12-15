@@ -53,7 +53,10 @@ Order on the hub, by the profile table: the firewall `cloud_hub_firewall` stands
 this role is the first of phase `identity`, so no Proxmox package, and no Proxmox listener (`pveproxy`
 8006, `spiceproxy`, `rpcbind`), exists while the host's input policy is still ACCEPT. The role reads
 the policy as well and refuses to install while it is not DROP, for IPv6 too where the host has a
-global address (the hub firewall drops IPv6 as it does IPv4).
+global address (the hub firewall drops IPv6 as it does IPv4). It reads it again after the reboot, directly before `proxmox-ve`: the
+rules of the new boot come from the file the firewall role saved, and a host that came back without them stops there. A
+file in `/etc/cloud/cloud.cfg.d` tells cloud-init to leave the hostname and `/etc/hosts` to the product; the instance's
+own cloud-config (user-data, vendor-data) beats it, and a setting there that manages the name is refused.
 
 Inputs: `proxmox_install_node_name` (bound: the host's own name; its hostname must be it and must
 resolve to an address that is not loopback, which `base` writes); `proxmox_install_kernel`,
@@ -142,7 +145,8 @@ Traps:
   host gives them: a bridge with static addresses and no port, NAT out of the default route, the hub's own
   resolver, and each published port as a DNAT limited to its sources. The bridge is a drop-in,
   `/etc/network/interfaces.d/fundament-guest-bridge`, because a provider VM's interfaces file is not the
-  role's (`proxmox_network_managed: false`); a file that does not source its drop-ins stops the run. The
+  role's (`proxmox_network_managed: false`); the file ifupdown2 makes on a host that had none holds the loopback only, so the role adds a
+  `source` line for the directory where the file has none, and reloads the network (`ifreload -a`) before the guests start. The
   forward keeps the client's address, as an Incus proxy device does: the hub is the guests' gateway, the
   reply returns through its own conntrack, and the guest's rules name the client. A source the DNAT rows
   do not name is not translated and meets the hub's default drop. The rule file is the hub's whole rule
