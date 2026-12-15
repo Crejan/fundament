@@ -1,8 +1,8 @@
 ---
 # Product constants, not inputs (role vars outrank host vars).
-# The security origins per distribution; vendor repositories (a hypervisor's own) are
-# never on the list (updates 3.7). ${distro_codename} is unattended-upgrades' own
-# substitution of the running release.
+# The security origins per distribution; a vendor repository (a hypervisor's own) is on the
+# list only where a class names it in unattended_updates_extra_origins. ${distro_codename} is
+# unattended-upgrades' own substitution of the running release.
 unattended_updates_security_origins:
   Ubuntu:
     - origin=Ubuntu,archive=${distro_codename}-security
@@ -36,8 +36,9 @@ unattended_updates_family:
     source: needs-restarting
 # The units the restart pass never restarts, whatever the site adds: restarting dbus,
 # systemd's units or auditd takes the host with it, and the updater and the pass would
-# restart themselves (updates trap 2). The program holds the same floor (restart.py).
+# restart themselves (updates trap 2), and a stop of lxcfs takes the containers' views of /proc
+# and /sys (its package reloads it). The program holds the same floor (restart.py).
 unattended_updates_exclude_floor: [dbus*, systemd-*, auditd*, unattended-upgrades*,
-                                   apt-daily*, dnf-automatic*, fundament-restart-pass*]
+                                   apt-daily*, dnf-automatic*, fundament-restart-pass*, lxcfs*]
 unattended_updates_settings_file: /etc/fundament/restart-pass.json
 unattended_updates_pass_unit: fundament-restart-pass.service

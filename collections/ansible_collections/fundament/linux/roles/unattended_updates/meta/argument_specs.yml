@@ -54,12 +54,19 @@ argument_specs:
         description: The Origins-Pattern entries of a Debian-family distribution, in place of
           the role's table; required for a distribution the table does not hold, which the
           role refuses otherwise. A class value.
+      unattended_updates_extra_origins:
+        type: list
+        elements: str
+        default: []
+        description: Origins-Pattern entries added to the distribution's table (or to
+          unattended_updates_origins), for a vendor repository whose updates arrive unattended
+          as well. A class value; the class cloud-hub names Proxmox's.
       unattended_updates_exclude:
         type: list
         elements: str
         default: []
         description: Unit patterns the restart pass never restarts, added to the product's
-          floor (dbus, systemd units, auditd, the updater and the pass itself), which no
+          floor (dbus, systemd units, auditd, lxcfs, the updater and the pass itself), which no
           value removes.
       unattended_updates_stack_patterns:
         type: list

@@ -519,6 +519,13 @@ classes:
       fundament.network.interface_pinning.interface_pinning_match_type: true
       fundament.network.interface_pinning.interface_pinning_remove_installer_links: true
       fundament.network.interface_pinning.interface_pinning_rebuild_initramfs: true
+  # A single rented node has nobody to run the Proxmox updates: its repository carries the
+  # security fixes with every other update (no security-only suite), and Debian's security
+  # builds of the packages it overlays never replace its own. Nothing reboots the hub.
+  cloud-hub:
+    params:
+      fundament.linux.unattended_updates.unattended_updates_extra_origins:
+        - "origin=Proxmox,codename=${distro_codename},label=Proxmox Debian Repository"
   # fundament.workstation: a booked node's seat: lean, reached over a public path, whose users have
   # no password, so no lock they could not open and a local sudo rule.
   cloud-node:

@@ -609,7 +609,11 @@ Traps:
 - No fallback to another distribution's origins: they match nothing, and the host looks
   patched and is not. A Debian-family derivative outside the role's table needs
   `unattended_updates_origins` as a class value, else the host fails by name.
-- `unattended_updates_exclude` only adds to the floor (dbus, systemd's units, auditd,
+- A vendor repository whose updates arrive unattended is named in `unattended_updates_extra_origins`, added
+  to the table's origins: the class `cloud-hub` names Proxmox's (its repository has no security-only
+  suite, and Debian's security builds never replace the packages it overlays). Nothing reboots the
+  host: a new kernel waits for a reboot a person starts.
+- `unattended_updates_exclude` only adds to the floor (dbus, systemd's units, auditd, lxcfs,
   the updaters, the pass): restarting those takes the host or the run with it.
 - The vendor's conffile stays untouched; the drop-in starts with `#clear`. A timer's
   drop-in starts with an empty `OnCalendar=`, resetting the vendor's list.

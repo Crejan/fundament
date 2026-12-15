@@ -32,10 +32,11 @@ SCHEMA: dict[str, Any] = {
 }
 SOURCES = ("needs-restarting", "needrestart")
 # Never restarted, whatever the settings say: dbus, systemd's units and auditd take the
-# host with them (updates trap 2); the updaters and the pass would restart themselves. The
-# role writes the same floor; this one holds a settings file without it.
+# host with them (updates trap 2); the updaters and the pass would restart themselves; a stop
+# of lxcfs unmounts the /proc and /sys views that running containers bind, where its package
+# reloads it. The role writes the same floor; this one holds a settings file without it.
 EXCLUDE_FLOOR = ("dbus*", "systemd-*", "auditd*", "unattended-upgrades*", "apt-daily*",
-                 "dnf-automatic*", "fundament-restart-pass*")
+                 "dnf-automatic*", "fundament-restart-pass*", "lxcfs*")
 QUERY_TIMEOUT_SEC = 300.0
 # A unit token anywhere on a line: both output forms of needs-restarting carry one, a
 # header carries none.
