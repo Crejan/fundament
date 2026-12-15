@@ -91,3 +91,19 @@ def test_an_srv_priority_stated_apart_joins_the_value():
     plan = hetzner_dns_plan([{"name": "_sip._tcp", "type": "SRV",
                               "content": "5 5060 sip.example.org.", "prio": 10}], [], ZONE)
     assert plan["to_set"][0]["value"] == ["10 5 5060 sip.example.org."]
+
+
+def test_a_zone_reconcile_names_what_it_would_change():
+    held = [live("www." + ZONE, "A", ttl=300, value=("192.0.2.10",)),
+            live(rtype="MX", value=("5 mx.example.net.",)),
+            live("old." + ZONE, "A", value=("203.0.113.9",))]
+    records = [{"name": "www", "type": "A", "content": "192.0.2.10"},
+               {"name": "@", "type": "MX", "content": "mx.example.net.", "prio": 10},
+               {"name": "new", "type": "A", "content": "192.0.2.20"}]
+    plan = hetzner_dns_plan(records, held, ZONE, remove=[{"name": "old", "type": "A"}])
+    assert plan["report"] == [
+        "update www.example.org A: ttl 300 -> 3600",
+        "update example.org MX: value + 10 mx.example.net.",  # the live sibling stays
+        "add new.example.org A ttl 3600: 192.0.2.20",
+        "delete old.example.org A: 203.0.113.9",
+    ]

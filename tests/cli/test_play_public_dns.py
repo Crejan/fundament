@@ -117,3 +117,21 @@ def test_sync_public_dns_in_check_mode_writes_nothing_and_says_what_it_would_wri
                      static="records:\n  - {name: www, type: A, values: [192.0.2.10]}\n")
     assert code == 0 and f"dyn.example.org: {says}" in out, out
     assert api.asked and writes(api) == []
+
+
+def test_a_zone_reconcile_names_what_it_would_change(run, api, monkeypatch):
+    live = [{"id": "r", "name": "legacy.dyn.example.org", "type": "A", "content": "192.0.2.9"},
+            {"id": "w", "name": "www.dyn.example.org", "type": "A", "content": "192.0.2.10",
+             "ttl": 300},
+            {"id": "m", "name": "dyn.example.org", "type": "MX", "content": "mx.example.net",
+             "ttl": 3600, "prio": 5}]
+    monkeypatch.setitem(ANSWERS, "/zones/z", {"records": live})
+    static = ("records:\n  - {name: www, type: A, values: [192.0.2.10]}\n"
+              "  - {name: '@', type: MX, values: [mx.example.net], prio: 10}\n")
+    code, out = sync(run, api, True, "--check", static=static)
+    assert code == 0, out
+    for named in ("update www.dyn.example.org A: ttl 300 -> 3600",
+                  "update dyn.example.org MX: prio 5 -> 10",
+                  "delete legacy.dyn.example.org A 192.0.2.9"):
+        assert named in out, out
+    assert TOKEN[2].decode() not in out and writes(api) == []

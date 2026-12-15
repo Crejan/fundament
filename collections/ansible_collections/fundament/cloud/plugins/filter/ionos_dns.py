@@ -3,8 +3,13 @@
 Folds a declared record list and a snapshot of the zone's live records into
 to_add / to_change / unchanged buckets. A live record that no declaration names
 lands in none of them: only a record the remove list names is ever deleted, into
-to_remove, by its id: every value at that name and type, or only the entry's
-`values`.
+to_remove, with its id, name, type and content: every value at that name and type, or only the
+entry's `values`.
+
+`report` has one line per record the run adds, updates or deletes, naming it and, for an update,
+each field that differs with the live and the declared value. The writing tasks carry the token
+and run under no_log, so the role prints these lines in a task of its own. A long content is
+shortened; a content that differs only in quoting or splitting is the same value and no change.
 
 The buckets are not called `update`: Jinja resolves `plan.update` to the dict
 method, not the key, and the loop over it then silently iterates nothing.
@@ -29,6 +34,7 @@ from ansible_collections.community.dns.plugins.module_utils.conversion.base impo
 from fundament_model.dns_values import (
     MULTI_VALUE_TYPES,
     record_fqdn,
+    short,
     split_prio,
     value_key,
     withdraws,
@@ -73,11 +79,41 @@ def _as_int(value, default=0):
     return default if value in (None, "") else int(value)
 
 
+def _differs(current, desired, rtype, want):
+    """The fields of a live record that are not what is declared, each with both values."""
+    pairs = [
+        ("content", _canonical(rtype, current.get("content")) != want,
+         short(current.get("content")), short(desired["content"])),
+        ("ttl", _as_int(current.get("ttl")) != desired["ttl"],
+         _as_int(current.get("ttl")), desired["ttl"]),
+        ("prio", _as_int(current.get("prio")) != desired["prio"],
+         _as_int(current.get("prio")), desired["prio"]),
+        ("disabled", bool(current.get("disabled")), True, False),
+    ]
+    return [{"field": f, "live": live, "declared": declared}
+            for f, differs, live, declared in pairs if differs]
+
+
+def _report(plan):
+    """One line per record the run changes."""
+    def shown(row):
+        prio = f" prio {row['prio']}" if row.get("prio") else ""
+        return f"{row['name']} {row['type']} {short(row['content'])}{prio}"
+
+    lines = [f"add {shown(r)} ttl {r['ttl']}" for r in plan["to_add"]]
+    for r in plan["to_change"]:
+        fields = ", ".join(f"{d['field']} {d['live']} -> {d['declared']}" for d in r["differs"])
+        lines.append(f"update {r['name']} {r['type']}: {fields}")
+    lines += [f"delete {shown(r)}" for r in plan["to_remove"]]
+    return lines
+
+
 def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
     """to_add / to_change / unchanged / to_remove / warnings for one zone."""
     zone = str(zone).strip().rstrip(".")
     live = list(live or [])
-    plan = {"to_add": [], "to_change": [], "unchanged": [], "to_remove": [], "warnings": []}
+    plan = {"to_add": [], "to_change": [], "unchanged": [], "to_remove": [], "warnings": [],
+            "report": []}
     seen = set()
     declared = []
 
@@ -111,7 +147,7 @@ def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
         return [r for r in live if record_fqdn(r.get("name"), zone) == fqdn
                 and str(r.get("type") or "").strip().upper() == rtype]
 
-    gone = {}  # the ids to delete, each once
+    gone = {}  # id -> the live record to delete, each once
     for entry in remove or []:
         fqdn = record_fqdn(entry.get("name"), zone)
         rtype = str(entry.get("type") or "").strip().upper()
@@ -120,15 +156,18 @@ def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
         if not values:
             if stated:
                 raise AnsibleFilterError(f"ionos_dns_plan: {fqdn} {rtype} is declared and removed")
-            gone.update((r["id"], True) for r in at(fqdn, rtype))
+            gone.update((r["id"], r) for r in at(fqdn, rtype))
             continue
         for value in values:
             if any(withdraws(rtype, value, d["content"], d["prio"], _joined) for d in stated):
                 raise AnsibleFilterError(
                     f"ionos_dns_plan: {fqdn} {rtype} {value!r} is declared and removed")
-            gone.update((r["id"], True) for r in at(fqdn, rtype)
+            gone.update((r["id"], r) for r in at(fqdn, rtype)
                         if withdraws(rtype, value, r.get("content"), r.get("prio"), _joined))
-    plan["to_remove"] = list(gone)
+    plan["to_remove"] = [
+        {"id": r["id"], "name": record_fqdn(r.get("name"), zone),
+         "type": str(r.get("type") or "").strip().upper(), "content": r.get("content"),
+         "prio": _as_int(r.get("prio"))} for r in gone.values()]
 
     for fqdn, rtype, mode, want, desired in declared:
         # A record that goes is no record to update in place.
@@ -162,7 +201,9 @@ def ionos_dns_plan(records, live, zone, default_ttl=3600, remove=()):
                 "content": desired["content"],
                 "ttl": desired["ttl"],
                 "body": {k: desired[k] for k in ("disabled", "content", "ttl", "prio")},
+                "differs": _differs(current, desired, rtype, want),
             })
+    plan["report"] = _report(plan)
     return plan
 
 

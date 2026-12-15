@@ -9,7 +9,10 @@ differ, deletes only what `hetzner_dns_zone_remove` names. The playbook
 A call with neither a record nor a withdrawal is refused as a caller's mistake; the playbook
 ends before the role where the model has neither.
 
-A check run reads the zone, writes nothing and says what it would write.
+A check run reads the zone, writes nothing and says what it would write. Both runs name each record
+set they set or delete before writing: name, type, and for a set that exists its TTL and each value
+that comes (`value +`) or goes (`value -`). A long value is shortened to its ends and its length. The
+writing tasks carry the token and are `no_log`; the report is a task of its own that holds none.
 
 Inputs: `meta/argument_specs.yml`. Required: `hetzner_dns_zone_token`, `hetzner_dns_zone_name`.
 

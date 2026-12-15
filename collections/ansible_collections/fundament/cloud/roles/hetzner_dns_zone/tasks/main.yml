@@ -25,6 +25,13 @@
     msg: "{{ hetzner_dns_plan_result.warnings }}"
   when: hetzner_dns_plan_result.warnings | length > 0
 
+# The tasks below carry the token and stay no_log, so what they will change is said here, by a
+# task that carries none; a check run prints the same lines.
+- name: "Name each record set the reconcile of {{ hetzner_dns_zone_name }} changes"
+  ansible.builtin.debug:
+    msg: "{{ hetzner_dns_plan_result.report }}"
+  when: hetzner_dns_plan_result.report | length > 0
+
 - name: "Assert the {{ hetzner_dns_plan_result.to_set | length }} record sets that differ"
   community.dns.hetzner_dns_record_set:
     hetzner_api_token: "{{ hetzner_dns_zone_token }}"

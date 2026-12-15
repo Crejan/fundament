@@ -29,7 +29,7 @@ def test_unnamed_live_records_are_in_no_bucket():
                           others, ZONE)
     assert [c["content"] for c in plan["to_add"]] == [SEED]
     assert plan["to_change"] == [] and plan["unchanged"] == []
-    assert set(plan) == {"to_add", "to_change", "unchanged", "warnings", "to_remove"}
+    assert set(plan) == {"to_add", "to_change", "unchanged", "warnings", "to_remove", "report"}
 
 
 def test_no_bucket_is_named_after_a_dict_method():
@@ -188,7 +188,7 @@ def test_only_the_remove_list_deletes():
     live = [{"id": "a1", "name": "old." + ZONE, "type": "A", "content": "192.0.2.1"},
             {"id": "a2", "name": "keep." + ZONE, "type": "A", "content": "192.0.2.2"}]
     plan = ionos_dns_plan([], live, ZONE, remove=[{"name": "old", "type": "A"}])
-    assert plan["to_remove"] == ["a1"]
+    assert [r["id"] for r in plan["to_remove"]] == ["a1"]
 
 
 # --- long TXT values ----------------------------------------------------------
@@ -228,9 +228,10 @@ def test_a_withdrawn_value_goes_and_its_stated_sibling_stays():
     remove = [{"name": "@", "type": "TXT", "values": [SPF]},
               {"name": "@", "type": "MX", "values": ["MX.example.com."]}]
     plan = ionos_dns_plan(records, held, ZONE, remove=remove)
-    assert plan["to_remove"] == ["spf", "mx-old"]
+    assert [r["id"] for r in plan["to_remove"]] == ["spf", "mx-old"]
     assert plan["to_add"] == [] and plan["to_change"] == [] and len(plan["unchanged"]) == 2
-    left = [r for r in held if r["id"] not in plan["to_remove"]]
+    gone = {r["id"] for r in plan["to_remove"]}
+    left = [r for r in held if r["id"] not in gone]
     again = ionos_dns_plan(records, left, ZONE, remove=remove)
     assert again["to_remove"] == again["to_add"] == again["to_change"] == []
 
@@ -239,7 +240,7 @@ def test_a_withdrawn_record_is_not_updated_in_place():
     entry = {"name": "@", "type": "TXT", "content": "new", "mode": "single"}
     plan = ionos_dns_plan([entry], [live(id="t1", content="old")], ZONE,
                           remove=[{"name": "@", "type": "TXT", "values": ["old"]}])
-    assert plan["to_remove"] == ["t1"] and plan["to_change"] == []
+    assert [r["id"] for r in plan["to_remove"]] == ["t1"] and plan["to_change"] == []
     assert [r["content"] for r in plan["to_add"]] == ["new"]
 
 
@@ -257,3 +258,37 @@ def test_a_priority_in_front_of_the_value_is_the_records_own():
     assert (sent["content"], sent["prio"]) == ("mail.example.net.", 10)
     held = live(type="MX", content="mail.example.net", prio=10)
     assert ionos_dns_plan([entry], [held], ZONE)["to_add"] == []
+
+
+# --- the report: what the run would change, in words ---------------------------
+
+def test_a_zone_reconcile_names_what_it_would_change():
+    held = [live(id="www", name="www." + ZONE, type="A", content="192.0.2.10", ttl=300),
+            live(id="mx", type="MX", content="mx.example.net", prio=5),
+            live(id="old", name="old." + ZONE, type="A", content="203.0.113.9")]
+    records = [{"name": "www", "type": "A", "content": "192.0.2.10"},
+               {"name": "@", "type": "MX", "content": "mx.example.net", "prio": 10},
+               {"name": "new", "type": "A", "content": "192.0.2.20"}]
+    plan = ionos_dns_plan(records, held, ZONE, remove=[{"name": "old", "type": "A"}])
+    assert plan["report"] == [
+        "add new.example.org A 192.0.2.20 ttl 3600",
+        "update www.example.org A: ttl 300 -> 3600",
+        "update example.org MX: prio 5 -> 10",
+        "delete old.example.org A 203.0.113.9",
+    ]
+
+
+def test_a_changed_content_and_a_re_enabled_record_name_both_values():
+    held = [live(id="a", name="vpn." + ZONE, type="A", content="192.0.2.1", disabled=True)]
+    plan = ionos_dns_plan([{"name": "vpn", "type": "A", "content": "192.0.2.2"}], held, ZONE)
+    assert plan["report"] == ["update vpn.example.org A: content 192.0.2.1 -> 192.0.2.2, "
+                              "disabled True -> False"]
+
+
+def test_a_long_content_is_shortened_to_its_ends_and_its_length():
+    long = "v=DKIM1; p=" + "x" * 300 + "END"
+    plan = ionos_dns_plan([{"name": "k", "type": "TXT", "content": long}], [], ZONE)
+    [line] = plan["report"]
+    # over 255 octets it goes out as quoted strings, so the shown value is that form
+    assert '"v=DKIM1; p=xxxx...xxxxxxxxxxxxEND" (319 chars)' in line
+    assert len(line) < 120

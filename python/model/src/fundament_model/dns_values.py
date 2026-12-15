@@ -14,6 +14,15 @@ HOSTNAME_TYPES = ("CNAME", "MX", "NS", "SRV", "PTR", "ALIAS")
 _WORDS_WITH_PRIO = {"MX": 2, "SRV": 4}
 
 
+def short(value: Any, limit: int = 40) -> str:
+    """A value short enough for one report line: a long one keeps its first and last characters
+    and its length, enough to tell two apart."""
+    text = str(value if value is not None else "")
+    if len(text) <= limit:
+        return text
+    return f"{text[:16]}...{text[-16:]} ({len(text)} chars)"
+
+
 def record_fqdn(name: Any, zone: str) -> str:
     """Zone-file naming: `@`, the bare zone, a relative label and a full name all resolve."""
     n = str(name if name is not None else "").strip().rstrip(".")

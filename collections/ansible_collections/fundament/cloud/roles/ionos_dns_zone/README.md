@@ -7,7 +7,11 @@ is missing, updates what differs, deletes only what `ionos_dns_zone_remove` name
 A call with neither a record nor a withdrawal is refused as a caller's mistake; the playbook
 ends before the role where the model has neither.
 
-A check run reads the zone, writes nothing and says what it would write.
+A check run reads the zone, writes nothing and says what it would write. Both runs name each record
+they add, update or delete before writing: name, type, and for an update each field that differs
+(content, ttl, prio, disabled) with the live and the declared value. A long content is shortened to its
+ends and its length. The writing tasks carry the token and are `no_log`; the report is a task of its
+own that holds no header.
 
 Inputs: `meta/argument_specs.yml`. Required: `ionos_dns_zone_token`, `ionos_dns_zone_name`.
 

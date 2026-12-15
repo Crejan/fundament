@@ -46,6 +46,13 @@
     msg: "{{ ionos_dns_plan_result.warnings }}"
   when: ionos_dns_plan_result.warnings | length > 0
 
+# The tasks below carry the token in a header and stay no_log, so what they will change is
+# said here, by a task that sends no header; a check run prints the same lines.
+- name: "Name each record the reconcile of {{ ionos_dns_zone_name }} changes"
+  ansible.builtin.debug:
+    msg: "{{ ionos_dns_plan_result.report }}"
+  when: ionos_dns_plan_result.report | length > 0
+
 - name: "Add the {{ ionos_dns_plan_result.to_add | length }} missing records"
   ansible.builtin.uri:
     url: "{{ ionos_dns_zone_api_base }}/zones/{{ _ionos_dns_zone_id }}/records"
@@ -72,7 +79,7 @@
 
 - name: "Delete the {{ ionos_dns_plan_result.to_remove | length }} withdrawn records"
   ansible.builtin.uri:
-    url: "{{ ionos_dns_zone_api_base }}/zones/{{ _ionos_dns_zone_id }}/records/{{ item }}"
+    url: "{{ ionos_dns_zone_api_base }}/zones/{{ _ionos_dns_zone_id }}/records/{{ item.id }}"
     method: DELETE
     headers: { X-API-Key: "{{ ionos_dns_zone_token }}" }
     status_code: [200]
