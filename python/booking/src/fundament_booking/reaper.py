@@ -140,8 +140,9 @@ class Reaper:
         The description gives the job id, owner and name; the live instance
         gives the hardware, region, ip and attached data volumes; the original
         request (max_wait, the startup script, the mount points) is gone. The
-        job is left READY - the instance is serving - and marked adopted so the
-        owner sees it and can `rm` it."""
+        job is STRANDED, never ready: nothing says the node got its accounts
+        and mounts, and preparing it again would replace its startup script
+        with an empty one. The owner checks it and `rm`s it."""
         job_id, _service, owner, name = parsed
         now = time.time()
         with self.svc.lock:
@@ -162,20 +163,20 @@ class Reaper:
             job = Job(
                 job_id=job_id, owner_uid=uid_for(owner), owner_name=owner,
                 submitted_at=now, deadline=now + MAX_MAX_WAIT_SECONDS,
-                state=JobState.READY, request=request,
+                state=JobState.STRANDED, request=request,
                 candidates=[{"instance_type": inst.instance_type,
                              "location_code": inst.region}],
                 mount_plan=mount_plan,
                 instance=Instance(hostname=inst.name, instance_id=inst.id,
                                   instance_type=inst.instance_type,
                                   location_code=inst.region, ip=inst.ip,
-                                  status=inst.status),
-                message=("adopted after a restart; the original request "
-                         "(max_wait, startup script) is unknown - "
-                         f"`fundament-booking job rm {job_id}` still removes it"))
+                                  status=inst.status))
             self.svc.state.jobs.append(job)
             self.svc.state.next_seq = max(self.svc.state.next_seq, int(job_id) + 1)
             self.svc.save()
+        self.svc.strand(job, "adopted after the booking state was lost: the "
+                             "original request is unknown and nothing shows "
+                             "the node was prepared")
         log.info(fields(event="adopted", job=job_id, owner=owner,
                          instance=inst.id, ip=inst.ip, type=inst.instance_type))
 

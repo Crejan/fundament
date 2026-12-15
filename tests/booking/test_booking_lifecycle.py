@@ -215,6 +215,25 @@ def test_a_foreign_instance_is_never_reaped(booking):
         "an instance carrying no description of ours was deleted"
 
 
+def test_an_adopted_instance_is_never_called_ready(booking, tmp_path):
+    """A lost state leaves a live node nobody knows was prepared."""
+    svc, verda, host = booking
+    job_id = submit(svc)
+    run(svc)
+
+    lost = BookingService(
+        svc.config.model_copy(update={"state_file": str(tmp_path / "lost.yaml")}),
+        verda)
+    lost.sh = host
+    lost.tick()
+    run(lost)
+
+    adopted = job_of(lost, job_id)
+    assert adopted.state == JobState.STRANDED, adopted.state
+    assert adopted.instance.instance_id == job_of(svc, job_id).instance.instance_id
+    assert adopted.instance.instance_id in verda._instances
+
+
 # --- persistence -----------------------------------------------------------
 def test_a_restart_finds_its_bookings(booking, tmp_path):
     svc, verda, host = booking
