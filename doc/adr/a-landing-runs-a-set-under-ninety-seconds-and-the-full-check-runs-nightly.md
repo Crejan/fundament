@@ -73,3 +73,23 @@ ways, the inventory plugin and the projection of the model, the wheels and the r
 person commands and the handbook pages, the booking share export, the backup program, the
 prometheus backup jobs and the host network files. A change outside the area of a moved file shows
 what it breaks there at the next full check. No case was deleted.
+
+## Second cut
+
+Two landings that touched a collection ran 294 s and 295 s: the area `collections/*` pulled every
+file that runs a real ansible-playbook (25 files, about 300 s summed) into the landing of any
+change under the collections, a README included. The group is now one per thing that is run, and
+a group joins where the roles, playbooks or plugins its files read changed (found by running each
+file and listing the sources it opened), so a change to one role runs the files that run that
+role:
+
+- The files that copy a role into a scratch tree and run it have that role (and the plugins they
+  load) as their area.
+- The files that go through the runner share `python/cli/*`, the plugins and playbooks of
+  `fundament.core` and every collection's plugins; each adds the playbooks and roles it drives.
+- A role's `meta/` (argument spec, `fundament.yml`) feeds the catalogue the runner and the site
+  model read, so it joins `live_runner` and `live_site_model`, whatever role it is.
+- `inert` lists what no test reads: the README of a collection and of a role. A change to only
+  those joins no group.
+- `test_roles.py` (every role) and four short files that depend on most of the collections stay
+  in the landing set.

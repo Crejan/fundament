@@ -9,12 +9,18 @@ def test_a_change_in_a_slow_groups_area_runs_that_group_at_the_landing(run_tool)
         assert done.returncode == 0, done.stderr
         return done.stdout.splitlines()
 
-    role = "collections/ansible_collections/fundament/linux/roles/base/tasks/main.yml"
-    assert "landing: ran ansible_live" in plan(role)[0]
-    assert "landing: left secret_hold to the full check" in plan(role)
-    assert any(line.startswith("landing: ran secret_hold")
-               for line in plan("python/secret_store/src/fundament_secrets/store.py"))
-    assert any(line.startswith("landing: ran hand_scripts")
-               for line in plan("tools/probe/handlib.py"))
-    assert not any(": ran " in line for line in plan("doc/model/terms.md"))
+    def ran(*paths: str) -> list[str]:
+        return [line.split()[2] for line in plan(*paths) if line.startswith("landing: ran ")]
+
+    roles = "collections/ansible_collections/fundament/linux/roles"
+    assert ran(f"{roles}/ldap_client/tasks/sockets.yml") == ["live_ldap_client"]
+    assert ran(f"{roles}/package_lists/tasks/main.yml") == ["live_package_lists"]
+    assert "live_ldap_client" in plan(f"{roles}/base/tasks/main.yml")[-1]
+    # A role's argument spec feeds the catalogue, which the runner reads; a README no test reads.
+    assert "live_runner" in ran(f"{roles}/apt_source/meta/argument_specs.yml")
+    assert ran(f"{roles}/ldap_client/README.md") == []
+    assert ran("python/secret_store/src/fundament_secrets/store.py") == ["secret_hold",
+                                                                         "person_and_docs"]
+    assert ran("tools/probe/handlib.py") == ["hand_scripts"]
+    assert ran("doc/model/terms.md") == []
     assert plan("tests/conftest.py") == ["landing: full check (tests/conftest.py changed)"]

@@ -2,7 +2,8 @@
 
 `make check/landing` runs this. The selection is data in tools/landing.toml: a change that
 touches the selection, a helper every test shares or the build runs the whole suite, any other
-change runs everything but the slow groups whose area it did not touch. `make check` runs
+change runs everything but the slow groups whose area it did not touch (a file no test reads, the
+`inert` list, touches none). `make check` runs
 everything and never reads the file. Standard library only, as the other tools.
 """
 
@@ -30,6 +31,7 @@ def select(rules: dict, changed: list[str]) -> tuple[str | None, dict[str, str],
     """The path that makes it a full run (or None), the path that joined each slow group, and
     the groups left to the full check."""
     full = next((path for path in changed if matches(path, rules["full"])), None)
+    changed = [path for path in changed if not matches(path, rules["inert"])]
     joined: dict[str, str] = {}
     for name, group in rules["groups"].items():
         hit = next((path for path in changed
@@ -62,7 +64,8 @@ def plan(rules: dict, changed: list[str]) -> tuple[bool, list[str], list[str]]:
     if full:
         return True, [], [f"landing: full check ({full} changed)"]
     lines = [f"landing: ran {name} ({path} changed)" for name, path in joined.items()]
-    lines += [f"landing: left {name} to the full check" for name in left]
+    if left:
+        lines.append(f"landing: left to the full check: {', '.join(left)}")
     skipped = [path for name in left for path in rules["groups"][name]["tests"]]
     return False, skipped, lines
 

@@ -30,40 +30,275 @@ full = [
 ]
 
 # The test files that run a real ansible-playbook (the roles' own task files under the real
-# Ansible, with stand-ins for what a host would answer).
-[groups.ansible_live]
+# Ansible, with stand-ins for what a host would answer), one group for what each of them runs.
+# `P` below is collections/ansible_collections/fundament. What a group names is what its tests
+# read (found by running each file and listing the sources it opened), so a change to a role
+# runs the files that run that role and no other.
+#
+# Shared by the files that go through the runner (`fundament play`, the converge CLI): the
+# runner python/cli/*, the controller plugins and playbooks of fundament.core, and every
+# collection's plugins. The files that copy a role into a scratch tree do not share them.
+#
+# Not in any group, so they run at every landing: test_roles (every role: argument spec against
+# defaults, tasks load, the converge syntax check; it covers a role no group below names) and
+# four short files that each depend on most of the collections (test_converge_hermetic,
+# test_overview_cli, test_model_hub_pool_flows, test_model_cloud_part_resolver).
+
+# A changed file that no test can read as content. A role's README is documentation only: no
+# test opens it (the argument spec beside it is not documentation: the catalogue is built from
+# it, so it is an area below).
+inert = [
+    "collections/ansible_collections/fundament/*/README.md",
+]
+
+# The converge CLI against a stand-in for ansible-playbook. The runner reads every role's
+# argument spec and `fundament.yml` (the catalogue and the tier roles), never a role's tasks.
+[groups.live_runner]
 areas = [
-    "collections/*",
     "python/cli/*",
-    "tests/*_namespace.py",
+    "collections/ansible_collections/fundament/core/plugins/*",
+    "collections/ansible_collections/fundament/core/playbooks/*",
+    "collections/ansible_collections/fundament/*/galaxy.yml",
+    "collections/ansible_collections/fundament/*/meta/runtime.yml",
+    "collections/ansible_collections/fundament/*/roles/*/meta/*",
 ]
 tests = [
     "tests/cli/test_converge_cli.py",
-    "tests/cli/test_converge_hermetic.py",
-    "tests/cli/test_overview_cli.py",
+]
+
+# `fundament play` on the playbooks of the network, identity and storage collections; the other
+# two play files import its `run` fixture.
+[groups.live_play_groups]
+areas = [
+    "python/cli/*",
+    "collections/ansible_collections/fundament/core/plugins/*",
+    "collections/ansible_collections/fundament/core/playbooks/*",
+    "collections/ansible_collections/fundament/*/plugins/*",
+    "collections/ansible_collections/fundament/network/playbooks/*",
+    "collections/ansible_collections/fundament/identity/playbooks/*",
+    "collections/ansible_collections/fundament/storage/playbooks/*",
+    "collections/ansible_collections/fundament/identity/roles/keycloak/*",
+]
+tests = [
     "tests/cli/test_play_added_groups.py",
+]
+
+[groups.live_play_membership]
+areas = [
+    "python/cli/*",
+    "collections/ansible_collections/fundament/core/plugins/*",
+    "collections/ansible_collections/fundament/core/playbooks/*",
+    "collections/ansible_collections/fundament/*/plugins/*",
+    "collections/ansible_collections/fundament/network/playbooks/*",
+    "collections/ansible_collections/fundament/identity/playbooks/*",
+    "tests/cli/test_play_added_groups.py",
+]
+tests = [
     "tests/cli/test_play_membership_answer.py",
+]
+
+[groups.live_play_public_dns]
+areas = [
+    "python/cli/*",
+    "collections/ansible_collections/fundament/core/plugins/*",
+    "collections/ansible_collections/fundament/core/playbooks/*",
+    "collections/ansible_collections/fundament/*/plugins/*",
+    "collections/ansible_collections/fundament/cloud/playbooks/sync_public_dns.yml",
+    "collections/ansible_collections/fundament/cloud/roles/ionos_dns_zone/*",
+    "collections/ansible_collections/fundament/cloud/roles/ionos_dns_record/*",
+    "collections/ansible_collections/fundament/cloud/roles/hetzner_dns_zone/*",
+    "collections/ansible_collections/fundament/cloud/roles/hetzner_dns_record/*",
+    "tests/cli/test_play_added_groups.py",
+]
+tests = [
     "tests/cli/test_play_public_dns.py",
+]
+
+# cloud.provision against a stub of the providers: it copies fundament.core and fundament.cloud
+# and runs ansible-playbook directly.
+[groups.live_provision]
+areas = [
+    "collections/ansible_collections/fundament/core/*",
+    "collections/ansible_collections/fundament/cloud/plugins/*",
+    "collections/ansible_collections/fundament/cloud/playbooks/provision.yml",
+    "collections/ansible_collections/fundament/cloud/roles/verda_provision/*",
+    "collections/ansible_collections/fundament/cloud/roles/ionos_dns_record/*",
+    "collections/ansible_collections/fundament/cloud/roles/hetzner_dns_record/*",
+]
+tests = [
     "tests/cloud/test_provision_play.py",
-    "tests/core/test_check_mode_runs.py",
+]
+
+[groups.live_offboard]
+areas = [
+    "collections/ansible_collections/fundament/core/plugins/*",
+    "collections/ansible_collections/fundament/identity/plugins/*",
+    "collections/ansible_collections/fundament/identity/playbooks/*",
+    "collections/ansible_collections/fundament/identity/roles/keycloak/*",
+    "collections/ansible_collections/fundament/identity/roles/approval_broker/*",
+]
+tests = [
+    "tests/identity/test_offboard.py",
+]
+
+# The site model through the runner: the site roles, the roles' order and their slots, all
+# from the catalogue, which is built from every role's `meta/`.
+[groups.live_site_model]
+areas = [
+    "python/cli/*",
+    "collections/ansible_collections/fundament/core/plugins/*",
+    "collections/ansible_collections/fundament/core/playbooks/*",
+    "collections/ansible_collections/fundament/linux/roles/site_role/*",
+    "collections/ansible_collections/fundament/*/roles/*/meta/*",
+]
+tests = [
+    "tests/core/test_site_roles.py",
+    "tests/model/test_model_chat.py",
+]
+
+[groups.live_compact_output]
+areas = [
+    "python/cli/*",
+    "collections/ansible_collections/fundament/core/plugins/callback/*",
+    "collections/ansible_collections/fundament/linux/roles/site_role/*",
+]
+tests = [
     "tests/core/test_compact_output.py",
+]
+
+# The roles below are copied into a scratch tree and run by the real ansible-playbook.
+[groups.live_check_mode]
+areas = [
+    "collections/ansible_collections/fundament/linux/roles/apt_source/*",
+    "collections/ansible_collections/fundament/network/roles/mesh_peer/*",
+    "collections/ansible_collections/fundament/virt/roles/incus_container/*",
+    "collections/ansible_collections/fundament/virt/roles/incus_host/*",
+    "collections/ansible_collections/fundament/virt/plugins/*",
+    "collections/ansible_collections/fundament/virt/meta/*",
+]
+tests = [
+    "tests/core/test_check_mode_runs.py",
+]
+
+[groups.live_guest_facts]
+areas = [
+    "collections/ansible_collections/fundament/virt/roles/incus_container/*",
+    "collections/ansible_collections/fundament/virt/roles/incus_host/*",
+    "collections/ansible_collections/fundament/virt/roles/lxc_container/*",
+    "collections/ansible_collections/fundament/virt/plugins/*",
+    "collections/ansible_collections/fundament/virt/meta/*",
+    "collections/ansible_collections/fundament/core/plugins/*",
+]
+tests = [
     "tests/core/test_guest_facts.py",
+]
+
+# Imports the stand-ins of test_check_mode_runs.py.
+[groups.live_host_facts]
+areas = [
+    "collections/ansible_collections/fundament/network/roles/ikev2_responder/*",
+    "collections/ansible_collections/fundament/network/roles/mesh_peer/*",
+    "collections/ansible_collections/fundament/virt/roles/container_state_datasets/*",
+    "collections/ansible_collections/fundament/virt/roles/incus_host/*",
+    "collections/ansible_collections/fundament/virt/roles/proxmox_cluster/*",
+    "collections/ansible_collections/fundament/virt/roles/proxmox_firewall/*",
+    "collections/ansible_collections/fundament/virt/roles/proxmox_vm/*",
+    "collections/ansible_collections/fundament/virt/plugins/*",
+    "collections/ansible_collections/fundament/virt/meta/*",
+    "collections/ansible_collections/fundament/core/playbooks/*",
+    "collections/ansible_collections/fundament/core/plugins/callback/*",
+    "tests/core/test_check_mode_runs.py",
+]
+tests = [
     "tests/core/test_host_facts.py",
-    "tests/core/test_host_kit.py",
+]
+
+# The tier play of converge.yml with the tasks of the roles that install packages: only their
+# task files are read.
+[groups.live_package_lists]
+areas = [
+    "collections/ansible_collections/fundament/linux/roles/package_lists/*",
+    "collections/ansible_collections/fundament/linux/roles/base/tasks/*",
+    "collections/ansible_collections/fundament/linux/roles/boot/tasks/*",
+    "collections/ansible_collections/fundament/linux/roles/group_limits/tasks/*",
+    "collections/ansible_collections/fundament/linux/roles/host_kit/tasks/*",
+    "collections/ansible_collections/fundament/linux/roles/udev_rules/tasks/*",
+    "collections/ansible_collections/fundament/network/roles/interface_pinning/tasks/*",
+    "collections/ansible_collections/fundament/network/roles/wireguard/tasks/*",
+    "collections/ansible_collections/fundament/linux/plugins/*",
+    "collections/ansible_collections/fundament/linux/meta/*",
+    "collections/ansible_collections/fundament/core/playbooks/*",
+    "collections/ansible_collections/fundament/core/plugins/callback/*",
+]
+tests = [
+    "tests/core/test_package_lists.py",
+]
+
+[groups.live_reload_verdicts]
+areas = [
+    "collections/ansible_collections/fundament/identity/roles/porter/*",
+    "collections/ansible_collections/fundament/observability/roles/prometheus/*",
+]
+tests = [
+    "tests/core/test_reload_verdicts.py",
+]
+
+[groups.live_ldap_client]
+areas = [
+    "collections/ansible_collections/fundament/linux/roles/ldap_client/*",
+]
+tests = [
     "tests/core/test_ldap_client_group_report.py",
     "tests/core/test_ldap_client_sockets.py",
+]
+
+[groups.live_local_accounts]
+areas = [
+    "collections/ansible_collections/fundament/linux/roles/local_accounts/*",
+    "tests/core/stand_in_host.py",
+]
+tests = [
     "tests/core/test_local_accounts.py",
+]
+
+# Reads the unit name from node_exporter's fast timer template.
+[groups.live_nut]
+areas = [
+    "collections/ansible_collections/fundament/observability/roles/nut/*",
+    "collections/ansible_collections/fundament/observability/roles/node_exporter/templates/*",
+]
+tests = [
     "tests/core/test_nut_collector_timer.py",
-    "tests/core/test_package_lists.py",
-    "tests/core/test_reload_verdicts.py",
-    "tests/core/test_roles.py",
-    "tests/core/test_site_roles.py",
-    "tests/identity/test_offboard.py",
-    "tests/model/test_model_chat.py",
-    "tests/model/test_model_cloud_part_resolver.py",
-    "tests/model/test_model_hub_pool_flows.py",
-    "tests/network/test_ikev2_revocation.py",
+]
+
+[groups.live_host_kit]
+areas = [
+    "collections/ansible_collections/fundament/linux/roles/host_kit/*",
+    "collections/ansible_collections/fundament/core/plugins/action/*",
+    "python/host/*",
+]
+tests = [
+    "tests/core/test_host_kit.py",
+]
+
+[groups.live_opnsense_root_password]
+areas = [
+    "collections/ansible_collections/fundament/network/roles/opnsense_converge/*",
+    "collections/ansible_collections/fundament/network/plugins/*",
+    "collections/ansible_collections/fundament/core/plugins/*",
+]
+tests = [
     "tests/network/test_opnsense_root_password.py",
+]
+
+# The real responder under unshare; the host library is the program it runs.
+[groups.live_ikev2_revocation]
+areas = [
+    "collections/ansible_collections/fundament/network/roles/ikev2_responder/*",
+    "tests/network/ikev2_host_namespace.py",
+]
+tests = [
+    "tests/network/test_ikev2_revocation.py",
 ]
 
 # Real processes and signals: a held script opens the store once and closes it at every end.
