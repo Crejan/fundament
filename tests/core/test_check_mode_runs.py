@@ -197,7 +197,7 @@ NODE = "hub"
 # The roles that follow it on the node, each of which asks Proxmox's own tools of a node whose
 # packages the dry run only announced.
 AFTER = ["virt.proxmox_cluster", "virt.container_state_datasets", "virt.lxc_container",
-         "virt.proxmox_vm", "virt.proxmox_backup_job"]
+         "virt.proxmox_vm", "virt.proxmox_backup_job", "virt.proxmox_firewall"]
 FACTS = {"distribution": "Debian", "distribution_major_version": "13",
          "distribution_version": "13.1", "distribution_release": "trixie",
          "architecture": "x86_64", "kernel": "6.12.48+deb13-amd64", "hostname": NODE,
@@ -226,7 +226,10 @@ def test_a_check_run_of_a_fresh_proxmox_node_is_not_stopped_by_what_its_own_run_
     variables = {
         "ansible_facts": FACTS, "proxmox_install_node_name": NODE,
         "proxmox_install_subscription": False, "proxmox_install_hosts_address": address,
-        "lxc_container_guests": {},
+        "lxc_container_guests": {}, "proxmox_firewall_enable": "none",
+        "proxmox_firewall_datacenter": False, "proxmox_firewall_hand_check": "",
+        "proxmox_firewall_rules": [], "proxmox_firewall_local_network": "",
+        "proxmox_firewall_take_over": "",
         # A fresh host's apt knows no Proxmox package: a dry run writes no source.
         "stand_in_host": {"installed": libraries, "offered": libraries},
     }

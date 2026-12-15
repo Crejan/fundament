@@ -88,8 +88,9 @@ hostname not the node's name, a name that resolves to loopback only, Secure Boot
 placed while no package owns it: `proxmox-archive-keyring` ships another file at that path. Packages
 install without recommends (`grub-pc`, the nftables `proxmox-firewall`, `zfsutils-linux`, `frr`,
 `skopeo` stay out). A dry run of a fresh VM announces the install: the roles after it that ask Proxmox's own
-tools (`proxmox_cluster`, `container_state_datasets`, `lxc_container`, `proxmox_vm`, `proxmox_backup_job`,
-`proxmox_firewall`, and the NAT of `proxmox`) say so and end, since `pve-manager` is not installed yet. `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
+tools (`proxmox_cluster`, `container_state_datasets`, `lxc_container`, `proxmox_vm`, `proxmox_backup_job`)
+say so and end, and `proxmox_firewall` and the NAT of `proxmox` say so and leave out what reads those tools, since
+`pve-manager` is not installed yet. `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
 holds loopback only. Not run on a Verda VM: the first real run is the operator's, and the first risks
 are the image's network manager (not networkd), a hostname that is not the model's name, and a global
 IPv6 address.
