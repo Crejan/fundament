@@ -235,7 +235,7 @@ def provider_problems(site: Site) -> list[str]:
             problems.append(f"{where}: transport is one of {', '.join(sorted(TRANSPORTS))}")
         if kind == "web-hosting":  # the deploy role's sftp or rsync login
             c = Check()
-            c.login(spec, "account", where, default=None)
+            c.offsite_login(spec, "account", where, default=None)
             if not DOTTED.fullmatch(str(spec.get("host", ""))):
                 c.add(f"{where}: host is a DNS name")
             if not RELATIVE.fullmatch(str(spec.get("docroot", ""))):

@@ -161,7 +161,8 @@ reads. For the zones the product's `public-dns` drivers manage:
 `dns_hetzner`, the hook of Hetzner's retired DNS console API, is refused.
 
 A `web-hosting` provider states `host` (a DNS name), `account`
-(a login), `docroot` (a relative path of plain segments), `transport` (`sftp`
+(the login the provider names, [people.md](people.md#logins): it may start with a digit),
+`docroot` (a relative path of plain segments), `transport` (`sftp`
 or `rsync`), `keep` (plain names under the docroot that are another
 publisher's) and `known_hosts`, the host's key lines as `ssh-keyscan` prints
 them, each starting with the host: the deploy pins to them and refuses a

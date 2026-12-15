@@ -600,8 +600,8 @@ The account at an off-site provider has its own rule, `_check.OFFSITE_LOGIN`: th
 names it, so it may also start with a digit. A lowercase letter, a digit or `_`, then
 lowercase letters, digits, `_` or `-`, at most 32; one of digits only is written in quotes.
 It holds for a repository's `account`, an offsite provider's `admin_login` and `account`
-(`load_storage.OFFSITE_LOGINS`) and `person_backups`' `account` once `{login}` is filled in
-([storage.md](storage.md)).
+(`load_storage.OFFSITE_LOGINS`), a web-hosting provider's `account` ([edge.md](edge.md)) and
+`person_backups`' `account` once `{login}` is filled in ([storage.md](storage.md)).
 
 An entity's login (`load_identity.login_of`: persons, identity accounts,
 command accounts, diag identities) is a `LOGIN` whose secret ref segment,

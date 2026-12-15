@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from fundament_model import ModelError
+from fundament_model import ModelError, web_deploy_inputs
 from fundament_model.backup_plan import settings
 from fundament_model.mac_backup import target
 
@@ -54,3 +54,11 @@ def test_an_offsite_login_of_digits_without_quotes_is_refused(copy_two):
     copy_two.replace("backups.yml", "account: site}", "account: 12345}")
     with pytest.raises(ModelError, match="in quotes where it is all digits"):
         copy_two.load()
+
+
+def test_a_web_hosting_account_the_provider_names_follows_the_offsite_rule(copy):
+    copy.replace("site.yml", "account: site, docroot", "account: 1abc, docroot")
+    assert web_deploy_inputs(copy.load(), "pages")["account"] == "1abc"
+    copy.replace("site.yml", "account: 1abc, docroot", "account: \"r@b\", docroot")
+    with pytest.raises(ModelError, match=re.escape("login name (a lowercase letter, a digit")):
+        copy.load()
