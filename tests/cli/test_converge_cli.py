@@ -341,7 +341,9 @@ class CallbackModule(CallbackBase):
 def test_live_the_play_runs_phase_0_once_and_no_planted_plugin(world, monkeypatch, capfd):
     """The real ansible-playbook against the fixture: phase 0 runs (pre-flight, the gate
     once under 5 forks), the planted plugins in the home and the working directory never
-    load; the hosts are unreachable documentation addresses, so the run ends 1 or 2."""
+    load; the hosts are unreachable documentation addresses, so the run ends 1 or 2. One host
+    only: a cloud VM's way is probed for its whole connect timeout, which phase 0 does not
+    need."""
     plant = world["top"] / ".ansible" / "plugins" / "callback"
     plant.mkdir(parents=True)
     (plant / "evil.py").write_text(PLANTED)
@@ -350,7 +352,7 @@ def test_live_the_play_runs_phase_0_once_and_no_planted_plugin(world, monkeypatc
     monkeypatch.setenv("ANSIBLE_CALLBACKS_ENABLED", "evil")
     monkeypatch.setenv("ANSIBLE_CALLBACK_PLUGINS", str(plant))
     monkeypatch.chdir(world["top"])
-    code = converge("--site", str(world["site"]))
+    code = converge("--site", str(world["site"]), "--limit", "anchor1")
     said = capfd.readouterr()  # the child writes to the descriptors
     if "Local RPC server did not start" in said.out + said.err:
         pytest.skip("ansible-playbook cannot start in the sandbox; TMPDIR under /tmp/claude, "
@@ -700,6 +702,10 @@ def test_live_a_play_reaches_its_first_task(world, monkeypatch, capfd):
 SNAPSHOT_CHILD = textwrap.dedent('''
     import json, os, runpy, sys
     from pathlib import Path
+    import fundament_model.catalogue
+    # The roles.yml every check builds, as an installed package reads it: a checkout reads
+    # every role's surface again in each process (2 s).
+    fundament_model.catalogue.source_checkout = lambda: None
     top = Path(os.environ["HOME"])
     snapshot = Path(os.environ["ANSIBLE_CONFIG"]).parent / "site"
     def held():

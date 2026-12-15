@@ -155,6 +155,13 @@ def world(tmp_path: Path):
     server.server_close()
 
 
+# ansible-playbook, with the roles.yml every check builds read as an installed package reads
+# it: a checkout reads every role's surface again in each process (2 s), which the play's own
+# model lookups pay in each run.
+PLAYBOOK = ("import sys, fundament_model.catalogue as c; c.source_checkout = lambda: None; "
+            "from ansible.cli.playbook import main; main(sys.argv[1:])")
+
+
 def _play(playbook: str, tmp_path: Path, site: Path, server: Provider, dns_key: str,
           *flags: str) -> subprocess.CompletedProcess[str]:
     values = {"site/provider/dns-host/token": dns_key,
@@ -166,7 +173,7 @@ def _play(playbook: str, tmp_path: Path, site: Path, server: Provider, dns_key: 
            "ANSIBLE_COLLECTIONS_PATH": str(tmp_path / "collections"),
            "TEST_SLOTS": json.dumps({k: v for k, v in values.items() if k in declared})}
     done = subprocess.run(
-        [str(Path(sys.executable).parent / "ansible-playbook"), "-i", "inventory.yml",
+        [sys.executable, "-c", PLAYBOOK, "ansible-playbook", "-i", "inventory.yml",
          f"fundament.cloud.{playbook}", "-e", f"host={HOST}", "-e", f"fundament_site_dir={site}",
          # The play binds no API base for IONOS: the role's default, replaced from outside.
          "-e", f"ionos_dns_record_api_base={server.url}/ionos",
@@ -263,16 +270,11 @@ def test_a_check_run_says_a_stopped_instance_is_offline_and_neither_starts_nor_a
     assert ADDRESS not in done.stdout
 
 
-@pytest.mark.parametrize("instance", [True, False],
-                         ids=["instance deleted", "deleted in the console"])
-def test_a_deleted_instance_leaves_no_public_name(world, instance):
+def test_a_deleted_instance_leaves_no_public_name(world):
     """The names are the provider's address for the host: left behind they point at one the
-    provider gives to another customer. A deletion made in the console leaves them until this
-    play ran; the play withdraws them where it finds no instance too."""
+    provider gives to another customer."""
     tmp_path, site, server = world
     _provision(tmp_path, site, server)
-    if not instance:
-        server.instances.clear()
     server.asked.clear()
     records = list(server.records)
 
@@ -285,10 +287,22 @@ def test_a_deleted_instance_leaves_no_public_name(world, instance):
     done = _play("delete_cloud_vm", tmp_path, site, server, DNS_KEY)
     assert done.returncode == 0, done.stdout + done.stderr
     assert server.records == [] and server.instances == []
-    assert ("deleted in its console, or by an earlier run" in done.stdout) is not instance, (
-        done.stdout)
+    assert "deleted in its console, or by an earlier run" not in done.stdout, done.stdout
 
     # Nothing is left to withdraw the second time, and that is no error.
     done = _play("delete_cloud_vm", tmp_path, site, server, DNS_KEY)
     assert done.returncode == 0, done.stdout + done.stderr
     assert "nothing to withdraw" in done.stdout
+
+
+def test_an_instance_deleted_in_the_console_leaves_no_public_name_once_the_play_ran(world):
+    """A deletion made in the console leaves the names until this play ran; the play withdraws
+    them where it finds no instance too."""
+    tmp_path, site, server = world
+    _provision(tmp_path, site, server)
+    server.instances.clear()
+
+    done = _play("delete_cloud_vm", tmp_path, site, server, DNS_KEY)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert server.records == []
+    assert "deleted in its console, or by an earlier run" in done.stdout, done.stdout

@@ -48,8 +48,12 @@ CHILD = textwrap.dedent('''
     from pathlib import Path
     tests, top = sys.argv[1], Path(sys.argv[2])
     sys.path.insert(0, tests)
-    import fundament_secrets, fundament_secrets.provider
+    import fundament_model.catalogue, fundament_secrets, fundament_secrets.provider
     from secret_fakes import build_store, derived
+    # In a checkout the role surface of every role is read again by each process (2 s); the
+    # roles.yml that every check builds first is what an installed package reads, and is
+    # the same here.
+    fundament_model.catalogue.source_checkout = lambda: None
     slots, values = pickle.loads((top / "store.pickle").read_bytes())
     store = build_store(top / "store-child", slots=tuple(derived(*s) for s in slots),
                         entities={"host": None, "service": None, "account": None,

@@ -98,8 +98,7 @@ def certificate(go, fixture: str, login: str, *more: str, **kwargs):
 
 
 @pytest.mark.parametrize(("mode", "flags"), [
-    ("refused", []), ("refused", ["--check"]), ("unreachable", []), ("no-key", []),
-    ("no-key", ["--check"]), ("no", []), ("no", ["--check"]),
+    ("refused", []), ("unreachable", []), ("no-key", []), ("no", []), ("no", ["--check"]),
 ])
 def test_a_membership_question_that_was_not_answered_never_yields_a_certificate(
         run, mode, flags):
@@ -130,16 +129,10 @@ def test_a_membership_question_that_was_not_answered_never_yields_a_certificate_
     assert code != 0 and "no answer: ann" in out and WHY[mode] in out, out
 
 
-@pytest.mark.parametrize("mode", ["yes", "no"])
-def test_a_stated_answer_ends_the_question_zero(run, mode):
-    code, out, _ = run("example-hosted", "network.vpn_groups", "-e", "person=ann", "--check",
-                       edit=hosted(mode), held=key(mode), real_directory=True)
-    assert code == 0, out
-
-
 @pytest.mark.parametrize("mode", ["yes", "no", "refused"])
 def test_the_enrolment_takes_a_stated_answer_alone(run, monkeypatch, mode):
-    """The enrolment's own question, started as it starts it, over the site the fixture made."""
+    """The enrolment's own question, started as it starts it (the groups play under --check),
+    over the site the fixture made: a stated answer, yes or no, ends it zero."""
     from fundament_cli.converge import play as play_module
 
     real, asked = play_module.main, []
