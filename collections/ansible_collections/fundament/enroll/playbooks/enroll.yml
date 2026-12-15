@@ -2,7 +2,7 @@
 # One-time setup of a machine after its install, before its first converge: disarm, interface
 # names, the install passphrase replaced by the host's, the TPM binding, the MOK import. Then
 # reboot, complete the MOK enrolment at the console where it applies, and converge.
-# ansible-playbook fundament.enroll.enroll -e host=<name>
+# fundament play enroll.enroll -e host=<name>
 - name: Disarm the host's PXE autoinstall
   hosts: type_pxe
   gather_facts: false

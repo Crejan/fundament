@@ -1,6 +1,6 @@
 ---
 # Queue the MOK import of one host; a reboot through MokManager follows by hand.
-# ansible-playbook fundament.linux.mok_enroll -e host=<name>
+# fundament play linux.mok_enroll -e host=<name>
 - name: Queue the MOK import
   hosts: "{{ host }}"
   tasks:

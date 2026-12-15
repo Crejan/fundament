@@ -739,8 +739,7 @@ reordered policy rewrites the rules that moved.
 Not verified against an appliance: alias naming, the `first:last` port form, a `port` alias,
 `TCP/UDP`, `inet46` and an interface list on a filter rule (the 25.1 model takes each), `icmptype` values,
 `IPV6-ICMP` and `ESP`, the captive portal table as a rule source, the forward's nested
-source and destination, hybrid source NAT ahead of the automatic rules. No play of this collection
-has run.
+source and destination, hybrid source NAT ahead of the automatic rules.
 
 Inputs. `opnsense_converge`: bound `_url`, `_api_key`, `_api_secret`, `_disposable`, `_items`, `_settings`,
 `_patches`, `_subnets`, `_inactive`, `_owned`, `_subscription_slot`, `_root_password_slot`, `_snapshot_slot`; per host `_areas`, `_delegate`, `_validate_certs`, `_seed_prefix`,

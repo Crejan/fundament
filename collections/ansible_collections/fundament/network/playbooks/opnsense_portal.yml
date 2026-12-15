@@ -1,5 +1,5 @@
 ---
-# Upload the captive portal templates. Run with -e fundament_firewall=<host>. A template takes
+# Upload the captive portal templates. Run `fundament play network.opnsense_portal -e fundament_firewall=<host>`. A template takes
 # effect at the next service start, which disconnects active sessions: do that off-hours.
 
 - name: Deploy the captive portal templates

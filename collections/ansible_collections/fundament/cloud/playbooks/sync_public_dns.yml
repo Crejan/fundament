@@ -2,7 +2,7 @@
 # Reconcile the public zone against the model: adds what is missing, updates what differs, deletes only
 # what `remove` lists where the provider sets `deletes`. A dynamic record stays with the provision
 # playbook, which alone knows its value.
-# ansible-playbook fundament.cloud.sync_public_dns
+# fundament play cloud.sync_public_dns
 - name: Reconcile the public DNS zone
   hosts: localhost
   gather_facts: false

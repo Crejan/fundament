@@ -5,7 +5,8 @@
 # Not applied, unchanged from a re-bake: identity, the tunnel and the hostname (the booking service
 # pushes those); the runtime tree and the substrate (baked); the driver and the kernel (the provider's
 # base image); OS upgrades (the update timers).
-# ansible-playbook fundament.cloud.update_cloud_node -e host=<class host> -e ansible_host=<node>
+# No command starts it: `fundament play` refuses `-e ansible_host`, the run's connection is the model's,
+# and a node is no model host. The bake runs the same task file.
 - name: Converge the live node
   hosts: "{{ host }}"
   become: true

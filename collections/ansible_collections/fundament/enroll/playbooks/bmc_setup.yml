@@ -1,6 +1,6 @@
 ---
 # First setup of a BMC host over Redfish, from the controller; the host needs no OS.
-# ansible-playbook fundament.enroll.bmc_setup -e host=<name>
+# fundament play enroll.bmc_setup -e host=<name>
 - name: Set up the BMC and the BIOS over Redfish
   hosts: "{{ host }}"
   gather_facts: false

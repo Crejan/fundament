@@ -609,14 +609,18 @@ def test_a_play_refuses_a_name_the_model_or_ansible_owns(world, play_child, caps
 def test_every_documented_play_key_is_accepted(root):
     """The keys a playbook's header names after `-e` are the ones an operator is told to pass."""
     keys: dict[str, set[str]] = {}
+    other_command = {}
     for path in sorted((root / "collections/ansible_collections/fundament").glob(
             "*/playbooks/*.yml")):
         head = [line for line in path.read_text(encoding="utf-8").splitlines()[1:]
                 if line.startswith("#")]
         found = set(re.findall(r"-e ([a-z][a-z0-9_]*)=", "\n".join(head)))
-        if found and any("fundament play" in line for line in head):
+        if found:
             keys[f"{path.parents[1].name}.{path.stem}"] = found
+            if not any("fundament play" in line for line in head):
+                other_command[f"{path.parents[1].name}.{path.stem}"] = found
     assert "identity.recovery_window" in keys
+    assert not other_command
     refused = {}
     for play_name, names in keys.items():
         for key in sorted(names):

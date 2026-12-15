@@ -1,6 +1,6 @@
 ---
 # Arm one host for an autoinstall on its next network boot; the flag stays until enroll or
-# pxe_disarm. ansible-playbook fundament.enroll.pxe_install -e host=<name>
+# pxe_disarm. fundament play enroll.pxe_install -e host=<name>
 - name: Arm a host for a PXE autoinstall
   hosts: type_pxe
   gather_facts: false

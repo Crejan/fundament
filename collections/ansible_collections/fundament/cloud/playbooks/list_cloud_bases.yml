@@ -1,6 +1,6 @@
 ---
 # List a provider's base images, id and name, to pick an image for a placement or a bake.
-# ansible-playbook fundament.cloud.list_cloud_bases -e provider=<name> -e account=<name>
+# fundament play cloud.list_cloud_bases -e provider=<name> -e account=<name>
 - name: List base images
   hosts: localhost
   gather_facts: false

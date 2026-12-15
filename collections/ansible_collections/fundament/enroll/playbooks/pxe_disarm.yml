@@ -1,6 +1,6 @@
 ---
 # Remove a host's armed files and per-host user-data; the same tasks enroll runs first.
-# ansible-playbook fundament.enroll.pxe_disarm -e host=<name>
+# fundament play enroll.pxe_disarm -e host=<name>
 - name: Disarm a host's PXE autoinstall
   hosts: type_pxe
   gather_facts: false

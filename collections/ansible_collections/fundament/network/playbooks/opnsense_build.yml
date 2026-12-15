@@ -1,6 +1,6 @@
 ---
 # Convert a booted FreeBSD router VM into a seeded OPNsense, then converge its policy. Its
-# creation on the hypervisor is the virt collection's. Run with -e fundament_firewall=<host>;
+# creation on the hypervisor is the virt collection's. Run `fundament play network.opnsense_build -e fundament_firewall=<host>`;
 # refused against anything that is not a router VM of the model.
 
 - name: Convert the FreeBSD VM into OPNsense

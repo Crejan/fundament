@@ -1,7 +1,8 @@
 ---
-# The appliance's policy from the model. Run with -e fundament_firewall=<host>, --check first; a
-# box that is not disposable also needs -e opnsense_converge_target_confirmed=<host>, and a first
-# run past hand-made items -e opnsense_converge_takeover=true.
+# The appliance's policy from the model. Run
+# `fundament play network.opnsense_converge -e fundament_firewall=<host>`, --check first; a box that
+# is not disposable also needs -e opnsense_converge_target_confirmed=<host>, and a first run past
+# hand-made items -e opnsense_converge_takeover=true.
 
 - name: Converge the appliance
   hosts: "{{ fundament_firewall }}"

@@ -3,7 +3,7 @@
 # artefact is a detached OS volume: the provider has no snapshot of a running instance. Billable.
 # Without teardown=true the builder stays powered off and billing, and nothing is deleted by an
 # unattended run. A failed build deletes the builder and its volume unless cleanup=false.
-# ansible-playbook fundament.cloud.build_cloud_node_image -e host=<builder> -e version=<n.n>
+# fundament play cloud.build_cloud_node_image -e host=<builder> -e version=<n.n>
 #   [-e from_volume=<id>]    a minor version on an existing volume, instead of the placement's image
 #   [-e teardown=true] [-e cleanup=false] [-e base_contains=cuda]
 - name: Provision the builder

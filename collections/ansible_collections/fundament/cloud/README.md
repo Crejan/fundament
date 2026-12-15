@@ -24,7 +24,7 @@ IONOS public zone, the tunnel hub's firewall and the golden image of a booked no
 | `sync_public_dns` | none | Reconciles the public zone |
 | `web_deploy` | `service` | Builds a static site's source and mirrors it onto its web-hosting provider, dry run first |
 | `build_cloud_node_image` | `host`, `version` | Bakes the golden image on the builder |
-| `update_cloud_node` | `host`, `ansible_host` | The user layer on a running node |
+| `update_cloud_node` | `host`, `ansible_host` | The user layer on a running node; no command starts it |
 
 | Plugin | Kind | What it does |
 |---|---|---|

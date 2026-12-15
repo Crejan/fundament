@@ -1,7 +1,7 @@
 ---
 # Delete a cloud VM's instance and every volume it holds, by its placement's hostname; a missing
 # instance is a no-op. The failure cleanup of a bake; on a service VM it destroys its data.
-# ansible-playbook fundament.cloud.delete_cloud_vm -e host=<name>
+# fundament play cloud.delete_cloud_vm -e host=<name>
 - name: Delete the instance of a cloud VM
   hosts: localhost
   gather_facts: false

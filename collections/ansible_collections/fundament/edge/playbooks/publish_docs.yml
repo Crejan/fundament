@@ -1,7 +1,7 @@
 ---
 # Publish a built static site: pack on the controller, unpack into the portal's incoming tree,
 # call the promote program, which is what every other publisher must use too.
-# ansible-playbook fundament.edge.publish_docs -e host=<portal> -e docs_publish_site=<site>
+# fundament play edge.publish_docs -e host=<portal> -e docs_publish_site=<site>
 #   -e docs_publish_tree=<absolute directory> [-e docs_publish_revision=<revision>]
 - name: Pack the built site on the controller
   hosts: localhost
