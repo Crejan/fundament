@@ -985,8 +985,9 @@ def bind_proxmox_cluster(site: Site, host: str) -> dict[str, Any]:
     create = host == cluster.master
     members = {m: _link_address(site, m, cluster.link) for m in cluster.members}
     public = site.cluster_keys.get(host) or Refusal(
-        f"host {host}: public/host/{host}/cluster-key.pub is missing; `fundament secret init "
-        f"host/{host}/cluster-key` writes it; commit the file")
+        f"host {host}: {public_file(site, f'host/{host}/cluster-key')} is missing; "
+        f"`fundament secret init{site_option(site)} host/{host}/cluster-key` writes it; commit "
+        "the file")
     known: dict[str, Any] = {}
     quorum = ("" if cluster.quorum_device is None
               else _link_address(site, cluster.quorum_device, cluster.link))
@@ -1889,8 +1890,9 @@ def bind_booking(site: Site, host: str) -> dict[str, Any]:
 def _caller_key(site: Site, host: str, account: str, caller: str) -> str | Refusal:
     """A command account's caller key line; its missing public half is a finding."""
     return site.account_public.get(account) or Refusal(
-        f"host {host}: public/account/{account}/ssh-key.pub is missing, so {caller} cannot "
-        f"log in; `fundament secret init account/{account}/ssh-key` writes it; commit the file")
+        f"host {host}: {public_file(site, f'account/{account}/ssh-key')} is missing, so "
+        f"{caller} cannot log in; `fundament secret init{site_option(site)} "
+        f"account/{account}/ssh-key` writes it; commit the file")
 
 
 def anchor_estate(site: Site, host: str) -> Any:
@@ -3174,8 +3176,8 @@ def _wireguard_tunnel(site: Site, host: str, iface: Any,
         if public is None:
             return Refusal(
                 f"{where}: {public_file(site, f'host/{peer_host}/wireguard-{peer_if}')} is "
-                f"missing; `fundament secret init host/{peer_host}/wireguard-{peer_if}` "
-                "writes it, commit the file to the site")
+                f"missing; `fundament secret init{site_option(site)} "
+                f"host/{peer_host}/wireguard-{peer_if}` writes it, commit the file to the site")
         entry: dict[str, Any] = {"name": peer_host, "public_key": public,
                                  "allowed": list(dict.fromkeys(allowed))}
         if endpoint is not None:

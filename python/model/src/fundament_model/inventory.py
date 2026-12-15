@@ -21,7 +21,7 @@ from .backup_plan import offsite_findings, preserve_findings
 from .bindings import Lookup, Refusal
 from .datasets import pools_on
 from .derived import implicit_findings
-from .entities import HOST_KINDS, MANAGED, Site
+from .entities import HOST_KINDS, MANAGED, Site, public_file, site_option
 from .entitlements import entitlement_findings
 from .errors import ModelError
 from .firewalls import class_port_surplus, firewall_findings
@@ -576,10 +576,11 @@ def carrier_key_findings(site: Site) -> dict[str, str]:
     for host in sorted(site.hosts):
         targets = carried_targets(site, host)
         if targets and site.hosts[host].reached and host not in site.carrier_keys:
-            rel = f"public/host/{host}/{CARRIER_KEY}.pub"
-            out[host] = (f"host {host}: {rel} is missing; `fundament secret init "
-                         f"host/{host}/{CARRIER_KEY}` writes it; commit it and add its line to "
-                         f"the authorized_keys of the login of {', '.join(targets)}")
+            rel = public_file(site, f"host/{host}/{CARRIER_KEY}")
+            out[host] = (f"host {host}: {rel} is missing; `fundament secret init"
+                         f"{site_option(site)} host/{host}/{CARRIER_KEY}` writes it; commit it "
+                         f"and add its line to the authorized_keys of the login of "
+                         f"{', '.join(targets)}")
     return out
 
 
