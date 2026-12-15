@@ -150,6 +150,10 @@ EXEMPT: dict[tuple[str, str], str] = {
         "iptables ships with Proxmox VE",
     ("virt.proxmox", "Read the rules to persist"):
         "iptables ships with Proxmox VE",
+    ("virt.proxmox", "Read the NAT table as it stands, for the rule file"):
+        "iptables ships with Proxmox VE",
+    ("virt.proxmox", "Look for the include of the interfaces drop-in directory"):
+        "grep ships with the base system",
     ("virt.proxmox", "Read the vendor:device ID of each passed-through device"):
         "pciutils ships with Proxmox VE",
     ("virt.proxmox", "proxmox: restart pveproxy"):

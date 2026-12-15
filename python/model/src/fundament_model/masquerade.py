@@ -157,6 +157,7 @@ def _tunnel_nat(site: Site) -> list[tuple[Any, Any, Any, tuple[Any, ...]]]:
 # The role that masquerades every forward of a hypervisor node toward target and port
 # (roles/proxmox/tasks/nat.yml, "Ensure the forwards answer through this host").
 NODE_NAT_ROLE = "fundament.virt.proxmox"
+HUB_ROLE = "fundament.cloud.cloud_hub_firewall"
 FORWARD_KINDS = ("forward", FORWARD_INTERNET)
 
 
@@ -165,9 +166,10 @@ def forwarded_as(site: Site, via: str, target: str) -> Any:
     """The address a connection forwarded by `via` to `target` leaves `via` with, None where
     the source is kept. A hypervisor node (NODE_NAT_ROLE) masquerades every forward: its
     address on the target's segment, else its default route's, the choice `gateway_nat`
-    makes. An appliance translates only into a tunnel (its `snat-forward` row): its tunnel
-    address. An Incus host's proxy device (`nat=true`) keeps the source, and so does a host
-    no role renders the forward on."""
+    makes. A cloud hub (HUB_ROLE) keeps the source, as an Incus host does: its guests' gateway
+    is the hub itself, so the reply returns through its own conntrack. An appliance translates
+    only into a tunnel (its `snat-forward` row): its tunnel address. An Incus host's proxy
+    device (`nat=true`) keeps the source, and so does a host no role renders the forward on."""
     from .profile_table import role_list  # the profile table reads the bindings, they read us
 
     host = site.hosts[via]
@@ -181,7 +183,8 @@ def forwarded_as(site: Site, via: str, target: str) -> Any:
         key = tunnel_toward(site, via, segment, target) if segment else None
         found = _tunnel_address(site, via, key) if key else None
         return ipaddress.ip_network(found) if found else None
-    if NODE_NAT_ROLE not in {r.role for r in role_list(site, via)}:
+    roles = {r.role for r in role_list(site, via)}
+    if NODE_NAT_ROLE not in roles or HUB_ROLE in roles:
         return None
     rec = next((a for a in own if a.address and net.version == 4
                 and net.subnet_of(site.segments[a.segment].prefix)), None) \

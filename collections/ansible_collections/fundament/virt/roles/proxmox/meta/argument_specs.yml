@@ -68,8 +68,20 @@ argument_specs:
         type: dict
         default: {}
         description: Keys masquerade ({source, out_interface, comment}) and forwards
-          ({source, address, proto, port, to_address, to_port, comment}, one row per source,
-          source empty for any). Bound.
+          ({source, address, proto, port, to_address, to_port, comment, translate}, one row per
+          source, source empty for any; translate whether the reply is masqueraded, false where
+          this node is the target's gateway and the target sees the client's own address).
+          Bound.
+      proxmox_nat_persist_whole:
+        type: bool
+        default: false
+        description: The rule file the boot restores is the whole rule set, not this role's nat
+          table alone (a cloud hub, whose firewall is raw iptables). Bound.
+      proxmox_guest_bridge:
+        type: dict
+        default: {}
+        description: The guests' bridge as a drop-in beside an interfaces file that is not this
+          role's, {name, cidr}; empty where the role renders the whole file. Bound.
       proxmox_unlock:
         type: dict
         default: {}

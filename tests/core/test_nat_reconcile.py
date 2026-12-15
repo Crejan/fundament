@@ -154,7 +154,7 @@ COMMIT"""
 # --- how the role applies it ----------------------------------------------
 
 FORWARD = {"address": "192.0.2.5", "proto": "tcp", "port": 2222, "to_address": "192.0.2.9",
-           "to_port": 22, "comment": "fundament forward gate"}
+           "to_port": 22, "comment": "fundament forward gate", "translate": True}
 FORWARD_SAVED = """*nat
 -A PREROUTING -d 192.0.2.5/32 -p tcp -m tcp --dport 2222 -m comment --comment "fundament forward gate" -j DNAT --to-destination 192.0.2.9:22
 -A POSTROUTING -d 192.0.2.9/32 -p tcp -m tcp --dport 22 -m comment --comment "fundament forward gate" -j MASQUERADE

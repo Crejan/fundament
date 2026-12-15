@@ -139,7 +139,11 @@ tunnel of the estate it anchors), `_admin_sources` (`admin-sources`, IPv4), `_fo
 WireGuard peer entry routes, each guest address from the site sources its flows admit, as they arrive
 there, never from the bridge itself: tunnel to bridge only), `_metrics_sources` (who the flows admit to the metrics port,
 IPv4, a pool the host terminates IKEv2 for left out), `_pool_flows` (what the flows allow such a pool to reach
-on the host itself: [network.md](network.md#the-ikev2-responder-of-a-linux-host)). Each missing fact is a `Refusal`, so the role does not run half-configured.
+on the host itself: [network.md](network.md#the-ikev2-responder-of-a-linux-host)), `_resolver` (who the
+flows let ask the host's resolver, per interface: the guests of a Proxmox hub on their bridge), `_guest_egress`
+(on a Proxmox hub, the guests' bridge prefix and the interface the host's NAT takes it out by; the role drops a
+guest packet that leaves by another, so the NAT is the guests' only way out, and what the NAT does not
+translate never reaches the tunnel). Each missing fact is a `Refusal`, so the role does not run half-configured.
 
 Traps: `README.md` of the role. Order is the rule set; the default-drop policy lands last. A hub is reached
 only over its tunnel once this ran: confirm SSH from a second session before closing the first. It does not

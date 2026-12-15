@@ -92,7 +92,8 @@ default route's bridge ignores its routes without carrier, and `away` it gives u
 [network.md#roaming_uplink](network.md#roaming_uplink)), `proxmox_dns_servers`,
 `proxmox_dns_search`, `proxmox_ha_off` (no cluster, or a cluster without `ha`), `proxmox_passthrough`,
 `proxmox_pool_properties`, `proxmox_nat` (masquerades of the backend segments it gateways, forwards
-through it, one row per source), `proxmox_unlock` (passphrase pools and the vmids to start after them),
+through it, one row per source, each with whether the node translates its reply),
+`proxmox_nat_persist_whole`, `proxmox_guest_bridge` (a cloud hub's guests, below), `proxmox_unlock` (passphrase pools and the vmids to start after them),
 `proxmox_mask_nfs_server` (a guest serves NFS), `proxmox_kit_prefix`, `proxmox_wakeonlan_mac` (the
 MAC of the port `fundament.linux.boot` sets wake-on-LAN on, for a board with `wol`; the role records it
 in the node config with `pvenode config set --wakeonlan`, the tool's own mechanism, so a peer's
@@ -128,7 +129,21 @@ Traps:
   last rule, or the next boot would bring it back. It holds the nat table alone (`iptables-save -t nat`):
   with pve-firewall on, a full save would carry its `PVEFW` chains and IP set references into the boot
   restore, ahead of the daemon that owns them.
-- **A forward does not keep its source.** The forward's masquerade matches every packet the node routes to
+- **A cloud hub's guests** (classes `cloud-hub` and `hypervisor`, kind `cloud_vm`) get what an Incus
+  host gives them: a bridge with static addresses and no port, NAT out of the default route, the hub's own
+  resolver, and each published port as a DNAT limited to its sources. The bridge is a drop-in,
+  `/etc/network/interfaces.d/fundament-guest-bridge`, because a provider VM's interfaces file is not the
+  role's (`proxmox_network_managed: false`); a file that does not source its drop-ins stops the run. The
+  forward keeps the client's address, as an Incus proxy device does: the hub is the guests' gateway, the
+  reply returns through its own conntrack, and the guest's rules name the client. A source the DNAT rows
+  do not name is not translated and meets the hub's default drop. The rule file is the hub's whole rule
+  set (`netfilter-persistent save`, only where it differs from the live nat table), never the nat table
+  alone: the default drop is in it. The resolver the guests ask is the hub's `dns` service, admitted on
+  the bridge by `cloud_hub_firewall` from the flows; the guests' egress is dropped there for anything the
+  NAT does not take out ([cloud.md](cloud.md#cloud_hub_firewall)). Proxmox's own firewall stays at
+  `none` on such a host: another level is refused, and no finding says that its firewall is off. A site
+  that moves a guest from Incus to Proxmox changes the host's class and the image row, not its flows.
+- **A forward does not keep its source** (a node that is no cloud hub). The forward's masquerade matches every packet the node routes to
   the target's address and port, so the provider sees the node's address on its segment for every
   sender, and the per-source DNAT rows are the only admission. The model admits that address on the
   provider and the lock's `dnat` line names it after `as` ([model/policy.md#nat](model/policy.md#nat), with the hand

@@ -301,7 +301,8 @@ def test_a_forward_from_a_foreign_row_without_ipv4_is_refused(copy):
 
 
 WANT = {"source": "192.0.2.64/26", "address": "192.0.2.10", "proto": "tcp", "port": 16514,
-        "to_address": "192.0.2.66", "to_port": 514, "comment": "fundament forward logs"}
+        "to_address": "192.0.2.66", "to_port": 514, "comment": "fundament forward logs",
+        "translate": True}
 SAVED = """*nat
 -A PREROUTING -s 192.0.2.64/26 -d 192.0.2.10/32 -p tcp -m tcp --dport 16514 -m comment --comment "fundament forward logs" -j DNAT --to-destination 192.0.2.66:514
 -A POSTROUTING -d 192.0.2.66/32 -p tcp -m tcp --dport 514 -m comment --comment "fundament forward logs" -j MASQUERADE

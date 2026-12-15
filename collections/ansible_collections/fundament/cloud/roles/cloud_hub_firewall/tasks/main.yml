@@ -91,6 +91,23 @@
   notify: Save iptables
   when: *hub_iptables_there
 
+# The guests of a Proxmox hub leave through the host's NAT and nowhere else: what the NAT does not
+# translate (a guest to the tunnel, to the spokes, to the backbone) would carry a private source
+# no peer routes back, and what a peer does route back would be a path the flows never stated.
+# Appended behind the established and the declared paths, which are inserted ahead of it.
+- name: Forward - drop what a guest sends anywhere but out of the host's NAT
+  ansible.builtin.iptables:
+    chain: FORWARD
+    source: "{{ item.source }}"
+    out_interface: "!{{ item.out_interface }}"
+    jump: DROP
+    action: append
+  loop: "{{ cloud_hub_firewall_guest_egress }}"
+  loop_control:
+    label: "{{ item.source }} not out of {{ item.out_interface }}"
+  notify: Save iptables
+  when: *hub_iptables_there
+
 # node_exporter binds the WG address, never the public one; scope 9100 here
 # because the hub has no ufw. ACCEPT is inserted before the DROP so the
 # ordering holds whatever the INPUT policy is.

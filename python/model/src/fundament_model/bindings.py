@@ -175,6 +175,7 @@ from .query import (
     gateway,
     home_mounts,
     hosts_with_class,
+    hub_guest_bridge,
     hypervisor,
     incus_bridge,
     live_names,
@@ -871,8 +872,9 @@ def proxmox_network(site: Site, host: str) -> dict[str, Any]:
 
 
 def _node_nat(site: Site, host: str) -> dict[str, list[dict[str, Any]]]:
-    """Masquerades and forwards of the node. A masquerade without a default route leaves by
-    whatever is not its own bridge."""
+    """Masquerades and forwards of the node, each forward with whether the node translates it
+    (`masquerade.forwarded_as`). A masquerade without a default route leaves by whatever is
+    not its own bridge."""
     own = {a.segment: a.interface for a in host_addresses(site_addresses(site), host)}
     masquerade, forwards = [], []
     for row in nat(site, host):
@@ -884,7 +886,8 @@ def _node_nat(site: Site, host: str) -> dict[str, list[dict[str, Any]]]:
             # One rule per source; none: from anywhere.
             forwards += [{"source": source, "address": row.address, "proto": row.proto,
                           "port": row.port, "to_address": row.to_address,
-                          "to_port": row.to_port, "comment": f"fundament forward {row.service}"}
+                          "to_port": row.to_port, "comment": f"fundament forward {row.service}",
+                          "translate": row.translated is not None}
                          for source in row.sources or ("",)]
     return {"masquerade": masquerade, "forwards": forwards}
 
@@ -900,6 +903,27 @@ def _node_resolver(site: Site, host: str) -> dict[str, Any]:
         "proxmox_resolver_owner": resolver_owner(site, host),
         "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],
     }
+
+
+def _hub_node(site: Site, host: str) -> bool:
+    """Whether the Proxmox node is a cloud hub, whose firewall is the hub's raw iptables."""
+    from .profile_table import runs_row  # profile_table imports the catalogue, which imports us
+
+    return runs_row(site, host, HUB_FIREWALL)
+
+
+def _hub_bridge(site: Site, host: str) -> dict[str, str] | Refusal:
+    """The bridge a cloud hub's guests sit on where the node's interfaces file is not the
+    role's (a provider VM's network is its provider's): a drop-in carries it. Empty where the
+    role renders the whole file, which holds the bridge; refused where a hub has none."""
+    if not _hub_node(site, host):
+        return {}
+    found = hub_guest_bridge(site, host)
+    if found is None:
+        return Refusal(f"host {host}: a cloud hub that is a Proxmox node holds a bridge on a "
+                       "segment of role backend, its guests' only way out")
+    return {} if site.hosts[host].network_managed else {"name": found.interface,
+                                                          "cidr": found.cidr}
 
 
 def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
@@ -922,6 +946,8 @@ def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
         "proxmox_pool_properties": {p.zpool: dict(p.properties) for p in pools_on(site, host)
                                     if p.properties},
         "proxmox_nat": _node_nat(site, host),
+        "proxmox_nat_persist_whole": _hub_node(site, host),
+        "proxmox_guest_bridge": _hub_bridge(site, host),
         "proxmox_unlock": {
             "pools": [p.zpool for p in pools_on(site, host) if p.key == "prompt"],
             "containers": [site.hosts[g].placement.vmid for g in late
@@ -1083,12 +1109,19 @@ def bind_proxmox_firewall(site: Site, host: str) -> dict[str, Any]:
     the admin sources' prefixes), the network Proxmox should detect as the node's
     local_network (the segment its names resolve on: `names_attachment`), and whether the
     datacenter firewall is on (`_datacenter`)."""
+    from .profile_table import level_values  # profile_table imports the catalogue, which imports us
+
     require_host(site, host)
     rec = names_attachment(site, host)
     controller = [str(s.network) for s in (ref_sources(site, site.info.controller)
                                            if site.info.controller is not None else ())]
+    level = level_values(site, host)[0].get(NODE_ENABLE)
+    hub = _hub_node(site, host) and level is not None and level.value != "none"
     return {
-        "proxmox_firewall_rules": node_firewall_rules(site, host),
+        "proxmox_firewall_rules": Refusal(
+            f"host {host}: a cloud hub's firewall is the hub's raw iptables, which stands before "
+            f"Proxmox's packages and has the IPsec policy match, and {NODE_ENABLE} is "
+            f"{level.value}; leave it at none") if hub else node_firewall_rules(site, host),
         "proxmox_firewall_management": list(dict.fromkeys(controller + admin_sources(site))),
         "proxmox_firewall_local_network": str(site.segments[rec.segment].prefix)
         if rec is not None else Refusal(
@@ -1786,6 +1819,20 @@ def _resolver_rows(site: Site, host: str) -> list[dict[str, Any]]:
             for (interface, to, proto, port), sources in sorted(rows.items())]
 
 
+def _guest_egress(site: Site, host: str) -> list[dict[str, str]] | Refusal:
+    """The prefix of the bridge the guests of a Proxmox hub sit on, with the interface the
+    host's NAT takes it out by: the only way a guest leaves. An Incus host's own table holds
+    that for its bridge; none for a host without guests of its own."""
+    bridge = hub_guest_bridge(site, host)
+    if bridge is None:
+        return []
+    rows = [n for n in nat(site, host) if n.kind == "masquerade" and n.segment == bridge.segment]
+    if not rows or rows[0].out_interface is None:
+        return Refusal(f"host {host}: its guests' segment {bridge.segment} is not masqueraded out "
+                       "of a default route; the guests would have no way out")
+    return [{"source": rows[0].source, "out_interface": rows[0].out_interface}]
+
+
 def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
@@ -1813,6 +1860,7 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     bridge = incus_bridge(site, host)
     return {
         "cloud_hub_firewall_resolver": _resolver_rows(site, host),
+        "cloud_hub_firewall_guest_egress": _guest_egress(site, host),
         "cloud_hub_firewall_guest_bridge": bridge.interface if bridge else "",
         "cloud_hub_firewall_wg_ports": ports or Refusal(
             f"host {host}: no WireGuard interface with a listen_port; the hub's tunnel has no "

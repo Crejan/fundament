@@ -1,0 +1,9 @@
+# The guests' bridge, from the model - managed by fundament.virt.proxmox. A bridge of its own with no
+# port: the guests' only way out is the host's NAT, and the uplink stays whoever's it is.
+
+auto {{ proxmox_guest_bridge.name }}
+iface {{ proxmox_guest_bridge.name }} inet static
+    address {{ proxmox_guest_bridge.cidr }}
+    bridge-ports none
+    bridge-stp off
+    bridge-fd 0

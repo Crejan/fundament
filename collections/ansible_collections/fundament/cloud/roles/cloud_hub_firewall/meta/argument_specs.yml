@@ -59,6 +59,14 @@ argument_specs:
         default: ""
         description: The managed bridge of an Incus host, whose guests are admitted to its DHCP
           and DNS; empty for none. Bound.
+      cloud_hub_firewall_guest_egress:
+        type: list
+        elements: dict
+        default: []
+        description: The prefix of the bridge a Proxmox hub's guests sit on, each C(source), with
+          C(out_interface), the interface the host's NAT takes it out by; a guest packet that
+          leaves by another is dropped. Empty on an Incus host, whose own table holds its
+          bridge. Bound.
       cloud_hub_firewall_metrics_sources:
         type: list
         elements: str

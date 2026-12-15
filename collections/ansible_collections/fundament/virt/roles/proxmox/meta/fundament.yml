@@ -11,6 +11,8 @@ bound:
   - proxmox_passthrough
   - proxmox_pool_properties
   - proxmox_nat
+  - proxmox_nat_persist_whole
+  - proxmox_guest_bridge
   - proxmox_unlock
   - proxmox_mask_nfs_server
   - proxmox_kit_prefix

@@ -73,7 +73,8 @@
   loop_control:
     label: "{{ item.source | default('any', true) }} {{ item.address }}:{{ item.port }} -> {{ item.to_address }}:{{ item.to_port }}"
 
-# The target answers a neighbour, so its reply never meets another router.
+# The target answers a neighbour, so its reply never meets another router. Only a forward the model
+# says this node translates: a cloud hub is its guests' gateway and keeps the client's address.
 - name: Ensure the forwards answer through this host
   ansible.builtin.iptables:
     table: nat
@@ -84,7 +85,7 @@
     jump: MASQUERADE
     comment: "{{ item.comment }}"
     state: present
-  loop: "{{ _proxmox_forward_plan.add }}"
+  loop: "{{ proxmox_nat.forwards | default([]) | selectattr('translate') | list }}"
   loop_control:
     label: "{{ item.to_address }}:{{ item.to_port }}"
 
@@ -110,7 +111,9 @@
   register: _proxmox_nat_persist
   changed_when: false
   check_mode: false
-  when: (_proxmox_any_nat | bool) or (_proxmox_nat_retired | bool)
+  when:
+    - not proxmox_nat_persist_whole
+    - (_proxmox_any_nat | bool) or (_proxmox_nat_retired | bool)
 
 - name: Persist the NAT rules
   ansible.builtin.copy:
@@ -118,4 +121,40 @@
     dest: /etc/iptables/rules.v4
     mode: '0640'
   # Also when the last rule just left: the file would bring it back at the next boot.
-  when: (_proxmox_any_nat | bool) or (_proxmox_nat_retired | bool)
+  when:
+    - not proxmox_nat_persist_whole
+    - (_proxmox_any_nat | bool) or (_proxmox_nat_retired | bool)
+
+# A cloud hub's rule file is its firewall's whole rule set, which the default-drop is in: the nat
+# table alone would take it out of the boot restore. The pve-firewall that would put its chains
+# there is off on a hub (the model refuses another level).
+- name: Read the rule file the boot restores
+  ansible.builtin.slurp:
+    src: /etc/iptables/rules.v4
+  register: _proxmox_rules_file
+  failed_when: false
+  when: proxmox_nat_persist_whole
+
+- name: Read the NAT table as it stands, for the rule file
+  ansible.builtin.command:
+    argv: [iptables-save, -t, nat]
+  register: _proxmox_nat_live
+  changed_when: false
+  check_mode: false
+  when: proxmox_nat_persist_whole
+
+- name: Say that the real run persists the whole rule set
+  ansible.builtin.debug:
+    msg: "netfilter-persistent save: the NAT rules join the rule file's, the firewall's included"
+  when:
+    - ansible_check_mode
+    - &proxmox_whole_when >-
+      proxmox_nat_persist_whole and not (_proxmox_nat_live.stdout | default('')
+      | fundament.virt.nat_persisted(_proxmox_rules_file.content | default('') | b64decode))
+  changed_when: true
+
+- name: Persist the whole rule set
+  ansible.builtin.command:
+    argv: [netfilter-persistent, save]
+  when: *proxmox_whole_when
+  changed_when: true

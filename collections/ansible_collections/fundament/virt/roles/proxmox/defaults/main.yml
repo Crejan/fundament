@@ -11,6 +11,8 @@ proxmox_passthrough: []
 proxmox_vfio_disable_vga: false
 proxmox_pool_properties: {}
 proxmox_nat: {}
+proxmox_nat_persist_whole: false
+proxmox_guest_bridge: {}
 proxmox_unlock: {}
 proxmox_mask_nfs_server: false
 proxmox_kit_prefix: ""

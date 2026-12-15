@@ -34,3 +34,9 @@ Traps:
   tunnel is admitted per interface and address (a pool's queries are among the pool flows, above). On
   an Incus host the guests are admitted to the bridge's DHCP and DNS: Incus accepts them in its own
   nftables table, which does not lift this chain's drop.
+- On a hub that is a Proxmox node the guests' bridge has no DHCP or DNS of its own: the resolver the guests
+  ask is a service of the host, admitted on the bridge from the flows (`cloud_hub_firewall_resolver`). Their
+  NAT is the `proxmox` role's; this role drops a guest packet that leaves by any interface but the one the NAT
+  takes it out by (`cloud_hub_firewall_guest_egress`), so a guest never reaches the tunnel, the spokes or the
+  backbone, and the DNAT of a published port, which a packet from outside meets before `FORWARD`, never traverses
+  `INPUT`.

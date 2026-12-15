@@ -811,6 +811,7 @@ forward there (`masquerade.forwarded_as`):
 | Forwarding host | Renders the forward as | The source arrives as |
 |---|---|---|
 | a hypervisor node (`fundament.virt.proxmox`) | a DNAT per source prefix and a masquerade toward target and port | the node's address on the target's segment, else its default route's |
+| a cloud hub that is a Proxmox node (`fundament.cloud.cloud_hub_firewall` too) | a DNAT per source prefix, no masquerade: it is its guests' gateway | itself, as at the published address |
 | an appliance | its port forward; a source NAT only where the target lies behind one of its tunnels | itself; into a tunnel, the appliance's tunnel address |
 | an Incus host | a `nat=true` proxy device, a DNAT alone | itself, as at the published address |
 | any other host | nothing: no role renders it | itself |

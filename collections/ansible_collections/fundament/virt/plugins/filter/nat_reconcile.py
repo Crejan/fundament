@@ -84,13 +84,31 @@ def _is_return(line, want):
 def forward_reconcile(saved, desired):
     """{add, delete} of the forwards, owned by their comment alone: `add` the entries, one per
     source, with no such DNAT rule, `delete` the `<chain> <args>` of every rule no entry names,
-    so a forward that left the model or changed its source or port leaves the node."""
+    so a forward that left the model, changed its source or port or is no longer translated
+    (`translate`: its masquerade of the reply) leaves the node."""
     desired = list(desired or [])
     lines = [line.strip()[len("-A "):] for line in (saved or "").splitlines()
              if line.strip().startswith("-A ") and f'--comment "{FORWARD_COMMENT}' in line]
     add = [w for w in desired if not any(_is_dnat(line, w) for line in lines)]
     return {"add": add, "delete": [line for line in lines if not any(
-        _is_dnat(line, w) or _is_return(line, w) for w in desired)]}
+        _is_dnat(line, w) or (w.get("translate") and _is_return(line, w))
+        for w in desired)]}
+
+
+def nat_persisted(live, rules_file):
+    """Whether the rule file holds the nat table's rules exactly as `iptables-save -t nat` (`live`)
+    prints them: the boot restore then brings back what runs now. Counters and comments of the
+    tool's header are no rule."""
+    def rules(text, table):
+        found, inside = [], False
+        for line in (text or "").splitlines():
+            line = line.strip()
+            if line.startswith("*"):
+                inside = line == f"*{table}"
+            elif inside and line.startswith("-A "):
+                found.append(line)
+        return found
+    return rules(live, "nat") == rules(rules_file, "nat")
 
 
 def iptables_argv(rule):
@@ -101,4 +119,4 @@ def iptables_argv(rule):
 class FilterModule:
     def filters(self):
         return {"nat_reconcile": nat_reconcile, "forward_reconcile": forward_reconcile,
-                "iptables_argv": iptables_argv}
+                "iptables_argv": iptables_argv, "nat_persisted": nat_persisted}
