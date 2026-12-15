@@ -410,9 +410,9 @@ class Plan:
     ends: Sequence[Any] = ()
     output: str = DEFAULT_OUTPUT
     at: Mapping[str, str] = field(default_factory=dict)  # `--at`, host -> address
-    # Gateways whose way is decided though the run names none of their hosts, where a key
-    # of theirs is known: never a first contact.
-    gateways: Sequence[str] = ()
+    # Hosts whose way is decided though the run names none of them (a gateway, the signer),
+    # where a key of theirs is known: never a first contact.
+    unnamed: Sequence[str] = ()
 
 
 def run_playbook(site_text: str, facts: dict[str, Any],
@@ -526,9 +526,9 @@ def run_playbook(site_text: str, facts: dict[str, Any],
             if plan.rekey is not None:
                 prints.pop(plan.rekey, None)  # a new key: its way is any that answers
             dialled = [*contacted(inv, plan.probed),
-                       *(h for h in plan.gateways if prints.get(h))]
-            # Else `choose` calls such a gateway no host of the run, which hides the reason.
-            if unkeyed := sorted(set(plan.at) & set(plan.gateways) - set(dialled)):
+                       *(h for h in plan.unnamed if prints.get(h))]
+            # Else `choose` calls such a host no host of the run, which hides the reason.
+            if unkeyed := sorted(set(plan.at) & set(plan.unnamed) - set(dialled)):
                 raise Refused(f"--at {unkeyed[0]}: no key of it is known here, and a play makes "
                               "no first contact: converge it first, with the same --at")
             inv, chosen, taken = ways.choose(

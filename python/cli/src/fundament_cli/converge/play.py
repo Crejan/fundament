@@ -218,9 +218,25 @@ def pack_binding(ctx: Context) -> tuple[tuple[Any, ...], dict[str, Any]]:
     return ends, binding
 
 
-def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
+def unnamed_hosts(site: Any, inv: Any) -> tuple[str, ...]:
+    """The hosts a play reaches without being told their names: a gateway for a revocation or
+    a leaver, the online signer, the directory's servers. Their way is chosen like a named
+    host's, so that a signer on a cloud spoke is reached through the gateway while the
+    responder is down."""
     from fundament_model.bindings import ikev2_responder
+    from fundament_model.ca import signer
+    from fundament_model.people import backend, realm
 
+    found = {h for h, v in inv.hosts.items()
+             if "fundament_public" in v and ikev2_responder(site, h)}
+    if (online := signer(site)) is not None:
+        found.add(online.host)
+    if backend(site) == "directory":
+        found.update(realm(site).servers)
+    return tuple(sorted(found & set(inv.hosts)))
+
+
+def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
     from .ssh import SEED_HOSTS, resolve_tools
     from .targets import SITE_PARAMS, params_yaml, write_connection, write_site_params, write_source
 
@@ -279,12 +295,9 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
             (run / PLAY_VARS).write_text(params_yaml(variables))
             write_source(run, ctx.snapshot, ctx.as_of)
 
-        # A play reaches a gateway without being told its name: a revocation, a leaver.
-        gateways = tuple(h for h, v in ctx.inv.hosts.items()
-                         if "fundament_public" in v and ikev2_responder(ctx.site, h))
         return Plan(named, named, write, lambda run: playbook_argv(
             run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff), ends=ends,
-            at=at, gateways=gateways)
+            at=at, unnamed=unnamed_hosts(ctx.site, ctx.inv))
 
     return run_playbook(args.site, facts, plan_of)
 

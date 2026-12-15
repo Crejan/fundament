@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from fundament_cli.converge import cli, ways
+from fundament_cli.converge import cli, play, ways
 from fundament_cli.converge.errors import Refused
 from fundament_model import load_site
 from fundament_model.inventory import inventory, rerouted
@@ -225,3 +225,22 @@ def test_a_run_that_may_hop_through_a_gateway_takes_at_for_it(tmp_path):
         choose({"gw": stated, "spoke": "198.51.100.8"})
     with pytest.raises(Refused, match="--at gw: no cloud VM this run connects to"):
         choose({"gw": stated}, hosts=("fw",))
+
+
+def test_a_play_decides_the_way_to_a_signer_on_a_cloud_spoke_while_the_responder_is_down(
+        tmp_path):
+    root = _cloud_site(tmp_path)
+    _edit(root, "services.yml", "provided_by: {host: hv2}\n  segments: [admin]\n  params: {oidc",
+          "provided_by: {host: spoke}\n  segments: [star]\n  params: {oidc")
+    site = load_site(root)
+    inv = inventory(site)
+    # No `-e` value names the signer: the play decides its way all the same.
+    hosts = cli.contacted(inv, list(play.unnamed_hosts(site, inv)))
+    stated = "198.51.100.7"
+
+    def probe(_inv, host, address, hop):
+        return [f"k-{host}"] if hop is not None and hop["address"] == stated else []
+
+    _, way, _ = ways.choose(inv, hosts, known={"gw": {"k-gw"}, "spoke": {"k-spoke"}},
+                            at={"gw": stated}, probe=probe, resolver=lambda name: [])
+    assert way["spoke"] == {"through": True}
