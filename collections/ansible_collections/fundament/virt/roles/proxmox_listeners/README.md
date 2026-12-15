@@ -9,8 +9,10 @@ loopback-only where installed; `rpcbind.service` and `rpcbind.socket` are masked
 Inputs: bound by `bind_proxmox_listeners` (the host's own address on the tunnel, the tunnel's unit,
 whether rpcbind goes).
 
-Traps: the hub's iptables stand before the packages (phase `access`), because the packages start
-their daemons on every address until this role runs. The drop-in is `Wants`, never `Requires`: a
+Traps: the time between the install of the Proxmox packages and this role's bind is covered by the
+hub's firewall, which stands before the install (phase `access`; the install refuses without the
+default drop), and nothing else guards it. The install preseeds postfix as local only; this role
+holds that at every converge. The drop-in is `Wants`, never `Requires`: a
 tunnel restart must not stop the web interface that is the way back in. pvedaemon (127.0.0.1:85) and
 pmxcfs (no TCP socket) need nothing; corosync listens only where a cluster wrote
 `corosync.conf`, on the ring addresses the cluster role states. Never ssh: sshd stays on every
