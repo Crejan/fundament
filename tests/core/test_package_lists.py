@@ -252,32 +252,3 @@ def test_a_role_before_proxmox_survives_the_enterprise_source_of_a_fresh_node(
                  "boot_kernel": {"packages": {"any": ["fixture-kernel"]}}},
         "tasks": [task]}])
     assert done.returncode == 0, done.stdout + done.stderr
-
-
-def asks_for_lists(node) -> bool:
-    if isinstance(node, dict):
-        return (any(key in node for key in ("update_cache", "cache_valid_time"))
-                or any(asks_for_lists(value) for value in node.values()))
-    if isinstance(node, list):
-        return any(asks_for_lists(value) for value in node)
-    return isinstance(node, str) and "apt-get update" in node
-
-
-def test_no_role_before_proxmox_asks_apt_for_the_lists_itself():
-    """The play refreshed them, tolerating the enterprise source; a role's own refresh does
-    not, and fails the first converge of a fresh node. The one that must refresh (its sources
-    changed) goes through fundament.linux.apt_lists."""
-    rows = yaml.safe_load((ROOT / "python/model/src/fundament_model/catalogue/profiles.yml")
-                          .read_text())["profiles"]
-    roles = [r["role"] for r in rows["base"]["rows"] if r["phase"] == "os"]
-    for row in rows["hypervisor"]["rows"]:
-        if row["role"] == "fundament.virt.proxmox":
-            break
-        roles.append(row["role"])
-    asking = []
-    for role in roles:
-        _, collection, name = role.split(".")
-        for tasks in (FUNDAMENT / collection / "roles" / name / "tasks").rglob("*.yml"):
-            if asks_for_lists(yaml.safe_load(tasks.read_text())):
-                asking.append(str(tasks.relative_to(FUNDAMENT)))
-    assert asking == [], asking

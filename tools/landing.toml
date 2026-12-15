@@ -51,8 +51,12 @@ inert = [
     "collections/ansible_collections/fundament/*/README.md",
 ]
 
-# The converge CLI against a stand-in for ansible-playbook. The runner reads every role's
-# argument spec and `fundament.yml` (the catalogue and the tier roles), never a role's tasks.
+# The converge CLI against a stand-in for ansible-playbook. The runner reads the catalogue and
+# the tier roles, never a role's tasks. A role's argument spec reaches it only through the
+# catalogue, which `make wheels` generates and checks for every role before any test runs, and
+# which the model's contract tests (every landing) load: an argument spec joins the area of no
+# live group below, a role's `meta/fundament.yml` and `meta/main.yml` (order, slots, URL and
+# bound inputs, dependencies) do.
 [groups.live_runner]
 areas = [
     "python/cli/*",
@@ -60,7 +64,8 @@ areas = [
     "collections/ansible_collections/fundament/core/playbooks/*",
     "collections/ansible_collections/fundament/*/galaxy.yml",
     "collections/ansible_collections/fundament/*/meta/runtime.yml",
-    "collections/ansible_collections/fundament/*/roles/*/meta/*",
+    "collections/ansible_collections/fundament/*/roles/*/meta/fundament.yml",
+    "collections/ansible_collections/fundament/*/roles/*/meta/main.yml",
 ]
 tests = [
     "tests/cli/test_converge_cli.py",
@@ -149,7 +154,8 @@ areas = [
     "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
     "collections/ansible_collections/fundament/linux/roles/site_role/*",
-    "collections/ansible_collections/fundament/*/roles/*/meta/*",
+    "collections/ansible_collections/fundament/*/roles/*/meta/fundament.yml",
+    "collections/ansible_collections/fundament/*/roles/*/meta/main.yml",
 ]
 tests = [
     "tests/core/test_site_roles.py",
@@ -213,18 +219,16 @@ tests = [
     "tests/core/test_host_facts.py",
 ]
 
-# The tier play of converge.yml with the tasks of the roles that install packages: only their
-# task files are read.
+# The tier play of converge.yml, and the three task files of the roles before Proxmox that it runs
+# against a fresh node's enterprise source. The scan of every task file of those roles for a
+# refresh of their own is test_no_role_before_proxmox_asks_apt_for_the_lists_itself, in
+# tests/core/test_roles.py, which runs at every landing.
 [groups.live_package_lists]
 areas = [
     "collections/ansible_collections/fundament/linux/roles/package_lists/*",
-    "collections/ansible_collections/fundament/linux/roles/base/tasks/*",
-    "collections/ansible_collections/fundament/linux/roles/boot/tasks/*",
-    "collections/ansible_collections/fundament/linux/roles/group_limits/tasks/*",
-    "collections/ansible_collections/fundament/linux/roles/host_kit/tasks/*",
-    "collections/ansible_collections/fundament/linux/roles/udev_rules/tasks/*",
-    "collections/ansible_collections/fundament/network/roles/interface_pinning/tasks/*",
-    "collections/ansible_collections/fundament/network/roles/wireguard/tasks/*",
+    "collections/ansible_collections/fundament/linux/roles/base/tasks/packages.yml",
+    "collections/ansible_collections/fundament/linux/roles/boot/tasks/kernel-debian.yml",
+    "collections/ansible_collections/fundament/network/roles/wireguard/tasks/main.yml",
     "collections/ansible_collections/fundament/linux/plugins/*",
     "collections/ansible_collections/fundament/linux/meta/*",
     "collections/ansible_collections/fundament/core/playbooks/*",
@@ -275,7 +279,9 @@ tests = [
 areas = [
     "collections/ansible_collections/fundament/linux/roles/host_kit/*",
     "collections/ansible_collections/fundament/core/plugins/action/*",
-    "python/host/*",
+    "python/host/src/fundament_host/__init__.py",
+    "python/host/src/fundament_host/names.py",
+    "python/host/src/fundament_host/selftest.py",
 ]
 tests = [
     "tests/core/test_host_kit.py",
@@ -361,15 +367,30 @@ areas = [
     "python/model/src/fundament_model/rolespecs.py",
     "python/cli/src/fundament_cli/converge/release.py",
     "collections/*/galaxy.yml",
-    "collections/*/meta/argument_specs.yml",
 ]
 tests = [
     "tests/model/test_model_wheel.py",
     "tests/cli/test_converge_release.py",
 ]
 
-# The person commands and the handbook pages with their snapshots.
-[groups.person_and_docs]
+# The person commands: the store, the enrolment and the site's secret view. They read no
+# catalogue row, so a change to the catalogue or the profile table does not join them.
+[groups.person_commands]
+areas = [
+    "python/cli/src/fundament_cli/person.py",
+    "python/cli/src/fundament_cli/enrolment.py",
+    "python/secret_store/*",
+    "python/model/src/fundament_model/mac_backup.py",
+    "python/model/src/fundament_model/secret_site.py",
+    "collections/ansible_collections/fundament/identity/playbooks/*",
+]
+tests = [
+    "tests/cli/test_person_cli.py",
+]
+
+# The handbook pages with their snapshots: they read the catalogue and the profile table, and
+# import the person commands.
+[groups.handbook_docs]
 areas = [
     "python/cli/src/fundament_cli/person.py",
     "python/cli/src/fundament_cli/enrolment.py",
@@ -385,7 +406,6 @@ areas = [
     "tests/cli/test_play_added_groups.py",
 ]
 tests = [
-    "tests/cli/test_person_cli.py",
     "tests/cli/test_doc_cli.py",
 ]
 

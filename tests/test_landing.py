@@ -16,11 +16,14 @@ def test_a_change_in_a_slow_groups_area_runs_that_group_at_the_landing(run_tool)
     assert ran(f"{roles}/ldap_client/tasks/sockets.yml") == ["live_ldap_client"]
     assert ran(f"{roles}/package_lists/tasks/main.yml") == ["live_package_lists"]
     assert "live_ldap_client" in plan(f"{roles}/base/tasks/main.yml")[-1]
-    # A role's argument spec feeds the catalogue, which the runner reads; a README no test reads.
-    assert "live_runner" in ran(f"{roles}/apt_source/meta/argument_specs.yml")
+    # The catalogue is built and checked from every argument spec before the tests run, so a spec
+    # joins no live group; a role's catalogue row (meta/fundament.yml) does; a README no test reads.
+    assert ran(f"{roles}/fail2ban/meta/argument_specs.yml") == []
+    assert "live_runner" in ran(f"{roles}/fail2ban/meta/fundament.yml")
     assert ran(f"{roles}/ldap_client/README.md") == []
-    assert ran("python/secret_store/src/fundament_secrets/store.py") == ["secret_hold",
-                                                                         "person_and_docs"]
+    assert ran("python/secret_store/src/fundament_secrets/store.py") == [
+        "secret_hold", "person_commands", "handbook_docs"]
+    assert ran("python/model/src/fundament_model/catalogue/profiles.yml") == ["handbook_docs"]
     assert ran("tools/probe/handlib.py") == ["hand_scripts"]
     assert ran("doc/model/terms.md") == []
     assert plan("tests/conftest.py") == ["landing: full check (tests/conftest.py changed)"]
