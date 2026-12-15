@@ -615,10 +615,14 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
     for pool in roots:
         take(pool, site.storage.snapshots[site.storage.pools[pool].snapshots or ""])
     excluded: list[str] = []
+    # A source section is recursive, so it reaches a received dataset beneath it as a whole
+    # tree does: the received one is left out, or takes the policy it states itself.
+    backed = [r for e in entries for r in e.source[1]]
     for ds in datasets_on(site, host):
         if ds.snapshot_root:
             roots.append(ds.name)
-        under = any(ds.name.startswith(r + "/") for r in roots)
+        under = (any(ds.name.startswith(r + "/") for r in roots)
+                 or (ds.received and any(ds.name.startswith(r + "/") for r in backed)))
         if ds.snapshot_root or (under and ds.snapshots):
             take(ds.name, snapshot_policy(site, ds.name))
         elif under and (ds.received or ds.scratch):
@@ -627,7 +631,7 @@ def sanoid(site: Site, host: str) -> dict[str, Any]:
     # A home a part receives with no row of its own is left alone as a received row is.
     excluded += [home_name(site, h) for h in homes_on_pools(site, host)
                  if h.received and h.dataset not in site.storage.datasets
-                 and any(h.dataset.startswith(r + "/") for r in roots)]
+                 and any(h.dataset.startswith(r + "/") for r in (*roots, *backed))]
     destinations: dict[str, dict[str, int]] = {}
     prefixes: list[str] = []
     for entry in entries:

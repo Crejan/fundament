@@ -224,7 +224,6 @@ def test_a_snapshot_root_takes_its_whole_tree(site, copy):
     policies of its datasets and leaves a received one without its own alone."""
     from fundament_model.backup_plan import sanoid
 
-    assert sanoid(site, "hv1")["excluded"] == []
     copy.replace("storage.yml", "  vault:\n    host: hv1\n    key: prompt",
                  "  vault:\n    host: hv1\n    key: prompt\n    snapshots: standard\n"
                  "    snapshot_root: true")
@@ -234,6 +233,14 @@ def test_a_snapshot_root_takes_its_whole_tree(site, copy):
     assert plan["sources"] == {"tank": "standard", "tank/homes": "frequent",
                                "vault": "standard"}
     assert plan["excluded"] == ["tank/received"]
+
+
+def test_a_received_dataset_under_a_backup_root_is_never_snapshotted(site):
+    """The root's recursive section would branch a receive destination on every sync."""
+    from fundament_model.backup_plan import sanoid, sanoid_counts
+
+    assert sanoid(site, "hv1")["excluded"] == ["tank/received"]
+    assert sanoid_counts(site, "tank/received") is None
 
 
 def test_a_snapshot_root_needs_a_policy_and_a_zfs_backup(copy):

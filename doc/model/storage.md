@@ -130,7 +130,9 @@ the homes. Whether a site has one is the site's: the block is the switch.
 nearest ancestor's, else its pool's: one policy per subtree, written once.
 A `received` dataset inherits nothing and takes only a policy it states
 itself: local snapshots on a receive destination come after the base and
-branch the dataset on every sync.
+branch the dataset on every sync. Under a backup root or a `snapshot_root`, whose
+sanoid section is recursive, one that states no policy is listed in sanoid's `excluded`
+and takes no snapshots; one that states a policy gets a section of its own.
 
 The policy says how, not what: sanoid takes the roots of the host's ZFS
 backups, recursively, and nothing else. A site that snapshots more than it
