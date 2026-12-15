@@ -394,6 +394,16 @@ parked, an entry of `retired` retired; none of them is free. `fundament names` r
 `parked`), `names retire NAME --went-to TEXT` (a name whose host file is gone). Park and retire
 are plans, written with `--apply`. The retired table has one home, this file.
 
+`names departed NAME [--from REV]` is a read-only plan for a host that is no longer in the model:
+it loads the site at `REV` of its git repository (default `HEAD`, right while the removal is not
+yet committed; after the commit name the one before it), loads the site as it is now, and lists
+what the former model derived for other holders and the current one no longer does, item by item
+([operate/replace-host.md](operate/replace-host.md#what-a-departed-host-leaves-behind)): where it
+lies, whether a product command or a hand step removes it, with the exact command. It reads the
+model only: it contacts no host and does not check that an item is still there. Nothing but the
+site's git history and the store's refs says what a host had once it is gone from the model, so
+a name not in `REV` is refused. Any other change between the two models shows as a leftover too.
+
 ### Discover
 
 The lease source is the searched segments' one DHCP provider, chosen by its class

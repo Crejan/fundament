@@ -77,6 +77,13 @@ fundament converge --limit <host>
 
 ## What a departed host leaves behind
 
+`fundament names departed <old> [--from <rev>]` prints the items below for a host that has left
+the model, each with where it lies and what removes it, and changes nothing
+([../enroll.md#names](../enroll.md#names)). For a ufw rule, a directory entry and a known_hosts
+line it also says whether a new host that takes the address inherits it: the ufw rule yes, the
+others no. A cloud node's `delete_cloud_vm` reads the host's placement from the model, so it runs
+before the host's file is removed, not after.
+
 The model refuses a site in which anything still names the host (a service's `provided_by`, a
 flow, a WireGuard peer, a placement, a dataset mount), so the edit that removes it also removes
 every reference, and what the other hosts derive for it disappears from their inputs at once. Then

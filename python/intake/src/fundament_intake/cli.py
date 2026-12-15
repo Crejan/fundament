@@ -24,6 +24,7 @@ from fundament_secrets.site import add_site_option, parts_of, site_directory, sp
 
 from . import adopt as adoption
 from . import boot as booting
+from . import departed as leaving
 from . import discover as discovery
 from . import flows as lock
 from . import names as pools
@@ -159,6 +160,12 @@ def names_main(argv: list[str] | None = None) -> int:
     ret.add_argument("name")
     ret.add_argument("--went-to", required=True, help="where the machine went")
     ret.add_argument("--apply", action="store_true")
+    dep = sub.add_parser("departed", help="what a host that left the model still has on other "
+                         "hosts and what removes it: a plan, nothing is changed")
+    dep.add_argument("name")
+    dep.add_argument("--from", dest="rev", default="HEAD",
+                     help="the revision of the site's repository the host is read from: the "
+                     "one just before its removal (default %(default)s)")
     add_site_option(p, *sub.choices.values())
 
     def body(args: argparse.Namespace, out: Output) -> int:
@@ -175,6 +182,9 @@ def names_main(argv: list[str] | None = None) -> int:
             out.result({"name": args.name, "free": reason is None, "reason": reason},
                        reason or f"{args.name} is free")
             return FAILED if reason else OK
+        elif verb == "departed":
+            d = leaving.plan(site_dir, site, args.name, args.rev)
+            out.result(d.to_dict(), leaving.text(d))
         elif verb == "park":
             return _apply(pools.plan_park(site_dir, site, args.host), out, args.apply)
         else:
