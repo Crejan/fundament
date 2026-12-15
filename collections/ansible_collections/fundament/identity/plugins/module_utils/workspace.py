@@ -121,12 +121,32 @@ def posix(record: dict[str, Any]) -> dict[str, Any] | None:
 
 def member_of(svc: Any, inputs: dict[str, Any]) -> list[str]:
     """The groups of `inputs` (name -> address) the person is a member of now. Every question
-    is answered or the whole read fails: part of an answer admits to part of a certificate."""
+    is answered or the whole read fails: part of an answer admits to part of a certificate.
+
+    `members.hasMember` answers 404 for a missing group as for a missing user, and the one
+    that tells them apart is `groups.get`, a scope this action does not ask for. The user was
+    read above, so a 404 here is taken as the group, as `absent_groups` does for `groups.get`.
+    Google's reference for members.hasMember (developers.google.com/workspace/admin/directory/
+    reference/rest/v1/members/hasMember) was not read for that answer. Not verified against
+    Google."""
+    from googleapiclient.errors import HttpError
+
     email = inputs["primary_email"]
     if user(svc, email) is None:
         raise ValueError(f"no user {email} at the provider")
-    return [group for group, address in inputs["groups"].items()
-            if svc.members().hasMember(groupKey=address, memberKey=email).execute()["isMember"]]
+    member = []
+    for group, address in inputs["groups"].items():
+        try:
+            if svc.members().hasMember(groupKey=address, memberKey=email).execute()["isMember"]:
+                member.append(group)
+        except HttpError as exc:
+            if _missing(exc):
+                raise ValueError(f"the provider has no group {address} (or no member {email} "
+                                 "of it): create the group at the provider, then run again"
+                                 ) from exc
+            raise ValueError(f"cannot tell whether {email} is a member of the group {address}: "
+                             f"the provider answered status {exc.resp.status}") from exc
+    return member
 
 
 def used_uids(svc: Any) -> set[int]:

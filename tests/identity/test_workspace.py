@@ -400,3 +400,10 @@ def test_an_answer_that_says_nothing_of_the_alias_fails_with_its_status(call):
     assert svc.writes == []
     if isinstance(refusal.value, ValueError):
         assert "carol.example@example.org" in str(refusal.value) and "403" in str(refusal.value)
+
+
+def test_a_group_the_provider_does_not_have_fails_the_membership_read_with_its_address():
+    svc = Hosted({"carol@example.org": {"primaryEmail": "carol@example.org"}},
+                 refuse={"members.hasMember": 404})
+    with pytest.raises(ValueError, match="group g1"):
+        workspace.member_of(svc, {"primary_email": "carol@example.org", "groups": {"a": "g1"}})
