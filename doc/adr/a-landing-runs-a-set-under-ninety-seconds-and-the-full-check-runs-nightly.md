@@ -63,4 +63,13 @@ the budget, observe it; when a landing run breaks it, step in at the next run.
   the group in `tools/landing.toml`.
 - A builder runs `make check/landing` before hand-over; `make check` stays the gate of a
   candidate.
-- Not decided here: which cases move or go. This record builds the selection only.
+
+## First cut
+
+The first observed landing run took 154 s (4390 passed, load 17.5, 24 cpus, 4 workers). By the rule
+above, twelve slow files moved from the landing set to groups of their own in `tools/landing.toml`,
+each with the part of the product it needs as its area: the IKEv2 first start and the gateway
+ways, the inventory plugin and the projection of the model, the wheels and the release, the
+person commands and the handbook pages, the booking share export, the backup program, the
+prometheus backup jobs and the host network files. A change outside the area of a moved file shows
+what it breaks there at the next full check. No case was deleted.

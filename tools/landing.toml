@@ -84,3 +84,112 @@ areas = [
 tests = [
     "tests/test_hand_scripts.py",
 ]
+
+# The slow cases that need one part of the product. They run at a landing that touches that part
+# (or the helper they import) and otherwise at the full check, nightly and at a candidate.
+
+# A real responder started without a playbook, and the gateway ways through the runner.
+[groups.ikev2_start]
+areas = [
+    "collections/ansible_collections/fundament/network/roles/ikev2_responder/*",
+    "python/cli/src/fundament_cli/converge/*",
+    "python/model/src/fundament_model/inventory.py",
+    "python/model/src/fundament_model/masquerade.py",
+    "python/model/src/fundament_model/vpn.py",
+    "python/model/src/fundament_model/bindings.py",
+    "tests/network/test_ikev2_revocation.py",
+]
+tests = [
+    "tests/network/test_ikev2_first_start.py",
+    "tests/network/test_gateway_way.py",
+]
+
+# The inventory plugin and the projection of the model that it and the runner read.
+[groups.inventory_projection]
+areas = [
+    "collections/ansible_collections/fundament/core/plugins/inventory/*",
+    "python/model/src/fundament_model/inventory.py",
+    "python/model/src/fundament_model/guests.py",
+    "python/cli/src/fundament_cli/converge/ansible_cfg.py",
+    "python/cli/src/fundament_cli/converge/release.py",
+    "tests/model/fixtures/*",
+]
+tests = [
+    "tests/core/test_site_inventory.py",
+    "tests/model/test_model_inventory.py",
+]
+
+# What a wheel carries: the role catalogue and the collections.
+[groups.packaging]
+areas = [
+    "python/*/hatch_build.py",
+    "python/model/src/fundament_model/rolespecs.py",
+    "python/cli/src/fundament_cli/converge/release.py",
+    "collections/*/galaxy.yml",
+    "collections/*/meta/argument_specs.yml",
+]
+tests = [
+    "tests/model/test_model_wheel.py",
+    "tests/cli/test_converge_release.py",
+]
+
+# The person commands and the handbook pages with their snapshots.
+[groups.person_and_docs]
+areas = [
+    "python/cli/src/fundament_cli/person.py",
+    "python/cli/src/fundament_cli/enrolment.py",
+    "python/cli/src/fundament_cli/doc/*",
+    "python/secret_store/*",
+    "python/model/src/fundament_model/mac_backup.py",
+    "python/model/src/fundament_model/secret_site.py",
+    "python/model/src/fundament_model/catalogue.py",
+    "python/model/src/fundament_model/catalogue/*",
+    "python/model/src/fundament_model/profile_table.py",
+    "collections/ansible_collections/fundament/identity/playbooks/*",
+    "tests/cli/doc_snapshots/*",
+    "tests/cli/test_play_added_groups.py",
+]
+tests = [
+    "tests/cli/test_person_cli.py",
+    "tests/cli/test_doc_cli.py",
+]
+
+# Single files that need one service, program or role.
+[groups.booking_share]
+areas = [
+    "python/booking/*",
+    "tests/booking/test_booking_lifecycle.py",
+]
+tests = [
+    "tests/booking/test_share_export.py",
+]
+
+[groups.backup_program]
+areas = [
+    "python/host/src/fundament_host/backup*",
+    "collections/ansible_collections/fundament/storage/roles/backup/*",
+]
+tests = [
+    "tests/host/test_backup_program.py",
+]
+
+[groups.prometheus_backup_jobs]
+areas = [
+    "collections/ansible_collections/fundament/observability/roles/prometheus/*",
+    "python/model/src/fundament_model/backup_plan.py",
+    "python/model/src/fundament_model/bindings.py",
+]
+tests = [
+    "tests/model/test_prometheus_backup_jobs.py",
+]
+
+[groups.host_network]
+areas = [
+    "collections/ansible_collections/fundament/network/roles/network_interfaces/*",
+    "collections/ansible_collections/fundament/network/roles/wg_fallback_ssh/*",
+    "python/model/src/fundament_model/netconfig.py",
+    "python/model/src/fundament_model/profile_table.py",
+]
+tests = [
+    "tests/network/test_host_network.py",
+]
