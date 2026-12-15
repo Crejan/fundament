@@ -148,8 +148,15 @@
 - name: Host NAT
   ansible.builtin.include_tasks: nat.yml
 
+# The module loads when a pool exists: a node without one (a rented VM) has no parameters to read.
+- name: Look for the loaded ZFS module
+  ansible.builtin.stat:
+    path: /sys/module/zfs
+  register: _proxmox_zfs_module
+
 - name: ZFS
   ansible.builtin.include_tasks: zfs.yml
+  when: _proxmox_zfs_module.stat.exists
 
 # fs.leases-enable is not namespaced, so it lives here and not in the NFS server role: a
 # host-kernel nfsd granting delegations to clients that are containers on the same kernel
