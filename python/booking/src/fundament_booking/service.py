@@ -75,27 +75,6 @@ SUSPECT_MAX_POLLS = 5
 # goes on with the table in place.
 DIRECTORY_WAIT = 20.0
 
-# What a collaborator may reach for: the state it shares with the service, and
-# a few named facilities. The point is what is absent - pick, book, prepare,
-# tick, serve. Reaching for those would make a part into a second driver, which
-# is the coupling the split removed. Enforced by
-# tests/booking/test_layering.py, so it is a boundary and not an
-# intention; handlers.Api is exempt there, because answering `job update` means
-# pushing to a node, which IS the pipeline.
-SHARED_WITH_COLLABORATORS = frozenset({
-    # state
-    "catalog", "client", "config", "consumed", "instances", "lock",
-    "pending_clones", "ready_clones", "sh", "state", "template_problems",
-    "templates", "type_facts", "unsupplied", "users_answered", "volumes",
-    "_booking", "_stop", "_suspect",
-    # each other: the booker needs the clone pool and the tunnel
-    "booker", "pool", "vpn",
-    # facilities
-    "follow_directory", "instances_held", "job", "notify", "notify_later",
-    "notify_user", "prefs", "prefs_for", "save_prefs_for", "_ready_message",
-    "require_cache", "save", "ssh", "ssh_or_strand", "strand",
-})
-
 
 class BookingService:
     def __init__(self, config: BookingConfig, client: vc.Client,

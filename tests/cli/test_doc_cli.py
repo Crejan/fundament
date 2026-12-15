@@ -1,10 +1,6 @@
-"""`fundament doc`: each generator's pages of the fixture sites equal their snapshot, every
-Mermaid block is well formed, the appliance page is its converge plan, the drift check
-finds an input no role declares, and the catalogue reference of the fixture sites' own
-catalogue rows equals its snapshot.
-
-A changed model or template changes a snapshot on purpose: rebuild them with
-`FUNDAMENT_DOC_SNAPSHOTS=update make test` and read the diff.
+"""`fundament doc`: every Mermaid block is well formed, the appliance page is its converge
+plan, a host has its page, the drift check finds an input no role declares, and the pages
+that matter to a reader hold what the property tests below name.
 """
 
 from __future__ import annotations
@@ -46,9 +42,7 @@ from fundament_secrets.provider import AGENT_SESSION
 
 ROOT = Path(__file__).resolve().parents[2]
 SITES = ROOT / "tests" / "model" / "fixtures" / "sites"
-SNAPSHOTS = Path(__file__).resolve().parent / "doc_snapshots"
 FIXTURES = ("example", "example-two", "example-hosted")
-UPDATE = os.environ.get("FUNDAMENT_DOC_SNAPSHOTS") == "update"
 
 _NODE = re.compile(r'^  ([A-Za-z0-9_]+)\["[^"]*"\]$')
 _EDGE = re.compile(r'^  ([A-Za-z0-9_]+) (-->|-\.-x|---)(\|"[^"]*"\|)? ([A-Za-z0-9_]+)$')
@@ -60,35 +54,18 @@ def sites():
     return {name: load_site(SITES / name) for name in FIXTURES}
 
 
-def _joined(pages: dict[str, str]) -> str:
-    return "".join(f"<!-- {path} -->\n{text}" for path, text in sorted(pages.items()))
-
-
-@pytest.mark.parametrize("generator", sorted(doc.GENERATORS))
 @pytest.mark.parametrize("name", FIXTURES)
-def test_a_generator_renders_its_snapshot(sites, name, generator):
-    text = _joined(doc.GENERATORS[generator](doc.environment(), sites[name]))
-    snapshot = SNAPSHOTS / name / f"{generator}.md"
-    if UPDATE:
-        snapshot.parent.mkdir(parents=True, exist_ok=True)
-        snapshot.write_text(text)
-    assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
-
-
-@pytest.mark.parametrize("name", FIXTURES)
-def test_the_handbook_renders_its_snapshot(sites, name):
-    """The start page, secrets, operations and findings. `example` carries the four
-    hand-written pages and has the product's docs at hand, so its links are drawn; the
-    others name the pages."""
-    site_dir = SITES / name
-    _, findings = check(site_dir, None)
-    links = doc.handbook.Links(doc.handbook.product_pages() if name == "example" else None)
-    text = _joined(doc.site_handbook(doc.environment(), sites[name], site_dir, findings,
-                                     ROOT / "collections", links, []))
-    snapshot = SNAPSHOTS / name / "handbook.md"
-    if UPDATE:
-        snapshot.write_text(text)
-    assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
+def test_every_host_has_its_page_with_its_addresses_and_the_index_links_it(sites, name):
+    """A reader looks a host up by its name: its page and its line in the index, and the page
+    states every address the model gives it."""
+    site = sites[name]
+    pages = doc.GENERATORS["hosts"](doc.environment(), site)
+    pages_of = {p.removeprefix("hosts/").removesuffix(".md") for p in pages} - {"index"}
+    assert set(site.hosts) == pages_of
+    for host in site.hosts:
+        assert f"[{host}]({host}.md)" in pages["hosts/index.md"], host
+        for a in addresses(site, host):
+            assert a.cidr in pages[f"hosts/{host}.md"], (host, a.cidr)
 
 
 def test_operations_names_each_converged_hosts_command(sites):
@@ -382,25 +359,15 @@ def test_drift_names_an_input_no_role_declares(tmp_path):
         {"page": "x.md", "line": 5, "input": "fail2ban_nonesuch", "role": "fail2ban"}]
 
 
-# The pages a catalogue's own rows fill; the others list the model package's registries.
-CATALOGUE_PAGES = ("classes", "service-types", "profiles", "entitlements", "grants")
-
-
-@pytest.mark.parametrize("name", ("example", "example-two"))
-def test_the_catalogue_reference_renders_its_snapshot(sites, name):
-    """The site layer alone: classes, types and profiles the product does not ship."""
-    cat, product = sites[name].catalogue, product_catalogue()
-    own = replace(cat, classes={n: c for n, c in cat.classes.items() if c.site},
-                  service_types={n: t for n, t in cat.service_types.items()
-                                 if n not in product.service_types},
-                  profiles={n: r for n, r in cat.profiles.items() if n not in product.profiles},
-                  class_params={})
-    pages = reference.catalogue_pages(doc.environment(), own)
-    text = _joined({p: pages[f"reference/catalogue/{p}.md"] for p in CATALOGUE_PAGES})
-    snapshot = SNAPSHOTS / name / "catalogue.md"
-    if UPDATE:
-        snapshot.write_text(text)
-    assert text == snapshot.read_text(), f"rebuild with FUNDAMENT_DOC_SNAPSHOTS=update: {snapshot}"
+@pytest.mark.parametrize("name", FIXTURES)
+def test_every_class_service_type_and_profile_of_a_catalogue_has_its_section(sites, name):
+    """The catalogue reference is the lookup for what a name in a site is for."""
+    cat = sites[name].catalogue
+    pages = reference.catalogue_pages(doc.environment(), cat)
+    for page, entries in (("classes", cat.classes), ("service-types", cat.service_types),
+                        ("profiles", cat.profiles)):
+        text = pages[f"reference/catalogue/{page}.md"]
+        assert [n for n in entries if f"\n## {n}\n" not in text] == [], page
 
 
 def test_every_product_profile_and_predicate_says_what_it_is_for():

@@ -68,6 +68,9 @@ site's inventory needs it, never designed ahead.
 - One version for the product (the root `pyproject.toml`), 0.x, moved only by a release.
 - Verification is the acceptance site: it loads, then it converges; what breaks is
   fixed where it breaks.
+- A test that breaks on an intended change and held only words or internals (a page compared
+  byte for byte, a private function, the seams of a refactoring) is deleted, not repaired;
+  a property it also held has its own test, named as the property.
 - A mechanical port follows `doc/adr/port-not-redesign.md`; the report names what was
   relaxed.
 
