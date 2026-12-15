@@ -67,7 +67,8 @@ def account_args(mac: Mac, *extra: str) -> list[str]:
 # -- all of them -----------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("script", [*SCRIPTS, "touch_probe.py", "store_end.py", "path_reading.py"])
+@pytest.mark.parametrize("script", [*SCRIPTS, "touch_probe.py", "store_end.py", "path_reading.py",
+                                    "release.py"])
 def test_the_scripts_run_on_the_python_macos_ships(script):
     """They run before fundament is installed, on the interpreter of the command line tools."""
     source = (PROBE / script).read_text()

@@ -218,3 +218,12 @@ one file back. The log names accounts and paths of the Mac; it holds no secret. 
 part of `tests/test_hand_scripts.py`, on a fixture tree and a model of macOS's `mount` lines, not on
 a Mac: what the Mac's mount table, `diskutil`, `hdiutil` and `cryptexd` print is what the first run
 shows.
+
+## The release
+
+`release.py` (with `handlib.py` beside it, Python 3.9), run as `make release` in the product's
+checkout on the Mac after `git switch --detach agent/main`: builds the candidate, moves `main`
+to it, asks once and tags `v<version>` on the commit it showed, pushes the tag and builds again.
+The page: [doc/operate/release.md](../../doc/operate/release.md). Its landing check is
+`tests/test_release_script.py`, against throwaway clones with a bare remote and a stand-in for
+the build. Not tried on a Mac: the build and `uv tool run` there, and what `origin` accepts.

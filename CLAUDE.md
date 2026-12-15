@@ -65,7 +65,12 @@ site's inventory needs it, never designed ahead.
   and a builder's hand-over run `make check/landing`: every test but the slow groups whose area the
   change did not touch (`tools/landing.toml`), held to 90 seconds. `make check` is the full check:
   nightly on `agent/main` and at a candidate.
-- One version for the product (the root `pyproject.toml`), 0.x, moved only by a release.
+- One version for the product (the root `pyproject.toml`), 0.x, moved only by a release: a
+  commit of its own, landed like any change, raises it to the number of the next release. A
+  release is the tag `v<version>` on `main`, which the operator sets on the Mac with
+  `make release` after a candidate passed `make check` (`doc/operate/release.md`); agents never
+  tag. A change that asks something of a site writes its note into `doc/operate/repin.md` under
+  the number the tree carries: those notes, by release, are the changelog a site reads.
 - Verification is the acceptance site: it loads, then it converges; what breaks is
   fixed where it breaks.
 - A test that breaks on an intended change and held only words or internals (a page compared

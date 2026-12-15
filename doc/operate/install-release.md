@@ -94,7 +94,8 @@ file here: the packages' bytes are taken at the index's word. The interpreter's 
 | `fundament doc --reference-only --out <dir>` | the reference and `<dir>/docs/product/operate/index.md` |
 | `fundament doc --serve` | `doc: serving <dir> at http://localhost:<port>/`; the handbook there until Ctrl-C (an operator's terminal: an agent sandbox may deny the user's cache and a local port) |
 
-A different release is the operator's to install, or the pin's to move ([repin.md](repin.md)).
+A different release is the operator's to install, or the pin's to move ([repin.md](repin.md)). How a
+release is made: [release.md](release.md).
 
 The operator's readiness check for one site is `make init` in its directory: it stops with the
 install above while `fundament` is not on `PATH`, else runs `fundament controller check`,

@@ -45,6 +45,12 @@ separate repository holding the model data, pinned to a fundament release.
 `make install` installs the CLI from the built wheels as a tool. `CLAUDE.md` holds the
 working rules.
 
+The product has one version, moved only by a release. A release is the tag `v<version>` on
+`main`, set by the operator on the Mac with `make release` after a candidate passed
+`make check`; a site pins the exact release and moves its pin by the notes of
+[doc/operate/repin.md](doc/operate/repin.md), the changelog a site reads
+([doc/operate/release.md](doc/operate/release.md)).
+
 `make docs` builds the generated reference into `doc/generated/`, untracked: one page
 per product role with its inputs from `meta/argument_specs.yml`, under
 `doc/generated/reference/roles/` with an index at `reference/roles/index.md`, the

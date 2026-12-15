@@ -65,6 +65,7 @@ It writes the operator each command complete: the directory, the command, what t
 | Run a host without the directory client; give or take root there | `catalogue/classes.yml`, `hosts/<host>.yml`, `policy.yml` | [host-without-directory-client.md](host-without-directory-client.md) | [../model/people.md#a-host-without-the-directory-client](../model/people.md#a-host-without-the-directory-client) | the IdP internals in `idp.md` |
 | Rotate a secret | none in the site; `public/` for a pair | [rotate-secret.md](rotate-secret.md) | [../secret-store/index.md#slots-and-gates](../secret-store/index.md#slots-and-gates) | `providers.md` |
 | Move the release pin | `site.yml`, `policy.lock` | [repin.md](repin.md) | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) | |
+| Make a release (operator, on the Mac) | none in the site | [release.md#the-command](release.md#the-command) | [../converge/index.md#the-release-pin](../converge/index.md#the-release-pin) | |
 | Read a finding | none | [read-findings.md](read-findings.md) | [../model/index.md#loading](../model/index.md#loading), step 8 | |
 | See which hosts are in sync | none | [site-overview.md](site-overview.md) | [../converge/index.md#the-report](../converge/index.md#the-report) | |
 | Accept a known vulnerability | `vulnerabilities.yml` | [accept-vulnerability.md](accept-vulnerability.md) | [../observability.md#vuln_scan](../observability.md#vuln_scan) | Alertmanager silences |

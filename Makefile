@@ -149,6 +149,13 @@ check/run: wheels lint test
 # checked against.
 BASE ?= origin/agent/main
 
+# The operator's, on the Mac (the script refuses an agent session): `git switch --detach agent/main
+# && make release` in the checkout after gastown/sync --apply. Python 3.9 is enough, so `python3`
+# of the command line tools runs it before anything is installed.
+.PHONY: release
+release: ## The operator's release, on the Mac, in a checkout at agent/main: build and show the candidate, push main, ask once, tag v<version> and push it (doc/operate/release.md)
+	$(PYTHON) tools/probe/release.py
+
 .PHONY: check/landing
 check/landing: ## Build the wheels, lint and run the landing set for the change against BASE (default origin/agent/main): the check at a landing and before hand-over
 	$(PYTHON) tools/leaves_nothing.py $(MAKE) --no-print-directory check/landing/run

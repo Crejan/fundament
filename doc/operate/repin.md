@@ -42,7 +42,28 @@ version moves no pin: where the site adapts to one all the same, its commit says
 
 ## What a repin brings
 
-What a release asks of a site beyond the table above, by the change that brought it.
+What a release asks of a site beyond the table above, by release: the section of the coming
+release first (the number the product's root `pyproject.toml` carries), then one section per
+release before it, and last what was written before the first release. A change that asks
+something of a site writes its note into the section of the coming release; a release that asks
+nothing has no section. A site moving its pin reads every section above its own pin's release up
+to the new one. These notes are the changelog a site reads; nothing is generated
+([release.md](release.md)).
+
+## 0.7.0
+
+### A site pins the exact release
+
+From the first release. `release` in `site.yml` is the version of a release, three numbers,
+quoted, and nothing else; every release, a patch too, asks a site to move its pin.
+
+| File or step | Change |
+|---|---|
+| `site.yml` | `release: "0.7.0"`: a major.minor or an unquoted number is refused at load, and the refusal says what to write |
+| `fundament check` | no `release:` line once the installed tool is the tagged release; one names the pin, the installed version and commit and why they differ |
+| a run on another fundament state, on purpose | `fundament --other-release <command> ...`, never a field of the site; it warns in its first and last line and in its record |
+
+## before 0.7.0
 
 ### A site states its default OS once
 
@@ -1225,8 +1246,9 @@ copied `dist/` passes `dist/constraints.txt`
   [install-release.md](install-release.md#build-and-install)), imports, then
   `fundament converge --check` and the real run.
 
-What the product does not give: a changelog per release or a list of what changed between two
-releases. The lock and the findings are the only machine view of a repin.
+What the product does not give: a generated changelog or a list of what changed between two
+releases. The notes under [What a repin brings](#what-a-repin-brings), by release, are the
+changelog a site reads; the lock and the findings are the only machine view of a repin.
 
 ## Concept page
 
