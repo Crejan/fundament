@@ -34,9 +34,24 @@ the budget, observe it; when a landing run breaks it, step in at the next run.
   `BASE` (default `origin/agent/main`), prints which groups it ran and which it left to the full
   check, the count of skipped cases with the reason, the slowest cases and, as its last line,
   its wall time against the budget and the load at its start.
-- The areas are those of the group. The ansible-playbook files join where a collection or the
-  runner changed; the hold test where the secret store changed; the hand-script test where the
-  scripts under `tools/probe` changed. A changed test file of a group joins its group.
+- A group joins where the sources its files read changed, found by running each file and listing
+  the sources it opened, so a change to one role runs the files that run that role, not every
+  file that runs a playbook. A changed test file of a group joins its group. The slow files are
+  split by what they need: the IKEv2 first start and the gateway ways, the inventory plugin and
+  the projection of the model, the wheels and the release, the person commands and the handbook
+  pages, the booking share export, the backup program, the prometheus backup jobs and the host
+  network files each have a group of their own, and the hold test (secret store) and the
+  hand-script test (`tools/probe`) have theirs.
+- The files that copy a role into a scratch tree and run it have that role (and the plugins they
+  load) as their area. The files that go through the runner share `python/cli/*`, the plugins and
+  playbooks of `fundament.core` and every collection's plugins; each adds the playbooks and roles
+  it drives.
+- A role's `meta/` (argument spec, `fundament.yml`) feeds the catalogue the runner and the site
+  model read, so it joins `live_runner` and `live_site_model`, whatever role it is.
+- `inert` lists what no test reads: the README of a collection and of a role. A change to only
+  those joins no group.
+- `test_roles.py` (every role) and four short files that depend on most of the collections stay
+  in the landing set.
 - A change to the selection itself, to a helper every test shares (`tests/conftest.py` and the
   helpers beside it), to `pyproject.toml`, `uv.lock` or the `Makefile` runs the full check.
   A change git cannot read runs it too.
@@ -45,7 +60,8 @@ the budget, observe it; when a landing run breaks it, step in at the next run.
 - The full check is `make check`, unchanged. It runs once a night on `agent/main` and at a
   candidate. The city sets both up.
 - The budget is observed, not measured for. Where a landing run takes longer than 90 seconds,
-  the cut is made at that point by this rule: a slow case may move to the full check; a corner
+  the cut is made at that point by this rule (twice so far, which produced the groups above; no
+  case was deleted): a slow case may move to the full check; a corner
   case that covers only an unusual branch of a contract already tested in its common case may be
   deleted, as long as it is no trap (a defect that happened or an easy mistake, named so) and no
   security property. Traps and security properties stay.
@@ -63,33 +79,3 @@ the budget, observe it; when a landing run breaks it, step in at the next run.
   the group in `tools/landing.toml`.
 - A builder runs `make check/landing` before hand-over; `make check` stays the gate of a
   candidate.
-
-## First cut
-
-The first observed landing run took 154 s (4390 passed, load 17.5, 24 cpus, 4 workers). By the rule
-above, twelve slow files moved from the landing set to groups of their own in `tools/landing.toml`,
-each with the part of the product it needs as its area: the IKEv2 first start and the gateway
-ways, the inventory plugin and the projection of the model, the wheels and the release, the
-person commands and the handbook pages, the booking share export, the backup program, the
-prometheus backup jobs and the host network files. A change outside the area of a moved file shows
-what it breaks there at the next full check. No case was deleted.
-
-## Second cut
-
-Two landings that touched a collection ran 294 s and 295 s: the area `collections/*` pulled every
-file that runs a real ansible-playbook (25 files, about 300 s summed) into the landing of any
-change under the collections, a README included. The group is now one per thing that is run, and
-a group joins where the roles, playbooks or plugins its files read changed (found by running each
-file and listing the sources it opened), so a change to one role runs the files that run that
-role:
-
-- The files that copy a role into a scratch tree and run it have that role (and the plugins they
-  load) as their area.
-- The files that go through the runner share `python/cli/*`, the plugins and playbooks of
-  `fundament.core` and every collection's plugins; each adds the playbooks and roles it drives.
-- A role's `meta/` (argument spec, `fundament.yml`) feeds the catalogue the runner and the site
-  model read, so it joins `live_runner` and `live_site_model`, whatever role it is.
-- `inert` lists what no test reads: the README of a collection and of a role. A change to only
-  those joins no group.
-- `test_roles.py` (every role) and four short files that depend on most of the collections stay
-  in the landing set.
