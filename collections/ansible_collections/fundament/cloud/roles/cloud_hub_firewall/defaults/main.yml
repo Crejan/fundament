@@ -5,6 +5,7 @@ cloud_hub_firewall_ssh_port: 22
 cloud_hub_firewall_admin_sources: []
 cloud_hub_firewall_forward_allow: []
 cloud_hub_firewall_listeners: []
+cloud_hub_firewall_management: []
 cloud_hub_firewall_pool_flows: []
 cloud_hub_firewall_resolver: []
 cloud_hub_firewall_guest_bridge: ""

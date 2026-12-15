@@ -164,6 +164,23 @@
   notify: Save iptables
   when: *hub_iptables_there
 
+# A hub that is a Proxmox node: its management (web interface, SPICE proxy) is bound to the
+# tunnel address (fundament.virt.proxmox_listeners) and admitted here to the model's sources, on the
+# tunnel interface alone.
+- name: Input - allow the management ports over the tunnel
+  ansible.builtin.iptables:
+    chain: INPUT
+    in_interface: "{{ cloud_hub_firewall_ssh_interface }}"
+    protocol: "{{ item.0.proto }}"
+    destination_port: "{{ item.0.port }}"
+    source: "{{ item.1 }}"
+    jump: ACCEPT
+  loop: "{{ cloud_hub_firewall_management | subelements('from') }}"
+  loop_control:
+    label: "{{ item.0.proto }} {{ item.0.port }} from {{ item.1 }}"
+  notify: Save iptables
+  when: *hub_iptables_there
+
 - name: Input - allow WireGuard (nodes and backbone peers dial in)
   ansible.builtin.iptables:
     chain: INPUT

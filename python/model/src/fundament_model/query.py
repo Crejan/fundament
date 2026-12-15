@@ -14,6 +14,7 @@ from .addressing import hex_octet_address6, pool_ranges
 from .entities import (
     BMC_INTERFACE,
     KERBEROS_SEC,
+    TUNNEL_ROLES,
     Catalogue,
     Endpoint,
     Host,
@@ -187,6 +188,19 @@ def name_on(site: Site, host: str, segment: str) -> str | None:
     has no zone. The one formatter of a host's segment name outside the resolver."""
     zone = site.segments[segment].zone
     return f"{host}.{zone}.{site.info.base_domain}" if zone else None
+
+
+CLOUD_HUB = "cloud-hub"
+
+
+def hub_tunnel_attachment(site: Site, host: str) -> Address | None:
+    """The host's own attachment on a WireGuard interface that sits on a tunnel segment, the
+    admin VPN's before the node pool's: the address a tunnel hub's management is reached on."""
+    wireguard = {i.name for i in require_host(site, host).interfaces or ()
+                 if i.type == "wireguard"}
+    own = host_addresses(site_addresses(site), host)
+    return next((a for role in TUNNEL_ROLES for a in own
+                 if site.segments[a.segment].role == role and a.interface in wireguard), None)
 
 
 def fqdn_attachment(site: Site, host: str) -> Address | None:

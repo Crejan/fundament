@@ -56,7 +56,7 @@ from .datasets import (
     volumes_on,
     zfs_dataset,
 )
-from .derived import NODE_FIREWALL
+from .derived import NODE_FIREWALL, PVE_MANAGEMENT
 from .dns_zone import forwards as zone_forwards
 from .dns_zone import token_ref as zone_token_ref
 from .dns_zone import zones as dns_zones
@@ -79,7 +79,6 @@ from .entities import (
     KEYTAB_AUTH,
     SSH_FORWARDING_CLOSED,
     SSH_FORWARDING_OPEN,
-    TUNNEL_ROLES,
     BackupEntry,
     Site,
     public_file,
@@ -176,6 +175,7 @@ from .query import (
     home_mounts,
     hosts_with_class,
     hub_guest_bridge,
+    hub_tunnel_attachment,
     hypervisor,
     incus_bridge,
     live_names,
@@ -1833,6 +1833,19 @@ def _guest_egress(site: Site, host: str) -> list[dict[str, str]] | Refusal:
     return [{"source": rows[0].source, "out_interface": rows[0].out_interface}]
 
 
+def _management(site: Site, host: str) -> list[dict[str, Any]]:
+    """The management ports the model's `pve-management` flows let sources reach on the host:
+    protocol, port and the prefixes that may, as `host_rules` states them (IPv4: iptables)."""
+    rows: dict[tuple[str, int], set[str]] = {}
+    for r in host_rules(site, host):
+        if r.origin == PVE_MANAGEMENT and r.action == "allow" and r.family == 4 \
+                and r.ports is not None:
+            for port in range(r.ports.first, r.ports.last + 1):
+                rows.setdefault((r.proto, port), set()).update(r.sources)
+    return [{"proto": proto, "port": str(port), "from": sorted(sources, key=ipaddress.ip_network)}
+            for (proto, port), sources in sorted(rows.items())]
+
+
 def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     """The host's WireGuard listen ports, the interface on its backbone segment, the node pool
     of the estate it anchors, the admin sources, the paths nodes may take through it (the
@@ -1842,12 +1855,9 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
     h = require_host(site, host)
     wireguard = [i for i in h.interfaces or () if i.type == "wireguard"]
     ports = [str(i.listen_port) for i in wireguard if i.listen_port]
-    own = host_addresses(site_addresses(site), host)
     # The WireGuard interfaces: a pool the host terminates IKEv2 for is on an `ipsec` interface,
     # which carries none of its traffic; what is decrypted is `responder.pool_flows`'.
-    wg_names = {i.name for i in wireguard}
-    backbone = next((a for role in TUNNEL_ROLES for a in own
-                     if site.segments[a.segment].role == role and a.interface in wg_names), None)
+    backbone = hub_tunnel_attachment(site, host)
     estate = _hub_estate(site, host)
     tunnel = node_tunnel(site, estate.name) if estate is not None else None
     port = _level_value(site, host, f"{HUB_FIREWALL}.cloud_hub_firewall_metrics_port")
@@ -1873,11 +1883,64 @@ def bind_cloud_hub_firewall(site: Site, host: str) -> dict[str, Any]:
         "cloud_hub_firewall_admin_sources": [p for p in admin_sources(site) if ":" not in p],
         "cloud_hub_firewall_forward_allow": hub_forward_paths(site, host),
         "cloud_hub_firewall_listeners": _listeners(site, host, IKEV2_TYPE),
+        "cloud_hub_firewall_management": _management(site, host),
         # A pool's scrape is a pool flow: its address in clear on the public interface is no scrape.
         "cloud_hub_firewall_metrics_sources": sorted(
             p for p in sources if ":" not in p and not responder.in_pool(p, pools)),
         "cloud_hub_firewall_pool_flows": responder.pool_flows(site, host),
     }
+
+
+def bind_proxmox_listeners(site: Site, host: str) -> dict[str, Any]:
+    """The address a hub's Proxmox management binds to (its own on the tunnel), the unit that
+    brings that address up, and whether rpcbind goes: it does unless the host serves NFS, which
+    a hub does not (a guest does)."""
+    require_host(site, host)
+    rec = hub_tunnel_attachment(site, host)
+    if rec is None:
+        refusal = Refusal(f"host {host}: no attachment on a WireGuard interface of a tunnel "
+                          "segment; the management would have no address to listen on but "
+                          "the public one")
+        return {"proxmox_listeners_address": refusal, "proxmox_listeners_tunnel_unit": refusal,
+                "proxmox_listeners_mask_rpcbind": True}
+    return {
+        "proxmox_listeners_address": rec.address,
+        "proxmox_listeners_tunnel_unit": f"wg-quick@{rec.interface}.service",
+        "proxmox_listeners_mask_rpcbind": True if not shares_on(site, host, "nfs") else Refusal(
+            f"host {host}: serves an NFS share, so rpcbind listens on every address; a cloud "
+            "hub's management stays on the tunnel, serve the share from a guest"),
+    }
+
+
+def _public_ports(site: Site, host: str) -> list[str]:
+    """What the model lets listen on a hub's public side: its WireGuard ports, the IKEv2
+    responder's endpoints, the ports a flow from the internet names, and ssh while the site
+    keeps its door public (the fallback door; the daemon is always on the wildcard)."""
+    out = [f"udp/{i.listen_port}" for i in site.hosts[host].interfaces or ()
+           if i.type == "wireguard" and i.listen_port]
+    out += [f"{row['proto']}/{row['port'].replace(':', '-')}"
+            for row in _listeners(site, host, IKEV2_TYPE) if "port" in row]
+    for r in host_rules(site, host):
+        if r.action == "allow" and r.family == 4 and r.ports is not None and any(
+                ipaddress.ip_network(s).prefixlen == 0 for s in r.sources) and r.proto in (
+                    "tcp", "udp"):
+            first, last = r.ports.first, r.ports.last
+            out.append(f"{r.proto}/{first}" if first == last else f"{r.proto}/{first}-{last}")
+    out.append("tcp/22")
+    return sorted(set(out))
+
+
+def bind_cloud_hub_listener_check(site: Site, host: str) -> dict[str, Any]:
+    """The public set (`_public_ports`) and the host's addresses that are not public: those on
+    a segment of any role but `public`, in both families."""
+    require_host(site, host)
+    private = sorted({ip for a in host_addresses(site_addresses(site), host)
+                      if site.segments[a.segment].role != "public"
+                      for ip in (a.address, a.address6) if ip})
+    return {"cloud_hub_listener_check_public": _public_ports(site, host),
+            "cloud_hub_listener_check_private": private,
+            "cloud_hub_listener_check_kit_prefix": _level_value(
+                site, host, f"{HOST_KIT}.host_kit_prefix")}
 
 
 def bind_cloud_node_image(site: Site, host: str) -> dict[str, Any]:

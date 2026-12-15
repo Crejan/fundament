@@ -13,6 +13,7 @@ mount rows, queries, connection) is [model/virt.md](model/virt.md). Options of e
 |---|---|---|
 | `proxmox_install` | `hypervisor`, predicate `cloud_vm`, phase `identity` | [proxmox_install](#proxmox_install) |
 | `proxmox` | `hypervisor`, predicate `machine`, phase `os`; predicate `cloud_vm`, phase `identity` | [proxmox](#proxmox) |
+| `proxmox_listeners` | `hypervisor`, predicate `cloud_hub`, phase `identity` | [proxmox_listeners](#proxmox_listeners) |
 | `proxmox_cluster` | `hypervisor`, predicate `cluster_member`, `storage` | [proxmox_cluster](#proxmox_cluster) |
 | `qnetd` | `base`, predicate `qnetd_provider`, `service` | [qnetd](#qnetd) |
 | `container_state_datasets` | `hypervisor`, phase `storage` | [container_state_datasets](#container_state_datasets) |
@@ -154,6 +155,40 @@ Traps:
 - **The role never reboots and never upgrades.** A node's reboot takes every guest down.
 - **`fundament-guests-up` has never run on a host;** `pvenode startall --force --vms` is from the manual.
   Root runs it after each boot of a node with a `prompt` pool; `--vms` also starts that pool's VMs.
+
+## proxmox_listeners
+
+A Proxmox node that is also a cloud hub offers its management over the tunnel and nowhere else.
+Inputs, bound by `bind_proxmox_listeners`: `_address` (the host's own address on its WireGuard
+interface of a tunnel segment, the admin VPN's before the node pool's), `_tunnel_unit`
+(`wg-quick@<interface>.service`), `_mask_rpcbind` (true; a host that serves an NFS share is refused,
+its rpcbind would listen on every address).
+
+What a fresh `proxmox-ve` install on Debian 13 opens, read from the packages (Debian trixie 13.8 and
+`pve-no-subscription` for trixie, 2026-12-15) and what the role does with each:
+
+| Listener | Default bind | Here |
+|---|---|---|
+| pveproxy, tcp 8006 | every address | `LISTEN_IP` in `/etc/default/pveproxy` |
+| spiceproxy, tcp 3128 | every address | the same file: it reads pveproxy's configuration |
+| pvedaemon, tcp 85 | 127.0.0.1 | nothing; it is loopback by itself |
+| pmxcfs (`pve-cluster`) | no TCP socket | nothing |
+| corosync | only with `/etc/corosync/corosync.conf`, on the ring addresses | nothing on a single node; a cluster states its ring |
+| rpcbind, tcp and udp 111 | every address, IPv4 and IPv6, by `rpcbind.socket` | the service and the socket masked |
+| postfix, tcp 25 | an unattended install takes Internet Site: every interface | `postconf -e inet_interfaces=loopback-only` |
+| chrony | a client: no server socket without an `allow`; its command port is loopback | nothing |
+| sshd, tcp 22 | every address | not this role's: the hub's firewall scopes it, the fallback door opens it |
+| `pve-firewall`, `proxmox-firewall`, `pve-ha-*`, `qmeventd` | unix sockets or none | nothing |
+
+The daemons start on every address when the packages install, until this role binds them: the
+hub's firewall stands first (phase `access`), and the check of
+[cloud_hub_listener_check](cloud.md#cloud_hub_listener_check) reads the sockets last. The tunnel
+address is only there once the tunnel is up, so a drop-in orders pveproxy and spiceproxy after its
+unit (`Wants`, so a tunnel restart does not stop the way back in). Who may reach 8006 and 3128 is the
+model's flow of kind `pve-management` ([model/policy.md](model/policy.md)): on a hub the admin
+sources and the controller, at the hub's tunnel address; the hub's firewall admits them on the tunnel
+interface. On-prem nodes are not touched: they keep what they have, their local network and the
+Proxmox firewall's built-in admissions, unless a site gives the node the class `cloud-hub`.
 
 ## proxmox_cluster
 

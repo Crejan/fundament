@@ -16,6 +16,7 @@ estates, public records) is [model/cloud.md](model/cloud.md) and
 | `hetzner_dns_zone` | a controller play: `sync_public_dns` | [hetzner_dns_zone, hetzner_dns_record](#hetzner_dns_zone-hetzner_dns_record) |
 | `hetzner_dns_record` | a controller play: `provision` | [hetzner_dns_zone, hetzner_dns_record](#hetzner_dns_zone-hetzner_dns_record) |
 | `cloud_hub_firewall` | profile `cloud-hub`, phase `access` | [cloud_hub_firewall](#cloud_hub_firewall) |
+| `cloud_hub_listener_check` | profile `cloud-hub`, phase `harden` | [cloud_hub_listener_check](#cloud_hub_listener_check) |
 | `cloud_node_image` | profile `cloud-node`, phase `os`; `build_cloud_node_image` | [cloud_node_image](#cloud_node_image) |
 | `booking` | profile `base`, phase `service`, where a `cloud-booking` service is | [booking](#booking) |
 | `node_anchor` | profile `base`, phase `service`, on the host of an estate's `node-anchor` service | [node_anchor](#node_anchor) |
@@ -149,6 +150,24 @@ Traps: `README.md` of the role. Order is the rule set; the default-drop policy l
 only over its tunnel once this ran: confirm SSH from a second session before closing the first. It does not
 assert the live WireGuard port against the listen port; a config without one takes a random port at every
 start, and `wg show` looks right.
+
+## cloud_hub_listener_check
+
+A hub's public side is what the model says and nothing else. The role reads the listening sockets
+through the kit's `fundament-listener-check` (`ss -H -tulnp`) and fails the converge, naming each
+socket, that is on no loopback address, on none of the host's private addresses and on no port of the
+public set. It reads and changes nothing, so it runs in check mode too; a dry run of a fresh host has
+no kit yet and says so.
+
+Inputs, bound by `bind_cloud_hub_listener_check`: `_public` (the WireGuard listen ports, the IKEv2
+responder's endpoints, the ports a flow from the internet names, ssh on tcp 22: the daemon is on every
+address and the firewall and the fallback door scope it), `_private` (the host's addresses on a
+segment of any role but `public`, both families). The DHCP clients' ports (udp 68 and 546) are the
+role's `_always`. The settings file is `/etc/fundament/listener-check.json`.
+
+Trap: it reads sockets, not rules, so a daemon on the wildcard fails although the firewall drops it.
+The fix is the bind or turning the daemon off; a port that has to be public is a flow of the model
+from the internet.
 
 ## cloud_node_image
 

@@ -1,0 +1,6 @@
+---
+# Options the profile row's binding (bind_proxmox_listeners) alone sets; no level may.
+bound:
+  - proxmox_listeners_address
+  - proxmox_listeners_tunnel_unit
+  - proxmox_listeners_mask_rpcbind

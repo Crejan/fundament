@@ -158,6 +158,13 @@ EXEMPT: dict[tuple[str, str], str] = {
         "pciutils ships with Proxmox VE",
     ("virt.proxmox", "proxmox: restart pveproxy"):
         "pveproxy ships with Proxmox VE",
+    ("virt.proxmox_listeners", "Read postfix's interfaces"): _NO_PROGRAM,
+    ("virt.proxmox_listeners", "proxmox_listeners: restart the web daemons"):
+        "pveproxy and spiceproxy ship with Proxmox VE, which the node's proxmox row installs first",
+    ("virt.proxmox_listeners", "proxmox_listeners: restart postfix"):
+        "it runs only for a change the read of postconf found postfix there to make",
+    ("cloud.cloud_hub_listener_check", "Read the listening sockets"):
+        "it runs only when the stat found the kit's program on the host",
     ("edge.docs_portal", "Read the installed oauth2-proxy version"):
         "failed_when false: a missing program reads as not installed",
     ("network.ptp", "Stop and disable the instances of ports that no longer run PTP"):

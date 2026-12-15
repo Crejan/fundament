@@ -1,0 +1,15 @@
+---
+- name: "proxmox_listeners: reload systemd"
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: "proxmox_listeners: restart the web daemons"
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: restarted
+  loop: [pveproxy, spiceproxy]
+
+- name: "proxmox_listeners: restart postfix"
+  ansible.builtin.systemd:
+    name: postfix
+    state: restarted

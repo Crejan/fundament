@@ -1,0 +1,6 @@
+---
+# Options the profile row's binding (bind_cloud_hub_listener_check) alone sets; no level may.
+bound:
+  - cloud_hub_listener_check_public
+  - cloud_hub_listener_check_private
+  - cloud_hub_listener_check_kit_prefix

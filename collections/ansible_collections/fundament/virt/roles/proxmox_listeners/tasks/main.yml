@@ -1,0 +1,93 @@
+---
+# pveproxy and spiceproxy read LISTEN_IP from /etc/default/pveproxy, a file bash sources; both
+# bind 8006 and 3128 on every address without it. pvedaemon is on 127.0.0.1:85 by itself and
+# pmxcfs holds no TCP socket; corosync runs only where a cluster wrote corosync.conf.
+- name: Bind the web interface and the SPICE proxy to the tunnel address
+  ansible.builtin.lineinfile:
+    path: /etc/default/pveproxy
+    regexp: '^LISTEN_IP='
+    line: 'LISTEN_IP="{{ proxmox_listeners_address }}"'
+    create: true
+    owner: root
+    group: root
+    mode: '0644'
+  notify: "proxmox_listeners: restart the web daemons"
+
+- name: Create the daemons' drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: [pveproxy, spiceproxy]
+
+- name: Make the web daemons wait for the tunnel
+  ansible.builtin.template:
+    src: tunnel-wait.conf.j2
+    dest: "/etc/systemd/system/{{ item }}.service.d/fundament-tunnel.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: [pveproxy, spiceproxy]
+  notify:
+    - "proxmox_listeners: reload systemd"
+    - "proxmox_listeners: restart the web daemons"
+
+- name: Read postfix's interfaces
+  ansible.builtin.command:
+    argv: [postconf, -h, inet_interfaces]
+  register: _proxmox_listeners_postfix
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# An unattended install of postfix takes the Internet Site type: every interface. The
+# Proxmox installer sets loopback-only. Where postfix is not installed there is nothing to bind.
+- name: Say that the real run sets postfix to loopback only
+  ansible.builtin.debug:
+    msg: "postconf -e inet_interfaces=loopback-only (now: {{ _proxmox_listeners_postfix.stdout | trim }})"
+  when:
+    - ansible_check_mode
+    - &proxmox_listeners_postfix_when _proxmox_listeners_postfix.rc == 0 and _proxmox_listeners_postfix.stdout | trim != 'loopback-only'
+  changed_when: true
+
+- name: Set postfix to loopback only
+  ansible.builtin.command:
+    argv: [postconf, -e, inet_interfaces=loopback-only]
+  when: *proxmox_listeners_postfix_when
+  changed_when: true
+  notify: "proxmox_listeners: restart postfix"
+
+# The link itself: the systemd module resolves the unit first and fails on a host without
+# the package. The socket is the listener, so it goes with the service.
+- name: Mask rpcbind and its socket
+  ansible.builtin.file:
+    src: /dev/null
+    dest: "/etc/systemd/system/{{ item }}"
+    state: link
+    force: true
+  loop: [rpcbind.service, rpcbind.socket]
+  register: _proxmox_listeners_rpcbind
+  when: proxmox_listeners_mask_rpcbind
+
+- name: Say that the real run stops rpcbind
+  ansible.builtin.debug:
+    msg: "systemctl stop rpcbind.socket rpcbind.service: the mask does not stop what runs"
+  when:
+    - ansible_check_mode
+    - proxmox_listeners_mask_rpcbind and _proxmox_listeners_rpcbind is changed
+  changed_when: true
+
+- name: Stop what the mask leaves running
+  ansible.builtin.command:
+    argv: [systemctl, stop, rpcbind.socket, rpcbind.service]
+  register: _proxmox_listeners_stop
+  changed_when: true
+  failed_when: _proxmox_listeners_stop.rc not in [0, 5]
+  when: proxmox_listeners_mask_rpcbind and _proxmox_listeners_rpcbind is changed
+
+- name: Reload systemd after the mask
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: proxmox_listeners_mask_rpcbind and _proxmox_listeners_rpcbind is changed

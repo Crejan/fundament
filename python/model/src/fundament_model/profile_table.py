@@ -52,6 +52,7 @@ from .people import (
 )
 from .policy import flows_to
 from .query import (
+    CLOUD_HUB,
     classes_of,
     endpoints,
     expand_classes,
@@ -133,7 +134,7 @@ def host_firewall(site: Site, host: str) -> bool:
     container's is set from its node."""
     return kernel_audit(site, host) and not _carries_guests(site, host) \
         and os_like(site, host) in ("debian", "ubuntu") \
-        and "cloud-hub" not in classes_of(site, host)
+        and CLOUD_HUB not in classes_of(site, host)
 
 
 def _covers(rule: Any, port: int) -> bool:
@@ -300,6 +301,9 @@ PREDICATES: dict[str, Predicate] = {
     "host_jobs": Predicate(
         "A job of jobs.yml runs on the host.",
         lambda site, host: any(j.host == host for j in site.jobs.values())),
+    "cloud_hub": Predicate(
+        "The host has the class cloud-hub: a rented host that terminates the node tunnel.",
+        lambda site, host: CLOUD_HUB in classes_of(site, host)),
     # fundament.virt
     "guest_containers": Predicate(
         "The node carries containers.",

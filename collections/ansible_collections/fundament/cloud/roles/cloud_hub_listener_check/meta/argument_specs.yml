@@ -1,0 +1,31 @@
+---
+# Every input of cloud_hub_listener_check; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: A cloud hub listens on its public side only where the model says
+    description:
+      - Reads the listening sockets (C(ss)) and fails the run naming each one that is neither on
+        loopback, nor on a private address of the host, nor on a port of the public set. Changes
+        nothing, and reads in check mode too.
+    options:
+      cloud_hub_listener_check_public:
+        type: list
+        elements: str
+        default: []
+        description: The ports that may listen on any address, as C(proto/port) or
+          C(proto/first-last); what the model lets the internet reach, the tunnel's listeners and
+          ssh. Bound.
+      cloud_hub_listener_check_private:
+        type: list
+        elements: str
+        default: []
+        description: The host's addresses the model puts on a segment that is not public. Bound.
+      cloud_hub_listener_check_kit_prefix:
+        type: str
+        default: ""
+        description: The host kit's prefix, whose program reads the sockets. Bound.
+      cloud_hub_listener_check_always:
+        type: list
+        elements: str
+        default: [udp/68, udp/546]
+        description: Ports of the same form that every host may have, the DHCP clients'.

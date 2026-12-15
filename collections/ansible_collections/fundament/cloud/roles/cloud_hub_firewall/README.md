@@ -30,6 +30,10 @@ Traps:
   rules are checked with `iptables -C` and inserted by `iptables -I` as commands. A rule for a flow the
   model dropped stays until it is deleted by hand, as for the role's other rules. The ESP packet itself
   is admitted by the listeners, before it is decrypted.
+- A hub that is also a Proxmox node admits its web interface and SPICE proxy on the tunnel interface
+  only, to the sources of the model's `pve-management` flows (`cloud_hub_firewall_management`); the
+  daemons are bound to the tunnel address by `fundament.virt.proxmox_listeners`, so a rule here is
+  the second wall and not the only one.
 - The default-drop takes the host's own services too. Who the flows let ask its resolver from the
   tunnel is admitted per interface and address (a pool's queries are among the pool flows, above). On
   an Incus host the guests are admitted to the bridge's DHCP and DNS: Incus accepts them in its own

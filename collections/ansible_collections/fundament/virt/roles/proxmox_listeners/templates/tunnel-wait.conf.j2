@@ -1,0 +1,5 @@
+# Managed by fundament.virt.proxmox_listeners: the daemon binds the tunnel address, which the
+# tunnel's unit brings up. Wants, never Requires: a tunnel restart must not stop the daemon.
+[Unit]
+Wants={{ proxmox_listeners_tunnel_unit }}
+After={{ proxmox_listeners_tunnel_unit }}

@@ -1,0 +1,57 @@
+---
+# Read-only toward the host, so it runs in check mode too. A dry run of a fresh host has no kit
+# yet, and no Proxmox daemon either: it says so and does not pass.
+- name: Look for the kit's listener check
+  ansible.builtin.stat:
+    path: "{{ cloud_hub_listener_check_kit_prefix }}/current/venv/bin/fundament-listener-check"
+  register: _cloud_hub_listener_check_program
+
+- name: Say that a dry run cannot check the listeners yet
+  ansible.builtin.debug:
+    msg: "check mode: the host kit's fundament-listener-check is not on this host yet; the real run reads the listening sockets after it"
+  when: ansible_check_mode and not _cloud_hub_listener_check_program.stat.exists
+
+- name: Refuse to go without the check
+  ansible.builtin.assert:
+    that: _cloud_hub_listener_check_program.stat.exists or ansible_check_mode
+    fail_msg: >-
+      {{ cloud_hub_listener_check_kit_prefix }}/current/venv/bin/fundament-listener-check is not on
+      this host: a run limited by tag skipped the host kit. Converge the host once without the tag.
+    quiet: true
+
+- name: Put the check on the path
+  ansible.builtin.file:
+    src: "{{ cloud_hub_listener_check_kit_prefix }}/current/venv/bin/fundament-listener-check"
+    dest: /usr/local/sbin/fundament-listener-check
+    state: link
+    force: true
+  when: _cloud_hub_listener_check_program.stat.exists
+
+- name: Write the check's settings
+  ansible.builtin.template:
+    src: listener-check.json.j2
+    dest: /etc/fundament/listener-check.json
+    owner: root
+    group: root
+    mode: "0644"
+
+# check_mode false: reading sockets changes nothing, and the dry run is where a bind is missed.
+- name: Read the listening sockets
+  ansible.builtin.command:
+    argv: [/usr/local/sbin/fundament-listener-check]
+  register: _cloud_hub_listener_check
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _cloud_hub_listener_check_program.stat.exists
+
+- name: Fail on a listener beyond the public set
+  ansible.builtin.assert:
+    that: _cloud_hub_listener_check.rc == 0
+    fail_msg: >-
+      The hub listens where the model does not mean it to:
+      {{ _cloud_hub_listener_check.stderr_lines | join('; ') }}. Bind it to the tunnel address or
+      loopback, or turn it off; a port that must be public is a flow of the model from the
+      internet.
+    quiet: true
+  when: _cloud_hub_listener_check_program.stat.exists

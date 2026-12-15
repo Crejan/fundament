@@ -1,0 +1,25 @@
+---
+# Every input of proxmox_listeners; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: A cloud hub's Proxmox management bound to the tunnel
+    description:
+      - Binds pveproxy (the web interface, tcp 8006) and spiceproxy (tcp 3128), which read one
+        file, to the host's address on the tunnel; makes the daemons wait for the tunnel's
+        unit; sets postfix to loopback-only where it is installed; and masks rpcbind and its
+        socket. Never touches ssh, the node firewall or the cluster.
+    options:
+      proxmox_listeners_address:
+        type: str
+        required: true
+        description: The host's own address on the tunnel, LISTEN_IP of pveproxy. Bound.
+      proxmox_listeners_tunnel_unit:
+        type: str
+        required: true
+        description: The unit that brings that address up (wg-quick@<interface>.service);
+          the daemons are started after it and not stopped with it. Bound.
+      proxmox_listeners_mask_rpcbind:
+        type: bool
+        default: true
+        description: Mask rpcbind.service and rpcbind.socket, whose socket listens on every
+          address. Bound; refused for a host that serves NFS.

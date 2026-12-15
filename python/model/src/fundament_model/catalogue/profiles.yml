@@ -269,6 +269,12 @@ profiles:
       - {role: fundament.virt.proxmox, phase: identity, when: cloud_vm, os: [debian], bind: proxmox,
          after: [fundament.linux.base, fundament.linux.host_kit],
          why: "the command line editor runs on the kit's interpreter"}
+      # A node that is also a cloud hub: its management on the tunnel address, not on every one.
+      # After both rows of proxmox by phase (os, identity); on a rented VM the hub's firewall has
+      # stood since the install began, so nothing is open in between.
+      - {role: fundament.virt.proxmox_listeners, phase: identity, when: cloud_hub, os: [debian],
+         bind: proxmox_listeners, after: [fundament.virt.proxmox],
+         why: "the daemons and /etc/default/pveproxy are the packages'"}
       # Membership before the storages, which a join replaces with the cluster's;
       # after root's key file, which holds the members' cluster keys the join logs in with.
       - {role: fundament.virt.proxmox_cluster, phase: storage, when: cluster_member, os: [debian],
@@ -346,13 +352,18 @@ profiles:
          why: "the watchdog runs on the kit's interpreter"}
   # fundament.cloud: the tunnel hub's firewall, before anything can listen beside it.
   cloud-hub:
-    description: "The tunnel hub's own iptables firewall."
+    description: "The tunnel hub's own iptables firewall, and the check that it listens on its public
+      side only where the model says."
     rows:
       - {role: fundament.cloud.cloud_hub_firewall, phase: access, os: [debian, ubuntu],
          bind: cloud_hub_firewall,
          after: [fundament.linux.admin_keys, fundament.network.wg_fallback_ssh],
          why: "the default-drop policy lands with the management path final and a fallback door
            standing"}
+      # Last of the phases: every daemon the host runs has had its chance to bind.
+      - {role: fundament.cloud.cloud_hub_listener_check, phase: harden, os: [debian, ubuntu],
+         bind: cloud_hub_listener_check, after: [fundament.linux.host_kit],
+         why: "the program is a kit entry point"}
   # fundament.cloud: what a booked node is. The image's substrate in phase os, since its netplan pin
   # must precede the desktop's NetworkManager; the user layer is the update playbook's list.
   cloud-node:

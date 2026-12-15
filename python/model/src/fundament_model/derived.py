@@ -35,7 +35,16 @@ from .entities import (
 )
 from .idp import gate_services, idp_service, sso_services
 from .people import account_hosts, command_blocks, directory_services
-from .query import names_attachment, providers, scrape_via, serving, ssh_service
+from .query import (
+    CLOUD_HUB,
+    classes_of,
+    hub_tunnel_attachment,
+    names_attachment,
+    providers,
+    scrape_via,
+    serving,
+    ssh_service,
+)
 from .relations import (
     FORWARD_INTERNET,
     ROW_PREFIX,
@@ -73,7 +82,13 @@ CLUSTER_PORTS = (FlowPort("udp", PortRange(5405, 5412)), FlowPort("tcp", PortRan
 PVE_MANAGEMENT_PORTS = (FlowPort("tcp", PortRange(3128, 3128)),
                         FlowPort("tcp", PortRange(5900, 5999)),
                         FlowPort("tcp", PortRange(60000, 60050)))
+# What a cloud hub that is a Proxmox node serves its administrators over the tunnel: the web
+# interface and the SPICE proxy. Its consoles ride the web interface and it has no peer to
+# migrate to, so the rest of PVE_MANAGEMENT_PORTS has no listener there.
+HUB_MANAGEMENT_PORTS = (FlowPort("tcp", PortRange(3128, 3128)),
+                        FlowPort("tcp", PortRange(8006, 8006)))
 NODE_FIREWALL = "fundament.virt.proxmox_firewall"
+PROXMOX = "fundament.virt.proxmox"
 # The kinds of implicit flow, each a derived flow's origin, with what its flows admit.
 ADMITS = {
     "dhcp": "A segment's DHCP clients to the provider that leases on it.",
@@ -109,7 +124,10 @@ ADMITS = {
     PVE_MANAGEMENT: "A Proxmox node's local network, the admin sources and the controller to "
                     "the ports Proxmox's firewall admits from them by itself: the SPICE proxy "
                     "(tcp 3128), the consoles (tcp 5900-5999) and insecure migration (tcp "
-                    "60000-60050). At the node only.",
+                    "60000-60050). At the node only. On a cloud hub that is a Proxmox node: "
+                    "the admin sources and the controller to the web interface (tcp 8006) and "
+                    "the SPICE proxy (tcp 3128) at its address on the tunnel, the only side "
+                    "they listen on.",
     "egress": "A routed segment with `egress: allow` to the internet.",
 }
 KINDS = tuple(ADMITS)
@@ -359,15 +377,35 @@ def _uncovered(site: Site, refs: list[Ref]) -> list[Ref]:
                        for j in range(len(refs)))]
 
 
+def _hub_management(site: Site, host: str) -> Iterator[tuple[str, dict]]:
+    """A cloud hub that is a Proxmox node has no local network its administrators sit on: they
+    come through the tunnel. The admin sources and the controller to HUB_MANAGEMENT_PORTS at
+    the host's own address on its tunnel, where the management daemons are bound
+    (`fundament.virt.proxmox_listeners`) and the hub's firewall admits them."""
+    rec = hub_tunnel_attachment(site, host)
+    if rec is None:
+        return
+    sources = [Ref("group", ADMIN_SOURCES)] if ADMIN_SOURCES in site.groups else []
+    sources += [site.info.controller] if site.info.controller is not None else []
+    for ref in _uncovered(site, list(dict.fromkeys(sources))):
+        yield f"{PVE_MANAGEMENT}-{host}-{ref.name.replace('/', '-')}", dict(
+            source=ref, target=Ref("segment", rec.segment), origin=PVE_MANAGEMENT,
+            hosts=(host,), ports=HUB_MANAGEMENT_PORTS, at=(AT_HOST,),
+            description=f"{ref.name} reaches the management of the hub {host} over the tunnel.")
+
+
 def _pve_management(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """Every node the node firewall role runs on: its local network (`names_attachment`'s
     segment), the admin sources and the controller to PVE_MANAGEMENT_PORTS on its address
     there, at the node only: what pve-firewall admits by itself, so the lock says it. Named
     `pve-management-<node>-<source>`; a source inside another's prefixes gets no flow of its own
-    (`_uncovered`)."""
+    (`_uncovered`). A cloud hub's are `_hub_management`'s."""
     from .profile_table import runs_row  # the profile table reads the bindings, they read us
 
     for host in sorted(site.hosts):
+        if CLOUD_HUB in classes_of(site, host) and runs_row(site, host, PROXMOX):
+            yield from _hub_management(site, host)
+            continue
         rec = names_attachment(site, host) if runs_row(site, host, NODE_FIREWALL) else None
         if rec is None:
             continue

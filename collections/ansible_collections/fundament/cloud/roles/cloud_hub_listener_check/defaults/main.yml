@@ -1,0 +1,6 @@
+---
+cloud_hub_listener_check_public: []
+cloud_hub_listener_check_private: []
+cloud_hub_listener_check_kit_prefix: ""
+# The DHCP clients of the public interface, which answer their server on the link and no one else.
+cloud_hub_listener_check_always: [udp/68, udp/546]

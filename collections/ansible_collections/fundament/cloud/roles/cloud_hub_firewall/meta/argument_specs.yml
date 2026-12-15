@@ -39,6 +39,12 @@ argument_specs:
         description: The public listeners of the services the host provides besides WireGuard
           (the IKEv2 responder's IKE, NAT traversal and ESP), each C(proto), C(port) (absent
           for ESP) and C(from) (a list of prefixes). Bound.
+      cloud_hub_firewall_management:
+        type: list
+        elements: dict
+        default: []
+        description: The management ports of a hub that is a Proxmox node, admitted on the tunnel
+          interface alone, each C(proto), C(port) and C(from) (a list of prefixes). Bound.
       cloud_hub_firewall_pool_flows:
         type: list
         elements: dict
