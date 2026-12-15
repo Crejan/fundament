@@ -132,6 +132,30 @@ class Booker:
             self._note(job, reason)
         return picked, free
 
+    def _owner_gone(self, job: Job) -> bool:
+        """Whether the booking was dropped because its owner left the table.
+
+        The directory is asked once more first, as before a push: a booking can
+        wait in the queue long after its owner was disabled or left the group,
+        and an instance made for him bills with nobody able to log in. Only a
+        table that is an answer - the directory's, or the rendered file's - says
+        he is gone; a directory that did not answer leaves the table as it was
+        and drops nothing.
+        """
+        self.svc.follow_directory()
+        with self.svc.lock:
+            if job.state != JobState.QUEUED:
+                return False
+            if not (USERS or self.svc.users_answered) or job.owner_name in USERS:
+                return False
+            job.state = JobState.CANCELLED
+            job.finished_at = time.time()
+            job.message = (f"dropped: {job.owner_name} is no longer an account "
+                           "of this service")
+            self.svc.save()
+        log.warning(fields(event="owner-gone", job=job.job_id, user=job.owner_name))
+        return True
+
     def book(self, job: Job, free: list[Candidate]) -> None:
         """Try each free candidate in preference order. Any failure is the next
         candidate's turn; if all fail the job fails with the last error.
@@ -139,6 +163,8 @@ class Booker:
         The creates run without the lock, so the job may be cancelled or expire
         underneath. The commit re-checks and says so rather than overwriting it.
         """
+        if self._owner_gone(job):
+            return
         hostname = instance_hostname(job)
         script = job.request.startup.script.strip()
         override = job.request.image

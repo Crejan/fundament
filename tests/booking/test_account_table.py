@@ -95,6 +95,17 @@ def test_a_removed_member_is_not_on_the_next_booked_node(site):
     assert pushed(svc) == [{"alice", "bob"}, {"alice"}]
 
 
+def test_a_queued_booking_whose_owner_is_gone_is_dropped_and_never_created(site):
+    svc, sssd = site
+    reply = svc.handle(ALICE, {"op": "put", "toml": REQUEST, "name": "one"})
+    assert reply["ok"], reply
+    sssd.members.remove("alice")
+    for _ in range(6):
+        svc.tick()
+    assert svc.job(reply["job_id"]).state == JobState.CANCELLED
+    assert svc.client.instances() == []
+
+
 def test_a_push_reads_the_group_without_waiting_for_a_poll(site):
     svc, sssd = site
     job = book(svc, "one")
