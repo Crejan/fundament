@@ -198,17 +198,21 @@ NODE = "hub"
 # packages the dry run only announced.
 AFTER = ["virt.proxmox_cluster", "virt.container_state_datasets", "virt.lxc_container",
          "virt.proxmox_vm", "virt.proxmox_backup_job"]
-FACTS = {"distribution": "Debian", "distribution_major_version": "13", "distribution_version": "13.1",
-         "distribution_release": "trixie", "architecture": "x86_64", "kernel": "6.12.48+deb13-amd64",
-         "hostname": NODE, "default_ipv4": {"interface": "eth0"}}
+FACTS = {"distribution": "Debian", "distribution_major_version": "13",
+         "distribution_version": "13.1", "distribution_release": "trixie",
+         "architecture": "x86_64", "kernel": "6.12.48+deb13-amd64", "hostname": NODE,
+         "default_ipv4": {"interface": "eth0"}}
 IMAGE = {  # what the image answers; the real run's hosts line from base is not there yet
     "hostname --short": NODE + "\n",
     f"getent ahosts {NODE}": f"127.0.1.1       STREAM {NODE}\n127.0.1.1       DGRAM\n",
     "dpkg-query -W -f=${binary:Package} ${db:Status-Abbrev}\\n": "bash ii \ndebconf ii \n",
-    "networkctl status --no-pager --no-legend eth0":
-        "Network File: /run/systemd/network/10-netplan-eth0.network\nState: routable (configured)\n",
-    "ip -o -4 addr show dev eth0": "2: eth0    inet 192.0.2.10/24 brd 192.0.2.255 scope global eth0\n",
-    "ip -o -4 route show default": "default via 192.0.2.1 dev eth0 proto dhcp src 192.0.2.10\n",
+    "networkctl status --no-pager --no-legend eth0": (
+        "Network File: /run/systemd/network/10-netplan-eth0.network\n"
+        "State: routable (configured)\n"),
+    "ip -o -4 addr show dev eth0":
+        "2: eth0    inet 192.0.2.10/24 brd 192.0.2.255 scope global eth0\n",
+    "ip -o -4 route show default":
+        "default via 192.0.2.1 dev eth0 proto dhcp src 192.0.2.10\n",
     "ip -o -6 addr show scope global": "",
     "uname -r": "6.12.48+deb13-amd64\n",
 }
@@ -220,20 +224,20 @@ def test_a_check_run_of_a_fresh_proxmox_node_is_not_stopped_by_what_its_own_run_
         tmp_path, address, passes):
     libraries = ["python3-debian", "python3-apt"]  # apt_source's, in the host's own sources
     variables = {
-        "ansible_facts": FACTS, "proxmox_install_node_name": NODE, "proxmox_install_subscription": False,
-        "proxmox_install_hosts_address": address, "lxc_container_guests": {},
+        "ansible_facts": FACTS, "proxmox_install_node_name": NODE,
+        "proxmox_install_subscription": False, "proxmox_install_hosts_address": address,
+        "lxc_container_guests": {},
         # A fresh host's apt knows no Proxmox package: a dry run writes no source.
         "stand_in_host": {"installed": libraries, "offered": libraries},
     }
     done, _ = _dry_run(
         tmp_path, ["virt.proxmox_install", *AFTER], variables, IMAGE,
-        {"{{ ansible_facts['distribution_release'] }}": "trixie",
-         "fundament.linux.apt_source\n": "apt_source\n",
-         '"sha256:{{ proxmox_install_key_sha256 }}"': f'"sha256:{hashlib.sha256(b"key").hexdigest()}"'},
+        {"fundament.linux.apt_source\n": "apt_source\n"},
         included=("linux.apt_source",),
         programs=("hostname", "getent", "dpkg-query", "networkctl", "ip", "uname"))
     out = done.stdout + done.stderr
     assert (done.returncode == 0) is passes, out
     # Past the hosts-line refusal: the run reached the repository the real run adds.
     assert ("check mode: the repository is added by the real run" in done.stdout) is passes, out
-    assert done.stdout.count("check mode: Proxmox VE is not installed yet") == len(AFTER) * passes, out
+    ended = done.stdout.count("check mode: Proxmox VE is not installed yet")
+    assert ended == len(AFTER) * passes, out
