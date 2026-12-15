@@ -2,7 +2,7 @@
 
 *Explanation.*
 
-The virtualisation layer: a Proxmox node, the LXC and KVM guests on it, Incus on a rented VM. These
+The virtualisation layer: a Proxmox node, the LXC and KVM guests on it, Incus as the option for a rented VM that does not run Proxmox. These
 roles make a guest and make it reachable; what runs inside is the guest's own converge, its host's
 profile, in the tier after its node's. Rows, phases, predicates and `after` reasons live in
 `python/model/src/fundament_model/catalogue/profiles.yml`; the model's side (placement, `virt.yml`,
@@ -23,7 +23,12 @@ mount rows, queries, connection) is [model/virt.md](model/virt.md). Options of e
 | `incus_host` | `incus-host`, `service` | [incus_host](#incus_host) |
 | `incus_container` | `incus-host`, predicate `guest_containers`, `service` | [incus_container](#incus_container) |
 
-Classes: `hypervisor` (a machine) and `incus-host` (a machine or a cloud VM) both have `guests`. The
+Classes: `hypervisor` (a machine, and a cloud VM where it is the class of a cloud hub) and `incus-host`
+(a machine or a cloud VM) both have `guests`. A rented host of class `cloud-hub` runs Proxmox VE 9 on
+Debian 13 like any node, with its own firewall (`fundament.cloud.cloud_hub_firewall`) and Proxmox's at
+`none`; `incus-host` is the option for a rented host that does not run Proxmox, with Incus from the
+Incus project's repository. A host is not both. Record:
+[adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md](adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md). The
 filters in `plugins/filter` build what the roles hand to `iptables`, `pct`, `qm` and `ufw`:
 `nat_reconcile`, `forward_reconcile`, `iptables_argv`, `pct_net`, `qm_net`, `lxc_idmap`, `ufw_rule`,
 `seed_interface`.

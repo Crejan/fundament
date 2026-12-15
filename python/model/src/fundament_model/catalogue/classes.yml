@@ -213,14 +213,14 @@ firewall:
 
 # fundament.virt
 incus-host:
-  description: Carries containers on Incus, where the machine is rented and has no Proxmox.
+  description: Carries containers on Incus, from the Incus project's repository; the option for a rented host that does not run Proxmox (a cloud hub carries Proxmox).
   kinds: [machine, cloud_vm]
   implies: [managed]
   guests: true
   profiles: [incus-host]
 # fundament.cloud
 cloud-hub:
-  description: A rented host that terminates the node tunnel; no console, its firewall is raw iptables.
+  description: A rented host that terminates the node tunnel; no console, its firewall is raw iptables, and Proxmox's own stays off. Its container host is Proxmox VE on Debian 13, with the class hypervisor.
   kinds: [machine, cloud_vm]
   implies: [managed]
   profiles: [cloud-hub]

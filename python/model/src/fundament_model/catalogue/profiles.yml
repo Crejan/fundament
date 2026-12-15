@@ -278,7 +278,7 @@ profiles:
       - {role: fundament.virt.proxmox_firewall, phase: harden, os: [debian],
          bind: proxmox_firewall, after: [fundament.virt.proxmox_cluster],
          why: "a join replaces the joiner's /etc/pve, cluster.fw and host.fw included"}
-  # fundament.virt: a rented VM without Proxmox carries its containers on Incus.
+  # fundament.virt: a rented VM that does not run Proxmox carries its containers on Incus.
   incus-host:
     description: "A host that carries containers on Incus: the daemon, then its containers."
     rows:

@@ -1,6 +1,7 @@
 # fundament.virt
 
-The virtualisation layer: a Proxmox node, the LXC and KVM guests on it, Incus on a rented VM. Depends on
+The virtualisation layer: a Proxmox node (a rented cloud hub too), the LXC and KVM guests on it,
+Incus as the option for a rented VM that does not run Proxmox. Depends on
 `fundament.core`, which pins `community.general` and `ansible.posix` for this collection's modules. A guest's own converge is
 its host's profile, in the tier after its node's; these roles only make it and make it reachable.
 

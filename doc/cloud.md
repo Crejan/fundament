@@ -21,7 +21,9 @@ estates, public records) is [model/cloud.md](model/cloud.md) and
 | `node_anchor` | profile `base`, phase `service`, on the host of an estate's `node-anchor` service | [node_anchor](#node_anchor) |
 
 Classes: `cloud-hub` (a machine or cloud VM terminating the node tunnel; `host_firewall` is false on
-it, so no `ufw_base`), `cloud-node` (a cloud VM, the builder; booked nodes are no model hosts and take
+it, so no `ufw_base`; its container host is Proxmox VE 9 on Debian 13 through the class `hypervisor`,
+[virt.md](virt.md), and every service on it answers only over the VPN, public ssh apart, until the site closes
+it; [record](adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md)), `cloud-node` (a cloud VM, the builder; booked nodes are no model hosts and take
 their values from it).
 
 ## Controller plays
