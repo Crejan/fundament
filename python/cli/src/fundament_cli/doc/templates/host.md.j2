@@ -22,7 +22,7 @@
 | Placement | on {{ link("host", h.placement.parent) }}, id {{ h.placement.vmid }}; {{ h.placement.chassis }}{% if h.placement.storage %}; storage {{ h.placement.storage }}{% endif %}{% if h.placement.image %}; image {{ h.placement.image }}{% endif %} |
 {% endif %}
 {% if h.cloud %}
-| Cloud | {{ h.cloud.provider }}, {{ h.cloud.type }}, {{ h.cloud.location }} |
+| Cloud | {{ h.cloud.provider }}, {% for r in h.cloud.rows %}{{ r.type }} in {{ r.location }}{{ " or " if not loop.last }}{% endfor %} |
 {% endif %}
 {% if h.roaming %}
 | Roaming uplink | {{ h.roaming.kinds | join(", ") }}{% if h.roaming.away %}; away: the home port is the uplink's{% endif %} |

@@ -46,6 +46,12 @@ class Provider(ThreadingHTTPServer):
         self.template = template
         self.asked: list[tuple[str, str, object]] = []
         self.instances: list[dict] = []
+        # What the provider lists and has free; the types that answer an order with no capacity;
+        # volumes left in a location.
+        self.types = ["small-1"]
+        self.free = [{"location_code": "eu-2", "availabilities": ["small-1"]}]
+        self.full: set[str] = set()
+        self.leftovers: list[dict] = []
         self.records: list[dict] = []
         self.zones = [{"id": "zone-1", "name": "example.org"}]
 
@@ -76,15 +82,17 @@ class Provider(ThreadingHTTPServer):
         if (method, path) == ("POST", "/verda/oauth2/token"):
             return 200, {"access_token": "token"}
         if (method, path) == ("GET", "/verda/volumes"):
-            return 200, [{"id": "vol-template", "name": self.template, "location": "eu-1"}]
+            return 200, [{"id": "vol-template", "name": self.template, "location": "eu-1"},
+                         *self.leftovers]
         if (method, path) == ("GET", "/verda/sshkeys"):
             return 200, [{"id": "key-1", "name": "automation"}]
         if (method, path) == ("GET", "/verda/images"):
             return 200, [{"id": "img-1", "name": "debian 12", "image_type": "debian-12"}]
         if (method, path) == ("GET", "/verda/instance-types"):
-            return 200, [{"instance_type": "small-1", "price_per_hour": "1.0", "supported_os": []}]
+            return 200, [{"instance_type": t, "price_per_hour": "1.0", "supported_os": []}
+                         for t in self.types]
         if (method, path) == ("GET", "/verda/instance-availability"):
-            return 200, [{"location_code": "eu-2", "availabilities": ["small-1"]}]
+            return 200, self.free
         if (method, path) == ("GET", "/verda/instances"):
             return 200, self.instances
         if (method, path) == ("PUT", "/verda/instances") and body["action"] in ("shutdown",
@@ -93,9 +101,13 @@ class Provider(ThreadingHTTPServer):
                 self.instances = [i for i in self.instances if i["id"] not in body["id"]]
             return 200, {}
         if (method, path) == ("POST", "/verda/instances"):
+            if body["instance_type"] in self.full:
+                return 503, {"code": "service_unavailable",
+                             "message": f"Not enough resources to deploy {body['instance_type']}"}
             self.instances.append({"id": "inst-1", "hostname": body["hostname"],
                                    "status": "running", "ip": ADDRESS,
-                                   "os_volume_id": "vol-os", "location": "eu-1"})
+                                   "os_volume_id": "vol-os", "location": body["location_code"],
+                                   "instance_type": body["instance_type"]})
             return 200, "inst-1"
         return 404, {"message": f"no route {method} {path}"}
 
@@ -306,3 +318,79 @@ def test_an_instance_deleted_in_the_console_leaves_no_public_name_once_the_play_
     assert done.returncode == 0, done.stdout + done.stderr
     assert server.records == []
     assert "deleted in its console, or by an earlier run" in done.stdout, done.stdout
+
+
+ROWS = [("big-1", "eu-1"), ("small-2", "eu-1"), ("small-2", "eu-2")]
+
+
+def _rows(site: Path, *rows: tuple[str, str]) -> None:
+    """The host's placement as the site's order of rows, from a provider image by name."""
+    def change(d):
+        for key in ("instance_type", "location"):
+            d["placement"].pop(key, None)
+        d["placement"].update(image="debian 12", candidates=[
+            {"instance_type": t, "location": loc} for t, loc in rows])
+    _edit(site / "hosts" / f"{HOST}.yml", change)
+
+
+def _orders(server: Provider) -> list[tuple[str, str]]:
+    return [(b["instance_type"], b["location_code"]) for m, p, b in server.asked
+            if (m, p) == ("POST", "/verda/instances")]
+
+
+def test_provision_takes_the_first_free_candidate_in_the_sites_order(world):
+    tmp_path, site, server = world
+    # The cheaper type the provider has free in eu-2 is none of the rows; the first row is full
+    # now, the second is free, and the third is free as well.
+    server.types = ["small-1", "small-2", "big-1"]
+    server.free = [{"location_code": "eu-1", "availabilities": ["small-2"]},
+                   {"location_code": "eu-2", "availabilities": ["small-1", "small-2"]}]
+    server.full = {"big-1"}
+    _rows(site, ("big-1", "eu-1"), ("ghost-1", "eu-1"), ("small-2", "eu-1"), ("small-2", "eu-2"))
+    done = _provision(tmp_path, site, server, DNS_KEY, "--check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _writes(server) == []
+    for said in ("row 1: big-1 in eu-1: no capacity now",
+                 "row 2: ghost-1 in eu-1: the provider does not list this type",
+                 "row 3: small-2 in eu-1: taken: the first row with capacity now",
+                 "row 4: small-2 in eu-2: free now, not taken: row 3 is before it",
+                 "Capacity can change before the order"):
+        assert said in done.stdout, (said, done.stdout)
+
+    _rows(site, *ROWS)
+    done = _provision(tmp_path, site, server)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _orders(server) == [("big-1", "eu-1"), ("small-2", "eu-1")]
+    assert server.instances[0]["location"] == "eu-1"
+    for said in ("ordered row 2: small-2 in eu-1", "row 1: big-1 in eu-1: passed"):
+        assert said in done.stdout, (said, done.stdout)
+
+
+def test_nothing_outside_a_placements_candidates_is_ever_ordered(world):
+    tmp_path, site, server = world
+    # Every row is full, and a cheaper type is free: it is not ordered. The host's data volume
+    # lies in eu-2, so the rows of eu-1 are not tried either.
+    server.types = ["small-1", "small-2", "big-1"]
+    server.free = [{"location_code": "eu-2", "availabilities": ["small-1"]}]
+    server.full = {"small-2", "big-1"}
+    server.leftovers = [{"id": "vol-left", "name": "data", "location": "eu-2"}]
+    _rows(site, *ROWS)
+    done = _provision(tmp_path, site, server)
+    assert done.returncode != 0
+    assert _orders(server) == [("small-2", "eu-2")] and server.instances == []
+    for said in ("row 1: big-1 in eu-1: passed, not the location of the host's volumes (eu-2)",
+                 "row 3: small-2 in eu-2", "nothing is ordered:"):
+        assert said in done.stdout, (said, done.stdout)
+
+
+def test_a_host_that_exists_stays_where_it_is(world):
+    tmp_path, site, server = world
+    server.instances.append({"id": "inst-1", "hostname": HOST, "status": "running",
+                             "ip": ADDRESS, "os_volume_id": "vol-os", "location": "eu-2",
+                             "instance_type": "small-1"})
+    _rows(site, ("big-1", "eu-1"), ("small-2", "eu-1"))
+    done = _provision(tmp_path, site, server)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not [w for w in _writes(server) if "/verda/" in w[1]]
+    assert f"{HOST} exists as small-1 in eu-2, which is none of the placement's" in " ".join(
+        done.stdout.split()), done.stdout

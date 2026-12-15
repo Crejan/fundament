@@ -7,11 +7,11 @@ from typing import Any
 
 from ._check import DOTTED, NAME, REGION, Check
 from ._parse import named, table
-from .entities import CLOUD_PURPOSES, Cloud, CloudPlacement, CloudTemplate, Estate, Site
+from .entities import CLOUD_PURPOSES, Candidate, Cloud, CloudPlacement, CloudTemplate, Estate, Site
 from .resolve import Address
 
 PLACEMENT_KEYS = ("provider", "account", "instance_type", "location", "spot", "image",
-                  "os_volume", "description", "instance_name")
+                  "os_volume", "description", "instance_name", "candidates")
 ESTATE_REQUIRED = ("booking", "provider", "account", "service_id", "node_class", "families",
                    "warm", "notify", "group", "tunnel", "anchor", "endpoint", "zone")
 # Product defaults of an estate (cloud/booking.md 2): a poll interval the provider's rate
@@ -24,10 +24,34 @@ WARM_KEYS = ("warm", "per_pair", "max")
 STANDBY_KINDS = frozenset({"machine", "vm", "container", "cloud_vm"})
 
 
+def _candidates_of(c: Check, raw: Any, here: str) -> tuple[Candidate, ...]:
+    if not isinstance(raw, list) or not raw:
+        c.add(f"{here}: candidates is a non-empty list of {{instance_type, location}}, first "
+              "row preferred")
+        return ()
+    rows: list[Candidate] = []
+    for n, row in enumerate(raw):
+        where = f"{here} candidates row {n + 1}"
+        if not c.mapping(row, where, ("instance_type", "location")):
+            continue
+        location = c.text(row, "location", where, pattern=REGION)
+        if location == "auto":  # auto lets the provider's price decide, a list states the order
+            c.add(f"{where}: location auto is no row: candidates name regions, the order is the "
+                  "site's")
+            continue
+        found = Candidate(c.text(row, "instance_type", where) or "", location or "")
+        if found in rows:
+            c.add(f"{where}: {found.instance_type} in {found.location} is row "
+                  f"{rows.index(found) + 1}'s already")
+        else:
+            rows.append(found)
+    return tuple(rows)
+
+
 def cloud_placement_of(c: Check, raw: Any, name: str, where: str) -> CloudPlacement | None:
     here = f"{where} placement"
-    if not c.mapping(raw, here, ("provider", "account", "instance_type", "location", "image",
-                                 "os_volume"), PLACEMENT_KEYS[4:]):
+    if not c.mapping(raw, here, ("provider", "account", "image", "os_volume"),
+                     ("instance_type", "location", "candidates", *PLACEMENT_KEYS[4:9])):
         return None
     image = raw["image"]
     template = None
@@ -41,14 +65,28 @@ def cloud_placement_of(c: Check, raw: Any, name: str, where: str) -> CloudPlacem
     os_volume = raw["os_volume"]
     size = (c.integer(os_volume, "size", f"{here} os_volume", low=1)
             if c.mapping(os_volume, f"{here} os_volume", ("size",)) else None)
+    # One combination or the site's list of them, never both: a list beside a type would leave
+    # two statements of where the order goes.
+    stated = [k for k in ("instance_type", "location") if raw.get(k) is not None]
+    listed = "candidates" in raw
+    if listed and stated:
+        c.add(f"{here}: candidates replace {' and '.join(stated)}: state one combination or "
+              "the list, not both")
+    elif not listed and len(stated) < 2:
+        absent = [k for k in ("instance_type", "location") if k not in stated]
+        c.add(f"{here}: missing {' and '.join(absent)} (or candidates, the ordered list of "
+              "{instance_type, location})")
+    candidates = _candidates_of(c, raw["candidates"], here) if listed else ()
+    one = not listed
     return CloudPlacement(
         provider=c.text(raw, "provider", here, pattern=NAME) or "",
         account=c.text(raw, "account", here, pattern=NAME) or "",
-        instance_type=c.text(raw, "instance_type", here) or "",
-        location=c.text(raw, "location", here, pattern=REGION) or "",
+        instance_type=c.text(raw, "instance_type", here, default=None) or "" if one else "",
+        location=c.text(raw, "location", here, pattern=REGION, default=None) or "" if one else "",
         spot=c.flag(raw, "spot", here), image=image, template=template, os_volume=size or 0,
         description=c.text(raw, "description", here, default=None),
-        instance_name=c.text(raw, "instance_name", here, default=name, pattern=NAME) or name)
+        instance_name=c.text(raw, "instance_name", here, default=name, pattern=NAME) or name,
+        candidates=candidates)
 
 
 def cloud_of(c: Check, data: Any) -> Cloud:
@@ -179,7 +217,7 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
         where = f"{host.kind} {host.name}"
         if host.kind == "cloud_vm" and host.cloud is None:
             problems.append(f"{where}: a cloud_vm needs a placement {{provider, account, "
-                            "instance_type, location, image, os_volume}}")
+                            "instance_type, location (or candidates), image, os_volume}}")
         place = host.cloud
         if place is None:
             continue
@@ -190,7 +228,8 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
         if place.account not in (provider.get("accounts") or {}):
             problems.append(f"{where}: account {place.account} is no account of "
                             f"{place.provider}")
-        problems += _region(site, provider, place.location, f"{where} placement")
+        for row in place.rows:
+            problems += _region(site, provider, row.location, f"{where} placement")
         # A name-keyed driver would converge two model hosts onto one instance.
         other = names.setdefault((place.provider, place.account, place.instance_name),
                                  host.name)
@@ -202,7 +241,14 @@ def check_cloud(site: Site, addresses: list[Address]) -> list[str]:
                 for r in cloud.templates):
             problems.append(f"{where}: template {place.template}: no registry row of "
                             f"{place.provider} carries that family")
-        # The driver resolves the template volume's id in the location before it orders.
+        # The driver resolves the template volume's id in the location before it orders: one
+        # location, so every row of a list names it.
+        if place.template is not None and len({r.location for r in place.rows}) > 1:
+            problems.append(
+                f"{where} placement: image {{template: {place.template}}} is a volume in one "
+                "location, and the candidates name "
+                f"{', '.join(sorted({r.location for r in place.rows}))}: every row names that "
+                "one location, or the image is a provider image name")
         if place.template is not None and place.location == "auto":
             problems.append(
                 f"{where} placement: location auto takes no image {{template: {place.template}}}"

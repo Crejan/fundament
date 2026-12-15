@@ -683,18 +683,32 @@ class Placement:
 
 
 @dataclass(frozen=True)
+class Candidate:
+    """One combination a placement accepts: an instance type in a region of the provider."""
+    instance_type: str
+    location: str
+
+
+@dataclass(frozen=True)
 class CloudPlacement:
     """Where a cloud VM is booked; its public address is the provider's, never stored."""
     provider: str  # a cloud provider of site.yml
     account: str
-    instance_type: str
-    location: str  # a region of the provider, or auto
+    instance_type: str  # one combination, or empty where candidates are stated
+    location: str  # a region of the provider, or auto; empty where candidates are stated
     spot: bool
     image: str | None  # a provider image by name
     template: str | None  # or the newest registry row of this family
     os_volume: int  # GiB
     description: str | None
     instance_name: str  # the provider's name for it: the host name unless an A/B slot
+    # The site's order of preference, first row preferred, instead of one type and location.
+    candidates: tuple[Candidate, ...] = ()
+
+    @property
+    def rows(self) -> tuple[Candidate, ...]:
+        """Every combination an order may take, in the site's order: the one stated, or the list."""
+        return self.candidates or (Candidate(self.instance_type, self.location),)
 
 
 @dataclass(frozen=True)

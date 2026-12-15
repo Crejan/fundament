@@ -40,6 +40,20 @@ options:
   is_spot: {description: Request a spot instance., type: bool, default: false}
   instance_type: {description: Explicit instance type, or "auto" for cheapest-available., type: str}
   location: {description: location_code for an explicit instance_type., type: str}
+  candidates:
+    description:
+      - The site's ordered rows, first preferred, instead of C(instance_type) and C(location).
+        A create walks them and takes the first the provider accepts; a capacity refusal
+        (503) moves to the next row, any other error ends the run, and nothing outside the
+        rows is ever ordered. Where a volume of the host's own names exists in a location,
+        only the rows of that location are eligible. An instance that exists is reused where
+        it is, whatever the rows say.
+    type: list
+    elements: dict
+    default: []
+    suboptions:
+      instance_type: {description: Instance type of the row., type: str, required: true}
+      location: {description: location_code of the row., type: str, required: true}
   description: {description: Instance description., type: str, default: ""}
   os_volume:
     description: OS volume {name, size(GB)}.
@@ -114,6 +128,22 @@ order:
   description: The body of the first create the real run would send, ids and sizes, no credential.
   type: dict
   returned: present in check mode with no instance
+rows:
+  description: With candidates in check mode, each row in order with C(taken) and C(why).
+  type: list
+  returned: present in check mode with no instance
+taken:
+  description: The row an order took, C(instance_type) and C(location).
+  type: dict
+  returned: created from candidates
+passed:
+  description: The rows passed before it, each with C(why), the provider's answer or the reason.
+  type: list
+  returned: created from candidates
+outside_candidates:
+  description: The type and location of an existing instance that is none of the candidates.
+  type: dict
+  returned: an instance exists outside its rows
 unready:
   description: The instance is not running with an address; it is neither started nor awaited.
   type: bool
@@ -155,6 +185,10 @@ def main():
             is_spot=dict(type="bool", default=False),
             instance_type=dict(type="str"),
             location=dict(type="str"),
+            candidates=dict(type="list", elements="dict", default=[], options=dict(
+                instance_type=dict(type="str", required=True),
+                location=dict(type="str", required=True),
+            )),
             description=dict(type="str", default=""),
             os_volume=dict(type="dict", options=dict(
                 name=dict(type="str", required=True),
@@ -185,9 +219,12 @@ def main():
             module.fail_json(msg="present requires one of image, image_name, image_type")
         if not p.get("os_volume"):
             module.fail_json(msg="present requires os_volume {name, size}")
-        if not p.get("instance_type"):
-            module.fail_json(msg="present requires instance_type (or 'auto')")
-        if p.get("instance_type") != "auto" and not p.get("location"):
+        if p.get("candidates"):
+            if p.get("instance_type") or p.get("location"):
+                module.fail_json(msg="candidates replace instance_type and location: not both")
+        elif not p.get("instance_type"):
+            module.fail_json(msg="present requires instance_type (or 'auto'), or candidates")
+        elif p.get("instance_type") != "auto" and not p.get("location"):
             module.fail_json(msg="an explicit instance_type requires location")
 
     client = VerdaClient(p["client_id"], p["client_secret"], api_base=p["api_base"])

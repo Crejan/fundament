@@ -31,7 +31,18 @@ A `cloud_vm` host requires `placement`: provider, account, instance type,
 location (a region of the provider in the provider's own spelling, upper case and
 underscores included, or `auto`), image (a provider image name
 or a registry family), OS volume size. `auto` takes an image name only: a
-family is a volume in a location, which `auto` picks at the order. `instance_name` defaults to the host
+family is a volume in a location, which `auto` picks at the order.
+
+Instead of one instance type and one location a placement may state `candidates`: an
+ordered list of rows `{instance_type, location}`, first row preferred. It is the site's own
+order of preference and its statement of where the host's data may lie: an order takes the
+first row the provider has free and never one outside the list. The load refuses both forms in
+one placement, an empty list, a repeated row, `location: auto` in a row, a region the provider
+does not have, and an `image: {template: <family>}` whose rows name more than one location (a
+template is a volume in one location). `auto` is another thing: the provider's price decides,
+the stated type is ignored and any location may be taken; it stays for the bake target.
+A reader of a placement's type or location reads `rows`, which is the one combination or the
+list ([cloud.md#verda_provision](../cloud.md#verda_provision)). `instance_name` defaults to the host
 name; the A/B recovery slot overrides it, which is why it is a field. It is
 unique per provider and account: a driver that keys instances by name would
 converge two hosts onto one instance. The

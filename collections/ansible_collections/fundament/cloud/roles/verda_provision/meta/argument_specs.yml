@@ -42,7 +42,16 @@ argument_specs:
       verda_provision_location:
         type: str
         default: ""
-        description: The location code; ignored under autoselect.
+        description: The location code; ignored under autoselect, and empty where candidates
+          are stated.
+      verda_provision_candidates:
+        type: list
+        elements: dict
+        default: []
+        description: The site's ordered rows, C({instance_type, location}), first preferred,
+          instead of the type and location. A create takes the first row the provider accepts and
+          moves past a capacity refusal only; nothing outside the rows is ordered. An instance
+          that exists is reused where it is. All rows of a template image name one location.
       verda_provision_is_spot:
         type: bool
         default: false

@@ -7,6 +7,7 @@ verda_provision_group: cloud_provisioned
 verda_provision_inventory_name: ""
 verda_provision_instance_type: ""
 verda_provision_location: ""
+verda_provision_candidates: []
 verda_provision_is_spot: false
 verda_provision_autoselect: false
 verda_provision_autoselect_max_attempts: 8

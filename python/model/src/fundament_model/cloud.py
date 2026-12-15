@@ -145,12 +145,14 @@ def provision_inputs(site: Site, host: str) -> dict[str, object]:
         raise ModelError([f"host {host}: the driver attaches one data volume at create, the "
                           f"model holds {len(data)}"])
     auto = p.location == "auto"
+    # A template is a volume in one location, which the load holds every row to.
+    where = p.rows[0].location
     template = None
     if p.template is not None:
-        template = newest_template(site, p.template, p.provider, p.location)
+        template = newest_template(site, p.template, p.provider, where)
         if template is None:
             raise ModelError([f"host {host}: no registry row of family {p.template} on "
-                              f"{p.provider} in {p.location}"])
+                              f"{p.provider} in {where}"])
     spec = site.info.providers[p.provider]
     dns = public_dns_inputs(site, host) if any(
         v.get("type") == "public-dns" for v in site.info.providers.values()) else None
@@ -161,6 +163,8 @@ def provision_inputs(site: Site, host: str) -> dict[str, object]:
             "hostname": p.instance_name,
             "instance_type": "" if auto else p.instance_type,
             "location": "" if auto else p.location,
+            "candidates": [{"instance_type": r.instance_type, "location": r.location}
+                           for r in p.candidates],
             "autoselect": auto,
             "is_spot": p.spot,
             "image_name": p.image or "",

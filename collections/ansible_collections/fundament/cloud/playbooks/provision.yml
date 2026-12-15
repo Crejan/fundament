@@ -45,6 +45,7 @@
         verda_provision_inventory_name: "{{ host }}"
         verda_provision_instance_type: "{{ cloud_inputs.inputs.instance_type }}"
         verda_provision_location: "{{ cloud_inputs.inputs.location }}"
+        verda_provision_candidates: "{{ cloud_inputs.inputs.candidates }}"
         verda_provision_autoselect: "{{ cloud_inputs.inputs.autoselect }}"
         verda_provision_is_spot: "{{ cloud_inputs.inputs.is_spot }}"
         verda_provision_image_name: "{{ cloud_inputs.inputs.image_name }}"

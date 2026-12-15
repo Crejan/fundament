@@ -402,12 +402,94 @@ def _candidates(client, params, image_type):
     return candidates
 
 
+def _rows(params):
+    """The site's candidates, first row preferred; empty for a placement of one combination."""
+    return [(r["instance_type"], r["location"]) for r in params.get("candidates") or []]
+
+
+def _volume_locations(client, params):
+    """The locations of volumes the host's own names stand for. A volume that exists is where its
+    data lies, whatever instance it was detached from, so an order stays there."""
+    names = {params["os_volume"]["name"]}
+    data = params.get("data_volume") or {}
+    if int(data.get("size", 0) or 0) > 0:
+        names.add(data["name"])
+    names = {n for n in names if n and REGION_PLACEHOLDER not in n}
+    return {v.get("location") for v in client.list_volumes() if v.get("name") in names}
+
+
+def _not_theirs(lying):
+    return f"not the location of the host's volumes ({', '.join(sorted(lying))})"
+
+
+def _plan_rows(client, params):
+    """Per row of the list, in the site's order: (type, location, taken, why), from reads
+    alone. The row taken is the first the provider lists with capacity in a location the host's
+    volumes allow; what the provider says now can change before the order."""
+    lying = _volume_locations(client, params)
+    known = {t.get("instance_type") for t in client.list_instance_types() or []}
+    free = {loc.get("location_code"): set(loc.get("availabilities") or [])
+            for loc in client.list_availability() or []}
+    out, first = [], None
+    for n, (itype, location) in enumerate(_rows(params), 1):
+        if lying and location not in lying:
+            why = _not_theirs(lying)
+        elif itype not in known:
+            why = "the provider does not list this type"
+        elif itype not in free.get(location, ()):
+            why = "no capacity now"
+        elif first is None:
+            first, why = n, "taken: the first row with capacity now"
+        else:
+            why = f"free now, not taken: row {first} is before it"
+        out.append({"instance_type": itype, "location": location, "taken": first == n,
+                    "why": why, "line": f"row {n}: {itype} in {location}: {why}"})
+    return out
+
+
 def _first_order(client, params, base_body, image_type):
     """The body of the first create a real run would send, from reads alone."""
+    if params.get("candidates"):
+        plan = _plan_rows(client, params)
+        # None has capacity now: the order shown is the first row the volumes allow.
+        row = next((r for r in plan if r["taken"]), None) or next(
+            (r for r in plan if not r["why"].startswith("not the location")), None)
+        if row is None:
+            raise VerdaError("no candidate is in the location of the host's volumes; nothing "
+                             f"is ordered: {_plan_text(plan)}")
+        return _body_for(base_body, row["instance_type"], row["location"]), plan
     if params.get("instance_type") == "auto":
         first = _candidates(client, params, image_type)[0]
-        return _body_for(base_body, first["instance_type"], first["location_code"])
-    return _body_for(base_body, params["instance_type"], params["location"])
+        return _body_for(base_body, first["instance_type"], first["location_code"]), None
+    return _body_for(base_body, params["instance_type"], params["location"]), None
+
+
+def _plan_text(plan):
+    return "; ".join(r["line"] for r in plan)
+
+
+def _create_from_rows(client, params, base_body):
+    """Walk the site's rows in its order and take the first the provider accepts. A capacity
+    refusal moves to the next row; any other error ends the run, since it is no reason to try
+    another type. Nothing outside the rows is ever ordered. Returns the row taken and the rows
+    passed with the provider's answer."""
+    lying = _volume_locations(client, params)
+    passed = []
+    for n, (itype, location) in enumerate(_rows(params), 1):
+        line = f"row {n}: {itype} in {location}"
+        if lying and location not in lying:
+            passed.append({"instance_type": itype, "location": location,
+                           "line": f"{line}: passed, {_not_theirs(lying)}"})
+            continue
+        try:
+            client.create_instance(_body_for(base_body, itype, location))
+        except CapacityError as e:
+            passed.append({"instance_type": itype, "location": location,
+                           "line": f"{line}: passed, the provider answered: {e}"})
+            continue
+        return {"instance_type": itype, "location": location, "line": line}, passed
+    raise VerdaError("no row could be ordered; nothing is ordered: "
+                     + "; ".join(p["line"] for p in passed))
 
 
 def _create_with_selection(client, params, base_body, image_type):
@@ -502,6 +584,12 @@ def ensure_present(client, params, check_mode=False, sleep=time.sleep):
 
     existing = client.find_by_hostname(params["hostname"])
     if existing:
+        # An instance that exists stays where it is, whatever the list says now; a model and a
+        # provider that disagree are said, never moved.
+        if _rows(params) and (existing.get("instance_type"), existing.get("location")) not in \
+                _rows(params):
+            result["outside_candidates"] = {"instance_type": existing.get("instance_type"),
+                                            "location": existing.get("location")}
         if existing.get("status") != "running" and params.get("start", True):
             if not check_mode:
                 client.instance_action("start", existing["id"])
@@ -523,9 +611,14 @@ def ensure_present(client, params, check_mode=False, sleep=time.sleep):
         if check_mode:
             result["changed"] = True
             result["instance"] = {"hostname": params["hostname"], "status": "ordered"}
-            result["order"] = _first_order(client, params, base_body, image_type)
+            result["order"], plan = _first_order(client, params, base_body, image_type)
+            if plan is not None:
+                result["rows"] = plan
             return result
-        _create_with_selection(client, params, base_body, image_type)
+        if _rows(params):
+            result["taken"], result["passed"] = _create_from_rows(client, params, base_body)
+        else:
+            _create_with_selection(client, params, base_body, image_type)
         result["changed"] = True
         result["created"] = True
 

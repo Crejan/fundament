@@ -1323,8 +1323,10 @@ are the /32s the flows from the tunnel segment reach (consumption is a flow,
 not a list), `keepalive` 25 s.
 
 A `cloud_vm` host states `placement: {provider, account, instance_type,
-location, image, os_volume: {size}, spot?, description?, instance_name?}`:
-`location` a region of the provider or `auto`; `image` a provider image name
+location, image, os_volume: {size}, spot?, description?, instance_name?}`, or
+`candidates` (a non-empty list of distinct `{instance_type, location}` rows, first
+preferred) in place of `instance_type` and `location`, never both:
+`location` a region of the provider or `auto`, a row's a region only; `image` a provider image name
 or `{template: <family>}`; `instance_name` defaults to the host name (the
 A/B recovery slot overrides it) and is unique per provider and account. The public address is never stored. A data
 volume is a `storage.yml` volume with `type` (the provider's), on cloud

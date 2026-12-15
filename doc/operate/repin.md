@@ -77,6 +77,21 @@ run for a host whose instance is gone.
 |---|---|
 | a host whose instance was deleted in the provider's console | `fundament play cloud.delete_cloud_vm -e host=<name>` before its file is removed |
 
+### A placement names ordered candidates
+
+A cloud VM's `placement` may state `candidates`, an ordered list of `{instance_type, location}` rows,
+first preferred, instead of `instance_type` and `location`; `provision` takes the first row the
+provider has free (a capacity refusal moves on, any other error stops) and never orders outside
+the rows. A site changes nothing it does not want: a placement with one type and one location behaves as
+before. `fundament play cloud.provision -e host=<name> --check` names every row the order may take and
+why each is taken or not; read it before the billable run. An existing instance stays where it is.
+The order of the rows is the site's statement of where its data may lie, `location: auto` is not.
+
+| File or step | Change |
+|---|---|
+| a host's file, `placement` | `candidates: [{instance_type: <type>, location: <region>}, ...]` in place of `instance_type` and `location`, not both |
+| an `image: {template: <family>}` with candidates | every row names the one location the template volume is in |
+
 ## before 0.7.0
 
 ### A site states its default OS once

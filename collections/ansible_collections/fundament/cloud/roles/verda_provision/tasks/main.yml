@@ -32,7 +32,8 @@
     client_secret: "{{ verda_provision_client[1] }}"
     api_base: "{{ verda_provision_api_base }}"
     volume_name: "{{ verda_provision_template_volume }}"
-    location: "{{ verda_provision_location }}"
+    # The load holds every candidate of a template to one location.
+    location: "{{ verda_provision_location or verda_provision_candidates[0].location }}"
   register: verda_provision_template_resolved
   when:
     - verda_provision_image | length == 0
@@ -60,6 +61,7 @@
     is_spot: "{{ verda_provision_is_spot }}"
     instance_type: "{{ 'auto' if verda_provision_autoselect else verda_provision_instance_type }}"
     location: "{{ verda_provision_location }}"
+    candidates: "{{ verda_provision_candidates }}"
     description: "{{ verda_provision_description }}"
     os_volume:
       name: "{{ verda_provision_os_volume_name or 'os-' ~ verda_provision_hostname }}"
@@ -78,14 +80,29 @@
 # Check mode with no instance: the module's `order` is all there is, and no address.
 - name: Say what the real run would order
   ansible.builtin.debug:
+    msg: >-
+      Check mode: {{ verda_provision_hostname }} has no instance and nothing is ordered. The real
+      run orders {{ verda_provision_result.order.instance_type }}
+      ({{ 'spot' if verda_provision_result.order.is_spot else 'on demand' }}) in
+      {{ verda_provision_result.order.location_code }}{{
+      ', the cheapest available now; it takes the next where that has no capacity'
+      if verda_provision_autoselect else '' }}.
+  when:
+    - verda_provision_result.order is defined
+    - verda_provision_result.rows is not defined
+
+# A line names every row the order may take, in the site's order: nothing is ordered outside them.
+- name: Say which rows the real run may take
+  ansible.builtin.debug:
+    msg: "{{ [head] + (verda_provision_result.rows | map(attribute='line') | list) + [tail] }}"
+  vars:
+    head: "Check mode: {{ verda_provision_hostname }} has no instance and nothing is ordered. The real run takes the first of these rows the provider accepts, in the order the site states ({{ 'spot' if verda_provision_result.order.is_spot else 'on demand' }}), and orders nothing outside them."
+    tail: "Capacity can change before the order: the real run then takes the next row that is free."
+  when: verda_provision_result.rows is defined
+
+- name: Say what the real run would take of the image, key and volumes
+  ansible.builtin.debug:
     msg:
-      - >-
-        Check mode: {{ verda_provision_hostname }} has no instance and nothing is ordered. The real
-        run orders {{ verda_provision_result.order.instance_type }}
-        ({{ 'spot' if verda_provision_result.order.is_spot else 'on demand' }}) in
-        {{ verda_provision_result.order.location_code }}{{
-        ', the cheapest available now; it takes the next where that has no capacity'
-        if verda_provision_autoselect else '' }}.
       - >-
         Image {{ verda_provision_template_volume or verda_provision_image_name
         or verda_provision_result.order.image }}, SSH key
@@ -96,6 +113,25 @@
         verda_provision_result.order.volumes | default([]) %}; data volume {{ v.name }},
         {{ v.size }} GB {{ v.type }}{% endfor %}.
   when: verda_provision_result.order is defined
+
+# The real run says which row it took and why it passed the rows before it.
+- name: Say which row the order took
+  ansible.builtin.debug:
+    msg: >-
+      {{ [verda_provision_hostname ~ ': ordered ' ~ verda_provision_result.taken.line
+          ~ ', the first row the provider accepted.']
+         + (verda_provision_result.passed | map(attribute='line') | list) }}
+  when: verda_provision_result.taken is defined
+
+# The model and the provider disagree: said, never moved, since the volumes lie where it is.
+- name: Say that the instance is none of the candidates
+  ansible.builtin.debug:
+    msg: >-
+      {{ verda_provision_hostname }} exists as
+      {{ verda_provision_result.outside_candidates.instance_type }} in
+      {{ verda_provision_result.outside_candidates.location }}, which is none of the placement's
+      candidates. It stays where it is; nothing is moved.
+  when: verda_provision_result.outside_candidates is defined
 
 # Check mode with a stopped instance: no address that holds, since the provider may give another.
 - name: Say what the real run would do with the instance

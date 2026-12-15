@@ -81,6 +81,24 @@ def test_a_cloud_vm_placement(site):
      "image is a provider image name or {template: <family>}"),
     ("  os_volume: {size: 20}\n", "  os_volume: {gb: 20}\n",
      "host spoke1 placement os_volume: missing size"),
+    # The candidates of a placement: one form or the other, a list of distinct regional rows.
+    ("  location: eu-1\n", "  candidates: [{instance_type: a, location: eu-1}]\n",
+     "placement: candidates replace instance_type: state one combination or the list, not both"),
+    ("  location: eu-1\n", "", "placement: missing location (or candidates"),
+    ("  instance_type: small-2\n  location: eu-1\n", "  candidates: []\n",
+     "placement: candidates is a non-empty list"),
+    ("  instance_type: small-2\n  location: eu-1\n",
+     "  candidates: [{instance_type: a, location: eu-1}, {instance_type: a, location: eu-1}]\n",
+     "candidates row 2: a in eu-1 is row 1's already"),
+    ("  instance_type: small-2\n  location: eu-1\n",
+     "  candidates: [{instance_type: a, location: auto}]\n",
+     "candidates row 1: location auto is no row"),
+    ("  instance_type: small-2\n  location: eu-1\n",
+     "  candidates: [{instance_type: a, location: us-1}]\n",
+     "placement: region us-1 is not one of the provider's eu-1, eu-2"),
+    ("  instance_type: small-2\n  location: eu-1\n",
+     "  candidates: [{instance_type: a, location: eu-1}, {instance_type: a, location: eu-2}]\n",
+     "image {template: debian} is a volume in one location, and the candidates name eu-1, eu-2"),
 ])
 def test_bad_placements_are_refused(copy, old, new, problem):
     copy.replace("hosts/spoke1.yml", old, new)

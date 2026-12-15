@@ -71,9 +71,29 @@ type, or with `location: auto` the cheapest (type, location) that supports the i
 refusals. Waits for running with an address, records `verda_provision_public_ip` as a controller fact, adds
 the host to the run at that address, root, `accept-new`.
 
+Candidates: a placement may state `candidates`, the site's ordered rows `{instance_type, location}`,
+instead of one type and location. The play first finds the host at the provider by its name: an instance
+that exists is reused where it is, whatever the list says now, and where it is none of the rows the run
+says so and moves nothing. A create walks the rows in the site's order and takes the first the provider
+accepts; a capacity refusal (503 `service_unavailable`) moves to the next row, any other error stops the run
+at once, and when no row is free the run fails naming each row with the provider's answer and orders nothing.
+Nothing outside the rows is ever ordered: not a cheaper type, not another location. Where a volume
+named like the host's own (its OS volume, its data volume) lies in a location, only the rows of that location
+are eligible, and where no row is the run stops and orders nothing. With `--check` and no instance the play
+reads the provider's availability and says, one line per row in order, `taken: the first row with capacity now`,
+or not and why (`no capacity now`, `the provider does not list this type`, `not the location of the host's
+volumes`), and that capacity can change before the order, when the real run takes the next free row of the
+same list. The real run says which row it took and why it passed the rows before it. A site's hand script
+that shows the line before a billable order shows these lines: the order may take any of them, none else.
+`candidates` differs from `location: auto`: `auto` lets the provider's price decide, ignores the stated type
+and takes any location; `candidates` is the site's order, and its locations are where the site says its data
+may lie. A site that cares where data lies uses rows; `auto` stays for the bake target. The model cannot know
+where an instance is without a provider call, so the finding that an instance is outside its rows belongs
+to this play's check run, not to `fundament check`.
+
 Image: a placement's `image` resolves by name; `{template: <family>}` is the newest registry row's name,
 resolved to a volume in the location, a detached copy first. So a template takes a stated location: the
-model refuses it with `location: auto`.
+model refuses it with `location: auto`, and with `candidates` whose rows name more than one location.
 
 The name is the provider's, as its API lists it: the plain Debian 13 image is `Debian 13`, and the CUDA and
 Kubernetes variants beside it are other names. A name the API does not list fails the dry run too, with the
@@ -388,7 +408,7 @@ credential from the token file the settings name. A new source is one adapter an
 | `static-site` service `sites.<name>`: `target`, `source: {git, ref?, build?, dist?}` | map | The repository (https, ssh or scp form), the ref (default `main`), the make target (none: no build), the tree to mirror (default the clone) |
 | `dns-records.yml` `records`, `remove` | rows | Declared records; withdrawals, whole or by `values` ([schema](../model/README.md#dns-recordsyml)) |
 | A host's `public` extra name, on a cloud VM | name | A dynamic record `provision` fills |
-| Host `kind: cloud_vm`, `placement` | map | provider, account, type, location (the provider's own spelling) or `auto`, `spot`, `image` or `{template}`, OS volume |
+| Host `kind: cloud_vm`, `placement` | map | provider, account, type, location (the provider's own spelling) or `auto`, or `candidates` (the ordered rows `{instance_type, location}`), `spot`, `image` or `{template}`, OS volume |
 | `storage.yml` volume on a cloud host | row | At most one data volume, created with the instance |
 | `cloud.yml` `templates` | rows | Registry rows, names under `image_prefix` |
 | Class `cloud-hub` on the anchor; `listen_port` on its WireGuard interface; its attachment on a `vpn` or `node-tunnel` segment | host fields | What the hub's firewall derives from |

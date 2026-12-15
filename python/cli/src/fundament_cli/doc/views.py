@@ -359,7 +359,7 @@ def tunnel_diagram(site: Site) -> str | None:
             d.edge(d.node("external", f"cloud-{host.cloud.provider}", host.cloud.provider,
                           "cloud provider", css="external"),
                    d.node("host", host.name, host.name, host.kind),
-                   f"{host.cloud.instance_type} {host.cloud.location}", "link")
+                   " or ".join(f"{r.instance_type} {r.location}" for r in host.cloud.rows), "link")
     return d.render() if d.nodes else None
 
 
@@ -536,8 +536,9 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
                      "cpu": hw.cpu or "", "memory": hw.memory, "cores": hw.cores}
         if hw else None,
         "placement": placement,
-        "cloud": {"provider": h.cloud.provider, "type": h.cloud.instance_type,
-                  "location": h.cloud.location} if h.cloud else None,
+        "cloud": {"provider": h.cloud.provider,
+                  "rows": [{"type": r.instance_type, "location": r.location}
+                           for r in h.cloud.rows]} if h.cloud else None,
         "roaming": {"kinds": [k for k in ("wired", "wireless") if getattr(h.roaming_uplink, k)],
                     "away": h.roaming_uplink.away} if h.roaming_uplink else None,
         "guests": [g.name for g in containers(site, name)],
