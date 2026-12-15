@@ -23,6 +23,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from fundament_secrets.provider import AGENT_SESSION, agent_session
 from fundament_secrets.site import add_site_option, parts_of
 
@@ -79,6 +81,30 @@ OPERATOR_PLAYS = {
     "network.vpn_client_cert": "it signs a person's VPN certificate with the VPN CA's key",
     PACK: "its run holds the automation keys of a site and of its part at once",
 }
+
+
+def _delegates(node: Any) -> bool:
+    """Whether a task anywhere in the tree runs on another host than its play's."""
+    if isinstance(node, dict):
+        return "delegate_to" in node or any(_delegates(v) for v in node.values())
+    if isinstance(node, list):
+        return any(_delegates(v) for v in node)
+    return False
+
+
+def reaches_no_host(root: Path, playbook: str) -> bool:
+    """Whether the playbook speaks to no host of the site: every play of its file runs on
+    `localhost` and none of its tasks delegates. Read from the file, never declared by a play,
+    so a play cannot ask for the exemption: it has it by what it says it runs on. Roles a play
+    includes are not read, so a delegation in one of them still connects, and then over the
+    run's ssh_config, which pins a host's key at connect time (a changed key is refused there);
+    what such a play loses is only the refusal before the play."""
+    collection, name = playbook.split(".")
+    path = root / "ansible_collections" / NAMESPACE / collection / "playbooks" / f"{name}.yml"
+    plays = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return isinstance(plays, list) and bool(plays) and all(
+        isinstance(p, dict) and p.get("hosts") == "localhost" and not _delegates(p)
+        for p in plays)
 
 
 def agent_refusal(playbook: str) -> str | None:
@@ -261,7 +287,13 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
         for key, value in extra.items():
             if refusal := part_host_refusal(ctx.site, value, ctx.site_dir):
                 raise Refused(f"-e {key}={refusal}")
-        named = tuple(dict.fromkeys(v for v in extra.values() if v in ctx.inv.hosts))
+        # A play that reaches no host dials none: a host its values name is data (the provider's
+        # name for an instance, the zone's names), and its key is of no concern to the play. A
+        # play that reaches any keeps the probe of every host it names and of the ones it
+        # reaches unnamed.
+        alone = reaches_no_host(ctx.root, args.playbook)
+        named = () if alone else tuple(dict.fromkeys(
+            v for v in extra.values() if v in ctx.inv.hosts))
         facts["targets"] = list(named)
         carried = site_role_plan(ctx, named)
         ends, pack = pack_binding(ctx) if args.playbook == PACK else ((), None)
@@ -297,7 +329,7 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
 
         return Plan(named, named, write, lambda run: playbook_argv(
             run, f"{NAMESPACE}.{args.playbook}", check=args.check, diff=args.diff), ends=ends,
-            at=at, unnamed=unnamed_hosts(ctx.site, ctx.inv))
+            at=at, unnamed=() if alone else unnamed_hosts(ctx.site, ctx.inv))
 
     return run_playbook(args.site, facts, plan_of)
 

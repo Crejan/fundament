@@ -1,0 +1,16 @@
+---
+# What the zone holds at {{ hetzner_dns_record_fqdn }} {{ hetzner_dns_record_type }}, read in check
+# mode too since a read changes nothing. Sets hetzner_dns_record_current: its first value, '' where
+# the zone has no such record set.
+- name: "Fetch the {{ hetzner_dns_record_type }} record set of {{ hetzner_dns_record_fqdn }}"
+  community.dns.hetzner_dns_record_set_info:
+    hetzner_api_token: "{{ hetzner_dns_record_token }}"
+    zone_name: "{{ hetzner_dns_record_zone }}"
+    record: "{{ hetzner_dns_record_fqdn }}"
+    type: "{{ hetzner_dns_record_type }}"
+  register: hetzner_dns_record_found
+  no_log: true
+
+- name: "Note the existing record set"
+  ansible.builtin.set_fact:
+    hetzner_dns_record_current: "{{ (hetzner_dns_record_found.set.value | default([])) | first | default('') }}"

@@ -1,0 +1,12 @@
+---
+# Check mode with no instance (the caller's guard): says where {{ ionos_dns_record_fqdn }} still
+# points. The real run repoints it to the address the new instance has then.
+- name: "Read the existing {{ ionos_dns_record_type }} record for {{ ionos_dns_record_fqdn }}"
+  ansible.builtin.include_tasks: current.yml
+
+- name: "Say where {{ ionos_dns_record_fqdn }} still points"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ionos_dns_record_fqdn }} {{ ionos_dns_record_type }} still points at {{ ionos_dns_record_current }}
+      though no instance exists; the real run points it at the new instance's address.
+  when: ionos_dns_record_current | length > 0

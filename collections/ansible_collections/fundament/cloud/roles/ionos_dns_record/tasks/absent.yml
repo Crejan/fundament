@@ -1,0 +1,29 @@
+---
+# Withdraw {{ ionos_dns_record_fqdn }} {{ ionos_dns_record_type }}: the name of an instance that is
+# gone must not keep pointing at an address the provider gives to someone else. No record is no error.
+- name: "Assert inputs for {{ ionos_dns_record_fqdn }}"
+  ansible.builtin.assert:
+    that:
+      - ionos_dns_record_fqdn | default('') | length > 0
+    fail_msg: "ionos_dns_record needs ionos_dns_record_fqdn."
+
+- name: "Read the existing {{ ionos_dns_record_type }} record for {{ ionos_dns_record_fqdn }}"
+  ansible.builtin.include_tasks: current.yml
+
+- name: "Delete {{ ionos_dns_record_fqdn }} {{ ionos_dns_record_type }}"
+  ansible.builtin.uri:
+    url: "{{ ionos_dns_record_api_base }}/zones/{{ ionos_dns_zone_id }}/records/{{ ionos_dns_record_id }}"
+    method: DELETE
+    headers: { X-API-Key: "{{ ionos_dns_record_token }}" }
+    status_code: [200]
+    timeout: "{{ ionos_dns_record_timeout }}"
+  when: ionos_dns_record_id | length > 0
+  no_log: true
+
+- name: "DNS result"
+  ansible.builtin.debug:
+    msg: >-
+      {{ ionos_dns_record_fqdn }} {{ ionos_dns_record_type }}:
+      {% if ionos_dns_record_id | length == 0 %}no record in {{ ionos_dns_record_zone }}, nothing to withdraw.
+      {% elif ansible_check_mode %}would withdraw it (it points at {{ ionos_dns_record_current }}).
+      {% else %}withdrawn (it pointed at {{ ionos_dns_record_current }}).{% endif %}

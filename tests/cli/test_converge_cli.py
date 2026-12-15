@@ -604,6 +604,27 @@ def test_a_play_takes_the_site_optionally_and_says_check_mode(world, play_child,
     assert "no site.yml at or above" in capsys.readouterr().err
 
 
+def test_a_play_that_reaches_only_the_provider_is_not_refused_for_its_hosts_key(
+        world, play_child, monkeypatch, capsys):
+    """A host whose key changed (an address given to another machine) stops a play that connects
+    to it, as before; a play that runs on the controller alone and only names it as data does
+    not dial it."""
+    commit_half(world, "anchor1")
+    carry(world, "anchor1")
+    calls = presenting(monkeypatch, SshKey().generate({})[1].fields["public_key"])
+    monkeypatch.setattr(play_module, "playbooks", lambda root: {
+        "enroll.pxe_install": "", "cloud.delete_cloud_vm": ""})
+    site = str(world["site"])
+    assert play("--site", site, "enroll.pxe_install", "-e", "host=anchor1") == 3
+    assert "host key(s) refused before the play (exit 3): anchor1 presented" in (
+        capsys.readouterr().err)
+    assert calls == ["anchor1"]
+    calls.clear()
+    assert play("--site", site, "cloud.delete_cloud_vm", "-e", "host=anchor1") == 0, (
+        capsys.readouterr().err)
+    assert calls == []
+
+
 @pytest.mark.parametrize(("args", "problem"), [
     (("nothing.here",), "no playbook of the release"),
     (("core.converge",), "no playbook of the release"),

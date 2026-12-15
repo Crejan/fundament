@@ -63,6 +63,20 @@ quoted, and nothing else; every release, a patch too, asks a site to move its pi
 | `fundament check` | no `release:` line once the installed tool is the tagged release; one names the pin, the installed version and commit and why they differ |
 | a run on another fundament state, on purpose | `fundament --other-release <command> ...`, never a field of the site; it warns in its first and last line and in its record |
 
+### A deleted cloud instance leaves no public name
+
+`fundament play cloud.delete_cloud_vm -e host=<name>` also withdraws the host's dynamic public
+names from the zone, and reads the zone's token slot for it: a site that has a `public-dns` provider
+already holds that slot for `provision`. An instance deleted in the provider's console leaves its names
+in the zone, pointing at an address the provider may give to another customer; run the play for that host
+too (it finds no instance and withdraws the names). `fundament play` no longer probes the key of a host
+that a play on the controller alone only names (`cloud.provision`, `cloud.delete_cloud_vm`), so these two
+run for a host whose instance is gone.
+
+| File or step | Change |
+|---|---|
+| a host whose instance was deleted in the provider's console | `fundament play cloud.delete_cloud_vm -e host=<name>` before its file is removed |
+
 ## before 0.7.0
 
 ### A site states its default OS once

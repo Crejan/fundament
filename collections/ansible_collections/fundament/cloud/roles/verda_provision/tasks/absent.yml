@@ -18,7 +18,8 @@
 - name: Report the cleanup
   ansible.builtin.debug:
     msg: >-
-      {{ 'Deleted ' ~ verda_provision_cleanup.instance.id ~ ' and volumes '
-         ~ (verda_provision_cleanup.deleted_volume_ids | join(', '))
-         if verda_provision_cleanup.deleted | default(false)
-         else 'No instance found: nothing to clean.' }}
+      {% if verda_provision_cleanup.instance is none %}No instance found: nothing to clean.
+      {% elif verda_provision_cleanup.deleted | default(false) %}Deleted {{ verda_provision_cleanup.instance.id }} and volumes
+      {{ verda_provision_cleanup.deleted_volume_ids | join(', ') }}.
+      {% else %}Check mode: would delete {{ verda_provision_cleanup.instance.id }} and volumes
+      {{ verda_provision_cleanup.deleted_volume_ids | join(', ') }}.{% endif %}

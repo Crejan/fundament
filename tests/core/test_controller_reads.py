@@ -127,7 +127,7 @@ def test_a_controller_play_loses_no_slot_its_model_query_hands_the_lookup():
     placed = provision_inputs(site, "spoke1")
     assert {placed["token_ref"], placed["dns"]["token_ref"]} <= plays["cloud.provision"]
     assert placed["token_ref"] in plays["cloud.build_cloud_node_image"]
-    assert placed["token_ref"] in plays["cloud.delete_cloud_vm"]
+    assert {placed["token_ref"], placed["dns"]["token_ref"]} <= plays["cloud.delete_cloud_vm"]
     assert public_dns_inputs(site)["token_ref"] in plays["cloud.sync_public_dns"]
     assert web_deploy_inputs(site, "pages")["key_ref"] in plays["cloud.web_deploy"]
 

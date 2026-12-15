@@ -1,6 +1,9 @@
 ---
-# Delete a cloud VM's instance and every volume it holds, by its placement's hostname; a missing
-# instance is a no-op. The failure cleanup of a bake; on a service VM it destroys its data.
+# Delete a cloud VM's instance and every volume it holds, by its placement's hostname, then withdraw
+# the host's dynamic public names, which would point at an address the provider gives to someone else.
+# A missing instance is no error: its names are withdrawn all the same, so this also finishes a
+# deletion made in the provider's console. The failure cleanup of a bake; on a service VM it destroys
+# its data.
 # fundament play cloud.delete_cloud_vm -e host=<name>
 - name: Delete the instance of a cloud VM
   hosts: localhost
@@ -18,3 +21,38 @@
         verda_provision_token: "{{ lookup('fundament.core.secret', cloud_inputs.token_ref) }}"
         verda_provision_api_base: "{{ cloud_inputs.api_base or 'https://api.verda.com/v1' }}"
         verda_provision_hostname: "{{ cloud_inputs.inputs.hostname }}"
+
+    - name: Say that the provider holds no instance, and its names are withdrawn all the same
+      ansible.builtin.debug:
+        msg: >-
+          {{ host }}: the provider holds no instance named {{ cloud_inputs.inputs.hostname }}
+          (deleted in its console, or by an earlier run). The public names
+          {{ cloud_inputs.dns.names | join(', ') }} are withdrawn all the same.
+      when:
+        - verda_provision_cleanup.instance is none
+        - cloud_inputs.dns is not none and cloud_inputs.dns.names | length > 0
+
+    - name: Withdraw the dynamic public names (IONOS)
+      ansible.builtin.include_role:
+        name: fundament.cloud.ionos_dns_record
+        tasks_from: absent
+      vars:
+        ionos_dns_record_token: "{{ lookup('fundament.core.secret', cloud_inputs.dns.token_ref) }}"
+        ionos_dns_record_zone: "{{ cloud_inputs.dns.zone }}"
+        ionos_dns_record_fqdn: "{{ cloud_name }}"
+      loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'ionos' else [] }}"
+      loop_control:
+        loop_var: cloud_name
+
+    # The same for a zone at Hetzner.
+    - name: Withdraw the dynamic public names (Hetzner)
+      ansible.builtin.include_role:
+        name: fundament.cloud.hetzner_dns_record
+        tasks_from: absent
+      vars:
+        hetzner_dns_record_token: "{{ lookup('fundament.core.secret', cloud_inputs.dns.token_ref) }}"
+        hetzner_dns_record_zone: "{{ cloud_inputs.dns.zone }}"
+        hetzner_dns_record_fqdn: "{{ cloud_name }}"
+      loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'hetzner' else [] }}"
+      loop_control:
+        loop_var: cloud_name

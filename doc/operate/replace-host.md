@@ -82,7 +82,10 @@ the model, each with where it lies and what removes it, and changes nothing
 ([../enroll.md#names](../enroll.md#names)). For a ufw rule, a directory entry and a known_hosts
 line it also says whether a new host that takes the address inherits it: the ufw rule yes, the
 others no. A cloud node's `delete_cloud_vm` reads the host's placement from the model, so it runs
-before the host's file is removed, not after.
+before the host's file is removed, not after. It deletes the instance and withdraws the host's
+dynamic public names. An instance deleted in the provider's console alone leaves those names in the
+zone, pointing at an address the provider may give to another customer, until this play ran: run it
+for such a host too, it finds no instance and withdraws the names.
 
 The model refuses a site in which anything still names the host (a service's `provided_by`, a
 flow, a WireGuard peer, a placement, a dataset mount), so the edit that removes it also removes
@@ -115,6 +118,7 @@ Stays until removed by hand or by an explicit input:
 | The host's records in a public DNS zone | the cloud DNS provider | a set that vanishes from the model stays until the role's `remove` input lists it; no binding feeds that input from the model |
 | The container or VM of a guest | its node | the guest roles loop over the modelled guests only and destroy nothing |
 | The instance and its volumes of a cloud node | the cloud provider | `fundament.cloud.delete_cloud_vm` deletes them and is run on purpose |
+| The dynamic public names of a cloud node | the public DNS zone | `fundament.cloud.delete_cloud_vm` withdraws them, also where the provider holds no instance any more |
 | A mesh peer, setup key or group of a NetBird account | the mesh provider | `mesh_inventory` only reads the account and reports what the model does not derive |
 
 The converge's `--check` of the appliance and of a ufw host reports nothing for an item it no longer

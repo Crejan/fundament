@@ -80,6 +80,34 @@
         - verda_provision_public_ip is not defined
         - cloud_inputs.dns is not none and cloud_inputs.dns.names | length > 0
 
+    # A name of a deleted instance keeps its record, which may point at an address that is another
+    # customer's now: said here, so that a check run does not leave it to a dial.
+    - name: Say which dynamic public names still point somewhere
+      ansible.builtin.include_role:
+        name: fundament.cloud.ionos_dns_record
+        tasks_from: still_points
+      vars:
+        ionos_dns_record_token: "{{ lookup('fundament.core.secret', cloud_inputs.dns.token_ref) }}"
+        ionos_dns_record_zone: "{{ cloud_inputs.dns.zone }}"
+        ionos_dns_record_fqdn: "{{ cloud_name }}"
+      loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'ionos' else [] }}"
+      loop_control:
+        loop_var: cloud_name
+      when: verda_provision_result.order is defined
+
+    - name: Say which dynamic public names still point somewhere (Hetzner)
+      ansible.builtin.include_role:
+        name: fundament.cloud.hetzner_dns_record
+        tasks_from: still_points
+      vars:
+        hetzner_dns_record_token: "{{ lookup('fundament.core.secret', cloud_inputs.dns.token_ref) }}"
+        hetzner_dns_record_zone: "{{ cloud_inputs.dns.zone }}"
+        hetzner_dns_record_fqdn: "{{ cloud_name }}"
+      loop: "{{ cloud_inputs.dns.names if cloud_inputs.dns is not none and cloud_inputs.dns.driver == 'hetzner' else [] }}"
+      loop_control:
+        loop_var: cloud_name
+      when: verda_provision_result.order is defined
+
     - name: Point the dynamic public names at the address
       ansible.builtin.include_role:
         name: fundament.cloud.ionos_dns_record

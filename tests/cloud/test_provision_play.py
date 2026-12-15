@@ -70,6 +70,9 @@ class Provider(ThreadingHTTPServer):
                 record = next(r for r in self.records if r["id"] == path.rsplit("/", 1)[1])
                 record.update(body)
                 return 200, record
+            if method == "DELETE" and path.startswith("/ionos/zones/zone-1/records/"):
+                self.records = [r for r in self.records if r["id"] != path.rsplit("/", 1)[1]]
+                return 200, {}
         if (method, path) == ("POST", "/verda/oauth2/token"):
             return 200, {"access_token": "token"}
         if (method, path) == ("GET", "/verda/volumes"):
@@ -84,6 +87,11 @@ class Provider(ThreadingHTTPServer):
             return 200, [{"location_code": "eu-2", "availabilities": ["small-1"]}]
         if (method, path) == ("GET", "/verda/instances"):
             return 200, self.instances
+        if (method, path) == ("PUT", "/verda/instances") and body["action"] in ("shutdown",
+                                                                               "delete"):
+            if body["action"] == "delete":
+                self.instances = [i for i in self.instances if i["id"] not in body["id"]]
+            return 200, {}
         if (method, path) == ("POST", "/verda/instances"):
             self.instances.append({"id": "inst-1", "hostname": body["hostname"],
                                    "status": "running", "ip": ADDRESS,
@@ -147,11 +155,11 @@ def world(tmp_path: Path):
     server.server_close()
 
 
-def _provision(tmp_path: Path, site: Path, server: Provider, dns_key: str = DNS_KEY,
-               *flags: str) -> subprocess.CompletedProcess[str]:
+def _play(playbook: str, tmp_path: Path, site: Path, server: Provider, dns_key: str,
+          *flags: str) -> subprocess.CompletedProcess[str]:
     values = {"site/provider/dns-host/token": dns_key,
               "site/provider/cloudy/svc/token": CLOUD_KEY}
-    declared = controller_refs(load_site(site))["cloud.provision"]
+    declared = controller_refs(load_site(site))[f"cloud.{playbook}"]
     (tmp_path / "inventory.yml").write_text("all: {}\n")
     (tmp_path / "home").mkdir(exist_ok=True)
     env = {**os.environ, "HOME": str(tmp_path / "home"), "ANSIBLE_NOCOLOR": "1",
@@ -159,7 +167,7 @@ def _provision(tmp_path: Path, site: Path, server: Provider, dns_key: str = DNS_
            "TEST_SLOTS": json.dumps({k: v for k, v in values.items() if k in declared})}
     done = subprocess.run(
         [str(Path(sys.executable).parent / "ansible-playbook"), "-i", "inventory.yml",
-         "fundament.cloud.provision", "-e", f"host={HOST}", "-e", f"fundament_site_dir={site}",
+         f"fundament.cloud.{playbook}", "-e", f"host={HOST}", "-e", f"fundament_site_dir={site}",
          # The play binds no API base for IONOS: the role's default, replaced from outside.
          "-e", f"ionos_dns_record_api_base={server.url}/ionos",
          "-e", "ionos_dns_record_retries=0", *flags],
@@ -167,6 +175,11 @@ def _provision(tmp_path: Path, site: Path, server: Provider, dns_key: str = DNS_
     if "Local RPC server did not start" in done.stdout + done.stderr:
         pytest.skip("ansible-playbook cannot start in the sandbox")
     return done
+
+
+def _provision(tmp_path: Path, site: Path, server: Provider, dns_key: str = DNS_KEY,
+               *flags: str) -> subprocess.CompletedProcess[str]:
+    return _play("provision", tmp_path, site, server, dns_key, *flags)
 
 
 def _writes(server: Provider) -> list[tuple[str, str]]:
@@ -217,9 +230,14 @@ def test_provision_in_check_mode_orders_nothing_and_says_what_it_would_order(wor
                                                                            image, ordered):
     tmp_path, site, server = world
     _edit(site / "hosts" / f"{HOST}.yml", lambda d: d["placement"].update(placed))
+    # The name of an instance that was deleted: its record stays, at an address that is no one's.
+    left = {"id": "rec-old", "name": NAMES[0], "type": "A", "content": "192.0.2.99"}
+    server.records.append(left)
     done = _provision(tmp_path, site, server, DNS_KEY, "--check")
     assert done.returncode == 0, done.stdout + done.stderr
-    assert _writes(server) == [] and server.instances == [] and server.records == []
+    assert _writes(server) == [] and server.instances == [] and server.records == [left]
+    assert f"{NAMES[0]} A still points at 192.0.2.99 though no instance exists" in done.stdout
+    assert f"{NAMES[1]} A still points" not in done.stdout
     for said in ("nothing is ordered", ordered,
                  f"Image {image or server.template}, SSH key automation.",
                  f"OS volume os-{HOST}, 20 GB; data volume data, 100 GB ssd.",
@@ -243,3 +261,34 @@ def test_a_check_run_says_a_stopped_instance_is_offline_and_neither_starts_nor_a
                  f"points {', '.join(NAMES)} (A, zone example.org at ionos)"):
         assert said in done.stdout, (said, done.stdout)
     assert ADDRESS not in done.stdout
+
+
+@pytest.mark.parametrize("instance", [True, False],
+                         ids=["instance deleted", "deleted in the console"])
+def test_a_deleted_instance_leaves_no_public_name(world, instance):
+    """The names are the provider's address for the host: left behind they point at one the
+    provider gives to another customer. A deletion made in the console leaves them until this
+    play ran; the play withdraws them where it finds no instance too."""
+    tmp_path, site, server = world
+    _provision(tmp_path, site, server)
+    if not instance:
+        server.instances.clear()
+    server.asked.clear()
+    records = list(server.records)
+
+    done = _play("delete_cloud_vm", tmp_path, site, server, DNS_KEY, "--check")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _writes(server) == [] and server.records == records
+    assert all(f"{name} A: would withdraw it (it points at {ADDRESS})" in done.stdout
+               for name in NAMES), done.stdout
+
+    done = _play("delete_cloud_vm", tmp_path, site, server, DNS_KEY)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert server.records == [] and server.instances == []
+    assert ("deleted in its console, or by an earlier run" in done.stdout) is not instance, (
+        done.stdout)
+
+    # Nothing is left to withdraw the second time, and that is no error.
+    done = _play("delete_cloud_vm", tmp_path, site, server, DNS_KEY)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "nothing to withdraw" in done.stdout

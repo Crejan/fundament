@@ -8,9 +8,9 @@ IONOS public zone, the tunnel hub's firewall and the golden image of a booked no
 |---|---|
 | `verda_provision` | Creates or finds an instance by hostname, from a controller play |
 | `ionos_dns_zone` | Reconciles the public zone against the model, from a controller play |
-| `ionos_dns_record` | Upserts one dynamic record, from a controller play |
+| `ionos_dns_record` | Upserts or withdraws one dynamic record, from a controller play |
 | `hetzner_dns_zone` | Reconciles a Hetzner zone through community.dns's record-set modules, from `sync_public_dns` |
-| `hetzner_dns_record` | Sets one dynamic record set at Hetzner, from `provision` |
+| `hetzner_dns_record` | Sets or withdraws one dynamic record set at Hetzner, from `provision` and `delete_cloud_vm` |
 | `cloud_hub_firewall` | The hub's own firewall in raw iptables; profile `cloud-hub` |
 | `cloud_node_image` | The substrate of a node's image; profile `cloud-node` |
 | `booking` | The estate's booking service (`python/booking`) on its `cloud-booking` host |
@@ -19,7 +19,7 @@ IONOS public zone, the tunnel hub's firewall and the golden image of a booked no
 | Playbook | Variables | What it does |
 |---|---|---|
 | `provision` | `host` | The instance from its placement, then its dynamic public names |
-| `delete_cloud_vm` | `host` | Deletes the instance and its volumes |
+| `delete_cloud_vm` | `host` | Deletes the instance and its volumes, then withdraws its dynamic public names |
 | `list_cloud_bases` | `provider`, `account` | Prints the base images |
 | `sync_public_dns` | none | Reconciles the public zone |
 | `web_deploy` | `service` | Builds a static site's source and mirrors it onto its web-hosting provider, dry run first |

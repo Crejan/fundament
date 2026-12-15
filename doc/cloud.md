@@ -38,7 +38,7 @@ lookup `fundament.cloud.model`, a thin wrapper over the model: `provision <host>
 The lookup `fundament.core.secret` serves a task on the implicit localhost one thing: a
 `site/provider/...` slot the play's run declares (`fundament_model.controller_refs`;
 [secret-store/ansible.md](secret-store/ansible.md)). `provision` declares the token of every
-placement's account and the public zone's, `build_cloud_node_image` and `delete_cloud_vm` the
+placement's account and the public zone's, `delete_cloud_vm` the same, `build_cloud_node_image` the
 placements' account tokens, `list_cloud_bases` every account's, `sync_public_dns` the public zone's,
 `web_deploy` the deploy keys of the web-hosting targets. The token reaches a role input of a
 controller play, never a host; a converge's gate checks a token only for a host of the run that
@@ -50,8 +50,8 @@ A provider whose `driver` this collection does not ship fails by name before any
 
 | Playbook | Variables | What it does |
 |---|---|---|
-| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge --limit <host>` follows. Billable. With `--check` and no instance yet it says the order and the names, and orders and writes nothing; with an instance that is not running it says its state, and starts and awaits nothing. |
-| `delete_cloud_vm` | `host` | Deletes the instance and every volume; a no-op when absent. |
+| `provision` | `host` | Creates or finds the instance from its placement, guards the address, points its dynamic public names at it; `fundament converge --limit <host>` follows. Billable. With `--check` and no instance yet it says the order and the names, and orders and writes nothing, and for a name the zone still holds it says where it points and that the real run repoints it; with an instance that is not running it says its state, and starts and awaits nothing. |
+| `delete_cloud_vm` | `host` | Deletes the instance and every volume, then withdraws the host's dynamic public names (both zone drivers), so that none points at an address the provider gives to someone else. Where the provider holds no instance (it was deleted in its console, or by an earlier run) it says so and withdraws the names that remain. `--check` reads the zone and says which names it would withdraw. A deletion in the provider's console alone leaves the names in the zone until this play ran. |
 | `list_cloud_bases` | `provider`, `account` | Prints each base image's id and name. |
 | `sync_public_dns` | none | Reconciles the zone against `public_records`; a dynamic record stays with `provision`. A zone with no static record and no withdrawal ends with nothing to do. `--check` reads the zone, writes nothing and says what it would write. |
 | `web_deploy` | `service` | Clones a static site's source at its ref, builds it (`make <target>`), mirrors the dist tree onto its `web-hosting` provider: a dry run whose differences are in the report, then the mirror; `--check` stops after the dry run. |
@@ -101,7 +101,8 @@ A TXT value is the same value bare, quoted whole or as several quoted strings; o
 quoted strings of at most 255. An MX or SRV priority written in front of the value goes into `prio`.
 
 `ionos_dns_record` upserts one record: the imperative path for a dynamic name, after `provision`'s guard (a
-dotted-quad public IPv4, the driver's answer, never a connection address).
+dotted-quad public IPv4, the driver's answer, never a connection address). `tasks_from: absent` withdraws
+it, and `delete_cloud_vm` runs that for each dynamic name of the host; a name with no record is no error.
 Before `provision` orders anything it lists the zones with the token (`tasks_from: zone`): a refused token
 or a zone the account does not hold stops the run with nothing billed. A stop after the order is repeated:
 the instance is found by its name, and a record already written is updated.
@@ -120,7 +121,7 @@ them (`mode` overrides per record); a TTL is the set's; an MX or SRV `prio` join
 first word; deletes only what `remove` names, which the model empties unless the provider sets `deletes`:
 a set by name and type, or the row's `values` out of it, which keeps the siblings and deletes a set left empty.
 A second run plans nothing. `hetzner_dns_record` sets one record set to one value: `provision`'s
-dynamic names. The token is `site/provider/<provider>/token`, the project's Cloud API token.
+dynamic names; `tasks_from: absent` deletes it, as `delete_cloud_vm` does. The token is `site/provider/<provider>/token`, the project's Cloud API token.
 
 ## web_deploy
 

@@ -556,6 +556,15 @@ reach and its site rows, never a product row. A target with product rows only (a
 no such target. The play's hosts are the carrier; the target's host-key lines reach the carrier
 from the seed file. `fundament_play` is the runner's: `-e fundament_play=...` is refused.
 
+**A play that reaches no host.** A playbook whose every play runs on `localhost` and delegates
+nothing (`play.reaches_no_host`, read from the file, never declared by a play) dials no host: a
+host its `-e` values name is data, such as an instance's name at a provider, so it is neither
+probed nor refused for its key, and the hosts a play reaches unnamed (a gateway, the signer) are not
+probed either. Every other play keeps the probe of the hosts it names. A role a play includes is not
+read: a delegation in one still connects, over the run's `ssh_config`, which is strict for a host with
+a committed half or a play target's slot and refuses a changed key at the connection; what that play
+lacks is only the refusal before it starts.
+
 **The controller's slots.** Every play gets `fundament_play.controller_refs`, the provider slots
 its tasks on the controller (the implicit localhost) read, from `fundament_model.controller_refs`:
 the mesh inventory its mesh provider's management token, the cloud plays their accounts' tokens

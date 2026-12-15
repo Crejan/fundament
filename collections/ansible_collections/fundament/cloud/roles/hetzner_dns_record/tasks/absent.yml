@@ -1,0 +1,30 @@
+---
+# Withdraw {{ hetzner_dns_record_fqdn }} {{ hetzner_dns_record_type }}: the name of an instance that is
+# gone must not keep pointing at an address the provider gives to someone else. No record is no error.
+- name: "Assert inputs for {{ hetzner_dns_record_fqdn }}"
+  ansible.builtin.assert:
+    that:
+      - hetzner_dns_record_fqdn | default('') | length > 0
+    fail_msg: "hetzner_dns_record needs hetzner_dns_record_fqdn."
+
+- name: "Read the existing {{ hetzner_dns_record_type }} record set of {{ hetzner_dns_record_fqdn }}"
+  ansible.builtin.include_tasks: current.yml
+
+- name: "Delete {{ hetzner_dns_record_fqdn }} {{ hetzner_dns_record_type }}"
+  community.dns.hetzner_dns_record_set:
+    hetzner_api_token: "{{ hetzner_dns_record_token }}"
+    zone_name: "{{ hetzner_dns_record_zone }}"
+    record: "{{ hetzner_dns_record_fqdn }}"
+    type: "{{ hetzner_dns_record_type }}"
+    on_existing: replace
+    state: absent
+  when: hetzner_dns_record_current | length > 0
+  no_log: true
+
+- name: "DNS result"
+  ansible.builtin.debug:
+    msg: >-
+      {{ hetzner_dns_record_fqdn }} {{ hetzner_dns_record_type }}:
+      {% if hetzner_dns_record_current | length == 0 %}no record set in {{ hetzner_dns_record_zone }}, nothing to withdraw.
+      {% elif ansible_check_mode %}would withdraw it (it points at {{ hetzner_dns_record_current }}).
+      {% else %}withdrawn (it pointed at {{ hetzner_dns_record_current }}).{% endif %}

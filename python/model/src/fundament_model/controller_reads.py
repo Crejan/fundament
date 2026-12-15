@@ -33,7 +33,8 @@ def controller_refs(site: Site) -> dict[str, frozenset[str]]:
         # The placement's account, and the public names it points at the new address.
         "cloud.provision": placed | (public if placed else set()),
         "cloud.build_cloud_node_image": placed,
-        "cloud.delete_cloud_vm": placed,
+        # The placement's account, and the public names it withdraws.
+        "cloud.delete_cloud_vm": placed | (public if placed else set()),
         "cloud.list_cloud_bases": {account_token_ref(n, a) for n in kinds.get("cloud", ())
                                    for a in site.info.providers[n].get("accounts") or {}},
         "cloud.sync_public_dns": public,
