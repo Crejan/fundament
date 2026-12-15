@@ -6,6 +6,8 @@ storage, an encrypted volume and two guests, one of them behind a published port
 from __future__ import annotations
 
 from fundament_model import role_list
+from fundament_model.bindings import bind_cloud_hub_firewall
+from fundament_model.resolve import host_addresses, site_addresses
 
 HUB = "anchor1"
 
@@ -99,3 +101,23 @@ def test_a_cloud_hubs_roles_each_find_what_an_earlier_one_left(copy):
     install = order.index("fundament.virt.proxmox_install")
     assert order[install + 1] == "fundament.virt.proxmox"
     assert order[-1] == "fundament.cloud.cloud_hub_listener_check"
+
+
+def test_a_rented_vm_with_guests_states_its_way_out_as_an_interface_and_no_provider_address_enters_a_rule(  # noqa: E501
+        copy):
+    """The hub names the provider-assigned port its default route leaves by and holds no
+    attachment, so no address of the provider's network is in the model for a rule to carry;
+    the guests' masquerade and the hub's guest egress rule take that port."""
+    _hub(copy)
+    hub = copy.data(f"hosts/{HUB}.yml")
+    hub["default_route"] = "eth0"
+    copy.write(f"hosts/{HUB}.yml", hub)
+    for segment in ("uplink", "admin"):
+        rows = copy.data(f"attachments/{segment}.yml")
+        copy.write(f"attachments/{segment}.yml",
+                   {k: v for k, v in rows.items() if v.get("owner") != HUB})
+    copy.replace("services.yml", "segments: [uplink]\nanchor:", "segments: [remote]\nanchor:")
+    site = copy.load()
+    (row,) = bind_cloud_hub_firewall(site, HUB)["cloud_hub_firewall_guest_egress"]
+    assert row == {"source": "198.51.100.224/28", "out_interface": "eth0"}
+    assert not [a for a in host_addresses(site_addresses(site), HUB) if a.interface == "eth0"]

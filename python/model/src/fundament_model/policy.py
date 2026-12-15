@@ -49,7 +49,7 @@ from .entities import (
     WireguardPeer,
 )
 from .errors import ModelError
-from .hostnet import default_of
+from .hostnet import default_interface, default_of
 from .memo import per_site
 from .query import endpoint_segments, providers
 from .relations import atoms, within
@@ -564,14 +564,13 @@ def egress(site: Site, segment: str) -> str | None:
 def _masquerades(site: Site, host: str) -> list[Nat]:
     """Every backend segment the host gateways with `masquerade`, out of its default route."""
     addrs = site_addresses(site)
-    out_rec = default_of(site, site.hosts[host], addrs)
+    out_interface = default_interface(site, site.hosts[host], addrs)
     out = []
     for seg in site.segments.values():
         rec = router(site, addrs, seg.name)
         if seg.masquerade and rec is not None and rec.owner == host:
             out.append(Nat("masquerade", seg.name, str(seg.prefix),
-                           out_rec.interface if out_rec else None,
-                           None, None, None, None, None, None))
+                           out_interface, None, None, None, None, None, None))
     return out
 
 

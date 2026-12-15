@@ -120,6 +120,19 @@ def default_of(site: Site, host: Host, addrs: list[Address]) -> Address | None:
     return static[0] if len(static) == 1 else None
 
 
+def default_interface(site: Site, host: Host, addrs: list[Address]) -> str | None:
+    """The interface the default route leaves by: the declared attachment's, else, on a
+    rented VM, the provider-assigned port `default_route` names. The provider's address and
+    gateway are never the model's, so a VM states its way out as that interface alone."""
+    rec = default_of(site, host, addrs)
+    if rec is not None:
+        return rec.interface
+    if host.kind == "cloud_vm" and host.default_route is not None \
+            and address_source(site, host.name).get(host.default_route) == PROVIDER_ASSIGNED:
+        return host.default_route
+    return None
+
+
 def check_network(site: Site, addrs: list[Address]) -> list[str]:
     """What only resolved addresses show: appliance keys, far ends, peers, routes, the
     default route and the uplink."""
@@ -172,9 +185,12 @@ def check_network(site: Site, addrs: list[Address]) -> list[str]:
                                 "its segments")
         candidates = gatewayed(site, addrs, host.name)
         if host.default_route is not None:
-            if not any(a.segment == host.default_route for a in candidates):
+            if not any(a.segment == host.default_route for a in candidates) \
+                    and default_interface(site, host, addrs) is None:
                 problems.append(f"{where}: default_route {host.default_route} is no segment "
-                                "the host holds an address on behind a gateway")
+                                "the host holds an address on behind a gateway"
+                                + (", nor a provider-assigned port of the VM"
+                                   if host.kind == "cloud_vm" else ""))
         elif len({a.segment for a in candidates if a.static}) > 1:
             problems.append(f"{where}: static attachments on "
                             f"{', '.join(sorted({a.segment for a in candidates if a.static}))} "

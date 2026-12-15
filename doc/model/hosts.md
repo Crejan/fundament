@@ -198,6 +198,13 @@ has one anyway, a flagged uplink with a static address needs it said.
 2. the uplink's lease;
 3. the one static attachment behind a gateway.
 
+A `cloud_vm` may instead name in `default_route` a port that has no attachment (the port
+the provider assigns an address to): its way out is then that interface alone, with no
+segment, prefix, gateway or address, since the provider's network is never a model value.
+The interface either form leaves by is the one a masquerade the VM performs for its guests (a
+cloud hub) and the hub firewall's guest egress rule take. A name
+that is a segment of the site is the segment.
+
 A host with static attachments on two gatewayed segments must declare
 `default_route`: the model refuses to guess between them. `routes(site,
 host)` gives the declared extra routes; each gateway lies on one of the

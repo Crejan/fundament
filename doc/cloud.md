@@ -391,6 +391,7 @@ credential from the token file the settings name. A new source is one adapter an
 | `storage.yml` volume on a cloud host | row | At most one data volume, created with the instance |
 | `cloud.yml` `templates` | rows | Registry rows, names under `image_prefix` |
 | Class `cloud-hub` on the anchor; `listen_port` on its WireGuard interface; its attachment on a `vpn` or `node-tunnel` segment | host fields | What the hub's firewall derives from |
+| `default_route` on a cloud hub that carries guests: the provider-assigned port, with no attachment | host field | The interface the guests' masquerade and the guest egress rule take; no provider address is in the model ([model/hosts.md](model/hosts.md#uplink-and-default-route)) |
 | The estate in `cloud.yml`, flows from the tunnel segment | map, flows | The node pool and the paths through the hub |
 | `admin-sources` in `policy.yml`; a flow admitting the scraper to the metrics port | group, flow | Who reaches nodes and metrics through the hub |
 | A host of class `cloud-node`, the builder: `placement` with `location: auto`, `spot: true`, an `image` by name, a large OS volume; an attachment on a tunnel segment | host | Bake target; instance type is ignored under autoselect; class values for its roles |
