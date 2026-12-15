@@ -306,9 +306,12 @@ def _assert_locked_versions(python: Path) -> None:
                          capture_output=True, text=True, check=True)
     installed = {canonicalize_name(name): version for name, version in json.loads(out.stdout)}
     assert {"fundament-cli", "ansible-core", "cryptography", "zensical"} <= set(installed)
+    # The product's own packages take the product's version, which the lock does not repeat.
+    product = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
     locked: dict[str, set[str]] = {}
     for package in tomllib.loads((ROOT / "uv.lock").read_text())["package"]:
-        locked.setdefault(canonicalize_name(package["name"]), set()).add(package["version"])
+        locked.setdefault(canonicalize_name(package["name"]), set()).add(
+            package.get("version", product))
     assert {n: v for n, v in installed.items() if v not in locked.get(n, set())} == {}
 
 

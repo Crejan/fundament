@@ -107,7 +107,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | Realm | EXAMPLE.NET |
 | Domain | example.net |
 | Accounts | local: people become local users on each host (words of this page: the terms page) |
-| Release | 0.6, pinned in `site.yml` ([operations](operations.md#the-release-pin)) |
+| Release | 0.7, pinned in `site.yml` ([operations](operations.md#the-release-pin)) |
 
 ## This tree
 
@@ -370,7 +370,7 @@ controller-side one of a collection the site runs. Each runs as
 
 ## The release pin
 
-The site is written against release 0.6, stated as `release:` in `site.yml`. Every
+The site is written against release 0.7, stated as `release:` in `site.yml`. Every
 command refuses another major.minor. Moving it: Move the release pin (`operate/repin.md`).
 
 ## The rule set and policy.lock

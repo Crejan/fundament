@@ -34,7 +34,7 @@ def test_version_from_metadata(capsys):
 
     assert fundament_cli.main(["--version"]) == 0
     assert capsys.readouterr().out.strip() == \
-        f"fundament {version('fundament-cli')} (a source tree, no build commit)"
+        f"fundament {version('fundament-cli')} (not a release: a source tree, no build commit)"
 
 
 def test_a_site_given_the_old_way_is_refused(tmp_path, monkeypatch, capsys):

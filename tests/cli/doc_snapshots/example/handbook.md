@@ -121,7 +121,7 @@ page. What only a person knows is in [the site's own pages](#the-sites-own-pages
 | Realm | EXAMPLE.ORG |
 | Domain | example.org |
 | Accounts | directory: people and groups live in a directory service of the site (words of this page: [the terms page](product/model/terms.md)) |
-| Release | 0.6, pinned in `site.yml` ([operations](operations.md#the-release-pin)) |
+| Release | 0.7, pinned in `site.yml` ([operations](operations.md#the-release-pin)) |
 | Contact | hostmaster@example.org |
 
 ## This tree
@@ -407,7 +407,7 @@ controller-side one of a collection the site runs. Each runs as
 
 ## The release pin
 
-The site is written against release 0.6, stated as `release:` in `site.yml`. Every
+The site is written against release 0.7, stated as `release:` in `site.yml`. Every
 command refuses another major.minor. Moving it: [Move the release pin](product/operate/repin.md).
 
 ## The rule set and policy.lock

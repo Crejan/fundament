@@ -64,6 +64,7 @@ def test_the_wheel_carries_the_build_of_the_roles(tmp_path):
 
 def _tree(tmp_path: Path, roles: str | None) -> Path:
     """The model package and the collections in the repository's layout."""
+    shutil.copy(ROOT / "pyproject.toml", tmp_path / "pyproject.toml")  # the version's home
     model = tmp_path / "python" / "model"
     shutil.copytree(MODEL, model, ignore=shutil.ignore_patterns(
         "roles.yml", "__pycache__", "dist", "build"))
