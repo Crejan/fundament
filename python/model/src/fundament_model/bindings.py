@@ -1413,15 +1413,32 @@ def bind_incus_host(site: Site, host: str) -> dict[str, Any]:
     }
 
 
+def _volume_units(site: Site, host: str) -> dict[str, list[str]]:
+    """The systemd unit that starts a guest, to the volume mounts it binds. A Proxmox node starts
+    each container as its own unit, so one guest waits for its volume and the rest do not; Incus
+    starts every instance from its one daemon, so the daemon waits."""
+    incus = "incus-host" in site.hosts[host].classes
+    units: dict[str, set[str]] = {}
+    for name in guests_on(site, host, "container"):
+        spec = guest(site, name)
+        mounts = {m.host_path for m in spec.mounts if m.source.startswith("volume ")}
+        if mounts:
+            unit = "incus.service" if incus else f"pve-container@{spec.vmid}.service"
+            units.setdefault(unit, set()).update(mounts)
+    return {unit: sorted(mounts) for unit, mounts in units.items()}
+
+
 def bind_guest_volumes(site: Site, host: str) -> dict[str, Any]:
     """The host's LUKS volumes with their slots (refs: only the volume block resolves them) and
-    the directories each hands to guests: one binding for the Proxmox node and the Incus host."""
+    the directories each hands to guests: one binding for the Proxmox node and the Incus host.
+    Also the units that start the guests, each with the mounts it must not start without."""
     require_host(site, host)
     return {"guest_volumes_volumes": {
         v.name: {"mount": v.mount, "size": v.size, "device": v.device or "",
                  "slot": f"host/{host}/luks-{v.name}",
                  "subdirs": sorted({r.subdir for r in v.mounts if r.subdir})}
-        for v in volumes_on(site, host)}}
+        for v in volumes_on(site, host)},
+        "guest_volumes_units": _volume_units(site, host)}
 
 
 def bind_incus_container(site: Site, host: str) -> dict[str, Any]:

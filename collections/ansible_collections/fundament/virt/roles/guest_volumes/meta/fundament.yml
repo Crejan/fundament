@@ -2,3 +2,4 @@
 # Options the profile row's binding (bind_guest_volumes) alone sets; no level may.
 bound:
   - guest_volumes_volumes
+  - guest_volumes_units

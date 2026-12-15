@@ -1,0 +1,5 @@
+# Managed by fundament.virt.guest_volumes: this unit does not start unless these mounts are up.
+[Unit]
+{% for path in guest_volumes_unit.value %}
+RequiresMountsFor={{ path }}
+{% endfor %}

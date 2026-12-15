@@ -267,7 +267,8 @@ directory is its manager's: `lxc_container` (`pct set -mpN`, numbered by path li
 `incus_container` (a disk device).
 
 Inputs, bound: `guest_volumes_volumes` (`bind_guest_volumes`: per volume the mount, the size in GiB, the
-device, the key's slot `host/<host>/luks-<name>` and the subdirectories).
+device, the key's slot `host/<host>/luks-<name>` and the subdirectories) and `guest_volumes_units` (per start
+unit, `pve-container@<vmid>.service` or `incus.service`, the volume mounts it requires).
 
 What the site states. On a rented VM that is no Incus host (a Proxmox hub of class `cloud-hub`) the volume
 is a `storage.yml` row, `volumes: {data: {host: hub, mount: /srv/data, size: 100, mounts: [{host: guest, path:
@@ -282,6 +283,15 @@ Traps:
   From Debian 13 and Ubuntu 26.04 the generator (`systemd-cryptsetup-generator`) is in the package
   `systemd-cryptsetup`, which `systemd` only recommends, so an image may lack it and the volume stays
   closed with nothing failing (`nofail`); the role installs the package where the file is missing.
+- **A guest never starts on a volume that did not open.** Both lines say `nofail` so the host (no console)
+  boots on, which alone would let a guest start on the empty mountpoint and write onto the unencrypted root
+  disk. The start unit of each guest carries `RequiresMountsFor=` the volume's mount, so the start fails
+  with `Dependency failed` and the mount unit named (`pct start` says only that `systemctl start
+  pve-container@<vmid>` failed; `journalctl -u pve-container@<vmid>` and `systemctl status` of the mount
+  unit say why; `journalctl -u cryptsetup@<volume>` says why the volume did not open). Only the guests that
+  bind a volume wait for it, and the host and the other guests are untouched. On an Incus host the one
+  daemon starts every instance, so the daemon (`incus.service`) waits and no instance starts. A guest
+  that stops binding a volume loses its drop-in at the next converge.
 - **The key is on the root disk**, so the volume protects a detached or snapshotted disk, not a running VM.
 - **The directories are root-owned here and left alone.** An unprivileged container on a Proxmox node needs
   the directory to be its root's (uid 100000, or the idmap's): `lxc_container` sets that for a `shift` mount

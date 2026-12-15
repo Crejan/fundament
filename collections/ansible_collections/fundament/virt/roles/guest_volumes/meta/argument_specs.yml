@@ -13,3 +13,9 @@ argument_specs:
         default: {}
         description: Volume name to {mount, size, device, slot, subdirs}; size in GiB, device
           empty unless stated, slot is the key's ref. Bound.
+      guest_volumes_units:
+        type: dict
+        default: {}
+        description: The systemd unit that starts guests (`pve-container@<vmid>.service` on a
+          Proxmox node, `incus.service` on an Incus host) to the volume mounts it must not start
+          without. Bound.

@@ -453,7 +453,10 @@ def test_a_guests_encrypted_directory_is_opened_by_its_host_only(copy):
     assert bind_guest_volumes(site, "hv1")["guest_volumes_volumes"] == {"vault-data": {
         "mount": "/srv/vault", "size": 20, "device": "", "slot": "host/hv1/luks-vault-data",
         "subdirs": ["files"]}}
-    [mount] = [m for m in bind_lxc_container(site, "hv1")["lxc_container_guests"]["store"]["mounts"]
-               if m["dest"] == "/srv/vault"]
+    guests = bind_lxc_container(site, "hv1")["lxc_container_guests"]
+    # The guest's own start unit requires the mount: a volume that did not open fails that start.
+    assert bind_guest_volumes(site, "hv1")["guest_volumes_units"] == {
+        f"pve-container@{guests['store']['vmid']}.service": ["/srv/vault"]}
+    [mount] = [m for m in guests["store"]["mounts"] if m["dest"] == "/srv/vault"]
     assert (mount["src"], mount["dest"], mount["shift"], mount["owner"]) == (
         "/srv/vault/files", "/srv/vault", True, 100000)

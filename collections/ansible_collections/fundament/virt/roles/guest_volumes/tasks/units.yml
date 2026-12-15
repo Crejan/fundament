@@ -1,0 +1,57 @@
+---
+# Nothing orders a guest's start after its volume's mount where the volume fails to open: the mount
+# and the crypttab line say `nofail`, so local-fs.target goes on after the device timeout and the
+# unit that starts the guests (`pve-container@N` has no default dependencies at all) runs against
+# an empty directory under the mountpoint. RequiresMountsFor= is the one thing that turns a failed
+# mount into a guest that does not start: the start job fails with the mount unit named, and the
+# host and every guest without such a mount carry on.
+- name: Name the drop-ins the units already carry
+  ansible.builtin.find:
+    paths: /etc/systemd/system
+    patterns: fundament-volumes.conf
+    recurse: true
+    depth: 2
+  register: _guest_volumes_dropins
+  check_mode: false
+
+# A guest that left the volume, or a volume no guest binds any more, must not keep a unit waiting
+# on a mount (a volume that is gone would fail the start for good).
+- name: Remove the drop-ins of units that no longer bind a volume
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ _guest_volumes_dropins.files | map(attribute='path') | list
+            | difference(guest_volumes_units | dict2items | map(attribute='key')
+                         | map('regex_replace', '^(.*)$', '/etc/systemd/system/\\1.d/fundament-volumes.conf')
+                         | list) }}"
+  register: _guest_volumes_removed
+
+- name: The directory of each drop-in
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ guest_volumes_unit.key }}.d"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: "{{ guest_volumes_units | dict2items }}"
+  loop_control:
+    loop_var: guest_volumes_unit
+    label: "{{ guest_volumes_unit.key }}"
+
+- name: The mounts a unit must not start without
+  ansible.builtin.template:
+    src: volumes.conf.j2
+    dest: "/etc/systemd/system/{{ guest_volumes_unit.key }}.d/fundament-volumes.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: "{{ guest_volumes_units | dict2items }}"
+  loop_control:
+    loop_var: guest_volumes_unit
+    label: "{{ guest_volumes_unit.key }}"
+  register: _guest_volumes_written
+
+- name: Have systemd read the drop-ins
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: _guest_volumes_written is changed or _guest_volumes_removed is changed

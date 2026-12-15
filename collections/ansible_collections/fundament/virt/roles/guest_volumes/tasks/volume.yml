@@ -10,7 +10,7 @@
     state: present
 
 # The crypttab line below is unlocked at boot by this generator, and without it the volume stays
-# closed after a reboot with nothing failing (`nofail`). Debian from 13 and Ubuntu from 26.04 ship
+# closed after a reboot with nothing failing (`nofail`; units.yml keeps the guests off the empty mountpoint). Debian from 13 and Ubuntu from 26.04 ship
 # it in systemd-cryptsetup, which systemd merely recommends, so an image may lack it; a release
 # that carries it in systemd has the file, and the package is not asked for.
 - name: Look for the crypttab generator

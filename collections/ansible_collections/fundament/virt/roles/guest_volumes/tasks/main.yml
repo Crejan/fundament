@@ -8,3 +8,6 @@
   vars:
     _mapper: "{{ guest_volumes_volume.key }}"
     _keyfile: "/root/.{{ guest_volumes_volume.key }}-luks.key"
+
+- name: The guests start only on a mounted volume
+  ansible.builtin.include_tasks: units.yml
