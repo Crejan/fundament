@@ -685,6 +685,16 @@ product-wide outputs are recorded once; until they are, no default switches anyt
 The runtime, one pool, one managed NAT bridge re-applied every run, and the source limit of each forward
 through the host.
 
+Where Incus comes from. The Incus project's own package repository (`pkgs.zabbly.com/incus/<line>`, the
+packager the project's install page names for Debian and Ubuntu), never the distribution's package: Debian
+13 and Ubuntu carry their own builds of different age, and the project supports its own. The line is an LTS
+series, `incus_host_line`: `lts-6.0` or `lts-7.0`; the feature line and the daily builds are not offered. The
+source is `fundament.linux.apt_source` with the host's `distribution_release` as suite, and the signing key
+is fetched from the project and refused unless its text has the sha256 pinned in the role (its fingerprint
+is the one the project's page names). A host that has the distribution's Incus keeps it, as `apt` installs
+nothing already present: a site's repin installs the project's packages over it (`apt install incus
+incus-client`, its versions carry an epoch). A dry run of a host without the source announces the install.
+
 Inputs, bound: `incus_host_bridge` (the bridge on the host's `backend` segment; none refuses the host),
 `incus_host_forward_limits` (each forward through the host whose `from` is not `any`:
 its listen address, protocol, port and IPv4 source prefixes as they arrive at the host: a source the
@@ -821,6 +831,7 @@ Role options a site may set; every other input is bound:
 | `proxmox_vm_cloud_user` | str | `root` | class | The account Proxmox's drive creates |
 | `proxmox_vm_install_retries` | int | `120` | class | Polls, 30 s apart, for an unattended install |
 | `incus_host_packages` | list | `incus`, `incus-client` | class | The runtime's packages |
+| `incus_host_line` | str | `lts-6.0` | class | The Incus repository's LTS line, `lts-6.0` or `lts-7.0` |
 | `incus_host_storage_pool` | str | `default` | class | The pool's name |
 | `incus_host_storage_driver` | str | `dir` | class | The pool's driver |
 | `incus_host_bridge_ipv6` | str | `none` | class | The bridge's `ipv6.address` |

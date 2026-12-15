@@ -7,6 +7,14 @@
     that: (apt_source_key_url | length > 0) != (apt_source_keyring | length > 0)
     fail_msg: "{{ apt_source_name }}: name the vendor's key URL or a keyring on the host, one"
 
+- name: "Refuse a key checksum of {{ apt_source_name }} that is no sha256 or has no key URL"
+  ansible.builtin.assert:
+    that:
+      - >-
+        apt_source_key_sha256 | length == 0
+        or (apt_source_key_sha256 is match('[0-9a-f]{64}\\Z') and apt_source_key_url | length > 0)
+    fail_msg: "{{ apt_source_name }}: a key checksum is 64 hex digits and pins the key at the key URL"
+
 - name: "Name the keyring of {{ apt_source_name }}"
   ansible.builtin.set_fact:
     _apt_source_keyring: >-
@@ -59,6 +67,15 @@
   register: _apt_source_key_text
   check_mode: false
   when: apt_source_key_url | length > 0
+
+# The pin is the product's: a key the vendor rotates is a change of the product, not of a run.
+- name: "Refuse a signing key of {{ apt_source_name }} that is not the pinned one"
+  ansible.builtin.assert:
+    that: _apt_source_key_text.content | hash('sha256') == apt_source_key_sha256
+    fail_msg: >-
+      {{ apt_source_name }}: the key at {{ apt_source_key_url }} is not the pinned one (sha256
+      {{ _apt_source_key_text.content | hash('sha256') }}, pinned {{ apt_source_key_sha256 }})
+  when: apt_source_key_url | length > 0 and apt_source_key_sha256 | length > 0
 
 - name: "Write the signing key of {{ apt_source_name }}"
   ansible.builtin.copy:

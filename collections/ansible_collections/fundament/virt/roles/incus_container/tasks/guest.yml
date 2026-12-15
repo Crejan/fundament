@@ -24,7 +24,7 @@
   register: _ct_list
   changed_when: false
   check_mode: false
-  when: not (ansible_check_mode and incus_container_install is changed)
+  when: not (ansible_check_mode and not incus_container_client.stat.exists)
 
 # The list is skipped only in that dry run: the guest is to be created.
 - name: "Note whether {{ _ct.name }} exists"

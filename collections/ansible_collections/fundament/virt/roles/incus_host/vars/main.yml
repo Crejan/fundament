@@ -1,0 +1,8 @@
+---
+# The Incus project's repository (its packager's, pkgs.zabbly.com) and the pin of its signing
+# key, fingerprint 4EFC 5906 96CB 15B8 7C73 A3AD 82CC 8797 C838 DCFD, which the project's
+# install page names. A rotated key is a change of the product: the new text is compared with
+# the fingerprint there, then pinned here.
+incus_host_repository_url: https://pkgs.zabbly.com/incus
+incus_host_key_url: https://pkgs.zabbly.com/key.asc
+incus_host_key_sha256: f1adb44fdf82083f983a392b5b406d34e473dce3d66a51de3118cdc1f51d3f87

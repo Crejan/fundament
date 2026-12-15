@@ -229,7 +229,7 @@ def _one(tmp: Path, role: str, state: dict, *args: str):
         "_family": yaml.safe_load((ROLES / role / "vars/main.yml").read_text())
         [f"{role}_family"]["debian"],
         f"{role}_automation_key": KEY,
-        "incus_container_install": {"changed": False},  # main.yml's, for a node with Incus
+        "incus_container_client": {"stat": {"exists": True}},  # main.yml's, for a node with Incus
     }
     return _converge(tmp, role, "guest.yml", variables, state, *args)
 

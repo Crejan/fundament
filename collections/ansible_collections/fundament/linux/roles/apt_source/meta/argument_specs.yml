@@ -45,6 +45,11 @@ argument_specs:
         default: ""
         description: The vendor's signing key, fetched to /etc/apt/keyrings/<name>.asc.
           This or apt_source_keyring.
+      apt_source_key_sha256:
+        type: str
+        default: ""
+        description: The sha256 of the text at apt_source_key_url (64 hex digits). Set, the
+          run refuses any other key before it writes it; empty takes the key as the vendor serves it.
       apt_source_keyring:
         type: str
         default: ""

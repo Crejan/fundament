@@ -4,7 +4,8 @@ argument_specs:
   main:
     short_description: An Incus host on a plain VM
     description:
-      - The runtime, one storage pool, one managed NAT bridge re-asserted every run, and the source
+      - The runtime from the Incus project's own package repository (never the distribution's),
+        one storage pool, one managed NAT bridge re-asserted every run, and the source
         limit of a forward through it. The part Proxmox ships as a distribution and a provider VM
         does not.
     options:
@@ -28,6 +29,12 @@ argument_specs:
         elements: str
         default: [incus, incus-client]
         description: The runtime's packages.
+      incus_host_line:
+        type: str
+        default: lts-6.0
+        choices: [lts-6.0, lts-7.0]
+        description: The Incus project's repository line, a long-term-support series. The
+          feature line and the daily builds are not offered.
       incus_host_storage_pool:
         type: str
         default: default

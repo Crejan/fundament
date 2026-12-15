@@ -4,6 +4,7 @@ incus_host_bridge: {}
 incus_host_forward_limits: []
 incus_host_limit_packages: [iptables, netfilter-persistent, iptables-persistent]
 incus_host_packages: [incus, incus-client]
+incus_host_line: lts-6.0
 incus_host_storage_pool: default
 incus_host_storage_driver: dir
 incus_host_bridge_ipv6: none

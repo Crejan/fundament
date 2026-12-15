@@ -10,6 +10,7 @@ In the sandbox ansible-playbook starts only with TMPDIR under /tmp/claude."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -131,6 +132,7 @@ GUEST = {"name": "box", "hostname": "box", "os_family": "debian", "firewall": []
 
 @pytest.mark.parametrize("installed", [False, True], ids=["fresh", "installed"])
 def test_a_dry_run_of_an_incus_node(tmp_path, installed):
+    libraries = ["python3-debian", "python3-apt"]  # apt_source's, in the host's own sources
     packages = ["incus", "incus-client", "iptables", "netfilter-persistent", "iptables-persistent"]
     variables = {
         "incus_host_bridge": {"name": "br0", "ipv4": "192.0.2.1/24"},
@@ -138,12 +140,21 @@ def test_a_dry_run_of_an_incus_node(tmp_path, installed):
                                        "sources": ["192.0.2.64/26"]}],
         "incus_container_guests": {"box": GUEST, "second": {**GUEST, "name": "second"}},
         "incus_container_automation_key": "ssh-ed25519 AAAAexample automation",
-        "stand_in_host": {"installed": packages if installed else [], "offered": packages},
+        # A fresh host's apt knows no incus: a dry run writes no source.
+        "stand_in_host": {"installed": libraries + packages if installed else libraries,
+                          "offered": libraries + (packages if installed else packages[2:])},
     }
     answers = {"incus storage list --format json": '[{"name": "default"}]',
                "incus list --format csv --columns n": ""} if installed else {}
-    done, asked = _dry_run(tmp_path, INCUS, variables, answers,
-                           {"/usr/sbin/iptables-save": str(tmp_path / "no-iptables-save")})
+    done, asked = _dry_run(
+        tmp_path, INCUS, variables, answers,
+        {"/usr/sbin/iptables-save": str(tmp_path / "no-iptables-save"),
+         "/usr/bin/incus": str(tmp_path / "bin" / "incus" if installed else tmp_path / "no-incus"),
+         "{{ ansible_facts['distribution_release'] }}": "trixie",  # no facts are gathered
+         # The stand-in's uri returns the text "key", whatever the vendor serves.
+         '"{{ incus_host_key_sha256 }}"': f'"{hashlib.sha256(b"key").hexdigest()}"',
+         "fundament.linux.apt_source\n": "apt_source\n"},
+        included=("linux.apt_source",))
     assert done.returncode == 0, done.stdout + done.stderr
     assert asked == (["incus storage list --format json",
                       *["incus list --format csv --columns n"] * 2] if installed else []), asked

@@ -1,24 +1,47 @@
 ---
+# incus_host: the Incus project's own repository, never the distribution's package: the
+# distribution's Incus lags the project's LTS line and differs between Debian and Ubuntu. A host
+# that has the distribution's package keeps it (state present) until a site's repin installs the
+# project's: its versions carry an epoch, so apt takes them over the distribution's.
+- name: Add the Incus project's package repository
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: zabbly-incus
+    apt_source_uris: ["{{ incus_host_repository_url }}/{{ incus_host_line }}"]
+    apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
+    apt_source_components: [main]
+    apt_source_key_url: "{{ incus_host_key_url }}"
+    apt_source_key_sha256: "{{ incus_host_key_sha256 }}"
+
+- name: Look for the client
+  ansible.builtin.stat:
+    path: /usr/bin/incus
+  register: _incus_host_client
+
+# A dry run writes no source, so apt knows no incus on a host without one and would fail the
+# run: there the install is announced instead. A client that is there is asked as before.
 - name: Install Incus
   ansible.builtin.apt:
     name: "{{ incus_host_packages }}"
     state: present
-    update_cache: true
+    cache_valid_time: 3600
   register: incus_host_install
+  when: not (ansible_check_mode and apt_source_changed and not _incus_host_client.stat.exists)
 
 - name: Say what the real run does after the install
   ansible.builtin.debug:
     msg: >-
       check mode: Incus is not installed yet; the real run starts it and initialises its
       storage pool, bridge and default profile
-  when: ansible_check_mode and incus_host_install is changed
+  when: ansible_check_mode and (incus_host_install is changed or incus_host_install is skipped)
 
 - name: Enable and start the Incus daemon
   ansible.builtin.systemd:
     name: incus.service
     enabled: true
     state: started
-  when: not (ansible_check_mode and incus_host_install is changed)
+  when: not (ansible_check_mode and (incus_host_install is changed or incus_host_install is skipped))
 
 # `incus admin init --preseed` refuses an initialised daemon rather than converging it. The list,
 # not `storage show`: show exits 1 for a missing pool as for every other failure.
@@ -28,7 +51,7 @@
   register: _incus_host_pools
   changed_when: false
   check_mode: false
-  when: not (ansible_check_mode and incus_host_install is changed)
+  when: not (ansible_check_mode and (incus_host_install is changed or incus_host_install is skipped))
 
 # Each command below is announced by the debug before it, on the same condition.
 - name: Say that the real run initialises Incus
