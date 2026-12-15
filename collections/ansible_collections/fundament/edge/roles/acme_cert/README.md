@@ -1,7 +1,8 @@
 # acme_cert
 
 The consumer of a `share` delivery: checks the certificate under the mount and installs a path
-unit that reloads the service's units when it changes.
+unit that reloads the service's units when it changes. The certificate is listed for
+`fundament-cert-expiry` (`certs.d/acme-cert.paths`).
 
 Inputs: bound (`edge.certificates`): `acme_cert_dir`, the mount the virt layer derives
 (`guests.guest_mounts`, a read-only row with the certificate's directory as `subdir`);

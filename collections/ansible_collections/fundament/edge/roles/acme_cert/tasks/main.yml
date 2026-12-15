@@ -22,6 +22,22 @@
       at {{ acme_cert_dir }} and that the issuer has run: converge the issuer first.
   when: not acme_cert_stat.stat.exists
 
+- name: Create the watch directory
+  ansible.builtin.file:
+    path: /etc/fundament/certs.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Watch the certificate for expiry
+  ansible.builtin.template:
+    src: certs.paths.j2
+    dest: /etc/fundament/certs.d/acme-cert.paths
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Deploy acme-cert-reload service
   ansible.builtin.template:
     dest: /etc/systemd/system/acme-cert-reload.service

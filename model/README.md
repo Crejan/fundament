@@ -700,8 +700,7 @@ auth, listen address, the type's default locations, rate paths and root
 redirect), `certificates(site)` (per consumer host: primary,
 SANs with every alias and redirect, delivery, issuer, units),
 `public_records(site)` (an estate's anchor endpoint as a record with no value
-and `dynamic: <host>`, which the public-dns driver fills), `cert_probes(site)`
-(every public publication name, on its own port, else 443). A command account
+and `dynamic: <host>`, which the public-dns driver fills). A command account
 `at: push-consumers` lives on the hosts a
 certificate is pushed to.
 

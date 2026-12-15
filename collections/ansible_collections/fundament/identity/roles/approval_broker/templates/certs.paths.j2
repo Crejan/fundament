@@ -1,0 +1,5 @@
+# {{ ansible_managed }}: watched by fundament-cert-expiry.
+{{ approval_broker_private_dir }}/broker-cert.pub
+{% for person in approval_broker_certified %}
+{{ approval_broker_certificates_dir }}/{{ person.file }}
+{% endfor %}

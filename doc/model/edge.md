@@ -136,8 +136,7 @@ takes none and its certificate stays in the store.
 
 `certificates(site)` gives, per consumer host, the primary name, the SANs
 (every alias and every redirect name the proxy answers), the delivery, the
-issuer and the units. `cert_probes(site)` lists a probe for every name
-the public zone answers for a publication, on the publication's own port, else 443.
+issuer and the units.
 
 ## Providers
 

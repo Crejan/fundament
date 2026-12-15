@@ -11,7 +11,8 @@ host's pair from the site CA (`fundament.linux.host_tls`): the drop-in `tls.conf
 to the unit with `LoadCredential=`, the settings name it under `/run/credentials/page.service/`
 and the certificate in place. One handler chain: `page check` as `page-svc` in a transient unit
 given the same credential (`/etc/page/check.json`, the settings but that path), restart,
-`page status` until it answers, exit 0 with the directory loaded.
+`page status` until it answers, exit 0 with the directory loaded. The broker's and the persons'
+certificates are listed for `fundament-cert-expiry` (`certs.d/approval-broker.paths`).
 
 On a site with a directory the role writes no `directory.json`: it sets up the kit's
 `fundament-approval-directory`, runs it once where the sync changed or the file is missing, and

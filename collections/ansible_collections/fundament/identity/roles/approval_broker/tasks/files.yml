@@ -175,6 +175,22 @@
                       | map('regex_replace', '^', '/etc/page/certificates/') | list)
        | list }}
 
+- name: Create the watch directory
+  ansible.builtin.file:
+    path: /etc/fundament/certs.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Watch the broker's and the persons' certificates for expiry
+  ansible.builtin.template:
+    src: certs.paths.j2
+    dest: /etc/fundament/certs.d/approval-broker.paths
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Give the broker the administrators' group
   ansible.builtin.template:
     src: administrators.conf.j2

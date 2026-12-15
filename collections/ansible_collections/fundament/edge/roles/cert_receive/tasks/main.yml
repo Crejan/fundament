@@ -25,6 +25,22 @@
     group: root
     mode: "0644"
 
+- name: Create the watch directory
+  ansible.builtin.file:
+    path: /etc/fundament/certs.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Watch the certificates for expiry
+  ansible.builtin.template:
+    src: certs.paths.j2
+    dest: /etc/fundament/certs.d/cert-receive.paths
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Receive by push
   ansible.builtin.include_tasks: push.yml
   when: cert_receive_mode == 'push'

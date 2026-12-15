@@ -134,16 +134,18 @@ that is to accept a `tls: internal-ca` name has to be given the root by the site
 
 | What | Watched by |
 |---|---|
-| SSH host certificates, host TLS certificates, the online signer's | `fundament-cert-expiry` on each managed host, rule pack `certificates` ([../observability.md#certificate-expiry](../observability.md#certificate-expiry)) |
+| SSH host certificates, host TLS certificates, the online signer's, the delivered service certificates (`share`, `push`, `site-ca`), the approval broker's and the persons' approval certificates, a Linux IKEv2 responder's certificate and its CRL | `fundament-cert-expiry` on each managed host, rule pack `certificates` ([../observability.md#certificate-expiry](../observability.md#certificate-expiry)) |
 | the certificates on the directory's user and host entries, the realm CA, its CRL | the directory's access exporter, rule pack `directory-access` ([../identity.md#ipa_access_exporter](../identity.md#ipa_access_exporter)) |
-| published names | `edge.cert_probes(site)` lists the public names and ports to probe; no product role runs the probes |
-| delivered service certificates (`share`, `push`, `site-ca`), approval certificates, the appliance's IKEv2 server certificate and its copy of the CRL, certificates on people's devices | neither collector reads them |
+| an appliance responder's IKEv2 server certificate and its copy of the CRL, the CA roots, the persons' VPN certificates the controller signs, certificates on people's devices, a certificate a service obtains itself or a provider serves | nothing reads them |
 
 Renewal is mostly the converge's: a certificate signed on the controller is signed again
 when a run finds it inside its renewal window. A site that converges a host less often than
 that window lets its certificate lapse. What renews without a converge: the ACME
 issuer's daily run, the timers of the services for agents and a person's device against the
-online signer. Rotating a certificate by hand:
+online signer. The appliance's IKEv2 server certificate is valid 365 days and is signed again only by a
+converge of the appliance that comes inside the last 30 days (`opnsense_converge_cert_days`,
+`opnsense_converge_cert_renew_days`); a site that does not converge it for eleven months lets it lapse
+with no alert. Rotating a certificate by hand:
 [../operate/rotate-secret.md#a-certificate](../operate/rotate-secret.md#a-certificate).
 
 ## What a site states

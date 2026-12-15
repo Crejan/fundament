@@ -6,7 +6,8 @@ block names the key, the chain and the units to reload. `push` (an ACME certific
 program that checks the pair (key is the leaf's, valid now, every name) and writes it where it
 differs; the issuer sends it at its own converge. `site-ca` (`tls: internal-ca`): a key made
 here, its request signed by `fundament.core.site_ca_sign`, renewed `cert_receive_renew_days`
-before expiry.
+before expiry. The chain of each place is listed for `fundament-cert-expiry`
+(`certs.d/cert-receive.paths`).
 
 Inputs: bound by `bind_cert_receive`; `cert_receive_days`, `cert_receive_renew_days`.
 

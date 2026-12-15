@@ -73,12 +73,6 @@ class PublicRecords:
     deletes: bool  # the site lets the reconciler delete what `remove` lists
 
 
-@dataclass(frozen=True)
-class Probe:
-    name: str
-    port: int
-
-
 def _fqdn(site: Site, name: str) -> str:
     return f"{name}.{site.info.base_domain}"
 
@@ -386,19 +380,6 @@ def web_deploy_inputs(site: Site, service: str) -> dict[str, Any]:
 
 def _absolute(name: str, zone: str) -> str:
     return zone if name == "@" else f"{name}.{zone}"
-
-
-def cert_probes(site: Site) -> list[Probe]:
-    """The public certificate expiry and reachability probe: every name the public zone
-    answers for a publication, on the publication's own port where it states one."""
-    records = public_records(site)
-    if records is None:
-        return []
-    published = {_fqdn(site, n): pub.port or 443 for svc in site.services.values()
-                 for pub in svc.publish for n in pub.names}
-    names = sorted({f"{r.name}.{records.zone}" if r.name != "@" else records.zone
-                    for r in records.records if r.type in ("A", "AAAA")})
-    return [Probe(n, published[n]) for n in names if n in published]
 
 
 def push_targets(site: Site) -> list[str]:

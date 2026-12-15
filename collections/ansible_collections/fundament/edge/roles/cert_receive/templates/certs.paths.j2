@@ -1,0 +1,4 @@
+# {{ ansible_managed }}: watched by fundament-cert-expiry.
+{% for place in cert_receive_places %}
+{{ place.chain }}
+{% endfor %}

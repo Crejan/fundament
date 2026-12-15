@@ -44,7 +44,6 @@ from .datasets import (
 )
 from .derived import all_flows, rendered_flows
 from .edge import (
-    cert_probes,
     certificates,
     public_dns_inputs,
     public_records,
@@ -186,7 +185,7 @@ __all__ = [
     "active_deliveries", "active_types", "address", "addresses", "admin_sources", "aerleon_export",
     "agent_services", "all_flows", "approval_directory", "approval_hosts",
     "approval_principals", "approval_signers", "approval_view", "backend", "backups_on",
-    "cert_probes", "certificates", "classes_of",
+    "certificates", "classes_of",
     "cloud_templates", "cluster_peers", "command_accounts", "connection", "containers",
     "controller_refs",
     "dataset_properties", "datasets_on", "default_route", "dhcp_options", "dhcp_pool",
