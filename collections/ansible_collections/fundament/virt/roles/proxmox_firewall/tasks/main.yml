@@ -215,6 +215,14 @@
 
 # The content first, switching nothing on: a level stays as it is or goes off. /etc/pve/local
 # is pmxcfs's link to this node's directory.
+# No package creates the directory: only a write through the API does, so a node that never had a
+# firewall file has none. pmxcfs takes no owner or mode.
+- name: The datacenter's firewall directory
+  ansible.builtin.file:
+    path: /etc/pve/firewall
+    state: directory
+  when: not ansible_check_mode
+
 - name: Write cluster.fw, switching nothing on
   ansible.builtin.template:
     src: cluster.fw.j2
