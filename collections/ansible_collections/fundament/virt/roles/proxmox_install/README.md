@@ -12,7 +12,7 @@ Inputs: bound from the model (`bind_proxmox_install`), see `meta/argument_specs.
 Traps:
 
 - The host has no console; every refusal comes before the first change: not Debian 13 amd64, hostname not the
-  node's name, the name resolves to loopback only, Secure Boot on, the instance's cloud-config managing the name or `/etc/hosts`, Incus
+  node's name, the name resolves to loopback only (in a dry run: the address base writes for it, the model's, is loopback or none), Secure Boot on, the instance's cloud-config managing the name or `/etc/hosts`, Incus
   installed, the IPv4 input policy not DROP (IPv6 too where the host has a global address: the hub firewall sets
   that policy as well), the default route's interface not configured by systemd-networkd.
 - A file in `/etc/cloud/cloud.cfg.d` (`preserve_hostname`, `manage_etc_hosts: false`) keeps cloud-init from

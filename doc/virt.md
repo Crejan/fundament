@@ -59,7 +59,10 @@ file in `/etc/cloud/cloud.cfg.d` tells cloud-init to leave the hostname and `/et
 own cloud-config (user-data, vendor-data) beats it, and a setting there that manages the name is refused.
 
 Inputs: `proxmox_install_node_name` (bound: the host's own name; its hostname must be it and must
-resolve to an address that is not loopback, which `base` writes); `proxmox_install_kernel`,
+resolve to an address that is not loopback, which `base` writes); `proxmox_install_hosts_address` (bound: the
+address `base` maps that name to, the model's, empty where the class keeps a loopback line; a dry run of a fresh host
+judges it, since `base`'s line is only simulated there and the image still maps the name to `127.0.1.1`);
+`proxmox_install_kernel`,
 `proxmox_install_packages` and `proxmox_install_reboot_timeout` by option; `proxmox_install_subscription`
 (bound: the host states a subscription; the install still reads `pve-no-subscription` while Proxmox is not
 installed, since the key is set with a tool the packages bring, and leaves the repository to the baseline
@@ -84,7 +87,9 @@ hostname not the node's name, a name that resolves to loopback only, Secure Boot
 `/etc/hosts`, Incus installed, the input policy not DROP, the interface not held by networkd). The key is
 placed while no package owns it: `proxmox-archive-keyring` ships another file at that path. Packages
 install without recommends (`grub-pc`, the nftables `proxmox-firewall`, `zfsutils-linux`, `frr`,
-`skopeo` stay out). `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
+`skopeo` stay out). A dry run of a fresh VM announces the install: the roles after it that ask Proxmox's own
+tools (`proxmox_cluster`, `container_state_datasets`, `lxc_container`, `proxmox_vm`, `proxmox_backup_job`,
+`proxmox_firewall`, and the NAT of `proxmox`) say so and end, since `pve-manager` is not installed yet. `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
 holds loopback only. Not run on a Verda VM: the first real run is the operator's, and the first risks
 are the image's network manager (not networkd), a hostname that is not the model's name, and a global
 IPv6 address.

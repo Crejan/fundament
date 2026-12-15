@@ -67,3 +67,13 @@ def test_a_cloud_hub_resolves_the_sites_names_through_its_own_resolver(copy):
     # Unbound starts in phase service: a file naming loopback alone leaves apt without a resolver.
     copy.replace("services.yml", "upstreams: [203.0.113.53]", "upstreams: []")
     assert isinstance(bind_proxmox(copy.load(), HUB)["proxmox_dns_servers"], Refusal)
+
+
+def test_a_proxmox_install_judges_the_address_base_writes_for_the_nodes_name(copy):
+    from fundament_model.bindings import bind_base, bind_proxmox_install
+
+    _hub(copy)
+    site = copy.load()
+    written = bind_base(site, HUB)["base_hosts_address"]
+    assert written != "" and not isinstance(written, Refusal)
+    assert bind_proxmox_install(site, HUB)["proxmox_install_hosts_address"] == written

@@ -86,8 +86,25 @@
   ansible.builtin.include_tasks: passthrough.yml
   when: proxmox_passthrough | length > 0
 
+# The NAT table is read with iptables-save, which Proxmox VE's firewall package brings. A dry run of
+# a fresh rented VM has none of it: proxmox_install only announces the packages.
+- name: Ask whether Proxmox VE is installed
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${db:Status-Abbrev}", pve-manager]
+  register: _proxmox_pve
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_check_mode
+
+- name: Say that a dry run of a node without Proxmox VE leaves its NAT to the real run
+  ansible.builtin.debug:
+    msg: "check mode: Proxmox VE is not installed yet; the real run reads the NAT table and sets the rules once it is"
+  when: ansible_check_mode and _proxmox_pve.stdout | default('') is not match('ii')
+
 - name: Host NAT
   ansible.builtin.include_tasks: nat.yml
+  when: not (ansible_check_mode and _proxmox_pve.stdout | default('') is not match('ii'))
 
 # The module loads when a pool exists: a node without one (a rented VM) has no parameters to read.
 - name: Look for the loaded ZFS module

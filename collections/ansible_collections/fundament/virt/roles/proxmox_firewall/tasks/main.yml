@@ -114,6 +114,27 @@
       it, state proxmox_firewall_take_over: "YYYY-MM-DD" (the date you read it and accepted the
       replacement) beside the switch, then run again.
 
+# A dry run of a fresh rented VM: proxmox_install only announces the packages, so the tools
+# this role needs are not there (compiles the rules with pve-firewall). The real run installs them in an
+# earlier role; there is nothing here to plan against.
+- name: Ask whether Proxmox VE is installed
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${db:Status-Abbrev}", pve-manager]
+  register: _proxmox_firewall_pve
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_check_mode
+
+- name: Say that a dry run of a node without Proxmox VE ends here
+  ansible.builtin.debug:
+    msg: "check mode: Proxmox VE is not installed yet; the real run installs it first, and this role then plans against the node"
+  when: &proxmox_firewall_no_pve ansible_check_mode and _proxmox_firewall_pve.stdout | default('') is not match('ii')
+
+- name: End the role in a dry run of a node without Proxmox VE
+  ansible.builtin.meta: end_role
+  when: *proxmox_firewall_no_pve
+
 # Read-only, so the dry run refuses as the real run would.
 - name: Check the node before switching a level on
   when: _proxmox_firewall_dc_on or _proxmox_firewall_input_on

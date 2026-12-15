@@ -1,4 +1,25 @@
 ---
+# A dry run of a fresh rented VM: proxmox_install only announces the packages, so the tools
+# this role needs are not there (reads the cluster with pvecm and pvesh). The real run installs them in an
+# earlier role; there is nothing here to plan against.
+- name: Ask whether Proxmox VE is installed
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${db:Status-Abbrev}", pve-manager]
+  register: _proxmox_cluster_pve
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ansible_check_mode
+
+- name: Say that a dry run of a node without Proxmox VE ends here
+  ansible.builtin.debug:
+    msg: "check mode: Proxmox VE is not installed yet; the real run installs it first, and this role then plans against the node"
+  when: &proxmox_cluster_no_pve ansible_check_mode and _proxmox_cluster_pve.stdout | default('') is not match('ii')
+
+- name: End the role in a dry run of a node without Proxmox VE
+  ansible.builtin.meta: end_role
+  when: *proxmox_cluster_no_pve
+
 # proxmox_cluster: membership as virt.yml states it. The converge runs the tier's hosts in
 # lockstep, so the master's tasks above the join finish before any member joins, and the
 # joins before the quorum setup below them.

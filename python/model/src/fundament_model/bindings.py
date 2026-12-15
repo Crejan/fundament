@@ -972,9 +972,12 @@ def bind_proxmox_install(site: Site, host: str) -> dict[str, Any]:
     """The node's name, which is the host's own: Proxmox names a node by its hostname, and the
     hosts line mapping that name to the model's address is base's (`base_hosts_loopback` is
     false on a hypervisor). A subscription leaves the repository to the baseline, which holds
-    the enterprise one."""
+    the enterprise one. The address of that line is bound too, as base binds it: a dry run of a
+    fresh host cannot read it from the host, where base's line is only simulated."""
     h = require_host(site, host)
-    return {"proxmox_install_node_name": host, "proxmox_install_subscription": h.subscription}
+    loopback = _level_value(site, host, "fundament.linux.base.base_hosts_loopback")
+    return {"proxmox_install_node_name": host, "proxmox_install_subscription": h.subscription,
+            "proxmox_install_hosts_address": "" if loopback else hosts_address(site, host)}
 
 
 def bind_container_state_datasets(site: Site, host: str) -> dict[str, Any]:

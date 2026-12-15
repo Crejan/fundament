@@ -33,6 +33,10 @@
       {{ proxmox_install_node_name }}; a node renamed after the install loses its guests'
       configuration, so the name is set on the VM before it (the provider's hostname setting)
 
+# The real run reads the host as it is, after the base role wrote its hosts line. A dry run of a
+# fresh host cannot: base's line is only simulated, and the provider's image maps the name to
+# 127.0.1.1 until it is written. There the assertion judges the address base writes, which is the
+# model's.
 - name: Ask what the node's name resolves to
   ansible.builtin.command:
     argv: [getent, ahosts, "{{ proxmox_install_node_name }}"]
@@ -40,6 +44,7 @@
   changed_when: false
   failed_when: false
   check_mode: false
+  when: not ansible_check_mode
 
 # pve-cluster refuses to start on a name that resolves to loopback only.
 - name: Refuse a node name that resolves to no address but loopback
@@ -53,6 +58,16 @@
       {{ proxmox_install_node_name }} resolves to {{ _proxmox_install_resolved.stdout_lines
       | map('split') | map('first') | unique | join(', ') | default('nothing', true) }}; the
       hosts line the base role writes names an address that is not loopback
+  when: not ansible_check_mode
+
+- name: Refuse a node name the hosts line of the base role would map to loopback only
+  ansible.builtin.assert:
+    that: proxmox_install_hosts_address is not match('^(127[.]|::1$|$)')
+    fail_msg: >-
+      the base role would map {{ proxmox_install_node_name }} to
+      {{ proxmox_install_hosts_address | default('no address', true) }}; the class keeps no
+      loopback line and the model gives the host an address that is not loopback
+  when: ansible_check_mode
 
 # The boot chain of a Secure Boot VM does not take Proxmox's kernel.
 - name: Look for the Secure Boot variable
