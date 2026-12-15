@@ -14,7 +14,9 @@ options:
   client_id: {description: OAuth2 client id., required: true, type: str}
   client_secret: {description: OAuth2 client secret., required: true, type: str}
   api_base: {description: API base URL., type: str, default: "https://api.verda.com/v1"}
-  name: {description: Image friendly name, as the API lists it (e.g. "Ubuntu 24.04", "Debian 13")., type: str}
+  name:
+    description: Image friendly name, as the API lists it (e.g. "Ubuntu 24.04", "Debian 13").
+    type: str
   image_type: {description: Image type slug (e.g. "ubuntu-24.04-cuda-13.0-open")., type: str}
   volume_name: {description: A template volume's name; returns its id., type: str}
   location: {description: The location a volume_name must be in., type: str}
