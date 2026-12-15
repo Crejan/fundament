@@ -1,0 +1,36 @@
+---
+# Every input of proxmox_install; values live in defaults/main.yml.
+argument_specs:
+  main:
+    short_description: Proxmox VE on a rented Debian 13 VM
+    description:
+      - Installs Proxmox VE 9 on the Debian 13 image of a provider, by the vendor's page for it.
+        Refuses, before it changes anything, a host that is no Debian 13, whose name does not
+        resolve to a non-loopback address, with Secure Boot on, whose cloud-init manages
+        /etc/hosts, whose IPv4 (or, with a global IPv6 address, IPv6) input policy is not DROP,
+        or whose default route's interface systemd-networkd does not configure. Places the
+        vendor's key by its pinned checksum, adds the pve-no-subscription repository, installs the
+        Proxmox kernel, reboots into it once and awaits the host (only while no Proxmox package
+        is installed, so no guest exists), installs Proxmox VE, removes the Debian kernel and
+        os-prober, and refuses to finish if the provider's interface changed address or gateway.
+        Never touches the network configuration.
+    options:
+      proxmox_install_node_name:
+        type: str
+        required: true
+        description: The node's name, the host's own; the hostname must already be it. Bound.
+      proxmox_install_kernel:
+        type: str
+        default: proxmox-default-kernel
+        description: The package that brings the Proxmox kernel, installed without recommends
+          and booted before the Proxmox packages.
+      proxmox_install_packages:
+        type: list
+        elements: str
+        default: [proxmox-ve, postfix]
+        description: The packages the page installs on top of the kernel, without recommends
+          (the ones it names beyond these, open-iscsi and chrony, are a site's or base's).
+      proxmox_install_reboot_timeout:
+        type: int
+        default: 900
+        description: Seconds to wait for the host after the one reboot.

@@ -890,10 +890,13 @@ def _node_nat(site: Site, host: str) -> dict[str, list[dict[str, Any]]]:
 
 
 def _node_resolver(site: Site, host: str) -> dict[str, Any]:
-    """The node's resolver file: its servers, search list and owner."""
+    """The node's resolver file: its servers, search list and owner. A rented VM's resolver is
+    its base's (the split DNS of a cloud VM, the provider's resolved otherwise), so the node
+    writes none."""
     rec = fqdn_attachment(site, host)
     return {
-        "proxmox_dns_servers": list(resolvers(site, host)),
+        "proxmox_dns_servers": [] if require_host(site, host).kind == "cloud_vm"
+        else list(resolvers(site, host)),
         "proxmox_resolver_owner": resolver_owner(site, host),
         "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],
     }
@@ -928,6 +931,14 @@ def bind_proxmox(site: Site, host: str) -> dict[str, Any]:
         "proxmox_mask_nfs_server": any(shares_on(site, g, "nfs") for g in guests),
         "proxmox_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
     }
+
+
+def bind_proxmox_install(site: Site, host: str) -> dict[str, Any]:
+    """The node's name, which is the host's own: Proxmox names a node by its hostname, and the
+    hosts line mapping that name to the model's address is base's (`base_hosts_loopback` is
+    false on a hypervisor)."""
+    require_host(site, host)
+    return {"proxmox_install_node_name": host}
 
 
 def bind_container_state_datasets(site: Site, host: str) -> dict[str, Any]:

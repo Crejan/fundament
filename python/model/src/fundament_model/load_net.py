@@ -608,7 +608,9 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         default_route=c.text(data, "default_route", where, default=None, pattern=NAME),
         accept_ra=c.flag(data, "accept_ra", where, default=True),
         passthrough=_pci(c, data, "passthrough", where), kernel_hold=hold,
-        network_managed=c.flag(data, "network_managed", where, default=True),
+        # A cloud VM keeps the provider's network: the product writes none on it.
+        network_managed=c.flag(data, "network_managed", where,
+                               default=data.get("kind") != "cloud_vm"),
         disposable=c.flag(data, "disposable", where),
         bios=bios_of(c, data.get("bios"), where),
         presence=c.text(data, "presence", where, default=None, choices=PRESENCE),

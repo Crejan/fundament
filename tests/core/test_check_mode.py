@@ -213,6 +213,20 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("virt.proxmox_cluster", "Read the members present after the joins"):
         "pvecm ships with Proxmox VE",
     ("virt.proxmox_cluster", "Read the HA resources"): "ha-manager ships with Proxmox VE",
+    **{("virt.proxmox_install", name): why for name, why in (
+        ("Ask what the node's name resolves to", "getent ships with the C library"),
+        ("Read whether Secure Boot is on", "od ships with coreutils"),
+        ("Look for a cloud-init setting that manages /etc/hosts", "grep is the base system's"),
+        ("Read the installed packages", "dpkg-query ships with the base system"),
+        ("Read the installed packages again", "dpkg-query ships with the base system"),
+        ("Read the IPv4 input policy", _NO_PROGRAM),
+        ("Read the IPv6 input policy", _NO_PROGRAM),
+        ("List the global IPv6 addresses", "ip ships with iproute2, part of the base system"),
+        ("Record the address and the default route", "ip ships with iproute2"),
+        ("Record the address and the default route again", "ip ships with iproute2"),
+        ("Ask networkd about that interface",
+         "networkctl ships with systemd; failed_when false reads its absence as not configured"),
+        ("Ask which kernel runs", "uname ships with coreutils"))},
 }
 
 

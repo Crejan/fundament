@@ -242,20 +242,33 @@ profiles:
   # fundament.virt: a Proxmox node, then what it carries; the guests converge themselves in
   # their own tier after this one.
   hypervisor:
-    description: "A Proxmox node: interface pinning, Proxmox, a travelling node's roaming uplink,
-      cluster membership, its datasets and storages, its containers, VMs and guest backup jobs, its
-      firewall."
+    description: "A Proxmox node: interface pinning, the install on a rented VM, Proxmox, a
+      travelling node's roaming uplink, cluster membership, its datasets and storages, its
+      containers, VMs and guest backup jobs, its firewall."
     rows:
       # network collection: the pins before the interfaces file that names them.
       - {role: fundament.network.interface_pinning, phase: os, when: network_managed, os: [debian],
          bind: interface_pinning}
-      - {role: fundament.virt.proxmox, phase: os, os: [debian], bind: proxmox,
+      # A machine came from Proxmox's installer: the baseline is first. A rented VM has none yet,
+      # and Proxmox is installed on it only once the hub's firewall stands (the rows below).
+      - {role: fundament.virt.proxmox, phase: os, when: machine, os: [debian], bind: proxmox,
          after: [fundament.linux.base, fundament.linux.host_kit],
          why: "the command line editor runs on the kit's interpreter"}
-      # A travelling node's egress uplink, whatever appears: networkd, iwd and an nft fence.
+      # A travelling node's egress uplink, whatever appears: networkd, iwd and an nft fence. It
+      # follows the machine's baseline by its place in the table; no `after` names it, since the
+      # rented VM's baseline row sorts later and no rented VM roams.
       - {role: fundament.network.roaming_uplink, phase: os, when: roaming_uplink, os: [debian],
-         bind: roaming_uplink, after: [fundament.virt.proxmox],
-         why: "the home bridge ignores its routes without carrier before a second default route exists"}
+         bind: roaming_uplink}
+      # The firewall of the rented VM is cloud-hub's, phase access; no Proxmox package, and so no
+      # Proxmox listener, exists before it stands. Phase identity is the first after access.
+      - {role: fundament.virt.proxmox_install, phase: identity, when: cloud_vm, os: [debian],
+         bind: proxmox_install, after: [fundament.cloud.cloud_hub_firewall],
+         why: "no Proxmox listener may be open to the internet, not while the packages install"}
+      # The baseline of the node the install made: after it by this table's order, which no `after`
+      # can say, since the machine's row of the same role sorts before the install.
+      - {role: fundament.virt.proxmox, phase: identity, when: cloud_vm, os: [debian], bind: proxmox,
+         after: [fundament.linux.base, fundament.linux.host_kit],
+         why: "the command line editor runs on the kit's interpreter"}
       # Membership before the storages, which a join replaces with the cluster's;
       # after root's key file, which holds the members' cluster keys the join logs in with.
       - {role: fundament.virt.proxmox_cluster, phase: storage, when: cluster_member, os: [debian],

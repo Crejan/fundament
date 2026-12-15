@@ -55,6 +55,7 @@ from .entities import (
 )
 from .entitlements import check_entitlements, entitlement_groups
 from .errors import ModelError
+from .firewalls import check_cloud_hypervisors
 from .guests import check_reach
 from .holds import check_held_readers, check_holds, with_held_memberships
 from .homes import check_homes
@@ -750,6 +751,7 @@ def _validated(c: Check, site: Site, site_dir: Path, declared_jobs: dict[str, Jo
         c.problems += derive(site)[2]
         c.problems += check_homes(site)
         c.problems += check_table(site)
+        c.problems += check_cloud_hypervisors(site)
         c.problems += check_kernels(site)
         c.problems += check_inventory(site)
         c.problems += check_reach(site)

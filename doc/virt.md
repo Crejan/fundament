@@ -11,7 +11,8 @@ mount rows, queries, connection) is [model/virt.md](model/virt.md). Options of e
 
 | Role | Profile, row | Page section |
 |---|---|---|
-| `proxmox` | `hypervisor`, phase `os` | [proxmox](#proxmox) |
+| `proxmox_install` | `hypervisor`, predicate `cloud_vm`, phase `identity` | [proxmox_install](#proxmox_install) |
+| `proxmox` | `hypervisor`, predicate `machine`, phase `os`; predicate `cloud_vm`, phase `identity` | [proxmox](#proxmox) |
 | `proxmox_cluster` | `hypervisor`, predicate `cluster_member`, `storage` | [proxmox_cluster](#proxmox_cluster) |
 | `qnetd` | `base`, predicate `qnetd_provider`, `service` | [qnetd](#qnetd) |
 | `container_state_datasets` | `hypervisor`, phase `storage` | [container_state_datasets](#container_state_datasets) |
@@ -26,7 +27,7 @@ mount rows, queries, connection) is [model/virt.md](model/virt.md). Options of e
 
 Classes: `hypervisor` (a machine, and a cloud VM where it is the class of a cloud hub) and `incus-host`
 (a machine or a cloud VM) both have `guests`. A rented host of class `cloud-hub` runs Proxmox VE 9 on
-Debian 13 like any node, with its own firewall (`fundament.cloud.cloud_hub_firewall`) and Proxmox's at
+Debian 13 like any node (installed by [proxmox_install](#proxmox_install)), with its own firewall (`fundament.cloud.cloud_hub_firewall`) and Proxmox's at
 `none`; `incus-host` is the option for a rented host that does not run Proxmox, with Incus from the
 Incus project's repository. A host is not both. Record:
 [adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md](adr/cloud-hub-container-host-is-proxmox-ve-9-on-debian-13.md). The
@@ -38,6 +39,47 @@ A guest's inbound firewall is written from outside by its node's role and by not
 in-host firewall row does not run on a container. `pct` and `incus exec` serve only what must precede
 the first ssh. A Proxmox node's own firewall is Proxmox's, written by `proxmox_firewall`; an Incus
 host's no role writes.
+
+## proxmox_install
+
+Proxmox VE 9 on the Debian 13 image of a provider, for the tunnel hub: a `cloud_vm` of the classes
+`cloud-hub` and `hypervisor`. It follows the vendor's page "Install Proxmox VE on Debian 13 Trixie": the
+vendor's key, the `pve-no-subscription` repository, `proxmox-default-kernel`, one reboot into it,
+`proxmox-ve` and `postfix` (local only), then the Debian kernel and `os-prober` removed. The baseline
+`proxmox` follows it in the same phase.
+
+Order on the hub, by the profile table: the firewall `cloud_hub_firewall` stands in phase `access`, and
+this role is the first of phase `identity`, so no Proxmox package, and no Proxmox listener (`pveproxy`
+8006, `spiceproxy`, `rpcbind`), exists while the host's input policy is still ACCEPT. The role reads
+the policy as well and refuses to install while it is not DROP, for IPv6 too where the host has a
+global address (the hub firewall is IPv4 only).
+
+Inputs: `proxmox_install_node_name` (bound: the host's own name; its hostname must be it and must
+resolve to an address that is not loopback, which `base` writes); `proxmox_install_kernel`,
+`proxmox_install_packages` and `proxmox_install_reboot_timeout` by option.
+
+The provider's network stays as it is. A `cloud_vm` has `network_managed: false` unless it says
+otherwise, and a `cloud_vm` that carries guests refuses `true`: the product writes no interfaces file on
+it, and `proxmox_dns_servers` is empty, so the baseline writes no `resolv.conf`. Before anything is
+installed the role reads that systemd-networkd configures the default route's interface (the Debian 13
+cloud image gives it to cloud-init and netplan), notes its address and gateway, and compares them after
+the install. A node of a hub keeps Proxmox's own firewall at `none`: `proxmox_firewall_enable` of any
+other level is refused at load, and the finding for a node whose firewall is off does not fire for it,
+since its firewall is the hub's.
+
+The reboot happens only while `pve-manager` is not installed, so only on a host with no guest, and is
+awaited. A host that has Proxmox and runs another kernel gets `/var/run/reboot-required`, and no role
+reboots it.
+
+Traps: the host has no console, so every refusal comes before the first change (not Debian 13 on amd64,
+hostname not the node's name, a name that resolves to loopback only, Secure Boot on, cloud-init managing
+`/etc/hosts`, Incus installed, the input policy not DROP, the interface not held by networkd). The key is
+placed while no package owns it: `proxmox-archive-keyring` ships another file at that path. Packages
+install without recommends (`grub-pc`, the nftables `proxmox-firewall`, `zfsutils-linux`, `frr`,
+`skopeo` stay out). `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
+holds loopback only. Not run on a Verda VM: the first real run is the operator's, and the first risks
+are the image's network manager (not networkd), a hostname that is not the model's name, and a global
+IPv6 address.
 
 ## proxmox
 

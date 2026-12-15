@@ -14,7 +14,7 @@ from .entities import Site
 from .masquerade import host_rules
 from .memo import per_site
 from .profile_table import Param, level_values, role_list
-from .query import expand_classes
+from .query import expand_classes, hypervisor
 
 UFW = "fundament.linux.ufw_base"
 UFW_ENABLED = f"{UFW}.ufw_base_enabled"
@@ -183,3 +183,30 @@ def class_port_surplus(site: Site) -> list[str]:
             f"{len(hosts)} hosts ({', '.join(sorted(hosts))}); the flows of {svc} admit "
             f"{', '.join(sorted(held)) or 'nothing'} there"
             for (flow, svc, what), (hosts, beyond, held) in sorted(found.items())]
+
+
+def check_cloud_hypervisors(site: Site) -> list[str]:
+    """What a rented VM that carries guests must be: the tunnel hub, whose firewall stands
+    before Proxmox is installed, on the provider's network, with Proxmox's own firewall off.
+    The host has no console; each of these turns into a host to delete and order again."""
+    out = []
+    for name in sorted(site.hosts):
+        h = site.hosts[name]
+        if h.kind != "cloud_vm" or h.parked or not hypervisor(site, name):
+            continue
+        roles = {r.role for r in role_list(site, name)}
+        where = f"cloud_vm {name}"
+        if HUB_WRITER not in roles:
+            out.append(f"{where}: carries guests on Proxmox but runs no {HUB_WRITER}: a rented "
+                       "host with no console takes the class cloud-hub, whose firewall stands "
+                       "before Proxmox is installed")
+        if h.network_managed:
+            out.append(f"{where}: network_managed is the provider's to keep on a cloud VM; "
+                       "the product writes no interfaces file there, and a wrong one is a host "
+                       "to order again")
+        level = level_values(site, name)[0].get(NODE_ENABLE)
+        if level is not None and level.value != "none":
+            out.append(f"{where}: {NODE_ENABLE} is {level.value}, but its firewall is "
+                       f"{HUB_WRITER}'s (raw iptables, default drop last, a door that opens "
+                       "when the tunnel is lost); Proxmox's own stays none")
+    return out

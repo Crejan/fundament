@@ -1289,7 +1289,7 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | `mac` on a bond | interface | str | member 0's; refused without |
 | `mac_from: <port>` on a bridge | interface | str | the bridge's MAC pinned to a port beneath it; the kernel's choice without |
 | `shared_mac: true`, `why` on a NIC | interface | bool, str | one MAC on two hosts that share no segment, both rows flagged: the operator's acknowledgement |
-| `network_managed: false` | host | bool | a spare that keeps its installer's network |
+| `network_managed: false` | host | bool | a spare that keeps its installer's network; the default of a cloud VM, which keeps the provider's, and a cloud VM that carries guests refuses `true` |
 | `roaming_uplink: {wired, wireless, away}` | `hosts/<node>.yml` | model | a travelling node's egress uplink; `away` hands the home port to it |
 | `roaming_uplink_firmware_packages` | host | list | the radio's firmware, where pve-firmware lacks it |
 | `network_interfaces_bond_parameters` | class | map | when the switch wants another set |

@@ -78,8 +78,8 @@ directory-client:
   observability: {units: [sssd.service]}
 
 hypervisor:
-  description: Carries containers and VMs for other hosts.
-  kinds: [machine]
+  description: Carries containers and VMs for other hosts; a rented VM with no console is one only as the tunnel hub (class cloud-hub), where Proxmox is installed on its Debian image.
+  kinds: [machine, cloud_vm]
   implies: [managed]
   guests: true
   profiles: [hypervisor]

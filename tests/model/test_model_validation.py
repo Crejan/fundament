@@ -203,7 +203,7 @@ def test_unknown_class_on_a_host(copy):
 
 def test_class_for_another_kind(copy):
     copy.replace("hosts/jump.yml", "classes: [bastion]", "classes: [bastion, hypervisor]")
-    fails(copy, "container jump: class hypervisor is for machine, not container")
+    fails(copy, "container jump: class hypervisor is for machine, cloud_vm, not container")
 
 
 def test_guest_on_a_host_that_carries_none(copy):

@@ -1,0 +1,416 @@
+---
+# proxmox_install: Proxmox VE on the Debian 13 a provider ships, by the vendor's wiki page
+# "Install Proxmox VE on Debian 13 Trixie": hostname, repository and key, the Proxmox kernel, a
+# reboot into it, the packages, then the Debian kernel and os-prober gone.
+# The host has no console, so every refusal comes before the first change, and nothing here
+# touches the interface that gives the host its address.
+
+- name: Refuse a host that is no Debian 13 on x86_64
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_major_version'] == '13'
+      - ansible_facts['architecture'] == 'x86_64'
+    fail_msg: >-
+      {{ ansible_facts['hostname'] }} is {{ ansible_facts['distribution'] }}
+      {{ ansible_facts['distribution_version'] }} on {{ ansible_facts['architecture'] }}; the
+      install follows Proxmox's page for Debian 13 on amd64
+
+# Proxmox names the node by its hostname; the hosts line that maps it to an address is base's.
+- name: Refuse a host whose hostname is not the node's name
+  ansible.builtin.assert:
+    that: ansible_facts['hostname'] == proxmox_install_node_name
+    fail_msg: >-
+      the hostname is {{ ansible_facts['hostname'] }}, the model's name is
+      {{ proxmox_install_node_name }}; a node renamed after the install loses its guests'
+      configuration, so the name is set on the VM before it (the provider's hostname setting)
+
+- name: Ask what the node's name resolves to
+  ansible.builtin.command:
+    argv: [getent, ahosts, "{{ proxmox_install_node_name }}"]
+  register: _proxmox_install_resolved
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# pve-cluster refuses to start on a name that resolves to loopback only.
+- name: Refuse a node name that resolves to no address but loopback
+  ansible.builtin.assert:
+    that:
+      - _proxmox_install_resolved.rc == 0
+      - >-
+        _proxmox_install_resolved.stdout_lines | map('split') | map('first')
+        | reject('match', '^(127[.]|::1$)') | list | length > 0
+    fail_msg: >-
+      {{ proxmox_install_node_name }} resolves to {{ _proxmox_install_resolved.stdout_lines
+      | map('split') | map('first') | unique | join(', ') | default('nothing', true) }}; the
+      hosts line the base role writes names an address that is not loopback
+
+# The boot chain of a Secure Boot VM does not take Proxmox's kernel.
+- name: Look for the Secure Boot variable
+  ansible.builtin.find:
+    paths: /sys/firmware/efi/efivars
+    patterns: 'SecureBoot-*'
+  register: _proxmox_install_sb_file
+
+- name: Read whether Secure Boot is on
+  ansible.builtin.command:
+    argv: [od, -An, -tu1, -j4, -N1, "{{ _proxmox_install_sb_file.files[0].path }}"]
+  register: _proxmox_install_sb
+  changed_when: false
+  check_mode: false
+  when: _proxmox_install_sb_file.files | length > 0
+
+- name: Refuse a host with Secure Boot on
+  ansible.builtin.assert:
+    that: (_proxmox_install_sb.stdout | default('0') | trim) != '1'
+    fail_msg: >-
+      Secure Boot is on, and Proxmox's page names it unsupported for an install on Debian:
+      the kernel fails with "bad shim signature". Order the VM with it off
+
+# cloud-init rewrites /etc/hosts at every boot where it is told to manage it; the node's
+# line would be gone after the reboot below.
+- name: Look for a cloud-init setting that manages /etc/hosts
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -rlsE
+      - '^[[:space:]]*manage_etc_hosts:[[:space:]]*(true|True|yes|localhost|template)'
+      - /etc/cloud
+      - /var/lib/cloud/instance/
+  register: _proxmox_install_cloud_hosts
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Refuse a cloud-init that manages /etc/hosts
+  ansible.builtin.assert:
+    that: _proxmox_install_cloud_hosts.stdout | trim | length == 0
+    fail_msg: >-
+      cloud-init manages /etc/hosts (set in {{ _proxmox_install_cloud_hosts.stdout_lines
+      | join(', ') }}) and would write the node's name back to loopback at the next boot
+
+- name: Read the installed packages
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${binary:Package} ${db:Status-Abbrev}\\n"]
+  register: _proxmox_install_dpkg
+  changed_when: false
+  check_mode: false
+
+- name: Name what is installed
+  ansible.builtin.set_fact:
+    _proxmox_install_have: >-
+      {{ _proxmox_install_dpkg.stdout_lines | select('search', ' ii ?$') | map('split', ' ')
+         | map('first') | list }}
+
+# A host that carries Incus has guests this install knows nothing of, and a reboot would take
+# them down.
+- name: Refuse a host that carries Incus
+  ansible.builtin.assert:
+    that: "'incus' not in _proxmox_install_have"
+    fail_msg: Incus is installed here, a host with guests of its own; Proxmox goes onto a fresh VM
+
+# The hub's firewall must stand before the first Proxmox package: pveproxy, spiceproxy and
+# rpcbind listen on every address as soon as they install. The profile table runs the firewall
+# a phase earlier; this reads that it did. A dry run on a host that has no firewall yet cannot
+# tell.
+- name: Read the IPv4 input policy
+  ansible.builtin.command:
+    argv: [iptables, -w, -S, INPUT]
+  register: _proxmox_install_input4
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: List the global IPv6 addresses
+  ansible.builtin.command:
+    argv: [ip, -o, -6, addr, show, scope, global]
+  register: _proxmox_install_v6
+  changed_when: false
+  check_mode: false
+
+- name: Read the IPv6 input policy
+  ansible.builtin.command:
+    argv: [ip6tables, -w, -S, INPUT]
+  register: _proxmox_install_input6
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _proxmox_install_v6.stdout | trim | length > 0
+
+- name: Say that a dry run cannot see the firewall of a first run
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the input policy is {{ _proxmox_install_input4.stdout_lines | first
+      | default('not readable') }}; the real run refuses to install while it is not DROP
+  when: ansible_check_mode
+
+- name: Refuse to install while the hub's firewall does not stand
+  ansible.builtin.assert:
+    that:
+      - _proxmox_install_input4.rc == 0
+      - "'-P INPUT DROP' in _proxmox_install_input4.stdout_lines"
+    fail_msg: >-
+      the IPv4 input policy is not DROP: the hub's firewall (fundament.cloud.cloud_hub_firewall)
+      has not run, and Proxmox's listeners would be open to the internet while the packages
+      install
+  when: not ansible_check_mode
+
+# The hub's firewall is iptables, IPv4 alone: a global IPv6 address is a path around it.
+- name: Refuse to install on a host with a public IPv6 address and no IPv6 firewall
+  ansible.builtin.assert:
+    that:
+      - _proxmox_install_input6.rc == 0
+      - "'-P INPUT DROP' in _proxmox_install_input6.stdout_lines"
+    fail_msg: >-
+      the host has a global IPv6 address ({{ _proxmox_install_v6.stdout_lines | first }}) and
+      its IPv6 input policy is not DROP; the hub's firewall is IPv4 only, so every Proxmox
+      listener would answer on it
+  when:
+    - not ansible_check_mode
+    - _proxmox_install_v6.stdout | trim | length > 0
+
+# The interface that gives the host its address: kept as it is. The install never writes an
+# interfaces file, never restarts or reloads a network service. ifupdown2, which pve-manager
+# pulls in, reloads /etc/network/interfaces once on its first install; the file holds loopback
+# only, so the interface of the provider is not in it.
+- name: Name the interface of the default route
+  ansible.builtin.set_fact:
+    _proxmox_install_iface: "{{ ansible_facts['default_ipv4']['interface'] | default('') }}"
+
+- name: Ask networkd about that interface
+  ansible.builtin.command:
+    argv: [networkctl, status, --no-pager, --no-legend, "{{ _proxmox_install_iface }}"]
+  register: _proxmox_install_networkd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _proxmox_install_iface | length > 0
+
+- name: Refuse an address no one is known to hold
+  ansible.builtin.assert:
+    that:
+      - _proxmox_install_iface | length > 0
+      - _proxmox_install_networkd.rc == 0
+      - "_proxmox_install_networkd.stdout is search('Network File: +/')"
+      - "_proxmox_install_networkd.stdout is search('State: .*[(]configured[)]')"
+    fail_msg: >-
+      systemd-networkd does not configure {{ _proxmox_install_iface | default('(no default
+      route)', true) }}; the Debian 13 image of a provider gives its interface to cloud-init
+      and netplan, which render networkd's files, and what holds it here is unknown, so the
+      install could take it away
+
+- name: Record the address and the default route
+  ansible.builtin.command:
+    argv: "{{ ['ip', '-o', '-4'] + item }}"
+  loop:
+    - [addr, show, dev, "{{ _proxmox_install_iface }}"]
+    - [route, show, default]
+  register: _proxmox_install_net_before
+  changed_when: false
+  check_mode: false
+
+# --- the repository and its key
+
+- name: Place the vendor's key, checked against its pinned checksum
+  ansible.builtin.get_url:
+    url: "{{ proxmox_install_key_url }}"
+    dest: "{{ proxmox_install_keyring }}"
+    checksum: "sha256:{{ proxmox_install_key_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: proxmox_install_keyring_package not in _proxmox_install_have
+
+- name: Configure the Proxmox no-subscription repository
+  ansible.builtin.include_role:
+    name: fundament.linux.apt_source
+  vars:
+    apt_source_name: "{{ proxmox_install_source_name }}"
+    apt_source_uris: ["{{ proxmox_install_repository }}"]
+    apt_source_suites: ["{{ ansible_facts['distribution_release'] }}"]
+    apt_source_components: ["{{ proxmox_install_component }}"]
+    apt_source_keyring: "{{ proxmox_install_keyring }}"
+
+- name: Say that a dry run cannot read the packages of a repository it would add
+  ansible.builtin.debug:
+    msg: >-
+      check mode: the repository is added by the real run, which then installs
+      {{ proxmox_install_kernel }}, reboots into it, installs {{ proxmox_install_packages
+      | join(', ') }} and removes the Debian kernel
+  when: ansible_check_mode and apt_source_changed
+
+# --- the kernel, then the reboot into it
+
+# Without recommends: the kernel recommends grub-pc, which would install a second boot loader
+# on an EFI image; the page's own list is the boot of a cloud image, as it is.
+- name: Install the Proxmox kernel
+  ansible.builtin.apt:
+    name: "{{ proxmox_install_kernel }}"
+    state: present
+    install_recommends: false
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  when: not (ansible_check_mode and apt_source_changed)
+
+# A host with no Proxmox package has no guest: it is rebooted and awaited, once. A host that has
+# Proxmox may carry guests, and no role reboots it.
+- name: Decide the reboot
+  ansible.builtin.set_fact:
+    _proxmox_install_running_pve: "{{ ansible_facts['kernel'] is search(proxmox_install_kernel_suffix ~ '$') }}"
+    _proxmox_install_fresh: "{{ 'pve-manager' not in _proxmox_install_have }}"
+
+- name: Say that the real run reboots into the Proxmox kernel
+  ansible.builtin.debug:
+    msg: "reboot into the Proxmox kernel (running {{ ansible_facts['kernel'] }}); the host carries no guest yet"
+  when:
+    - ansible_check_mode
+    - not _proxmox_install_running_pve
+    - _proxmox_install_fresh
+  changed_when: true
+
+- name: Reboot into the Proxmox kernel
+  ansible.builtin.reboot:
+    reboot_timeout: "{{ proxmox_install_reboot_timeout }}"
+    msg: "fundament: booting the Proxmox kernel"
+  when:
+    - not ansible_check_mode
+    - not _proxmox_install_running_pve
+    - _proxmox_install_fresh
+
+- name: Ask which kernel runs
+  ansible.builtin.command:
+    argv: [uname, -r]
+  register: _proxmox_install_uname
+  changed_when: false
+  check_mode: false
+
+- name: Refuse a reboot that did not take the Proxmox kernel
+  ansible.builtin.assert:
+    that: _proxmox_install_uname.stdout | trim is search(proxmox_install_kernel_suffix ~ '$')
+    fail_msg: >-
+      the host runs {{ _proxmox_install_uname.stdout | trim }} after the reboot, not a Proxmox
+      kernel; GRUB boots the newest kernel it knows, so look at the VM's console
+  when:
+    - not ansible_check_mode
+    - _proxmox_install_fresh
+
+# A host that has Proxmox and runs the Debian kernel: its reboot is the operator's.
+- name: Raise the reboot flag where Proxmox is installed and its kernel is not running
+  ansible.builtin.file:
+    path: /var/run/reboot-required
+    state: touch
+    owner: root
+    group: root
+    mode: "0644"
+    modification_time: preserve
+    access_time: preserve
+  when:
+    - not ansible_check_mode
+    - not _proxmox_install_fresh
+    - not (_proxmox_install_uname.stdout | trim is search(proxmox_install_kernel_suffix ~ '$'))
+
+# --- the packages
+
+# Local only: postfix listens on loopback, the page's own advice where no mail server exists.
+# The mail routing of a site is its own work afterwards.
+- name: Preseed postfix as a local-only system
+  ansible.builtin.debconf:
+    name: postfix
+    question: postfix/main_mailer_type
+    value: Local only
+    vtype: select
+  when: "'postfix' not in _proxmox_install_have"
+
+# Without recommends: the recommended proxmox-firewall is the nftables backend, the node
+# firewall of the product is the classic one, and the rest (zfs, frr, a media stack through
+# skopeo) is a site's choice.
+- name: Install Proxmox VE
+  ansible.builtin.apt:
+    name: "{{ proxmox_install_packages }}"
+    state: present
+    install_recommends: false
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  when: not (ansible_check_mode and apt_source_changed)
+
+# --- the Debian kernel and os-prober
+
+- name: Read the installed packages again
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${binary:Package} ${db:Status-Abbrev}\\n"]
+  register: _proxmox_install_dpkg_after
+  changed_when: false
+  check_mode: false
+
+# Never while a Debian kernel runs: its modules would go with it. Not the one running either.
+- name: Name the packages that go
+  ansible.builtin.set_fact:
+    _proxmox_install_gone: >-
+      {{ (installed | select('match', proxmox_install_debian_kernel_pattern) | list
+          + (installed | select('in', proxmox_install_removed) | list)) | unique | list }}
+  vars:
+    installed: >-
+      {{ _proxmox_install_dpkg_after.stdout_lines | select('search', ' ii ?$')
+         | map('split', ' ') | map('first') | list }}
+  when: _proxmox_install_uname.stdout | trim is search(proxmox_install_kernel_suffix ~ '$')
+
+- name: Remove the Debian kernel and os-prober
+  ansible.builtin.apt:
+    name: "{{ _proxmox_install_gone }}"
+    state: absent
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: _proxmox_install_purged
+  when: _proxmox_install_gone | default([]) | length > 0
+
+- name: Find update-grub
+  ansible.builtin.stat:
+    path: /usr/sbin/update-grub
+  register: _proxmox_install_update_grub
+
+# The kernels' removal runs it by hook; os-prober's does not.
+- name: Say that the real run rewrites the GRUB menu
+  ansible.builtin.debug:
+    msg: "update-grub: the menu without the Debian kernel and the other systems os-prober found"
+  when:
+    - _proxmox_install_purged is changed
+    - _proxmox_install_update_grub.stat.exists
+    - ansible_check_mode
+  changed_when: true
+
+- name: Rewrite the GRUB menu without the Debian kernel and the other systems os-prober found
+  ansible.builtin.command:
+    argv: [update-grub]
+  changed_when: true
+  when:
+    - _proxmox_install_purged is changed
+    - _proxmox_install_update_grub.stat.exists
+
+# --- the interface the provider gave
+
+- name: Record the address and the default route again
+  ansible.builtin.command:
+    argv: "{{ ['ip', '-o', '-4'] + item }}"
+  loop:
+    - [addr, show, dev, "{{ _proxmox_install_iface }}"]
+    - [route, show, default]
+  register: _proxmox_install_net_after
+  changed_when: false
+  check_mode: false
+
+# What matters is the address and the gateway; lifetimes tick.
+- name: Refuse an install that moved the interface of the provider
+  ansible.builtin.assert:
+    that:
+      - after_addr == before_addr
+      - after_route == before_route
+    fail_msg: >-
+      {{ _proxmox_install_iface }} was {{ before_addr | join(', ') }} via {{ before_route
+      | join(', ') }} before the install and is {{ after_addr | join(', ') }} via
+      {{ after_route | join(', ') }} after it; the VM has no console, so look at the provider's
+  vars:
+    before_addr: "{{ _proxmox_install_net_before.results[0].stdout | regex_findall('inet ([^ ]+)') | sort }}"
+    after_addr: "{{ _proxmox_install_net_after.results[0].stdout | regex_findall('inet ([^ ]+)') | sort }}"
+    before_route: "{{ _proxmox_install_net_before.results[1].stdout | regex_findall('default via ([^ ]+) dev ([^ ]+)') | map('join', ' dev ') | sort }}"
+    after_route: "{{ _proxmox_install_net_after.results[1].stdout | regex_findall('default via ([^ ]+) dev ([^ ]+)') | map('join', ' dev ') | sort }}"

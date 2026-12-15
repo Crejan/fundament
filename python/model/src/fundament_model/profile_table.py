@@ -393,8 +393,12 @@ PREDICATES: dict[str, Predicate] = {
     "machine": Predicate(
         "The host is of kind machine.",
         lambda site, host: site.hosts[host].kind == "machine"),
+    "cloud_vm": Predicate(
+        "The host is of kind cloud_vm: a rented VM whose image and network are the provider's.",
+        lambda site, host: site.hosts[host].kind == "cloud_vm"),
     "network_managed": Predicate(
-        "The model owns the host's network configuration; a cold spare keeps its installer's.",
+        "The model owns the host's network configuration; a cold spare keeps its installer's, "
+        "a cloud VM the provider's.",
         lambda site, host: site.hosts[host].network_managed),
     "ikev2_responder": Predicate(
         "The host is a Linux host that terminates IKEv2 for a vpn segment that takes "
