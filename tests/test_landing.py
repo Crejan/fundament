@@ -30,3 +30,21 @@ def test_a_change_in_a_slow_groups_area_runs_that_group_at_the_landing(run_tool)
     assert ran("tools/probe/handlib.py") == ["hand_scripts"]
     assert ran("doc/model/terms.md") == []
     assert plan("tests/conftest.py") == ["landing: full check (tests/conftest.py changed)"]
+
+
+def test_a_landing_run_names_where_its_time_went(run_tool, tmp_path):
+    cases = [("tests/cli/test_a.py", 30.0), ("tests/cli/test_a.py", 12.5),
+             ("tests/b/test_b.py", 9.0), ("tests/c/test_c.py", 8.0), ("tests/d/test_d.py", 7.0),
+             ("tests/e/test_e.py", 6.0), ("tests/f/test_f.py", 1.0),
+             ("tests/cli/test_converge_cli.py", 4.0)]
+    report = tmp_path / "report.xml"
+    report.write_text("<testsuites><testsuite>" + "".join(
+        f'<testcase classname="x" name="t{n}" file="{path}" time="{seconds}"/>'
+        for n, (path, seconds) in enumerate(cases)) + "</testsuite></testsuites>")
+    done = run_tool("landing.py", "--slowest-of", str(report), "--paths",
+                    "python/cli/src/fundament_cli/main.py")
+    assert done.returncode == 0, done.stderr
+    line = done.stdout.strip()
+    assert line.startswith("landing: slowest tests/cli/test_a.py 42.5 s, tests/b/test_b.py 9.0 s, ")
+    assert "tests/e/test_e.py 6.0 s" in line and "tests/f/test_f.py" not in line
+    assert "live_runner 4.0 s" in line and "not wall time" in line
