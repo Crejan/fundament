@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import home_guard
@@ -22,6 +23,18 @@ HOME = tempfile.mkdtemp(prefix="home-")
 home_guard.arm(HOME)
 # The tests that start Ansible themselves, as the product does: under a locale it accepts.
 os.environ.update(utf8_env(os.environ))
+
+
+def pytest_runtest_logstart(nodeid, location):
+    """The landing tool asks when the first test of a run started and on how many workers: the
+    time before it is the fixed cost of the run, the rest is the tests' own."""
+    mark = os.environ.get("LANDING_FIRST_TEST")
+    if mark:
+        try:
+            with open(mark, "x") as handle:
+                handle.write(f"{time.time()} {os.environ.get('PYTEST_XDIST_WORKER_COUNT', '1')}")
+        except FileExistsError:
+            pass
 
 
 def pytest_unconfigure():

@@ -5,7 +5,8 @@ touches the selection, a helper every test shares or the build runs the whole su
 change runs everything but the slow groups whose area it did not touch (a file no test reads, the
 `inert` list, touches none). `make check` runs
 everything and never reads the file. After the wall time the run prints where its time went (the
-slowest files, the slow groups that ran). Standard library only, as the other tools.
+seconds before the first test, the slowest files, the slow groups that ran). Standard library
+only, as the other tools.
 """
 
 from __future__ import annotations
@@ -84,16 +85,30 @@ def seconds_per_file(report: Path) -> dict[str, float]:
     return per_file
 
 
-def slowest_line(rules: dict, per_file: dict[str, float], ran: list[str]) -> str:
-    """Where the time went: the slowest files and what each slow group that ran cost. Sums over
-    the workers, so they exceed the wall time of a parallel run."""
+def first_test(mark: Path, launched: float) -> tuple[float, int] | None:
+    """The seconds from the launch to the first test's start, and the workers the run had: the
+    mark tests/conftest.py writes when the first test starts (none when no test ran)."""
+    try:
+        started, workers = mark.read_text().split()
+    except (OSError, ValueError):
+        return None
+    return float(started) - launched, int(workers)
+
+
+def slowest_line(rules: dict, per_file: dict[str, float], ran: list[str],
+                 before: tuple[float, int] | None = None) -> str:
+    """Where the time went: the seconds before the first test, the slowest files and what each
+    slow group that ran cost. The sums are over the workers, so they exceed the wall time of a
+    parallel run by about the number of workers."""
     top = sorted(per_file.items(), key=lambda item: -item[1])[:SLOWEST_FILES]
     text = ", ".join(f"{path} {seconds:.1f} s" for path, seconds in top)
     groups = ", ".join(
         f"{name} {sum(per_file.get(path, 0.0) for path in rules['groups'][name]['tests']):.1f} s"
         for name in ran)
     joined = f"; groups that ran: {groups}" if groups else ""
-    return (f"landing: slowest {text}{joined} (sums of the tests' own durations, "
+    start = (f"first test after {before[0]:.1f} s of wall time on {before[1]} workers; "
+             if before else "")
+    return (f"landing: {start}slowest {text}{joined} (sums of the tests' own durations, "
             f"not wall time)")
 
 
@@ -106,6 +121,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--plan", action="store_true", help="print the plan, run nothing")
     parser.add_argument("--slowest-of", type=Path, metavar="JUNIT_XML",
                         help="print the slowest line of a finished run's report, run nothing")
+    parser.add_argument("--before-first-test", nargs=2, type=float, metavar=("SECONDS", "WORKERS"),
+                        help="with --slowest-of: the seconds before the first test and the "
+                             "workers of that run")
     args = parser.parse_args(argv)
     rules = tomllib.loads(RULES.read_text())
 
@@ -117,7 +135,9 @@ def main(argv: list[str] | None = None) -> int:
         everything, skipped, ran = True, [], list(rules["groups"])
         lines = [f"landing: full check (the change cannot be read: {refusal})"]
     if args.slowest_of:
-        print(slowest_line(rules, seconds_per_file(args.slowest_of), ran))
+        before = (args.before_first_test[0], int(args.before_first_test[1])) \
+            if args.before_first_test else None
+        print(slowest_line(rules, seconds_per_file(args.slowest_of), ran, before))
         return 0
     print("\n".join(lines), flush=True)
     if args.plan:
@@ -125,14 +145,18 @@ def main(argv: list[str] | None = None) -> int:
 
     with tempfile.TemporaryDirectory(prefix="landing-") as scratch:
         report = Path(scratch) / "report.xml"
+        mark = Path(scratch) / "first-test"
         command = [sys.executable, "-m", "pytest", "-rs", f"--durations={SLOWEST}",
                    f"--junitxml={report}", "-o", "junit_family=xunit1",
                    *(f"--ignore={path}" for path in skipped)]
         load = os.getloadavg()[0]
+        launched = time.time()
         started = time.monotonic()
-        code = subprocess.run(command, cwd=ROOT, check=False).returncode
+        env = {**os.environ, "LANDING_FIRST_TEST": str(mark)}
+        code = subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
         seconds = time.monotonic() - started
-        slowest = (slowest_line(rules, seconds_per_file(report), ran) if report.exists()
+        slowest = (slowest_line(rules, seconds_per_file(report), ran,
+                                first_test(mark, launched)) if report.exists()
                    else "landing: slowest unknown (the run left no report)")
     budget = rules["budget_seconds"]
     scope = "full check, no budget" if everything else f"landing set, budget {budget} s"

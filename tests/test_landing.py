@@ -41,10 +41,11 @@ def test_a_landing_run_names_where_its_time_went(run_tool, tmp_path):
     report.write_text("<testsuites><testsuite>" + "".join(
         f'<testcase classname="x" name="t{n}" file="{path}" time="{seconds}"/>'
         for n, (path, seconds) in enumerate(cases)) + "</testsuite></testsuites>")
-    done = run_tool("landing.py", "--slowest-of", str(report), "--paths",
-                    "python/cli/src/fundament_cli/main.py")
+    done = run_tool("landing.py", "--slowest-of", str(report), "--before-first-test", "1.46", "4",
+                    "--paths", "python/cli/src/fundament_cli/main.py")
     assert done.returncode == 0, done.stderr
     line = done.stdout.strip()
-    assert line.startswith("landing: slowest tests/cli/test_a.py 42.5 s, tests/b/test_b.py 9.0 s, ")
+    assert line.startswith("landing: first test after 1.5 s of wall time on 4 workers; "
+                           "slowest tests/cli/test_a.py 42.5 s, tests/b/test_b.py 9.0 s, ")
     assert "tests/e/test_e.py 6.0 s" in line and "tests/f/test_f.py" not in line
     assert "live_runner 4.0 s" in line and "not wall time" in line
