@@ -45,6 +45,18 @@ sys.exit(rc)
 FAILED = [1, "", "the read did not answer\n"]
 
 
+def _no_waiting(tasks: list) -> None:
+    """No sleeping between tries, and few tries: a stand-in answers the same at every one, and
+    each costs a module run (0.15 s)."""
+    for task in tasks:
+        if "delay" in task:
+            task["delay"] = 0
+        if isinstance(task.get("retries"), int):
+            task["retries"] = min(task["retries"], 2)
+        for nested in ("block", "rescue", "always"):
+            _no_waiting(task.get(nested, []))
+
+
 def _run(tmp: Path, role: str, include: str, variables: dict, answers: dict,
          only: tuple[str, str] | None = None, replace: dict | None = None
          ) -> tuple[subprocess.CompletedProcess, list[str], str]:
@@ -60,9 +72,8 @@ def _run(tmp: Path, role: str, include: str, variables: dict, answers: dict,
     if only:
         names = [task["name"] for task in tasks]
         tasks = tasks[names.index(only[0]):names.index(only[1]) + 1]
+    _no_waiting(tasks)
     for task in tasks:
-        if "delay" in task:
-            task["delay"] = 0
         # What the dataset task would hand the module, said instead.
         if "community.general.zfs" in task:
             args = task.pop("community.general.zfs")

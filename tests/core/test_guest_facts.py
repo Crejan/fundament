@@ -143,6 +143,16 @@ done()
 """
 
 
+def _no_sleep(tasks: list) -> None:
+    for task in tasks:
+        if "delay" in task:
+            task["delay"] = 0
+        if "ansible.builtin.pause" in task:
+            task["ansible.builtin.pause"] = {"seconds": 0}
+        for nested in ("block", "rescue", "always"):
+            _no_sleep(task.get(nested, []))
+
+
 def _converge(tmp: Path, role: str, include: str, variables: dict, state: dict,
               *args: str, only: tuple[str, str] | None = None, tasks: list | None = None
               ) -> tuple[subprocess.CompletedProcess, list[str]]:
@@ -163,14 +173,10 @@ def _converge(tmp: Path, role: str, include: str, variables: dict, state: dict,
         known = yaml.safe_load((copy / "vars" / "main.yml").read_text())
         known[f"{role}_boot_tries"] = TRIES
         (copy / "vars" / "main.yml").write_text(yaml.safe_dump(known, width=1000))
-    # No sleeping between tries: the stand-in counts them.
+    # No sleeping between tries: the stand-in counts them. The wait of the boot sits in a block.
     for path in sorted((copy / "tasks").glob("*.yml")):
         tasks = yaml.safe_load(path.read_text())
-        for task in tasks:
-            if "delay" in task:
-                task["delay"] = 0
-            if "ansible.builtin.pause" in task:
-                task["ansible.builtin.pause"] = {"seconds": 0}
+        _no_sleep(tasks)
         path.write_text(yaml.safe_dump(tasks, width=1000, sort_keys=False))
     bin_ = tmp / "bin"
     for name in ("incus", "pct"):
