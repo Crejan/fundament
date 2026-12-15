@@ -1,0 +1,3 @@
+# Managed by fundament (ldap_client): SSSD reads the directory's client certificate and key here.
+/etc/sssd/ldap/ r,
+/etc/sssd/ldap/* r,

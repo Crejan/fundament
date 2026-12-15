@@ -26,7 +26,8 @@
   ansible.builtin.apt:
     name: >-
       {{ ldap_client_packages
-         + (ldap_client_infopipe_packages if ldap_client_infopipe_readers else []) }}
+         + (ldap_client_infopipe_packages if ldap_client_infopipe_readers else [])
+         + (['sudo'] if ldap_client_grants | length > 0 else []) }}
     state: present
   register: ldap_client_install
 
@@ -66,6 +67,41 @@
     mode: "0640"
   no_log: true
   register: ldap_client_tls_key
+
+# Debian's profile of SSSD enforces and names sssd.conf and conf.d only; its children run under it.
+# Without the addition SSSD cannot open the certificate, the bind fails and the domain stays offline.
+- name: Look for the AppArmor profile of SSSD
+  ansible.builtin.stat:
+    path: /etc/apparmor.d/usr.sbin.sssd
+  register: ldap_client_profile
+
+- name: Let SSSD read the client certificate and key
+  ansible.builtin.copy:
+    src: sssd-apparmor.local
+    dest: /etc/apparmor.d/local/usr.sbin.sssd
+    owner: root
+    group: root
+    mode: "0644"
+  register: ldap_client_profile_local
+  when: ldap_client_profile.stat.exists
+
+# AppArmor's filesystem is mounted where the kernel has it enabled.
+- name: Look for AppArmor in the kernel
+  ansible.builtin.stat:
+    path: /sys/kernel/security/apparmor
+  register: ldap_client_aa
+
+- name: Say that the real run loads the profile with the addition
+  ansible.builtin.debug:
+    msg: "apparmor_parser -r /etc/apparmor.d/usr.sbin.sssd: the profile with the directory's certificate loaded now"
+  when: [ansible_check_mode, ldap_client_profile_local is changed, ldap_client_aa.stat.exists]
+  changed_when: true
+
+- name: Load the profile with the addition
+  ansible.builtin.command:
+    argv: [apparmor_parser, -r, -T, -W, /etc/apparmor.d/usr.sbin.sssd]
+  changed_when: true
+  when: [ldap_client_profile_local is changed, ldap_client_aa.stat.exists]
 
 - name: Create the SSSD unit drop-in directory
   ansible.builtin.file:
@@ -116,6 +152,7 @@
     enabled: true
     state: "{{ 'restarted' if ldap_client_sssd_conf is changed or ldap_client_tls_cert is changed
                or ldap_client_tls_key is changed
+               or ldap_client_profile_local is changed
                else 'started' }}"
   when: not (ansible_check_mode and ldap_client_install is changed)
 

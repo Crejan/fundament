@@ -27,6 +27,8 @@ client's "read group information" permission, logins "verify user credentials" i
 unit read access covers, and changes there take up to a day. Groups without a POSIX gid
 are skipped by SSSD, so a grant's group needs one. A suspended user is still found, with
 nothing that says so: what ends key logins is losing the group or the key. `sshPublicKey` is set through the
-vendor's admin API. Offline login needs one online login first. Root never asks SSSD.
+vendor's admin API. Offline login needs one online login first. Root never asks SSSD. Debian's AppArmor
+profile of SSSD enforces and does not name `/etc/sssd/ldap`: the role adds it to the profile's local file
+and loads it, or SSSD cannot read the certificate and the domain stays offline.
 sshd takes the keys drop-ins through `fundament.linux.sshd_service` (`sshd -t`, then a reload).
 `commands: [ALL]` is sudo's own every command, carried by the alias as such.
