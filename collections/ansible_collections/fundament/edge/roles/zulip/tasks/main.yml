@@ -8,6 +8,19 @@
     state: present
     update_cache: true
 
+# The volume's crypttab line is only unlocked at boot by this generator. Ubuntu from 26.04 ships it
+# in systemd-cryptsetup, which systemd merely recommends, so an image may lack it.
+- name: Look for the crypttab generator
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system-generators/systemd-cryptsetup-generator
+  register: zulip_crypttab_generator
+
+- name: Install the crypttab generator where systemd ships it separately
+  ansible.builtin.apt:
+    name: systemd-cryptsetup
+    state: present
+  when: not zulip_crypttab_generator.stat.exists
+
 - name: Deploy the data volume's key
   ansible.builtin.copy:
     content: "{{ zulip_luks_key }}"
