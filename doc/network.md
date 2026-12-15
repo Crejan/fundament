@@ -1033,6 +1033,7 @@ What the model offers the resolver on, and what the drop-in derives from it:
 |---|---|---|
 | the cloud VM that provides the resolver | its own Unbound, at `127.0.0.1` (`split_dns`) | the resolvers of its network, and its Unbound |
 | another cloud VM the model hands this resolver | the resolver's address it reaches, such as the gateway's on the WireGuard segment (`split_dns`) | the resolvers of its network, and the site's resolver |
+| a cloud VM that is a Proxmox node (class `hypervisor`) | its resolver file, which Proxmox owns as a plain file (Debian has no systemd-resolved to route by): the resolver this table names first, then the network's; a server that is down is skipped at once | the same file, in that order |
 | a guest of an Incus host | the bridge's dnsmasq, which asks the host's resolver, so as the host | as the host |
 | a client of the IKEv2 responder's pool | the pushed address, the host's own in the pool, through the tunnel | the client's own choice |
 | the image builder of a node estate | no way: the resolver of its network alone | the resolver of its network |

@@ -196,7 +196,7 @@ from .query import (
 from .resolve import host_addresses, router, site_addresses, site_names
 from .servers import resolvers, search_list, segment_resolvers, time_servers
 from .sources import ref_sources
-from .split_dns import split_dns
+from .split_dns import node_resolvers, split_dns
 from .vulns import (
     INVENTORY_ACCOUNT,
     INVENTORY_ROLE,
@@ -899,7 +899,7 @@ def _node_resolver(site: Site, host: str) -> dict[str, Any]:
     rec = fqdn_attachment(site, host)
     return {
         "proxmox_dns_servers": [] if require_host(site, host).kind == "cloud_vm"
-        else list(resolvers(site, host)),
+        else list(node_resolvers(site, host)),
         "proxmox_resolver_owner": resolver_owner(site, host),
         "proxmox_dns_search": list(search_list(site, rec.segment)) if rec else [],
     }

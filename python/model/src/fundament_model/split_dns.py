@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from .dns_zone import forwards as zone_forwards
 from .entities import Site
 from .query import (
+    expand_classes,
     live_names,
     providers,
     public_names,
@@ -49,11 +50,30 @@ def private_domains(site: Site, behind: Collection[str]) -> tuple[str, ...]:
     return tuple(sorted(d for d in found if not any(d != o and _under(d, o) for o in found)))
 
 
+def _proxmox_node(site: Site, host: str) -> bool:
+    return "hypervisor" in expand_classes(site.catalogue, site.hosts[host].classes)
+
+
 def split_dns(site: Site, host: str) -> SplitDns | None:
     """What a cloud VM sends to a Linux resolver of the site: its own over loopback where it
     provides one and chose none, else those the model hands it. None where there is no such
-    resolver, where the host's mesh client writes the resolver, and on the image builder of an
-    estate: its disk is the booked nodes', which have no way to the resolver."""
+    resolver, where the host's mesh client writes the resolver, on a Proxmox node (its
+    resolver file is a plain file that Proxmox rewrites, and Debian has no systemd-resolved to
+    route by: `node_resolvers` puts the same servers first in that file) and on the image
+    builder of an estate: its disk is the booked nodes', which have no way to the resolver."""
+    require_host(site, host)
+    return None if _proxmox_node(site, host) else _split(site, host)
+
+
+def node_resolvers(site: Site, host: str) -> tuple[str, ...]:
+    """The servers of a Proxmox node's resolver file: those `split_dns` would route the site's
+    private names to, then the network's. A server that is down is skipped at once (the
+    connection is refused), so the second one answers while the first is not up yet."""
+    own = _split(site, host)
+    return tuple(dict.fromkeys((*(own.servers if own else ()), *resolvers(site, host))))
+
+
+def _split(site: Site, host: str) -> SplitDns | None:
     h = require_host(site, host)
     if (h.kind != "cloud_vm" or resolver_owner(site, host) != "product"
             or any(e.node_class in h.classes for e in site.cloud.estates.values())):

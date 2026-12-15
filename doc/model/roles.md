@@ -121,8 +121,8 @@ directory ([inventory.md#realm-members](inventory.md#realm-members)), and:
   `dns-zone` service; a converged host, no appliance, that provides a
   `dns` service on a site with zones.
 - `split_dns`: a converged cloud VM that reaches a Linux resolver of the
-  site, its own or the one it is handed, and is no image builder of a node
-  estate ([../network.md#which-resolver-the-hosts-of-a-cloud-part-ask](../network.md#which-resolver-the-hosts-of-a-cloud-part-ask)).
+  site, its own or the one it is handed, is no Proxmox node (its resolver file lists the
+  same servers first) and no image builder of a node estate ([../network.md#which-resolver-the-hosts-of-a-cloud-part-ask](../network.md#which-resolver-the-hosts-of-a-cloud-part-ask)).
 - `network_homes`: a converged host whose classes mount a share at `/home`
   or below it (`home_mounts`) that another host serves; the homes there
   are not local disk ([../linux.md#user_scratch](../linux.md#user_scratch)).
