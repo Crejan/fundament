@@ -9,6 +9,9 @@ auditd_buffer: 8192
 # The product rule set: path, permissions, key.
 auditd_watches:
   - {path: /usr/bin/sudo, perm: x, key: fundament-exec}
+  # Ubuntu from 26.04 makes /usr/bin/sudo an alternatives link to this file, and a watch on a link
+  # misses the exec. A host without the file drops the watch like any missing path.
+  - {path: /usr/bin/sudo.ws, perm: x, key: fundament-exec}
   - {path: /usr/bin/su, perm: x, key: fundament-exec}
   - {path: /root/.ssh, perm: wa, key: fundament-root-keys}
   - {path: /etc/ssh/admin_keys, perm: wa, key: fundament-root-keys}
