@@ -1,0 +1,49 @@
+# trial-host
+
+A throwaway Debian 13 machine in the guest, shaped like a provider's cloud image, to run a
+site's play on before it runs on a real host. QEMU system emulation (the guest has no KVM),
+started by your own account; root by ssh, a blank second disk (the data volume).
+
+    T=tools/trial-host/trial_host.py
+    python3 $T up --hostname hub --data-size 100G   # make it (first time), start, wait for ssh
+    python3 $T ssh [CMD ...]       # a shell on it, or one command
+    python3 $T snapshot NAME       # stop, snapshot both disks, start (a name taken is replaced)
+    python3 $T restore NAME        # stop, return both disks to NAME, start
+    python3 $T stop | destroy | status
+
+`up` leaves the snapshot `fresh`; `restore fresh` is a new machine in the time of a boot. State
+lies under `~/.cache/gastown/trial-host/` (`TRIAL_HOST_HOME`), ssh on 127.0.0.1:2222
+(`TRIAL_HOST_SSH_PORT`), `vm/ssh_config` names it `trial-host`. One machine at a time: 16 GiB, 4 cpus.
+
+## A site's run on it
+
+    python3 $T install-product                      # this checkout's product, under the state only
+    python3 $T site --from REPO [--commit agent/main] [--site-dir main]
+    python3 $T store                                # throwaway store, its slots filled
+    python3 $T ldap-client HOST ...                 # throwaway records for a stop slot
+    python3 $T inject-key                           # the site's automation key becomes root's
+    python3 $T fundament converge --limit HOST --no-hubs --at HOST=192.0.2.10 --rekey HOST --check
+
+`site` makes a new repository on `main` (no remote) from the tree of a commit; `fundament`
+runs `fundament --other-release CMD --site <it> ...` and commits what the run wrote into the site,
+the subject saying what wrote it. The store lies in the account's usual place, its remote under
+the state. Every repository written is refused outside the state directory. The product's `ssh` is
+the shim of `vm/../shim`: the address `192.0.2.10` reaches the machine's port, nothing else changes.
+`install-product` sets uv's tool and bin directories under the state: never `make install`.
+
+## What verifies it, and its way out
+
+- qemu and bsdtar: Debian's archive (`apt-get download`, apt checks the signed Release files),
+  unpacked without root. The system: Debian's netinst installer with a preseed; the ISO is
+  accepted only where Debian's CD signing key (the archive's `debian-keyring`) signed its
+  SHA512SUMS. Debian's cloud image is not signed, so the installed system is reshaped
+  (`reshape.sh`): no ifupdown, no `/etc/network/interfaces`, cloud-init with a NoCloud seed,
+  netplan and systemd-networkd, eth0.
+- QEMU user networking with `restrict=on`: no route to the guest, the host or the outside. The one
+  forward is a proxy this program runs per connection: debian.org and proxmox.com on ports 80 and
+  443, nothing else resolved; the machine's nameserver answers nothing. Decisions: `vm/proxy.log`.
+  Add a name to `vm/allow.txt` only for what an installation needs.
+
+Not shown by it: the provider's image and cloud-init data, the public address, the real network,
+the volume's device name (`/dev/vdb`), speed. A killed `up` during the install leaves a half
+machine: `destroy`, start again. No process is killed by name: the pid is in `vm/qemu.pid`.
