@@ -612,9 +612,11 @@ def cmd_store(args: argparse.Namespace) -> None:
 def cmd_inject_key(_: argparse.Namespace) -> None:
     """What the provider's order does: the site's automation key becomes root's on the machine."""
     half = (site_dir() / "public/site/automation-key.pub").read_text().strip()
-    run([*ssh_base(), "sh", "-c",
-         f"grep -qxF {shlex.quote(half)} /root/.ssh/authorized_keys || "
-         f"echo {shlex.quote(half)} >> /root/.ssh/authorized_keys"])
+    script = (
+        f"grep -qxF {shlex.quote(half)} /root/.ssh/authorized_keys || "
+        f"echo {shlex.quote(half)} >> /root/.ssh/authorized_keys\n"
+    )
+    run([*ssh_base(), "sh", "-s"], input=script, text=True)
     say("the site's automation key is root's on the machine")
 
 
@@ -807,7 +809,7 @@ def main() -> None:
     site.add_argument("--site-dir", default="main", help="the site's directory in the tree")
     site.add_argument("--name", default="site")
     store = sub.add_parser("store", help="make the trial store and fill its generate slots")
-    store.add_argument("--prefix", action="append", default=["site/", "account/", "host/hub/"],
+    store.add_argument("--prefix", action="append", default=["site/", "account/", "host/"],
                        help="refs to initialise first (repeatable)")
     fund = sub.add_parser("fundament", help="run the product on the trial site, commit its halves")
     fund.add_argument("args", nargs=argparse.REMAINDER)

@@ -4,8 +4,8 @@
 # the network by cloud-init through netplan and systemd-networkd, cloud-init present with its
 # data from a NoCloud seed on the disk (the root key the provider injects is the seed's).
 # The address is static, as a provider's order states it (QEMU's restricted network offers no
-# gateway by DHCP anyway); the nameserver is an address nobody answers: names are the proxy's
-# business. The kernel is the cloud one (the generic one goes in the second pass, once the
+# gateway by DHCP anyway); the nameserver is an address with no route, so a lookup fails at
+# once instead of hanging (iptables -L waits on reverse lookups): names are the proxy's business. The kernel is the cloud one (the generic one goes in the second pass, once the
 # machine runs the cloud one: reshape-kernel.sh). The apt sources are Debian's cloud image's: one deb822 file over mirror lists.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
@@ -28,6 +28,7 @@ ethernets:
     nameservers: {addresses: [192.0.2.53]}
     routes:
       - {to: default, via: 10.0.2.2, mtu: 1500}
+      - {to: 192.0.2.53/32, type: unreachable}
 NET
 printf 'datasource_list: [ NoCloud ]\n' > /etc/cloud/cloud.cfg.d/90-trial-datasource.cfg
 systemctl enable systemd-networkd systemd-resolved
