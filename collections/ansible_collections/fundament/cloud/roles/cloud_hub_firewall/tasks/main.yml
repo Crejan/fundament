@@ -25,6 +25,15 @@
     path: /usr/lib/systemd/system/systemd-resolved.service
   register: cloud_hub_firewall_resolved
 
+- name: Make the drop-in directory of systemd-resolved
+  ansible.builtin.file:
+    path: /etc/systemd/resolved.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: cloud_hub_firewall_resolved.stat.exists
+
 - name: Turn the multicast responders of systemd-resolved off
   ansible.builtin.copy:
     src: resolved-no-multicast.conf
