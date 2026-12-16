@@ -156,11 +156,7 @@ EXEMPT: dict[tuple[str, str], str] = {
         "iptables ships with Proxmox VE",
     ("virt.proxmox", "Read the vendor:device ID of each passed-through device"):
         "pciutils ships with Proxmox VE",
-    ("virt.proxmox", "proxmox: restart pveproxy"):
-        "pveproxy ships with Proxmox VE",
     ("virt.proxmox_listeners", "Read postfix's interfaces"): _NO_PROGRAM,
-    ("virt.proxmox_listeners", "proxmox_listeners: restart the web daemons"):
-        "pveproxy and spiceproxy ship with Proxmox VE, which the node's proxmox row installs first",
     ("virt.proxmox_listeners", "proxmox_listeners: restart postfix"):
         "it runs only for a change the read of postconf found postfix there to make",
     ("cloud.cloud_hub_listener_check", "Read the listening sockets"):

@@ -8,6 +8,7 @@
     name: "{{ item }}"
     state: restarted
   loop: [pveproxy, spiceproxy]
+  when: not (ansible_check_mode and not _proxmox_listeners_unit.stat.exists)
 
 - name: "proxmox_listeners: restart postfix"
   ansible.builtin.systemd:

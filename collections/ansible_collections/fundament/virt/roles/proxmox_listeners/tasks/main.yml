@@ -2,6 +2,18 @@
 # pveproxy and spiceproxy read LISTEN_IP from /etc/default/pveproxy, a file bash sources; both
 # bind 8006 and 3128 on every address without it. pvedaemon is on 127.0.0.1:85 by itself and
 # pmxcfs holds no TCP socket; corosync runs only where a cluster wrote corosync.conf.
+# The web daemons' unit ships with Proxmox VE: a dry run of a node that has none yet announces
+# their restart and leaves it to the real run.
+- name: Look for the web daemons' unit
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/pveproxy.service
+  register: _proxmox_listeners_unit
+
+- name: Say that a dry run of a node without Proxmox VE leaves its web daemons to the real run
+  ansible.builtin.debug:
+    msg: "check mode: the web daemons are not installed yet; the real run restarts pveproxy and spiceproxy"
+  when: ansible_check_mode and not _proxmox_listeners_unit.stat.exists
+
 - name: Bind the web interface and the SPICE proxy to the tunnel address
   ansible.builtin.lineinfile:
     path: /etc/default/pveproxy

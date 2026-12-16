@@ -3,6 +3,7 @@
   ansible.builtin.systemd:
     name: pveproxy
     state: restarted
+  when: not (ansible_check_mode and not _proxmox_pveproxy_unit.stat.exists)
 
 - name: "proxmox: update initramfs"
   ansible.builtin.command:

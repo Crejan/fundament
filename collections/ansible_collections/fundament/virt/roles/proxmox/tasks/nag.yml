@@ -1,4 +1,15 @@
 ---
+# pveproxy ships with Proxmox VE: a dry run of a node that has none yet announces its restart.
+- name: Look for the web daemon's unit
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/pveproxy.service
+  register: _proxmox_pveproxy_unit
+
+- name: Say that a dry run of a node without Proxmox VE leaves the restart of pveproxy to the real run
+  ansible.builtin.debug:
+    msg: "check mode: pveproxy is not installed yet; the real run restarts it"
+  when: ansible_check_mode and not _proxmox_pveproxy_unit.stat.exists
+
 - name: Deploy the nag removal script
   ansible.builtin.copy:
     src: fundament-pve-remove-nag
