@@ -246,6 +246,15 @@
     state: directory
   when: not ansible_check_mode
 
+# Ansible chmods a file it created and pmxcfs refuses that (EPERM, after the content is written):
+# a file that exists is written in place, which `unsafe_writes` below allows.
+- name: Make the firewall files exist
+  ansible.builtin.command:
+    argv: [touch, "{{ item }}"]
+    creates: "{{ item }}"
+  loop: [/etc/pve/firewall/cluster.fw, /etc/pve/local/host.fw]
+  when: not ansible_check_mode
+
 - name: Write cluster.fw, switching nothing on
   ansible.builtin.template:
     src: cluster.fw.j2
