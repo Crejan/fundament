@@ -238,7 +238,8 @@
 # The content first, switching nothing on: a level stays as it is or goes off. /etc/pve/local
 # is pmxcfs's link to this node's directory.
 # No package creates the directory: only a write through the API does, so a node that never had a
-# firewall file has none. pmxcfs takes no owner or mode.
+# firewall file has none. pmxcfs takes no owner or mode, and refuses the chown of the temporary
+# file an atomic replace makes (EPERM): the files are written in place, `unsafe_writes`.
 - name: The datacenter's firewall directory
   ansible.builtin.file:
     path: /etc/pve/firewall
@@ -249,6 +250,7 @@
   ansible.builtin.template:
     src: cluster.fw.j2
     dest: /etc/pve/firewall/cluster.fw
+    unsafe_writes: true
   vars:
     _proxmox_firewall_on: "{{ _proxmox_firewall_live_dc and _proxmox_firewall_want_dc }}"
   when: not ansible_check_mode
@@ -257,6 +259,7 @@
   ansible.builtin.template:
     src: host.fw.j2
     dest: /etc/pve/local/host.fw
+    unsafe_writes: true
   vars:
     _proxmox_firewall_on: "{{ _proxmox_firewall_live_host and _proxmox_firewall_want_node }}"
   when: not ansible_check_mode
@@ -351,6 +354,7 @@
   ansible.builtin.template:
     src: host.fw.j2
     dest: /etc/pve/local/host.fw
+    unsafe_writes: true
   vars:
     _proxmox_firewall_on: "{{ _proxmox_firewall_want_node }}"
 
@@ -358,6 +362,7 @@
   ansible.builtin.template:
     src: cluster.fw.j2
     dest: /etc/pve/firewall/cluster.fw
+    unsafe_writes: true
   vars:
     _proxmox_firewall_on: "{{ _proxmox_firewall_want_dc }}"
 
