@@ -56,12 +56,15 @@
   when: proxmox_ha_off
 
 # The tool's own record of the MAC a peer node wakes this one by (`pvenode wakeonlan`); the NIC
-# setting itself is fundament.linux.boot's.
+# setting itself is fundament.linux.boot's. A dry run of a host that has no pve-manager yet has no
+# pvenode: it reads as no record, and the real run, the packages having come first, fails on it
+# loudly where it is still missing.
 - name: Read the node config
   ansible.builtin.command:
     argv: [pvenode, config, get]
   register: _proxmox_node_config
   changed_when: false
+  failed_when: _proxmox_node_config.rc != 0 and not ansible_check_mode
   check_mode: false
   when: proxmox_wakeonlan_mac != ''
 

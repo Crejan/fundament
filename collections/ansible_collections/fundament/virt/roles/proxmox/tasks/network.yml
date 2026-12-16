@@ -48,8 +48,24 @@
 
 # A host whose network is its provider's (a cloud hub) keeps its interfaces file; the guests' bridge
 # is a drop-in, which ifupdown2 reads only where the file sources the directory. The file ifupdown2
-# makes on a host that had none holds the loopback alone, and one that already sources it is left as
-# it is.
+# makes on a host that had none holds the loopback alone (its postinst, on the first install of
+# either build), and one that already sources it is left as it is. A dry run of a host that has no
+# ifupdown2 yet has no file to edit: the real run finds it, the packages having come first, and a real
+# run that does not stops here.
+- name: Look for the interfaces file
+  ansible.builtin.stat:
+    path: /etc/network/interfaces
+  register: _proxmox_interfaces
+  when: proxmox_guest_bridge | length > 0
+
+- name: Say that the real run adds the source line to the file ifupdown2 makes
+  ansible.builtin.debug:
+    msg: "check mode: /etc/network/interfaces does not exist yet; ifupdown2 makes it on its first install, and the real run adds 'source /etc/network/interfaces.d/*' to it"
+  when:
+    - proxmox_guest_bridge | length > 0
+    - ansible_check_mode and not _proxmox_interfaces.stat.exists
+  changed_when: true
+
 - name: Make the interfaces file source its drop-in directory
   ansible.builtin.lineinfile:
     path: /etc/network/interfaces
@@ -57,7 +73,9 @@
     line: source /etc/network/interfaces.d/*
     insertafter: EOF
     create: false
-  when: proxmox_guest_bridge | length > 0
+  when:
+    - proxmox_guest_bridge | length > 0
+    - not (ansible_check_mode and not _proxmox_interfaces.stat.exists)
 
 # No dot in the name: ifupdown's glob skips such a file.
 - name: Render the guests' bridge
