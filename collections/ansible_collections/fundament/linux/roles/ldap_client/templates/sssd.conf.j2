@@ -27,8 +27,6 @@ ldap_tls_cacert = {{ ldap_client_cacert }}
 ldap_tls_reqcert = demand
 ldap_schema = rfc2307bis
 ldap_user_uuid = entryUUID
-ldap_groups_use_matching_rule_in_chain = true
-ldap_initgroups_use_matching_rule_in_chain = true
 ldap_user_ssh_public_key = sshPublicKey
 enumerate = false
 min_id = {{ ldap_client_min_id }}
@@ -37,7 +35,6 @@ max_id = {{ ldap_client_max_id }}
 auto_private_groups = true
 # The directory's homeDirectory default is no per-user path.
 override_homedir = /home/%u
-shell_fallback = /bin/bash
 entry_cache_timeout = {{ ldap_client_cache_timeout }}
 cache_credentials = true
 account_cache_expiration = {{ ldap_client_offline_days }}
@@ -48,6 +45,8 @@ ldap_user_extra_attrs = mail:mail
 
 [nss]
 homedir_substring = /home
+# An option of the nss section; sssctl config-check refuses it in the domain's.
+shell_fallback = /bin/bash
 
 [pam]
 offline_credentials_expiration = {{ ldap_client_offline_days }}
