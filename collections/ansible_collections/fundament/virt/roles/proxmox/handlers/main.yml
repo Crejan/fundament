@@ -27,6 +27,16 @@
   when: not (_proxmox_boot_tool | default(false) | bool)
   listen: "proxmox: apply the kernel command line"
 
+# ifreload locks /run/network/.lock and reads any failure to open it as another instance running.
+# networking.service makes the directory at boot; a host that got ifupdown2 in this run (a cloud
+# image has no ifupdown) has not booted with it yet.
+- name: "proxmox: make the run directory of ifupdown2"
+  ansible.builtin.file:
+    path: /run/network
+    state: directory
+    mode: "0755"
+  listen: "proxmox: reload network"
+
 # Never a networking restart: it re-creates the bridges and detaches every running guest.
 - name: "proxmox: reload network"
   ansible.builtin.command:
