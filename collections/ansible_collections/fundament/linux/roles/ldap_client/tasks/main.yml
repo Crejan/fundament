@@ -134,7 +134,9 @@
     create_home: false
   loop: "{{ ldap_client_infopipe_readers }}"
 
-# Checked before it replaces the file SSSD runs on: a refused configuration never lands.
+# Checked before it replaces the file SSSD runs on: a refused configuration never lands. The
+# snippet directory is named: beside the temporary file there is none, and sssctl exits 1 on
+# that alone, with no issue found.
 - name: Write SSSD's configuration
   ansible.builtin.template:
     src: sssd.conf.j2
@@ -142,7 +144,7 @@
     owner: root
     group: "{{ ldap_client_sssd_group }}"
     mode: "{{ ldap_client_sssd_conf_mode }}"
-    validate: /usr/sbin/sssctl config-check -c %s
+    validate: /usr/sbin/sssctl config-check -c %s -s /etc/sssd/conf.d
   register: ldap_client_sssd_conf
   when: not (ansible_check_mode and ldap_client_install is changed)
 

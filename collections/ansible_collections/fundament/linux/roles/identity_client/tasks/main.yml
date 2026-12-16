@@ -402,7 +402,7 @@
     owner: root
     group: "{{ identity_client_sssd_group }}"
     mode: "{{ identity_client_sssd_conf_mode }}"
-    validate: /usr/sbin/sssctl config-check -c %s
+    validate: /usr/sbin/sssctl config-check -c %s -s /etc/sssd/conf.d
   register: identity_client_sssd_conf
 
 # Here, not in a handler: the sockets below start only once SSSD runs without the
