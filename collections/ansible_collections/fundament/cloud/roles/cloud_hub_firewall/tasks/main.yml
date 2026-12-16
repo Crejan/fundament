@@ -181,7 +181,6 @@
   loop: "{{ cloud_hub_firewall_management | subelements('from') }}"
   loop_control:
     label: "{{ item.0.proto }} {{ item.0.port }} from {{ item.1 }}"
-  notify: Save iptables
   when: *hub_iptables_there
 
 - name: Input - allow WireGuard (nodes and backbone peers dial in)

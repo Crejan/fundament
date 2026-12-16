@@ -61,7 +61,9 @@ def hub(tmp_path_factory) -> dict:
     files = scratch / "etc-iptables"
     inputs = {**yaml.safe_load((FIREWALL / "defaults/main.yml").read_text()),
               "cloud_hub_firewall_wg_ports": ["51820"], "cloud_hub_firewall_ssh_interface": "lo",
-              "cloud_hub_firewall_spoke_subnet": "10.99.0.0/24", "proxmox_nat_persist_whole": True}
+              "cloud_hub_firewall_spoke_subnet": "10.99.0.0/24", "proxmox_nat_persist_whole": True,
+              "cloud_hub_firewall_management": [{"proto": "tcp", "port": 8006,
+                                                 "from": ["198.51.100.0/26"]}]}
     persist = (FIREWALL / "tasks/persist.yml").read_text().replace("/etc/iptables", str(files))
     (scratch / "persist.yml").write_text(persist)
     rules = [t for t in yaml.safe_load((FIREWALL / "tasks/main.yml").read_text())

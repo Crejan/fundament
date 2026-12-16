@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -107,3 +108,65 @@ def test_no_role_before_proxmox_asks_apt_for_the_lists_itself():
             if asks_for_lists(yaml.safe_load(tasks.read_text())):
                 asking.append(str(tasks.relative_to(PRODUCT)))
     assert asking == [], asking
+
+
+def _walk(node):
+    """Every mapping and sequence below a node, the node itself first."""
+    yield node
+    for child in (node.values() if isinstance(node, dict) else node if isinstance(node, list)
+                  else ()):
+        yield from _walk(child)
+
+
+def _notified(node) -> set[str]:
+    """What the tasks below a node notify. A templated value is judged by the quoted names in
+    its expression; one without a quoted name (a variable) cannot be judged and is left out."""
+    names: set[str] = set()
+    for item in _walk(node):
+        if not isinstance(item, dict):
+            continue
+        value = item.get("notify")
+        for entry in value if isinstance(value, list) else [value]:
+            if not isinstance(entry, str):
+                continue
+            if "{{" in entry:
+                names.update(a or b for a, b in re.findall(r"'([^']+)'|\"([^\"]+)\"", entry))
+            else:
+                names.add(entry)
+    return names
+
+
+def _handled(node) -> set[str]:
+    """The names and the listen topics of the handlers below a node."""
+    names: set[str] = set()
+    for item in _walk(node):
+        if isinstance(item, dict):
+            listen = item.get("listen", [])
+            names.update(listen if isinstance(listen, list) else [listen])
+            if isinstance(item.get("name"), str):
+                names.add(item["name"])
+    return names
+
+
+def _unhandled() -> list[str]:
+    found = []
+    for role in ROLES:
+        files = sorted(_role(role).glob("tasks/**/*.yml")) + sorted(
+            _role(role).glob("handlers/**/*.yml"))
+        handlers = {n for f in _role(role).glob("handlers/**/*.yml") for n in _handled(_yaml(f))}
+        for path in files:
+            found += [f"{path.relative_to(PRODUCT)}: {name}"
+                      for name in sorted(_notified(_yaml(path)) - handlers)]
+    for path in sorted(PRODUCT.glob("*/playbooks/*.yml")):
+        for play in _yaml(path) or []:
+            handlers = _handled(play.get("handlers", []))
+            found += [f"{path.relative_to(PRODUCT)}: {name}"
+                      for name in sorted(_notified(play) - handlers)]
+    return found
+
+
+def test_every_notified_handler_exists():
+    """A notify names a handler of its role (or of its play) that exists, by name or listen topic.
+    Ansible resolves it only when its task reports a change, so a stale one stays unseen until a
+    real run changes that task, and stops the run there."""
+    assert _unhandled() == []
