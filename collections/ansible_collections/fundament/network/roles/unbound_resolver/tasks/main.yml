@@ -24,6 +24,14 @@
   notify: Restart unbound resolver
   when: not (ansible_check_mode and unbound_resolver_install is changed)
 
+- name: Let Unbound start under its profile
+  ansible.builtin.import_tasks: apparmor.yml
+  when: not (ansible_check_mode and unbound_resolver_install is changed)
+
+# The profile reload and the restart come before the first start, not at the end of the play.
+- name: Apply the profile and the configuration
+  ansible.builtin.meta: flush_handlers
+
 - name: Run Unbound
   ansible.builtin.systemd:
     name: unbound

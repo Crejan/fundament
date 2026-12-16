@@ -1,3 +1,6 @@
 ---
 # Mechanism defaults only; meta/argument_specs.yml describes each input.
 unbound_resolver_path: /etc/unbound/unbound.conf.d/fundament-resolver.conf
+# Debian's profile of Unbound, and where the package's own file is kept once it is diverted.
+unbound_resolver_profile: /etc/apparmor.d/usr.sbin.unbound
+unbound_resolver_profile_packaged: /etc/apparmor.d/usr.sbin.unbound.dpkg-dist

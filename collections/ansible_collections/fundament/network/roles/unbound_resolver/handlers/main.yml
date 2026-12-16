@@ -1,4 +1,12 @@
 ---
+# Before the restart below: Unbound starts under the profile this loads. -T and -W keep the parser
+# off a stale cache.
+- name: Reload the AppArmor profile of Unbound
+  ansible.builtin.command:
+    argv: [apparmor_parser, -r, -T, -W, "{{ unbound_resolver_profile }}"]
+  changed_when: true
+  when: unbound_resolver_aa.stat.exists
+
 # A restart, not a reload: a listening address is bound at start.
 - name: Restart unbound resolver
   ansible.builtin.systemd:

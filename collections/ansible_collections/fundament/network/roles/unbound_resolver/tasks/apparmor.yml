@@ -1,0 +1,81 @@
+---
+# Debian's AppArmor profile of Unbound names no ABI, so it is compiled for the old one, which has no
+# unix-socket rules. A kernel that mediates unix sockets (the Proxmox kernel) then refuses every
+# socket Unbound creates, the control socket first, and the service never starts. `abi <abi/4.0>,`
+# above the profile brings in the unix rules of abstractions/base, which cover Unbound's sockets.
+#
+# The profile is a conffile. unattended-upgrade holds a package back whose conffile prompts
+# (dpkg_conffile_prompt) unless DPkg::Options carries --force-confold or --force-confnew, which this
+# product does not set. So the packaged file is diverted and the profile at its path is written
+# whole from it, with the line, at every converge: a new packaged profile is taken over at the next
+# one, and the package's own file is never edited.
+- name: Look for the AppArmor profile of Unbound
+  ansible.builtin.stat:
+    path: "{{ unbound_resolver_profile }}"
+  register: unbound_resolver_profile_stat
+
+# AppArmor's filesystem is mounted where the kernel has it enabled.
+- name: Look for AppArmor in the kernel
+  ansible.builtin.stat:
+    path: /sys/kernel/security/apparmor
+  register: unbound_resolver_aa
+
+- name: Ask whether the profile is diverted
+  ansible.builtin.command:
+    argv: [dpkg-divert, --list, "{{ unbound_resolver_profile }}"]
+  register: unbound_resolver_divert_list
+  changed_when: false
+  check_mode: false
+  when:
+    - unbound_resolver_profile_stat.stat.exists
+    - not (ansible_check_mode and unbound_resolver_install is changed)
+
+- name: Say that the real run diverts the packaged profile
+  ansible.builtin.debug:
+    msg: >-
+      dpkg-divert --local --rename --divert {{ unbound_resolver_profile_packaged }} --add
+      {{ unbound_resolver_profile }}, then the profile written from the packaged one with the ABI line
+  when:
+    - ansible_check_mode
+    - unbound_resolver_profile_stat.stat.exists
+    - unbound_resolver_profile_packaged not in unbound_resolver_divert_list.stdout
+  changed_when: true
+
+- name: Divert the packaged profile of Unbound
+  ansible.builtin.command:
+    argv:
+      - dpkg-divert
+      - --local
+      - --rename
+      - --divert
+      - "{{ unbound_resolver_profile_packaged }}"
+      - --add
+      - "{{ unbound_resolver_profile }}"
+  register: unbound_resolver_divert
+  changed_when: "'Adding' in unbound_resolver_divert.stdout"
+  when:
+    - unbound_resolver_profile_stat.stat.exists
+    - unbound_resolver_profile_packaged not in unbound_resolver_divert_list.stdout
+
+- name: Read the packaged profile of Unbound
+  ansible.builtin.slurp:
+    src: "{{ unbound_resolver_profile_packaged }}"
+  register: unbound_resolver_profile_text
+  when:
+    - unbound_resolver_profile_stat.stat.exists
+    - not (ansible_check_mode and unbound_resolver_profile_packaged not in unbound_resolver_divert_list.stdout)
+
+# Checked before it replaces the profile the kernel enforces: a refused profile never lands. A
+# packaged profile that names its own ABI (a later Debian) is kept as it is.
+- name: Write the profile of Unbound with the ABI line
+  ansible.builtin.template:
+    src: profile.j2
+    dest: "{{ unbound_resolver_profile }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/apparmor_parser -Q -K -T %s
+  notify: Reload the AppArmor profile of Unbound
+  when:
+    - unbound_resolver_profile_stat.stat.exists
+    - not (ansible_check_mode and unbound_resolver_profile_packaged not in unbound_resolver_divert_list.stdout)

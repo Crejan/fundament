@@ -1,0 +1,2 @@
+{% set packaged = unbound_resolver_profile_text.content | b64decode %}{% if packaged is not search('^abi ', multiline=True) %}abi <abi/4.0>,
+{% endif %}{{ packaged }}

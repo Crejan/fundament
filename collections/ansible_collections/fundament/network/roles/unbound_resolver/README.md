@@ -14,3 +14,17 @@ A listening address is bound at start (`ip-freebind`: before its interface is up
 address restarts Unbound. The service's `upstreams` are never the host itself; a cloud VM's own
 programs reach this Unbound through `split_dns` (a Proxmox node's resolver file, a cloud hub's too, lists it first instead). An Incus host's managed bridge address is never
 bound, whatever the model says: Incus' own dnsmasq serves DNS there and asks the host for its guests.
+
+AppArmor: Debian's profile of Unbound names no ABI, so it is compiled for the old one, which has no
+unix-socket rules; on a kernel that mediates unix sockets (the Proxmox kernel) Unbound then cannot create
+its control socket or any other, and does not start. The role diverts the packaged profile
+(`dpkg-divert --local`, to `usr.sbin.unbound.dpkg-dist`, a name AppArmor skips) and writes the profile at
+its path from the packaged text with `abi <abi/4.0>,` on top, at every converge, validated by
+`apparmor_parser -Q` before it lands, then reloads it before Unbound first starts. A diverted file is no
+conffile prompt: unattended-upgrade holds a package back at one unless `DPkg::Options` carries
+`--force-confold` or `--force-confnew`, which the product does not set, and a new packaged profile is
+taken over at the next converge. No rule of the role's own goes into `local/usr.sbin.unbound`: with the ABI line
+the unix rules of `abstractions/base` cover the control socket, the notify socket and logging, and
+`unbound-control status` answers; `network,` in the local file did not help, the missing ABI being the
+cause. A packaged profile that names its own ABI is kept as it is.
+
