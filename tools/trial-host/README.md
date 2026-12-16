@@ -19,7 +19,7 @@ lies under `~/.cache/gastown/trial-host/` (`TRIAL_HOST_HOME`), ssh on 127.0.0.1:
 
     python3 $T install-product                      # this checkout's product, under the state only
     python3 $T site --from REPO [--commit agent/main] [--site-dir main]
-    python3 $T store                                # throwaway store, its slots filled
+    python3 $T store [--prefix host/]               # throwaway store, the generate slots filled
     python3 $T ldap-client HOST ...                 # throwaway records for a stop slot
     python3 $T inject-key                           # the site's automation key becomes root's
     python3 $T fundament converge --limit HOST --no-hubs --at HOST=192.0.2.10 --rekey HOST --check
@@ -28,7 +28,7 @@ lies under `~/.cache/gastown/trial-host/` (`TRIAL_HOST_HOME`), ssh on 127.0.0.1:
 runs `fundament --other-release CMD --site <it> ...` and commits what the run wrote into the site,
 the subject saying what wrote it. The store lies in the account's usual place, its remote under
 the state. Every repository written is refused outside the state directory. The product's `ssh` is
-the shim of `vm/../shim`: the address `192.0.2.10` reaches the machine's port, nothing else changes.
+a shim under the state (`shim/ssh`): the address `192.0.2.10` reaches the machine's port, nothing else changes.
 `install-product` sets uv's tool and bin directories under the state: never `make install`.
 
 ## What verifies it, and its way out
@@ -40,9 +40,12 @@ the shim of `vm/../shim`: the address `192.0.2.10` reaches the machine's port, n
   (`reshape.sh`): no ifupdown, no `/etc/network/interfaces`, cloud-init with a NoCloud seed,
   netplan and systemd-networkd, eth0.
 - QEMU user networking with `restrict=on`: no route to the guest, the host or the outside. The one
-  forward is a proxy this program runs per connection: debian.org and proxmox.com on ports 80 and
-  443, nothing else resolved; the machine's nameserver answers nothing. Decisions: `vm/proxy.log`.
-  Add a name to `vm/allow.txt` only for what an installation needs.
+  forward is a proxy this program runs per connection: the names in `ALLOW` of the program, each with
+  the role that needs it, on ports 80 and 443, nothing else resolved; the machine's nameserver has no
+  route. Decisions: `vm/proxy.log`. A name is added in the program, never to `vm/allow.txt` (rewritten
+  at each start), and only where a role names the URL and pins the artifact.
+- Proxmox's `pveam` ignores the environment's proxy and reads it from `/etc/pve/datacenter.cfg`: a unit
+  of the machine (`reshape.sh`) writes `http_proxy` there once Proxmox runs.
 
 Not shown by it: the provider's image and cloud-init data, the public address, the real network,
 the volume's device name (`/dev/vdb`), speed. A killed `up` during the install leaves a half

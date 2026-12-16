@@ -53,4 +53,20 @@ SRC
 printf '# See /etc/apt/sources.list.d/debian.sources\n' > /etc/apt/sources.list
 apt-get update
 apt-get install -y linux-image-cloud-amd64
+# pveam ignores the environment's proxy and reads http_proxy from the datacenter's file, which pmxcfs
+# serves only once Proxmox runs: this unit writes it when pve-cluster is up, so a run needs no step.
+cat > /etc/systemd/system/trial-datacenter-proxy.service <<'UNIT'
+[Unit]
+Description=Trial machine: the egress proxy in the datacenter file for pveam
+After=pve-cluster.service
+ConditionPathExists=/etc/pve/local
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'grep -q "^http_proxy:" /etc/pve/datacenter.cfg 2>/dev/null || echo "http_proxy: http://10.0.2.100:3128" >> /etc/pve/datacenter.cfg'
+
+[Install]
+WantedBy=pve-cluster.service
+UNIT
+systemctl enable trial-datacenter-proxy.service
 cloud-init clean --logs
