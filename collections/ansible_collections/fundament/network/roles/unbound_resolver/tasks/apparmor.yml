@@ -70,7 +70,7 @@
 - name: Write the profile of Unbound with the ABI line
   ansible.builtin.template:
     src: profile.j2
-    dest: "{{ unbound_resolver_profile }}"
+    dest: /etc/apparmor.d/usr.sbin.unbound
     owner: root
     group: root
     mode: "0644"
