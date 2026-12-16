@@ -14,6 +14,8 @@ Traps: Ed25519 only. The other key files stay on disk untouched; sshd stops pres
 so a client pinned on the host's RSA or ECDSA line sees a changed key. A `HostKey` line in
 the stock configuration fails the role rather than present an unpinned key; a stock
 `sshd_config` without the `Include` of `sshd_config.d` fails it before the key moves. A dry run
-reports the pending switch and skips the validation. The listener holds its keys in memory: the
-key counts only once the reload re-executed it, which on a Debian sshd that `ssh.socket` holds
-would lose the socket, so the `sshd` row moves it to `ssh.service` first (the `sshd` README).
+reports the pending switch, whether the key or only the drop-in would change, and skips the
+validation and the one-key assertion, which would read the state before the run's own writes.
+The listener holds its keys in memory: the key counts only once the reload re-executed it, which
+on a Debian sshd that `ssh.socket` holds would lose the socket, so the `sshd` row moves it to
+`ssh.service` first (the `sshd` README).

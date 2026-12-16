@@ -287,7 +287,9 @@
 # unloaded. Only on a change: a load does not end the live tunnels.
 - name: Say that the real run loads the credentials, pools and connections
   ansible.builtin.debug:
-    msg: "swanctl --load-all: the credentials, pools and connections are loaded"
+    msg: >-
+      swanctl --load-all: the credentials, pools and connections are loaded, then each
+      connection is required to be listed
   when:
     - ansible_check_mode
     - &running ikev2_responder_active.stdout | default('') == 'active'
@@ -311,6 +313,11 @@
   when:
     - not (ansible_check_mode and ikev2_responder_install is changed)
     - *running
+    # A dry run does not load: the list shows the connections before the load the run announces.
+    - &loaded_when >-
+      not (ansible_check_mode and (ikev2_responder_conf is changed
+      or ikev2_responder_cert_link is changed or ikev2_responder_key_link is changed
+      or ikev2_responder_cas.changed))
 
 # A configuration the daemon did not take is no responder: say so rather than leave it.
 - name: Check that every connection is loaded
@@ -324,6 +331,7 @@
   when:
     - not (ansible_check_mode and ikev2_responder_install is changed)
     - *running
+    - *loaded_when
 
 # Last, so its first tick finds the forward rules and the connections in place.
 - name: Install the units that keep the revocation list fresh

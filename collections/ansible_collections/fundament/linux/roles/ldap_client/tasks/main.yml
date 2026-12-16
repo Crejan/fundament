@@ -301,6 +301,13 @@
     state: absent
   when: ldap_client_grants | length == 0
 
+# A dry run does not write the configuration SSSD would restart on, so the probe below would
+# answer for the old one.
+- name: Say that the real run asks SSSD about the new configuration
+  ansible.builtin.debug:
+    msg: "SSSD configuration pending: the real run restarts SSSD on it, then asks whether the directory is online"
+  when: ansible_check_mode and ldap_client_sssd_conf is changed
+
 # A probe, not a gate: an unreachable directory leaves the host usable from the cache, and
 # the run says so instead of failing.
 - name: Ask SSSD whether the directory is online
@@ -310,7 +317,9 @@
   changed_when: false
   failed_when: false
   check_mode: false
-  when: not (ansible_check_mode and ldap_client_install is changed)
+  when: >-
+    not (ansible_check_mode and
+    (ldap_client_install is changed or ldap_client_sssd_conf is changed))
 
 - name: Report a directory SSSD cannot reach
   ansible.builtin.debug:

@@ -42,12 +42,6 @@
   register: ssh_host_key_private
   notify: "ssh_host_key: check and reload sshd"
 
-- name: Say that the real run switches the host key
-  ansible.builtin.debug:
-    msg: "host key switch pending: the real run installs the slot key and makes sshd load it"
-  when: ansible_check_mode and ssh_host_key_private is changed
-  changed_when: true
-
 - name: Write its public half
   ansible.builtin.template:
     src: host-key.pub.j2
@@ -84,7 +78,18 @@
     mode: "0644"
     validate: /usr/sbin/sshd -t -f %s
   when: not (ansible_check_mode and ssh_host_key_private is changed)
+  register: ssh_host_key_dropin
   notify: "ssh_host_key: check and reload sshd"
+
+# A dry run writes neither the key nor the drop-in, so the sshd -T below would show the state
+# before them and the assertion would fail on what the same run sets right.
+- name: Say that the real run switches the host key
+  ansible.builtin.debug:
+    msg: >-
+      host key switch pending: the real run installs the slot key and the drop-in that makes
+      sshd load it, then requires it to be the only one
+  when: ansible_check_mode and (ssh_host_key_private is changed or ssh_host_key_dropin is changed)
+  changed_when: true
 
 # HostKey accumulates: a stock configuration that names other keys keeps presenting them.
 - name: Read the host keys sshd loads
@@ -93,7 +98,9 @@
   check_mode: false
   changed_when: false
   register: ssh_host_key_effective
-  when: not (ansible_check_mode and ssh_host_key_private is changed)
+  when: >-
+    not (ansible_check_mode and
+    (ssh_host_key_private is changed or ssh_host_key_dropin is changed))
 
 - name: Require the slot key to be the only one
   ansible.builtin.assert:
@@ -104,4 +111,6 @@
       sshd loads {{ ssh_host_key_effective.stdout_lines | select('match', '^hostkey ')
       | map('regex_replace', '^hostkey ', '') | join(', ') }}; another HostKey line in the
       sshd configuration presents a key the site does not pin: remove it
-  when: not (ansible_check_mode and ssh_host_key_private is changed)
+  when: >-
+    not (ansible_check_mode and
+    (ssh_host_key_private is changed or ssh_host_key_dropin is changed))
