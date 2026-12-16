@@ -76,12 +76,13 @@
     - &ct_resolved_when _ct_template | length > 0
   changed_when: true
 
+# pveam exits 0 where wget could not fetch ("download failed: ..."), so the text decides.
 - name: "Download the template {{ _ct.image.name }} by name"
   ansible.builtin.command:
     argv: [pveam, download, "{{ lxc_container_template_storage }}", "{{ _ct_template }}"]
   register: _ct_download
   failed_when: false
-  changed_when: _ct_download.rc == 0
+  changed_when: _ct_download.rc == 0 and 'download failed' not in ((_ct_download.stdout | default('')) ~ (_ct_download.stderr | default('')))
   when: [*ct_fetch_when, *ct_resolved_when]
 
 - name: "Say that the real run refuses the image of {{ _ct.image.name }} unless the update brings it"
@@ -99,7 +100,8 @@
       {{ _ct.name }}: the image source {{ _ct.image.source }} names no template this node can
       fetch ({{ 'no name in the index starts with it' if _ct_template | length == 0
       else 'pveam download ' ~ _ct_template ~ ': '
-      ~ (_ct_download.stderr_lines | map('trim') | select | join(' ') or 'exit ' ~ _ct_download.rc) }}).
+      ~ ((_ct_download.stderr_lines | map('trim') | select | join(' '))
+      or (_ct_download.stdout_lines | default([]) | map('trim') | select | last | default('exit ' ~ _ct_download.rc))) }}).
       pveam available --section system offers, starting {{ _ct_word }}: {{ _ct_kin | join(', ')
       or '(none)' }}. Set the source to one of these names, or to a prefix without the archive
       suffix, which takes the newest name starting with it.
@@ -107,4 +109,4 @@
   when:
     - not ansible_check_mode
     - *ct_fetch_when
-    - _ct_template | length == 0 or _ct_download.rc != 0
+    - _ct_template | length == 0 or _ct_download.rc != 0 or 'download failed' in ((_ct_download.stdout | default('')) ~ (_ct_download.stderr | default('')))
