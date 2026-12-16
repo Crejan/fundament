@@ -32,3 +32,13 @@ argument_specs:
         type: str
         default: /etc/unbound/unbound.conf.d/fundament-resolver.conf
         description: The drop-in, in the directory Debian's unbound.conf includes.
+      unbound_resolver_profile:
+        type: str
+        default: /etc/apparmor.d/usr.sbin.unbound
+        description: Debian's AppArmor profile of Unbound, which the role diverts and writes whole
+          with an ABI line.
+      unbound_resolver_profile_packaged:
+        type: str
+        default: /etc/apparmor.d/usr.sbin.unbound.dpkg-dist
+        description: Where the package's own file of the profile is kept once it is diverted; a name
+          AppArmor skips.
