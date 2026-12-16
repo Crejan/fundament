@@ -51,7 +51,8 @@
   check_mode: false
   when: *ct_fetch_when
 
-# Newest by version order, so 13.10 follows 13.9.
+# Newest by version order, so 13.10 follows 13.9. A line of the index is `section name arch`, and the
+# index lists every architecture: only the node's own is offered.
 - name: "Resolve the template of {{ _ct.image.name }}"
   ansible.builtin.set_fact:
     _ct_template: >-
@@ -60,7 +61,10 @@
          else _ct_offered | select('match', _ct.image.source | regex_escape)
               | community.general.version_sort | last | default('') }}
   vars: &ct_index_vars
-    _ct_offered: "{{ _ct_index.stdout_lines | default([]) | select | map('split') | map('last') | list }}"
+    _ct_arch: "{{ {'aarch64': 'arm64'}.get(ansible_facts['architecture'] | default('x86_64'), 'amd64') }}"
+    _ct_offered: >-
+      {{ _ct_index.stdout_lines | default([]) | select | map('split') | selectattr('2', 'eq', _ct_arch)
+         | map(attribute='1') | list }}
     _ct_word: "{{ (_ct.image.source.split('_') | first).split('-')[:2] | join('-') }}"
     _ct_kin: "{{ _ct_offered | select('match', _ct_word | regex_escape) | community.general.version_sort }}"
 
