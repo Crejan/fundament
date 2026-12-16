@@ -59,11 +59,11 @@ cat > /etc/systemd/system/trial-datacenter-proxy.service <<'UNIT'
 [Unit]
 Description=Trial machine: the egress proxy in the datacenter file for pveam
 After=pve-cluster.service
-ConditionPathExists=/etc/pve/local
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'grep -q "^http_proxy:" /etc/pve/datacenter.cfg 2>/dev/null || echo "http_proxy: http://10.0.2.100:3128" >> /etc/pve/datacenter.cfg'
+# pve-cluster is up before pmxcfs serves /etc/pve/local: the start waits for it.
+ExecStart=/bin/sh -c 'for i in $(seq 60); do [ -d /etc/pve/local ] && break; sleep 1; done; grep -q "^http_proxy:" /etc/pve/datacenter.cfg 2>/dev/null || echo "http_proxy: http://10.0.2.100:3128" >> /etc/pve/datacenter.cfg'
 
 [Install]
 WantedBy=pve-cluster.service
