@@ -44,12 +44,21 @@ PREFIX = HOME / "prefix"
 
 MIRROR = "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd"
 ISO_NAME = "debian-13.8.0-amd64-netinst.iso"
-# The archive and the installer hosts. Names are matched as a suffix of a whole label.
-ALLOW_DEFAULT = ["debian.org", "proxmox.com"]
+# What the machine may reach, one line per name and why (a role of the product names the URL and
+# pins what it fetches, or Debian's and Proxmox's signed archives). A name starting with a dot is
+# that domain and everything below it; any other is that host alone.
+ALLOW = (
+    (".debian.org", "the system's archive and its security archive: apt, signed Release files"),
+    (".proxmox.com", "fundament.virt.proxmox_install: the repository and its key, checked "
+                     "against a pinned checksum; the guests' templates"),
+    ("github.com", "fundament.linux.host_kit: the uv release, checksum pinned"),
+    ("objects.githubusercontent.com", "where github.com sends a release download"),
+    ("release-assets.githubusercontent.com", "where github.com sends a release download"),
+)
 PROXY_ADDR = "10.0.2.100:3128"
 MEMORY = "16G"
 CPUS = "4"
-ROOT_SIZE = "32G"
+ROOT_SIZE_DEFAULT = "100G"
 DATA_SIZE_DEFAULT = "32G"
 SSH_PORT = int(os.environ.get("TRIAL_HOST_SSH_PORT", "2222"))
 # What a run dials: a documentation address, which the product accepts where it refuses a
@@ -223,8 +232,7 @@ def write_ssh_config() -> None:
 
 def qemu_cmd(extra: list[str]) -> list[str]:
     allow = path("allow.txt")
-    if not allow.exists():
-        allow.write_text("\n".join(ALLOW_DEFAULT) + "\n")
+    allow.write_text("".join(f"{name}  # {why}\n" for name, why in ALLOW))
     me = Path(__file__).resolve()
     proxy = f"cmd:{sys.executable} {me} proxy-stdio {path('proxy.log')} {allow}"
     if "," in proxy or " " in str(HOME):
@@ -299,11 +307,9 @@ def install_system() -> None:
         gz = subprocess.run(["gzip", "-9"], input=packed, check=True, capture_output=True).stdout
         combined = stage / "initrd.gz"
         combined.write_bytes(initrd.read_bytes() + gz)
-        run([tool("qemu-img"), "create", "-q", "-f", "qcow2", str(path("root.qcow2")), ROOT_SIZE],
-            env=prog_env())
-        run([tool("qemu-img"), "create", "-q", "-f", "qcow2", str(path("data.qcow2")),
-             state()["data_size"]],
-            env=prog_env())
+        for disk, size in (("root.qcow2", "root_size"), ("data.qcow2", "data_size")):
+            run([tool("qemu-img"), "create", "-q", "-f", "qcow2", str(path(disk)), state()[size]],
+                env=prog_env())
         append = (
             f"auto=true priority=critical file=/preseed.cfg hostname={state()['hostname']} "
             "domain=example.org "
@@ -394,13 +400,16 @@ def reshape() -> None:
     run([*ssh_base(), "sh", "-s"], input=script, text=True)
     stop()
     boot()
+    run([*ssh_base(), "sh", "-s"], input=(HERE / "reshape-kernel.sh").read_text(), text=True)
+    stop()
+    boot()
 
 
 def cmd_up(args: argparse.Namespace) -> None:
     ensure_programs()
     VM.mkdir(parents=True, exist_ok=True)
     if not path("root.qcow2").exists():
-        save_state(hostname=args.hostname, data_size=args.data_size)
+        save_state(hostname=args.hostname, data_size=args.data_size, root_size=args.root_size)
         try:
             install_system()
             boot()
@@ -490,15 +499,23 @@ def git(repo: Path, *args: str, root: Path = SITE, **kw) -> subprocess.Completed
     return run(["git", "-C", str(repo), *GIT_OPTS, *args], env=os.environ | GIT_ENV, **kw)
 
 
+def site_state() -> dict:
+    """Which site a run uses; kept beside the site, so that `destroy` of the machine keeps it."""
+    try:
+        return json.loads((SITE / "state.json").read_text())
+    except FileNotFoundError:
+        return {}
+
+
 def site_repo() -> Path:
-    name = state().get("site_repo")
+    name = site_state().get("site_repo")
     if not name:
         raise SystemExit("trial-host: no site yet; make one with `site --from REPO`")
     return Path(name)
 
 
 def site_dir() -> Path:
-    return site_repo() / state()["site_dir"]
+    return site_repo() / site_state()["site_dir"]
 
 
 def commit_site(subject: str) -> None:
@@ -529,7 +546,9 @@ def cmd_site(args: argparse.Namespace) -> None:
             tar.extractall(target, filter="data")
     if not (target / args.site_dir / "site.yml").exists():
         raise SystemExit(f"trial-host: the tree at {sha} has no {args.site_dir}/site.yml")
-    save_state(site_repo=str(target), site_dir=args.site_dir, site_commit=sha)
+    (SITE / "state.json").write_text(
+        json.dumps({"site_repo": str(target), "site_dir": args.site_dir, "site_commit": sha})
+    )
     git(target, "add", "-A")
     git(target, "commit", "-q", "-m", f"trial site: the tree of commit {sha}")
     say(f"site made from commit {sha}; site directory {target / args.site_dir}")
@@ -656,7 +675,10 @@ def dial(host: str, port: int) -> socket.socket:
 
 def allowed(host: str, port: int, allow: list[str]) -> bool:
     host = host.lower().rstrip(".")
-    return port in (80, 443) and any(host == a or host.endswith("." + a) for a in allow)
+    return port in (80, 443) and any(
+        host == a or (a.startswith(".") and host.endswith(a)) or host == a.lstrip(".")
+        for a in allow
+    )
 
 
 class Proxy(BaseHTTPRequestHandler):
@@ -752,7 +774,9 @@ class Proxy(BaseHTTPRequestHandler):
 
 def cmd_proxy_stdio(args: argparse.Namespace) -> None:
     Proxy.log_file = Path(args.log)
-    Proxy.allow = [x.strip().lower() for x in Path(args.allow).read_text().split() if x.strip()]
+    text = Path(args.allow).read_text().splitlines()
+    lines = (line.split("#")[0].strip().lower() for line in text)
+    Proxy.allow = [line for line in lines if line]
     try:
         Proxy(None, ("guest", 0), None)  # type: ignore[arg-type]
     except (BrokenPipeError, ConnectionResetError):
@@ -763,6 +787,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(required=True, dest="cmd")
     up = sub.add_parser("up", help="make the machine if there is none, start it, wait for ssh")
+    up.add_argument("--root-size", default=ROOT_SIZE_DEFAULT, help="the system disk (sparse)")
     up.add_argument("--data-size", default=DATA_SIZE_DEFAULT,
                     help="the second disk, the data volume a host has (when it is made)")
     up.add_argument("--hostname", default="trial-host",

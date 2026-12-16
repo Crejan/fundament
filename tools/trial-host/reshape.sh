@@ -3,8 +3,10 @@
 # image, which is what a rented machine is made from. No ifupdown and no /etc/network/interfaces,
 # the network by cloud-init through netplan and systemd-networkd, cloud-init present with its
 # data from a NoCloud seed on the disk (the root key the provider injects is the seed's).
-# The nameserver is an address nobody answers: names are the proxy's business. QEMU's restricted
-# network offers no gateway by DHCP, so the route to its gateway address is stated.
+# The address is static, as a provider's order states it (QEMU's restricted network offers no
+# gateway by DHCP anyway); the nameserver is an address nobody answers: names are the proxy's
+# business. The kernel is the cloud one (the generic one goes in the second pass, once the
+# machine runs the cloud one: reshape-kernel.sh). The apt sources are Debian's cloud image's: one deb822 file over mirror lists.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y cloud-init netplan.io systemd-resolved
@@ -21,13 +23,33 @@ cat > "$seed/network-config" <<'NET'
 version: 2
 ethernets:
   eth0:
-    dhcp4: true
-    dhcp4-overrides: {use-dns: false}
+    addresses: [10.0.2.15/24]
+    mtu: 1500
     nameservers: {addresses: [192.0.2.53]}
-    routes: [{to: default, via: 10.0.2.2}]
+    routes:
+      - {to: default, via: 10.0.2.2, mtu: 1500}
 NET
 printf 'datasource_list: [ NoCloud ]\n' > /etc/cloud/cloud.cfg.d/90-trial-datasource.cfg
 systemctl enable systemd-networkd systemd-resolved
 apt-get purge -y ifupdown
 rm -f /etc/network/interfaces
+mkdir -p /etc/apt/mirrors
+echo 'http://deb.debian.org/debian' > /etc/apt/mirrors/debian.list
+echo 'http://deb.debian.org/debian-security' > /etc/apt/mirrors/debian-security.list
+cat > /etc/apt/sources.list.d/debian.sources <<'SRC'
+Types: deb deb-src
+URIs: mirror+file:///etc/apt/mirrors/debian.list
+Suites: trixie trixie-updates trixie-backports
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
+
+Types: deb deb-src
+URIs: mirror+file:///etc/apt/mirrors/debian-security.list
+Suites: trixie-security
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp
+SRC
+printf '# See /etc/apt/sources.list.d/debian.sources\n' > /etc/apt/sources.list
+apt-get update
+apt-get install -y linux-image-cloud-amd64
 cloud-init clean --logs
