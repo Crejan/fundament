@@ -197,6 +197,7 @@ printf '%s\\n' "$@" > "$here/argv"
 "$SSH_ADD" -L > "$here/keys"
 dir="$(sed -n 2p "$here/argv" | xargs dirname)"
 cp "$dir/agent.pid" "$here/agent.pid"
+cp "$dir/known_hosts.seed" "$here/seed"
 exit 7
 """
 
@@ -234,6 +235,31 @@ def test_the_session_agent_is_gone_when_ssh_exits(world, fake_ssh, capsys):
     for path in world["state"].rglob("*"):
         if path.is_file():
             assert world["private"] not in path.read_bytes()
+
+
+def test_ssh_rekey_accepts_the_presented_key_for_one_session_only(world, fake_ssh, monkeypatch,
+                                                                  capsys):
+    """A host whose committed half is not its live key (its slot key is not installed yet)
+    presents another: --rekey pins that key in the session's seed, prints the probe's line with
+    its fingerprint, and leaves nothing behind: no carried line, no changed half, a next session
+    without it pins the half again. A host without a half cannot be rekeyed."""
+    fresh = key_line()
+    monkeypatch.setattr(ssh, "scan_keys", lambda run, tools, host, address: [ssh.key_of(fresh)])
+    half = world["site"] / "public" / "host" / "hv1" / "ssh-host-key.pub"
+    before = half.read_text()
+    site = str(world["site"])
+    assert ssh_session.ssh_main(["--site", site, "--rekey", "hv1", "hv1", "--", "true"]) == 7
+    err = capsys.readouterr().err
+    assert f"hv1 {ssh.key_of(fresh)}\n" in (fake_ssh / "seed").read_text()
+    assert ssh.fingerprint(ssh.key_of(fresh)) in err
+    assert "accepted for this run only by --rekey" in err
+    assert not (world["state"] / "known_hosts").exists()
+    assert half.read_text() == before
+    (fake_ssh / "seed").unlink()
+    assert ssh_session.ssh_main(["--site", site, "hv1", "--", "true"]) == 7
+    assert ssh.key_of(fresh) not in (fake_ssh / "seed").read_text()
+    assert ssh_session.ssh_main(["--site", site, "--rekey", "anchor1", "hv1"]) == 2
+    assert "--rekey anchor1: not a host this session connects to" in capsys.readouterr().err
 
 
 def test_a_session_with_its_slots_present_does_not_refresh_the_store(world, fake_ssh):

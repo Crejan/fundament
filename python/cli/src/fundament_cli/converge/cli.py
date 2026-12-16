@@ -310,6 +310,23 @@ def contacted(inv, hosts) -> list[str]:
     return out
 
 
+def probe_host(run: Path, tools, host: str, address: str, halves, known,
+               rekey: bool = False) -> tuple[list[str], str | None, str]:
+    """One host's probe, before any task: the fingerprints it presents, the trust word and its
+    line (`ssh.accepted`). The host `rekey` names is pinned on the key it presents when that
+    is neither its half nor a carried line, in this run's seed only: the one trust path of a
+    converge's `--rekey` and a session's."""
+    from . import ssh
+
+    presented = ssh.scan_keys(run, tools, host, address) if rekey else None
+    prints = ([ssh.fingerprint(k) for k in presented] if presented is not None
+              else ssh.scan(run, tools, host, address))
+    word, line = ssh.accepted(host, prints, halves, known.carried, rekey=rekey)
+    if word == ssh.REKEY:
+        known.pin(host, presented)
+    return prints, word, line
+
+
 def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts,
            rekey: str | None = None) -> list[str]:
     """Each contacted host with a public half or a carried line, probed before any task
@@ -327,13 +344,8 @@ def _probe(run: Path, tools, inv, hosts, modes, halves, known, facts,
         if host not in reachable:  # no ssh: nothing to probe, the pre-flight decides
             facts["host_trust"][host] = ssh.UNPROBED
             continue
-        presented = ssh.scan_keys(run, tools, host, reachable[host]["ansible_host"]) \
-            if host == rekey else None
-        prints = ([ssh.fingerprint(k) for k in presented] if presented is not None
-                  else ssh.scan(run, tools, host, reachable[host]["ansible_host"]))
-        word, line = ssh.accepted(host, prints, halves, known.carried, rekey=host == rekey)
-        if word == ssh.REKEY:
-            known.pin(host, presented)
+        prints, word, line = probe_host(run, tools, host, reachable[host]["ansible_host"],
+                                        halves, known, host == rekey)
         facts["probes"].append({"host": host, "fingerprints": prints,
                                 "accepted": word or "none", "line": line})
         facts["host_trust"][host] = word or ssh.MISMATCH

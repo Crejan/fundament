@@ -5,9 +5,10 @@ site's automation key, one session built from the converge's parts: the boundary
 snapshot of the checked commit, the store (no refresh), the key piped into a short-lived
 agent, a session directory under the state holding its own flock, a configuration from the
 run's block writer that pins every host key and trusts none on first use, ssh as a child,
-the teardown on every exit, and a record under the output directory. A pct guest is reached
-on its node: `pct enter <vmid>`, or `pct exec <vmid> -- CMD`. `fundament cp` runs its copy in
-the same session (`session`, `Live`).
+the teardown on every exit, and a record under the output directory. `--rekey HOST` accepts the
+key one host with a committed half presents, for the session only, as the converge's does. A
+pct guest is reached on its node: `pct enter <vmid>`, or `pct exec <vmid> -- CMD`. `fundament cp`
+runs its copy in the same session (`session`, `Live`).
 
 `ssh-config` prints what a session's configuration holds for every host, from the working
 tree: it reads no store and writes nothing. An agent may run it; `ssh` is the operator's.
@@ -187,10 +188,11 @@ class Live:
 
 @contextmanager
 def session(site_text: str | None, host: str, record: dict[str, Any],
-            at: Mapping[str, str] | None = None) -> Iterator[Live]:
+            at: Mapping[str, str] | None = None, rekey: str | None = None) -> Iterator[Live]:
     """The converge's steps up to its agent, for one host: the boundary, the snapshot, the
     model, the store, the host keys, the session's directory, agent, way (`ways.choose`) and
-    configuration; the teardown on every exit."""
+    configuration; the teardown on every exit. The host `rekey` names is pinned on the key it
+    presents, in the session's seed only (`accept_rekey`)."""
     from fundament_model import ModelError, host_keys, load_site, load_site_info
     from fundament_model.entities import MANAGED
     from fundament_model.inventory import inventory
@@ -284,8 +286,11 @@ def session(site_text: str | None, host: str, record: dict[str, Any],
             with timed(record, "agent_verify"):
                 agent.verify(snap)
             with timed(record, "ways"):
+                prints = ssh.known_prints(halves, known.carried)
+                if rekey is not None:
+                    prints.pop(rekey, None)  # a new key: its way is any that answers
                 inv, _, taken = ways.choose(
-                    inv, contacted, known=ssh.known_prints(halves, known.carried),
+                    inv, contacted, known=prints,
                     at=at or {}, probe=ways.prober(path, tools, snap, modes))
                 record["ways"] = [w.line for w in taken]
                 for line in (w.line for w in taken if not w.tunnel):
@@ -296,6 +301,10 @@ def session(site_text: str | None, host: str, record: dict[str, Any],
                     raise Refused(unpinned_refusal(where, unpinned))
                 config.write_text(ssh.session_config(path, inv, snap, site.info.name,
                                                      tools["ssh"], modes, sockets / AGENT))
+            if rekey is not None:
+                with timed(record, "rekey"):
+                    record["rekey"] = accept_rekey(rekey, path, tools, inv, contacted, halves,
+                                                   known)
             out = settings.output / sid
             out.mkdir(mode=0o700)
             public = ssh.half_path(snap, ssh.AUTOMATION_KEY).read_text()
@@ -317,6 +326,25 @@ def session(site_text: str | None, host: str, record: dict[str, Any],
             if out is not None:
                 record["end"] = _now()
                 write_record(out, record)
+
+
+def accept_rekey(rekey: str, run: Path, tools: dict[str, str], inv, contacted: list[str],
+                 halves: Mapping[str, list[str]], known: ssh.KnownHosts) -> dict[str, Any]:
+    """The converge's probe of the host `rekey` names (`cli.probe_host`), its lines on stderr
+    before the command runs. The key it presents, when that is neither its half nor a carried
+    line, is pinned in the session's seed, which goes with the session: nothing is carried,
+    committed or stored."""
+    reachable = ssh.ssh_hosts(inv)
+    if rekey not in contacted or rekey not in reachable or not halves.get(rekey):
+        raise Refused(f"--rekey {rekey}: not a host this session connects to with a committed "
+                      "public half (the host named, or the node or gateway its way goes "
+                      "through)")
+    prints, word, line = cli.probe_host(run, tools, rekey, reachable[rekey]["ansible_host"],
+                                        halves, known, rekey=True)
+    print(report.escaped(f"probe: {line}"), file=sys.stderr, flush=True)
+    print(report.escaped(f"host key accepted for {rekey}: {report.ACCEPTED[word]}"),
+          file=sys.stderr, flush=True)
+    return {"host": rekey, "fingerprints": prints, "accepted": word, "line": line}
 
 
 def write_record(out: Path, record: dict[str, Any]) -> None:
@@ -363,7 +391,8 @@ def run_session_verb(verb: str, body: Callable[[dict[str, Any]], int]) -> int:
 
 def ssh_parser() -> argparse.ArgumentParser:
     p = cli._Parser(prog="fundament ssh", allow_abbrev=False, add_help=False,
-                    usage="fundament ssh [--site DIR] [-t] [--at HOST=ADDRESS] HOST [-- CMD...]",
+                    usage="fundament ssh [--site DIR] [-t] [--at HOST=ADDRESS] [--rekey HOST] HOST "
+                          "[-- CMD...]",
                     description="A shell or a command on a model host as root, with the site's "
                                 "automation key in a session agent. -h or --help, as the "
                                 "only argument, prints this.")
@@ -372,6 +401,10 @@ def ssh_parser() -> argparse.ArgumentParser:
     p.add_argument("-t", action="store_true", dest="tty",
                    help="a terminal for CMD (a shell and pct enter always take one)")
     cli.add_at_option(p)
+    p.add_argument("--rekey", metavar="HOST",
+                   help="accept the key this one host presents, for this session only (a "
+                        "host whose slot key is not installed yet; check its fingerprint out "
+                        "of band)")
     return p
 
 
@@ -393,7 +426,8 @@ def parse(p: argparse.ArgumentParser, argv: list[str]) -> argparse.Namespace:
 def ssh_command(args: argparse.Namespace, command: list[str], record: dict[str, Any]) -> int:
     host = ssh.alias_word(args.host, "HOST")
     record["host"] = host
-    with session(args.site, host, record, ways.parse_at(args.at)) as live:
+    rekey = None if args.rekey is None else ssh.alias_word(args.rekey, "--rekey")
+    with session(args.site, host, record, ways.parse_at(args.at), rekey) as live:
         with timed(record, "ssh"):
             code = live.run(live.argv(command, args.tty))
         record["exit"] = code

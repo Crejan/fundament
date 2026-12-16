@@ -41,8 +41,10 @@ fundament converge --limit <host>
   and `pledge status` shows it, until the person changes or removes the line
   ([../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services](../model/approvals.md#the-floor-for-a-site-that-pins-pledge-or-lists-its-services)).
 - **`fundament ssh` after the reinstall.** Until the `--rekey` converge ran, a session to the host
-  fails with ssh's `Host key verification failed`: a session pins the half and the carried line and
-  has no `--rekey` of its own. Once the converge installed the slot key, `fundament ssh
+  fails with ssh's `Host key verification failed`: a session pins the half and the carried line.
+  To read a fact from the host before that converge (the interface's name, a device), check the
+  fingerprint out of band and run `fundament ssh --rekey <host> <host> -- <command>`: the key the
+  host presents is accepted for that session only. Once the converge installed the slot key, `fundament ssh
   <host>` works again with no `ssh-keygen -R` anywhere
   ([../converge/index.md#fundament-ssh](../converge/index.md#fundament-ssh)).
 - **A realm member** keeps its directory entry with the old keytab, which is never re-armed:

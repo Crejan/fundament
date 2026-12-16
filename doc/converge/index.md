@@ -77,7 +77,7 @@ fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
 fundament overview [--site DIR] [--runs DIR] [--out FILE]
 fundament controller [--site DIR] check
 fundament controller [--site DIR] import-known-hosts FILE
-fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [-- CMD...]
+fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [--rekey HOST] [-- CMD...]
 fundament ssh-config [--site DIR]
 fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
              [--at HOST=ADDRESS]...
@@ -649,7 +649,7 @@ fingerprints, and nothing is written. Exit 0 merged, 2 refused, 4 a run holds th
 ## fundament ssh
 
 ```
-fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [-- CMD...]
+fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [--rekey HOST] [-- CMD...]
 fundament ssh-config [--site DIR]
 ```
 
@@ -714,6 +714,19 @@ slot key was delivered presents its half, so a slot key change needs no `ssh-key
 reinstalled host presents neither its half nor its carried line and ssh refuses it (`Host key
 verification failed`); check its fingerprint out of band, then
 `fundament converge --limit <host> --rekey <host>` installs the slot key again.
+
+`--rekey HOST` reads a host that presents another key than the one committed for it, before
+its converge installed the slot key (a rented VM born with its own key, half converged), without
+a converge: the session accepts the key `HOST` presents for this session only, by the converge's
+own probe (`cli.probe_host`, the same conditions and words: `HOST` is a host the session connects
+through, the host itself, its node or its carrier, with a committed half). Before the command runs
+stderr carries `probe: ...` with the presented fingerprint and `host key accepted for <host>: the
+key it presented, for this run only (--rekey)`; the record's `rekey` field holds the same. A host
+that presents its half or its carried line says so and nothing is accepted. The key is pinned in the
+session's seed file only, removed with the session: nothing is carried (`<state>/known_hosts`
+is unchanged), committed or stored, so the next session without the flag refuses the host again
+until its converge installed the slot key. Check the fingerprint out of band first: the session
+runs as root on whatever answered.
 
 **A pct guest** (connection `community.proxmox.proxmox_pct_remote`) is reached the runner's way,
 as root on its node: `ssh -t <node>.<site>` running `pct enter <vmid>`, or with `CMD`
@@ -1293,7 +1306,7 @@ files:
 |---|---|---|---|
 | Play target with a slot value | strict, seed file only | its imported slot value | `slot` |
 | Managed host with a public half | strict, seed then carried | its half, or the line carried for its alias | `half`, `carried-pre-delivery`, `unprobed`, `refused` |
-| The host `--rekey` names, presenting neither | strict, seed then carried | the key it presented, pinned in this run's seed | `rekey` |
+| The host `--rekey` names, presenting neither | strict, seed then carried | the key it presented, pinned in this run's (or `fundament ssh` session's) seed | `rekey` |
 | Managed host without a half, a line carried | `accept-new`, carried first | the carried line | `carried`, `unprobed`, `refused` |
 | Managed host without a half, nothing carried | `accept-new`, carried first | the first key it presents | `first-use`, `hashed-line-present` |
 | Play target without a slot value | scanned, refused with exit 3 | nothing | - |
