@@ -128,8 +128,8 @@ def test_another_release_is_a_finding_naming_both(site, monkeypatch, capsys):
     monkeypatch.setattr(release, "installed", lambda: "0.8.1")
     assert check_cmd.main(["--site", str(site)]) == 1
     out = capsys.readouterr().out
-    assert out.startswith('release: site.yml release "0.7.0", installed fundament 0.8.1 (')
-    assert "another release than 0.7.0" in out
+    assert out.startswith('release: site.yml release "0.7.1", installed fundament 0.8.1 (')
+    assert "another release than 0.7.1" in out
 
 
 def test_the_hand_written_layout_is_listed_never_refused(site, capsys):

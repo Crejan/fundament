@@ -212,7 +212,7 @@ def test_a_site_with_hand_written_pages_loads(copy):
 def test_the_release_pin_is_the_exact_release_quoted(site, copy, new, problem):
     """cli-iface: the site names the exact product release it runs on; another shape is
     refused and says what to write."""
-    assert site.info.release == "0.7.0"
-    copy.replace("site.yml", 'release: "0.7.0"\n', new)
+    assert site.info.release == "0.7.1"
+    copy.replace("site.yml", 'release: "0.7.1"\n', new)
     with pytest.raises(ModelError, match=re.escape(problem)):
         copy.load()

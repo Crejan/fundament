@@ -2,7 +2,7 @@
 # travel to the part, which runs a twin of its keeper on a node of its own. Nothing of the
 # site's own names the part but the foreign row its flows admit.
 name: example-home
-release: "0.7.0"
+release: "0.7.1"
 base_domain: example.org
 realm: EXAMPLE.ORG
 controller: {segment: yard}
