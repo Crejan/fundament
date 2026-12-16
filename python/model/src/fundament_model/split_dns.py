@@ -10,7 +10,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 from .dns_zone import forwards as zone_forwards
-from .entities import Site
+from .entities import Site, is_resolver
 from .query import (
     expand_classes,
     live_names,
@@ -78,7 +78,7 @@ def _split(site: Site, host: str) -> SplitDns | None:
     if (h.kind != "cloud_vm" or resolver_owner(site, host) != "product"
             or any(e.node_class in h.classes for e in site.cloud.estates.values())):
         return None
-    linux = {p for s in site.services.values() if s.type == "dns"
+    linux = {p for s in site.services.values() if is_resolver(site, s)
              for p in providers(site, s.name) if site.hosts[p].kind != "appliance"}
     if host in linux and resolver_choice(site, host) is None:
         found, behind = ["127.0.0.1"], {host}

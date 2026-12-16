@@ -81,6 +81,7 @@ from .entities import (
     SSH_FORWARDING_OPEN,
     BackupEntry,
     Site,
+    is_resolver,
     public_file,
     site_option,
 )
@@ -1829,7 +1830,7 @@ def _resolver_rows(site: Site, host: str) -> list[dict[str, Any]]:
     from . import responder
 
     h = site.hosts[host]
-    mine = {s for s in services_on(site, host) if site.services[s].type == "dns"}
+    mine = {s for s in services_on(site, host) if is_resolver(site, site.services[s])}
     pools = responder.pools(site, host)
     tunnels = {i.name for i in h.interfaces or () if i.type == "ipsec"}
     on = {f"{a.address}/32": a.interface for a in host_addresses(site_addresses(site), host)
@@ -4125,6 +4126,13 @@ def bind_site_shares(site: Site, host: str) -> dict[str, Any]:
     return {"shares": share_rows(site, host)}
 
 
+def bind_site_zone_forwards(site: Site, host: str) -> dict[str, Any]:
+    """The zones a site's own resolver on the host forwards to their servers, the rows
+    `unbound_stub_zones` renders for the product's: empty on a host that provides none."""
+    require_host(site, host)
+    return {"zone_forwards": _zone_rows(site, host)}
+
+
 def bind_site_persons(site: Site, host: str) -> dict[str, Any]:
     """The local accounts the host renders (`local_users`): the persons by login, the service
     and shared accounts by name, each with uid, groups, keys, shell and home; and every
@@ -4408,13 +4416,16 @@ def bind_dns_zone(site: Site, host: str) -> dict[str, Any]:
     }
 
 
+def _zone_rows(site: Site, host: str) -> list[dict[str, Any]]:
+    return [{"zone": z.fqdn, "addresses": list(z.addresses), "private": z.private}
+            for z in zone_forwards(site, host)]
+
+
 def bind_unbound_stub_zones(site: Site, host: str) -> dict[str, Any]:
     """Every zone the resolver on this host forwards to its server, and whether its answers
     may be private addresses."""
     require_host(site, host)
-    return {"unbound_stub_zones_zones": [
-        {"zone": z.fqdn, "addresses": list(z.addresses), "private": z.private}
-        for z in zone_forwards(site, host)]}
+    return {"unbound_stub_zones_zones": _zone_rows(site, host)}
 
 
 def resolver_segments(site: Site, host: str) -> tuple[list[str], list[str]]:
@@ -4425,7 +4436,8 @@ def resolver_segments(site: Site, host: str) -> tuple[list[str], list[str]]:
     addrs = site_addresses(site)
     held = {a.segment for a in host_addresses(addrs, host)}
     bound = list(dict.fromkeys(
-        seg for s in site.services.values() if s.type == "dns" and host in providers(site, s.name)
+        seg for s in site.services.values() if is_resolver(site, s)
+        and host in providers(site, s.name)
         for ep in s.endpoints for seg in endpoint_segments(addrs, ep, host) if seg in held))
     own = {a.address for a in host_addresses(addrs, host)}
     handed = [seg for seg in site.segments if own & set(segment_resolvers(site, seg))]

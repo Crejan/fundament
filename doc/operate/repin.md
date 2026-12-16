@@ -50,6 +50,24 @@ nothing has no section. A site moving its pin reads every section above its own 
 to the new one. These notes are the changelog a site reads; nothing is generated
 ([release.md](release.md)).
 
+## 0.8.0
+
+### A site's own resolver on a managed host states a type flagged `resolver`
+
+0.7.0 and 0.7.1 install Unbound (`fundament.network.unbound_resolver`, and `unbound_stub_zones`
+where the site has zones) on every managed host that provides a service of type `dns`. A site that
+runs another resolver there, installed by a role of its own, states a service type of its own with
+`resolver: true` before it converges that host at a release from 0.7.0 on, and gives the service
+that type: the product then installs no Unbound on it and the resolver contract holds as for `dns`.
+A site that runs the product's resolver changes nothing.
+
+| File or step | Change |
+|---|---|
+| `catalogue/service-types.yml` | a type of the site with `resolver: true`, endpoints on port 53 udp and tcp, `units`, and `suffixes` and `upstreams` params where the site sets them |
+| `services.yml` | the resolver service's `type` is that type instead of `dns` |
+| the site's resolver role | on its row, `bind: [site_names, site_zone_forwards]` where it answers the site's names and forwards zones ([../model/site-roles.md](../model/site-roles.md)) |
+| `fundament check`, then `fundament flows` | no `unbound_resolver` on the host; the flows to port 53 as before |
+
 ## 0.7.0
 
 ### A site pins the exact release

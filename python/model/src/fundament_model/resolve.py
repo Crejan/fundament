@@ -13,7 +13,7 @@ from typing import Any
 
 from ._check import DOTTED
 from .addressing import hex_octet_address6, host_address, interface_address6
-from .entities import BMC_INTERFACE, Interface, Site
+from .entities import BMC_INTERFACE, Interface, Site, is_resolver
 from .errors import ModelError
 
 
@@ -157,7 +157,7 @@ def _suffixes(site: Site) -> list[str]:
     """The extra answer suffixes of every `dns` service that has a provider."""
     out: list[str] = []
     for svc in site.services.values():
-        if svc.type == "dns" and (svc.provider_host or svc.provider_class):
+        if is_resolver(site, svc) and (svc.provider_host or svc.provider_class):
             out += [x for x in svc.params.get("suffixes", []) if x not in out]
     return out
 

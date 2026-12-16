@@ -665,7 +665,9 @@ port an endpoint of the proxy holds, and one listen segment per port of a
 proxy (the pass from the network sources derives, kind `publication`). An
 upstream with `upstream_tls: none` runs only across a backend segment or on the proxy
 itself; `plain` says the segment carries it in clear and the site accepts that. Type flags: `proxy` (fronts publications: a `via` names a service of
-such a type, the product's `reverse-proxy` or a site's own), `own_auth`
+such a type, the product's `reverse-proxy` or a site's own), `resolver` (a resolver of the
+site: the contract of the product's `dns`, which carries it; the product installs Unbound only
+for `dns`; offers 53 on udp and tcp), `own_auth`
 (authenticates its own users), `trusts_proxy` (reads the forwarded headers),
 `tls_front` (serves plain HTTP: published only `via` a proxy service, never
 `self`, and a declared `allow` flow from a foreign row or `any` to it is refused

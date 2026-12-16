@@ -332,6 +332,10 @@ class ServiceType:
     # Fronts publications: a publication's `via` names a service of this type.
     # The product's reverse-proxy and a site's own proxy type alike.
     proxy: bool = False
+    # A resolver of the site: the product's resolver contract (who is handed it, the derived
+    # flow, split DNS) holds for every type with this flag. The product's `dns` carries it
+    # and is the one whose provider the product installs Unbound on.
+    resolver: bool = False
     # Speaks plain HTTP only; published through a proxy service that terminates TLS,
     # never `via: self`, and no foreign source reaches it but through that proxy.
     tls_front: bool = False
@@ -1539,6 +1543,13 @@ class Part:
     # What only the two loads together can say, kept as lines: the part's load holds no
     # host or address of its site to say it from.
     findings: tuple[str, ...] = ()
+
+
+def is_resolver(site: Site, service: Service) -> bool:
+    """The service is a resolver of the site: its type says `resolver`, the product's `dns`
+    or a site's own."""
+    stype = site.catalogue.service_types.get(service.type)
+    return stype is not None and stype.resolver
 
 
 def public_file(site: Site, ref: str) -> str:

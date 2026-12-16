@@ -11,8 +11,8 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
-from .derived import SERVER_TYPES
-from .entities import Flow, Site
+from .derived import SERVER_KINDS, SERVER_TYPES
+from .entities import Flow, Site, is_resolver
 from .errors import ModelError
 from .policy import Rule, flows_between_segments, flows_to, routed_segments
 from .query import (
@@ -117,14 +117,16 @@ def _servers(site: Site, type_name: str, segments: list[str],
     out: list[str] = []
     for segment in segments:
         out += [a.address for name, a in serving(site, addrs, segment,
-                                                 lambda t: t.name == type_name)
+                                                 SERVER_KINDS[type_name])
                 if only is None or name == only]
     if out:
         return tuple(dict.fromkeys(out))
     routed = set(routed_segments(site))
     order = {name: n for n, name in enumerate(site.segments)}
     for svc in site.services.values():
-        if svc.type != type_name or (only is not None and svc.name != only):
+        stype = site.catalogue.service_types.get(svc.type)
+        if stype is None or not SERVER_KINDS[type_name](stype) or (
+                only is not None and svc.name != only):
             continue
         for host in providers(site, svc.name):
             segs = {s for ep in svc.endpoints for s in endpoint_segments(addrs, ep, host)}
@@ -158,7 +160,7 @@ def resolvers(site: Site, host: str) -> tuple[str, ...]:
     choice = resolver_choice(site, host)
     if choice is not None and choice.kind == "mesh":
         return ()
-    own = [s for s in site.services.values() if s.type == "dns"
+    own = [s for s in site.services.values() if is_resolver(site, s)
            and host in providers(site, s.name)]
     if own and choice is None:
         return tuple(dict.fromkeys(str(u) for s in own for u in s.params.get("upstreams", [])))
@@ -207,7 +209,9 @@ def dhcp_options(site: Site, segment: str) -> DhcpOptions:
 
 def check_servers(site: Site) -> list[str]:
     """A pool whose clients reach no server of a type the site runs."""
-    running = {svc.type for svc in site.services.values() if providers(site, svc.name)}
+    types = [site.catalogue.service_types[svc.type] for svc in site.services.values()
+             if providers(site, svc.name)]
+    running = {kind for kind, accepts in SERVER_KINDS.items() if any(map(accepts, types))}
     problems = []
     for seg in site.segments.values():
         if not seg.dhcp:
@@ -234,7 +238,7 @@ def check_resolvers(site: Site) -> list[str]:
             problems.append(f"{where} names both a service and a provider; rename one")
         elif choice.kind == "service":
             svc = site.services[choice.name]
-            if svc.type != "dns":
+            if not is_resolver(site, svc):
                 problems.append(f"{where} is a {svc.type} service, not a dns one")
             elif name in providers(site, svc.name):
                 problems.append(f"{where} is the host's own; a provider asks its upstreams")

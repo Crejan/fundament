@@ -318,7 +318,7 @@ site need not restate. Both are written by nothing else: no level sets them.
   are load problems; an input a binding refuses for a host refuses that host,
   as for a product role. The binding's keys are the bindings' contract
   (`fundament_model.bindings`), so a product rename fails at load.
-- **The entity-set bindings.** Four bindings exist for site roles alone, each
+- **The entity-set bindings.** Five bindings exist for site roles alone, each
   over the query the product's own role of that job reads, so a site role and
   a product role never see two tables:
 
@@ -328,8 +328,9 @@ site need not restate. Both are written by nothing else: no level sets them.
   | `site_shares` | `shares` (map name -> `protocol`, `service`, `export`, `dataset`, `clients` prefixes, `owner`, `group`, `mode`, `sec`, `options` (the NFS exports words), `smb` (the SMB block)) | `bindings.share_rows`: `nfs_server`'s exports ([storage.md#shares](storage.md#shares)) |
   | `site_persons` | `persons` (map login -> `kind`, `uid`, `groups`, `keys`, `shell`, `home`), `accounts` (the service and shared accounts, same shape), `groups` (map group -> gid) | `people.local_users`: the local accounts; empty on a directory site ([people.md](people.md)) |
   | `site_publications` | `publications` (map canonical FQDN -> `proxy`, `service`, `names`, `aliases`, `path`, `upstreams`, `tls`, `auth`, `auth_groups`, `auth_allow` (the prefixes a `network` auth admits, segments and foreign rows, as the product's proxy allows them), `listen`, `hidden`, `default`, `port` (the publication's own, else the proxy's `https` endpoint's), `trusts_proxy`, `locations`, `rate_limit`, `root_redirect`) | `edge.publications` over every proxy service the host provides: what `nginx_reverse_proxy` renders ([edge.md#publications](edge.md#publications)) |
+  | `site_zone_forwards` | `zone_forwards` (list of `zone`, `addresses`, `private`) | `dns_zone.forwards` on the host: what `unbound_stub_zones` renders; empty on a host that provides no resolver ([network.md#dynamic-zones](../network.md#dynamic-zones)) |
 
-  A site resolver binds `[site_names]`, a site file server `[site_shares,
+  A site resolver (a service of a type flagged `resolver`) binds `[site_names, site_zone_forwards]`, a site file server `[site_shares,
   site_persons]`, a site proxy `[site_publications]`; the role restates no
   name, share, person or route in `catalogue/profiles.yml`.
 - **`secrets: {<option>: <target>}`.** The option takes a secret, set by no

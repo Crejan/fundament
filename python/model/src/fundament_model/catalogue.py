@@ -76,7 +76,7 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "restore", "directory", "grants", "command_accounts", "observability", "own_auth",
              "oidc_gate", "trusts_proxy", "tier", "accounts", "persons", "deliveries", "sso",
              "publish_defaults", "clients", "realm_ca", "infopipe_readers", "proxy",
-             "tls_front", "private_endpoints", "certificate", "agents", "entitlements",
+             "resolver", "tls_front", "private_endpoints", "certificate", "agents", "entitlements",
              "client_endpoints", "user_text", "user_rights", "leaver")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "directory_client", "accounts",
@@ -182,6 +182,10 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
         if agents and not AGENTS_NAME.fullmatch(str(name)):
             c.add(f"{here}: a type flagged agents is named on the wire: a letter, then "
                   "lowercase letters, digits or -")
+        resolver = c.flag(spec, "resolver", here)
+        if resolver and not {("udp", 53), ("tcp", 53)} <= {
+                (e.proto, e.ports.first) for e in endpoints if e.ports is not None}:
+            c.add(f"{here}: a type flagged resolver offers port 53 on udp and on tcp")
         params = parse_specs(c, spec.get("params"), here, role_only=True)
         out[str(name)] = ServiceType(
             name=str(name), description=str(spec["description"]), endpoints=tuple(endpoints),
@@ -208,6 +212,7 @@ def _service_types(c: Check, data: object, where: str) -> dict[str, ServiceType]
             realm_ca=_realm_ca(c, spec.get("realm_ca"), here, units),
             infopipe_readers=c.names(spec, "infopipe_readers", here, pattern=LOGIN),
             proxy=c.flag(spec, "proxy", here),
+            resolver=resolver,
             tls_front=c.flag(spec, "tls_front", here),
             private_endpoints=c.names(spec, "private_endpoints", here),
             certificate=_certificate(c, spec.get("certificate"), here), agents=agents,

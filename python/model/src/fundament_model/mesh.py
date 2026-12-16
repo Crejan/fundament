@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .derived import rendered_flows
-from .entities import Site
+from .entities import Site, is_resolver
 from .errors import ModelError
 from .policy import Rule, flows_to
 from .query import providers
@@ -245,13 +245,13 @@ def _resource_names(held: dict[str, dict[str, Any]]) -> dict[str, str]:
 def _nameservers(site: Site, rules: dict[str, list[tuple[str, Rule]]],
                  routed: dict[str, list[str]], addresses, notes: list[str]
                  ) -> list[dict[str, Any]]:
-    """A nameserver group per `dns` service with a provider address on a routed segment that
+    """A nameserver group per resolver service with a provider address on a routed segment that
     an allow flow from the mesh admits the mesh to."""
     out = []
     zones = [f"{site.segments[s].zone}.{site.info.base_domain}" for s in sorted(routed)
              if site.segments[s].zone]
     for svc in site.services.values():
-        if svc.type != "dns":
+        if not is_resolver(site, svc):
             continue
         servers = [a.address for h in providers(site, svc.name)
                    for a in host_addresses(addresses, h) if a.segment in routed]

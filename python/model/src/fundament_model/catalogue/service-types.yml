@@ -210,6 +210,9 @@ dns:
     dns-udp: {port: 53, proto: udp}
     dns-tcp: {port: 53, proto: tcp}
   units: [unbound.service]
+  # The resolver contract reads this flag; the product installs Unbound only on a provider
+  # of this type, never of a site's own type with the flag (doc/network.md).
+  resolver: true
   params:
     # Extra domains every internal name answers under besides the base domain: a zoned
     # attachment name as <host>.<suffix>, every other name with its relative part.

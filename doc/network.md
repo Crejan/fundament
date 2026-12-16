@@ -997,6 +997,17 @@ appliance. `fundament.network.unbound_resolver` installs Unbound there and write
 forwards of the site's `dns-zone` services ([Dynamic zones](#dynamic-zones)). The host is no
 appliance: the appliance's resolver is `opnsense_converge`'s.
 
+A site that runs another engine there (a filtering resolver in a container, installed by its own
+role) states a service type of its own with `resolver: true`, as a proxy of its own is a type with
+`proxy: true`, and its service is of that type. The product's resolver contract below holds for it
+as for a `dns` service: who is handed the address, the derived flow, the endpoints, `suffixes`
+and `upstreams` where the type declares them, the split DNS of a cloud VM and the zone flows. The
+product installs neither `unbound_resolver` nor `unbound_stub_zones` on its provider; the site's
+role does the work, and takes the zones to forward from the binding `site_zone_forwards`
+(`zone_forwards`: `zone`, `addresses`, `private`, as `unbound_stub_zones` renders them) and the
+names from `site_names`. The type offers port 53 on udp and tcp; the load refuses one that does
+not.
+
 What the model offers the resolver on, and what the drop-in derives from it:
 
 - **It listens** on the host's addresses on the segments of the service's endpoints (all the
@@ -1338,6 +1349,7 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |
 | `dns-zone` service: `provided_by: {host}`, `segments`, `params.zone`, `source`, `account`, `interval`, `ttl`, `records` | `services.yml` | model | a zone a source fills, its server and its refresh |
+| or a service type with `resolver: true` and its site role | `catalogue/service-types.yml`, `collections/` | a resolver of the site's own engine on a managed host: the contract of a `dns` service holds, the product installs no Unbound; zone forwards through `site_zone_forwards` |
 | `ptp_ports` | host | map | port -> `{role, time_stamping?}` |
 | `ptp_domain`, `ptp_priority1`, `ptp_priority2` | host | int | BMCA |
 | `wireguard` interface: `listen_port`, `mtu`, `peers`, its attachments | `hosts/<host>.yml`, `attachments/` | model | a tunnel, a VM or a container alike (the attachment is its own) |

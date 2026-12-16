@@ -145,7 +145,7 @@ def hubs_of(site: Site, host: str) -> tuple[Hub, ...]:
             if svc.type == "prometheus":
                 for scraper in providers(site, svc.name):
                     add(scraper, "scrape")
-    for reason, kind in (("dns", lambda t: t.name == "dns"), ("dhcp", lambda t: t.leases)):
+    for reason, kind in (("dns", lambda t: t.resolver), ("dhcp", lambda t: t.leases)):
         for seg in sorted(segments):
             for _, rec in serving(site, addrs, seg, kind):
                 add(rec.owner, reason)

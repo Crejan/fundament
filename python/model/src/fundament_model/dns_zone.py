@@ -13,12 +13,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from ._check import DOTTED, NAME
-from .entities import Job, Schedule, Service, Site
+from .entities import Job, Schedule, Service, Site, is_resolver
 from .query import endpoint_segments, live_names, providers
 from .resolve import host_addresses, site_addresses
 
 ZONE_TYPE = "dns-zone"
-RESOLVER_TYPE = "dns"
 STATIC = "static"
 # The cloud drivers the host kit ships a source adapter for.
 SOURCE_DRIVERS = frozenset({"verda"})
@@ -121,13 +120,14 @@ def zones(site: Site) -> list[Zone]:
 
 
 def resolver_hosts(site: Site) -> list[str]:
-    """The hosts that provide a `dns` service: each forwards every zone."""
-    return list(dict.fromkeys(h for s in site.services.values() if s.type == RESOLVER_TYPE
+    """The hosts that provide a resolver (a `dns` service or one of a type flagged
+    `resolver`): each forwards every zone."""
+    return list(dict.fromkeys(h for s in site.services.values() if is_resolver(site, s)
                               for h in providers(site, s.name)))
 
 
 def forwards(site: Site, host: str) -> list[Zone]:
-    """The zones a resolver host forwards: all of them, where it provides a `dns` service."""
+    """The zones a resolver host forwards: all of them, where it provides a resolver."""
     return zones(site) if host in resolver_hosts(site) else []
 
 
@@ -177,7 +177,7 @@ def check_zones(site: Site) -> list[str]:
         return []
     problems: list[str] = []
     base = site.info.base_domain.lower()
-    resolvers = [s for s in site.services.values() if s.type == RESOLVER_TYPE]
+    resolvers = [s for s in site.services.values() if is_resolver(site, s)]
     domains = [base] + [str(x).rstrip(".").lower() for s in resolvers
                         for x in s.params.get("suffixes") or ()]
     segment_domains = {f"{seg.zone}.{base}" for seg in site.segments.values() if seg.zone}
@@ -207,8 +207,7 @@ def check_zones(site: Site) -> list[str]:
                             "resolver answers it, the forward would never be asked")
         if svc.provider_host is None:
             problems.append(f"{where}: a zone is served by one host; provided_by names a class")
-        elif any(s.type == RESOLVER_TYPE and svc.provider_host in providers(site, s.name)
-                 for s in resolvers):
+        elif any(svc.provider_host in providers(site, s.name) for s in resolvers):
             problems.append(f"{where}: host {svc.provider_host} provides a dns service; the "
                             "zone server and the resolver would both listen on port 53")
         minutes = svc.params.get("interval")

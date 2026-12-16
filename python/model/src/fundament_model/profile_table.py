@@ -323,15 +323,17 @@ PREDICATES: dict[str, Predicate] = {
         lambda site, host: any(j.host == host for j in site.virt.guest_backups.values())),
     "dns_zone_provider": _provider_of("dns-zone"),
     "dns_resolver": Predicate(
-        "A managed host, no appliance, that provides a `dns` service: Unbound is installed "
-        "by `unbound_resolver`.",
+        "A managed host, no appliance, that provides a service of the product's type `dns`: "
+        "Unbound is installed by `unbound_resolver`. A service of a site's own type flagged "
+        "`resolver` is the site role's, and gets no Unbound.",
         lambda site, host: converged(site, host) and site.hosts[host].kind != "appliance"
         and _provides_type(site, host, "dns")),
     "zone_resolver": Predicate(
         "A managed host, no appliance, that forwards DNS zones to their servers: it provides "
-        "a `dns` service on a site with zones.",
+        "a `dns` service of the product on a site with zones. A site's own resolver gets the "
+        "forwards from the `site_zone_forwards` binding.",
         lambda site, host: converged(site, host) and site.hosts[host].kind != "appliance"
-        and bool(zone_forwards(site, host))),
+        and _provides_type(site, host, "dns") and bool(zone_forwards(site, host))),
     "split_dns": Predicate(
         "A managed cloud VM that provides a Linux resolver of the site or is handed one, and is "
         "no image builder of an estate: `split_dns` routes the site's private names to it.",

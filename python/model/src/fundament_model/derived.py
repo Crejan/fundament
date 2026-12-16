@@ -31,6 +31,7 @@ from .entities import (
     PortRange,
     Ref,
     Segment,
+    ServiceType,
     Site,
 )
 from .idp import gate_services, idp_service, sso_services
@@ -67,8 +68,11 @@ from .resolve import Address, router, site_addresses
 from .sources import ref_sources
 from .vulns import INVENTORY_ACCOUNT, pull_path
 
-# The product types whose providers a host is pointed at (resolver, time server).
-SERVER_TYPES = ("dns", "ntp")
+# The kinds of service whose providers a host is pointed at (resolver, time server): the
+# resolver is every type flagged `resolver`, the time server the product's `ntp`.
+SERVER_KINDS: dict[str, Callable[[ServiceType], bool]] = {
+    "dns": lambda stype: stype.resolver, "ntp": lambda stype: stype.name == "ntp"}
+SERVER_TYPES = tuple(SERVER_KINDS)
 DERIVED_ORDER = "normal"  # a derived flow's class: after a site's early flows, before late
 EGRESS_ALLOW = "allow"  # the segment egress that derives its internet flow
 # The product type whose providers scrape the targets the model derives.
@@ -170,7 +174,7 @@ def _clients(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]
     hosts to the resolver and time server serving on it. Named
     `<origin>-<segment>-<provider host>`."""
     for seg in site.segments.values():
-        kinds = [(t, lambda st, t=t: st.name == t) for t in SERVER_TYPES]
+        kinds = list(SERVER_KINDS.items())
         if seg.dhcp:
             kinds = [("dhcp", lambda t: t.leases), ("pxe", lambda t: bool(t.boot_files)),
                      *kinds]
