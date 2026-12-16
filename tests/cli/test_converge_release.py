@@ -314,8 +314,9 @@ def test_every_install_of_the_tool_is_given_the_locked_versions():
     dist = ROOT / "dist"
     if uv is None or make is None or not list(dist.glob("fundament_cli-*.whl")):
         pytest.skip("uv, make and the wheels of `make wheels` in dist/ are needed")
-    dry = subprocess.run([make, "-n", "-o", "wheels", "-o", "install/interpreter", "install",
-                          "DIST=dist"], capture_output=True, text=True, check=True, cwd=ROOT)
+    skip = ["-o", "wheels", "-o", "install/operator", "-o", "install/interpreter"]
+    dry = subprocess.run([make, "-n", *skip, "install", "DIST=dist"], capture_output=True,
+                         text=True, check=True, cwd=ROOT)
     words = shlex.split(dry.stdout.replace("\\\n", " "))
     assert words[words.index("--constraints") + 1] == "dist/constraints.txt"
     page = (ROOT / "doc" / "operate" / "install-release.md").read_text()
@@ -328,6 +329,25 @@ def test_every_install_of_the_tool_is_given_the_locked_versions():
                                 "UV_CACHE_DIR", str(ROOT / ".cache" / "uv"))})
     written = (dist / "constraints.txt").read_text().splitlines(keepends=True)
     assert "".join(line for line in written if not line.startswith("#")) == export.stdout
+
+
+def test_make_install_refuses_in_an_agent_session(tmp_path):
+    """`make_install_refuses_in_an_agent_session`: the tool is the account's, and an agent that
+    ran the install replaced the one every site's landing runs. A stand-in `uv` shows nothing
+    reached it."""
+    make = shutil.which("make")
+    if make is None:
+        pytest.skip("make is needed")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    called = tmp_path / "called"
+    (bin_dir / "uv").write_text(f"#!/bin/sh\necho \"$@\" >> {called}\n")
+    (bin_dir / "uv").chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "CLAUDECODE": "1"}
+    r = subprocess.run([make, "-o", "wheels", "install", "DIST=dist"], capture_output=True,
+                       text=True, env=env, cwd=ROOT)
+    assert r.returncode != 0 and "agent session" in r.stderr
+    assert not called.exists()
 
 
 def test_installed_tool_runs_the_locked_versions(tmp_path):
@@ -416,7 +436,7 @@ def _controller_path(tmp_path: Path, *, first: Path | None, repo_python: Path | 
         (later_dir / f"python{(ROOT / '.python-version').read_text().strip()}").symlink_to(
             repo_python)
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith("UV_") and k != "VIRTUAL_ENV"}
+           if not k.startswith("UV_") and k not in ("VIRTUAL_ENV", "CLAUDECODE")}
     return {**env, "PATH": f"{first_dir}:{later_dir}:{tools_dir}",
             "XDG_DATA_HOME": str(tmp_path / "data"),
             # The Makefile's own redirect of managed interpreters into the checkout: empty, as

@@ -120,6 +120,15 @@ wheels: catalogue/roles collections/vendor kit ## Build the host wheel into the 
 PYTHON_VERSION := $(shell cat .python-version)
 UV_OWN := env -u UV_TOOL_DIR -u UV_PYTHON_INSTALL_DIR
 
+# The tool is the account's, and the account is the operator's: an agent session that ran this
+# replaced the guest's installed fundament, which every site's landing runs. CLAUDECODE is the
+# test the hand scripts keep (tools/probe/handlib.py refuse_agent).
+.PHONY: install/operator
+install/operator:
+	@[ -z "$$CLAUDECODE" ] || { \
+	  echo "install: refused: an agent session (CLAUDECODE is set) does not install the product into the account, it would replace the tool every site's landing runs. The guest's tool is built by gastown/city/tool-at-pin; a trial run installs with uv tool install into a tool and a bin directory of its own (UV_TOOL_DIR, UV_TOOL_BIN_DIR)" >&2; \
+	  exit 2; }
+
 .PHONY: install/interpreter
 install/interpreter:
 	@$(UV_OWN) uv python find --system $(PYTHON_VERSION) >/dev/null 2>&1 || { \
@@ -127,7 +136,7 @@ install/interpreter:
 	  exit 2; }
 
 .PHONY: install
-install: install/interpreter wheels ## Install the CLI with its docs extra and the intake and iso commands from the built wheels as a uv tool, at uv.lock's versions, on the interpreter .python-version names: `fundament` on PATH, outside any checkout (DIST=<dir> as for wheels)
+install: install/operator install/interpreter wheels ## Install the CLI with its docs extra and the intake and iso commands from the built wheels as a uv tool, at uv.lock's versions, on the interpreter .python-version names: `fundament` on PATH, outside any checkout (DIST=<dir> as for wheels)
 	$(UV_OWN) uv tool install --reinstall --python $(PYTHON_VERSION) --no-python-downloads \
 		--find-links $(DIST) --constraints $(CONSTRAINTS) \
 		--with $(DIST)/fundament_intake-*.whl --with $(DIST)/fundament_iso-*.whl \
