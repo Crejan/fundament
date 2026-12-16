@@ -17,6 +17,50 @@
     mode: '0644'
   register: cloud_hub_firewall_forwarding
 
+# Debian's systemd-resolved answers LLMNR on udp and tcp 5355 on the wildcard, a listener of the
+# public side that no flow of the model names (cloud_hub_listener_check reads the sockets, whatever
+# the rules drop). Its stub on loopback stays.
+- name: Look for systemd-resolved
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/systemd-resolved.service
+  register: cloud_hub_firewall_resolved
+
+- name: Turn the multicast responders of systemd-resolved off
+  ansible.builtin.copy:
+    src: resolved-no-multicast.conf
+    dest: /etc/systemd/resolved.conf.d/90-fundament-no-multicast.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: cloud_hub_firewall_resolved_conf
+  when: cloud_hub_firewall_resolved.stat.exists
+
+- name: Say that the real run restarts systemd-resolved where it runs
+  ansible.builtin.debug:
+    msg: "systemctl restart systemd-resolved: the LLMNR and mDNS listeners close now, not at the next boot"
+  when: [ansible_check_mode, cloud_hub_firewall_resolved_conf is changed]
+  changed_when: true
+
+- name: Ask whether systemd-resolved runs
+  ansible.builtin.command:
+    argv: [systemctl, is-active, systemd-resolved]
+  register: cloud_hub_firewall_resolved_active
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - cloud_hub_firewall_resolved.stat.exists
+    - not (ansible_check_mode and cloud_hub_firewall_resolved_conf is changed)
+
+- name: Restart systemd-resolved on the new setting
+  ansible.builtin.systemd_service:
+    name: systemd-resolved
+    state: restarted
+  when:
+    - not (ansible_check_mode and cloud_hub_firewall_resolved_conf is changed)
+    - cloud_hub_firewall_resolved_conf is changed
+    - cloud_hub_firewall_resolved_active.rc == 0
+
 - name: Say that the real run applies the forwarding drop-in
   ansible.builtin.debug:
     msg: "sysctl -p /etc/sysctl.d/90-ip-forward.conf: IPv4 forwarding on now, not only from the next boot"

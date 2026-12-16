@@ -8,6 +8,9 @@ Inputs: bound from the model (`bind_cloud_hub_firewall`), see `meta/argument_spe
 
 Traps:
 
+- systemd-resolved's LLMNR and mDNS responders are switched off by a drop-in (`resolved.conf.d`), because the
+  LLMNR responder listens on udp and tcp 5355 on the wildcard and `cloud_hub_listener_check` fails the run on a
+  listener the model does not name; the stub on loopback stays, and resolved is restarted only where it runs.
 - IPv6 is dropped, not served: policy DROP for `INPUT` and `FORWARD` in `ip6tables`, with loopback, established
   and related, the ICMPv6 a host needs to keep its address and route and the DHCPv6 reply of the link admitted,
   nothing else (a rented VM has a global address, and every listener on `[::]` would answer on it). No flow of
