@@ -127,3 +127,20 @@ argument_specs:
         type: int
         default: 10
         description: Readiness poll, seconds between tries.
+      verda_provision_throwaway_host_key:
+        type: bool
+        default: false
+        description: Born with a host key the controller makes for this one instance. A create
+          sends its private half in the order's startup script, never stored as a script of the
+          project, and carries its public line for the host; an instance that exists is left as it
+          is. Needs verda_provision_scratch_dir and verda_provision_carried_hosts.
+      verda_provision_scratch_dir:
+        type: str
+        default: ""
+        description: A private directory of the run, where the throwaway key is made and from
+          which it is removed once the order was made.
+      verda_provision_carried_hosts:
+        type: str
+        default: ""
+        description: The run's copy of the carried known_hosts file, which the run's end merges
+          back; the line of the throwaway key is written there.

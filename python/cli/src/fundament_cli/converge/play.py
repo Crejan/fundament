@@ -264,7 +264,7 @@ def unnamed_hosts(site: Any, inv: Any) -> tuple[str, ...]:
 
 
 def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
-    from .ssh import SEED_HOSTS, resolve_tools
+    from .ssh import KNOWN_HOSTS, SEED_HOSTS, resolve_tools
     from .targets import SITE_PARAMS, params_yaml, write_connection, write_site_params, write_source
 
     if not PLAYBOOK.fullmatch(args.playbook):
@@ -307,8 +307,11 @@ def play(args: argparse.Namespace, facts: dict[str, Any]) -> int:
             # provider slots the play's controller tasks read, the only ones the secret lookup
             # renders on the controller. The site directory the snapshot was taken from, whose
             # repository the store opens for.
+            # The run's copy of the carried file: what a play writes there, the run's end merges
+            # back under the lock the run holds. `run` is the run's private directory.
             runner: dict[str, Any] = {
                 "checkout": str(ctx.site_dir), "site_roles": carried,
+                "run": str(run), "carried_hosts": str(run / KNOWN_HOSTS),
                 "controller_refs": sorted(controller_refs(ctx.site).get(args.playbook, ()))}
             if ctx.output is not None:
                 runner["output"] = str(ctx.output)

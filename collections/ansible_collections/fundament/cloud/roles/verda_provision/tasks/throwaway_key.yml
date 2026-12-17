@@ -1,0 +1,25 @@
+---
+# The key pair made for this one instance, in a private directory of the run, and the startup
+# script that carries its private half. Everything secret stays in the script's fact; the public
+# line is the only thing kept (tasks/carry_key.yml).
+- name: Make a private directory for the throwaway host key
+  ansible.builtin.tempfile:
+    state: directory
+    path: "{{ verda_provision_scratch_dir }}"
+    prefix: host-key.
+  register: verda_provision_throwaway
+
+- name: Make the throwaway host key
+  ansible.builtin.command:
+    argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, "", -f, "{{ verda_provision_throwaway.path }}/host_key"]
+  changed_when: true
+
+- name: Set the startup script and the line to carry
+  ansible.builtin.set_fact:
+    verda_provision_startup_script: >-
+      {{ lookup('ansible.builtin.file', 'throwaway_host_key.sh')
+         | replace('@THROWAWAY_KEY@', lookup('ansible.builtin.file', verda_provision_throwaway.path ~ '/host_key') | trim) }}
+    verda_provision_throwaway_line: >-
+      {{ verda_provision_inventory_name or verda_provision_hostname }}
+      {{ (lookup('ansible.builtin.file', verda_provision_throwaway.path ~ '/host_key.pub') | trim | split(' '))[0:2] | join(' ') }}
+  no_log: true

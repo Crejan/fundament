@@ -26,3 +26,6 @@ verda_provision_ssh_key_name: ""
 verda_provision_assert_os_volume: false
 verda_provision_ready_retries: 60
 verda_provision_ready_delay: 10
+verda_provision_throwaway_host_key: false
+verda_provision_scratch_dir: ""
+verda_provision_carried_hosts: ""

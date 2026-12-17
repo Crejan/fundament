@@ -48,34 +48,58 @@
       {{ verda_provision_image_type if verda_provision_image
          else ('' if verda_provision_template_volume else verda_provision_image_resolved.image_type) }}
 
-- name: Provision (reuse or create) the instance
-  fundament.cloud.verda_instance:
-    client_id: "{{ verda_provision_client[0] }}"
-    client_secret: "{{ verda_provision_client[1] }}"
-    api_base: "{{ verda_provision_api_base }}"
-    hostname: "{{ verda_provision_hostname }}"
-    image: "{{ verda_provision_image_id }}"
-    image_type: "{{ verda_provision_image_slug }}"
-    ssh_key_ids: "{{ verda_provision_ssh_key_ids }}"
-    ssh_key_name: "{{ verda_provision_ssh_key_name }}"
-    is_spot: "{{ verda_provision_is_spot }}"
-    instance_type: "{{ 'auto' if verda_provision_autoselect else verda_provision_instance_type }}"
-    location: "{{ verda_provision_location }}"
-    candidates: "{{ verda_provision_candidates }}"
-    description: "{{ verda_provision_description }}"
-    os_volume:
-      name: "{{ verda_provision_os_volume_name or 'os-' ~ verda_provision_hostname }}"
-      size: "{{ verda_provision_os_volume_size }}"
-    data_volume:
-      name: "{{ verda_provision_data_volume_name or 'data-' ~ verda_provision_hostname }}"
-      size: "{{ verda_provision_data_volume_size }}"
-      type: "{{ verda_provision_data_volume_type }}"
-    autoselect_max_attempts: "{{ verda_provision_autoselect_max_attempts }}"
-    create: "{{ verda_provision_create }}"
-    assert_os_volume: "{{ verda_provision_assert_os_volume }}"
-    wait_retries: "{{ verda_provision_ready_retries }}"
-    wait_delay: "{{ verda_provision_ready_delay }}"
-  register: verda_provision_result
+# A short-lived host is born with a host key the controller made for it: the private half goes in
+# the order's startup script, the public line is carried for the host, and the controller's copy of
+# the private half is gone as soon as the order is made, whatever came of it.
+- name: Order the instance with the throwaway host key, forgetting it again
+  block:
+    - name: Make the throwaway host key
+      ansible.builtin.include_tasks: throwaway_key.yml
+      when:
+        - verda_provision_throwaway_host_key | bool
+        - verda_provision_create
+        - not ansible_check_mode
+
+    - name: Provision (reuse or create) the instance
+      fundament.cloud.verda_instance:
+        client_id: "{{ verda_provision_client[0] }}"
+        client_secret: "{{ verda_provision_client[1] }}"
+        api_base: "{{ verda_provision_api_base }}"
+        hostname: "{{ verda_provision_hostname }}"
+        image: "{{ verda_provision_image_id }}"
+        image_type: "{{ verda_provision_image_slug }}"
+        ssh_key_ids: "{{ verda_provision_ssh_key_ids }}"
+        ssh_key_name: "{{ verda_provision_ssh_key_name }}"
+        is_spot: "{{ verda_provision_is_spot }}"
+        instance_type: "{{ 'auto' if verda_provision_autoselect else verda_provision_instance_type }}"
+        location: "{{ verda_provision_location }}"
+        candidates: "{{ verda_provision_candidates }}"
+        description: "{{ verda_provision_description }}"
+        os_volume:
+          name: "{{ verda_provision_os_volume_name or 'os-' ~ verda_provision_hostname }}"
+          size: "{{ verda_provision_os_volume_size }}"
+        data_volume:
+          name: "{{ verda_provision_data_volume_name or 'data-' ~ verda_provision_hostname }}"
+          size: "{{ verda_provision_data_volume_size }}"
+          type: "{{ verda_provision_data_volume_type }}"
+        autoselect_max_attempts: "{{ verda_provision_autoselect_max_attempts }}"
+        startup_script: "{{ verda_provision_startup_script | default(omit) }}"
+        create: "{{ verda_provision_create }}"
+        assert_os_volume: "{{ verda_provision_assert_os_volume }}"
+        wait_retries: "{{ verda_provision_ready_retries }}"
+        wait_delay: "{{ verda_provision_ready_delay }}"
+      register: verda_provision_result
+  always:
+    - name: Forget the throwaway host key
+      ansible.builtin.include_tasks: forget_key.yml
+      when: verda_provision_throwaway is defined
+
+# Only an order made here carries the throwaway key: an instance found was born with its own.
+- name: Carry the throwaway host key's line
+  ansible.builtin.include_tasks: carry_key.yml
+  when:
+    - verda_provision_throwaway is defined
+    - verda_provision_result.created | default(false) | bool
 
 # Check mode with no instance: the module's `order` is all there is, and no address.
 - name: Say what the real run would order
@@ -113,6 +137,16 @@
         verda_provision_result.order.volumes | default([]) %}; data volume {{ v.name }},
         {{ v.size }} GB {{ v.type }}{% endfor %}.
   when: verda_provision_result.order is defined
+
+# A short-lived host: the order carries a startup script, whose text a check run never makes.
+- name: Say that the instance is born with a throwaway host key
+  ansible.builtin.debug:
+    msg: >-
+      {{ verda_provision_hostname }} is born with a host key the controller makes for it, sent in
+      the order's startup script and carried for it until its first converge installs its own.
+  when:
+    - verda_provision_result.order is defined
+    - verda_provision_throwaway_host_key | bool
 
 # The real run says which row it took and why it passed the rows before it.
 - name: Say which row the order took
@@ -172,3 +206,11 @@
         msg: >-
           {{ verda_provision_hostname }} is {{ verda_provision_instance.status }} at
           {{ verda_provision_instance.ip }} (id {{ verda_provision_instance.id }})
+
+    - name: Report what the provider says of the instance's startup script
+      ansible.builtin.debug:
+        msg: >-
+          The provider's startup script id for {{ verda_provision_hostname }}:
+          {{ verda_provision_instance.startup_script_id | default('none', true) }}
+          (none: no stored script holds the key).
+      when: verda_provision_throwaway is defined

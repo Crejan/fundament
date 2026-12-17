@@ -9,6 +9,7 @@ from .derived import all_flows
 from .edge import public_dns_inputs
 from .entities import NODE_KEEPALIVE, CloudTemplate, Ref, Site
 from .errors import ModelError
+from .operations import presence
 from .policy import Rule, flows_to
 from .resolve import site_addresses
 from .sources import leaves
@@ -175,5 +176,7 @@ def provision_inputs(site: Site, host: str) -> dict[str, object]:
             "data_volume_type": (data[0].type or "NVMe") if data else "NVMe",
             "data_volume_name": data[0].name if data else "",
             "ssh_key_name": spec.get("ssh_key", ""),
+            # A short-lived VM is born with a host key the controller made for it.
+            "throwaway_host_key": presence(site, host) == "ephemeral",
         },
     }

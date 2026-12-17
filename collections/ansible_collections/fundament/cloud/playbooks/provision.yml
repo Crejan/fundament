@@ -56,6 +56,10 @@
         verda_provision_data_volume_type: "{{ cloud_inputs.inputs.data_volume_type }}"
         verda_provision_data_volume_name: "{{ cloud_inputs.inputs.data_volume_name }}"
         verda_provision_ssh_key_name: "{{ cloud_inputs.inputs.ssh_key_name }}"
+        verda_provision_throwaway_host_key: "{{ cloud_inputs.inputs.throwaway_host_key }}"
+        # The runner's paths, read only where a host is born with a key of the controller's own.
+        verda_provision_scratch_dir: "{{ fundament_play.run if cloud_inputs.inputs.throwaway_host_key else '' }}"
+        verda_provision_carried_hosts: "{{ fundament_play.carried_hosts if cloud_inputs.inputs.throwaway_host_key else '' }}"
 
     # The zone is public: a tunnel, loopback or link-local address, or none, must never become a
     # record. The value is the provider's answer, never a connection address.

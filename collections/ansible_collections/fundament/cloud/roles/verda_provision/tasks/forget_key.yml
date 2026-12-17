@@ -1,0 +1,11 @@
+---
+# The controller's copy of the private half, gone once the order was made.
+- name: Remove the throwaway host key's directory
+  ansible.builtin.file:
+    path: "{{ verda_provision_throwaway.path }}"
+    state: absent
+
+- name: Forget the startup script
+  ansible.builtin.set_fact:
+    verda_provision_startup_script: ""
+  no_log: true

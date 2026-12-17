@@ -597,6 +597,12 @@ alone; a converge declares none
 also gets `fundament_play.checkout`, as a converge gets `fundament_run.checkout`: the site
 directory the snapshot was taken from, whose repository the store opens for
 ([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
+Also `fundament_play.run`, the run's private directory, and `fundament_play.carried_hosts`, the
+run's copy of the carried `known_hosts` file: a line a play writes there for a model host is
+merged back at the run's end under the lock the run holds, as a first contact's is (the provision
+of a short-lived cloud VM writes the key it made for the instance,
+[../cloud.md](../cloud.md#a-host-born-with-a-key-of-the-controllers-own)). A play never calls
+`fundament controller import-known-hosts`: it takes the lock its own run holds.
 
 **The pack of a part.** `storage.pack_part`, started by `fundament part pack --site SITE/<part>`
 ([../operate/pack-part.md](../operate/pack-part.md)), is the one play whose run reaches hosts of
@@ -1352,7 +1358,11 @@ files:
 
 A host with a half accepts the carried line because a host keeps the key it was born with
 until its converge installs the slot's (`fundament.linux.ssh_host_key`); the report lists
-such hosts as `host key delivery pending`. A container its node created after its half was
+such hosts as `host key delivery pending`. A short-lived cloud VM at Verda
+(`presence: ephemeral`) is born with a key the provision made for it, whose line the provision
+wrote into the run's copy of this file and this run's end merged back: its first probe reads
+`carried-pre-delivery` (with a half) or `carried` (without), never a key to check out of band
+and never `--rekey` ([../cloud.md](../cloud.md#a-host-born-with-a-key-of-the-controllers-own)). A container its node created after its half was
 committed is born with the slot's key ([../virt.md#lxc_container](../virt.md#lxc_container)):
 its first probe reads `half`. A probe that shows the half drops the host's
 carried line at the merge, so the key from before delivery is never accepted again.

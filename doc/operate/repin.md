@@ -54,6 +54,22 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.8.0
 
+### A short-lived cloud VM is born with a key the controller made
+
+For a host with `presence: ephemeral` placed at Verda, `cloud.provision` now makes a throwaway
+Ed25519 host key for each instance it creates, sends its private half in the order's inline
+startup script (never stored in the project's script list, never printed), and carries the public
+line for the host. The first converge of a re-created host presents exactly that key and needs no
+`--rekey` and no out-of-band check; it installs the slot's key and the run after it drops the
+line ([../cloud.md](../cloud.md#a-host-born-with-a-key-of-the-controllers-own)). Other hosts and
+other providers are ordered as before. Nothing to do in the site; a hand step that did
+`--rekey` for such a host after each re-creation, and its page's row that compared the key in the
+provider's console, are deleted.
+
+| Who | Step |
+|---|---|
+| operator | once, on a real instance, before relying on it: `python3 tools/probe/verda_first_contact.py --host <the short-lived host>` in the controller account, in the site's directory: it orders one instance, shows the first contact and deletes the instance (billable, about 10 to 20 minutes) |
+
 ### A failed ticket sync alerts
 
 On a realm member (class `directory-client`) the failed-unit alert now watches

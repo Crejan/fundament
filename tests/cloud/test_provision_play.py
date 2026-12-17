@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -184,6 +187,11 @@ def _play(playbook: str, tmp_path: Path, site: Path, server: Provider, dns_key: 
               "site/provider/cloudy/svc/token": CLOUD_KEY}
     declared = controller_refs(load_site(site))[f"cloud.{playbook}"]
     (tmp_path / "inventory.yml").write_text("all: {}\n")
+    # The runner's own variable: the run's private directory and its copy of the carried file.
+    run = tmp_path / "run"
+    run.mkdir(mode=0o700, exist_ok=True)
+    (run / "known_hosts").touch()
+    play = {"fundament_play": {"run": str(run), "carried_hosts": str(run / "known_hosts")}}
     (tmp_path / "home").mkdir(exist_ok=True)
     env = {**os.environ, "HOME": str(tmp_path / "home"), "ANSIBLE_NOCOLOR": "1",
            "ANSIBLE_COLLECTIONS_PATH": str(tmp_path / "collections"),
@@ -193,7 +201,7 @@ def _play(playbook: str, tmp_path: Path, site: Path, server: Provider, dns_key: 
          f"fundament.cloud.{playbook}", "-e", f"host={HOST}", "-e", f"fundament_site_dir={site}",
          # The play binds no API base for IONOS: the role's default, replaced from outside.
          "-e", f"ionos_dns_record_api_base={server.url}/ionos",
-         "-e", "ionos_dns_record_retries=0", *flags],
+         "-e", "ionos_dns_record_retries=0", "-e", json.dumps(play), *flags],
         cwd=tmp_path, capture_output=True, text=True, env=env, check=False, timeout=300)
     if "Local RPC server did not start" in done.stdout + done.stderr:
         pytest.skip("ansible-playbook cannot start in the sandbox")
@@ -406,3 +414,98 @@ def test_a_host_that_exists_stays_where_it_is(world):
     assert not [w for w in _writes(server) if "/verda/" in w[1]]
     assert f"{HOST} exists as small-1 in eu-2, which is none of the placement's" in " ".join(
         done.stdout.split()), done.stdout
+
+
+def _sshd_answers_with(key: Path, run: Path, known_hosts: Path) -> str:
+    """What ssh says to a real sshd that holds only `key`, dialled strictly on `known_hosts`
+    under the host's alias: its host key is checked before any authentication."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    config = run / f"sshd-{port}"
+    config.write_text(f"Port {port}\nListenAddress 127.0.0.1\nHostKey {key}\n"
+                      f"PidFile {run}/pid-{port}\nUsePAM no\nPasswordAuthentication no\n")
+    sshd = subprocess.Popen(["/usr/sbin/sshd", "-D", "-f", str(config)],
+                            stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        done = subprocess.run(
+            ["ssh", "-p", str(port), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+             "-o", "StrictHostKeyChecking=yes", "-o", "HostKeyAlias=" + HOST,
+             "-o", f"UserKnownHostsFile={known_hosts}", "-o", "GlobalKnownHostsFile=/dev/null",
+             "-F", "/dev/null", "127.0.0.1", "true"],
+            capture_output=True, text=True, check=False, timeout=30)
+        return done.stderr
+    finally:
+        sshd.terminate()
+        sshd.wait()
+
+
+def test_a_new_cloud_vm_is_trusted_at_first_contact_only_by_the_key_the_controller_made(world):
+    """A host the model marks short-lived is born with a key made for it. Judged with a real
+    sshd holding the key the order carried: the run's carried file accepts that key and refuses
+    another, the host's earlier life is not accepted, the private half is in no output and in no
+    file the run left, and an instance that exists is left as it is."""
+    tmp_path, site, server = world
+    run = tmp_path / "run"
+    run.mkdir(mode=0o700)
+    carried = run / "known_hosts"
+    unrelated = "other-host ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAA"
+    # The earlier life's key is of another type than the new one: replacing a key of one type
+    # would not drop it.
+    for name, kind in (("earlier", "ecdsa"), ("stranger", "ed25519")):
+        subprocess.run(["ssh-keygen", "-q", "-t", kind, "-N", "", "-f", str(run / name)],
+                       check=True)
+    old = (run / "earlier.pub").read_text().split()[:2]
+    carried.write_text(f"{HOST} {' '.join(old)}\n{unrelated}\n")
+
+    done = _provision(tmp_path, site, server)
+    assert done.returncode == 0, done.stdout + done.stderr
+    order = next(b for m, p, b in server.asked if (m, p) == ("POST", "/verda/instances"))
+    script = order["startup_script"]
+    private = re.search(r"(-----BEGIN OPENSSH PRIVATE KEY-----\n.*?\n-----END OPENSSH PRIVATE "
+                        r"KEY-----)", script, re.S).group(1)
+    body = private.splitlines()[1]
+    made = run / "made"
+    made.write_text(private + "\n")
+    made.chmod(0o600)
+
+    # The line carried is the public half of that key, and only it for the host.
+    public = subprocess.run(["ssh-keygen", "-y", "-f", str(made)], capture_output=True,
+                            text=True, check=True).stdout.split()[:2]
+    lines = carried.read_text().splitlines()
+    assert [ln for ln in lines if ln.startswith(f"{HOST} ")] == [f"{HOST} {' '.join(public)}"]
+    assert unrelated in lines
+
+    # No output and no file the run left holds the private half; the script is not stored.
+    assert body not in done.stdout + done.stderr
+    assert [p.name for p in run.iterdir() if p.name.startswith("host-key.")] == []
+    assert body not in carried.read_text()
+    assert ("POST", "/verda/scripts") not in [(m, p) for m, p, _ in server.asked]
+
+    # First contact: the key it was born with is accepted, any other and the earlier life are not.
+    assert "Host key verification failed" not in _sshd_answers_with(made, run, carried)
+    for key in ("stranger", "earlier"):
+        assert "Host key verification failed" in _sshd_answers_with(run / key, run, carried)
+
+    # An instance that exists was born with its own key: nothing is made and nothing carried.
+    before = carried.read_text()
+    server.asked.clear()
+    done = _provision(tmp_path, site, server)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert ("POST", "/verda/instances") not in [(m, p) for m, p, _ in server.asked]
+    assert carried.read_text() == before
+
+    # A host the model does not mark short-lived is ordered as before: no script, no line.
+    _edit(site / "hosts" / f"{HOST}.yml", lambda d: d.update(presence="always"))
+    server.instances.clear()
+    carried.write_text("")
+    done = _provision(tmp_path, site, server)
+    assert done.returncode == 0, done.stdout + done.stderr
+    order = next(b for m, p, b in server.asked if (m, p) == ("POST", "/verda/instances"))
+    assert "startup_script" not in order and carried.read_text() == ""

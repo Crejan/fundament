@@ -1,0 +1,16 @@
+---
+# The instance was created with the throwaway key: the line for the host goes into the run's copy
+# of the carried file, which the run's end merges back under the lock it holds. The old life's
+# lines of the alias go first, so that a key from before is never accepted again.
+- name: Drop the lines the host's earlier life left
+  ansible.builtin.known_hosts:
+    name: "{{ verda_provision_inventory_name or verda_provision_hostname }}"
+    path: "{{ verda_provision_carried_hosts }}"
+    state: absent
+
+- name: Carry the throwaway key's line for the host
+  ansible.builtin.known_hosts:
+    name: "{{ verda_provision_inventory_name or verda_provision_hostname }}"
+    key: "{{ verda_provision_throwaway_line }}"
+    path: "{{ verda_provision_carried_hosts }}"
+    state: present

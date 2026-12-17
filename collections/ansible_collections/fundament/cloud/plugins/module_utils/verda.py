@@ -11,8 +11,11 @@
 #     KEEPS (detaches) all volumes, omitting volume_ids DELETES the OS volume
 #   - PUT  /volumes {id:[...], action:'attach'|'detach', instance_id} - BOTH
 #     halves require the instance to be offline
-#   - POST /scripts {name, script} -> bare id as text. There is no inline
-#     startup-script field on POST /instances
+#   - POST /scripts {name, script} -> bare id as text
+# Read from the provider's own public OpenAPI schema (GET /v1/openapi.json, no token), not the SDK:
+#   - POST /instances also takes `startup_script`, an inline script "for this instance only", which
+#     runs once on first boot as root, is not stored in the project's script list and cannot be
+#     read back through /v1/scripts; it is the body field that carries a throwaway host key
 #   - GET  /volumes fields: size (GB), location, instance_id, type, is_os_volume,
 #     target, instances[]. An NFS share IS a volume of type NVMe_Shared; its
 #     export path is `pseudo_path` and `mount_command` is a ready-made mount
@@ -360,6 +363,8 @@ def build_create_body(params, image_id, ssh_key_ids):
         "is_spot": bool(params.get("is_spot", False)),
         "os_volume": {"name": osv["name"], "size": int(osv["size"])},
     }
+    if params.get("startup_script"):
+        body["startup_script"] = params["startup_script"]
     dv = params.get("data_volume") or {}
     if int(dv.get("size", 0) or 0) > 0:
         body["volumes"] = [{
@@ -529,6 +534,8 @@ def _facts(inst):
         "volume_ids": volume_ids,
         "instance_type": inst.get("instance_type"),
         "location": inst.get("location"),
+        # What the API says of the instance's script: the id of a stored one, null for an inline.
+        "startup_script_id": inst.get("startup_script_id"),
     }
 
 
@@ -612,6 +619,9 @@ def ensure_present(client, params, check_mode=False, sleep=time.sleep):
             result["changed"] = True
             result["instance"] = {"hostname": params["hostname"], "status": "ordered"}
             result["order"], plan = _first_order(client, params, base_body, image_type)
+            # The order is shown, the script never: only that there is one.
+            if "startup_script" in result["order"]:
+                result["order"]["startup_script"] = True
             if plan is not None:
                 result["rows"] = plan
             return result

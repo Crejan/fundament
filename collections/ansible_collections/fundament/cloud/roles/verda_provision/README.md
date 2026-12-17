@@ -23,3 +23,12 @@ are not unique at the provider, so idempotency is as good as the site's naming.
 The image name is the provider's, as its API lists it (`Debian 13` for the plain Debian image).
 A name it does not list fails the dry run too, with the names it does list. The host is reached as
 root on `/usr/bin/python3`, for Debian and Ubuntu alike; the first real run shows both.
+
+A short-lived host (`verda_provision_throwaway_host_key`, from the model's `presence: ephemeral`) is
+born with a key of the controller's own: on a create the role makes an Ed25519 pair in
+`verda_provision_scratch_dir`, sends the private half in the order's inline startup script,
+removes its own copy once the order was made, and writes the public line for the host into
+`verda_provision_carried_hosts` (the runner's copy of the carried file, merged back at the run's
+end). An instance found is not touched and carries nothing. Traps: a host that answers before the
+script ran presents the image's own key and is refused until it has; a run killed between the
+order and the carried line leaves a host born with a key nobody carries.

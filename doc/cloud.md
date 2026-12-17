@@ -111,6 +111,40 @@ Traps, all in the module's seam (`plugins/module_utils/verda.py`):
 - Instance names are not unique at the provider: idempotency is as good as the site's naming (the model
   refuses two hosts of one name per account).
 
+### A host born with a key of the controller's own
+
+A host the model marks `presence: ephemeral` (its own or its class's) and places at Verda is born
+with a host key the controller made for that one instance, so its first converge needs no
+`--rekey` and no out-of-band check ([record](adr/a-short-lived-cloud-vm-is-born-with-a-key-the-controller-made.md)).
+When the provision creates the instance it makes an Ed25519 pair with `ssh-keygen` in a private
+directory of the run, orders the instance with an inline `startup_script` that places the private
+half as the instance's only host key, restarts sshd and removes every copy of itself and of the
+key it can reach, carries the public line for the host (the host's earlier lines are replaced),
+and removes its own copy of the private half once the order was made. The first converge then
+presents exactly the carried key (`the line carried for it`) and refuses any other before the
+play; it installs the slot's key, and the run after it takes the public half and drops the line
+([converge/index.md#host-keys](converge/index.md#host-keys)). The slot's key never leaves the
+controller. An instance that exists is left as it is. A check run says that the instance is born
+with such a key and shows no script.
+
+Traps:
+
+- The inline script is sent once with the order: not stored in the project's script list, not
+  readable through `/v1/scripts`, and never in the play's output. What the provider keeps of it
+  and where the instance keeps it are not stated by the provider's documentation; read on the
+  instance by the try below.
+- A host that answers before the script ran presents the image's own key and is refused: converge
+  again once the script has run.
+- A run killed between the order and the carried line leaves a host born with a key nobody
+  carries: converge it with `--rekey` after a check, or delete it and provision again.
+- The key is an Ed25519 key: the script removes the instance's other host keys.
+
+`tools/probe/verda_first_contact.py --host <host>` is the hand try on one real instance (the
+operator's, in the controller account, billable): it names the order, asks once, shows that the
+first contact presents the carried key and another key is refused, lists what the instance keeps
+of the script and the key, runs the first converge's host-key phase, shows the carried line gone,
+and deletes the instance on every way out, saying so with its id.
+
 ## ionos_dns_zone, ionos_dns_record
 
 `ionos_dns_zone` plans against one snapshot of the zone (filter `ionos_dns_plan`): adds, updates in place,

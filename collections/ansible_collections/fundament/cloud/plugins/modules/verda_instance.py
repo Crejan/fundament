@@ -55,6 +55,13 @@ options:
       instance_type: {description: Instance type of the row., type: str, required: true}
       location: {description: location_code of the row., type: str, required: true}
   description: {description: Instance description., type: str, default: ""}
+  startup_script:
+    description:
+      - An inline script the provider runs once as root at the instance's first boot, sent in
+        the create request only and never stored as a script of the project. It is secret
+        (C(no_log)); a check run shows that there is one, never its text. It does not reach
+        an instance that already exists.
+    type: str
   os_volume:
     description: OS volume {name, size(GB)}.
     type: dict
@@ -190,6 +197,7 @@ def main():
                 location=dict(type="str", required=True),
             )),
             description=dict(type="str", default=""),
+            startup_script=dict(type="str", no_log=True),
             os_volume=dict(type="dict", options=dict(
                 name=dict(type="str", required=True),
                 size=dict(type="int", required=True),

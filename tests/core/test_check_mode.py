@@ -567,6 +567,10 @@ SILENT: dict[tuple[str, str], str] = {
     ("edge.zulip", "Make the organisation where there is none, and the missing bots"):
         "its block runs outside check mode only; the debug before the block says what the "
         "real run makes",
+    ("cloud.verda_provision", "Make the throwaway host key"):
+        "its block runs outside check mode only, with an always that removes the controller's "
+        "copy of the private half; the debug after the order says that the instance is born "
+        "with such a key",
     ("virt.lxc_container", "Save the firewall state of {{ _ct.name }}"):
         "the reset's announcement names the state hash it records",
     ("network.mesh_peer", "Bring it up with the host's DNS choice"):
