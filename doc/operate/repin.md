@@ -253,6 +253,26 @@ service; on the Linux responder `swanctl --list-sas` names `AES_CBC_256`, `PRF_H
 That the third proposal still admits the profiles of today is what this shows. Nothing ran on a
 host for this change.
 
+### A change of a site's base domain is moved by one command
+
+A site whose `base_domain` changed from a release before, or changes it now, has on each
+controller a store, converge settings and run state under the old key. Nothing moves them
+unasked: every run, session and `secret` command is refused with exit 4 and the command, and
+`fundament controller rename-site --check` shows what it would do. The site's own script for this
+move (a hand script of the site) is deleted with the site's move to this release: the product
+keeps no compatibility for it. On each controller, in the site directory, with the new domain in
+`site.yml`:
+
+| Command | Expect |
+|---|---|
+| `fundament controller rename-site --check` | the plan, no change |
+| `fundament controller rename-site` | the items copied, proved, renamed into place; the old ones put aside as `<name>.moved`, with the `rm -r` line of each |
+| `fundament controller check` | `ok:` for the store; a `finding: moved store:` per old item until it is removed |
+
+A controller whose clone still carries the old name (the operator's own account) runs the same
+command there. The old keychain items stay readable to an older commit; delete them in the
+Passwords app by the service name. [change-base-domain.md](change-base-domain.md).
+
 ## 0.7.0
 
 ### A site pins the exact release

@@ -2,14 +2,15 @@
 id: a-change-of-base-domain-moves-the-store-by-one-product-command
 title: A site's store keeps its name and base domain, and a change of the base domain is moved by one product command
 date: 2026-12-17
-status: proposed
+status: accepted
 ---
 
 # A site's store keeps its name and base domain, and a change of the base domain is moved by one product command
 
 Amends [store-goes-by-name-and-base-domain.md](store-goes-by-name-and-base-domain.md) by one
-command and leaves its decision as it is. Open until the mayor decides on it; nothing of the
-choice is built.
+command and leaves its decision as it is. Accepted by the mayor on 2026-12-17 on the operator's
+direction of 2026-12-08: "Judge whether the store should be named by the site alone; if it
+stays, the rename is a product command, not a site script."
 
 ## Context
 

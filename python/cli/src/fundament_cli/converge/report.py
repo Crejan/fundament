@@ -44,8 +44,10 @@ def escaped(line: str) -> str:
 
 
 def refusal(exc: Exception) -> list[str]:
-    """The refusal's printed lines: an OperatorStep's commands a line each."""
-    first, *steps = exc.lines if isinstance(exc, OperatorStep) else (str(exc),)
+    """The refusal's printed lines: an OperatorStep's, or a refusal that carries `lines`, the
+    commands a line each."""
+    first, *steps = exc.lines if isinstance(exc, OperatorStep) or hasattr(exc, "lines") \
+        else (str(exc),)
     return [escaped(line) for line in (f"refused: {first}", *steps)]
 
 

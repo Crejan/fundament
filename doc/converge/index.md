@@ -78,6 +78,7 @@ fundament overview [--site DIR] [--runs DIR] [--out FILE]
 fundament query [--site DIR] domain | realm | host HOST | service SERVICE
 fundament controller [--site DIR] check
 fundament controller [--site DIR] import-known-hosts FILE
+fundament controller [--site DIR] rename-site [--from-domain OLD] [--check]
 fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [--rekey HOST] [-- CMD...]
 fundament ssh-config [--site DIR]
 fundament cp [--site DIR] SRC DST [--owner USER[:GROUP]] [--mode MODE] [--delete]
@@ -607,6 +608,7 @@ Every value is a string under `!unsafe`, in `<run>/play.yml`, so it never render
 ```
 fundament controller [--site DIR] check
 fundament controller [--site DIR] import-known-hosts FILE
+fundament controller [--site DIR] rename-site [--from-domain OLD] [--check]
 ```
 
 Code: `fundament_cli.controller`. The operator's verbs for a controller, a second one above all
@@ -646,6 +648,20 @@ prints `merged: <alias> <fingerprint>` per key and counts what it skipped: hashe
 patterns, other names, lines without a key. A line whose key type is carried here, or earlier in
 the file, for the same alias with another key refuses the whole import, naming both
 fingerprints, and nothing is written. Exit 0 merged, 2 refused, 4 a run holds the lock.
+
+`rename-site` moves, after the site's base domain changed, what goes by the old key
+(`<site>.<old domain>`) to the new one: the store's settings file and checkout or keychain
+service, the converge's settings, and the run state, of the site and of each part
+(`fundament_cli.rename_site`, the store's part in `fundament_secrets.rename`). It finds the old
+key by the root commit its settings file records, or takes `--from-domain`. It refuses where any
+target exists, where the old settings record another repository or none, where a run, a session
+or its agent is open on the old state (exit 4), and in an agent session. It copies into staging
+directories of its own, opens the copy as the new store by the code a run uses and compares its
+refs with the old store's, renames the copies into place with the store's settings file last, and
+renames each old item to `<name>.moved`; nothing is deleted, the removal is printed one command per
+line and `check` names each leftover until it is gone. `--check` changes nothing and prints the
+plan and every refusal. Until it ran, the store is refused with exit 4 and this command printed
+([../operate/change-base-domain.md](../operate/change-base-domain.md)).
 
 ## fundament ssh
 
@@ -954,7 +970,8 @@ configuration and the carried `known_hosts` live. Keys and defaults:
 site's name and base domain), so two sites of one name share neither the run lock nor the carried
 host keys. Where the store's settings file records another repository under that key, both are
 refused before they are read
-([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)).
+([../secret-store/index.md#whose-store-it-is](../secret-store/index.md#whose-store-it-is)). A change of
+the base domain moves them to the new key with [`rename-site`](#fundament-controller).
 
 - `state` - the run lock, the carried `known_hosts`, the run directories; default
   `~/.local/state/fundament/<site>.<base domain>`. A site that names one shares it with every

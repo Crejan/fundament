@@ -15,6 +15,15 @@ class Refused(ConvergeError):
     code = USAGE
 
 
+class RefusedSteps(Refused):
+    """A refusal that tells the operator what to run: `lines`, a command's indented, for a
+    printer that escapes a newline within one."""
+
+    def __init__(self, lines) -> None:
+        self.lines = tuple(lines)
+        super().__init__("\n".join(self.lines))
+
+
 class Missing(ConvergeError):
     """The automation key or a `stop` slot is absent."""
 

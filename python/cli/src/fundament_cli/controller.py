@@ -16,12 +16,18 @@ the site path, the site does not load).
 (`ssh.import_carried`) under the site's run lock, and prints each merged key's alias and
 fingerprint. Exit 0 merged, 2 refused (a line that contradicts one carried here; nothing is
 written then), 4 a run holds the lock.
+
+`rename-site [--from-domain OLD] [--check]` moves the store, the converge's settings and the run
+state after the site's base domain changed (`rename_site`); it is the operator's, an agent
+session is refused before the site loads. `--check` changes nothing and prints the plan and every
+refusal. Exit 0 moved, 2 refused, 4 a run is open or the store does not open.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -31,9 +37,10 @@ from pathlib import Path
 from typing import Any
 
 from fundament_secrets.errors import OperatorStep, SecretError, StoreDenied
+from fundament_secrets.rename import MOVED
 from fundament_secrets.site import add_site_option
 
-from . import programs
+from . import programs, rename_site
 from .converge import boundary, release, report, ssh
 from .converge.cli import shared_dirs, site_path
 from .converge.errors import FAILED, OK, UNAVAILABLE, USAGE, ConvergeError, Refused
@@ -43,6 +50,7 @@ from .converge.settings import (
     StateInUse,
     holder,
     load_run_settings,
+    moved_aside,
     settings_file,
     socket_dir,
     socket_refusal,
@@ -131,6 +139,7 @@ def check(site_dir: Path) -> list[Line]:
     types = [] if isinstance(store, SecretError) else store.view.config.types
     lines = [_release(site), *_fundament(), _docs(), *_tools(types), _path(), *found]
     lines += _store(site_dir, store, settings)
+    lines += _moved(site_dir, store)
     lines += _site(site_dir, top, product)
     if settings is not None:
         lines += _trust(site, site_dir, settings)
@@ -348,6 +357,47 @@ def _store(site_dir: Path, store: Any, settings: RunSettings | None) -> list[Lin
     return lines
 
 
+def _moved(site_dir: Path, store: Any) -> list[Line]:
+    """What `rename-site` left under `.moved`, one finding each until the operator removed it;
+    the keychain service of an old key, where the store has one and this account can list it."""
+    from fundament_secrets.owner import root_commit
+    from fundament_secrets.rename import accounts, keychains
+    from fundament_secrets.settings import recorded_owner, settings_path
+    from fundament_secrets.site import load_view
+
+    view = load_view(site_dir)
+    folder = settings_path(view.key).parent
+    keys, root = [], None
+    for file in sorted(folder.glob(f"{view.name}.*.toml{MOVED}")):
+        try:
+            root = root or root_commit(site_dir)
+            if recorded_owner(file) == root:
+                keys.append(file.name[:-len(f".toml{MOVED}")])
+        except SecretError:
+            continue  # not a store of this repository's to name
+    lines = []
+    for key in keys:
+        lines += [Line("moved store", str(path), f"rm -r {shlex.quote(str(path))}, once the "
+                       f"store under {view.key} is the one in use")
+                  for path in moved_aside(key)]
+        if isinstance(store, SecretError):
+            continue
+        for provider in keychains(store):
+            old = f"fundament/{key}"
+            try:
+                names = accounts(provider, old)
+            except SecretError as exc:
+                lines.append(Line("moved store", f"the keychain service {old} cannot be "
+                                  f"listed here: {exc}"))
+                continue
+            if names:
+                lines.append(Line("moved store", f"the keychain service {old} holds "
+                                  f"{len(names)} item(s), copied to {provider.service}",
+                                  "delete them in the Passwords app once no older commit of "
+                                  "the site is run"))
+    return lines
+
+
 def _clone(provider, status, settings: RunSettings | None) -> Line:
     """The git-crypt clone from its own configuration: path, remote, upstream, against the
     remote's tip, unlocked, mode."""
@@ -453,7 +503,15 @@ def parser() -> argparse.ArgumentParser:
     s = ops.add_parser("import-known-hosts", help="merge another controller's carried "
                        "known_hosts (its <state>/known_hosts) into this one's")
     s.add_argument("file", metavar="FILE", type=Path)
-    add_site_option(p, checking, s)
+    r = ops.add_parser("rename-site", help="move the store, the converge's settings and the run "
+                       "state after the site's base domain changed; the old items are put aside "
+                       "as <name>.moved and nothing is deleted")
+    r.add_argument("--from-domain", metavar="OLD", default=None,
+                   help="the base domain the store lies under (default: found by the root "
+                        "commit its settings record)")
+    r.add_argument("--check", action="store_true", help="print the plan and every refusal; "
+                   "change nothing")
+    add_site_option(p, checking, s, r)
     return p
 
 
@@ -464,7 +522,12 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit as exc:
         return OK if exc.code == 0 else USAGE
     try:
-        if args.op == "check":
+        if args.op == "rename-site":
+            if why := rename_site.agent_refusal():
+                raise Refused(why)
+            lines = rename_site.rename(site_path(args.site), args.from_domain, check=args.check)
+            code = OK
+        elif args.op == "check":
             lines = check(site_path(args.site))
             code = FAILED if any(line.fix is not None for line in lines) else OK
         else:
@@ -473,7 +536,7 @@ def main(argv: list[str] | None = None) -> int:
         for problem in exc.problems:
             print(report.escaped(f"model: {problem}"), file=sys.stderr)
         return USAGE
-    except (ConvergeError, StoreDenied, OSError) as exc:
+    except (ConvergeError, SecretError, OSError) as exc:
         for text in report.refusal(exc):
             print(text, file=sys.stderr)
         return (exc.code if isinstance(exc, ConvergeError) else

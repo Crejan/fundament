@@ -91,6 +91,28 @@ def _bare(view: SiteView, providers: Mapping[str, Provider], env: Mapping[str, s
     return _unmoved([*pairs, (old, new)])
 
 
+def moved_from(view: SiteView, checkout: Path) -> list[str]:
+    """The base domains, other than the view's, under which a settings file of a site of the
+    view's name records the repository holding `checkout`: where the store lies after the
+    site's base domain changed, and `fundament controller rename-site` finds it. Sorted."""
+    folder = settings_path(view.key).parent
+    prefix = f"{view.name}."
+    found = {}
+    for file in folder.glob(f"{prefix}*.toml"):
+        key = file.name[:-len(".toml")]
+        if key != view.key and (recorded := recorded_owner(file)) is not None:
+            found[key[len(prefix):]] = recorded
+    if not found:
+        return []
+    root = root_commit(checkout)
+    return sorted(domain for domain, recorded in found.items() if recorded == root)
+
+
+def rename_command(checkout: Path, domain: str) -> str:
+    return f"fundament controller --site {shlex.quote(str(checkout))} rename-site " \
+           f"--from-domain {shlex.quote(domain)}"
+
+
 def belongs(key: str, file: Path, checkout: Path) -> bool:
     """Whether `file`, the settings of what goes by `key`, records the repository holding
     `checkout`; False where it records none, StoreDenied where it records another."""
@@ -114,6 +136,15 @@ def require(view: SiteView, file: Path, providers: Mapping[str, Provider], check
     `checkout`, the site directory there; a store not made yet belongs to none and passes."""
     if belongs(view.key, file, checkout):
         return
+    if file == settings_path(view.key) and (domains := moved_from(view, checkout)):
+        lines = [f"store {view.key}: a store of this repository lies under another base domain "
+                 f"of site {view.name} ({', '.join(domains)}); nothing was moved. The product "
+                 "moves it with the converge settings and the run state in one step; `--check` "
+                 "shows first what it does and changes nothing:"]
+        for domain in domains:
+            lines += [f"  {rename_command(checkout, domain)} --check",
+                      f"  {rename_command(checkout, domain)}"]
+        raise OperatorStep(lines)
     bare = _bare(view, providers, env) if file == settings_path(view.key) else []
     if not bare and not any(p.present() for p in providers.values()):
         return

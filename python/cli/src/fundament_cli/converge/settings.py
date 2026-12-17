@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 from fundament_secrets import owner, provider
 from fundament_secrets.errors import OperatorStep, SettingsError, StoreDenied
 from fundament_secrets.provider import outside_sandbox
+from fundament_secrets.rename import MOVED, Item
 from fundament_secrets.settings import _trusted, settings_path
 
 from .errors import Refused, Unavailable
@@ -212,7 +213,7 @@ def _require_moved(site: SiteInfo, site_dir: Path, file: Path, state: Path) -> N
     if not moves:
         return
     for path in old:
-        if problem := _in_use(path):
+        if problem := in_use(path):
             raise StateInUse(
                 f"run state {site.key}: {problem}. What site {site.name} keeps here still lies "
                 "under its bare name, and nothing moves under a run: wait for it or stop it, "
@@ -232,7 +233,7 @@ def _require_moved(site: SiteInfo, site_dir: Path, file: Path, state: Path) -> N
     raise OperatorStep(lines)
 
 
-def _in_use(state: Path) -> str | None:
+def in_use(state: Path) -> str | None:
     """Why a run or a session may be open on `state`, or None. The flocks tell one from its
     first moment; the agent's socket, found by the hash of its run's path, also tells an agent
     that outlived its runner: after the move no sweep finds it, and it holds the key."""
@@ -278,6 +279,54 @@ def _entries(folder: Path, prefix: str = "") -> list[Path]:
         return sorted(path for path in folder.iterdir() if path.name.startswith(prefix))
     except (FileNotFoundError, NotADirectoryError):
         return []
+
+
+def rename_items(old_key: str, new_key: str) -> tuple[list[Item], list[Path], list[str]]:
+    """What a change of the base domain moves of the converge's: the settings and the default
+    run state of the site and of each part that has either under the old key, the state a
+    setting names staying where it is; the state directories to ask `in_use` about; and what
+    keeps a move from being made (a setting that names a path inside the state that moves)."""
+    home = caller_home()
+    states = home.joinpath(*STATE_ROOT)
+    folder = settings_file(old_key).parent
+    suffixes = {"", *(path.name[len(old_key):-len(".toml")]
+                      for path in folder.glob(f"{old_key}+*.toml")),
+                *(path.name[len(old_key):] for path in states.glob(f"{old_key}+*")
+                  if not path.name.endswith(MOVED))}
+    items, busy, refusals = [], [], []
+    for suffix in sorted(suffixes):
+        old, new = old_key + suffix, new_key + suffix
+        file = settings_file(old)
+        data = _read(file)
+        default = states / old
+        if data:
+            items.append(Item("converge settings", file, settings_file(new)))
+        for setting in ("state", "output"):
+            if setting in data and Path(data[setting]).is_relative_to(default):
+                refusals.append(f"{file}: the setting {setting} names a path inside {default}, "
+                                "which moves: correct it first")
+        state = Path(data["state"]) if "state" in data else default
+        if os.path.lexists(state):
+            busy.append(state)
+        if "state" not in data and os.path.lexists(default):
+            # Dead runs and sessions are swept by the next converge; none is open (`in_use`).
+            items.append(Item("run state", default, states / new, skip=("run", SESSIONS)))
+    return items, busy, refusals
+
+
+def moved_aside(key: str) -> list[Path]:
+    """What `rename-site` put aside under the old `key`, and the product keeps naming until the
+    operator removed it: the store's, the converge's and the run state's, of the site and of
+    each part."""
+    secrets = settings_path(key).parent
+    states = caller_home().joinpath(*STATE_ROOT)
+    found = []
+    for folder in (secrets, secrets / "converge", states):
+        for path in sorted(folder.glob(f"{key}*{MOVED}")):
+            rest = path.name[len(key):]
+            if rest in (f".toml{MOVED}", MOVED) or rest.startswith("+"):
+                found.append(path)
+    return found
 
 
 def run_id(now: datetime | None = None) -> str:

@@ -435,13 +435,24 @@ the command the refusal prints. `open_store` compares it on every open
 | another root commit recorded | the store's name, both root commits, the settings file and the site directory; next step: a name or base domain of the site's own |
 | a store here and no repository recorded | the command that records this one |
 | no repository recorded, and a settings file or a default checkout under the bare site name, of a release before | the old paths and, in order, the `mv` of each and the command that records the repository |
+| no store under the key, and one of this repository under the same site name and another base domain | the base domain changed: `fundament controller rename-site --from-domain OLD`, which moves it (below) |
 | the site directory in no repository, without a commit, or in a shallow clone | what git said, `fetch --unshallow` for the last |
 
-Nothing is moved or removed by the product. The recording command comes last,
+Nothing is moved or removed by a refusal. The recording command comes last,
 so a move broken off in the middle is refused again with what is left of it. A
 checkout that the settings or the environment name stays where they say, the
 bare name included. A store not made yet (no checkout, nothing under the bare
 name) belongs to no repository, and every command opens it as before.
+
+The domain stays in the key: it is the one name of a site that nobody on the operator's side keeps
+unique. A change of the base domain moves the names on each controller and nothing in the store
+(its sentinel names the site alone), by one product command,
+`fundament controller rename-site` (`fundament_secrets.rename` is its store's part): the old key is
+found by the root commit the old settings file records, the settings, checkout or keychain service
+are copied, the copy is opened as the new key's store and its refs compared with the old store's,
+and only then renamed into place, the settings file last. The old items are put aside as
+`<name>.moved` and never deleted; a keychain service's items stay readable to an older commit.
+[../operate/change-base-domain.md](../operate/change-base-domain.md).
 
 It is a guard against a mix-up, not a boundary: whoever writes the settings
 file writes the line. A fork shares its repository's root commit and counts as
