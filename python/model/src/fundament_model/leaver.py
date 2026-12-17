@@ -28,7 +28,7 @@ from .datasets import scratch_shares_on
 from .entities import LEAVER_ASKS, Person, Site
 from .errors import ModelError
 from .holds import holds_said
-from .hosted import HOSTED_LDAP, external_issuer, primary_mail
+from .hosted import HOSTED_LDAP, external_issuer, group_mail, primary_mail
 from .idp import gate_services, has_issuer, idp_clients
 from .mac_backup import BLOCK, account_of, path_of
 from .people import (
@@ -36,6 +36,7 @@ from .people import (
     backend,
     converged,
     directory_services,
+    person_profile,
     realm,
     recovery_group,
     without_directory_client,
@@ -50,6 +51,10 @@ NO_ANSWER = "no answer"
 STORE = "store"
 CONTROLLER = "localhost"
 SLOTS, INVITATION = "slots", "invitation"
+# The row of memberships beyond the profile, read from the answers of the holders that list the
+# person's groups (`groups` in their answer), not asked again.
+GROUPS = "groups"
+GROUP_ASKS = ("hosted_directory", "directory")
 # The directory's own group of every user: no right hangs on it.
 DIRECTORY_DEFAULT_GROUPS = ("ipausers",)
 VPN_TYPES = ("ikev2", "wireguard")
@@ -447,3 +452,43 @@ def report(plan: Iterable[Holder], answers: Iterable[Any],
               "detail": str(a.get("detail") or ""), "do": ""}
              for (holder, host), a in given.items()]
     return rows
+
+
+def add_groups_row(site: Site, login: str, plan: list[Holder], answers: Iterable[Any],
+                   rows: list[dict[str, str]]) -> None:
+    """Put into `rows` (the report's, in the plan's order) the memberships the person holds at
+    the directory beyond those their profile gives, after the last holder that lists groups.
+    Read only: nothing removes one, so a role change leaves the old role's group where it was.
+    Not added where no holder lists groups (a local site's groups are its persons.yml row).
+    Where a holder gave no list the row is `not asked` with its cause, never `nothing`."""
+    at = [i for i, h in enumerate(plan) if h.ask in GROUP_ASKS]
+    if at:
+        rows.insert(at[-1] + 1, _groups_row(site, login, [(plan[i], rows[i]) for i in at],
+                                            answers))
+
+
+def _groups_row(site: Site, login: str, asked: list[tuple[Holder, dict[str, str]]],
+                answers: Iterable[Any]) -> dict[str, str]:
+    given = {(str(a.get("holder")), str(a.get("host") or "")): a
+             for a in answers if isinstance(a, Mapping)}
+    # The provider lists addresses, the directory names: both come out as identity groups.
+    names = {group_mail(site, g).lower(): g for g in site.identity.groups}
+    held: set[str] = set()
+    for h, row in asked:
+        listed = given.get((h.holder, h.host), {}).get("groups")
+        if row["state"] == NOT_ASKED or not isinstance(listed, list):
+            return {"holder": GROUPS, "host": h.host, "state": NOT_ASKED, "do": "",
+                    "detail": f"the memberships were not read at {h.holder}: "
+                              f"{row['detail'] or NO_ANSWER}"}
+        held |= {names.get(str(g).lower(), str(g)) for g in listed}
+    person = person_of(site, login)
+    profile = person_profile(site, login) if person is not None else None
+    beyond = sorted(held - set(profile.groups if profile else ()))
+    if not beyond:
+        return {"holder": GROUPS, "host": "", "state": NOTHING, "do": "",
+                "detail": "only the groups of the profile "
+                          + (profile.profile if profile else "(the person has no row)")}
+    return {"holder": GROUPS, "host": "", "state": HELD, "detail": ", ".join(beyond),
+            "do": "decide for each whether it stays; nothing here removes it, and the "
+                  "onboarding never does: `ipa group-remove-member` on a directory, the "
+                  f"provider's console on a hosted one ({OFFBOARD_PAGE}, \"The groups row\")"}

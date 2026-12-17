@@ -310,7 +310,7 @@ def status_answer(svc: Any, inputs: dict[str, Any]) -> dict[str, list[str]]:
     email = inputs["primary_email"]
     record = user(svc, email)
     if record is None:
-        return {"held": [], "notes": [f"no user {email} at the provider"]}
+        return {"held": [], "notes": [f"no user {email} at the provider"], "groups": []}
     groups = sorted(g["email"] for g in _pages(svc.groups().list, "groups", userKey=email,
                                                maxResults=_PAGE))
     keys = record.get("sshPublicKeys") or []
@@ -323,7 +323,8 @@ def status_answer(svc: Any, inputs: dict[str, Any]) -> dict[str, list[str]]:
     if keys:
         held.append(f"{len(keys)} SSH key(s) at the provider")
     notes = ["suspended"] if record.get("suspended") else []
-    return {"held": held, "notes": [*notes, "sign-in sessions are not readable"]}
+    return {"held": held, "notes": [*notes, "sign-in sessions are not readable"],
+            "groups": groups}
 
 
 def offboard_apply(svc: Any, inputs: dict[str, Any], plan: dict[str, Any]) -> None:

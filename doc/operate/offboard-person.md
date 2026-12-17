@@ -177,6 +177,22 @@ administrator's own access.
 A site's own type with `own_auth` adds one `leaver` line
 ([../model/catalogue.md#the-leaver-block](../model/catalogue.md#the-leaver-block)).
 
+### The groups row
+
+On a site with its own directory or a hosted one, status ends the holders' rows with one row
+`groups`: the memberships the person holds beyond those their profile gives, read from the
+answers of the directory or the provider, no read of its own. It is the row to look at after a
+role change: the onboarding adds the new profile's groups and never removes the old role's, so
+the old one shows here as `held`, named by its group. `nothing` says `only the groups of the
+profile <name>`. Where the directory or the provider could not be read the row is `not asked`
+and names the holder and the cause, never `nothing`; like every row it counts for the exit code.
+A site with local accounts has no such row: its groups are the `groups` of the person's row.
+
+Status removes nothing, and neither does the onboarding. Whether a membership beyond the profile
+stays is the administrator's: on a directory `ipa group-remove-member GROUP --users LOGIN` as an
+admin, on a hosted directory the member list of the group in the provider's console. The
+recovery group of an IdP shows here too while its window is open.
+
 ## Booked nodes
 
 A running node keeps a removed or disabled person until `fundament-booking job update`, which only

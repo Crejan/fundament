@@ -93,7 +93,9 @@ group.
   handing over the first password (`fundament secret get person/<login>/initial-password
   --print` on the operator's terminal, out of band, scrollback cleared); closing the recovery
   window once the passkey is registered (`identity.recovery_window` with `window=close`); every
-  membership after creation (`ipa group-add-member`, `ipa group-remove-member`); re-enabling a
+  membership after creation (`ipa group-add-member`, `ipa group-remove-member`; after a role
+  change the old role's group stays, and `fundament person status` lists it in its row `groups`,
+  [offboard-person.md](offboard-person.md#the-groups-row)); re-enabling a
   leaver, a uid change, a password reset; the certificate:
   `fundament play identity.issue_certificate -e host=<directory server> -e person=<login>`;
   off-site account and deliveries, which no product step runs on any backend; approval

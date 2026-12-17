@@ -67,6 +67,7 @@
               host: "{{ ask.host }}"
               state: "{{ 'held' if leaver_answer.held | length > 0 else 'nothing' }}"
               detail: "{{ (leaver_answer.held + leaver_answer.notes) | join('; ') }}"
+              groups: "{{ leaver_answer.groups | default(none) }}"
   rescue:
     - name: Record that the holder was not ended
       ansible.builtin.set_fact:

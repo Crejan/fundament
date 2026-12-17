@@ -54,6 +54,10 @@ notes:
   description: Status, and an offboard of an unknown user, with what the provider says beside it.
   type: list
   elements: str
+groups:
+  description: Status only, the addresses of the groups the person is a member of now.
+  type: list
+  elements: str
 member_of:
   description: vpn_groups only, the groups the person is a member of, direct or indirect.
   type: list

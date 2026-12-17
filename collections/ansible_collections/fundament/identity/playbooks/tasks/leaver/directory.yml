@@ -131,6 +131,7 @@
         {{ ['no entry'] if not leaver_directory_found
            else (['a disabled entry'] if leaver_directory_locked else [])
               + (['a preserved entry'] if leaver_directory_was_preserved else []) }}
+      groups: "{{ leaver_directory_groups }}"
   vars:
     leaver_directory_was_preserved: >-
       {{ leaver_directory_shown is defined and leaver_directory_shown.stdout | default('')

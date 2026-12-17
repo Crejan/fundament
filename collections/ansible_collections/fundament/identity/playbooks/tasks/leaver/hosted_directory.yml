@@ -20,3 +20,4 @@
     leaver_answer:
       held: "{{ leaver_hosted.held }}"
       notes: "{{ leaver_hosted.notes }}"
+      groups: "{{ leaver_hosted.groups }}"

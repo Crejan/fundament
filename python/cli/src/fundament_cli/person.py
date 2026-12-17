@@ -661,6 +661,7 @@ def _rows(path: Path, site: Site, login: str, reported: dict[str, Any],
     except SecretError as exc:
         _say(f"person status: the store was not read, its rows are not asked: {exc}")
     rows = leaver.report(plan, answers, [h for h, r in recap.items() if r.get("unreachable")])
+    leaver.add_groups_row(site, login, plan, answers, rows)
     # The store's own listing names each command; a ref of a host's answer never does.
     if held := leaver.slots_of(login, refs):
         removal = "; ".join(shlex.join(["fundament", "secret", "rm", "--site", str(path), ref])
