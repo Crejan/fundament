@@ -2,10 +2,13 @@
 id: a-set-of-hosts-may-present-one-shared-directory-client
 title: A set of hosts of a hosted-directory site may present one named Secure LDAP client together
 date: 2026-12-17
-status: proposed
+status: accepted
 ---
 
 # A set of hosts of a hosted-directory site may present one named Secure LDAP client together
+
+Accepted by the mayor on 2026-12-17; it works out the operator's decision of that day quoted
+below (one shared Secure LDAP client for the user machines, the cost accepted).
 
 ## Context
 

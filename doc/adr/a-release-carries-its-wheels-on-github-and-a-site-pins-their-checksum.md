@@ -2,10 +2,15 @@
 id: a-release-carries-its-wheels-on-github-and-a-site-pins-their-checksum
 title: A release carries its wheels on GitHub, a controller installs them from there, and the site pins their checksum
 date: 2026-12-17
-status: proposed
+status: accepted
 ---
 
 # A release carries its wheels on GitHub, a controller installs them from there, and the site pins their checksum
+
+Accepted by the mayor on 2026-12-17; the decision is the operator's of that day, quoted below,
+and the mayor accepts the builder's choices named in it (the annotated tag's message carries the
+checksum, the site states `release_sha256` and `release_source`, the release also publishes
+`python-version`, no comparison at a converge).
 
 ## Context
 
