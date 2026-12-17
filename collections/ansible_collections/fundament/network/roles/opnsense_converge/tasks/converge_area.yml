@@ -27,6 +27,7 @@
       An item in {{ area.name }} has no fields.{{ area.descr | default('description') }}.
       A first converge could not tell it from an item OPNsense has never heard of.
     quiet: true
+  no_log: "{{ area.secret | default(false) | bool }}"
 
 - name: "Read the {{ area.name }} items this repo manages"
   ansible.builtin.uri:
@@ -66,6 +67,8 @@
       {{ opnsense_converge_wanted[area.name]
          | fundament.network.opnsense_plan(opnsense_converge_wanted[area.name]
            | fundament.network.opnsense_current_map(opnsense_converge_read.results, area.key)) }}
+  # The items of a secret area hold the secret now.
+  no_log: "{{ area.secret | default(false) | bool }}"
 
 # Always, not only when changed: a run that reports nothing is indistinguishable
 # from a run that never looked.
@@ -84,11 +87,13 @@
     opnsense_converge_writes: >-
       {{ (opnsense_converge_plan.to_create + opnsense_converge_plan.to_update)
          | map('fundament.network.opnsense_write_body', area.key) | list }}
+  no_log: "{{ area.secret | default(false) | bool }}"
 
 - name: "Show the {{ area.name }} request bodies"
   ansible.builtin.debug:
     var: opnsense_converge_writes
     verbosity: 1
+  when: not (area.secret | default(false) | bool)
 
 # Only the items that differ, so a converged box makes no write calls at all.
 # A failure here is a validation failure, which OPNsense reports with HTTP 200

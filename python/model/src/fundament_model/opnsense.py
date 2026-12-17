@@ -46,6 +46,8 @@ _FORWARD_IDENTITY = ("interface", "ipprotocol", "protocol", "source.network",
 UNBOUND_GENERAL = {"enabled": "1", "port": "53", "dnssec": "0", "local_zone_type": "transparent",
                    "regdhcp": "0", "regdhcpstatic": "0"}
 SOURCE_NAT = {"snat_mode": "hybrid"}
+# No instance starts while the service is off.
+WIREGUARD_GENERAL = {"enabled": "1"}
 KEA_GENERAL = {"enabled": "1", "valid_lifetime": "4000", "fwrules": "1", "manual_config": "0",
                "dhcp_socket_type": "raw"}
 
@@ -675,9 +677,67 @@ def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[s
     return out
 
 
+_WG_DEVICE = re.compile(r"wg(\d+)")
+_WG_NAME = re.compile(r"[0-9A-Za-z._-]{1,64}")
+
+
+def wireguard(site: Site, host: str, prefix: str) -> dict[str, list[dict[str, Any]]]:
+    """The appliance's WireGuard instances and their peers, from the interfaces of type
+    `wireguard` the model states on it: one instance per interface, one peer per entry of
+    the interface's `peers`, everything the Linux hosts' tunnels read (the same derivation).
+    The device an instance makes is `wg<instance>`, so the interface's name carries its
+    number. The private key is no field here: `secrets` names the slot the run reads it
+    from, and the public half is the committed file's. Peers come first in the order of
+    writing, a server names them."""
+    from .bindings import Refusal, wireguard_tunnel
+
+    table = [i for i in site.hosts[host].interfaces or () if i.type == "wireguard"]
+    addrs = host_addresses(site_addresses(site), host)
+    clients: list[dict[str, Any]] = []
+    servers: list[dict[str, Any]] = []
+    for iface in table:
+        where = f"host {host}: wireguard interface {iface.name}"
+        device = _WG_DEVICE.fullmatch(iface.name)
+        if device is None:
+            raise ModelError([f"{where}: the appliance names the device of an instance "
+                              "wg<number>, so the interface is named so"])
+        tunnel = wireguard_tunnel(site, host, iface, addrs)
+        if isinstance(tunnel, Refusal):
+            raise ModelError([tunnel.why])
+        peers = []
+        for peer in tunnel["peers"]:
+            if not _WG_NAME.fullmatch(peer["name"]):
+                raise ModelError([f"{where}: peer {peer['name']} is no name the appliance "
+                                  "takes (letters, digits, dot, dash and underscore, 64 at most)"])
+            fields = {"enabled": "1", "name": peer["name"], "pubkey": peer["public_key"],
+                      "tunneladdress": ",".join(peer["allowed"])}
+            if "endpoint" in peer:
+                address, _, port = peer["endpoint"].rpartition(":")
+                fields["serveraddress"] = address.strip("[]")
+                fields["serverport"] = port
+            if peer.get("keepalive"):
+                fields["keepalive"] = str(peer["keepalive"])
+            clients.append({"uuid": opnsense_uuid(f"{prefix}wireguard-client-{iface.name}-"
+                                                  f"{peer['name']}"),
+                            "description": peer["name"], "fields": fields})
+            peers.append(clients[-1]["uuid"])
+        fields = {"enabled": "1", "name": iface.name, "instance": device.group(1),
+                  "pubkey": site.wireguard_public[(host, iface.name)],
+                  "tunneladdress": ",".join(tunnel["addresses"]), "disableroutes": "0",
+                  "peers": ",".join(peers)}
+        if "listen_port" in tunnel:
+            fields["port"] = str(tunnel["listen_port"])
+        if "mtu" in tunnel:
+            fields["mtu"] = str(tunnel["mtu"])
+        servers.append({"uuid": opnsense_uuid(f"{prefix}wireguard-server-{iface.name}"),
+                        "description": iface.name, "fields": fields,
+                        "secrets": {"privkey": f"host/{host}/wireguard-{iface.name}"}})
+    return {"wg_client": clients, "wg_server": servers}
+
+
 def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dict[str, Any]:
-    """Area -> its items, of the areas the model owns on this box. `trust` and `ipsec` stand
-    for several endpoints each and are left out where they derive nothing."""
+    """Area -> its items, of the areas the model owns on this box. `trust`, `ipsec` and
+    `wireguard` stand for several endpoints each and are left out where they derive nothing."""
     shared: dict[str, dict[str, Any]] = {}
     rules, _ = rules_and_aliases(site, host, tag, prefix, shared)
     every = {"rule": rules,
@@ -701,6 +761,8 @@ def items(site: Site, host: str, tag: str, prefix: str, areas: list[str]) -> dic
         out.update({k: v for k, v in grouped.items() if v})
     if "ipsec" in areas:
         out.update(ipsec(site, host, tag, prefix))
+    if "wireguard" in areas:
+        out.update({k: v for k, v in wireguard(site, host, prefix).items() if v})
     return out
 
 
@@ -719,6 +781,9 @@ def settings(site: Site, host: str, areas: list[str]) -> dict[str, Any]:
     if leasing:
         every["kea_general"] = {**KEA_GENERAL, "interfaces": ",".join(dict.fromkeys(leasing))}
     out = {area: every[area] for area in areas if area in every}
+    if "wireguard" in areas and any(i.type == "wireguard"
+                                    for i in site.hosts[host].interfaces or ()):
+        out["wg_general"] = dict(WIREGUARD_GENERAL)
     if "outbound" in areas and outbound(site, host, "", "", {}):
         # Hybrid: the rules written here first, the box's automatic ones after them; in the
         # default automatic mode a written source NAT rule is not applied at all.

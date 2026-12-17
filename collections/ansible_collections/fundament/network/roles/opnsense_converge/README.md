@@ -54,6 +54,16 @@ pool's on `enc0`), all to the same address.
 A Kea subnet that stands by a derived one's prefix is adopted under its uuid (Kea refuses a second
 subnet of one prefix), its reservations kept; the first rewrite is a takeover.
 
+`wireguard` (in no default) writes the model's WireGuard interfaces of the box as instances and their
+peers, peers first, and the service's switch (`wg_general`); one reconfigure ends the items. The private key
+is the interface's slot, put into the item at run time under `no_log` and shown nowhere (a changed key is
+`privkey changes`); a hand-made instance of a derived one's name or number, or a peer of its name or key at
+its endpoint, stops the run and is never taken over. An instance that stands and changes is rewritten with
+its routes on, which registers its interface again; `tasks/wireguard_guard.yml` names it in the plan and
+writes it only for `opnsense_converge_tunnel_bounce` (with `-e`). The `instance` number is written from the
+interface's name (`wg<n>`); the instance's `peers` and the peer's `tunneladdress` read back as maps and are
+compared as sets.
+
 `trust` and `ipsec` need OPNsense 25.7 or later (the remote's `cacerts`); an older box is refused
 before any write (`tasks/probe.yml`). A box that keeps its own IPsec leaves both out of its
 areas. `trust` imports the site CA as an authority, on a box that takes persons over IKEv2 also

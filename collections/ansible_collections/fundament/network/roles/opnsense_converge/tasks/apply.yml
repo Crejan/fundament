@@ -10,8 +10,13 @@
   ansible.builtin.include_tasks: probe.yml
   when: opnsense_converge_wanted | list
         | intersect(['ca', 'cert'] + opnsense_converge_endpoints
-                    | selectattr('service', 'defined') | map(attribute='name') | list)
+                    | selectattr('service', 'defined') | selectattr('service', 'equalto', 'ipsec')
+                    | map(attribute='name') | list)
         | length > 0
+
+- name: Refuse to rewrite an instance that stands, unasked
+  ansible.builtin.include_tasks: wireguard_guard.yml
+  when: "'wg_server' in opnsense_converge_wanted"
 
 - name: Converge each area this run has items for
   ansible.builtin.include_tasks: converge_endpoint.yml
@@ -29,6 +34,10 @@
 - name: Switch IPsec on and reconfigure it once
   ansible.builtin.include_tasks: ipsec_service.yml
   when: "'ipsec_connection' in opnsense_converge_wanted"
+
+- name: Reconfigure WireGuard once
+  ansible.builtin.include_tasks: wireguard_service.yml
+  when: "'wg_server' in opnsense_converge_wanted"
 
 - name: Patch each area this run owns fields of
   ansible.builtin.include_tasks: patch_area.yml

@@ -1,0 +1,68 @@
+---
+# An instance that stands is rewritten only on request. The service renders an instance's
+# file from its own fields and its peers'; with routes on, which the model derives, a changed
+# file takes the instance's addresses and routes off the interface and registers it again,
+# and traffic through it stops for the moment (wg-service-control.php `configure`). That is
+# harmless for an instance this run makes, and for a converged one, which is not written at
+# all; for one that stands and changes it is the run's own connection where the controller
+# reaches the box through that tunnel. So the plan says which instances it would be, and the
+# run writes them only with the instance's name in opnsense_converge_tunnel_bounce.
+
+- name: Read the instances and peers as they stand
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ item.area.get_path }}/{{ item.uuid }}"
+    method: GET
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: "{{ opnsense_converge_read_status }}"
+  loop: >-
+    {{ opnsense_converge_wanted
+       | fundament.network.opnsense_wireguard_reads(opnsense_converge_endpoints) }}
+  loop_control:
+    label: "{{ item.area.name }}: {{ item.uuid }}"
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+  register: opnsense_converge_wg_read
+
+- name: Say why a WireGuard read did not come back
+  ansible.builtin.fail:
+    msg: "wireguard read failed: {{ _read_failures | to_json }}"
+  vars:
+    _read_failures: >-
+      {{ opnsense_converge_wg_read.results
+         | fundament.network.opnsense_failures(opnsense_converge_read_status) }}
+  when: _read_failures | length > 0
+
+- name: Find the instances this run would rewrite while they stand
+  ansible.builtin.set_fact:
+    opnsense_converge_wg_bounces: >-
+      {{ opnsense_converge_wanted
+         | fundament.network.opnsense_wireguard_bounces(
+             opnsense_converge_wg_read.results | selectattr('item.area.name', 'equalto', 'wg_server') | list,
+             opnsense_converge_wg_read.results | selectattr('item.area.name', 'equalto', 'wg_client') | list) }}
+  no_log: true
+
+- name: Report the instances that would bounce
+  ansible.builtin.debug:
+    msg: >-
+      {{ opnsense_converge_wg_bounces | map('regex_replace', '^', 'rewritten while it stands: ')
+         | list | default(['no WireGuard instance that stands is rewritten'], true) }}
+
+- name: Refuse to rewrite an instance that stands, unasked
+  ansible.builtin.assert:
+    that: >-
+      opnsense_converge_wg_bounces | difference(opnsense_converge_tunnel_bounce) | length == 0
+      or ansible_check_mode
+    fail_msg: >-
+      {{ opnsense_converge_wg_bounces | difference(opnsense_converge_tunnel_bounce) | join(', ') }}
+      stands and would be rewritten, which stops the traffic through it for the moment (and this
+      run, where the controller reaches {{ inventory_hostname }} through that tunnel). Run again
+      with -e '{{ {'opnsense_converge_tunnel_bounce': opnsense_converge_wg_bounces} | to_json }}',
+      after a --check run has shown the changes and from a path that does not run over the tunnel.
+    quiet: true

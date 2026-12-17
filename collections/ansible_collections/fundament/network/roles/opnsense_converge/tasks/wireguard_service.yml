@@ -1,0 +1,36 @@
+---
+# WireGuard reconfigured once, after the peers and the instances that list them: an instance
+# is rendered from both. The service starts nothing while its switch (wg_general) is off, and
+# leaves an instance whose file did not change alone.
+
+- name: Report what WireGuard needs
+  ansible.builtin.debug:
+    msg: >-
+      {{ (['reconfigure WireGuard'] if 'wireguard' in opnsense_converge_service_changes else [])
+         | default(['nothing: WireGuard is converged'], true) }}
+
+- name: Reconfigure WireGuard
+  ansible.builtin.uri:
+    url: "{{ opnsense_converge_url }}{{ opnsense_converge_wireguard.apply_path }}"
+    method: POST
+    user: "{{ opnsense_converge_api_key }}"
+    password: "{{ opnsense_converge_api_secret }}"
+    force_basic_auth: true
+    body_format: json
+    body: {}
+    validate_certs: "{{ opnsense_converge_validate_certs }}"
+    timeout: "{{ opnsense_converge_timeout }}"
+    status_code: [200]
+  delegate_to: "{{ opnsense_converge_delegate | default(inventory_hostname, true) }}"
+  no_log: true
+  failed_when: false
+  changed_when: true  # it only runs when something was written
+  register: opnsense_converge_wg_apply
+  when: "'wireguard' in opnsense_converge_service_changes"
+
+- name: Say why the WireGuard reconfigure did not take
+  ansible.builtin.fail:
+    msg: "wireguard apply failed: {{ _failures | to_json }}"
+  vars:
+    _failures: "{{ [opnsense_converge_wg_apply] | fundament.network.opnsense_failures([200]) }}"
+  when: _failures | length > 0

@@ -73,6 +73,27 @@ mesh changes:
 | host firewalls | toward a segment its routing peers route, a rule from the mesh names the routing peers' addresses there (they masquerade); the converge shows the rules that change |
 | `fundament play network.mesh_converge --check` | the plan; the first real run creates the derived objects beside the hand-made ones and takes none over |
 
+### The appliance's WireGuard can be the model's
+
+Nothing changes for a site that does not ask: `wireguard` is in no default of `opnsense_converge_areas`.
+A site whose appliance states a `wireguard` interface and keeps its tunnel by hand in the GUI moves it
+to the model in this order:
+
+1. `fundament check`; the interface is named `wg<n>` (the device the appliance makes), each peer's host
+   name holds only letters, digits, dot, dash and underscore, and `fundament secret slots` lists
+   `host/<appliance>/wireguard-<interface>` (the slot the private key is read from; make it with
+   `fundament secret init`, and commit the public half if the interface has none).
+2. Name `wireguard` in the appliance's `opnsense_converge_areas` (`hosts/<appliance>.yml`, the list its
+   `params` hold, `wireguard` added to the others) and run the converge with `--check`. It lists the
+   hand-made instance and peers that hold a derived one's name, number or key; they are never taken over.
+3. At a time the tunnel may be down: delete the hand-made instance and its peers in the GUI, then run the
+   converge. It makes the peers, then the instance with its key from the slot, switches the service on and
+   reconfigures once. A tunnel the model states and the box already holds is not rewritten by a later run
+   that changes nothing; one that changes is named by `--check` and written only with
+   `-e '{"opnsense_converge_tunnel_bounce": ["wg0"]}'` ([../network.md#the-appliances-wireguard](../network.md#the-appliances-wireguard)).
+4. The peers' allowed addresses that were the operator's edit in the GUI are the model's now: what the
+   appliance's entry for a peer states in `allowed`.
+
 ### `person invite` refuses a backup target at an example host
 
 An invitation for a person whose row states `mac_backup` is refused while the off-site provider

@@ -344,7 +344,8 @@ the booking and changes with a rebuild. Its spokes dial it by one of its public 
 `public: true`, not retired; the load refuses any other), which the site's public zone answers with the
 dynamic record the DNS play writes for the host (`provision`, the same record the IKEv2 responder's
 clients dial). The same entry on the appliance states what its WireGuard peer dials, which the operator
-enters in the GUI until the appliance is rendered (`wireguard_peers` gives the name and the port).
+enters in the GUI until the appliance's area `wireguard` is its own (`wireguard_peers` gives the name and the
+port; [The appliance's WireGuard](#the-appliances-wireguard)).
 A centre made anew at another address is found again
 ([below](#a-peer-made-anew-at-another-address)). Not verified: what the appliance's WireGuard does when the
 record changes.
@@ -359,9 +360,10 @@ there is passed on the tunnel's interface, and the vulnerability scanner reaches
 ([model/operations.md](model/operations.md#vulnerabilities)).
 On a spoke's side it is what the spoke routes back into the tunnel. Beside segment names it takes
 `{host, segment}`, one host's address on one segment, the word a flow's `from` uses
-([model/policy.md](model/policy.md#one-address-of-a-host)). The product does not render the
-appliance's own WireGuard yet: its instance, its key and its peers' allowed addresses are the operator's
-edit in the GUI, and stating a segment in the model does not install the route on the appliance.
+([model/policy.md](model/policy.md#one-address-of-a-host)). Where the appliance's area `wireguard`
+is not in its `opnsense_converge_areas`, its instance, its key and its peers' allowed addresses are the
+operator's edit in the GUI, and stating a segment in the model does not install the route on the
+appliance ([The appliance's WireGuard](#the-appliances-wireguard)).
 
 Inputs. `wireguard`: bound `_tunnels`, `_keys`, `_kit_prefix`. `wg_fallback_ssh`: per host `_peer`, `_backend`;
 bound `_unit`, `_kit_prefix`, `_textfile_dir`; `_grace`, `_interval`, `_port`, `_comment` and the paths by
@@ -382,8 +384,8 @@ Traps:
   restart drops peers added at run time; `node_anchor` replays them after the tunnel.
 - An interface the model no longer states keeps its file and its unit: nothing is pruned.
 - A key made anew (`rm`, then `init`) changes the public half: commit it, and every peer that lists the
-  interface takes it with its next converge; a peer that is the appliance takes it by hand until the
-  appliance is rendered.
+  interface takes it with its next converge; a peer that is the appliance takes it with the appliance's
+  next converge where its areas name `wireguard`, else by hand.
 - One peer decides: a hub carries others. An empty key would hold the door open, so it is refused.
 - A role that deletes the `ufw` rule is survivable: the next tick reads the firewall back. `ufw_base` is
   one: after its run the door of a host whose way in is lost is shut until that tick. The state stays on
@@ -729,13 +731,17 @@ first snapshot. Not verified on an appliance.
 | `cert` (area `trust`) | the IKEv2 server's request: a key made on the box, the box's public names |
 | `ipsec_pool` | a vpn segment with `members` gatewayed on an `ipsec` interface: its prefix, the resolvers it reaches |
 | `ipsec_connection`, `_local`, `_remote`, `_child` | per such pool an IKEv2 connection of its own: local by the server certificate and the first public name; remote a certificate under the VPN CA that names the segment's identity, `*@<segment>.vpn.<base domain>`; the child's selectors the destinations that pool's flows allow (every address where a flow reaches the internet) |
+| `wg_client` (area `wireguard`) | per `peers` entry of a `wireguard` interface of the box a peer: its name, its public half, the prefixes the model routes to it (`allowed`), where it is dialled and how often it is kept alive ([The appliance's WireGuard](#the-appliances-wireguard)) |
+| `wg_server` (area `wireguard`) | per such interface an instance: the device `wg<n>`, its address, listen port and MTU, its peers, its public half and its private key from the slot `host/<fw>/wireguard-<interface>` |
+| `wg_general` (area `wireguard`) | the service's switch, on |
 
-`opnsense_converge_areas` names what the model owns; `trust` and `ipsec` stand for the rows above
-and need OPNsense 25.7 or later, which a read of the IPsec remote's defaults checks before any
+`opnsense_converge_areas` names what the model owns; `trust`, `ipsec` and `wireguard` stand for the
+rows above. `trust` and `ipsec` need OPNsense 25.7 or later, which a read of the IPsec remote's defaults checks before any
 write. Every site has its CA, so they derive wherever an appliance's areas name them, and the
 run is refused until `public/site/ca/x509.pub` is committed, on a box that takes persons also
 `public/site/ca/vpn.pub`; an appliance that keeps its own IPsec and trust store leaves both out
-of its areas. An IPsec segment on an appliance without a public name does not load.
+of its areas. An IPsec segment on an appliance without a public name does not load. `wireguard` is in
+no default: a box with a hand-made tunnel names it when the tunnel is to be the model's.
 `outbound` and `forward` need OPNsense
 26.1 or later (source NAT's mode on the API, the port forwards' controller), which a read of the source
 NAT settings checks before any search. An appliance whose converge leaves `outbound` out, or runs no role, configures no source NAT: where the model still derives tunnel NAT rows for it, a check finding says so and the rules that admit its tunnel address rest on a hand-made state. Without `subnet4` the subnets are hand-made: found by
@@ -745,6 +751,41 @@ is a takeover (`adopt` line). Kea refuses a second subnet of one prefix (`subnet
 derived uuid beside a hand-made subnet would fail validation, never double. Uuids derive from seeds (`<prefix><area>-<what the item is>`):
 a changed seed writes a second item, and nothing is pruned. Rules are written from flows, so a site's
 one-way properties are flows with `deny` in the right order class.
+
+### The appliance's WireGuard
+
+The area `wireguard` of `opnsense_converge_areas` writes the tunnels the model states on the box: one
+instance per interface of type `wireguard` and one peer per entry of its `peers`, derived as a Linux host's
+tunnel is (the same attachment on the tunnel segment, the same `allowed`, the same endpoint and
+`keepalive`, the same public half under `public/host/<fw>/wireguard-<interface>.pub`), and the service's
+switch. Nothing is added to the model: the interface's `listen_port`, `mtu` and `peers` are the words. What
+the interface is called is the device: an instance numbered `n` makes `wg<n>`, so the interface is named
+`wg0`, `wg1`, and the binding refuses any other name where the box's areas name `wireguard`. A peer's name is the host's, within the
+appliance's letters (letters, digits, dot, dash, underscore).
+
+- **The key.** The instance's private key is the slot `host/<fw>/wireguard-<interface>`, the one a Linux
+  host's tunnel reads (`fundament secret init host/<fw>/wireguard-<interface>` makes it and its public
+  half). It is read at run time, put into the write under `no_log` and never printed: a `--check` report
+  says `privkey changes`, not what it changes to. An empty slot stops the run before any write, naming it.
+- **What is written.** Only the objects the model derives, by their derived uuids; the peers first, an
+  instance lists them. A second run finds them and writes nothing; nothing is deleted. A peer the model no
+  longer states stays on the box.
+- **A hand-made object in the way is a refusal.** An instance of the same name or the same number, a peer
+  of the same name or of the same key at the same endpoint, is listed and stops the run (a `--check` run
+  lists it and goes on). Nothing takes it over: a hand-made tunnel may be the way in, and two instances of
+  one number write one file. Remove or rename it in the GUI, or leave `wireguard` out of the areas.
+- **A tunnel that is up.** An instance that is not yet on the box is made and started by the one
+  reconfigure the run ends its items with; an instance whose file did not change is not touched. One that
+  stands and changes is rewritten with its routes on, which takes its addresses and routes off the
+  interface and registers it again: traffic through it stops for the moment, and so does a run that reaches
+  the box through that tunnel. So the plan names such an instance (`rewritten while it stands`), and the run
+  writes it only when the name is given: `-e '{"opnsense_converge_tunnel_bounce": ["wg0"]}'`, after a
+  `--check` run named it and from a path that does not run over the tunnel (the console, or the
+  management segment).
+- **Not verified on a real box.** That the box takes `instance` as written (the model's own field, assigned
+  the first free number on creation) and numbers the device by it; the columns a search answers (the
+  clash check reads `name`, `instance`, `pubkey`, `serveraddress`, `serverport`); what the appliance
+  does when a dialled peer's record changes (the service's renew job re-resolves stale names).
 
 A flow on the appliance. The policy gives one rule per ingress segment, family, protocol and port;
 the appliance gets one per flow where its fields express it: the ports of a protocol as a `port`
@@ -1454,6 +1495,7 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | `host/<fw>/config-snapshot` | store, written by the converge | blob | nothing to provide: [the configuration snapshot](#the-configuration-snapshot) |
 | `host/<fw>/firmware-subscription` | store, gate stop, optional | text | one key, one installation; a delivered box's converge applies it ([The subscription key](#the-subscription-key)), a router VM's build reads it when the type is `business` |
 | `opnsense_converge_areas` | host | list | an appliance with hand-made policy: `[host, reservation]` |
+| `opnsense_converge_areas` naming `wireguard`, `opnsense_converge_tunnel_bounce` (with `-e`) | host, run | list | the appliance's tunnels are the model's; the instances that stand and may be rewritten |
 | `opnsense_converge_delegate` | host | str | where the calls run; empty is on the box over loopback, else a converged host of the site (the load refuses any other name) |
 | `opnsense_captive_portal_delegate` | host | str | the same for the upload |
 | `opnsense_converge_validate_certs`, `opnsense_captive_portal_validate_certs` | host | bool | false for a self-signed GUI certificate |
@@ -1468,7 +1510,7 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | an `ikev2` or `wireguard` service `provided_by` the appliance on its uplink, and a flow to it | `services.yml`, `policy.yml` | model | the WAN listeners, on the uplink's interface |
 | a forward with `via: <fw>` | `services.yml` | model | a port forward; into a tunnel also a source NAT on it; on a service `provided_by` the box, its own port remap (another `port` than the endpoint's); `segment` as a list takes it on each segment's interface |
 | a spoke's wireguard peer entry for the box, `allowed` | `hosts/<spoke>.yml` | model | what the spoke routes back, segments and one addresses (`{host, segment}`); a pass from any other prefix is masqueraded on the tunnel, and the spoke's own firewall admits the box's tunnel address for that flow |
-| the box's wireguard peer entry for a spoke, `allowed` | `hosts/<box>.yml` | model | the segments behind the spoke (a hub's bridge): flows toward them cross the box and are masqueraded on the tunnel; nothing from them is derived toward the site. The GUI peer's allowed addresses stay the operator's edit |
+| the box's wireguard peer entry for a spoke, `allowed` | `hosts/<box>.yml` | model | the segments behind the spoke (a hub's bridge): flows toward them cross the box and are masqueraded on the tunnel; nothing from them is derived toward the site. The appliance's peer for the spoke takes it too, where its areas name `wireguard` |
 | a `public` segment the appliance holds an address on | `segments.yml`, `attachments/` | model | where `outbound` masquerades |
 | `portal.zone_id` | `segments.yml` | int | the zone whose table a `{portal}` source names; default 0 |
 

@@ -5,6 +5,7 @@ argument_specs:
     description:
       - Aliases, filter rules, source NAT and port forwards, Unbound overrides, Kea subnets and
         reservations and the services' roots, the site CA and the IKEv2 server certificate, the IKEv2 connection and its pools,
+        the WireGuard instances and their peers,
         upserted by derived uuid, compared first, written only where they differ. Never
         deletes but in a confirmed takeover. Refuses a target that is neither disposable nor named.
         Sets a delivered box's root password where its hash is not the slot's.
@@ -47,9 +48,15 @@ argument_specs:
           connection, its pools and the service; both need OPNsense 25.7 or later. The load refuses
           ipsec on a box that terminates an IPsec segment while a host of the site holds a
           certificate of the site CA, which the connection would admit.
+          wireguard is the appliance's own WireGuard, one instance per interface of type
+          wireguard the model states on it and its peers, and the service's switch. It is not in
+          the default list, since a box with a hand-made tunnel names it once the tunnel is
+          to be the model's (doc/network.md, the appliance's WireGuard).
       opnsense_converge_sequence_base: {type: int, default: 1000, description: "The derived rules (filter, source NAT, forwards) hold sequences base+1 to base+N in the model's order; a hand-made rule sits ahead of them below that, after them above it."}
       opnsense_converge_cert_days: {type: int, default: 365, description: Validity of a newly signed server certificate.}
       opnsense_converge_cert_renew_days: {type: int, default: 30, description: A server certificate with fewer days left is signed again.}
       opnsense_converge_service_changes: {type: list, elements: str, default: [], description: Set by the run, never by hand.}
       opnsense_converge_force_apply: {type: list, elements: str, default: [], description: Set by the takeover, never by hand.}
+      opnsense_converge_tunnel_bounce: {type: list, elements: str, default: [], description: "The names of the WireGuard instances that stand on the box and may be rewritten, which stops the traffic through each for the moment; given with -e only, after a --check run named them."}
+      opnsense_converge_secret_values: {type: dict, default: {}, no_log: true, description: Set by the run, never by hand.}
       opnsense_converge_takeover: {type: bool, default: false, description: "Delete each hand-made item that holds a row's MAC, address or name, then write the row's own; given with -e only."}

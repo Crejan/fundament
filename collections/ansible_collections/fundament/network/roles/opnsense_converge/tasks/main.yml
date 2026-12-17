@@ -52,6 +52,27 @@
   ansible.builtin.debug:
     msg: "{{ opnsense_converge_foreign | fundament.network.opnsense_foreign_report | default(['no foreign item'], true) }}"
 
+- name: Report the hand-made WireGuard objects in the way
+  ansible.builtin.debug:
+    msg: >-
+      {{ opnsense_converge_wanted | fundament.network.opnsense_wireguard_clashes(opnsense_converge_found)
+         | default(['no hand-made WireGuard object in the way'], true) }}
+  when: "'wg_server' in opnsense_converge_wanted"
+
+# A hand-made tunnel may be the way in, so nothing takes it over: it is renamed or removed in
+# the GUI, with the tunnel's traffic stopped, and the run goes on.
+- name: Refuse to converge past a hand-made WireGuard instance or peer
+  ansible.builtin.assert:
+    that: >-
+      opnsense_converge_wanted | fundament.network.opnsense_wireguard_clashes(opnsense_converge_found)
+      | length == 0 or ansible_check_mode
+    fail_msg: >-
+      A hand-made WireGuard object holds the name, the instance number or the key of one the
+      model derives (the lines above). The run takes none over; remove or rename it in the GUI,
+      or take wireguard out of opnsense_converge_areas.
+    quiet: true
+  when: "'wg_server' in opnsense_converge_wanted"
+
 # Before any write: converging past a hand-made item would add a second reservation for its
 # MAC or a second record for its name.
 - name: Refuse to converge past a hand-made item that holds a row
@@ -62,6 +83,10 @@
       name, prefix or NAT (the takeover and adopt lines above). Run again with -e opnsense_converge_takeover=true, after a
       --check run has shown the steps.
     quiet: true
+
+- name: Put the secrets the items name into them
+  ansible.builtin.include_tasks: secrets.yml
+  when: opnsense_converge_wanted | fundament.network.opnsense_secret_refs | length > 0
 
 # Nothing is written to the box without it.
 - name: Keep the configuration as it stands before the first write

@@ -3359,8 +3359,8 @@ def _estate_peers(site: Site, host: str, iface: Any) -> list[tuple[str, str, lis
     return out
 
 
-def _wireguard_tunnel(site: Site, host: str, iface: Any,
-                      addrs: list[Any]) -> dict[str, Any] | Refusal:
+def wireguard_tunnel(site: Site, host: str, iface: Any,
+                     addrs: list[Any]) -> dict[str, Any] | Refusal:
     """One wireguard interface as the role renders it: its addresses, listen port, MTU and
     peers, each with the public half the store wrote, the prefixes the model routes to it and
     its own address on this tunnel's segments (the far end of the tunnel)."""
@@ -3424,7 +3424,7 @@ def bind_wireguard(site: Site, host: str) -> dict[str, Any]:
     h = require_host(site, host)
     addrs = host_addresses(site_addresses(site), host)
     names = [i for i in h.interfaces or () if i.type == "wireguard"]
-    tunnels = [_wireguard_tunnel(site, host, i, addrs) for i in names]
+    tunnels = [wireguard_tunnel(site, host, i, addrs) for i in names]
     refused = next((t for t in tunnels if isinstance(t, Refusal)), None)
     return {"wireguard_tunnels": refused or tunnels,
             "wireguard_keys": {i.name: Lookup(f"host/{host}/wireguard-{i.name}") for i in names},

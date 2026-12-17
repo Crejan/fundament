@@ -155,6 +155,37 @@ opnsense_converge_endpoints:
     get_path: /api/ipsec/connections/get_child
     set_path: /api/ipsec/connections/set_child
     service: ipsec
+  # The appliance's own WireGuard (`wireguard` in the areas): the peers first, an instance
+  # lists them by uuid. Both are labelled by `name` (the API's mask admits no tag), so a
+  # miss, which answers 200 with the defaults, differs from an item by it. The instance's
+  # private key is not in the item: `secrets` names its slot, and the key is put in at
+  # run time under no_log (tasks/secrets.yml). One reconfigure for both, after the last
+  # (tasks/wireguard_service.yml). The search is what finds a hand-made object in the way.
+  - name: wg_client
+    kind: item
+    key: client
+    descr: name
+    service: wireguard
+    get_path: /api/wireguard/client/get_client
+    set_path: /api/wireguard/client/set_client
+    search_path: /api/wireguard/client/search_client
+  - name: wg_server
+    kind: item
+    key: server
+    descr: name
+    secret: true
+    service: wireguard
+    get_path: /api/wireguard/server/get_server
+    set_path: /api/wireguard/server/set_server
+    search_path: /api/wireguard/server/search_server
+  # The service's switch, on the model root; it has no subkey.
+  - name: wg_general
+    kind: settings
+    key: general
+    subkey: ""
+    get_path: /api/wireguard/general/get
+    set_path: /api/wireguard/general/set
+    apply_path: /api/wireguard/service/reconfigure
   # Hybrid mode, so the outbound rules above are applied at all.
   - name: source_nat
     kind: settings
@@ -193,6 +224,10 @@ opnsense_converge_ipsec:
   probe_path: /api/ipsec/connections/get_remote
   probe_field: cacerts
   minimum: "25.7"
+
+# The WireGuard service, reconfigured once after the peers and the instances.
+opnsense_converge_wireguard:
+  apply_path: /api/wireguard/service/reconfigure
 
 # Source NAT's mode on the API and the port forwards' controller came together.
 opnsense_converge_nat:

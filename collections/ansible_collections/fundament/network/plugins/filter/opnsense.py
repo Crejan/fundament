@@ -186,13 +186,13 @@ def opnsense_settings_node(result, key, subkey):
     (`settings.nat`).
     """
     body = (result or {}).get("json") or {}
-    node = _at(body.get(key) or {}, subkey)
+    node = _at(body.get(key) or {}, subkey) if subkey else body.get(key)
     return node if isinstance(node, dict) else {}
 
 
 def opnsense_settings_body(node, key, subkey):
     """The set body of a settings area: the node under its key and (dotted) subkey."""
-    return {key: _nest({subkey: node})}
+    return {key: _nest({subkey: node}) if subkey else node}
 
 
 def opnsense_plan(items, current):
@@ -242,18 +242,106 @@ def opnsense_write_body(entry, key):
     }
 
 
+# Fields whose value a report never shows, a change of them is said as a change.
+SECRET_FIELDS = ("privkey", "psk")
+
+
 def opnsense_plan_summary(plan):
-    """One line per intended change, for the report a --check run leaves."""
+    """One line per intended change, for the report a --check run leaves. A secret field's
+    value is never in it."""
     lines = []
     for entry in plan.get("to_create", []):
         lines.append("create {} {}".format(entry["uuid"], entry["description"]))
     for entry in plan.get("to_update", []):
         fields = ", ".join(
-            "{}: {} -> {}".format(name, change["from"], change["to"])
+            f"{name} changes" if name in SECRET_FIELDS
+            else "{}: {} -> {}".format(name, change["from"], change["to"])
             for name, change in sorted(entry["changes"].items())
         )
         lines.append("update {} {} ({})".format(entry["uuid"], entry["description"], fields))
     return lines
+
+
+def opnsense_secret_refs(items):
+    """The slot refs the items name for their secret fields (`secrets`: field -> ref), once
+    each, in order."""
+    return list(dict.fromkeys(ref for rows in items.values() for item in rows
+                              for ref in (item.get("secrets") or {}).values()))
+
+
+def opnsense_with_secrets(items, values):
+    """`items` with each secret field set to its slot's value (`values`: ref -> value); the
+    refs go. Run under no_log: the result holds the secrets."""
+    out = {}
+    for area, rows in items.items():
+        out[area] = [
+            {k: v for k, v in dict(item, fields=dict(
+                item["fields"], **{field: values[ref]
+                                   for field, ref in (item.get("secrets") or {}).items()})
+            ).items() if k != "secrets"} for item in rows]
+    return out
+
+
+def opnsense_wireguard_clashes(items, found):
+    """What on the appliance stands in the way of the derived instances and peers and is no
+    item of the model's: an instance of the name or the number (the device is wg<number>,
+    two instances of one number write one file), a peer of the name or of the key at the
+    same endpoint. Nothing is taken over: a hand-made tunnel may be the way in."""
+    out = []
+    for area, noun in (("wg_server", "instance"), ("wg_client", "peer")):
+        wanted = items.get(area) or []
+        derived = {item["uuid"] for item in wanted}
+        for row in found.get(area) or []:
+            if row.get("uuid") in derived:
+                continue
+            for item in wanted:
+                have = item["fields"]
+                if area == "wg_server":
+                    hit = (_low(row.get("name")) == _low(have["name"])
+                           or str(row.get("instance", "")) == have["instance"])
+                else:
+                    where = (str(row.get("serveraddress", "")), str(row.get("serverport", "")))
+                    hit = (_low(row.get("name")) == _low(have["name"])
+                           or (row.get("pubkey") == have["pubkey"]
+                               and where == (have.get("serveraddress", ""),
+                                             have.get("serverport", ""))))
+                if hit:
+                    out.append("hand-made {} {} ({}) holds the name or the key of {}".format(
+                        noun, row.get("name") or "?", row.get("uuid"), item["description"]))
+    return out
+
+
+def opnsense_wireguard_reads(items, endpoints):
+    """The reads the bounce check makes, peers first: {area: its endpoint, uuid}."""
+    by_name = {e["name"]: e for e in endpoints}
+    return [{"area": by_name[area], "uuid": item["uuid"]}
+            for area in ("wg_client", "wg_server") for item in items.get(area) or []]
+
+
+def opnsense_wireguard_bounces(items, server_reads, client_reads):
+    """The instances this run would rewrite while they stand on the box. The service renders
+    an instance's file from its own fields and from its peers', and with routes on (what the
+    model derives) a changed file takes the instance's addresses and routes off and
+    registers the interface again: traffic through it stops for the moment. An instance that
+    is not yet on the box is no such case, nor is a run that changes nothing."""
+    servers = items.get("wg_server") or []
+    clients = items.get("wg_client") or []
+    now_servers = opnsense_current_map(servers, server_reads, "server")
+    now_clients = opnsense_current_map(clients, client_reads, "client")
+    moved_clients = set()
+    for entry in clients:
+        node = now_clients.get(entry["uuid"]) or {}
+        if not flatten(node.get("name")) or opnsense_diff(entry["fields"], node):
+            moved_clients.add(entry["uuid"])
+    out = []
+    for entry in servers:
+        node = now_servers.get(entry["uuid"]) or {}
+        if not flatten(node.get("name")):
+            continue
+        peers = _tokens(entry["fields"].get("peers", ""))
+        if opnsense_diff(entry["fields"], node) or peers & moved_clients:
+            out.append(entry["fields"]["name"])
+    return out
 
 
 def opnsense_search_rows(results):
@@ -734,6 +822,11 @@ class FilterModule:
             "opnsense_sequence": opnsense_sequence,
             "opnsense_adopt_subnets": opnsense_adopt_subnets,
             "opnsense_plan_summary": opnsense_plan_summary,
+            "opnsense_secret_refs": opnsense_secret_refs,
+            "opnsense_with_secrets": opnsense_with_secrets,
+            "opnsense_wireguard_clashes": opnsense_wireguard_clashes,
+            "opnsense_wireguard_bounces": opnsense_wireguard_bounces,
+            "opnsense_wireguard_reads": opnsense_wireguard_reads,
             "opnsense_patch_plan": opnsense_patch_plan,
             "opnsense_patch_summary": opnsense_patch_summary,
             "opnsense_search_rows": opnsense_search_rows,

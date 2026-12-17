@@ -526,3 +526,126 @@ def test_an_interface_is_named_once_in_a_rules_interface_field(site, monkeypatch
     rules, _ = _rules(site)
     names = rules[0]["fields"]["interface"].split(",")
     assert len(names) == len(set(names))
+
+
+class FakeWireguard:
+    """The WireGuard API as OPNsense answers it (Server.xml, Client.xml, the two Api
+    controllers of stable/26.1): setBase upserts the caller's uuid and answers 200 with
+    result `failed` for a field that does not validate; an unknown uuid reads as the model's
+    defaults, so only an empty name tells it from an item; a peer's pubkey is unique per
+    endpoint; an instance lists peers that exist; a list and a relation read back as a map
+    of the selected."""
+
+    NAME = re.compile(r"[0-9a-zA-Z._-]{1,64}")
+
+    def __init__(self, hand_made=()):
+        self.server, self.client = {}, {}
+        for uuid, node in hand_made:
+            self.server[uuid] = node
+
+    def get(self, area, uuid):
+        node = (self.server if area == "server" else self.client).get(uuid)
+        if node is None:
+            return {"status": 200, "json": {area: {"enabled": "1", "name": "", "peers": {}}}}
+        out = dict(node)
+        out["tunneladdress"] = {a: {"value": a, "selected": 1}
+                                for a in node["tunneladdress"].split(",")}
+        if area == "server":
+            out["peers"] = {u: {"value": c["name"], "selected": int(u in node["peers"].split(","))}
+                            for u, c in self.client.items()}
+        return {"status": 200, "json": {area: out}}
+
+    def set(self, area, uuid, body):
+        node = dict(body[area])
+        table = self.server if area == "server" else self.client
+        bad = {}
+        if not self.NAME.fullmatch(node.get("name", "")):
+            bad[f"{area}.name"] = "a name of letters, digits, dash and underscore"
+        if "/" not in node.get("tunneladdress", "/") or not node.get("tunneladdress"):
+            bad[f"{area}.tunneladdress"] = "an address with its mask"
+        if area == "server":
+            if not node.get("privkey"):
+                bad["server.privkey"] = "A private key is required."
+            for peer in filter(None, node.get("peers", "").split(",")):
+                if peer not in self.client:
+                    bad["server.peers"] = "Choose a peer."
+        else:
+            if not node.get("pubkey"):
+                bad["client.pubkey"] = "required"
+            if any(c["pubkey"] == node.get("pubkey")
+                   and c.get("serveraddress") == node.get("serveraddress")
+                   and c.get("serverport") == node.get("serverport")
+                   for u, c in table.items() if u != uuid):
+                bad["client.pubkey"] = "Public keys should be unique."
+        if bad:
+            return {"result": "failed", "validations": bad}
+        table[uuid] = {**table.get(uuid, {}), **node}
+        return {"result": "saved"}
+
+    def search(self, area):
+        table = self.server if area == "server" else self.client
+        return [dict(node, uuid=uuid) for uuid, node in table.items()]
+
+
+def _converge_wireguard(api, items):
+    """One run of the two areas as the role runs them, peers first; what it wrote."""
+    wrote, plans = [], {}
+    for area, key in (("wg_client", "client"), ("wg_server", "server")):
+        rows = items[area]
+        plan = f.opnsense_plan(rows, f.opnsense_current_map(
+            rows, [api.get(key, r["uuid"]) for r in rows], key))
+        plans[area] = plan
+        for entry in plan["to_create"] + plan["to_update"]:
+            body = f.opnsense_write_body(entry, key)
+            assert api.set(key, entry["uuid"], body["body"]) == {"result": "saved"}
+            wrote.append(entry["description"])
+    return wrote, plans
+
+
+def test_the_appliances_wireguard_peers_are_the_models(second):
+    refs = {"host/fw/wireguard-wg0": "private+key="}
+    items = model.items(second, "fw", "[t]", "", ["wireguard"])
+    assert f.opnsense_secret_refs(items) == list(refs)
+    wanted = f.opnsense_with_secrets(items, refs)
+    api = FakeWireguard()
+
+    def reads():
+        return ([api.get("server", i["uuid"]) for i in wanted["wg_server"]],
+                [api.get("client", i["uuid"]) for i in wanted["wg_client"]])
+
+    # Nothing stands: the peers and the instance are made, the key from its slot, and an
+    # instance that is not yet there is no bounce.
+    assert f.opnsense_wireguard_bounces(wanted, *reads()) == []
+    wrote, _ = _converge_wireguard(api, wanted)
+    assert wrote == ["probe", "wg0"]
+    [instance] = api.server.values()
+    [peer_uuid] = api.client
+    assert (instance["privkey"], instance["peers"], instance["instance"]) == (
+        "private+key=", peer_uuid, "0")
+    assert api.client[peer_uuid]["pubkey"] == items["wg_client"][0]["fields"]["pubkey"]
+
+    # The next run finds its own work: no write, no instance rewritten.
+    wrote, plans = _converge_wireguard(api, wanted)
+    assert wrote == [] and not f.opnsense_plan_summary(plans["wg_server"])
+    assert f.opnsense_wireguard_bounces(wanted, *reads()) == []
+
+    # A peer's route changes in the model: the instance that stands is named, and a changed
+    # key is said as a change, never as a value.
+    moved = {**wanted, "wg_client": [
+        dict(c, fields=dict(c["fields"], tunneladdress="192.0.2.80/32"))
+        for c in wanted["wg_client"]]}
+    assert f.opnsense_wireguard_bounces(moved, *reads()) == ["wg0"]
+    rekeyed = f.opnsense_with_secrets(items, {"host/fw/wireguard-wg0": "another+key="})
+    summary = " ".join(f.opnsense_plan_summary(f.opnsense_plan(
+        rekeyed["wg_server"], f.opnsense_current_map(
+            rekeyed["wg_server"], reads()[0], "server"))))
+    assert "privkey changes" in summary
+    assert "private+key" not in summary and "another+key" not in summary
+
+    # A hand-made instance of the same device or name is in the way and is taken over by
+    # nobody; the model's own instance is not.
+    hand = FakeWireguard(hand_made=[("hand", {"name": "legacy", "instance": "0",
+                                              "tunneladdress": "192.0.2.1/24", "peers": ""})])
+    found = {"wg_server": hand.search("server"), "wg_client": []}
+    assert len(f.opnsense_wireguard_clashes(wanted, found)) == 1
+    assert f.opnsense_wireguard_clashes(wanted, {"wg_server": api.search("server")}) == []
