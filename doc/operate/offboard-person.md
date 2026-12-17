@@ -11,7 +11,9 @@ which holder, and what stays by hand. The backend decides most of it; read it fr
 - `persons.yml`: the row stays, with `enabled: false` and `left: <date>` (one is set exactly when
   the other is; [../model/people.md#persons](../model/people.md#persons)). A disabled row keeps
   its login and uid; a returning person is enabled again with `left` cleared (and, where they
-  were blocked, unblocked at the [approval broker](#the-approval-broker)). Commit it before
+  were blocked, unblocked at the [approval broker](#the-approval-broker); on a hosted directory
+  the suspended user is unsuspended in the provider's admin console, since `identity.onboard`
+  refuses a suspended user; on the site's own directory `ipa user-enable`). Commit it before
   anything else: the command refuses a person whose row is enabled, so no converge can undo it.
 - Leaving for good: delete the row and add the uid and login to `retired_uids` in `people.yml`,
   so neither is handed out again ([../model/people.md#retired-ids](../model/people.md#retired-ids)).

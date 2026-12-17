@@ -195,6 +195,13 @@ def onboard_plan(svc: Any, inputs: dict[str, Any]) -> tuple[list[str], dict[str,
         raise ValueError("the provider has no group " + ", ".join(absent)
                          + ": create each at the provider, then run again")
     record = user(svc, email)
+    if record and record.get("suspended"):
+        # Memberships and keys alone give a host login back (access ends by membership and
+        # key, not by suspension), so a leaver is never half-returned: same rule as the
+        # directory's entry.
+        raise ValueError(f"{email} is suspended at the provider; re-enabling a leaver is a "
+                         "decision taken by hand: unsuspend the user in the admin console, "
+                         "then run again")
     steps: list[str] = []
     account = posix(record or {})
     first, last = inputs["id_range"]

@@ -246,6 +246,13 @@ def test_an_onboarding_names_a_group_the_provider_does_not_have(record):
     assert svc.writes == set()
 
 
+def test_an_onboarding_gives_no_access_to_a_suspended_user():
+    svc = Provider({"suspended": True, "sshPublicKeys": []}, have={"g1", "g2"})
+    with pytest.raises(ValueError, match="is suspended at the provider.*by hand"):
+        workspace.onboard_plan(svc, {**PERSON, "groups": ["g1", "g2"]})
+    assert svc.writes == set()
+
+
 def test_a_status_that_says_nothing_of_the_group_fails_with_its_address_and_status():
     svc = Provider({"sshPublicKeys": []}, have=set(), status=403)
     with pytest.raises(ValueError, match="group g2 exists.*status 403"):

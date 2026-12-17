@@ -376,7 +376,8 @@ plugin `workspace_person` plans every step first; `--check` prints the plan and 
   uid; a full range is refused. It writes `posixAccounts` (the login, uid, gid = uid,
   `/home/<login>`, `/bin/bash`, primary) and `sshPublicKeys` exactly as the row lists them: this is
   the one way keys reach the provider. It adds the profile's groups (`<group>@<group domain>`).
-  An existing user is updated, not recreated. Where the provider states `name_alias`
+  An existing user is updated, not recreated; a suspended one is refused before any write
+  (re-enabling a leaver is a decision taken by hand, as on the site's own directory). Where the provider states `name_alias`
   ([model/people.md#a-hosted-directory](model/people.md#a-hosted-directory)) it also adds the alias
   `<given>.<family>@<base domain>` (`users.aliases.insert`, with the `user` scope the action asks
   for already) to a user whose record lacks it, so a user that exists gets it at the next
