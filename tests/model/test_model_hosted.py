@@ -10,7 +10,7 @@ import pytest
 from fundament_model import ModelError, idp_clients, load_site
 from fundament_model.bindings import Lookup, bind_docs_portal, bind_ldap_client, bind_nfs_client
 from fundament_model.people import backend, grants_on, infrastructure, local_users
-from fundament_model.secret_slots import derive
+from fundament_model.secret_slots import derive, run_slots
 
 
 @pytest.fixture(scope="module")
@@ -349,3 +349,26 @@ def test_a_site_without_the_option_has_no_alias_column(hosted):
 
     pages = doc.GENERATORS["services"](doc.environment(), hosted)
     assert "Mail alias" not in "".join(pages.values())
+
+
+def test_a_host_presents_exactly_the_ldap_client_the_model_states(copy_hosted):
+    """A host on a shared client reads that client's site-wide slot and has none of its own; a
+    host not on one keeps its own; a host stated on two clients is refused."""
+    spec = copy_hosted.data("site.yml")
+    ldap = spec["providers"]["workspace-ldap"]
+    ldap["shared_clients"] = {"user-machines": {"hosts": ["desk1"]}}
+    copy_hosted.write("site.yml", spec)
+    site = copy_hosted.load()
+    slots, shared, _ = derive(site)
+    refs = {d.ref for d in slots}
+    assert shared == {"host/desk1/ldap-client": "site/ldap-client/user-machines"}
+    assert "site/ldap-client/user-machines" in refs and "host/desk1/ldap-client" not in refs
+    assert "host/docs/ldap-client" in refs
+    gated = set(run_slots(site, ["desk1"]))
+    assert "site/ldap-client/user-machines" in gated and "host/desk1/ldap-client" not in gated
+    gated = set(run_slots(site, ["docs"]))
+    assert "host/docs/ldap-client" in gated and "site/ldap-client/user-machines" not in gated
+    ldap["shared_clients"]["others"] = {"hosts": ["desk1", "docs"]}
+    copy_hosted.write("site.yml", spec)
+    with pytest.raises(ModelError, match="desk1 is on the client user-machines too"):
+        copy_hosted.load()

@@ -57,6 +57,12 @@ volume:
 wireguard:
   - {ns: host, key: "wireguard-{name}", kind: text, gate: generate, generator: wireguard}
 
+shared-ldap-client:
+  # A named client of the hosted directory that a set of hosts present together
+  # (`shared_clients` of the hosted-ldap provider): issued in the provider's console, one
+  # record {certificate, key}, imported. Those hosts have no slot of their own.
+  - {ns: site, key: "ldap-client/{name}", kind: record, gate: stop}
+
 repository:
   - {ns: site, key: "backup/{name}/password", kind: text, gate: generate, generator: password,
      params: {length: 48}}

@@ -94,6 +94,7 @@ The account keys expire after a year (`expiry_days`): the yearly rotation is thi
 |---|---|---|---|
 | `host/HOST/join-password` | new value, converge the directory, then HOST | arms an entry that holds no keytab; a joined host never reads it | none. A joined host's keytab: [replace-host.md](replace-host.md) |
 | `host/HOST/ldap-client` | import (a record `{certificate, key}`), converge HOST | installs the pair, restarts SSSD | issue the pair in the provider's console first, revoke the old one there last |
+| `site/ldap-client/NAME` (a shared client) | import (`put --replace`), converge every host on it | installs the pair on each, restarts SSSD | [rotate-shared-ldap-client.md](rotate-shared-ldap-client.md) |
 
 ## Proxmox subscription key
 

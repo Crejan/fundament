@@ -17,7 +17,7 @@ one line for a search by the first number found. A probe, not a gate: an offline
 permission to read groups, an empty answer or no `ldapsearch` yet is one line and fails nothing.
 
 Inputs, bound by `bind_ldap_client`: URI, search bases, id range, the slot
-`host/<host>/ldap-client` ({certificate, key}), access groups, grants, InfoPipe readers,
+`host/<host>/ldap-client` ({certificate, key}; a host on a shared client reads that client's slot), access groups, grants, InfoPipe readers,
 `ldap_client_mkhomedir` (false where a class of the host mounts a share at /home);
 `ldap_client_offline_days` (default 30), `ldap_client_cache_timeout` (default 600).
 

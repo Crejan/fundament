@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ._check import ref_entity
@@ -38,6 +38,8 @@ class HostedLdap:
     id_range: tuple[int, int]  # the uids and gids the provider hands out
     admin_email: str | None = None  # the admin the people actions act as
     name_alias: bool = False  # every person also gets <given>.<family>@<base domain>
+    # A named client certificate shared by the hosts listed for it, in place of one each.
+    shared_clients: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,10 @@ def hosted_ldap(site: Site) -> HostedLdap | None:
     rng = spec.get("id_range") or {}
     return HostedLdap(name, str(spec["uri"]), str(spec["users"]), str(spec["groups"]),
                       (int(rng.get("first", 0)), int(rng.get("last", 0))),
-                      spec.get("admin_email"), spec.get("name_alias") is True)
+                      spec.get("admin_email"), spec.get("name_alias") is True,
+                      {str(n): tuple(str(h) for h in (c or {}).get("hosts") or ())
+                       for n, c in (spec.get("shared_clients") or {}).items()
+                       if isinstance(c, dict)})
 
 
 def admin_key_ref(provider: str) -> str:
@@ -78,6 +83,46 @@ def external_issuer(site: Site) -> ExternalIssuer | None:
     name, spec = found[0]
     return ExternalIssuer(name, str(spec["issuer"]), spec.get("groups_api"),
                           spec.get("admin_email"), spec.get("group_domain"))
+
+
+def _shared_client_problems(where: str, raw: Any) -> list[str]:
+    """`shared_clients: {<name>: {hosts: [<host>, ...]}}`: a name a slot is made under, and the
+    hosts that present that one client. A host is on one client at most."""
+    if raw is None:
+        return []
+    if not isinstance(raw, dict):
+        return [f"{where}: shared_clients is a mapping of client name to {{hosts: [...]}}"]
+    problems: list[str] = []
+    on: dict[str, str] = {}
+    for name, spec in raw.items():
+        here = f"{where} shared_clients {name}"
+        if not isinstance(name, str) or not _ALIAS_NAME.fullmatch(name):
+            problems.append(f"{here}: the name is a-z, 0-9 and -, a hyphen between two others")
+        if not (isinstance(spec, dict) and set(spec) == {"hosts"}):
+            problems.append(f"{here}: is {{hosts: [<host>, ...]}}")
+            continue
+        hosts = spec["hosts"]
+        if not (isinstance(hosts, list) and hosts and all(isinstance(h, str) for h in hosts)):
+            problems.append(f"{here}: hosts is a list of host names, not empty")
+            continue
+        for host in hosts:
+            if host in on:
+                problems.append(f"{here}: host {host} is on the client {on[host]} too; a host "
+                                "presents one client")
+            on.setdefault(host, str(name))
+    return problems
+
+
+def shared_client(site: Site, host: str) -> str | None:
+    """The name of the shared client `host` presents, or None where it presents its own."""
+    hosted = hosted_ldap(site)
+    return next((n for n, hosts in (hosted.shared_clients if hosted else {}).items()
+                 if host in hosts), None)
+
+
+def shared_client_ref(name: str) -> str:
+    """The slot of a named shared client; site-wide, the same record form as a host's."""
+    return f"site/ldap-client/{name}"
 
 
 def hosted_problems(site: Site) -> list[str]:
@@ -107,6 +152,7 @@ def hosted_problems(site: Site) -> list[str]:
         if "admin_email" in spec and not _MAIL.fullmatch(str(spec["admin_email"])):
             problems.append(f"{where}: admin_email is the mail of the admin the people "
                             "actions act as")
+        problems += _shared_client_problems(where, spec.get("shared_clients"))
         if not isinstance(spec.get("name_alias", False), bool):
             problems.append(f"{where}: name_alias is true or false")
         elif spec.get("name_alias") and not spec.get("admin_email"):

@@ -134,7 +134,9 @@ derives; the finding lists it and the site acknowledges the line with that use. 
   `host/<h>/ldap-client`, a record `{certificate, key}` issued in the provider's
   console, imported (WHEN `ldap_client`: a converged host of such a site that does not run
   [without the directory client](people.md#a-host-without-the-directory-client);
-  [people.md#a-hosted-directory](people.md#a-hosted-directory)); with an external
+  [people.md#a-hosted-directory](people.md#a-hosted-directory)); a host listed in the provider's
+  `shared_clients` has none of its own, and the client's one `site/ldap-client/<name>` (the
+  same record, `stop`) is pointed at by every host listed ([people.md#a-shared-client](people.md#a-shared-client)); with an external
   issuer every OIDC client secret is imported instead of generated (WHEN `issuer`), each gate's
   and `sso` client's id is imported beside it as `service/<s>/oidc-client-id`
   (`slots.yml` entity `client-id`), and

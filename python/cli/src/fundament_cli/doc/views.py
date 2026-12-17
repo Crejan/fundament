@@ -43,7 +43,7 @@ from fundament_model.errors import ModelError
 from fundament_model.firewalls import firewall_off, firewall_role
 from fundament_model.holders import NARROWS, WIDENS, held_rows
 from fundament_model.holds import role_holds
-from fundament_model.hosted import hosted_ldap, person_alias
+from fundament_model.hosted import hosted_ldap, person_alias, shared_client, shared_client_ref
 from fundament_model.masquerade import host_rules as arriving_rules
 from fundament_model.opnsense import attached_segments, ipsec_segments
 from fundament_model.people import (
@@ -51,6 +51,7 @@ from fundament_model.people import (
     admitted,
     converged,
     holding_roles,
+    hosted_client,
     without_directory_client,
 )
 from fundament_model.policy import routed_segments
@@ -479,6 +480,18 @@ def hand_keyed(site: Site) -> list[str]:
             if converged(site, h) and without_directory_client(site, h)]
 
 
+def ldap_client_text(site: Site, name: str) -> str:
+    """Which client certificate the host presents to the hosted directory: the named client
+    it shares, or its own; empty where the host reads no hosted directory."""
+    if not (converged(site, name) and hosted_client(site, name)):
+        return ""
+    shared = shared_client(site, name)
+    if shared is None:
+        return f"its own, `host/{name}/ldap-client`"
+    return (f"the shared client `{shared}`, `{shared_client_ref(shared)}`: one certificate for "
+            "every host on it, so one that leaks it exposes the directory read for all of them")
+
+
 def host_logins(site: Site, name: str) -> list[str]:
     """The identity groups whose members log in on the host: those the access entries admit
     on its classes; none on a host no converge sets up."""
@@ -569,6 +582,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "smart": _smart_row(site, name) if any(r.role == SMART_ROLE for r in roles) else "",
         "logins": host_logins(site, name), "commands": host_commands(site, name, link),
         "hand_keyed": name in hand_keyed(site),
+        "ldap_client": ldap_client_text(site, name),
         "serves": host_serves(site, name, link),
     }
 

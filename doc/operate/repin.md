@@ -60,6 +60,24 @@ the person's `pledge` would keep that target and bind the backup key to it. Stat
 real host in `site.yml` `providers.<name>.host` and its host key in `person_backups.host_key`
 before the invite. A person without `mac_backup` is invited as before.
 
+### A hosted-directory site may put its user machines on one shared client
+
+A site on a hosted directory that does not want one Secure LDAP client per machine states
+`shared_clients` on its hosted-ldap provider: a named client and the hosts that present it
+together ([../model/people.md#a-shared-client](../model/people.md#a-shared-client)). A site that
+states nothing changes nothing. A host on a shared client has no slot `host/<host>/ldap-client` any
+more; one certificate on all of them means that a compromise needs a new one on all of them.
+
+| File or step | Change |
+|---|---|
+| provider's console | one Secure LDAP client for the set, its certificate and key downloaded |
+| `site.yml` | on the hosted-ldap provider, `shared_clients: {<name>: {hosts: [<host>, ...]}}`, every host named, none on two clients |
+| `fundament check` | no `model:` line; a name that is no host, or a host that is parked, not converged or runs without the directory client, is a `model:` line naming it |
+| `fundament secret slots` | `site/ldap-client/<name>` as a `stop` slot, and no `host/<host>/ldap-client` for a listed host |
+| `fundament secret put site/ldap-client/<name> --from-file <file>` | the record `{certificate, key}` imported ([rotate-shared-ldap-client.md](rotate-shared-ldap-client.md) has the file's form) |
+| `fundament secret check` | for each listed host that had a filled `host/<host>/ldap-client`, `orphan: points at ...`; `fundament secret rm host/<host>/ldap-client` removes each |
+| `fundament converge` | each listed host takes the shared certificate and SSSD restarts once; the provider's console then deletes the host's old client |
+
 ### A site's own resolver on a managed host states a type flagged `resolver`
 
 0.7.0 and 0.7.1 install Unbound (`fundament.network.unbound_resolver`, and `unbound_stub_zones`

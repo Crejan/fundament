@@ -28,7 +28,7 @@ from .datasets import replicas
 from .dns_zone import token_ref, zones
 from .entities import PUBLIC_AUTH, TIERS, Estate, Receiver, Site
 from .errors import ModelError
-from .hosted import external_issuer
+from .hosted import external_issuer, hosted_ldap, shared_client_ref
 from .idp import gate_services, has_issuer, idp_clients, idp_service, sso_services
 from .memo import per_site
 from .operations import tier_of
@@ -51,7 +51,7 @@ from .yamlio import read_yaml
 # The entities slots.yml keys rows by, and the namespaces each derives in: `host` per host,
 # `site` once while one such entity exists.
 ENTITY_NS = {"host": ("host",), "pool": ("host",), "volume": ("host",), "wireguard": ("host",),
-             "bmc": ("host", "site"), "repository": ("site",),
+             "bmc": ("host", "site"), "repository": ("site",), "shared-ldap-client": ("site",),
              "provider": ("site",), "cloud-account": ("site",), "estate": ("site",),
              "client": ("service",), "client-id": ("service",), "gate": ("service",),
              "portal": ("site",), "relying-party": ("site",),
@@ -385,6 +385,10 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
                 for row in rows.get("cloud-account", ()):
                     add(SITE, None, _keyed(row, account, name),
                         f"cloud account {name}/{account}")
+    hosted = hosted_ldap(site)
+    for name in sorted(hosted.shared_clients if hosted else ()):
+        for row in rows.get("shared-ldap-client", ()):
+            add(SITE, None, _keyed(row, name), f"shared LDAP client {name}")
     for estate in site.cloud.estates.values():
         for row in rows.get("estate", ()):
             if _applies(site, row, estate):
@@ -510,6 +514,23 @@ def derived_from(site: Site) -> tuple[dict[str, tuple[DerivedSlot, str]], dict[s
                     continue
                 shared[ref] = owner  # the class's pointer wins over shared_slots
                 pointers = [p for p in pointers if p[1] != ref]
+                pointers.append((where, ref, owner))
+    for name, hosts in (hosted.shared_clients if hosted else {}).items():
+        owner = shared_client_ref(name)
+        for host in hosts:
+            ref = f"host/{host}/{LDAP_CLIENT}"
+            where = f"hosted-ldap shared_clients {name}"
+            if host not in site.hosts:
+                problems.append(f"{where}: {host} is no host of the site")
+            elif ref not in found:
+                problems.append(f"{where}: host {host} presents no client of its own to give up "
+                                "(it is not converged, is parked, or runs without the "
+                                "directory client)")
+            elif LDAP_CLIENT in (site.hosts[host].secrets or {}):
+                problems.append(f"{where}: host {host} also points its {LDAP_CLIENT} slot in "
+                                "its own `secrets`; one of the two")
+            else:
+                shared[ref] = owner
                 pointers.append((where, ref, owner))
     for entity, entries in _entity_pointers(site).items():
         for key, owner in entries.items():
@@ -657,6 +678,7 @@ class HostKey:
 
 
 HOST_KEY = "ssh-host-key"
+LDAP_CLIENT = "ldap-client"
 
 
 def host_keys(site: Site) -> dict[str, HostKey]:

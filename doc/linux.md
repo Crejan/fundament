@@ -748,7 +748,7 @@ SSSD. After `admin_keys`, whose key source sshd still reads first.
 Inputs bound by `bind_ldap_client`: `ldap_client_uri`, `ldap_client_search_base` (the
 bases' common suffix), `ldap_client_user_base`, `ldap_client_group_base`,
 `ldap_client_min_id` and `_max_id` (the provider's `id_range`), `ldap_client_tls` (the
-slot `host/<host>/ldap-client`), `ldap_client_access_groups` (`people.admitted`: the
+slot `host/<host>/ldap-client`, or the shared client's `site/ldap-client/<name>` the host is listed on), `ldap_client_access_groups` (`people.admitted`: the
 groups of the host's classes and `all`), `ldap_client_grants` (`grants_on`),
 `ldap_client_infopipe_readers` (the `infopipe_readers` of the host's service types: the
 booking service), `ldap_client_mkhomedir` (false where a class of the host mounts a share

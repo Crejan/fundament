@@ -473,7 +473,10 @@ class Store:
             ref, slot = derived.ref, derived.slot
             if ref not in stored:
                 if slot.required:
-                    findings.append(Finding(ref, f"required ({slot.gate}) and missing"))
+                    waiting = sorted(parse_ref(p).entity for p, o in self.view.shared.items()
+                                     if o == ref and parse_ref(p).namespace == "host")
+                    by = f"; hosts that wait on it: {', '.join(waiting)}" if waiting else ""
+                    findings.append(Finding(ref, f"required ({slot.gate}) and missing{by}"))
                 continue
             if slot.gate == "generate" and generator(slot.generator).pair \
                     and not self.public_path(ref).is_file():
@@ -498,7 +501,11 @@ class Store:
             problem = self._entity(parsed)
             if problem:
                 findings.append(Finding(ref, problem))
-            if ref not in self._slots:
+            if ref in self.view.shared:
+                findings.append(Finding(ref, f"orphan: points at {self.view.shared[ref]}, "
+                                        f"which holds the value; nothing reads this one, "
+                                        f"`fundament secret rm {ref}` removes it"))
+            elif ref not in self._slots:
                 findings.append(Finding(ref, "orphan: no slot derives it"))
         public_root = self.public_root
         for path, link in self._public_walk():

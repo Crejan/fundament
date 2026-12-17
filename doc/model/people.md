@@ -64,7 +64,7 @@ The steps in order: [../operate/add-person.md](../operate/add-person.md).
 and no directory service is active (both at once are refused: one user store). The
 people are a hosted workspace directory's: users, POSIX ids, groups and SSH public keys
 live at the provider, and hosts read them live over its LDAP with one client certificate
-per host ([../linux.md#ldap_client](../linux.md#ldap_client)). There is no realm, no
+per host, or one shared by a set of hosts ([../linux.md#ldap_client](../linux.md#ldap_client)). There is no realm, no
 Kerberos, no HBAC and no sync job.
 
 - The provider entry states the `ldaps://` URI, the user and group search bases and
@@ -94,7 +94,32 @@ Kerberos, no HBAC and no sync job.
   `vpn_identities` give no persons (the provider answers).
 - Every converged host has the imported slot `host/<host>/ldap-client`, a record
   `{certificate, key}` issued in the provider's console (gate `stop`), unless it runs
-  [without the client](#a-host-without-the-directory-client).
+  [without the client](#a-host-without-the-directory-client) or presents
+  [a shared client](#a-shared-client).
+
+### A shared client
+
+Where a site has many user machines, the provider entry may state
+`shared_clients: {<name>: {hosts: [<host>, ...]}}`: one client at the provider, presented together
+by exactly the hosts listed. The set is stated by host names, never by class, so no host lands on a
+shared client by accident; the site decides which machines it lists. The name is `a-z`, `0-9` and
+`-`.
+
+- The slot is `site/ldap-client/<name>`, a record `{certificate, key}`, gate `stop`, the form of a
+  host's. A listed host has no slot `host/<host>/ldap-client`: it points at the shared one, so the
+  role reads it unchanged and a converge of that host gates the shared slot. A value stored under
+  the host's own ref is a leftover that `fundament secret check` names, with its removal.
+- Refused at load: a host on two clients, a host that is no host of the site, and a host that has
+  no client slot to give up (not converged, parked, or without the directory client). A host's
+  class does not matter; nothing says which classes are user machines.
+- Which client a host presents is on its page in the generated docs ("Directory client
+  certificate"); the secrets page lists each shared slot with the hosts that read it. A shared
+  slot that is missing is named by `fundament secret check` together with the hosts that wait on
+  it.
+- What it costs: one certificate on N hosts. A host that leaks it exposes the directory read and
+  the credential check for all of them, and the remedy is a new certificate on all N
+  ([../operate/rotate-shared-ldap-client.md](../operate/rotate-shared-ldap-client.md)). Hosts that
+  are not listed keep their own client.
 
 ## A host without the directory client
 
