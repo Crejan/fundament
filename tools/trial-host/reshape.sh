@@ -64,11 +64,15 @@ cat > /etc/systemd/system/trial-datacenter-proxy.service <<'UNIT'
 [Unit]
 Description=Trial machine: the egress proxy in the datacenter file for pveam
 After=pve-cluster.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot
 # pve-cluster is up before pmxcfs serves /etc/pve/local: the start waits for it, and writes nothing
 # where it never comes (a file in the bare directory under the mount keeps pmxcfs from mounting).
+# A node whose skeleton a rerun makes only later has /etc/pve/local late: the unit tries again.
+Restart=on-failure
+RestartSec=10
 ExecStart=/bin/sh -c 'for i in $(seq 60); do [ -d /etc/pve/local ] && break; sleep 1; done; [ -d /etc/pve/local ] || exit 1; grep -q "^http_proxy:" /etc/pve/datacenter.cfg 2>/dev/null || echo "http_proxy: http://10.0.2.100:3128" >> /etc/pve/datacenter.cfg'
 
 [Install]
