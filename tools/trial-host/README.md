@@ -47,6 +47,9 @@ a shim under the state (`shim/ssh`): the address `192.0.2.10` reaches the machin
 - Proxmox's `pveam` ignores the environment's proxy and reads it from `/etc/pve/datacenter.cfg`: a unit
   of the machine (`reshape.sh`) writes `http_proxy` there once Proxmox runs.
 
-Not shown by it: the provider's image and cloud-init data, the public address, the real network,
+`reshape.sh` also places a file in `cloud.cfg.d` that has cloud-init manage `/etc/hosts`, as a provider's image does:
+a role that keeps cloud-init off the node's name must outrank it. A machine made before that line lacks it.
+
+Not shown by it: the provider's image and the rest of its cloud-init data, the public address, the real network,
 the volume's device name (`/dev/vdb`), speed. A killed `up` during the install leaves a half
 machine: `destroy`, start again. No process is killed by name: the pid is in `vm/qemu.pid`.

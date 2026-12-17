@@ -31,6 +31,11 @@ ethernets:
       - {to: 192.0.2.53/32, type: unreachable}
 NET
 printf 'datasource_list: [ NoCloud ]\n' > /etc/cloud/cloud.cfg.d/90-trial-datasource.cfg
+# A provider's image ships a file of its own in cloud.cfg.d that has cloud-init write /etc/hosts
+# at every boot; it sorts after the names a role may choose for its file, and cloud-init merges
+# the directory in the order of the names. The machine has it so that a role that does not
+# outrank it stops here, as it does on a rented host, and not only there.
+printf 'manage_etc_hosts: true\n' > /etc/cloud/cloud.cfg.d/image-manages-hosts.cfg
 systemctl enable systemd-networkd systemd-resolved
 apt-get purge -y ifupdown
 rm -f /etc/network/interfaces

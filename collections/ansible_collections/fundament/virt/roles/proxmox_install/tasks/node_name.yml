@@ -1,0 +1,37 @@
+---
+# What the node's name resolves to, read as the host has it now. pve-cluster refuses to start on
+# a name that resolves to loopback only. Included before the first change and again after the
+# reboot (_proxmox_install_when says which): cloud-init may rewrite /etc/hosts at a boot.
+
+- name: Ask what the node's name resolves to
+  ansible.builtin.command:
+    argv: [getent, ahosts, "{{ proxmox_install_node_name }}"]
+  register: _proxmox_install_resolved
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Read the head of /etc/hosts
+  ansible.builtin.command:
+    argv: [head, -n, "1", /etc/hosts]
+  register: _proxmox_install_hosts_head
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Refuse a node name that resolves to no address but loopback
+  ansible.builtin.assert:
+    that:
+      - _proxmox_install_resolved.rc == 0
+      - >-
+        _proxmox_install_resolved.stdout_lines | map('split') | map('first')
+        | reject('match', '^(127[.]|::1$)') | list | length > 0
+    fail_msg: >-
+      {{ proxmox_install_node_name }} resolves to {{ _proxmox_install_resolved.stdout_lines
+      | map('split') | map('first') | unique | join(', ') | default('nothing', true) }}
+      {{ _proxmox_install_when }}; the hosts line the base role writes names an address that is
+      not loopback. /etc/hosts begins with "{{ _proxmox_install_hosts_head.stdout | trim }}": a
+      header that names cloud-init's manage_etc_hosts means cloud-init wrote the file again at a
+      boot
+  when: not ansible_check_mode

@@ -124,6 +124,33 @@ def test_the_enterprise_source_is_off_before_anything_refreshes_the_lists():
     assert "not proxmox_install_subscription" in tasks[off]["when"]
 
 
+def test_a_boot_never_takes_the_nodes_hosts_line_back():
+    """The hub's first converge: cloud-init rewrites /etc/hosts at the Proxmox kernel's reboot
+    when anything of the host still tells it to, and pve-cluster then never starts. So the
+    effective setting is read and refused before the reboot (after the file that keeps cloud-init
+    off, which takes the last name of the directory), and the node's name is judged again after
+    the reboot and before the first Proxmox package."""
+    role = PRODUCT / "virt/roles/proxmox_install"
+    tasks = yaml.safe_load((role / "tasks/main.yml").read_text())
+    names = [t.get("name") for t in tasks]
+    place = names.index("Keep cloud-init from renaming the host and managing /etc/hosts")
+    effective = names.index(
+        "Read what cloud-init's merged configuration makes of the name and the hosts file")
+    refuse = names.index(
+        "Refuse a cloud-init configuration that still manages the name after this role's file")
+    reboot = names.index("Reboot into the Proxmox kernel")
+    again = names.index("Refuse a node name the reboot left resolving to no address but loopback")
+    install = names.index("Install Proxmox VE")
+    assert place < effective < refuse < reboot < again < install
+    assert tasks[again]["ansible.builtin.include_tasks"] == "node_name.yml"
+    assert "ansible_check_mode" not in str(tasks[again].get("when", ""))
+    # The file's name sorts after what an image ships (digits and letters before z), and the
+    # refusal compares the directory's other names with it.
+    file = yaml.safe_load((role / "vars/main.yml").read_text())["proxmox_install_cloud_names_file"]
+    assert file > "99-" and file > "datacenter.cfg" and file.endswith(".cfg")
+    assert "proxmox_install_cloud_names_file" in tasks[refuse]["vars"]["later"]
+
+
 def _walk(node):
     """Every mapping and sequence below a node, the node itself first."""
     yield node

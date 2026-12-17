@@ -55,8 +55,12 @@ this role is the first of phase `identity`, so no Proxmox package, and no Proxmo
 the policy as well and refuses to install while it is not DROP, for IPv6 too where the host has a
 global address (the hub firewall drops IPv6 as it does IPv4). It reads it again after the reboot, directly before `proxmox-ve`: the
 rules of the new boot come from the file the firewall role saved, and a host that came back without them stops there. A
-file in `/etc/cloud/cloud.cfg.d` tells cloud-init to leave the hostname and `/etc/hosts` to the product; the instance's
-own cloud-config (user-data, vendor-data) beats it, and a setting there that manages the name is refused.
+file in `/etc/cloud/cloud.cfg.d`, named to sort last there, tells cloud-init to leave the hostname and `/etc/hosts` to the
+product. cloud-init merges that directory in the order of the names and the instance's own cloud-config (user-data,
+vendor-data) over it, so the role reads what cloud-init's own merge makes of the two settings before the reboot and refuses,
+naming the files that sort after its own, where one still manages the name; a file of the image is never edited or deleted.
+After the reboot the node's name is judged again, before `proxmox-ve`: a hosts line cloud-init took back stops the run there.
+A rerun on a host that came back so resets and starts the Proxmox units that stayed failed.
 
 Inputs: `proxmox_install_node_name` (bound: the host's own name; its hostname must be it and must
 resolve to an address that is not loopback, which `base` writes); `proxmox_install_hosts_address` (bound: the

@@ -12,12 +12,23 @@ Inputs: bound from the model (`bind_proxmox_install`), see `meta/argument_specs.
 Traps:
 
 - The host has no console; every refusal comes before the first change: not Debian 13 amd64, hostname not the
-  node's name, the name resolves to loopback only (in a dry run: the address base writes for it, the model's, is loopback or none), Secure Boot on, the instance's cloud-config managing the name or `/etc/hosts`, Incus
+  node's name, the name resolves to loopback only (in a dry run: the address base writes for it, the model's, is loopback or none), Secure Boot on, cloud-init's merged configuration managing the name or `/etc/hosts` (see below), Incus
   installed, the IPv4 input policy not DROP (IPv6 too where the host has a global address: the hub firewall sets
   that policy as well), the default route's interface not configured by systemd-networkd.
 - A file in `/etc/cloud/cloud.cfg.d` (`preserve_hostname`, `manage_etc_hosts: false`) keeps cloud-init from
-  renaming the host or rewriting `/etc/hosts` at the reboot; it beats the image's own settings and loses to the
-  instance's cloud-config (user-data, vendor-data), which only the VM's order can change, so that one is refused.
+  renaming the host or rewriting `/etc/hosts` at the reboot. cloud-init merges `cloud.cfg`, then that directory in
+  the order of the names (a later file wins, `*.cfg` only), then the instance's cloud-config (user-data,
+  vendor-data), which wins over all of it. So the file has the last name (`zz-`), a provider's image may ship
+  a file that sorts after any name, and the role reads cloud-init's own merge before the reboot
+  (the module `fundament.virt.cloud_init_names`, over the distribution's `cloudinit` module) and refuses with the files that sort after
+  its own; what only the VM's order can change (user-data) is refused the same way. A file of the image is never
+  edited or deleted. A dry run has not placed the file and does not read the merge.
+- The node's name is judged twice: before the first change, and again after the reboot, before `proxmox-ve`. A
+  hosts line cloud-init took back stops the run there, naming `/etc/hosts` and its first line, not at the first
+  `pvesh` call of a later role.
+- A host that came back with the name unresolvable has `pve-cluster` failed ("Start request repeated too quickly")
+  and the units after it with it; systemd starts none again. A rerun resets and starts the failed ones among
+  `pve-cluster pve-firewall pve-ha-crm pve-ha-lrm pvescheduler pvestatd`, `pve-cluster` first, after the packages.
 - The input policy is read twice: before the first change, and again after the reboot, directly before
   `proxmox-ve`. The rules of the new boot come from the file the firewall role saved; a host that came back without
   them stops the run before the packages that listen on every address.

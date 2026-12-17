@@ -35,30 +35,13 @@
 
 # The real run reads the host as it is, after the base role wrote its hosts line. A dry run of a
 # fresh host cannot: base's line is only simulated, and the provider's image maps the name to
-# 127.0.1.1 until it is written. There the assertion judges the address base writes, which is the
-# model's.
-- name: Ask what the node's name resolves to
-  ansible.builtin.command:
-    argv: [getent, ahosts, "{{ proxmox_install_node_name }}"]
-  register: _proxmox_install_resolved
-  changed_when: false
-  failed_when: false
-  check_mode: false
-  when: not ansible_check_mode
-
-# pve-cluster refuses to start on a name that resolves to loopback only.
+# 127.0.1.1 until it is written. There the assertion below judges the address base writes, which
+# is the model's. The same read runs again after the reboot, where cloud-init may take the line
+# back.
 - name: Refuse a node name that resolves to no address but loopback
-  ansible.builtin.assert:
-    that:
-      - _proxmox_install_resolved.rc == 0
-      - >-
-        _proxmox_install_resolved.stdout_lines | map('split') | map('first')
-        | reject('match', '^(127[.]|::1$)') | list | length > 0
-    fail_msg: >-
-      {{ proxmox_install_node_name }} resolves to {{ _proxmox_install_resolved.stdout_lines
-      | map('split') | map('first') | unique | join(', ') | default('nothing', true) }}; the
-      hosts line the base role writes names an address that is not loopback
-  when: not ansible_check_mode
+  ansible.builtin.include_tasks: node_name.yml
+  vars:
+    _proxmox_install_when: before the first change
 
 - name: Refuse a node name the hosts line of the base role would map to loopback only
   ansible.builtin.assert:
@@ -92,10 +75,12 @@
       the kernel fails with "bad shim signature". Order the VM with it off
 
 # cloud-init renames the host and rewrites /etc/hosts at a boot where it is told to, and the
-# reboot below is such a boot: the node's name and its hosts line would be gone after it. A file
-# in /etc/cloud/cloud.cfg.d beats the image's own settings and loses to the instance's
-# cloud-config (the user-data and the vendor-data the provider handed over), which only the VM's
-# order can change: that one is refused.
+# reboot below is such a boot: the node's name and its hosts line would be gone after it.
+# cloud-init merges cloud.cfg, then the files of cloud.cfg.d in the order of their names (a later
+# file wins), then the instance's cloud-config (user-data, vendor-data), which wins over all of
+# them. The product's file therefore takes the last name of the directory, and the effective
+# value is read from cloud-init's own merge before the reboot: a file of the image that still
+# wins (it sorts after ours) or an instance setting is refused by name, never edited or deleted.
 - name: Look for the cloud-init configuration directory
   ansible.builtin.stat:
     path: /etc/cloud/cloud.cfg.d
@@ -104,10 +89,16 @@
 - name: Keep cloud-init from renaming the host and managing /etc/hosts
   ansible.builtin.copy:
     src: cloud-init-names.cfg
-    dest: /etc/cloud/cloud.cfg.d/99-fundament-names.cfg
+    dest: "/etc/cloud/cloud.cfg.d/{{ proxmox_install_cloud_names_file }}"
     owner: root
     group: root
     mode: "0644"
+  when: _proxmox_install_cloud_dir.stat.exists
+
+- name: Remove the file this role placed under its former name
+  ansible.builtin.file:
+    path: /etc/cloud/cloud.cfg.d/99-fundament-names.cfg
+    state: absent
   when: _proxmox_install_cloud_dir.stat.exists
 
 - name: Look for an instance setting that manages /etc/hosts or the hostname
@@ -129,6 +120,44 @@
       the instance's cloud-config manages the hostname or /etc/hosts (set in
       {{ _proxmox_install_cloud_hosts.stdout_lines | join(', ') }}) and would write the node's
       name back at the next boot; a file of the host cannot override it, the VM's user-data can
+
+# What the next boot reads, by cloud-init's own code. A dry run has not placed the file yet and
+# would read the host without it.
+- name: Read what cloud-init's merged configuration makes of the name and the hosts file
+  fundament.virt.cloud_init_names:
+  register: _proxmox_install_cloud_effective
+  when:
+    - not ansible_check_mode
+    - _proxmox_install_cloud_dir.stat.exists
+
+- name: Name the files of the directory that sort after this role's
+  ansible.builtin.find:
+    paths: /etc/cloud/cloud.cfg.d
+    patterns: '*.cfg'
+  register: _proxmox_install_cloud_files
+  when: _proxmox_install_cloud_dir.stat.exists
+
+- name: Refuse a cloud-init configuration that still manages the name after this role's file
+  ansible.builtin.assert:
+    that:
+      - effective.keeps_hostname | bool
+      - not effective.manages_hosts
+    fail_msg: >-
+      cloud-init's merged configuration would {{ 'rewrite /etc/hosts' if effective.manages_hosts
+      else 'rename the host' }} at the next boot, although /etc/cloud/cloud.cfg.d/{{
+      proxmox_install_cloud_names_file }} forbids it; the node's name and its hosts line would
+      be gone after the reboot and pve-cluster would not start. Files of that directory that
+      sort after it: {{ later | join(', ') | default('none', true) }}; otherwise the runtime
+      configuration, the kernel command line or the instance's user-data or vendor-data sets it.
+      A file of the host is left as it is: order the VM without the setting
+  vars:
+    effective: "{{ _proxmox_install_cloud_effective }}"
+    later: >-
+      {{ _proxmox_install_cloud_files.files | map(attribute='path') | map('basename')
+         | select('gt', proxmox_install_cloud_names_file) | list }}
+  when:
+    - not ansible_check_mode
+    - _proxmox_install_cloud_dir.stat.exists
 
 - name: Read the installed packages
   ansible.builtin.command:
@@ -317,6 +346,13 @@
     vtype: select
   when: "'postfix' not in _proxmox_install_have"
 
+# cloud-init has had its boot: a hosts line it took back stops the run here, with words that name
+# the file, not at the first pvesh call three roles later.
+- name: Refuse a node name the reboot left resolving to no address but loopback
+  ansible.builtin.include_tasks: node_name.yml
+  vars:
+    _proxmox_install_when: after the reboot
+
 # The rules the boot restored, read where the first package that listens on every address is
 # about to go in: a rule file that did not come back with the reboot stops the run here, not
 # after the install.
@@ -356,6 +392,48 @@
   when:
     - not proxmox_install_subscription
     - _proxmox_install_enterprise.stat.exists
+
+# --- the units a boot left failed
+
+# A node whose name did not resolve at a boot left pve-cluster failed ("Start request repeated
+# too quickly") and the units after it with it; systemd starts none of them again by itself. The
+# name resolves now (refused above otherwise), so they are reset and started, pve-cluster first:
+# the later roles ask pvesh, which needs it.
+- name: Ask which Proxmox units are failed
+  ansible.builtin.command:
+    argv: [systemctl, is-failed, "{{ item }}"]
+  loop: "{{ proxmox_install_units }}"
+  register: _proxmox_install_unit_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Name the failed units
+  ansible.builtin.set_fact:
+    _proxmox_install_failed_units: >-
+      {{ _proxmox_install_unit_state.results | selectattr('stdout', 'eq', 'failed')
+         | map(attribute='item') | list }}
+
+- name: Say that the real run resets and starts the failed Proxmox units
+  ansible.builtin.debug:
+    msg: "systemctl reset-failed and start: {{ item }}"
+  loop: "{{ _proxmox_install_failed_units }}"
+  when: ansible_check_mode
+  changed_when: true
+
+- name: Reset the failed state of those units
+  ansible.builtin.command:
+    argv: [systemctl, reset-failed, "{{ item }}"]
+  loop: "{{ _proxmox_install_failed_units }}"
+  changed_when: true
+  when: not ansible_check_mode
+
+- name: Start those units
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+  loop: "{{ _proxmox_install_failed_units }}"
+  when: not ansible_check_mode
 
 # --- the Debian kernel and os-prober
 

@@ -241,7 +241,12 @@ EXEMPT: dict[tuple[str, str], str] = {
         ("Record the address and the default route again", "ip ships with iproute2"),
         ("Ask networkd about that interface",
          "networkctl ships with systemd; failed_when false reads its absence as not configured"),
-        ("Ask which kernel runs", "uname ships with coreutils"))},
+        ("Ask which kernel runs", "uname ships with coreutils"),
+        ("Read the head of /etc/hosts", "head ships with coreutils"),
+        ("Ask which Proxmox units are failed",
+         "systemctl ships with systemd; a unit that does not exist yet reads as not failed"),
+        ("Start those units",
+         "only the units read as failed a moment before, which a dry run does not start"))},
 }
 
 
