@@ -24,9 +24,25 @@
   notify: Restart unbound resolver
   when: not (ansible_check_mode and unbound_resolver_install is changed)
 
+# Debian's unbound only suggests apparmor, but ships the profile file all the same: a container
+# from a standard template or a minimal install has the file and no parser to check or load it,
+# and nothing enforces the profile there. Such a host gets the profile at the converge after it
+# gains AppArmor.
+- name: Look for the AppArmor parser
+  ansible.builtin.stat:
+    path: /usr/sbin/apparmor_parser
+  register: unbound_resolver_parser
+
+- name: Say that no profile of Unbound is written where there is no AppArmor parser
+  ansible.builtin.debug:
+    msg: "no apparmor_parser here: the packaged profile of Unbound is left as it is, nothing enforces it"
+  when: not unbound_resolver_parser.stat.exists
+
 - name: Let Unbound start under its profile
   ansible.builtin.import_tasks: apparmor.yml
-  when: not (ansible_check_mode and unbound_resolver_install is changed)
+  when:
+    - unbound_resolver_parser.stat.exists
+    - not (ansible_check_mode and unbound_resolver_install is changed)
 
 # The profile reload and the restart come before the first start, not at the end of the play.
 - name: Apply the profile and the configuration

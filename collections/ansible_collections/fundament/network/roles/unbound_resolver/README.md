@@ -27,4 +27,7 @@ taken over at the next converge. No rule of the role's own goes into `local/usr.
 the unix rules of `abstractions/base` cover the control socket, the notify socket and logging, and
 `unbound-control status` answers; `network,` in the local file did not help, the missing ABI being the
 cause. A packaged profile that names its own ABI is kept as it is.
+A host without `apparmor_parser` (Debian's `unbound` only suggests `apparmor`: a container from a standard
+template, a minimal install) keeps the packaged profile and its path as they are, says so in one line, and
+gets the profile at the converge after it gains AppArmor.
 
