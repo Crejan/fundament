@@ -242,5 +242,22 @@ def test_a_check_run_of_a_fresh_proxmox_node_is_not_stopped_by_what_its_own_run_
     assert (done.returncode == 0) is passes, out
     # Past the hosts-line refusal: the run reached the repository the real run adds.
     assert ("check mode: the repository is added by the real run" in done.stdout) is passes, out
-    ended = done.stdout.count("check mode: Proxmox VE is not installed yet")
+    ended = done.stdout.count("check mode: /etc/pve is not a mount")
     assert ended == len(AFTER) * passes, out
+
+
+def test_a_check_run_on_a_node_without_pmxcfs_ends_green_and_names_what_the_real_run_starts(
+        tmp_path):
+    """The stopped node has Proxmox installed and /etc/pve empty: every Proxmox role of the host
+    ends its check run with one line, and the run exits 0 where pvesh would answer an error."""
+    variables = {
+        "ansible_facts": FACTS, "lxc_container_guests": {}, "proxmox_firewall_enable": "none",
+        "proxmox_firewall_datacenter": False, "proxmox_firewall_hand_check": "",
+        "proxmox_firewall_rules": [], "proxmox_firewall_local_network": "",
+        "proxmox_firewall_take_over": "",
+    }
+    done, asked = _dry_run(tmp_path, AFTER, variables, {}, {}, programs=("pvesh", "pvecm"))
+    out = done.stdout + done.stderr
+    assert done.returncode == 0, out
+    assert asked == [], asked
+    assert done.stdout.count("the real run installs it and starts pve-cluster first") == len(AFTER)

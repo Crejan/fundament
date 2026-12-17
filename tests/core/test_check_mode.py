@@ -224,10 +224,8 @@ EXEMPT: dict[tuple[str, str], str] = {
     ("virt.proxmox_cluster", "Read the members present after the joins"):
         "pvecm ships with Proxmox VE",
     ("virt.proxmox_cluster", "Read the HA resources"): "ha-manager ships with Proxmox VE",
-    **{(f"virt.{role}", "Ask whether Proxmox VE is installed"):
-       "dpkg-query ships with the base system; failed_when false reads a missing package as none"
-       for role in ("proxmox", "proxmox_cluster", "container_state_datasets", "lxc_container",
-                    "proxmox_vm", "proxmox_backup_job", "proxmox_firewall")},
+    ("virt.proxmox", "Ask whether Proxmox VE is installed"):
+       "dpkg-query ships with the base system; failed_when false reads a missing package as none",
     **{("virt.proxmox_install", name): why for name, why in (
         ("Ask what the node's name resolves to", "getent ships with the C library"),
         ("Read whether Secure Boot is on", "od ships with coreutils"),
@@ -247,6 +245,8 @@ EXEMPT: dict[tuple[str, str], str] = {
         ("Read the head of /etc/hosts", "head ships with coreutils"),
         ("Ask which Proxmox units are failed",
          "systemctl ships with systemd; a unit that does not exist yet reads as not failed"),
+        ("Ask which Proxmox units are enabled",
+         "systemctl ships with systemd; a unit that does not exist yet reads as not enabled"),
         ("Start those units",
          "only the units read as failed a moment before, which a dry run does not start"))},
 }

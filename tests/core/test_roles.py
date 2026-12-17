@@ -151,6 +151,22 @@ def test_a_boot_never_takes_the_nodes_hosts_line_back():
     assert "proxmox_install_cloud_names_file" in tasks[refuse]["vars"]["later"]
 
 
+def test_the_skeleton_of_etc_pve_is_made_wherever_it_is_missing():
+    """A rerun that stopped after it started pve-cluster finds the unit active and /etc/pve
+    empty. So the skeleton is made by the state of the node's certificate alone, not by what this
+    run found failed, right after the units start, and a run that still has none fails."""
+    tasks = yaml.safe_load((PRODUCT / "virt/roles/proxmox_install/tasks/main.yml").read_text())
+    names = [t.get("name") for t in tasks]
+    start = names.index("Start those units")
+    make = names.index("Make the skeleton of /etc/pve and the node's certificates")
+    refuse = names.index("Refuse a node whose /etc/pve has no skeleton after pvecm updatecerts")
+    assert start < make < refuse
+    assert "failed" not in str(tasks[make]["when"])
+    assert "_proxmox_install_node_cert.stat.exists" in str(tasks[make]["when"])
+    assert "--silent" in tasks[make]["ansible.builtin.command"]["argv"]
+    assert "_proxmox_install_node_cert_after" in str(tasks[refuse]["ansible.builtin.assert"])
+
+
 def _walk(node):
     """Every mapping and sequence below a node, the node itself first."""
     yield node

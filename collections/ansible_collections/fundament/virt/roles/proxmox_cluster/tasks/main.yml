@@ -2,21 +2,18 @@
 # A dry run of a fresh rented VM: proxmox_install only announces the packages, so the tools
 # this role needs are not there (reads the cluster with pvecm and pvesh). The real run installs them in an
 # earlier role; there is nothing here to plan against.
-- name: Ask whether Proxmox VE is installed
-  ansible.builtin.command:
-    argv: [dpkg-query, -W, "-f=${db:Status-Abbrev}", pve-manager]
+- name: Ask whether pve-cluster has mounted /etc/pve
+  ansible.builtin.stat:
+    path: /etc/pve
   register: _proxmox_cluster_pve
-  changed_when: false
-  failed_when: false
-  check_mode: false
   when: ansible_check_mode
 
-- name: Say that a dry run of a node without Proxmox VE ends here
+- name: Say that a dry run of a node without a mounted /etc/pve ends here
   ansible.builtin.debug:
-    msg: "check mode: Proxmox VE is not installed yet; the real run installs it first, and this role then plans against the node"
-  when: &proxmox_cluster_no_pve ansible_check_mode and _proxmox_cluster_pve.stdout | default('') is not match('ii')
+    msg: "check mode: /etc/pve is not a mount (Proxmox VE is not installed yet, or its pve-cluster is stopped); the real run installs it and starts pve-cluster first, and this role then plans the cluster's membership against the node"
+  when: &proxmox_cluster_no_pve ansible_check_mode and not (_proxmox_cluster_pve.stat.ismount | default(false))
 
-- name: End the role in a dry run of a node without Proxmox VE
+- name: End the role in a dry run of a node without a mounted /etc/pve
   ansible.builtin.meta: end_role
   when: *proxmox_cluster_no_pve
 

@@ -186,23 +186,20 @@
 # A dry run of a fresh rented VM: proxmox_install only announces the packages, so pve-firewall
 # is not there to localnet or compile with. The real run installs it in an earlier role, and
 # then reads the node.
-- name: Ask whether Proxmox VE is installed
-  ansible.builtin.command:
-    argv: [dpkg-query, -W, "-f=${db:Status-Abbrev}", pve-manager]
+- name: Ask whether pve-cluster has mounted /etc/pve
+  ansible.builtin.stat:
+    path: /etc/pve
   register: _proxmox_firewall_pve
-  changed_when: false
-  failed_when: false
-  check_mode: false
   when: ansible_check_mode
 
-- name: Note whether a dry run is of a node without Proxmox VE
+- name: Note whether a dry run is of a node without a mounted /etc/pve
   ansible.builtin.set_fact:
     _proxmox_firewall_no_pve: >-
-      {{ ansible_check_mode and _proxmox_firewall_pve.stdout | default('') is not match('ii') }}
+      {{ ansible_check_mode and not (_proxmox_firewall_pve.stat.ismount | default(false)) }}
 
-- name: Say that a dry run of a node without Proxmox VE does not read its firewall
+- name: Say that a dry run of a node without a mounted /etc/pve does not read its firewall
   ansible.builtin.debug:
-    msg: "check mode: Proxmox VE is not installed yet; the real run installs it first, and this role then checks and compiles the rules"
+    msg: "check mode: /etc/pve is not a mount (Proxmox VE is not installed yet, or its pve-cluster is stopped); the real run installs it and starts pve-cluster first, and this role then checks and compiles the rules against the node"
   when: _proxmox_firewall_no_pve
 
 # Read-only, so the dry run refuses as the real run would.

@@ -397,8 +397,9 @@
 
 # A node whose name did not resolve at a boot left pve-cluster failed ("Start request repeated
 # too quickly") and the units after it with it; systemd starts none of them again by itself. The
-# name resolves now (refused above otherwise), so they are reset and started, pve-cluster first:
-# the later roles ask pvesh, which needs it.
+# name resolves now (refused above otherwise), so every failed unit is reset, and where
+# pve-cluster was among them the enabled ones are started, pve-cluster first: the later roles ask
+# pvesh, which needs it. A unit that failed for its own reason on a healthy node is reset and left.
 - name: Ask which Proxmox units are failed
   ansible.builtin.command:
     argv: [systemctl, is-failed, "{{ item }}"]
@@ -408,15 +409,29 @@
   failed_when: false
   check_mode: false
 
-- name: Name the failed units
+- name: Ask which Proxmox units are enabled
+  ansible.builtin.command:
+    argv: [systemctl, is-enabled, "{{ item }}"]
+  loop: "{{ proxmox_install_units }}"
+  register: _proxmox_install_unit_enabled
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Name the failed units and the ones to start
   ansible.builtin.set_fact:
     _proxmox_install_failed_units: >-
       {{ _proxmox_install_unit_state.results | selectattr('stdout', 'eq', 'failed')
          | map(attribute='item') | list }}
+    _proxmox_install_start_units: >-
+      {{ (_proxmox_install_unit_enabled.results | selectattr('stdout', 'eq', 'enabled')
+          | map(attribute='item') | list)
+         if 'pve-cluster' in (_proxmox_install_unit_state.results | selectattr('stdout', 'eq', 'failed')
+                              | map(attribute='item') | list) else [] }}
 
-- name: Say that the real run resets and starts the failed Proxmox units
+- name: Say that the real run resets the failed Proxmox units
   ansible.builtin.debug:
-    msg: "systemctl reset-failed and start: {{ item }}"
+    msg: "systemctl reset-failed: {{ item }}"
   loop: "{{ _proxmox_install_failed_units }}"
   when: ansible_check_mode
   changed_when: true
@@ -428,32 +443,65 @@
   changed_when: true
   when: not ansible_check_mode
 
+# Of the units read failed, so one that was never failed is not restarted; the list order
+# starts pve-cluster first.
+- name: Say that the real run starts pve-cluster and the units after it
+  ansible.builtin.debug:
+    msg: "systemctl start: {{ item }}"
+  loop: "{{ _proxmox_install_failed_units | select('in', _proxmox_install_start_units) | list }}"
+  when: ansible_check_mode
+  changed_when: true
+
 - name: Start those units
   ansible.builtin.systemd:
     name: "{{ item }}"
     state: started
-  loop: "{{ _proxmox_install_failed_units }}"
+  loop: "{{ _proxmox_install_failed_units | select('in', _proxmox_install_start_units) | list }}"
   when: not ansible_check_mode
 
 # The skeleton of /etc/pve (priv, nodes, the node's certificate and keys) is made by `pvecm
 # updatecerts`, which the postinst of pve-manager runs once and ignores a failure of: a first
 # start that never mounted pmxcfs leaves the filesystem empty, and every write to it answers "pve
-# cluster filesystem not online" (pvesm add). Where pve-cluster was failed it is run once now.
+# cluster filesystem not online" (pvesm add). It follows the start of pve-cluster and is judged by
+# the state, not by what this run started: a rerun that stopped between the start and here finds
+# pve-cluster active and the skeleton missing, and makes it. `--silent` is Proxmox's switch to
+# ignore errors, so the result is read.
+- name: Look for the node's certificate in /etc/pve
+  ansible.builtin.stat:
+    path: "/etc/pve/nodes/{{ proxmox_install_node_name }}/pve-ssl.pem"
+  register: _proxmox_install_node_cert
+
 - name: Say that the real run makes the skeleton of /etc/pve and the node's certificates
   ansible.builtin.debug:
     msg: "pvecm updatecerts: the directories and the certificates of the node in /etc/pve"
   when:
     - ansible_check_mode
-    - "'pve-cluster' in _proxmox_install_failed_units"
+    - not _proxmox_install_node_cert.stat.exists
   changed_when: true
 
+# Right after the packages: pve-manager is installed here.
 - name: Make the skeleton of /etc/pve and the node's certificates
   ansible.builtin.command:
     argv: [pvecm, updatecerts, --silent]
   changed_when: true
   when:
     - not ansible_check_mode
-    - "'pve-cluster' in _proxmox_install_failed_units"
+    - not _proxmox_install_node_cert.stat.exists
+
+- name: Look for the node's certificate in /etc/pve again
+  ansible.builtin.stat:
+    path: "/etc/pve/nodes/{{ proxmox_install_node_name }}/pve-ssl.pem"
+  register: _proxmox_install_node_cert_after
+  when: not ansible_check_mode
+
+- name: Refuse a node whose /etc/pve has no skeleton after pvecm updatecerts
+  ansible.builtin.assert:
+    that: _proxmox_install_node_cert_after.stat.exists
+    fail_msg: >-
+      /etc/pve/nodes/{{ proxmox_install_node_name }}/pve-ssl.pem is missing after pvecm
+      updatecerts: pve-cluster has not mounted /etc/pve or the node's name is not the one it
+      knows. Read `systemctl status pve-cluster` and `journalctl -u pve-cluster`.
+  when: not ansible_check_mode
 
 # --- the Debian kernel and os-prober
 

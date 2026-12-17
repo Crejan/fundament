@@ -60,10 +60,10 @@ product. cloud-init merges that directory in the order of the names and the inst
 vendor-data) over it, so the role reads what cloud-init's own merge makes of the two settings before the reboot and refuses,
 naming the files that sort after its own, where one still manages the name; a file of the image is never edited or deleted.
 After the reboot the node's name is judged again, before `proxmox-ve`: a hosts line cloud-init took back stops the run there.
-A rerun on a host that came back so resets and starts the Proxmox units that stayed failed.
-Where `pve-cluster` was failed it also runs `pvecm updatecerts` once: the postinst of `pve-manager`
-ignores that command's failure and leaves `/etc/pve` without its skeleton (`priv`, `nodes`), and
-every write there then answers that the cluster filesystem is not online.
+A rerun on a host that came back so resets the Proxmox units that stayed failed and starts them where `pve-cluster` was one.
+The postinst of `pve-manager` ignores the failure of `pvecm updatecerts` and leaves `/etc/pve` without its skeleton (`priv`, `nodes`),
+and every write there then answers that the cluster filesystem is not online; so the role runs that command wherever the node's
+certificate under `/etc/pve/nodes` is missing, whatever the earlier run did, and fails where it is still missing afterwards.
 
 Inputs: `proxmox_install_node_name` (bound: the host's own name; its hostname must be it and must
 resolve to an address that is not loopback, which `base` writes); `proxmox_install_hosts_address` (bound: the
@@ -94,10 +94,11 @@ hostname not the node's name, a name that resolves to loopback only, Secure Boot
 `/etc/hosts`, Incus installed, the input policy not DROP, the interface not held by networkd). The key is
 placed while no package owns it: `proxmox-archive-keyring` ships another file at that path. Packages
 install without recommends (`grub-pc`, the nftables `proxmox-firewall`, `zfsutils-linux`, `frr`,
-`skopeo` stay out). A dry run of a fresh VM announces the install: the roles after it that ask Proxmox's own
-tools (`proxmox_cluster`, `container_state_datasets`, `lxc_container`, `proxmox_vm`, `proxmox_backup_job`)
-say so and end, and `proxmox_firewall` and the NAT of `proxmox` say so and leave out what reads those tools, since
-`pve-manager` is not installed yet. `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
+`skopeo` stay out). A dry run of a fresh VM announces the install, and a dry run of a node whose `pve-cluster` is
+stopped announces its start: the roles after it that ask Proxmox's own tools (`proxmox_cluster`,
+`container_state_datasets`, `lxc_container`, `proxmox_vm`, `proxmox_backup_job`) say that `/etc/pve` is not a mount
+and end, and `proxmox_firewall` says so and leaves out what reads it; the dry run exits 0. The NAT of `proxmox`
+says the same where `pve-manager` is not installed yet. `ifupdown2` reloads `/etc/network/interfaces` once on its first install; the file
 holds loopback only. Not run on a Verda VM: the first real run is the operator's, and the first risks
 are the image's network manager (not networkd), a hostname that is not the model's name, and a global
 IPv6 address.
