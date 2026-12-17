@@ -59,6 +59,8 @@ ALLOW = (
     ("pkgs.infra.smallstep.com", "where packages.smallstep.com redirects to: the same repository"),
     ("files.pythonhosted.org", "fundament.linux.host_kit: `uv sync --locked` fetches the wheels "
                                "the environment's uv.lock names, each pinned by its sha256"),
+    ("support.reprisesoftware.com", "fundament.workstation.dcv_license_server: the RLM bundle, "
+                                    "checksum pinned"),
     ("github.com", "fundament.linux.host_kit: the uv release, checksum pinned"),
     ("objects.githubusercontent.com", "where github.com sends a release download"),
     ("release-assets.githubusercontent.com", "where github.com sends a release download"),
