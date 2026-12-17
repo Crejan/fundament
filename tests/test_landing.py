@@ -2,20 +2,44 @@
 
 from __future__ import annotations
 
+import importlib.util
+import tomllib
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
+
+
+def _landing():
+    """The program's module, loaded once per worker: its import search is most of what a run
+    costs (a second a call as a process), and the cases below ask it a dozen plans."""
+    spec = importlib.util.spec_from_file_location("landing", TOOLS / "landing.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+LANDING = _landing()
+RULES = tomllib.loads(LANDING.RULES.read_text())
+
+
+def planned(*paths: str) -> list[str]:
+    """What `landing.py --plan --paths ...` prints, without the process."""
+    return LANDING.plan(RULES, list(paths))[2]
+
 
 def test_a_change_in_a_slow_groups_area_runs_that_group_at_the_landing(run_tool):
-    def plan(*paths: str) -> list[str]:
-        done = run_tool("landing.py", "--plan", "--paths", *paths)
-        assert done.returncode == 0, done.stderr
-        return done.stdout.splitlines()
+    # The command line prints what the plan holds, one line each.
+    done = run_tool("landing.py", "--plan", "--paths", "tools/probe/handlib.py")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == planned("tools/probe/handlib.py")
 
     def ran(*paths: str) -> list[str]:
-        return [line.split()[2] for line in plan(*paths) if line.startswith("landing: ran ")]
+        return [line.split()[2] for line in planned(*paths) if line.startswith("landing: ran ")]
 
     roles = "collections/ansible_collections/fundament/linux/roles"
     assert ran(f"{roles}/ldap_client/tasks/sockets.yml") == ["live_ldap_client"]
     assert ran(f"{roles}/package_lists/tasks/main.yml") == ["live_package_lists"]
-    assert "live_ldap_client" in plan(f"{roles}/base/tasks/main.yml")[-1]
+    assert "live_ldap_client" in planned(f"{roles}/base/tasks/main.yml")[-1]
     # The catalogue is built and checked from every argument spec before the tests run, so a spec
     # joins no live group; a role's catalogue row (meta/fundament.yml) does; a README no test reads.
     assert ran(f"{roles}/fail2ban/meta/argument_specs.yml") == []
@@ -31,28 +55,24 @@ def test_a_change_in_a_slow_groups_area_runs_that_group_at_the_landing(run_tool)
     assert ran("python/model/src/fundament_model/catalogue/profiles.yml") == ["handbook_docs"]
     assert ran("tools/probe/handlib.py") == ["hand_scripts"]
     assert ran("doc/model/terms.md") == []
-    assert plan("tests/conftest.py") == ["landing: full check (tests/conftest.py changed)"]
+    assert planned("tests/conftest.py") == ["landing: full check (tests/conftest.py changed)"]
 
 
 def test_a_change_runs_every_test_that_reads_what_it_changed(run_tool):
     # 4df47041 changed the model's bindings, entities and servers; the red test of the play
     # target's login is in a slow group whose areas named only the projection's own files, and
     # three landings did not run it. A group now also joins for any file its tests import.
-    done = run_tool("landing.py", "--plan", "--paths",
-                    "python/model/src/fundament_model/entities.py")
-    assert done.returncode == 0, done.stderr
-    ran = [line.split()[2] for line in done.stdout.splitlines() if line.startswith("landing: ran ")]
+    ran = [line.split()[2] for line in planned("python/model/src/fundament_model/entities.py")
+           if line.startswith("landing: ran ")]
     assert "inventory_projection" in ran
     # A group that stops at the model joins for the model modules it names and no other: the
     # offboarding reads the leaver's ends and the loader, the compact output reads no model.
     assert not {"live_offboard", "live_provision", "live_compact_output"} & set(ran)
-    done = run_tool("landing.py", "--plan", "--paths",
-                    "python/model/src/fundament_model/leaver.py")
-    assert "landing: ran live_offboard" in done.stdout
-    assert "landing: ran live_compact_output" not in done.stdout
+    lines = planned("python/model/src/fundament_model/leaver.py")
+    assert "landing: ran live_offboard" in "\n".join(lines)
+    assert "landing: ran live_compact_output" not in "\n".join(lines)
     # A change to a file no test imports or opens joins nothing by the closure.
-    done = run_tool("landing.py", "--plan", "--paths", "tools/probe/README.md")
-    assert "landing: ran inventory_projection" not in done.stdout
+    assert "landing: ran inventory_projection" not in "\n".join(planned("tools/probe/README.md"))
 
 
 def test_a_landing_run_names_where_its_time_went(run_tool, tmp_path):

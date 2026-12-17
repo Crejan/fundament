@@ -28,37 +28,53 @@ ROLE = Path("collections", "ansible_collections", "example", "site", "roles")
 MAKE = shutil.which("make")
 
 
-@pytest.fixture
-def site(tmp_path: Path, monkeypatch) -> Path:
-    """The fixture site without its findings: the automation key's and the managed hosts'
-    host key public halves written, the laptop no rule reaches (the unreachable-host
-    contract's) parked, the policy.lock written, the node's firewall switched on with the
-    hand check's date beside it, and neither the unread slots, the appliance's missing
-    subscription nor the off-site provider's example name asked for."""
+def _without_the_findings_the_fixture_cannot_clear(monkeypatch) -> None:
     inventory = importlib.import_module("fundament_model.inventory")
     monkeypatch.setattr(inventory, "FINDING_SOURCES", tuple(
         s for s in inventory.FINDING_SOURCES
         if s not in (inventory.unread_slots, inventory.unkeyed_appliances,
                      inventory.offsite_findings)))
-    shutil.copytree(EXAMPLE, tmp_path / "example")
-    node = "  fundament.virt.proxmox_firewall.proxmox_firewall_"
-    with (tmp_path / "example" / "hosts" / "hv1.yml").open("a") as handle:
-        handle.write(f'params:\n{node}enable: node\n{node}hand_check: "2026-12-01"\n')
-    half = tmp_path / "example" / "public" / "site" / "automation-key.pub"
-    half.parent.mkdir(parents=True, exist_ok=True)
-    half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
-    for host in inventory.host_key_findings(load_site(tmp_path / "example")):
-        path = tmp_path / "example" / "public" / "host" / host / "ssh-host-key.pub"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(SshKey().generate({})[1].public_half + b"\n")
-    with (tmp_path / "example" / "hosts" / "desk1.yml").open("a") as handle:
-        handle.write("parked: true\n")
-    loaded = load_site(tmp_path / "example")
-    (tmp_path / "example" / LOCK_FILE).write_text(lock_text(loaded))
-    (tmp_path / "example" / "doc" / layout.SOURCES_FILE).write_text(
-        "| Ref | Source |\n|---|---|\n" + "".join(
-            f"| `{d.ref}` | a vendor |\n" for d in view(loaded, tmp_path / "example").slots
-            if d.slot.gate == "stop"))
+
+
+@pytest.fixture(scope="module")
+def made_site(tmp_path_factory) -> Path:
+    """The site below, made once per worker: its keys and its two loads are most of what a case
+    spends, and the cases only read it or break one file of a copy."""
+    top = tmp_path_factory.mktemp("made") / "example"  # the directory names the site
+    inventory = importlib.import_module("fundament_model.inventory")
+    with pytest.MonkeyPatch.context() as patch:
+        _without_the_findings_the_fixture_cannot_clear(patch)
+        shutil.copytree(EXAMPLE, top)
+        node = "  fundament.virt.proxmox_firewall.proxmox_firewall_"
+        with (top / "hosts" / "hv1.yml").open("a") as handle:
+            handle.write(f'params:\n{node}enable: node\n{node}hand_check: "2026-12-01"\n')
+        half = top / "public" / "site" / "automation-key.pub"
+        half.parent.mkdir(parents=True, exist_ok=True)
+        half.write_bytes(SshKey().generate({})[1].public_half + b"\n")
+        for host in inventory.host_key_findings(load_site(top)):
+            path = top / "public" / "host" / host / "ssh-host-key.pub"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(SshKey().generate({})[1].public_half + b"\n")
+        with (top / "hosts" / "desk1.yml").open("a") as handle:
+            handle.write("parked: true\n")
+        loaded = load_site(top)
+        (top / LOCK_FILE).write_text(lock_text(loaded))
+        (top / "doc" / layout.SOURCES_FILE).write_text(
+            "| Ref | Source |\n|---|---|\n" + "".join(
+                f"| `{d.ref}` | a vendor |\n" for d in view(loaded, top).slots
+                if d.slot.gate == "stop"))
+    return top
+
+
+@pytest.fixture
+def site(tmp_path: Path, monkeypatch, made_site: Path) -> Path:
+    """The fixture site without its findings: the automation key's and the managed hosts'
+    host key public halves written, the laptop no rule reaches (the unreachable-host
+    contract's) parked, the policy.lock written, the node's firewall switched on with the
+    hand check's date beside it, and neither the unread slots, the appliance's missing
+    subscription nor the off-site provider's example name asked for."""
+    _without_the_findings_the_fixture_cannot_clear(monkeypatch)
+    shutil.copytree(made_site, tmp_path / "example")
     return tmp_path / "example"
 
 
