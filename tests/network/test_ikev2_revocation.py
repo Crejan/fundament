@@ -5,6 +5,7 @@ converge's."""
 from __future__ import annotations
 
 import datetime as dt
+import io
 import json
 import shutil
 import socket
@@ -318,3 +319,33 @@ def test_a_responder_without_a_current_revocation_list_admits_nobody(tmp_path):
     assert "ExecCondition=/usr/local/sbin/fundament-ikev2-crl gate" in drop
     conf = render.from_string((ROLE / "templates/swanctl.conf.j2").read_text()).render(**inputs)
     assert "revocation = ifuri" in conf and "revocation = relaxed" not in conf
+
+
+def test_a_check_run_of_the_responder_is_green_where_the_real_run_passes(tmp_path, monkeypatch):
+    """A signer renewed since the host's last converge serves a list under its new certificate;
+    the real run places that certificate first and passes. The check run does not place it, so
+    it judges the list by the certificate it is handed (`--signer -`, the one the real run
+    places) and ends green; a real run takes no such override and still refuses a list the
+    held certificate does not match. openssl is real; the fetch is the list's source."""
+    old, new = Pki(tmp_path / "old"), Pki(tmp_path)
+    (tmp_path / "old").mkdir(exist_ok=True)
+    served = new.crl()
+    monkeypatch.setattr(ikev2_crl, "fetch_crl", lambda url, root: (served, ""))
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({
+        "url": "https://signer.example.org/1.0/crl?pem",
+        "root": new.write("root.pem", _pem(new.root)),
+        "signer": old.write("signer.pem", _pem(old.signer)),  # the host holds the old one
+        "crl": str(tmp_path / "held.crl"), "systemctl": stand_in(tmp_path / "systemctl", SYSTEMCTL),
+        "openssl": shutil.which("openssl"), "swanctl": stand_in(tmp_path / "swanctl", SWANCTL),
+        "timeout": 5, "loaded": str(tmp_path / "loaded"), "lock": str(tmp_path / "lock")}))
+
+    def refresh(*args: str, stdin: str = "") -> int:
+        monkeypatch.setattr(sys, "stdin", io.StringIO(stdin))
+        return ikev2_crl.main(["--settings", str(settings), "refresh", *args])
+
+    assert refresh("--mode", "check") == 1  # the held certificate is not the list's authority
+    assert refresh("--mode", "check", "--signer", "-", stdin=_pem(new.signer)) == 0
+    with pytest.raises(SystemExit):
+        refresh("--signer", "-", stdin=_pem(new.signer))  # a real run judges by the host's own
+    assert not (tmp_path / "held.crl").exists()

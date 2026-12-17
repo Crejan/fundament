@@ -30,7 +30,9 @@ Traps:
   run its `refresh`, which places a new list and starts or stops the unit. A converge passes while
   no signer answers and says that the responder admits nobody; a revocation run fails then. A list
   the daemon would ignore (no authority key identifier, another authority's, not the signer's
-  signature, lapsed) is refused before it is placed, with its reason.
+  signature, lapsed) is refused before it is placed, with its reason. A check run does not place a signer certificate that
+  changed (a renewal), so it hands the new one to the program on stdin and judges the list by it, as the
+  real run will; a real run judges by the host's own.
 - With a signer the first start is a converge's, never the timer's: while the host holds no list the
   role leaves the unit disabled, so the timer places lists and starts nothing. A running responder
   shuts public SSH, which a cloud start still needs for the controller's first certificate.

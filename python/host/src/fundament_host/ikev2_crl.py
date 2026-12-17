@@ -10,7 +10,9 @@ signer's authority key identifier and signature) and its next update lies ahead.
   so systemd leaves the unit inactive at a boot, an upgrade or a start by hand.
 - `fundament-ikev2-crl refresh` (the converge, `fundament ca revoke` and a timer) fetches the
   list from the signer under the VPN CA, places it where the daemon would use it, loads it, and
-  starts or stops the unit to match. `--mode check` fetches and judges, and changes nothing.
+  starts or stops the unit to match. `--mode check` fetches and judges, and changes nothing;
+  there `--signer -` reads the signer's certificate from stdin and judges against it, for a check
+  run whose converge would place a new certificate before this program runs.
   It prints one JSON object on stdout and exits non-zero where no good list arrived or a step
   failed.
 
@@ -21,6 +23,7 @@ resolves names on the host.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import sys
@@ -218,7 +221,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=["gate", "refresh"])
     parser.add_argument("--mode", choices=["apply", "check"], default="apply",
                         help="check: fetch and judge, change nothing")
+    parser.add_argument("--signer", choices=["-"],
+                        help="check only: the signer's certificate to judge by is on stdin")
     args = parser.parse_args(argv)
+    if args.signer and (args.mode != "check" or args.command != "refresh"):
+        parser.error("--signer - belongs to `refresh --mode check`: a real run judges by the "
+                     "certificate the host holds")
     settings = load_settings(args.settings, SCHEMA)
     responder = Responder(settings)
     if args.command == "gate":
@@ -229,7 +237,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if why else 0
     # The timer, a converge and a revocation may meet; the gate takes no lock, since a refresh
     # that starts the unit holds it while systemd runs the gate.
-    with lock(settings["lock"], wait_sec=4 * settings["timeout"]):
+    with contextlib.ExitStack() as stack, lock(settings["lock"], wait_sec=4 * settings["timeout"]):
+        if args.signer:
+            scratch = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            (scratch / "signer.pem").write_text(sys.stdin.read())
+            settings["signer"] = str(scratch / "signer.pem")
         said = responder.refresh(dry_run=args.mode == "check")
     print(_told(said, settings["url"]), file=sys.stderr, flush=True)
     print(json.dumps(said))
