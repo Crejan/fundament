@@ -13,6 +13,8 @@ ROLE = (Path(__file__).resolve().parents[2] / "collections/ansible_collections/f
 
 
 def test_every_rule_pack_template_is_deployed():
-    shipped = set(yaml.safe_load((ROLE / "vars/main.yml").read_text())["prometheus_shipped_packs"])
-    templates = {p.name.removesuffix(".yml.j2") for p in (ROLE / "templates/rules").glob("*.yml.j2")}
+    vars_ = yaml.safe_load((ROLE / "vars/main.yml").read_text())
+    shipped = set(vars_["prometheus_shipped_packs"])
+    templates = {p.name.removesuffix(".yml.j2")
+                 for p in (ROLE / "templates/rules").glob("*.yml.j2")}
     assert templates == shipped
