@@ -9,6 +9,11 @@ export UV_PYTHON_INSTALL_DIR ?= $(CURDIR)/.cache/uv-python
 export ANSIBLE_LOCAL_TEMP ?= $(CURDIR)/.cache/ansible-tmp
 export PYTHONDONTWRITEBYTECODE ?= 1
 
+# Every target that needs the environment syncs through this, so the workspace's own members
+# are installed at the tree's version even where the environment was synced before a release
+# raised it (tools/sync_env.py).
+SYNC := $(PYTHON) tools/sync_env.py
+
 .PHONY: help
 help: ## List every target with its description
 	@grep -hE '^[a-zA-Z0-9_/.-]+:.*## ' $(MAKEFILE_LIST) \
@@ -17,7 +22,7 @@ help: ## List every target with its description
 
 .PHONY: sync
 sync: ## Create or update the dev environment (.venv) from pyproject.toml, the vendored collections and the host kit's wheel
-	uv sync
+	$(SYNC)
 	uv run --locked python tools/vendor_collections.py install
 	$(MAKE) kit
 
@@ -37,12 +42,12 @@ booking/lock: ## Derive the booking host's lock (fundament.cloud's booking role)
 # failed download leaves the old tree.
 .PHONY: collections/vendor
 collections/vendor: ## Install the lock's external collections under collections/ (no network when they are there)
-	uv sync --locked
+	$(SYNC) --locked
 	uv run --locked python tools/vendor_collections.py install
 
 .PHONY: collections/lock
 collections/lock: ## Resolve fundament.core's galaxy.yml ranges into collections/requirements.lock.json
-	uv sync --locked
+	$(SYNC) --locked
 	uv run --locked python tools/vendor_collections.py lock
 
 # The session limit patch scripts nvidia_desktop ships, pinned in its files/nvidia-patch.lock.json;
@@ -57,7 +62,7 @@ ROLES := python/model/src/fundament_model/catalogue/roles.yml
 
 .PHONY: catalogue/roles
 catalogue/roles: ## Build catalogue roles.yml from every role's meta/argument_specs.yml
-	uv sync --locked
+	$(SYNC) --locked
 	uv run --locked fundament-catalogue-roles --out $(ROLES) collections
 
 .PHONY: test
@@ -90,7 +95,7 @@ CONSTRAINTS = $(DIST)/constraints.txt
 # without it (`release.kit_refusals`).
 .PHONY: kit
 kit: ## Build the host wheel into the host_kit and place roles and the booking wheel into the booking role
-	uv sync --locked
+	$(SYNC) --locked
 	rm -rf $(WHEELS) && uv build --wheel --no-build-isolation --out-dir $(WHEELS) python/host
 	rm -rf $(BOOKING_WHEELS) && uv build --wheel --no-build-isolation --out-dir $(BOOKING_WHEELS) python/booking
 	rm -rf $(PLACE_WHEELS) && mkdir -p $(PLACE_WHEELS) && cp $(WHEELS)/fundament_host-*.whl $(PLACE_WHEELS)/
@@ -205,7 +210,7 @@ DOCS_BUILD := .cache/docs-build
 
 .PHONY: docs/build
 docs/build: ## Build the reference tree, a fixture site's tree and its user guide with zensical; fail on a warning or an element Markdown never writes
-	uv sync --locked
+	$(SYNC) --locked
 	rm -rf $(DOCS_BUILD)
 	uv run --locked fundament doc --reference-only --out $(DOCS_BUILD)/reference
 	uv run --locked fundament doc --site tests/model/fixtures/sites/example --out $(DOCS_BUILD)/example
