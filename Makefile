@@ -153,10 +153,14 @@ install: install/operator install/interpreter wheels ## Install the CLI with its
 
 # Both checks run in a temporary directory of their own and are red where the run leaves anything
 # in it (leaves_nothing_in_the_temporary_directory; tools/leaves_nothing.py). The wrapper keeps the
-# last line of the run last: the landing's wall time line.
+# last line of the run last: the landing's wall time line. Before the first test they print the
+# size of .cache/ and the free space and stop under the floor; after the run, red or not, they
+# drop what it cached of the product's own wheels (tools/cache_budget.py).
 .PHONY: check
 check: ## Build the wheels, lint and test everything: the full check, nightly on agent/main and at a candidate (with the token check)
-	$(PYTHON) tools/leaves_nothing.py $(MAKE) --no-print-directory check/run
+	$(PYTHON) tools/cache_budget.py start
+	$(PYTHON) tools/leaves_nothing.py $(MAKE) --no-print-directory check/run; status=$$?; \
+	  $(PYTHON) tools/cache_budget.py end; exit $$status
 
 .PHONY: check/run
 check/run: wheels lint test
@@ -176,7 +180,13 @@ release: ## The operator's release, on the Mac, in a checkout at agent/main: bui
 
 .PHONY: check/landing
 check/landing: ## Build the wheels, lint and run the landing set for the change against BASE (default origin/agent/main): the check at a landing and before hand-over
-	$(PYTHON) tools/leaves_nothing.py $(MAKE) --no-print-directory check/landing/run
+	$(PYTHON) tools/cache_budget.py start
+	$(PYTHON) tools/leaves_nothing.py $(MAKE) --no-print-directory check/landing/run; status=$$?; \
+	  $(PYTHON) tools/cache_budget.py end; exit $$status
+
+.PHONY: cache/clean
+cache/clean: ## Free the checkout's .cache/: the product's wheels uv unpacked, what uv no longer reaches, the docs build trees (the registry's downloads stay)
+	$(PYTHON) tools/cache_budget.py clean
 
 .PHONY: check/landing/run
 check/landing/run: wheels lint
