@@ -94,6 +94,20 @@ object), and how:
   touching it. A script that compares the line with the
   pin sees which of the two it has and, for the first, the checksum it was installed from.
 
+### Statements this changes
+
+- [../operate/release.md](../operate/release.md): "a controller builds from the tag as before ...
+  no built wheel is kept" no longer holds; a release has its wheels on GitHub and a checksum in
+  its tag.
+- [../operate/install-release.md](../operate/install-release.md): the install of a release is the
+  published wheels; "build and install" is the trial path and the guest's.
+- [tool-environment-is-fixed-by-the-commit](tool-environment-is-fixed-by-the-commit.md): "no hash
+  check" and "an installer of our own is not taken" hold for the public packages; the product's
+  own distributions of a release are now verified by an installer of our own (stdlib, one file).
+  Its home text gets an entry under its `## Corrections` when this record is accepted.
+- [a-site-pins-the-exact-release-another-fundament-state-runs-only-when-asked-for-and-warns](a-site-pins-the-exact-release-another-fundament-state-runs-only-when-asked-for-and-warns.md):
+  the pin gains two lines beside `release`; what a run refuses is unchanged.
+
 ## Consequences
 
 - A controller runs the bytes the operator built and checked, or the install stops: the
@@ -108,17 +122,3 @@ object), and how:
   compare.
 - Nothing was fetched from GitHub or published in the guest. The upload and the first download
   are the operator's release run on the Mac ([../operate/release.md](../operate/release.md)).
-
-## Statements this changes
-
-- [../operate/release.md](../operate/release.md): "a controller builds from the tag as before ...
-  no built wheel is kept" no longer holds; a release has its wheels on GitHub and a checksum in
-  its tag.
-- [../operate/install-release.md](../operate/install-release.md): the install of a release is the
-  published wheels; "build and install" is the trial path and the guest's.
-- [tool-environment-is-fixed-by-the-commit](tool-environment-is-fixed-by-the-commit.md): "no hash
-  check" and "an installer of our own is not taken" hold for the public packages; the product's
-  own distributions of a release are now verified by an installer of our own (stdlib, one file).
-  Its home text gets an entry under its `## Corrections` when this record is accepted.
-- [a-site-pins-the-exact-release-another-fundament-state-runs-only-when-asked-for-and-warns](a-site-pins-the-exact-release-another-fundament-state-runs-only-when-asked-for-and-warns.md):
-  the pin gains two lines beside `release`; what a run refuses is unchanged.
