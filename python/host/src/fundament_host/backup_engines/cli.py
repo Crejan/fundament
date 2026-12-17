@@ -10,6 +10,7 @@
     fundament-backup mount <name> [--at <dir>] [--hours N]    browse a restic target as a tree
     fundament-backup unmount <name> [--at <dir>]
     fundament-backup unlock <name>                    remove restic's stale locks from the target
+    fundament-backup cold-restore <name>              prove a repository from the store alone
 
 `<name>` is an entry of the site's backups.yml for this host; the role
 fundament.storage.backup renders them into the settings file read here, and
@@ -23,6 +24,9 @@ old VM beside the new - `run` and `prune` are refused, typed by hand too: its
 dump would become the newest snapshot of the live service's repository.
 A restore never writes into a live dataset: `--into` is a new or an empty
 directory, and moving what arrives there is the admin's own act.
+`cold-restore` runs on a host that owns no entry of the repository: the role
+fundament.storage.restore_host renders its own settings file (`cold_restores`), and the verb
+reads the repository and never writes it.
 """
 
 import argparse
@@ -34,6 +38,7 @@ import sys
 from fundament_host import EXIT_BUSY, CommandFailed, LockBusy, env, journal, load_settings
 
 DEFAULT_SETTINGS = "/etc/fundament/backup.json"
+COLD_SETTINGS = "/etc/fundament/cold-restore.json"
 ENGINES = {
     "restic": "fundament_host.backup_engines.restic_engine",
     "zfs_send": "fundament_host.backup_engines.zfs_send",
@@ -103,6 +108,7 @@ def arguments(argv: list) -> argparse.Namespace:
     )
     verb("unmount", "end a mount").add_argument("--at", default="")
     verb("unlock", "remove the locks a killed restic left in the target; a live holder's stays")
+    verb("cold-restore", "restore one file per source from the repository alone and read it back")
     verb(
         "reprovision",
         "restore a fresh service from its repository, or prove there is nothing to restore",
@@ -128,8 +134,14 @@ def main(argv: list | None = None) -> int:
         signal.SIGQUIT,
     ):  # HUP: a verb typed over an SSH session that dropped
         signal.signal(number, _terminated)
-    path = env("FUNDAMENT_BACKUP_SETTINGS", DEFAULT_SETTINGS)
-    declared = load_settings(path, {"backups": (dict, {})})["backups"]
+    cold = args.verb == "cold-restore"
+    path = (
+        env("FUNDAMENT_COLD_RESTORE_SETTINGS", COLD_SETTINGS)
+        if cold
+        else env("FUNDAMENT_BACKUP_SETTINGS", DEFAULT_SETTINGS)
+    )
+    table = "cold_restores" if cold else "backups"
+    declared = load_settings(path, {table: (dict, {})})[table]
     if args.name not in declared:
         log.error(
             "%s declares no backup %r for this host; it has: %s",
@@ -139,7 +151,9 @@ def main(argv: list | None = None) -> int:
         )
         return 1
     entry = declared[args.name]
-    engine = importlib.import_module(ENGINES[entry["engine"]])
+    engine = importlib.import_module(
+        "fundament_host.backup_engines.cold_restore" if cold else ENGINES[entry["engine"]]
+    )
     cfg = {**engine.DEFAULTS, **entry, "name": args.name}
     missing = [key for key in engine.REQUIRED if key not in cfg]
     if missing:
@@ -157,7 +171,7 @@ def main(argv: list | None = None) -> int:
     options = {key: value for key, value in vars(args).items() if key not in ("verb", "name")}
     if args.verb == "reprovision":  # run by the role before the service first starts
         engine = importlib.import_module("fundament_host.backup_engines.reprovision")
-    call = getattr(engine, args.verb)
+    call = getattr(engine, args.verb.replace("-", "_"))
     taken = inspect.signature(call).parameters
     refused = [
         key for key, value in options.items() if key not in taken and value
@@ -167,7 +181,7 @@ def main(argv: list | None = None) -> int:
             "--%s is not something %s does for a %s target",
             refused[0].replace("_", "-"),
             args.verb,
-            entry["engine"],
+            entry.get("engine", "restic"),
         )
         return 1
     if "hours" in taken and options.get("hours") is None:

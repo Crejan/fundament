@@ -15,6 +15,7 @@ from typing import Any
 
 from .datasets import (
     backups_on,
+    cold_restores_on,
     datasets_on,
     pools_on,
     runs_sanoid,
@@ -35,6 +36,11 @@ LOCK_DIR = "/run"
 STATE_DIR = "/var/lib/fundament"
 KNOWN_HOSTS = f"{SECRET_DIR}/known_hosts"
 VERIFY_LOG = f"{STATE_DIR}/restore-tests.log"
+# What a host that proves repositories it does not own holds: its own copies of their secrets and
+# of the pinned host keys, beside none of the backup role's (a host may be both).
+COLD_SETTINGS_FILE = "/etc/fundament/cold-restore.json"
+COLD_SECRET_DIR = "/etc/fundament/cold-restore"
+COLD_LOG = f"{STATE_DIR}/cold-restore.log"
 # on the root filesystem: a restored copy never enters a live dataset
 SCRATCH_DIR = f"{STATE_DIR}/scratch"
 RESTORE_DIR = f"{STATE_DIR}/restore"
@@ -145,10 +151,12 @@ def is_preserve(entry: BackupEntry) -> bool:
 
 
 def needs_restic(site: Site, host: str) -> bool:
-    """An entry of the host is the kit's restic engine: zfs_send and preserve run without it.
+    """An entry of the host is the kit's restic engine, or the host proves another host's
+    repository: zfs_send and preserve run without it.
     No check: it is asked of a site that has problems too."""
-    return any(e.settings.get("engine", ENGINE_OF_TARGET[e.target[0]]) == "restic"
-               for e in backups_on(site, host))
+    return bool(cold_restores_on(site, host)) or any(
+        e.settings.get("engine", ENGINE_OF_TARGET[e.target[0]]) == "restic"
+        for e in backups_on(site, host))
 
 
 def _target_label(entry: BackupEntry) -> str:
@@ -269,8 +277,9 @@ def jobs(site: Site, host: str, metrics: str) -> dict[str, dict[str, Any]]:
 def units(site: Site, host: str) -> list[str]:
     """The services of the host's entries, for the failed-unit alert. No check: it reads what
     the load has not refused yet, and a non-writer's absent units simply never fail."""
-    return [f"backup-{entry.name}{suffix}.service" for entry in backups_on(site, host)
-            for suffix in ("", *(f"-{verb}" for verb in VERBS if _block(entry, verb)))]
+    return [*(f"backup-{entry.name}{suffix}.service" for entry in backups_on(site, host)
+              for suffix in ("", *(f"-{verb}" for verb in VERBS if _block(entry, verb)))),
+            *(f"{cold_job(entry)}.service" for entry in cold_restores_on(site, host))]
 
 
 @dataclass(frozen=True)
@@ -284,6 +293,11 @@ class RepoFiles:
 def repo_files(repo: str) -> RepoFiles:
     return RepoFiles(f"{SECRET_DIR}/{repo}.key", f"{SECRET_DIR}/{repo}.password",
                      KNOWN_HOSTS)
+
+
+def cold_repo_files(repo: str) -> RepoFiles:
+    return RepoFiles(f"{COLD_SECRET_DIR}/{repo}.key", f"{COLD_SECRET_DIR}/{repo}.password",
+                     f"{COLD_SECRET_DIR}/known_hosts")
 
 
 def repo_lock(repo: str) -> str:
@@ -305,17 +319,24 @@ def _ssh_options(files: RepoFiles) -> list[str]:
             "-o", f"UserKnownHostsFile={files.known_hosts}", "-o", "StrictHostKeyChecking=yes"]
 
 
-def _restic_settings(site: Site, entry: BackupEntry, flat: dict[str, Any]) -> None:
-    repo = site.backups.repositories[entry.target[1]]
-    files = repo_files(repo.name)
+def _restic_target(site: Site, repo: Repository, files: RepoFiles) -> dict[str, Any]:
+    """How restic reaches the repository over sftp with the secrets at `files`; `remote`,
+    `options` and `port` are what the sftp listing of a service's repository reuses."""
     login, ssh_host, port = _ssh_target(site, repo)
     remote = f"{login}@{ssh_host}"
     options = _ssh_options(files)
-    flat.update(
-        repository=f"sftp:{remote}:{repo.path}", password_file=files.password,
-        sftp_command=" ".join(["ssh", *(["-p", str(port)] if port else []), *options, remote,
-                               "-s", "sftp"]),
-        repo_lock=repo_lock(repo.name))
+    return {
+        "repository": f"sftp:{remote}:{repo.path}", "password_file": files.password,
+        "sftp_command": " ".join(["ssh", *(["-p", str(port)] if port else []), *options, remote,
+                                  "-s", "sftp"]),
+        "remote": remote, "options": options, "port": port}
+
+
+def _restic_settings(site: Site, entry: BackupEntry, flat: dict[str, Any]) -> None:
+    repo = site.backups.repositories[entry.target[1]]
+    target = _restic_target(site, repo, repo_files(repo.name))
+    remote, options, port = target.pop("remote"), target.pop("options"), target.pop("port")
+    flat.update(target, repo_lock=repo_lock(repo.name))
     if entry.source[0] == "service":
         flat["sftp_list"] = ["sftp", *options, *(["-P", str(port)] if port else []), "-b", "-",
                              remote]
@@ -494,7 +515,7 @@ def offsite_findings(site: Site) -> list[str]:
         if not (site.hosts[host].reached and converged(site, host)):
             continue
         written: dict[str, list[str]] = {}
-        for entry in backups_on(site, host):
+        for entry in [*backups_on(site, host), *cold_restores_on(site, host)]:
             if entry.target[0] == "restic":
                 written.setdefault(entry.target[1], []).append(entry.name)
         for name, entries in sorted(written.items()):
@@ -688,3 +709,66 @@ def key_pools(site: Site, host: str) -> list[str]:
     roots = {r.split("/")[0] for e in backups_on(site, host) if e.source[0] == "zfs"
              for r in e.source[1]}
     return sorted(p.name for p in pools_on(site, host) if p.name in roots and p.key == "file")
+
+
+def cold_job(entry: BackupEntry) -> str:
+    """The unit stem of the entry's cold restore, on the host that runs it: not `backup-`, which
+    is the backup role's namespace and its stale sweep's."""
+    return f"cold-restore-{entry.name}"
+
+
+def _cold_wait(site: Site, entry: BackupEntry) -> int:
+    """How long a cold restore waits for a prune or a check the writer's host holds the
+    repository with: restic's own lock, the only one a host that does not own it can see."""
+    block = entry.cold_restore or {}
+    return seconds(block.get("lock_wait", defaults_of(site)["prune_lock_wait"]),
+                   f"backup {entry.name} cold_restore lock_wait")
+
+
+def cold_settings(site: Site, host: str) -> dict[str, Any]:
+    """The settings file of a host that proves repositories it does not own: each entry flat,
+    the repository reached with the host's own copies of the secrets; paths and policy, no
+    secret. The program reads the repository and never writes it."""
+    out = {}
+    for entry in cold_restores_on(site, host):
+        check_entry(site, entry)
+        where = f"backup {entry.name} cold_restore"
+        block = entry.cold_restore or {}
+        repo = site.backups.repositories[entry.target[1]]
+        target = _restic_target(site, repo, cold_repo_files(repo.name))
+        for key in ("remote", "options", "port"):
+            del target[key]
+        source = _source(site, entry)
+        if "dump" in source:
+            source = {"dump": {"path": source["dump"]["path"],
+                               "directory": source["dump"]["directory"]}}
+        out[entry.name] = {
+            **target, "target": _target_label(entry), "source": source,
+            "stale_after_sec": seconds(entry.settings["stale_after"], f"backup {entry.name}"),
+            "sources": int(block.get("sources", 1)),
+            "timeout_sec": seconds(block["timeout"], f"{where} timeout"),
+            "lock_wait_sec": _cold_wait(site, entry),
+            "scratch_dir": SCRATCH_DIR, "log_file": COLD_LOG,
+            "list_command": (entry.verify or {}).get("list_command", "") if "dump" in source
+            else ""}
+    return {"cold_restores": out}
+
+
+def cold_jobs(site: Site, host: str) -> dict[str, dict[str, Any]]:
+    """The monitored job of every entry the host proves: it runs the verb, and a failed run or
+    one that never happens is the job's own alert."""
+    out: dict[str, dict[str, Any]] = {}
+    for entry in cold_restores_on(site, host):
+        block = entry.cold_restore or {}
+        timeout = seconds(block["timeout"], f"backup {entry.name} cold_restore timeout")
+        inside = (_cold_wait(site, entry) + timeout * (int(block.get("sources", 1)) + 1)
+                  + MARGIN_SEC)
+        name = cold_job(entry)
+        out[name] = {
+            "name": name, "runbook": entry.settings.get("runbook", ""), "idle": True,
+            "after": ["network-online.target"], "stop_timeout": STOP_TIMEOUT,
+            "description": f"Backup {entry.name}: cold restore of {_target_label(entry)}",
+            "command": f"{PROGRAM} cold-restore {entry.name}",
+            "schedules": [{"on_calendar": block["schedule"], "timeout": f"{inside}s",
+                           "stale_after": str(block["stale_after"])}]}
+    return out

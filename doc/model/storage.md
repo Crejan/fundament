@@ -259,6 +259,15 @@ without the word a restic target is the kit's. A repository takes
 `account`, its login at the provider ([people.md#login-fields](people.md#login-fields)),
 unless its provider states one.
 
+An entry on the kit's restic engine may carry `cold_restore: {host, schedule, timeout, stale_after,
+sources, lock_wait}`: another host of the site proves its repository from the store's secrets alone
+([../storage.md#cold-restore](../storage.md#cold-restore)). `host` is a host that does not own the
+entry and runs no entry of another engine than restic; `schedule`, `timeout` and `stale_after` are
+required and read as those of `prune` and `check`; `sources` (default 1) is how many of the entry's
+sources one run restores, rotating by quarter; `lock_wait` (default the site's `prune_lock_wait`)
+is how long a run waits for a prune or a check on the writer's host. A site that states none has
+nothing new on any host. `cold_restores_on(site, host)` is the query.
+
 `preserve_release` pins the program such entries run: per architecture (`x86_64`, `aarch64`)
 procession's Linux archive as `{path, sha256}` or `{url, sha256}`, its file named as procession
 names it ([../storage.md#preserve](../storage.md#preserve)). It is checked in shape at load; a

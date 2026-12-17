@@ -207,6 +207,15 @@ def backups_on(site: Site, host: str) -> list[BackupEntry]:
             and not ((src := source_hosts(site, e)) and all(site.hosts[h].planned for h in src))]
 
 
+def cold_restores_on(site: Site, host: str) -> list[BackupEntry]:
+    """The entries another host runs whose repository the host proves from the store's secrets
+    alone (`cold_restore`): only those the owner's host actually runs."""
+    _host(site, host)
+    return [e for e in site.backups.entries.values()
+            if e.cold_restore and e.cold_restore["host"] == host
+            and e in backups_on(site, e.host)]
+
+
 def snapshot_roots_on(site: Site, host: str) -> list[str]:
     """The pools and datasets of the host marked `snapshot_root`: trees sanoid snapshots whole,
     backed up or not."""

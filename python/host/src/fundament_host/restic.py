@@ -110,12 +110,15 @@ class Repo:
     """A bound repository; every verb returns a `Result` or something parsed from one."""
 
     def __init__(self, binary: str, env: dict[str, str], timeout: float,
-                 sftp_command: str | None, echo: IO[str] | None):
+                 sftp_command: str | None, echo: IO[str] | None,
+                 retry_lock: float | None = None):
         self.binary = binary
         self.env = env
         self.timeout = timeout
         self.echo = echo
         self._global: list[str] = ["-o", f"sftp.command={sftp_command}"] if sftp_command else []
+        if retry_lock:  # a reader that does not own the repository waits out the writer's prune
+            self._global += ["--retry-lock", f"{int(retry_lock)}s"]
 
     def run(self, *args: str, timeout: float | None = None,
             input: bytes | str | None = None) -> Result:
@@ -195,11 +198,31 @@ class Repo:
         return listing
 
     def restore(self, snapshot: str, target: str, include: str | None = None,
-                timeout: float | None = None) -> Result:
+                timeout: float | None = None, verify: bool = False) -> Result:
+        """`verify`: restic reads the restored files back and compares them with the hashes
+        it stores."""
         args = ["restore", snapshot, "--target", target]
         if include:
             args += ["--include", literal(include)]
+        if verify:
+            args.append("--verify")
         return self.run(*args, timeout=timeout)
+
+    def ls(self, snapshot: str, path: str) -> list[dict[str, Any]]:
+        """The entries directly under `path` of a snapshot; raises unless restic answered."""
+        argv = ["ls", "--json", snapshot, path]
+        result = self.run(*argv)
+        if not result.ok:
+            raise CommandFailed.of([self.binary, *argv], result, timeout=self.timeout)
+        nodes = []
+        for line in result.stdout.splitlines():
+            try:
+                found = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(found, dict) and found.get("struct_type") == "node":
+                nodes.append(found)
+        return nodes
 
     def check(self, read_subset: str | None = None, timeout: float | None = None) -> Result:
         args = ["check"]
@@ -210,7 +233,8 @@ class Repo:
 
 def repo(repository: str, *, password_file: str, timeout: float, sftp_command: str | None = None,
          cache_dir: str | None = None, features: Iterable[str] = ("device-id-for-hardlinks",),
-         binary: str = "restic", echo: IO[str] | None = None) -> Repo:
+         binary: str = "restic", echo: IO[str] | None = None,
+         retry_lock: float | None = None) -> Repo:
     """Bind a repository: resolve the binary, build the environment, refuse an old restic."""
     if os.path.isabs(binary):
         resolved = binary
@@ -228,7 +252,7 @@ def repo(repository: str, *, password_file: str, timeout: float, sftp_command: s
         "RESTIC_CACHE_DIR": cache_dir or os.path.join(home, ".cache", "restic"),
         "RESTIC_FEATURES": ",".join(features),
     }
-    bound = Repo(resolved, env, float(timeout), sftp_command, echo)
+    bound = Repo(resolved, env, float(timeout), sftp_command, echo, retry_lock)
     result = run([resolved, "version"], timeout=VERSION_TIMEOUT_SEC, env=env)
     if not result.ok:
         raise CommandFailed.of([resolved, "version"], result, timeout=VERSION_TIMEOUT_SEC)

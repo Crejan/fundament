@@ -43,6 +43,7 @@ from .approvals import (
 from .cloud import estate_templates, node_tunnel, provider_credential, tunnel_destinations
 from .datasets import (
     backups_on,
+    cold_restores_on,
     dataset_properties,
     datasets_on,
     export_options,
@@ -2681,10 +2682,11 @@ def _repo_refs(repo: str) -> dict[str, str]:
 
 
 def backup_reads(site: Site, host: str) -> frozenset[str]:
-    """The site slots `bind_backup` hands the host to deliver, which `secret_slots.host_slots`
-    admits: the key and password of each restic repository it writes, the quota probe's key."""
-    refs = {ref for e in backups_on(site, host) if e.target[0] == "restic"
-            for ref in _repo_refs(e.target[1]).values()}
+    """The site slots `bind_backup` and `bind_restore_host` hand the host to deliver, which
+    `secret_slots.host_slots` admits: the key and password of each restic repository it writes
+    or, named by the entry's `cold_restore`, proves; the quota probe's key."""
+    refs = {ref for e in [*backups_on(site, host), *cold_restores_on(site, host)]
+            if e.target[0] == "restic" for ref in _repo_refs(e.target[1]).values()}
     probe = _probe_provider(site, host)
     return frozenset(refs | {_probe_key(probe)} if probe else refs)
 
@@ -2752,6 +2754,31 @@ def bind_backup(site: Site, host: str) -> dict[str, Any]:
         "backup_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
         "backup_verify_log": backup_plan.VERIFY_LOG,
         "backup_scratch_dir": backup_plan.SCRATCH_DIR,
+    }
+
+
+def bind_restore_host(site: Site, host: str) -> dict[str, Any]:
+    """The settings file, the jobs and the secrets of the repositories the host proves without
+    owning them: its own copies of the key, the password and the pinned host keys."""
+    require_host(site, host)
+    settings = backup_plan.cold_settings(site, host)
+    repos: dict[str, Any] = {}
+    known_hosts: list[str] = []
+    for entry in cold_restores_on(site, host):
+        repo = site.backups.repositories[entry.target[1]]
+        files = backup_plan.cold_repo_files(repo.name)
+        repos[repo.name] = {**_repo_refs(repo.name),
+                            "key_file": files.key, "password_file": files.password}
+        known_hosts += [line for line in repo.known_hosts if line not in known_hosts]
+    return {
+        "restore_host_settings": settings,
+        "restore_host_repositories": repos,
+        "restore_host_known_hosts": known_hosts,
+        "restore_host_jobs": list(backup_plan.cold_jobs(site, host).values()),
+        "restore_host_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
+        "restore_host_metrics_dir": _level_value(site, host, f"{HOST_KIT}.host_kit_textfile_dir"),
+        "restore_host_scratch_dir": backup_plan.SCRATCH_DIR,
+        "restore_host_log": backup_plan.COLD_LOG,
     }
 
 
@@ -3766,11 +3793,21 @@ def _has_units(site: Site, entry: BackupEntry) -> bool:
         _level_value(site, entry.host, f"{ROLES_STORAGE}.backup.backup_writer"))
 
 
-def _watched_verbs(entry: BackupEntry) -> list[dict[str, Any]]:
-    """The entry's prune, check and verify units as the `backup` pack watches them."""
-    return [{"verb": verb, "stem": name, "unit": f"{name}.service", "stale_after": stale_after,
-             "stale_seconds": _seconds(stale_after, f"backup {entry.name} {verb}")}
-            for verb, name, stale_after in backup_plan.verb_jobs(entry)]
+def _watched_verbs(site: Site, entry: BackupEntry) -> list[dict[str, Any]]:
+    """The entry's prune, check and verify units as the `backup` pack watches them, and the
+    cold restore, which runs on the host its `cold_restore` names: that job states its host."""
+    watched = [{"verb": verb, "stem": name, "unit": f"{name}.service", "stale_after": stale_after,
+                "stale_seconds": _seconds(stale_after, f"backup {entry.name} {verb}")}
+               for verb, name, stale_after in backup_plan.verb_jobs(entry)]
+    if entry.cold_restore and entry in cold_restores_on(site, entry.cold_restore["host"]):
+        stale_after = str(entry.cold_restore["stale_after"])
+        watched.append({"verb": "cold restore", "stem": backup_plan.cold_job(entry),
+                        "unit": f"{backup_plan.cold_job(entry)}.service",
+                        "host": entry.cold_restore["host"], "cold": True,
+                        "stale_after": stale_after,
+                        "stale_seconds": _seconds(stale_after,
+                                                  f"backup {entry.name} cold_restore")})
+    return watched
 
 
 def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
@@ -3825,7 +3862,7 @@ def bind_prometheus(site: Site, host: str) -> dict[str, Any]:
             "runbook": str(e.settings.get("runbook") or base),
             # preserve publishes no result of a check yet: no rule that could never fire
             "check": e.check is not None and not backup_plan.is_preserve(e),
-            "jobs": _watched_verbs(e),
+            "jobs": _watched_verbs(site, e),
         } for name, e in site.backups.entries.items() if _has_units(site, e)},
         "prometheus_runbook_base": base,
     }

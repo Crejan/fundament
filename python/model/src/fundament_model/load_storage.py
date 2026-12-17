@@ -35,6 +35,7 @@ from .entities import (
     Volume,
     ZfsPool,
 )
+from .errors import ModelError
 from .load_virt import mount_rows
 from .mac_backup import BLOCK, block_problems
 from .mac_backup import problems as mac_problems
@@ -51,6 +52,7 @@ SNAPSHOT_COUNTS = ("hourly", "daily", "monthly", "yearly")
 PRUNE_KEYS = ("schedule", "keep", "max_repack", "timeout", "stale_after")
 CHECK_KEYS = ("schedule", "read_groups", "timeout", "stale_after")
 VERIFY_KEYS = ("schedule", "datasets", "list_command", "timeout", "stale_after")
+COLD_RESTORE_KEYS = ("host", "schedule", "timeout", "stale_after", "sources", "lock_wait")
 ENTRY_SETTINGS = ("engine", "timeout", "stale_after", "lock_group", "upload_limit", "runbook")
 # The architectures `preserve_release` takes an archive for, as `uname -m` and the host's facts
 # name them.
@@ -310,6 +312,17 @@ def _preserve_release(c: Check, raw: Any) -> dict[str, dict[str, str]]:
     return out
 
 
+def _cold_restore(c: Check, raw: Any, where: str) -> dict[str, Any] | None:
+    if raw is None or not c.mapping(raw, where, ("host", "schedule", "timeout", "stale_after"),
+                                    COLD_RESTORE_KEYS[4:]):
+        return None
+    block = dict(raw)
+    block["host"] = c.text(raw, "host", where, pattern=NAME) or ""
+    if "sources" in raw:
+        block["sources"] = c.integer(raw, "sources", where, low=1) or 1
+    return block
+
+
 def backups_of(c: Check, data: Any) -> Backups:
     out = Backups({}, {}, {}, {})
     if data is None or not c.mapping(data, "backups.yml", (), (
@@ -344,7 +357,7 @@ def backups_of(c: Check, data: Any) -> Backups:
         where = f"backup {name}"
         if not named(c, name, where) or not c.mapping(
                 raw, where, ("host", "source", "target", "schedule"),
-                (*ENTRY_SETTINGS, "prune", "check", "verify")):
+                (*ENTRY_SETTINGS, "prune", "check", "verify", "cold_restore")):
             continue
         source = raw["source"]
         if not (isinstance(source, dict) and len(source) == 1
@@ -370,7 +383,8 @@ def backups_of(c: Check, data: Any) -> Backups:
             settings={k: raw[k] for k in ENTRY_SETTINGS if k in raw},
             prune=_block(c, raw.get("prune"), f"{where} prune", PRUNE_KEYS),
             check=_block(c, raw.get("check"), f"{where} check", CHECK_KEYS),
-            verify=_block(c, raw.get("verify"), f"{where} verify", VERIFY_KEYS))
+            verify=_block(c, raw.get("verify"), f"{where} verify", VERIFY_KEYS),
+            cold_restore=_cold_restore(c, raw.get("cold_restore"), f"{where} cold_restore"))
     return out
 
 
@@ -582,6 +596,35 @@ def open_nfs_shares(site: Site) -> list[str]:
             and t.exports == "nfs"]
 
 
+def _check_cold_restore(c: Check, site: Site, entry: BackupEntry) -> None:
+    """A second host proves a restic repository the entry's own host writes: one the kit's restic
+    engine writes, and a host whose own backup role keeps restic and the kit's program."""
+    from .backup_plan import ENGINE_OF_TARGET, seconds
+
+    where = f"backup {entry.name} cold_restore"
+    host = entry.cold_restore["host"]
+    if host not in site.hosts:
+        c.add(f"{where}: no such host {host}")
+    elif host == entry.host:
+        c.add(f"{where}: host {host} owns the entry; the proof is of a host that does not "
+              "(verify is the entry's own)")
+    else:
+        foreign = sorted(e.name for e in site.backups.entries.values() if e.host == host
+                         and e.settings.get("engine", ENGINE_OF_TARGET[e.target[0]]) != "restic")
+        if foreign:
+            c.add(f"{where}: host {host} runs backup {', '.join(foreign)} on another engine than "
+                  "restic, and the backup role would remove the restic and the program this "
+                  "host's cold restore needs; name a host without them")
+    if entry.target[0] != "restic" or entry.settings.get("engine", "restic") != "restic":
+        c.add(f"{where}: only an entry the restic engine writes to a restic repository takes it")
+    for key in ("timeout", "stale_after", "lock_wait"):
+        if key in entry.cold_restore:
+            try:
+                seconds(entry.cold_restore[key], f"{where} {key}")
+            except ModelError as exc:
+                c.problems += exc.problems
+
+
 def _check_backups(c: Check, site: Site) -> None:
     backups = site.backups
     providers = site.info.providers
@@ -629,6 +672,8 @@ def _check_backups(c: Check, site: Site) -> None:
             c.add(f"{where}: no repository {tvalue}")
         if tkind == "zpool_class" and tvalue not in backups.pool_classes:
             c.add(f"{where}: no pool class {tvalue}")
+        if entry.cold_restore:
+            _check_cold_restore(c, site, entry)
     for rep in replicas(site):
         where = f"pool {rep.pool}"
         pool = site.storage.pools[rep.pool]

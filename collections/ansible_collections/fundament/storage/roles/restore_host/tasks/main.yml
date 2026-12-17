@@ -1,0 +1,77 @@
+---
+# The pin is the backup role's: one restic version for the product, whichever role installs it.
+- name: Install the pinned restic
+  ansible.builtin.include_role:
+    name: fundament.storage.backup
+    tasks_from: restic
+
+- name: Ensure the settings, secret, state and scratch directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/fundament, mode: '0755'}
+    - {path: /etc/fundament/cold-restore, mode: '0700'}
+    - {path: "{{ restore_host_log | dirname }}", mode: '0755'}
+    - {path: "{{ restore_host_scratch_dir }}", mode: '0700'}
+
+# The writer's key: the provider's account is one chroot per source. The program reads only.
+- name: Deliver the repository keys
+  fundament.core.secret_file:
+    ref: "{{ item.value.key_ref }}"
+    dest: "{{ item.value.key_file }}"
+    owner: root
+    group: root
+    mode: '0400'
+    on_differ: replace
+  loop: "{{ restore_host_repositories | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Deliver the repository passwords
+  fundament.core.secret_file:
+    ref: "{{ item.value.password_ref }}"
+    dest: "{{ item.value.password_file }}"
+    owner: root
+    group: root
+    mode: '0400'
+    on_differ: replace
+  loop: "{{ restore_host_repositories | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# BatchMode refuses an unknown host: a repository without a pinned key fails loudly.
+- name: Pin the providers' host keys
+  ansible.builtin.template:
+    src: known_hosts.j2
+    dest: /etc/fundament/cold-restore/known_hosts
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Put the kit's program on the path
+  ansible.builtin.file:
+    src: "{{ restore_host_kit_prefix }}/current/venv/bin/fundament-backup"
+    dest: /usr/local/sbin/fundament-backup
+    state: link
+    force: true
+
+# Paths and policy only: the keys and passwords stay in the files the settings name.
+- name: Render the settings
+  ansible.builtin.template:
+    src: cold-restore.json.j2
+    dest: /etc/fundament/cold-restore.json
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Schedule and monitor every cold restore
+  ansible.builtin.include_role:
+    name: fundament.linux.monitored_job
+  vars:
+    monitored_job_jobs: "{{ restore_host_jobs }}"
+    monitored_job_kit_prefix: "{{ restore_host_kit_prefix }}"
+    monitored_job_textfile_dir: "{{ restore_host_metrics_dir }}"

@@ -1432,6 +1432,9 @@ class BackupEntry:
     prune: dict[str, Any] | None
     check: dict[str, Any] | None
     verify: dict[str, Any] | None
+    # {host, schedule, timeout, stale_after, sources, lock_wait}: another host proves the entry's
+    # restic repository from the store's secrets alone (`fundament-backup cold-restore`).
+    cold_restore: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

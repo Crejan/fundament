@@ -30,6 +30,23 @@ def test_host_slots_are_the_hosts_own_its_services_and_its_carried_accounts(site
         for ref in host_slots(site, "jump"))
 
 
+def test_a_repositorys_secrets_reach_only_the_entry_host_and_the_host_its_cold_restore_names(
+        copy):
+    """The key and password of a repository are admitted to the entry's host, and to the one host
+    its `cold_restore` names: with it as without it, to no other."""
+    refs = {"site/backup/offsite/key", "site/backup/offsite/password"}
+
+    def holders(site):
+        return {h for h in site.hosts if refs <= host_slots(site, h)}
+
+    assert holders(copy.load()) == {"hv1", "jump"}
+    copy.replace("backups.yml", "check: {schedule: monthly, read_groups: 2, timeout: 1h, "
+                 "stale_after: 32d}\n", "check: {schedule: monthly, read_groups: 2, timeout: 1h, "
+                 "stale_after: 32d}\n    cold_restore: {host: desk1, schedule: monthly, "
+                 "timeout: 30m, stale_after: 40d}\n")
+    assert holders(copy.load()) == {"hv1", "jump", "desk1"}
+
+
 @pytest.mark.parametrize("fixture", ["site", "second"])
 def test_host_reads_no_other_hosts_host_key_but_its_containers(request, fixture):
     """ssh_host_key's slot is in its own host's scope and, for a container, in its node's, which

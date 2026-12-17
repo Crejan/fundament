@@ -1,0 +1,44 @@
+---
+argument_specs:
+  main:
+    short_description: A host that proves the restic repositories of other hosts from the store alone
+    description:
+    - Delivers the key, the password and the pinned host keys of each repository an entry's
+      C(cold_restore) names this host for, renders the settings of C(fundament-backup cold-restore),
+      and schedules one monitored job per entry. Installs the pinned restic of the backup role.
+    options:
+      restore_host_settings:
+        type: dict
+        required: true
+        description: The settings file of C(fundament-backup cold-restore). Bound.
+      restore_host_repositories:
+        type: dict
+        required: true
+        description: Repository to its slots and the files its secrets are delivered to. Bound.
+      restore_host_known_hosts:
+        type: list
+        elements: str
+        required: true
+        description: The providers' pinned host key lines. Bound.
+      restore_host_jobs:
+        type: list
+        elements: dict
+        required: true
+        description: The monitored job of every entry the host proves. Bound.
+      restore_host_kit_prefix:
+        type: path
+        required: true
+        description: The host kit's prefix, where the program lives. Bound.
+      restore_host_metrics_dir:
+        type: path
+        required: true
+        description: The textfile directory the jobs' outcome metrics are written to. Bound.
+      restore_host_scratch_dir:
+        type: path
+        required: true
+        description: >-
+          Where a restored file lands, on the root filesystem; removed after every run. Bound.
+      restore_host_log:
+        type: path
+        required: true
+        description: The host's own log of its runs, one line per run. Bound.

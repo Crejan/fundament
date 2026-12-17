@@ -23,6 +23,7 @@ from ._check import ANSIBLE_TAGS, ROLE, Check, ref_entity  # noqa: F401
 from .catalogue import row_key
 from .datasets import (
     backups_on,
+    cold_restores_on,
     runs_sanoid,
     scratch_datasets_on,
     scratch_shares_on,
@@ -228,6 +229,10 @@ PREDICATES: dict[str, Predicate] = {
         "A backup entry of backups.yml runs on the host, or the host states a ZFS tree "
         "snapshotted whole (`snapshot_root`).",
         lambda site, host: bool(backups_on(site, host) or runs_sanoid(site, host))),
+    "cold_restore": Predicate(
+        "A backup entry of backups.yml names the host in its `cold_restore`: the host proves "
+        "that entry's restic repository from the store's secrets alone.",
+        lambda site, host: bool(cold_restores_on(site, host))),
     # fundament.storage
     "zfs_pools": Predicate(
         "The host keeps a ZFS pool the role manages: a file-keyed one, or one it may create.",

@@ -251,7 +251,7 @@ zfs_send and preserve run without it, and where none is left the role removes
 included, and go where every entry is preserve's.
 
 `fundament-backup` verbs: `run`, `prune`, `check`, `verify`, `snapshots`, `restore`, `mount`,
-`unmount`, `unlock`, `reprovision`. The engine follows the target (restic for a repository,
+`unmount`, `unlock`, `reprovision`, `cold-restore` ([below](#cold-restore)). The engine follows the target (restic for a repository,
 zfs_send for a pool class); `engine: preserve` is stated ([below](#preserve)), and a declared one
 that does not fit is refused.
 
@@ -311,6 +311,37 @@ Traps:
 
 Not here: the provider's own setup (accounts, chroots, snapshots, authorizing the probe key); guest
 backups (virt).
+
+### Cold restore
+
+`verify` restores where the source, its snapshot and every secret already are. The disaster case
+is the other one: the source host is gone, and what is left is the repository and the store. An
+entry on the kit's restic engine names a second host in `cold_restore`
+([model/storage.md](model/storage.md)), and that host, with the role `fundament.storage.restore_host`,
+runs `fundament-backup cold-restore <entry>` on the entry's schedule:
+
+1. the repository opens with the store's key and password and the pinned host key, from this host;
+2. the newest snapshot of each chosen source is younger than the entry's `stale_after`;
+3. one small file per chosen source (a dump: the whole dump, read by the entry's
+   `verify.list_command` where it has one) is restored with `restic restore --verify`, which reads it
+   back against restic's stored hashes.
+
+It proves the repository, not the source: with nothing to compare against, the entry's own
+`verify` keeps that job. A run appends one line to `/var/lib/fundament/cold-restore.log` in the
+restore-test log's format and ends non-zero unless something was verified and nothing failed.
+The host holds its own copies of the key, the password and the host keys under
+`/etc/fundament/cold-restore`, and its settings are `/etc/fundament/cold-restore.json`: it shares
+no file with the backup role, so a host may be both. The job is `cold-restore-<entry>`, outside
+the backup role's `backup-*` namespace, and watched by the rule pack `backup`: a failed run is
+`BackupColdRestoreFailed` (30 minutes, critical) and a failed unit, one that does not happen is
+`BackupJobStale`, and no series `BackupJobMetricsMissing`.
+
+Traps: the key is the writer's (an offsite provider's account is one chroot per source), so the
+host could write; the program runs read verbs only, and a read-only key is the provider's side. The
+secrets reach the entry's host and this host, no other. A host that runs a backup entry of any
+other engine than restic is refused at load: the backup role would remove the restic and the
+program this host needs. A restic run may find the repository locked by a prune on the writer's
+host and waits for it up to `lock_wait`.
 
 ### preserve
 

@@ -75,7 +75,26 @@ groups:
 
 {% endif %}
 {% for job in entry.jobs %}
-{% set unit = 'unit="' ~ job.unit ~ '", instance="' ~ entry.host ~ '"' %}
+{% set job_host = job.host | default(entry.host) %}
+{% set unit = 'unit="' ~ job.unit ~ '", instance="' ~ job_host ~ '"' %}
+{% if job.cold | default(false) %}
+      - alert: BackupColdRestoreFailed
+        # The run happened and the proof failed. BackupJobNoRecentSuccess waits a whole
+        # stale_after, which for a monthly proof is the month the repository may have been
+        # unreadable for.
+        expr: fundament_job_last_success{ {{- unit -}} } == 0
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          runbook_url: "{{ entry.runbook }}"
+          summary: "The cold restore of backup {{ name }} failed on {{ job_host }} ({{ job.unit }})"
+          description: >-
+            The repository did not restore from the store's secrets alone: `journalctl -u
+            {{ job.unit }}` on {{ job_host }} says which of its key, its newest snapshot's age
+            or its content failed, and the host's cold-restore log has the line.
+
+{% endif %}
       - alert: BackupJobStale
         # The age of the last run, whatever its outcome.
         expr: time() - fundament_job_last_run{ {{- unit -}} } > {{ job.stale_seconds }}
@@ -84,9 +103,9 @@ groups:
           severity: critical
         annotations:
           runbook_url: "{{ entry.runbook }}"
-          summary: "The {{ job.verb }} of backup {{ name }} on {{ entry.host }} has not run in {{ job.stale_after }} ({{ job.unit }})"
+          summary: "The {{ job.verb }} of backup {{ name }} on {{ job_host }} has not run in {{ job.stale_after }} ({{ job.unit }})"
           description: >-
-            `systemctl list-timers {{ job.stem }}.timer` on {{ entry.host }} says whether the
+            `systemctl list-timers {{ job.stem }}.timer` on {{ job_host }} says whether the
             timer is armed; `journalctl -u {{ job.unit }}` has the last run.
 
       - alert: BackupJobMetricsMissing
@@ -94,16 +113,16 @@ groups:
         # being scraped.
         expr: |
           absent(fundament_job_last_run{ {{- unit -}} })
-          and on(instance) up{instance="{{ entry.host }}", job="node"} == 1
+          and on(instance) up{instance="{{ job_host }}", job="node"} == 1
         for: 1h
         labels:
           severity: warning
         annotations:
           runbook_url: "{{ entry.runbook }}"
-          summary: "The {{ job.verb }} of backup {{ name }} on {{ entry.host }} has published no run ({{ job.unit }})"
+          summary: "The {{ job.verb }} of backup {{ name }} on {{ job_host }} has published no run ({{ job.unit }})"
           description: >-
             Either it has not run since it was installed (`systemctl start --no-block
-            {{ job.unit }}` on {{ entry.host }}, or wait for its schedule) or the unit is
+            {{ job.unit }}` on {{ job_host }}, or wait for its schedule) or the unit is
             not installed at all.
 
 {% endfor %}
@@ -118,7 +137,8 @@ groups:
     rules:
 {% for name, entry in prometheus_backups.items() if entry.jobs %}
 {% for job in entry.jobs %}
-{% set unit = 'unit="' ~ job.unit ~ '", instance="' ~ entry.host ~ '"' %}
+{% set job_host = job.host | default(entry.host) %}
+{% set unit = 'unit="' ~ job.unit ~ '", instance="' ~ job_host ~ '"' %}
       - alert: BackupJobNoRecentSuccess
         # Read from the textfile series, which outlive a reboot and a reset-failed;
         # SystemdServiceFailed does not. The success series is 0 or 1, so the last success is
@@ -136,10 +156,10 @@ groups:
           severity: critical
         annotations:
           runbook_url: "{{ entry.runbook }}"
-          summary: "The {{ job.verb }} of backup {{ name }} on {{ entry.host }} runs but has not succeeded in {{ job.stale_after }} ({{ job.unit }})"
+          summary: "The {{ job.verb }} of backup {{ name }} on {{ job_host }} runs but has not succeeded in {{ job.stale_after }} ({{ job.unit }})"
           description: >-
             Its last run failed, and no run within {{ job.stale_after }} succeeded:
-            `journalctl -u {{ job.unit }}` on {{ entry.host }} says why. A reboot or
+            `journalctl -u {{ job.unit }}` on {{ job_host }} says why. A reboot or
             `systemctl reset-failed` clears the failed unit, not this; a successful run of the
             unit does (`systemctl start --no-block {{ job.unit }}`), the program run by hand
             does not.

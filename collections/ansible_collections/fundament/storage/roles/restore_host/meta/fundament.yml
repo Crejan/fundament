@@ -1,0 +1,10 @@
+---
+bound:
+- restore_host_settings
+- restore_host_repositories
+- restore_host_known_hosts
+- restore_host_jobs
+- restore_host_kit_prefix
+- restore_host_metrics_dir
+- restore_host_scratch_dir
+- restore_host_log

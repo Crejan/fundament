@@ -342,6 +342,23 @@ commit 1056218 or later (`pledge --version` names its commit; `git merge-base --
 
 [revoke-host-certificate.md](revoke-host-certificate.md).
 
+### A host can prove a restic repository it does not own
+
+Optional; a site that states nothing new gets nothing new on any host (its rendered files and the
+slots each host may read are unchanged). An entry of `backups.yml` on the restic engine may carry
+`cold_restore: {host, schedule, timeout, stale_after}` ([../storage.md#cold-restore](../storage.md#cold-restore)):
+the named host gets the role `fundament.storage.restore_host`, a copy of the repository's key
+and password (the store's `site/backup/<repository>/key` and `password`, no new slot), and a
+monthly or otherwise scheduled job that restores a file out of the repository and reads it back.
+The key is the writer's: say so in the site's own page where this host is not as trusted as the
+entry's.
+
+| File or step | Change |
+|---|---|
+| `backups.yml` | an entry's `cold_restore` block; nothing else is asked |
+| `fundament converge` of the named host | restic, the files under `/etc/fundament/cold-restore`, `/etc/fundament/cold-restore.json`, the unit and timer `cold-restore-<entry>` |
+| the metrics server | the rule `BackupColdRestoreFailed`, and the existing `backup` pack's stale rules for the new job |
+
 ## 0.7.0
 
 ### A site pins the exact release

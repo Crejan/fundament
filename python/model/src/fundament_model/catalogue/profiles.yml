@@ -231,6 +231,10 @@ profiles:
       - {role: fundament.storage.backup, phase: storage, when: backups, os: [debian, ubuntu],
          bind: backup, after: [fundament.linux.host_kit, fundament.storage.zfs_pool],
          why: "the program is a kit entry point and the pool key file must exist"}
+      # A host that owns no entry of the repository: the disaster case, from the store alone.
+      - {role: fundament.storage.restore_host, phase: storage, when: cold_restore,
+         os: [debian, ubuntu], bind: restore_host, after: [fundament.linux.host_kit],
+         why: "the program is a kit entry point"}
       # Phase service, so the export directory and the dataset are in place: the
       # node's datasets are the hypervisor profile's, in phase storage after this table's rows.
       - {role: fundament.storage.nfs_scratch, phase: service, when: nfs_scratch,

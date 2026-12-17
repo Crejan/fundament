@@ -76,13 +76,22 @@ into an appliance was.
   part of a site the pack's ([pack-part.md](pack-part.md)). A restored copy of a realm is marked
   with `params.restored_copy` on its service.
 
+## A repository from a host that owns nothing of it
+
+For an entry that names a host in `cold_restore` ([../storage.md#cold-restore](../storage.md#cold-restore)),
+that host proves on a schedule that the repository opens and gives a file back with only the
+store's secrets. By hand, on that host, as root: `fundament-backup cold-restore <entry>`; it
+ends 0 and appends an `ok` line to `/var/lib/fundament/cold-restore.log`, or ends 1 with the
+reason in the line. A restore after a real loss on that host is restic's own: the repository, the
+sftp command and the password file are in `/etc/fundament/cold-restore.json`, the key and password
+under `/etc/fundament/cold-restore`.
+
 ## What the product does not offer
 
 - A restore step for ZFS snapshots, guest backups or the appliance's configuration.
 - The IdP's dump and load programs.
 - A restore of a whole lost pool: `setup_zfs_pool` creates a pool, and datasets come back one by
   one with `--as-dataset` and a swap by hand.
-- A restore host.
 - Moving a directory archive to its server, but for a part of a site
   ([pack-part.md](pack-part.md)), and the provider side of an offsite repository (accounts, keys).
 - A backup of the controller's state (the carried `known_hosts`, the run outputs).
