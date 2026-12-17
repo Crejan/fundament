@@ -77,6 +77,16 @@
     - proxmox_guest_bridge | length > 0
     - not (ansible_check_mode and not _proxmox_interfaces.stat.exists)
 
+# The postinst of the Proxmox ifupdown2 renders the interfaces file the way Proxmox writes it
+# and leaves that as interfaces.new "for the next reboot"; pvenetcommit.service moves it over the
+# file at that boot, and the line above is gone, with the bridge and every guest that boots on it.
+# The file is this role's, so the proposal goes.
+- name: Drop the interfaces file ifupdown2 proposed
+  ansible.builtin.file:
+    path: /etc/network/interfaces.new
+    state: absent
+  when: proxmox_guest_bridge | length > 0
+
 # No dot in the name: ifupdown's glob skips such a file.
 - name: Render the guests' bridge
   ansible.builtin.template:

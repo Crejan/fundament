@@ -35,3 +35,8 @@ provider's interfaces file (`proxmox_guest_bridge`; the file ifupdown2 makes on 
 `source` line for the directory is added where there is none, and the network is reloaded before the guests start; a dry run of a host that has no ifupdown2 yet announces the line, the file not being there), the forwards keep the client's address (no masquerade of
 the reply), and the rule file holds the whole rule set, the hub firewall's default drop included, not the nat
 table alone (`proxmox_nat_persist_whole`). Proxmox's own firewall stays `none` there.
+
+Interfaces file: the postinst of Proxmox's ifupdown2 writes its own rendering of `/etc/network/interfaces` to
+`interfaces.new` and `pvenetcommit.service` moves it over the file at the next boot, which drops the `source` line
+of the guests' bridge; the role deletes `interfaces.new` after it edited the file.
+
