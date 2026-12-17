@@ -1,4 +1,27 @@
 ---
+# A license signed for another host id installs and then serves nothing, silently. The id is the
+# NIC's MAC, read from the facts of this converge: the vendor's tool is not on the host on a first
+# run, and the facts are the same in check mode. A HOST line that names no MAC (ANY, ip=, host=)
+# says nothing a NIC can contradict, and a file without a HOST line has no server id.
+- name: Refuse a license that is signed for another host id
+  vars:
+    dcv_license_server_signed_for: >-
+      {{ dcv_license_server_license
+         | regex_findall('(?im)^HOST[ \t]+[^ \t]+[ \t]+(?:ether=)?([0-9a-f]{12})(?![0-9a-z])')
+         | map('lower') | list }}
+    dcv_license_server_macs: >-
+      {{ ansible_facts | dict2items | selectattr('value.macaddress', 'defined')
+         | map(attribute='value.macaddress') | map('lower') | map('replace', ':', '')
+         | reject('equalto', '000000000000') | unique | list }}
+  ansible.builtin.assert:
+    that: dcv_license_server_signed_for | difference(dcv_license_server_macs) | length == 0
+    fail_msg: >-
+      Refusing the license: it is signed for host id {{ dcv_license_server_signed_for | join(', ') }},
+      this host's NICs carry {{ dcv_license_server_macs | join(', ') | default('no MAC', true) }}.
+      The daemon would start and refuse every checkout. Give the host's port the licensed MAC
+      in the model, or install the license signed for this host.
+    quiet: true
+
 - name: Create the rlm group
   ansible.builtin.group:
     name: "{{ dcv_license_server_user }}"
