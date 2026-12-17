@@ -135,18 +135,66 @@ Rule packs: `node`, `watchdog`, `jobs`, `backup` (the last two generated from `j
   `modules-load.d`, firewalld rules through `firewall-cmd`, reconcile durations are integer
   seconds. The collection needs no controller collection beyond ansible-core.
 
-## What was validated
+## Validation record
 
-Rendering and syntax checks only, on a copy of the fixture with every service declared:
-`bound_values` ran for every role and the templates rendered under `StrictUndefined`.
+*Reference.*
 
-| Validated by | What |
-|---|---|
-| `promtool check config --syntax-only` | `prometheus.yml` |
-| `amtool check-config` | `alertmanager.yml`; its template glob matched nothing there, so the mail template was not parsed |
-| rendered, YAML parsed | the other `.yml` templates |
-| rendered only | the mail template, units, timers, shell wrappers, the JSON settings, `grafana.ini`, `ups.conf` |
-| not rendered | `psu_exporter/modules-load.conf.j2` (a task variable) |
+Run on 2026-12-17 in the agent guest, at `agent/main` b0269771 with the fix that this record
+found (the `certificates` pack was missing from `prometheus_shipped_packs`). Valid until a
+template or a rule pack of the collection, or a binding that feeds one, changes.
+
+**What ran.** A copy of the fixture site `example` with every service the roles key on declared
+(`alerting`, `dashboards`, `log-store`, `log-source`, `ups`, `approval-broker`, `gpu-exporter`,
+`topology-exporter`, besides the fixture's `prometheus` and `syslog`). Per host, the model's
+resolved inputs of each observability role (secrets as a placeholder) went to ansible-core
+2.21.5's `template` module against the role's own templates, a pass with the distribution fact
+`Debian` and a pass with `Ubuntu`. All 77 template files of the 18 roles rendered, none under
+`ignore_errors`. Of those, the 19 rule packs, `prometheus.yml` and `alertmanager.yml` went to
+the vendors' tools; the rest was parsed or syntax checked as below.
+
+| Checked by | What | Result |
+|---|---|---|
+| `promtool` 3.2.1 (the role's pin; sha256 of the release archive equal to `prometheus_release`) `check rules` | the 19 rule packs, 141 rules | pass; `backup` and `jobs` carry duplicate-rule lint warnings, see below |
+| `promtool` 2.53.3 (Debian 13) `check rules` | the same 19 | the same result |
+| `promtool` 3.2.1 `check config` | `prometheus.yml` with the 19 rendered packs as its rule files | pass |
+| `amtool` 0.28.1 (Debian 13 package, equal to `alertmanager_release`) `check-config` | `alertmanager.yml` with the mail template in its template directory: 5 receivers, 3 inhibit rules, 1 template parsed | pass |
+| YAML and JSON parse | the other `.yml` and `.json` templates (loki, promtail, grafana provisioning, the JSON settings) | pass |
+| `bash -n` | the collectors and the shell wrappers | pass |
+| `systemd-analyze verify` 257.13, syntax only | the units and timers; a missing executable is not judged, the guest has none of them | no syntax finding |
+| rendered only | `grafana.ini`, `ups.conf` and the other NUT files, sshd and rsyslog drop-ins, `tmpfiles.conf`, `authorized_keys`, the mail template as text | no check by a tool |
+
+Both versions of `promtool` flag duplicate rules in `backup` and `jobs` (6 and 3): the packs
+write one alert per entry with the same name and labels and tell them apart in the expression.
+The lint is a warning (exit 0 without `--lint-fatal`), which is what the role's `validate`
+runs, so the deployment passes; the packs stay as they are.
+
+**Found and fixed.** The `certificates` pack had a template and was active on the fixture, but
+`prometheus_shipped_packs` did not name it, so the role reported nothing and rendered nothing:
+no expiry alert reached a server. The list names it now, and a test holds that every template
+of the role is on the list.
+
+**What has run on a host.** The earlier sentence that no play has run no longer holds. The
+trial host (a Debian 13 machine of the guest) ran the whole hub play of one site from a fresh
+machine to its end, the real run exit 0 with `failed=0`, a check run and a second real run
+after it. Their recaps name two roles of this collection: the `node_exporter` collector
+priming (reports `changed` on every run) and `package_inventory`. They do not say which other
+roles of the collection the hub's model selects, so what ran of the rest is not recorded here.
+No site has been converged with the metrics, alerting, dashboard or log hubs on it, as far as
+the closed trial host beads record.
+
+**Not verified anywhere.** Nothing of this was run on a host unless named above:
+
+- every task and handler of the hub roles (`prometheus`, `alertmanager`, `grafana`, `loki`,
+  `log_aggregator`, `log_pull`, `promtail`, `vuln_scan`, `topology_exporter`), including the
+  installation of the release binaries and the reload and restart waits;
+- the chat and issue bridges (`alert-zulip-webhook`, `alert-github-webhook`): their units and
+  settings are rendered and the units syntax checked, the programs have not run against a chat
+  server or an issue tracker;
+- the UPS programs and `nut`'s decision timer: no UPS, no SNMP agent, no halt;
+- the `diag` install and its forced command on a host;
+- `loki` and `promtail` configurations, `grafana.ini`: no tool of theirs read them;
+- the rule packs against live series: a few packs have `promtool test rules` cases in the
+  tests, most have none; `promtool check rules` reads syntax and expressions, not behaviour.
 
 ## Traps
 
