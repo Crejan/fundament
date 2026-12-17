@@ -82,15 +82,17 @@ def imports_of(path: str) -> set[str]:
     return found
 
 
-def closure(tests: tuple[str, ...]) -> set[str]:
+def closure(tests: tuple[str, ...], stops_at: list[str] | None = None) -> set[str]:
     """Every repository file the given test files import, directly or through what they import:
     what a run of them loads from the code, whether or not a call reaches it. What it cannot see
-    (a module named by a string, a data file opened at run time) is `areas` in landing.toml."""
+    (a module named by a string, a data file opened at run time) is `areas` in landing.toml. A
+    file that matches `stops_at` is left out with what only it imports: the group names there
+    what its cases read."""
     seen: set[str] = set()
     todo = [path for path in tests if (ROOT / path).is_file()]
     while todo:
         path = todo.pop()
-        if path in seen:
+        if path in seen or matches(path, stops_at or []):
             continue
         seen.add(path)
         todo += sorted(imports_of(path) - seen)
@@ -105,7 +107,7 @@ def select(rules: dict, changed: list[str]) -> tuple[str | None, dict[str, str],
     changed = [path for path in changed if not matches(path, rules["inert"])]
     joined: dict[str, str] = {}
     for name, group in rules["groups"].items():
-        loaded = closure(tuple(group["tests"])) if changed else set()
+        loaded = closure(tuple(group["tests"]), group.get("stops_at")) if changed else set()
         hit = next((path for path in changed
                     if matches(path, group["areas"]) or path in group["tests"]
                     or path in loaded), None)

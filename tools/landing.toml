@@ -8,6 +8,15 @@
 # module or plugin loaded by name, a file a subprocess runs. The rest of the groups is left to
 # the full check, and the program says which.
 
+# A group may say `stops_at`: paths the import search does not enter for it. The model package is
+# imported whole by `import fundament_model`, so a change to any model file joins every group whose
+# tests import the model, however little of it the cases run. A group that stops at the model
+# joins for the model modules its `areas` name, which are the ones its tests import (a fixture
+# site is loaded by `loader.py`, an input is derived by the module that is named). What any other
+# model file breaks, a load of a fixture site or a derivation, is red in the model's own tests,
+# which run at every landing over the same fixture sites, and in the group of the derivation that
+# reads it. The full check runs the groups whole.
+
 # The wall time the landing set is held to, in seconds. The program prints its run against it;
 # nothing fails on it.
 budget_seconds = 90
@@ -177,7 +186,11 @@ tests = [
 # cloud.provision against a stub of the providers: it copies fundament.core and fundament.cloud
 # and runs ansible-playbook directly.
 [groups.live_provision]
+stops_at = ["python/model/*"]
 areas = [
+    "python/model/src/fundament_model/cloud.py",
+    "python/model/src/fundament_model/controller_reads.py",
+    "python/model/src/fundament_model/loader.py",
     "collections/ansible_collections/fundament/core/*",
     "collections/ansible_collections/fundament/cloud/plugins/*",
     "collections/ansible_collections/fundament/cloud/playbooks/provision.yml",
@@ -190,7 +203,10 @@ tests = [
 ]
 
 [groups.live_offboard]
+stops_at = ["python/model/*"]
 areas = [
+    "python/model/src/fundament_model/leaver.py",
+    "python/model/src/fundament_model/loader.py",
     "collections/ansible_collections/fundament/core/plugins/*",
     "collections/ansible_collections/fundament/identity/plugins/*",
     "collections/ansible_collections/fundament/identity/playbooks/*",
@@ -231,7 +247,9 @@ tests = [
     "tests/model/test_model_hub_rules.py",
 ]
 
+# The callback's output on plays of its own: no case loads a site, so no model file is named.
 [groups.live_compact_output]
+stops_at = ["python/model/*"]
 areas = [
     "python/cli/src/fundament_cli/__init__.py",
     "python/cli/src/fundament_cli/utf8.py",
@@ -272,7 +290,9 @@ tests = [
 
 # Imports the stand-ins of test_check_mode_runs.py.
 [groups.live_host_facts]
+stops_at = ["python/model/*"]
 areas = [
+    "python/model/src/fundament_model/entities.py",
     "collections/ansible_collections/fundament/network/roles/ikev2_responder/*",
     "collections/ansible_collections/fundament/network/roles/mesh_peer/*",
     "collections/ansible_collections/fundament/virt/roles/container_state_datasets/*",
@@ -328,7 +348,11 @@ tests = [
 ]
 
 [groups.live_local_accounts]
+stops_at = ["python/model/*"]
 areas = [
+    "python/model/src/fundament_model/bindings.py",
+    "python/model/src/fundament_model/entities.py",
+    "python/model/src/fundament_model/loader.py",
     "collections/ansible_collections/fundament/linux/roles/local_accounts/*",
     "tests/core/stand_in_host.py",
 ]
@@ -376,6 +400,7 @@ areas = [
 ]
 tests = [
     "tests/network/test_ikev2_revocation.py",
+    "tests/network/test_ikev2_responder_waits.py",
 ]
 
 # Real processes and signals: a held script opens the store once and closes it at every end.

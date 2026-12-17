@@ -43,6 +43,13 @@ def test_a_change_runs_every_test_that_reads_what_it_changed(run_tool):
     assert done.returncode == 0, done.stderr
     ran = [line.split()[2] for line in done.stdout.splitlines() if line.startswith("landing: ran ")]
     assert "inventory_projection" in ran
+    # A group that stops at the model joins for the model modules it names and no other: the
+    # offboarding reads the leaver's ends and the loader, the compact output reads no model.
+    assert not {"live_offboard", "live_provision", "live_compact_output"} & set(ran)
+    done = run_tool("landing.py", "--plan", "--paths",
+                    "python/model/src/fundament_model/leaver.py")
+    assert "landing: ran live_offboard" in done.stdout
+    assert "landing: ran live_compact_output" not in done.stdout
     # A change to a file no test imports or opens joins nothing by the closure.
     done = run_tool("landing.py", "--plan", "--paths", "tools/probe/README.md")
     assert "landing: ran inventory_projection" not in done.stdout
