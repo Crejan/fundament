@@ -187,7 +187,7 @@ def test_a_foreign_row_is_refused(copy, row, problem):
     ("from: staff, to: {segment: admin}, action: allow, at: [moon]", "at is a list of"),
     ("from: staff, to: {foreign: partner}, action: deny, at: [host]", "it renders nowhere"),
     ("from: staff, to: {service: wiki}, action: allow, ports: [{proto: tcp, port: 1}]",
-     "ports narrow a flow to a segment, a class, an interface, a foreign row"),
+     "a service says its own"),
     ("from: staff, to: {segment: admin}, action: allow, ports: [{proto: tcp}]", "extra ports 0"),
     # opnsense-rules
     ("from: staff, to: {multicast: 192.0.2.1}, action: allow", "is no multicast group"),

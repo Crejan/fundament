@@ -15,6 +15,7 @@ from .entities import (
     AT_HOST,
     AT_ROUTER,
     CLASS_INTERFACE,
+    FENCED,
     FLOW_PLACES,
     ORDERS,
     SITE_CALLERS,
@@ -27,10 +28,11 @@ from .entities import (
     SourceGroup,
 )
 from .errors import ModelError
+from .policy import outbound
 from .query import providers
 from .relations import NARROWING
 from .resolve import Address, router
-from .sources import ref_sources
+from .sources import leaves, ref_sources
 
 
 def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, ...],
@@ -77,8 +79,7 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
                               note=c.text(raw, "note", where, default=None), **narrowing))
             if source.kind == "foreign" and target.kind == "foreign":
                 c.add(f"{where}: from a foreign row to a foreign row crosses nothing of the site")
-            if flows[-1].at == (AT_HOST,) and target.kind in ("foreign", "internet",
-                                                               "multicast", "fqdn"):
+            if flows[-1].at == (AT_HOST,) and target.kind in ("foreign", "multicast", "fqdn"):
                 c.add(f"{where}: at host, but no host's firewall sees traffic toward "
                       f"{target.name}; it renders nowhere")
     for name, raw in table(c, data, "command_callers", "policy.yml"):
@@ -120,15 +121,16 @@ def _places(c: Check, raw: dict, where: str, source: Ref | None) -> tuple[str, .
 
 
 def _flow_ports(c: Check, raw: dict, target: Ref | None, where: str) -> tuple[FlowPort, ...]:
-    """`ports`, a flow to a whole segment, a class, an interface, a foreign row, a
-    multicast group or a host name narrowed; a service has its endpoints for that."""
+    """`ports`, a flow to a whole segment, a class, an interface, the internet, a foreign
+    row, a multicast group or a host name narrowed; a service has its endpoints for that."""
     if "ports" not in raw:
         return ()
     if target is not None and target.kind not in ("segment", "class", "interface",
-                                                  CLASS_INTERFACE, "foreign", "multicast",
-                                                  "fqdn"):
-        c.add(f"{where}: ports narrow a flow to a segment, a class, an interface, a foreign "
-              f"row, a multicast group or a host name; a {target.kind} says its own")
+                                                  CLASS_INTERFACE, "internet", "foreign",
+                                                  "multicast", "fqdn"):
+        c.add(f"{where}: ports narrow a flow to a segment, a class, an interface, the "
+              f"internet, a foreign row, a multicast group or a host name; a {target.kind} "
+              "says its own")
         return ()
     rows = raw["ports"]
     if not isinstance(rows, list) or not rows:
@@ -235,9 +237,25 @@ def validate_policy(c: Check, site: Site) -> None:
         check_ref(c, site, flow.target, f"flow {flow.name} to")
         if len(c.problems) == before:
             _check_narrowing(c, site, flow)
+            _check_host_internet(c, site, flow)
     _controller(c, site)
     for name, ref in site.command_callers.items():
         _inside_admin(c, site, ref, f"policy.yml command_callers {name}")
+
+
+def _check_host_internet(c: Check, site: Site, flow: Flow) -> None:
+    """`at: [host]` toward the internet renders at the outbound rules of a fenced source, so
+    some host the flow starts at is fenced."""
+    if flow.at != (AT_HOST,) or flow.target.kind != "internet":
+        return
+    try:
+        starts = [leaf.name.partition("/")[0] for leaf in leaves(site, flow.source)
+                  if leaf.kind in ("host", "address")]
+    except ModelError:
+        return  # a group cycle, reported above
+    if not any(h in site.hosts and outbound(site, h) == FENCED for h in starts):
+        c.add(f"flow {flow.name}: at host toward the internet renders only at a fenced "
+              "source's outbound rules; no host it starts at states outbound: fenced")
 
 
 def _check_narrowing(c: Check, site: Site, flow: Flow) -> None:

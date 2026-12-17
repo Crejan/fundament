@@ -38,6 +38,7 @@ from .entities import (
     LEAVER_ASKS,
     MANAGED,
     NO_CLIENT,
+    OUTBOUND,
     PHASES,
     PRESENCE,
     RATE_CLASSES,
@@ -80,7 +81,7 @@ TYPE_KEYS = ("units", "monitoring", "exports", "leases", "boot_files", "params",
              "client_endpoints", "user_text", "user_rights", "leaver")
 CLASS_KEYS = ("kinds", "implies", "guests", "secrets", "grants", "command_accounts",
               "observability", "encrypted", "presence", "realm", "directory_client", "accounts",
-              "kernel", "resolver", "entitlements", "shared_slots")
+              "kernel", "resolver", "entitlements", "shared_slots", "outbound")
 
 
 # The service name in a call and in the principal `<name>@<host>`: a model slug may start
@@ -444,7 +445,8 @@ def _classes(c: Check, data: object, where: str) -> dict[str, HostClass]:
                                     choices=(NO_CLIENT,)),
             shared_slots=_class_pointers(c, spec, here),
             kernel=kernel_block(c, spec.get("kernel"), here, ("flavour", "cmdline")),
-            resolver=c.text(spec, "resolver", here, default=None, pattern=NAME))
+            resolver=c.text(spec, "resolver", here, default=None, pattern=NAME),
+            outbound=c.text(spec, "outbound", here, default=None, choices=OUTBOUND))
     return out
 
 

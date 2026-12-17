@@ -464,6 +464,9 @@ container or VM `placement`, `note` ([notes](../doc/model/index.md#notes-on-entr
   kind, and with `away` where that bridge is over no single Ethernet port of the table.
 - `disposable` (default false): rebuilt rather than repaired; converged
   without a confirmation.
+- `outbound: fenced` (host or class; absent: open): the host's outbound default is drop and it
+  may open what a rendered flow from it states (`policy.flows_from`, `policy.outbound`); a flow
+  to `internet` takes `ports`; `egress-<segment>` is not in the set.
 - `bios`: the host's BIOS policy, keys `boot_mode`, `secure_boot`,
   `virtualization`, `iommu`, `sriov`, `hyperthreading`, `c_states`,
   `power_on_ac`, `wake_on_lan`, `pxe_boot`, `tpm`; needs `hardware`, and
@@ -900,7 +903,8 @@ types): `flows_to(site, host)` gives the host's inbound set (flows to a
 service it provides, narrowed to its endpoints, flows to a segment it is on,
 and flows to one of its interfaces, which set `Rule.interface` and match
 the interface's addresses or, without one, the interface alone); a guest's
-set is the same. `flows_between_segments` gives the appliance's set (only
+set is the same. `flows_from(site, host)` is a fenced host's outbound set, read from the
+same flows at their source. `flows_between_segments` gives the appliance's set (only
 traffic that enters one routed segment and leaves into another, or leaves
 for the internet, keyed by the ingress segment). Rules sort by order class,
 then deny and reject before allow, then the order the flows are written in; a

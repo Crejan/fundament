@@ -20,3 +20,21 @@ No flow reaches this host.
 
 {{ rules.nat | table([("kind", "Kind"), ("segment", "Segment", "segment"), ("match", "Match"), ("to", "To")], link) }}
 {% endif %}
+{% if rules.outbound %}
+
+## Outbound
+
+This host states `outbound: fenced`: its outbound default is drop, and it may open what a flow
+from it states, the segment's own egress default left out.
+{% if rules.outbound.state %}
+
+Not enforced: {{ rules.outbound.state }}.
+{% endif %}
+{% if rules.outbound.rules %}
+
+{{ rules.outbound.rules | table([("flow", "Flow", "flow"), ("action", "Action"), ("family", "Family"), ("proto", "Proto"), ("ports", "Ports"), ("sources", "From"), ("destinations", "To"), ("order", "Order"), ("source", "Source")], link) }}
+{% else %}
+
+No flow starts at this host: it reaches nothing.
+{% endif %}
+{% endif %}

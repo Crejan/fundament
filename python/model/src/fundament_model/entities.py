@@ -115,6 +115,10 @@ KERBEROS_SEC = NFS_SEC - {"sys"}
 XPRTSEC = frozenset({"none", "tls", "mtls"})
 GROUP_TIERS = frozenset({"role", "entitlement", "builtin"})
 PRESENCE = frozenset({"always", "on-demand", "ephemeral"})
+# `outbound: fenced`: the host's outbound default is drop and it may open what a rendered
+# flow from it states; absent, outbound is open.
+FENCED = "fenced"
+OUTBOUND = frozenset({FENCED})
 MAINTENANCE_SCOPES = frozenset({"security", "all"})
 RECEIVER_KINDS = frozenset({"chat", "mail", "issues"})
 # The diag dispatcher's core nouns on every host that carries it (observability/diag.md 2),
@@ -399,6 +403,7 @@ class HostClass:
     site: bool = False  # `catalogue._merge` sets it: a site's class outranks a product's
     # The DNS service its hosts use, a `dns` service or a mesh provider with `dns`.
     resolver: str | None = None
+    outbound: str | None = None  # `fenced`: see FENCED
 
 
 @dataclass(frozen=True)
@@ -783,6 +788,7 @@ class Host:
     # A Proxmox node that holds a subscription: its key is the host's slot, and the node reads
     # the enterprise repository instead of the free one. Money is the site's to state.
     subscription: bool = False
+    outbound: str | None = None  # `fenced`: see FENCED; None: its classes', else open
     # The part of the site the host file belongs to (`part: <name>`): the site's load leaves
     # the host out, that part's load takes it; None: the site's own.
     part: str | None = None

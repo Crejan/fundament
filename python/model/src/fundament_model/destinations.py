@@ -61,8 +61,8 @@ def host_dests(site: Site, host: str, segments: list[str] | None, ports: PortRan
 
 
 def flow_ports(flow: Flow) -> tuple[FlowPort, ...]:
-    """What a flow to a segment, a foreign row, a group or a name admits; no narrowing is
-    every port."""
+    """What a flow to a segment, the internet, a foreign row, a group or a name admits; no
+    narrowing is every port."""
     return flow.ports or (FlowPort("any", None),)
 
 
@@ -169,7 +169,8 @@ def destinations(site: Site, flow: Flow) -> list[Dest]:
                 out += host_dests(site, host, segs, ep.ports, ep.proto, ep.icmp_types)
         return out + _forwarded(site, flow)
     if target.kind == "internet":
-        return [Dest(INTERNET, net, None, "any", None) for net in (ANY4, ANY6)]
+        return [Dest(INTERNET, net, p.ports, p.proto, None, p.icmp_types)
+                for net in (ANY4, ANY6) for p in flow_ports(flow)]
     if target.kind == "interface":
         host, _, name = target.name.partition("/")
         return interface_dests(site, flow, host, name)

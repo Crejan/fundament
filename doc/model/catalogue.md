@@ -118,6 +118,7 @@ flowchart LR
 | `shared_slots` | slot key to `site/` ref: the hosts of the class take that one value in place of the site's `shared_slots`, as a module signing key of their own ([secrets.md#pointers](secrets.md#pointers)) |
 | `encrypted` | a host of the class installs onto an encrypted layout (`operations.install_layout`, [operations.md#install-layout](operations.md#install-layout)); the class must declare the host slot `disk-passphrase` with generator `password` |
 | `presence` | `always`, `on-demand` or `ephemeral` ([operations.md#presence](operations.md#presence)); the host's own wins, then its listed classes, then the implied ones |
+| `outbound` | `fenced`: its hosts' outbound default is drop, and they may open what a flow from them states ([policy.md#outbound](policy.md#outbound)); a host with the word itself is the same, absent is open |
 | `resolver` | the `dns` service or mesh provider its hosts use, under the host's own ([services.md#several-dns-services-one-choice](services.md#several-dns-services-one-choice)) |
 | `kernel` | `{flavour, cmdline}`, a level of the host's kernel block, product classes below site classes ([../linux.md#the-kernel-block](../linux.md#the-kernel-block)) |
 | `secrets` | slots in namespace `host` (one per host of the class) or `site` (one while the class has a host) ([secrets.md](secrets.md)) |

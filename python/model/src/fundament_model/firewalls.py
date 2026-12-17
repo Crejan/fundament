@@ -9,10 +9,12 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from .derived import NODE_FIREWALL
-from .entities import Site
+from .derived import NODE_FIREWALL, rendered_flows
+from .destinations import destinations as destinations_of
+from .entities import FQDN, GUEST_KINDS, Site
 from .masquerade import host_rules
 from .memo import per_site
+from .policy import fenced_hosts, flows_from, own_sources
 from .profile_table import Param, level_values, role_list
 from .query import expand_classes, hypervisor
 
@@ -47,6 +49,32 @@ def firewall_role(site: Site, host: str) -> str | None:
         return found
     node = {r.role for r in role_list(site, h.placement.parent)}
     return next((r for r in GUEST_WRITERS if r in node), None)
+
+
+@per_site
+def egress_role(site: Site, host: str) -> str | None:
+    """The role that writes a fenced host's outbound fence: the node's firewall for a guest
+    (container or VM) of a Proxmox node that runs it, outside the guest, so the guest's own
+    root cannot lift it. None: nothing enforces the fence (an Incus host or guest, a machine,
+    a cloud VM, an appliance)."""
+    h = site.hosts[host]
+    if h.parked or h.kind not in GUEST_KINDS or h.placement is None:
+        return None
+    node = {r.role for r in role_list(site, h.placement.parent)}
+    return NODE_WRITER if NODE_WRITER in node else None
+
+
+def egress_off(site: Site, host: str) -> tuple[str, str, Param] | None:
+    """(node, option, value) where the node of a fenced guest is switched short of the
+    datacenter level: its guest file is written but not live. None where it is live or no
+    role writes it."""
+    if egress_role(site, host) is None:
+        return None
+    node = site.hosts[host].placement.parent
+    found = level_values(site, node)[0].get(NODE_ENABLE)
+    if found is None or found.value in NODE_LEVELS_ON:
+        return None
+    return node, NODE_ENABLE, found
 
 
 def _off(site: Site, host: str) -> tuple[str, Param] | None:
@@ -135,7 +163,37 @@ def firewall_findings(site: Site) -> list[str]:
         off[(_setter(site, host, param.level, key), key, value)].append(host)
     return [f"{who} sets the firewall off ({key} {value}): {len(hosts)} hosts "
             f"({', '.join(hosts)}), the rules the model renders for them are not enforced"
-            for (who, key, value), hosts in sorted(off.items())] + out
+            for (who, key, value), hosts in sorted(off.items())] + out + outbound_findings(site)
+
+
+def outbound_findings(site: Site) -> list[str]:
+    """What the model renders for a fenced host and nothing enforces: a host no role writes an
+    outbound fence for, a flow to a host name (no host-side form), a guest whose node's
+    firewall is short of the datacenter level (its guest file is not live)."""
+    out = []
+    off: dict[tuple[str, str, str], list[str]] = defaultdict(list)
+    names: dict[str, tuple[str, list[str]]] = {}
+    for host in fenced_hosts(site):
+        h = site.hosts[host]
+        if h.parked or h.kind == "device":
+            continue
+        for flow in rendered_flows(site):
+            if flow.target.kind == FQDN and "host" in flow.at and own_sources(
+                    site, flow, host, destinations_of(site, flow)):
+                names.setdefault(flow.name, (flow.target.name, []))[1].append(host)
+        if egress_role(site, host) is None:
+            out.append(f"host {host}: no role writes its outbound fence; the "
+                       f"{len(flows_from(site, host))} rules the model renders for it are not "
+                       "enforced, and policy.lock leaves them out")
+        elif (found := egress_off(site, host)) is not None:
+            node, key, param = found
+            off[(_setter(site, node, param.level, key), key, str(param.value))].append(host)
+    return out + [f"flow {flow}: toward the host name {name} has no host-side form; the fenced "
+                  f"hosts {', '.join(hosts)} do not reach it"
+                  for flow, (name, hosts) in sorted(names.items())] + [
+        f"{who} sets the firewall off ({key} {value}): {len(hosts)} fenced guests "
+        f"({', '.join(hosts)}), the outbound rules the model renders for them are not enforced"
+        for (who, key, value), hosts in sorted(off.items())]
 
 
 def _nets(values: Any) -> list[Any]:

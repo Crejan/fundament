@@ -349,7 +349,9 @@ family, which has no consumer.
 [virt.md](virt.md) checks a guest's `pci` against it). `kernel` (a block, also on a class, a CPU row and a hardware row; [../linux.md#boot](../linux.md#boot)), `kernel_hold`,
 `network_managed` and `disposable` are read by the base and enroll areas;
 their meaning is the README's. `subscription` states that a Proxmox node holds a subscription
-([../virt.md#a-subscription](../virt.md#a-subscription)). `params` (the host's role values, any
+([../virt.md#a-subscription](../virt.md#a-subscription)). `outbound: fenced` (also a class's)
+states that the host's outbound default is drop and only what a flow from it states is open
+([policy.md#outbound](policy.md#outbound)); absent, it is open. `params` (the host's role values, any
 option its roles declare and no binding writes, the first level) is
 [roles.md#parameter-values](roles.md#parameter-values);
 `login`, `reach`, `parked` and `planned` are

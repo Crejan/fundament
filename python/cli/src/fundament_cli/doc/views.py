@@ -37,10 +37,10 @@ from fundament_model import (
 from fundament_model.bindings import Refusal, bind_opnsense_converge, smart_alerted, smart_scraped
 from fundament_model.derived import ADMITS, APPLIED, COVERED, OFF, implicit_flows
 from fundament_model.edge import is_proxy, publications
-from fundament_model.entities import AT_HOST, Flow, Ref, Site
+from fundament_model.entities import AT_HOST, FENCED, Flow, Ref, Site
 from fundament_model.entitlements import entitlement_hosts, entitlements, gate_groups
 from fundament_model.errors import ModelError
-from fundament_model.firewalls import firewall_off, firewall_role
+from fundament_model.firewalls import egress_off, egress_role, firewall_off, firewall_role
 from fundament_model.holders import NARROWS, WIDENS, held_rows
 from fundament_model.holds import role_holds
 from fundament_model.hosted import hosted_ldap, person_alias, shared_client, shared_client_ref
@@ -54,7 +54,8 @@ from fundament_model.people import (
     hosted_client,
     without_directory_client,
 )
-from fundament_model.policy import routed_segments
+from fundament_model.policy import flows_from, routed_segments
+from fundament_model.policy import outbound as host_outbound
 from fundament_model.policy_lock import enforced_at
 from fundament_model.query import share_clients
 from fundament_model.sources import ref_sources
@@ -262,10 +263,14 @@ def enforced_text(at: dict[str, list[str]] | None, link: Linker) -> str:
     """Where a flow's rules are enforced, by `policy_lock.enforced_at`; `nowhere` where no
     written firewall that is on holds one, whatever the flow's `at` asks for."""
     routers, hosts = (at or {}).get("router", []), (at or {}).get("host", [])
+    fenced = (at or {}).get("out", [])
     parts = [f"router {link.many('host', routers)}"] if routers else []
     if hosts:
         parts.append(f"host {link.many('host', hosts)}" if len(hosts) <= AT_HOSTS
                      else f"{len(hosts)} hosts")
+    if fenced:
+        parts.append(f"outbound {link.many('host', fenced)}" if len(fenced) <= AT_HOSTS
+                     else f"outbound {len(fenced)} hosts")
     return "; ".join(parts) or "nowhere"
 
 
@@ -577,6 +582,7 @@ def host_page(site: Site, name: str, link: Linker) -> dict[str, Any]:
         "backups": [{"name": b.name, "source": backup_from(b, link), "target": backup_to(b),
                      "schedule": b.schedule} for b in backups_on(site, name)],
         "firewall": name in (pages := firewall_hosts(site))[0] or name in pages[1],
+        "fenced": host_outbound(site, name) == FENCED,
         "unenforced": firewall_state(site, name),
         "vulnerabilities": [{"scanner": s, "file": f} for s, f in findings_files(site, name)],
         "smart": _smart_row(site, name) if any(r.role == SMART_ROLE for r in roles) else "",
@@ -651,7 +657,24 @@ def host_rules(site: Site, host: str) -> dict[str, Any]:
              "to": n.out_interface or "" if n.kind == "masquerade"
              else f"{n.to_address}:{n.to_port}"
              + (f" as {n.translated}" if n.translated else "")} for n in nat(site, host)]
-    return {"rules": rules, "nat": nats}
+    return {"rules": rules, "nat": nats, "outbound": _outbound_rules(site, host)}
+
+
+def _outbound_rules(site: Site, host: str) -> dict[str, Any] | None:
+    """A fenced host's outbound set and why it is not enforced; None for an unfenced host."""
+    if host_outbound(site, host) != FENCED:
+        return None
+    if egress_role(site, host) is None:
+        state = "no role writes this host's outbound fence; `policy.lock` leaves these rules out"
+    else:
+        state = ("the node's firewall is short of the datacenter level, so the guest's file is "
+                 "not live; `policy.lock` holds these rules and an `out` `firewall off` line"
+                 if egress_off(site, host) is not None else "")
+    return {"state": state, "rules": [
+        {"flow": r.flow, "action": r.action, "family": r.family, "proto": r.proto,
+         "ports": str(r.ports) if r.ports else "", "sources": ", ".join(r.sources),
+         "destinations": "internet" if r.exclude else ", ".join(r.destinations),
+         "order": r.order, "source": source_text(r.origin)} for r in flows_from(site, host)]}
 
 
 def firewall_hosts(site: Site) -> tuple[list[str], list[str]]:

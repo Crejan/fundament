@@ -22,6 +22,7 @@ from .entities import (
     INTERFACE_ROLES,
     INTERFACE_TYPES,
     MANAGED,
+    OUTBOUND,
     PRESENCE,
     SEGMENT_ROLES,
     TUNNEL_TYPES,
@@ -554,7 +555,7 @@ HOST_KEYS = ("classes", "hardware", "interfaces", "names", "placement", "routes"
              "default_route", "accept_ra", "passthrough", "kernel_hold", "network_managed",
              "disposable", "bios", "presence", "secrets", "params", "login", "reach", "parked",
              "planned", "os", "kernel", "console", "resolver", "realm", "serial", "board_serial",
-             "note", "roaming_uplink", "subscription", "part")
+             "note", "roaming_uplink", "subscription", "outbound", "part")
 
 
 def host_of(c: Check, name: str, path: Path) -> Host | None:
@@ -623,6 +624,7 @@ def host_of(c: Check, name: str, path: Path) -> Host | None:
         disposable=c.flag(data, "disposable", where),
         bios=bios_of(c, data.get("bios"), where),
         presence=c.text(data, "presence", where, default=None, choices=PRESENCE),
+        outbound=c.text(data, "outbound", where, default=None, choices=OUTBOUND),
         secrets=pointers_of(c, data.get("secrets"), where),
         params=_params(c, data.get("params"), where),
         kernel=kernel_block(c, data.get("kernel"), where,

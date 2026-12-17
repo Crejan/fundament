@@ -26,6 +26,7 @@ from .destinations import (
     destinations,
     flow_sources,
     forward_prefixes,
+    host_sources,
     interface_dests,
     segment_dests,
 )
@@ -35,6 +36,8 @@ from .entities import (
     AT_HOST,
     AT_ROUTER,
     CLASS_INTERFACE,
+    FENCED,
+    FQDN,
     ICMP_FAMILY,
     INTERNET,
     MULTICAST,
@@ -52,10 +55,18 @@ from .errors import ModelError
 from .hostnet import default_interface, default_of
 from .memo import per_site
 from .meshnet import seen_by
-from .query import endpoint_segments, providers
+from .query import endpoint_segments, expand_classes, providers
 from .relations import atoms, within
 from .resolve import Address, host_addresses, router, site_addresses
-from .sources import Network, Source, peer_entries, peer_networks, ref_sources
+from .sources import (
+    Network,
+    Source,
+    leaf_sources,
+    leaves,
+    peer_entries,
+    peer_networks,
+    ref_sources,
+)
 
 # DHCPDISCOVER and DHCPREQUEST before a lease: RFC 2131 4.1, the client has no address yet.
 UNSPECIFIED = "0.0.0.0/32"
@@ -258,6 +269,61 @@ def flows_to(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> li
         if flow.origin == DHCP_ORIGIN:
             found = [r for r in found if r.family == 4] + _broadcast(site, host, flow, found)
         rules += found
+    return _ordered(site, rules)
+
+
+def outbound(site: Site, host: str) -> str | None:
+    """`fenced` where the host's file says so, else where a class it carries does (declared
+    before implied); None: its outbound is open."""
+    if host not in site.hosts:
+        raise ModelError([f"no host {host} in site {site.info.name}"])
+    h = site.hosts[host]
+    if h.outbound is not None:
+        return h.outbound
+    cat = site.catalogue
+    return next((cat.classes[c].outbound for c in sorted(expand_classes(cat, h.classes))
+                 if c in cat.classes and cat.classes[c].outbound), None)
+
+
+def fenced_hosts(site: Site) -> list[str]:
+    return [h for h in sorted(site.hosts) if outbound(site, h) == FENCED]
+
+
+def own_sources(site: Site, flow: Flow, host: str, dests: list[Dest]) -> list[Source]:
+    """The host's own addresses that a flow's `from` stands for, as a host reaching `dests`
+    sends them; none where the flow does not start at the host."""
+    mine = host_sources(site, host, dests)
+    out: list[Source] = []
+    for leaf in leaves(site, flow.source):
+        if leaf.kind == "host" and leaf.name == host or leaf.kind == "group":  # any
+            out += mine
+        elif leaf.kind == "address" and leaf.name.partition("/")[0] == host:
+            out += leaf_sources(site, leaf)
+        elif leaf.kind == "segment":
+            out += [s for s in mine if s.segment == leaf.name]
+    return list(dict.fromkeys(out))
+
+
+@per_site
+def flows_from(site: Site, host: str, flows: tuple[Flow, ...] | None = None) -> list[Rule]:
+    """The outbound set of a fenced host, the same flows `flows_to` reads from the other end:
+    every flow that starts at the host (its own, its class's, its segment's, its group's, `any`)
+    toward the destinations it states, with `Rule.sources` the host's own addresses. Left out:
+    the segment's egress default (`egress-<segment>`, else its `allow` opens the whole
+    internet again), a flow to a host name (no host-side form, `outbound_findings`), a flow
+    that renders at the router only, and a destination that is the host itself. An internet
+    allow carries the site's prefixes as `exclude`. An unfenced host has none: its outbound is
+    open. `flows`: a subset of rendered_flows to read instead."""
+    if outbound(site, host) != FENCED:
+        return []
+    rules: list[Rule] = []
+    for flow in rendered_flows(site) if flows is None else flows:
+        if AT_HOST not in flow.at or flow.origin == "egress" or flow.target.kind == FQDN:
+            continue
+        dests = [d for d in destinations(site, flow) if d.host != host and not d.anywhere]
+        sources = own_sources(site, flow, host, dests) if dests else []
+        if sources:
+            rules += _rules(site, flow, sources, dests, None)
     return _ordered(site, rules)
 
 

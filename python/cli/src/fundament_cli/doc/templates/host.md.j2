@@ -54,6 +54,9 @@
 {% if h.firewall %}
 | Firewall | [rule set](../firewall/{{ h.name }}.md){% if h.unenforced %}, not enforced: {{ h.unenforced }}{% endif %} |
 {% endif %}
+{% if h.fenced %}
+| Outbound | fenced: [what flows from it open](../firewall/{{ h.name }}.md) |
+{% endif %}
 {% if h.interfaces %}
 
 ## Interfaces

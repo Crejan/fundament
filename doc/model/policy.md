@@ -40,7 +40,7 @@ flows:
 | `to` | yes | the target, one of the forms below |
 | `action` | yes | `allow`, `deny` (drops silently) or `reject` (answers) |
 | `order` | no | the order class: `early`, `normal` (default) or `late` ([Rules](#rules)) |
-| `ports` | no | `[{proto, port?, icmp_types?}]`, only toward a segment, a class, an interface, a foreign row, a multicast group or a host name; a service says its own through its endpoints |
+| `ports` | no | `[{proto, port?, icmp_types?}]`, only toward a segment, a class, an interface, the internet, a foreign row, a multicast group or a host name; a service says its own through its endpoints |
 | `at` | no | `[router]`, `[host]` or both (default); a portal source defaults to `[router]` ([Where a flow renders](#where-a-flow-renders)) |
 | `log` | no | log the rule's matches |
 | `description`, `category` | no | text; `fundament doc` draws one diagram per category |
@@ -61,7 +61,7 @@ names; `admin-sources` is a group name the product reads ([Admin sources](#admin
 | `{portal: <segment>}` | portal clients | from | the clients the segment's captive portal signed in, at the router only ([Portal clients](#portal-clients)) |
 | `{service: <name>}` | service | to | the providers' addresses on the service's endpoints |
 | `{service, hosts?, endpoints?, segments?}` | narrowed service | to | some of its providers, endpoints and segments ([Targets](#targets)) |
-| `internet` | internet | to | every address outside the site's prefixes |
+| `internet` | internet | to | every address outside the site's prefixes, on the flow's `ports` where it states them |
 | `{interface: {host, name}}` | interface | to | one host's port, attached or not |
 | `{interface: {class, role}}` | class interface | to | every interface of that `role` (`field`, `test-pair`) on the class's hosts; one marked `sealed: true` in its host file is passed by ([The firewall on the endpoints](#the-firewall-on-the-endpoints)) |
 | `{multicast: <group address>}` | multicast group | to | a group on the source's own segment |
@@ -117,6 +117,7 @@ A flow becomes rules in up to two places; each place has its own writer and its 
 | a host's inbound firewall: a machine, VM or cloud VM of the apt family that carries no guests | `fundament.linux.ufw_base`, profile `base`, phase `harden` | the host's converge, `fundament converge --limit <host>` |
 | a tunnel hub (class `cloud-hub`) | `fundament.cloud.cloud_hub_firewall`, profile `cloud-hub`, phase `access` | the hub's converge |
 | a Proxmox node: its `host.fw`, and the datacenter's `cluster.fw` | `fundament.virt.proxmox_firewall`, profile `hypervisor`, phase `harden`; on only where the site switches it on ([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)) | the node's converge |
+| a fenced guest's outbound fence: a container or VM of a Proxmox node | `fundament.virt.proxmox_firewall` on its node, the guest file outside the guest ([Outbound](#outbound)) | the node's converge |
 | a container | `fundament.virt.lxc_container` or `fundament.virt.incus_container` on its node, phase `service` | the node's converge, not the container's ([../virt.md](../virt.md)) |
 | the appliance: its rule set, outbound NAT and forwards | `fundament.network.opnsense_converge`, profile `firewall` | its play only, never a converge: `fundament play network.opnsense_converge -e fundament_firewall=<appliance>` ([../network.md#the-appliance](../network.md#the-appliance)) |
 | a host's source NAT of a backend segment (`masquerade`) and its forwards | `fundament.virt.proxmox` (its NAT tasks) on a gateway host that is a Proxmox node | the node's converge |
@@ -401,12 +402,13 @@ The lines (`lock_lines`), each `<kind> <host> ... from <sources> ...`:
 | Kind | From | Read from |
 |---|---|---|
 | `host` | the inbound rules of a host on which a role writes the firewall (`firewalls.firewall_role`), and `host <name> firewall off` where that role leaves it off | `masquerade.host_rules`: sources as they arrive; `to` only where a destination is not the host's own address (`self`) |
+| `out` | a fenced host's outbound rules, `out <host> policy drop` its default, and `out <host> firewall off` where its node's switch leaves the guest file not live; only a host whose fence a role writes ([Outbound](#outbound)) | `policy.flows_from` |
 | `router` | the rule set of an appliance that runs `opnsense_converge` with the `rule` area | `flows_between_segments(own=)`; `in` the ingress segment, `out` the box's own traffic, `any` every interface; `to internet`, `to name:<fqdn>` |
 | `snat` | its outbound NAT rows, with the `outbound` area | `opnsense.outbound`, an alias resolved to its prefixes |
 | `dnat` | its forwards, with the `forward` area; a host's forwards; `as <address>` where the forwarding host translates the source ([NAT](#nat)) | `nat()` |
 | `masquerade` | a host's source NAT of a backend segment | `nat()` |
 
-`host` and `router` lines end in `flow <name>` and `explicit` or `implicit <kind>`, the
+`host`, `out` and `router` lines end in `flow <name>` and `explicit` or `implicit <kind>`, the
 kind being the implicit flow's origin. Both read the rendered flows
 (`derived.rendered_flows`), so an implicit flow that is covered, in `implicit_off` or of a
 kind in check or manual writes no line. Ports are `tcp/22`, `tcp/8000-8100`, a bare protocol
@@ -418,6 +420,7 @@ on. For example:
 ```
 host web1 allow tcp/443 from 192.0.2.0/26,2001:db8:0:10::/64 flow staff-web explicit
 host web1 allow tcp/9100 from 192.0.2.66/32 flow scrape-mon1-node-metrics implicit scrape
+out agents allow tcp/443 from 192.0.2.67/32 to internet flow agents-web explicit
 router fw allow udp/53 in office from 192.0.2.64/26 to 192.0.2.65/32 flow dns-office-fw implicit dns
 snat fw on wan any from 192.0.2.64/26 to any
 dnat fw on uplink tcp/443 from any to 198.51.100.194 forward 192.0.2.67:443 service proxy
@@ -657,8 +660,9 @@ One flow is both the appliance's rule and the firewall of each host it reaches.
 everything" is a router row above narrow host rows. Such a row covers an implicit flow, or
 is its twin, only where the implicit flow renders at that place alone (a forward through
 the appliance, a public self-publication); elsewhere the other place would lose the rule.
-A flow at `host` toward `internet`, a foreign row, a multicast group or a host name is
-refused: it would render nowhere.
+A flow at `host` toward a foreign row, a multicast group or a host name is refused: it would
+render nowhere. Toward `internet` it renders at the outbound rules of a fenced source
+([Outbound](#outbound)) and is refused where no host it starts at is fenced.
 
 ## Rules
 
@@ -762,11 +766,52 @@ internet loads by design: it carves an exception (a host, a range) out of
 the segment's default and renders before the egress flow. The model does
 not refuse a deny that contradicts an implicit allow; order decides.
 
-The product renders inbound rules only: a host's firewall admits what the
-flows reach on it and the appliance's forward set says what crosses it; no
-renderer writes a host's own egress fence (what a host may open toward
-others or the internet). A site that fences a host's egress does so by a
-site role until the model carries the relation.
+The segment's attribute is the appliance's default for a whole segment. What one host may
+open is [Outbound](#outbound).
+
+## Outbound
+
+A host file or a class states `outbound: fenced`; absent, the host's outbound is open, which is
+today's behaviour, so no site changes by the word's existence. A fenced host's outbound default
+is drop, and it may open what a rendered flow from it states. There is no second table of
+outbound rows: a flow stays "the source may reach the target", and the same row renders at its
+source too. `policy.outbound(site, host)` answers the word (the host's, else its classes',
+declared before implied); `policy.flows_from(site, host)` is the outbound set, read from the
+same flows as `flows_to`:
+
+- Sources resolve as for any flow (host, class, segment, group, one address, `any`), so the
+  implicit flows a fenced host needs (dns, ntp, dhcp, syslog, directory, ca, oidc, approval)
+  come by themselves; no hand list of resolvers.
+- The segment's own default, `egress-<segment>`, is left out of the set: else its
+  `egress: allow` would open the whole internet again. A fenced host states its internet
+  reach itself: `from: {host: <name>}` (or a class), `to: internet`, `ports`.
+- `ports` is allowed toward `internet`, both families. It narrows the appliance's rule too, so
+  it serves unfenced hosts. The site's prefixes stay `Rule.exclude`; a role renders them as a
+  deny of the site's prefixes on the flow's ports before the internet allow, since a plain
+  allow to any address would admit site hosts the flows never named.
+- `at: [host]` toward `internet` is admitted where a host the flow starts at is fenced;
+  `at: [router]` keeps a row off every host. A flow to a host name (`fqdn`) has no host-side
+  form: it renders at the router only, and the fenced source gets a finding naming the flow.
+- A flow that renders at the router only, and a destination that is the host itself, are not in
+  the set.
+
+Enforcement is chosen per host, like `firewalls.firewall_role`, by `firewalls.egress_role`:
+
+| Host | Enforced by |
+|---|---|
+| a container or VM of a Proxmox node that runs `fundament.virt.proxmox_firewall` | the node's guest file, outside the guest, so the guest's root cannot lift it |
+| any other: a machine, a cloud VM, an Incus host or guest, an appliance | no role; the load finding `host <name>: no role writes its outbound fence; the <N> rules the model renders for it are not enforced`, and `policy.lock` leaves the rules out |
+
+The guest file is live only where the node's `proxmox_firewall_enable` is `datacenter` or
+`node`. Below that the load says `... sets the firewall off (...): <N> fenced guests (...), the
+outbound rules the model renders for them are not enforced`, and the lock keeps the lines and
+adds `out <host> firewall off`. The generated host page shows the outbound set under its
+firewall page, and the flow pages name `outbound <host>` in "At", only for a site that fences
+something: a site that fences nothing has no `out` line, no page change and no finding.
+
+No role writes the guest file yet ([../virt.md#proxmox_firewall](../virt.md#proxmox_firewall)
+says what the node writes today); the model states the set, the lock pins it and the findings
+say what is not enforced. The Aerleon export reads the flows as before and states no fence.
 
 ## NAT
 

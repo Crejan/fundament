@@ -12,6 +12,9 @@ One line per fact, every line `<kind> <host> ... from <sources> ...`:
   (`masquerade.host_rules`); `to` only where a destination is not the host's own address.
   Only a host on which a role writes the firewall has these; `host <name> firewall off`
   where that role leaves it off, so switching it on is a difference of the lock.
+- `out`: a fenced host's outbound rule (`policy.flows_from`), `out <host> policy drop` its
+  default, `out <host> firewall off` where the node's switch leaves its guest file not live.
+  Only a host whose fence a role writes (`firewalls.egress_role`) has these.
 - `router`: a rule of an appliance's own rule set (`flows_between_segments(own=...)`), `in`
   its ingress segment, `out` for the box's own traffic, `any` for every interface.
 - `snat`: an appliance's outbound NAT row (`opnsense.outbound`), where the outbound area
@@ -39,9 +42,9 @@ from fundament_secrets.site import split_part
 from . import opnsense
 from .derived import proposed
 from .entities import Site, site_option
-from .firewalls import firewall_off, firewall_role
+from .firewalls import egress_off, egress_role, firewall_off, firewall_role
 from .masquerade import host_rules
-from .policy import Rule, flows_between_segments, nat
+from .policy import Rule, fenced_hosts, flows_between_segments, flows_from, nat
 from .profile_table import converge_areas, role_list
 from .relations import PROPOSED_FILE
 from .resolve import host_addresses, site_addresses
@@ -94,6 +97,18 @@ def _host_lines(site: Site, host: str) -> list[tuple[str, str, str]]:
         on = f" on {r.interface}" if r.interface else ""
         out.append((f"host {host} {r.action} {_what(r)}{on}", _sources(r),
                     f"{to} {_truth(r)}"))
+    return out
+
+
+def _out_lines(site: Site, host: str) -> list[tuple[str, str, str]]:
+    """A fenced host's outbound set: the default and one line per rule, as the node's firewall
+    writes them for the guest."""
+    out = [(f"out {host} policy drop", "", "")]
+    for r in flows_from(site, host):
+        to = "internet" if r.exclude else _nets(r.destinations) or "any"
+        out.append((f"out {host} {r.action} {_what(r)}", _sources(r), f" to {to} {_truth(r)}"))
+    if egress_off(site, host) is not None:
+        out.append((f"out {host} firewall off", "", ""))
     return out
 
 
@@ -163,6 +178,9 @@ def lock_lines(site: Site) -> list[str]:
                 if firewall_off(site, name) is not None:
                     parts.append((f"host {name} firewall off", "", ""))
             parts += _nat_lines(site, name, ("masquerade", "dnat"))
+    for name in fenced_hosts(site):
+        if egress_role(site, name) is not None:
+            parts += _out_lines(site, name)
     merged: dict[tuple[str, str], set[str]] = {}
     for head, sources, tail in parts:
         merged.setdefault((head, tail), set()).update(sources.split(",") if sources else ())
@@ -172,7 +190,8 @@ def lock_lines(site: Site) -> list[str]:
 
 def enforced_at(site: Site) -> dict[str, dict[str, list[str]]]:
     """Flow name -> where a rule of it is enforced: `router`, the appliances whose converge
-    writes the rule area; `host`, the hosts whose firewall a role writes and leaves on. The
+    writes the rule area; `host`, the hosts whose firewall a role writes and leaves on; `out`
+    (only where a site fences something), the fenced hosts whose fence is written and live. The
     places `lock_lines` reads, without a firewall that is off; a flow absent here is
     enforced nowhere, whatever its `at` says."""
     out: dict[str, dict[str, set[str]]] = {}
@@ -189,6 +208,11 @@ def enforced_at(site: Site) -> dict[str, dict[str, list[str]]]:
             continue
         for r in rules:
             out.setdefault(r.flow, {"router": set(), "host": set()})[place].add(name)
+    for name in fenced_hosts(site):  # `out` only where a fence is written and live
+        if egress_role(site, name) is not None and egress_off(site, name) is None:
+            for r in flows_from(site, name):
+                out.setdefault(r.flow, {"router": set(), "host": set()}).setdefault(
+                    "out", set()).add(name)
     return {flow: {place: sorted(names) for place, names in at.items()}
             for flow, at in out.items()}
 
