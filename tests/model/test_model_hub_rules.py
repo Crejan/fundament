@@ -93,20 +93,22 @@ def hub(tmp_path_factory) -> dict:
     return json.loads(run.stdout.splitlines()[-1])
 
 
-def test_a_cloud_hub_drops_ipv6_it_does_not_serve(hub):
-    """A neighbour on the host's link reaches every listener on `[::]` before the firewall runs
+def test_a_cloud_hub_drops_ipv6_it_does_not_serve_and_its_default_drop_stands_after_a_reboot(hub):
+    """One test, so that one worker pays the 37 s of the namespace run: a fixture the tests of
+    several workers share runs once on each of them.
+
+    A neighbour on the host's link reaches every listener on `[::]` before the firewall runs
     and none after; the host still answers its neighbour discovery, so it keeps its address and
-    route; the policies of `INPUT` and `FORWARD` are DROP, and a second run changes nothing."""
+    route; the policies of `INPUT` and `FORWARD` are DROP, and a second run changes nothing.
+
+    The files the boot restores hold the default drop of both families whichever order the
+    firewall's save and the proxmox role's save of the nat table ran in, and whichever of them had
+    something to change."""
     assert hub["reached_before"] == [True, True]
     assert hub["reached_after"] == [False, False]
     assert hub["neighbour_resolved"]
     assert hub["policies"] == {"INPUT": "DROP", "FORWARD": "DROP"}
     assert hub["changed"] == 0
-
-
-@pytest.mark.parametrize("scenario", SCENARIOS)
-def test_a_hubs_default_drop_stands_after_a_reboot(hub, scenario):
-    """The files the boot restores hold the default drop of both families whichever order the
-    firewall's save and the proxmox role's save of the nat table ran in, and whichever of them had
-    something to change."""
-    assert hub["saved"][scenario] == {"rules.v4": ["INPUT"], "rules.v6": ["FORWARD", "INPUT"]}
+    for scenario in SCENARIOS:
+        assert hub["saved"][scenario] == {"rules.v4": ["INPUT"],
+                                          "rules.v6": ["FORWARD", "INPUT"]}, scenario

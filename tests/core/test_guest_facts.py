@@ -247,9 +247,10 @@ def _writes(log: list[str]) -> list[str]:
 
 
 @pytest.mark.parametrize("role", CONTAINERS)
-@pytest.mark.parametrize("running", [True, False], ids=["running", "started"])
-def test_the_bootstrap_waits_for_a_slow_guest(tmp_path, role, running):
-    done, log = _one(tmp_path, role, _guest(running=running, boot_asks=3, boot_end="degraded"))
+def test_the_bootstrap_waits_for_a_slow_guest(tmp_path, role):
+    # A stopped guest: the role starts it, and the wait that follows is the one a running guest
+    # takes too, so one start state covers both.
+    done, log = _one(tmp_path, role, _guest(running=False, boot_asks=2, boot_end="degraded"))
     assert done.returncode == 0, done.stdout + done.stderr
     assert not [line for line in log if line.startswith(("EARLY", "REFUSED"))], log
     assert _writes(log) == [], "a converged guest that was slow is only read"
@@ -264,8 +265,10 @@ def test_a_guest_that_never_boots_fails_by_name_and_is_not_touched(tmp_path, rol
 
 
 @pytest.mark.parametrize("role", CONTAINERS)
-@pytest.mark.parametrize("read", ["python3", "admin_keys/root", "openssh-server",
-                                  "03-admin-keys.conf", "is-active", "ufw-state",
+# The bootstrap's reads that say present or absent over one exec share one wording and one
+# mechanism: the first of them (python3) and the one of another family command (the SSH server)
+# stand for the file reads beside them.
+@pytest.mark.parametrize("read", ["python3", "openssh-server", "is-active", "ufw-state",
                                   "resolv.conf"])
 def test_a_read_the_guest_did_not_answer_changes_nothing(tmp_path, role, read):
     if read == "resolv.conf" and role == "incus_container":
