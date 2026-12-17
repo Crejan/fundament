@@ -51,7 +51,7 @@ does not reach 0; 2, 3 and 4 as in [../converge/index.md](../converge/index.md).
 | 2 | directory | disables the entry, prints the groups it is in and takes it out of the recovery group first, then of every other group of its own except the directory's `ipausers`; a preserved entry is not disabled again but is ended otherwise and says so; clears its SSH keys | the entry over ldapi |
 | 3 | directory certificate | on one directory server, revokes the person's certificates at the directory's CA that it does not say are revoked (found as `identity.rotate_certificate` finds them, reason 0, the tool's default; a CA that cannot say stops the holder) | the CA, with the admin's ticket; a CA that cannot answer for a serial is `not asked`, and so is, [for now](#the-directory-ca-and-a-deleted-or-preserved-entry), a person without a live entry |
 | 4 | IdP | clears the user cache, disables the local user, deletes its passkeys, ends its sessions, deletes its grants; fails the holder while one is left | the admin API, and the engine's database where the API lists no user |
-| 5 | online signer | revokes every certificate still valid issued to the person | the signer's journal and its revocation list; a signer whose journal does not reach back, or whose list cannot be read, is `not asked` |
+| 5 | online signer | revokes every certificate still valid issued to the person | the signer's journal and its revocation list; a signer whose journal shows less than its key ever signed (lost, cut, or a host rebuilt with the old key), or whose list cannot be read, is `not asked`; a new signer with a journal from its key's first day is asked |
 | 6 | appliance | where the appliance's IPsec is the product's: imports the signer's revocation list and ends the person's live tunnels, one by one, on the box (`VPN tunnels`) | the box's own list of sessions |
 | 7 | dashboards | ends the sessions through the admin API, disables the user ([below](#applications-with-a-session-of-their-own)) | the admin API |
 
@@ -315,8 +315,10 @@ That both certificate rows end at `nothing` is shown only on a real directory CA
 signer. Do it once per site with a throwaway person, enabled, in a group the directory's
 certificate profile admits and, where the site's online signer has a sign-in, in the `members`
 of a VPN segment; keep the date, the product commit and the result in the site's decisions file.
-Valid for that commit only. `<site>` is the site directory. A signer whose journal does not yet
-reach back as far as its longest validity reads `not asked` in steps 4 and 5, as designed.
+Valid for that commit only. `<site>` is the site directory. A signer whose key was made before
+the key carried its day, and whose journal does not yet reach back as far as its longest
+validity, reads `not asked` in steps 4 and 5, as designed; a signer made since is asked from its
+first day.
 
 1. On the controller: `fundament converge --site <site> --limit <signer's host>` (the host kit
    carries the revoke program). See: no failed task.

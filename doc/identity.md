@@ -304,9 +304,13 @@ a segment that no longer admits its person.
 
 A person's certificates are found in the
 signer's journal (one JSON line per issued certificate): journald on that host must keep at least
-the longest validity it issues. A signer whose journal holds nothing of it from before that
-window (vacuumed, or younger than the validity) is not asked: `fundament-ca-revoke` exits 3 and
-says so, and status shows `not asked`.
+the longest validity it issues. The journal is whole where it holds an entry from before that
+window, or one from before the first day of the signer's key: the controller keeps the day it
+made the key (`made`) in the slot `site/ca/intermediate`, hands it to the signer's host with the
+key, and the host passes it to `fundament-ca-revoke` as `--key-made`. A host rebuilt with the
+restored key gets the old day, so a journal that begins at the rebuild is not whole. Any other
+signer (vacuumed, a key from before the slot carried its day, or a rebuilt host) is not asked:
+`fundament-ca-revoke` exits 3 and says which of them it is, and status shows `not asked`.
 
 **Expiry.** Every site-CA leaf on a host (SSH host certificate, host TLS certificate) and the
 signer's own certificate are watched by `fundament-cert-expiry` and alert at 21 and 7 days

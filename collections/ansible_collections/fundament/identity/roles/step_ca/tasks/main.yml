@@ -155,6 +155,8 @@
     mode: '0644'
   notify: Restart step-ca
 
+# The key's own birth date, from the store that holds the key: a host rebuilt with the restored
+# key gets the old date, so a journal that starts after it is seen as lost, not young.
 - name: Install the revoke command
   ansible.builtin.template:
     src: fundament-ca-revoke.j2

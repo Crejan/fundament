@@ -5,4 +5,7 @@ exec {{ step_ca_kit_prefix }}/current/venv/bin/fundament-ca-revoke \
   --root /etc/step-ca/certs/root_ca.crt \
   --provisioner {{ step_ca_revoke_provisioner }} \
   --key /etc/step-ca/secrets/revoke.json \
+{% if step_ca_signer.made | default('') | length > 0 %}
+  --key-made {{ step_ca_signer.made }} \
+{% endif %}
   --days {{ step_ca_vpn_days }} "$@"

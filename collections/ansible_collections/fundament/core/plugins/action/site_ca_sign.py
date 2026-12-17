@@ -344,7 +344,11 @@ def _intermediate(store, root, args: dict, now, check_mode: bool) -> dict:
     else:
         key = ec.generate_private_key(ec.SECP256R1())
     cert = _sign_intermediate(store, root, key.public_key(), cn, args["days"], now)
-    record = {"key": _pem_key(key), "certificate": _pem(cert)}
+    # `made` is when the key was made, kept through every renewal: the signer's host tells a
+    # young signer with a whole journal from a rebuilt one by it, so only the store, which
+    # holds the key, may write it. A slot made before it has none and keeps none.
+    made = held.get("made") if held is not None else now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    record = {"key": _pem_key(key), "certificate": _pem(cert), **({"made": made} if made else {})}
     if not check_mode:
         store.put_minted(INTERMEDIATE_REF, json.dumps(record).encode(), replace=True,
                          half=record["certificate"].encode("ascii"))
@@ -383,6 +387,7 @@ def _held(record: dict, root, args: dict, *, changed: bool) -> dict:
     out = {"changed": changed, "certificate": record["certificate"], "ca": _pem(root)}
     if args["with_key"]:
         out["key"] = record["key"]
+        out["made"] = record.get("made", "")
     return out
 
 

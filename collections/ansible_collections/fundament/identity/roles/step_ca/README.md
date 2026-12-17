@@ -9,7 +9,9 @@ made on this host that signs revocation tokens and no certificate) and `enrol` (
 signs the one request of a person's enrolment, `/usr/local/sbin/fundament-ca-sign`; its
 certificates renew). Renewal by mTLS is step-ca's
 own. The CRL is on; `/usr/local/sbin/fundament-ca-revoke` revokes a serial or a person's
-certificates, and with `--issued` prints those still valid (`fundament ca list`).
+certificates, and with `--issued` prints those still valid (`fundament ca list`). The store keeps
+the day the signer's key was made beside it (`made`, never rewritten by a renewal); the revoke
+command gets it as `--key-made`, which lets a young signer's journal count as whole.
 
 Inputs: bound `step_ca_dns_names`, `_port`, `_root`, `_login`, `_login_client_id`,
 `_login_secret`, `_revoke_provisioner`, `_enrol_provisioner`, `_vpn_days`, `_crl_hours`,

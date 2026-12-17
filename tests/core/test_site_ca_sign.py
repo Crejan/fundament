@@ -112,7 +112,7 @@ def test_the_intermediate_is_path_length_0_under_the_vpn_ca_and_kept(sign):
     usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
     assert constraints.ca and constraints.path_length == 0
     assert usage.key_cert_sign and usage.crl_sign
-    assert first["changed"] and "key" in first
+    assert first["changed"] and "key" in first and first["made"].endswith("Z")
     assert store.halves["site/ca/intermediate"] == first["certificate"].encode()
     # A signer that is current is asked of the public half: the root's key is not read.
     del store.values["site/ca/vpn"]
@@ -120,9 +120,12 @@ def test_the_intermediate_is_path_length_0_under_the_vpn_ca_and_kept(sign):
     assert not again["changed"] and "key" not in again
     # Due: re-signed with the same key, so its CRLs still verify.
     store.values["site/ca/vpn"] = ca
-    later = sign._intermediate(store, root, _intermediate_args(renew_days=4000), NOW, False)
+    later_args = _intermediate_args(renew_days=4000, with_key=True)
+    later = sign._intermediate(store, root, later_args, NOW + datetime.timedelta(days=90), False)
     renewed = x509.load_pem_x509_certificate(later["certificate"].encode())
     assert later["changed"] and renewed.public_key() == cert.public_key()
+    # The key's date is its own, not the renewal's.
+    assert later["made"] == first["made"]
     # A public half that is not the store's root signs nothing.
     with pytest.raises(ValueError, match="commit the store's public half"):
         sign._intermediate(store, _vpn_ca()[1], _intermediate_args(), NOW, False)

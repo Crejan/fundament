@@ -164,6 +164,12 @@ key:
   description: The intermediate's private key, PEM.
   type: str
   returned: kind intermediate with with_key
+made:
+  description: When the intermediate's key was made, UTC C(YYYY-MM-DDTHH:MM:SSZ), kept through
+    every renewal; empty for a key made before the slot carried it. The signer's host reads it
+    to tell a young signer's whole journal from a rebuilt host's.
+  type: str
+  returned: kind intermediate with with_key
 """
 
 from ansible.module_utils.basic import AnsibleModule  # noqa: E402

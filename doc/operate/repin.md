@@ -108,7 +108,8 @@ enrolment of that person and has the first machine's certificate signed again
 | File or step | Change |
 |---|---|
 | the signer's host | a converge brings `fundament-ca-revoke` with `--except`, which the enrolment uses |
-| `fundament person enrol` | one more line, `revoked the earlier VPN certificates <serials>` or `no earlier VPN certificate was valid`; exit 1, with the serials to try again, where a revocation failed or the signer's journal does not reach back as far as a certificate lives |
+| `fundament person enrol` | one more line, `revoked the earlier VPN certificates <serials>` or `no earlier VPN certificate was valid`; exit 1, with the serials to try again, where a revocation failed or the signer's journal does not show every certificate its key ever signed; on a new site the first enrolment of each person ends at `no earlier VPN certificate was valid`, exit 0 |
+| the signer's host | the converge gives `fundament-ca-revoke` the day the signer's key was made, from the store; a signer whose key predates that has no day and answers as before until its journal reaches back the longest validity |
 | a hand script that enrols a person and then revokes by hand | the revocation is done by enrol |
 
 ### The IKEv2 responder offers no `default` proposal set

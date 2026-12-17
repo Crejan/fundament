@@ -162,3 +162,32 @@ def test_the_sign_command_refuses_a_request_that_is_not_base64_or_is_too_long(
         monkeypatch.setattr("sys.stdin", __import__("io").StringIO(text))
         assert certs.sign_main(["carol", "carol@example.net", "--ca-url", "u", "--root", "r",
                                 "--provisioner", "enrol", "--key", "k"]) == 1
+
+
+def test_a_whole_ledger_of_a_young_signer_is_not_reported_as_lost(monkeypatch, capsys):
+    """A signer younger than the window whose journal starts with its key is whole; the same
+    journal on a host rebuilt with the old key (the key's date is old) is lost."""
+    entry = json.dumps({"serial": "11", "subject": "carol", "valid-to": "2999-01-01T00:00:00Z"})
+    key_made = "2026-12-01T10:00:00Z"
+    first_use = int(datetime.datetime.fromisoformat(key_made).timestamp()
+                    + certs.FIRST_USE_SLACK_SEC)
+
+    def journal(starts_at: int):
+        def run(argv, **_):
+            if "--until" not in argv:
+                return _ok(entry)
+            until = argv[argv.index("--until") + 1]
+            # The window reaches before the signer's first entry; the key's first use may not.
+            return _ok("started\n" if until.startswith("@") and int(until[1:]) >= starts_at
+                       else "")
+        return run
+
+    args = ["--person", "carol", "--list", "--ca-url", "u", "--root", "r", "--provisioner", "p",
+            "--key", "k", "--days", "30", "--key-made", key_made]
+    monkeypatch.setattr(certs, "fetch_crl", lambda url, root: (_crl(), ""))
+    monkeypatch.setattr(certs, "revoked_serials", lambda pem: (set(), ""))
+    monkeypatch.setattr(certs, "run", journal(first_use - 3600))
+    assert certs.revoke_main(args) == 0
+    monkeypatch.setattr(certs, "run", journal(first_use + 3600))
+    assert certs.revoke_main(args) == certs.OPEN_LEDGER
+    assert "lost or cut" in capsys.readouterr().err
