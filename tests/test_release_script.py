@@ -45,6 +45,7 @@ shutil.rmtree(dist, ignore_errors=True)
 dist.mkdir(parents=True)
 for name in ("model", "secrets", "cli", "iso", "intake"):
     (dist / f"fundament_{name}-{version}-py3-none-any.whl").write_text(f"{name} {version}")
+(dist / ".gitignore").write_text("*")  # what uv build leaves in its out-dir
 (dist / "constraints.txt").write_text("")
 (dist / "python-version").write_text("3.14\\n")
 (dist.parent / f"{dist.name}.build-info.json").write_text(json.dumps({

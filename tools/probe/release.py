@@ -286,7 +286,9 @@ class Release:
 
     def sums_of(self, directory: Path) -> str:
         """The SHA256SUMS text of the files in `directory`, which must be the release's own."""
-        files = sorted(item.name for item in directory.iterdir() if item.name != SUMS)
+        # uv build leaves a .gitignore in the directory it builds into: no part of a release.
+        files = sorted(item.name for item in directory.iterdir()
+                       if item.name not in (SUMS, ".gitignore"))
         self.hand.expect(files == names(self.version),
                          "the build left the files of a release and nothing else",
                          "it left " + ", ".join(files),
