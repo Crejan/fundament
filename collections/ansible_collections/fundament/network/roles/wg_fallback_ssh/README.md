@@ -15,6 +15,13 @@ the backend's tool, takes one tick of the watchdog and waits for it, so the door
 public SSH is shut and a converge that fails later can be run again. The tick fails the host where a
 way in is lost and the door cannot be opened.
 
+A converge holds the door: the role touches a marker (`wg_fallback_ssh_hold_file`, on `/run`) and the
+play's last task on the host (`release.yml`, the post_tasks of `fundament.core.converge`) removes it and
+takes one tick, which shuts public SSH where the responder runs. While the marker is younger than
+`wg_fallback_ssh_hold_seconds` the watchdog opens a door and never shuts one, so a run that still has
+work on the host never needs a new connection after the shutting; a converge that died leaves the door
+open for that long.
+
 Traps: one peer decides, a hub also carries other peers. The desired state is enforced on every
 tick and read back from the firewall, so a role that removes the `ufw` rule is survivable. The
 state file stays on `/run`. `ufw_base` deletes an unscoped SSH rule, the `ufw` door among them: the

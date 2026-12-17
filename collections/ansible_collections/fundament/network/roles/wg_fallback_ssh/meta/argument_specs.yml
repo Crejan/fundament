@@ -65,6 +65,17 @@ argument_specs:
         type: path
         default: /run/fundament-wg-fallback-ssh.state
         description: On tmpfs, so a reboot re-derives the door instead of remembering it.
+      wg_fallback_ssh_hold_file:
+        type: path
+        default: /run/fundament-wg-fallback-ssh.hold
+        description: The marker a converge keeps on the host while it runs, on tmpfs. The watchdog
+          shuts no door while it stands; the converge's last task removes it.
+      wg_fallback_ssh_hold_seconds:
+        type: int
+        default: 7200
+        description: How long the marker holds the door, from its last touch. A converge that
+          died leaves it, and the door opens or stays open meanwhile, which keeps the host
+          reachable.
       wg_fallback_ssh_command_timeout:
         type: int
         default: 15

@@ -10,4 +10,6 @@ wg_fallback_ssh_comment: fundament-wg-fallback
 wg_fallback_ssh_cmd: /usr/local/sbin/fundament-wg-fallback-ssh
 wg_fallback_ssh_settings_file: /etc/fundament/wg-fallback-ssh.json
 wg_fallback_ssh_state_file: /run/fundament-wg-fallback-ssh.state
+wg_fallback_ssh_hold_file: /run/fundament-wg-fallback-ssh.hold
+wg_fallback_ssh_hold_seconds: 7200
 wg_fallback_ssh_command_timeout: 15

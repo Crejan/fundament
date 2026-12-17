@@ -76,6 +76,8 @@ EXEMPT: dict[tuple[str, str], str] = {
        "a pipeline of find, sort, xargs and sha256sum, the base system's"
        for name, where in (("Digest", "on the source"), ("Look for", "on the target"))},
     ("linux.host_kit", "Probe the installed uv version"): _NO_PROGRAM,
+    ("network.wg_fallback_ssh", "Take the tick that shuts the door where the way in stands"):
+        "the play's last task, never in a check run: the unit is the one the role placed earlier",
     ("observability.node_exporter", "Read the installed node_exporter version"): _NO_PROGRAM,
     ("observability.prometheus", "Read the installed prometheus version"): _NO_PROGRAM,
     ("cloud.booking", "Check that the state directory's mount point is mounted"):

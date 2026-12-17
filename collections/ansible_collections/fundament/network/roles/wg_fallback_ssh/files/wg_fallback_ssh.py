@@ -22,6 +22,13 @@ the door is open; otherwise closed. A way in the host does not name is not watch
 desired state is enforced on EVERY tick, so a firewall role that removed the rule between two
 ticks re-acquires it on the next one.
 
+A converge that runs on the host holds the door: while its marker file is younger than the hold
+period the door is never shut, only opened, and the converge's last task ticks once more with
+the marker gone. The play shuts public SSH when it has no more work on the host, not at the
+tick that finds the responder running while ten minutes of the play are still to come over
+connections that public SSH would carry. A converge that dies leaves the marker, and the door
+stays open until the period ends: the direction that keeps the host reachable.
+
 A command that does not answer leaves the door reading as shut, which is the direction
 that opens it while the tunnel is down, and the next tick asks again.
 
@@ -33,6 +40,7 @@ is used and refuses a relative path.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 
@@ -62,6 +70,8 @@ SCHEMA = {
     "comment_tag": (str, "fundament-wg-fallback"),
     "metrics_file": (str, "/var/lib/node_exporter/wg_fallback.prom"),
     "state_file": (str, "/run/fundament-wg-fallback-ssh.state"),
+    "hold_file": (str, "/run/fundament-wg-fallback-ssh.hold"),
+    "hold_seconds": (int, 7200),
     "command_timeout": (int, 15),
     "wg_command": (str, "/usr/bin/wg"),
     "systemctl_command": (str, "/usr/bin/systemctl"),
@@ -94,9 +104,9 @@ def tunnel_state(age: float | None, grace: float) -> str:
     return PRESENT
 
 
-def decide(lost: bool, is_open: bool) -> str:
+def decide(lost: bool, is_open: bool, held: bool = False) -> str:
     """The whole decision: what to do to the firewall, this tick. `lost`: a way in the
-    host names is lost.
+    host names is lost; `held`: a converge is running and shuts nothing.
 
     `is_open` is the firewall's own answer, not a remembered one, which is what
     makes the outcome an enforcement rather than a transition: a rule another
@@ -105,7 +115,7 @@ def decide(lost: bool, is_open: bool) -> str:
     want_open = lost
     if want_open and not is_open:
         return OPEN
-    if not want_open and is_open:
+    if not want_open and is_open and not held:
         return CLOSE
     return NONE
 
@@ -226,6 +236,15 @@ class Watchdog:
         answered = self.systemctl.run("is-active", str(self.s["unit"]))
         return PRESENT if answered.ok and answered.stdout.strip() == "active" else LOST
 
+    def _held(self) -> bool:
+        """Whether a converge's marker of the hold period stands. No marker, or none that can
+        be read, is no hold."""
+        try:
+            age = self.clock() - os.stat(str(self.s["hold_file"])).st_mtime
+        except OSError:
+            return False
+        return age <= float(self.s["hold_seconds"])
+
     # -- what the operator sees -------------------------------------------
 
     def read_state(self) -> dict:
@@ -274,7 +293,8 @@ class Watchdog:
         tunnel = tunnel_state(age, grace) if watched else PRESENT
         responder = self._responder() if self.s["unit"] else PRESENT
         is_open = self.door.is_open()
-        action = decide(LOST in (tunnel, responder), is_open)
+        held = self._held()
+        action = decide(LOST in (tunnel, responder), is_open, held)
 
         if watched:
             self.report_tunnel(tunnel, age, grace)
@@ -288,6 +308,10 @@ class Watchdog:
             is_open = False
             log.info("WG-FALLBACK-CLOSED: public SSH %s/tcp is shut again (%s).",
                      self.s["ssh_port"], self.s["backend"])
+
+        if held and is_open and LOST not in (tunnel, responder):
+            log.info("WG-FALLBACK-HELD: a converge is running; public SSH %s/tcp stays open "
+                     "until it is done.", self.s["ssh_port"])
 
         self.shut_out = LOST in (tunnel, responder) and not is_open
         self.publish(is_open, age)

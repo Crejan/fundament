@@ -61,6 +61,22 @@
   register: wg_fallback_ssh_units
   notify: Restart the fallback watchdog timer
 
+# A converge holds the door from here to its last task (release.yml, run by the play): a role
+# later in the order that starts the responder would else shut public SSH at the next tick, with
+# the play's work still to come over connections that SSH would carry.
+- name: Hold the door open while this converge runs
+  ansible.builtin.file:
+    path: "{{ wg_fallback_ssh_hold_file }}"
+    state: touch
+    owner: root
+    group: root
+    mode: '0600'
+    modification_time: now
+    access_time: now
+  # A run's own marker, not a state of the host to converge to.
+  changed_when: false
+  when: not ansible_check_mode
+
 # The timer's first tick comes when systemd gets to it, and a later role of this run shuts public
 # SSH. This one is waited for: the host fails here where the door should stand and does not. It is
 # the timer's own tick, so the run counts it as a change only where it placed the watchdog.

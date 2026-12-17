@@ -1,0 +1,19 @@
+---
+# The last task of a converge on a host that has the door (the play's post_tasks): nothing of the
+# run needs a new connection from here on, so public SSH may shut. The tick is the timer's own,
+# taken now where the timer would take it within its interval; it fails the host where a way in
+# is lost and the door cannot be opened.
+- name: End the converge's hold on the door
+  ansible.builtin.file:
+    path: "{{ wg_fallback_ssh_hold_file }}"
+    state: absent
+  # A run's own marker, not a state of the host to converge to.
+  changed_when: false
+
+# The door the tick shuts is the responder's, which a run that started it already counted as a
+# change; the watchdog's journal says WG-FALLBACK-CLOSED.
+- name: Take the tick that shuts the door where the way in stands
+  ansible.builtin.systemd:
+    name: wg-fallback-ssh.service
+    state: started
+  changed_when: false

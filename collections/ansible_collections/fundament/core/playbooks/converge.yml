@@ -89,6 +89,19 @@
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
   post_tasks:
+    # The last work on the host: it shuts public SSH where the host's responder runs, so nothing
+    # after it may need a new connection. The mark below is the controller's own.
+    - name: Let the door shut now that the roles are done
+      ansible.builtin.include_role:
+        name: fundament.network.wg_fallback_ssh
+        tasks_from: release.yml
+        apply: {tags: always}
+      when:
+        - not ansible_check_mode
+        - inventory_hostname not in fundament_run.hub_only
+        - "'fundament.network.wg_fallback_ssh' in fundament_roles | default([]) | map(attribute='role')"
+      tags: always
+
     - name: Mark that the host's roles ran to the end
       ansible.builtin.set_fact:
         fundament_roles_ended: true
@@ -141,6 +154,19 @@
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
   post_tasks:
+    # The last work on the host: it shuts public SSH where the host's responder runs, so nothing
+    # after it may need a new connection. The mark below is the controller's own.
+    - name: Let the door shut now that the roles are done
+      ansible.builtin.include_role:
+        name: fundament.network.wg_fallback_ssh
+        tasks_from: release.yml
+        apply: {tags: always}
+      when:
+        - not ansible_check_mode
+        - inventory_hostname not in fundament_run.hub_only
+        - "'fundament.network.wg_fallback_ssh' in fundament_roles | default([]) | map(attribute='role')"
+      tags: always
+
     - name: Mark that the host's roles ran to the end
       ansible.builtin.set_fact:
         fundament_roles_ended: true
@@ -193,6 +219,19 @@
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
   post_tasks:
+    # The last work on the host: it shuts public SSH where the host's responder runs, so nothing
+    # after it may need a new connection. The mark below is the controller's own.
+    - name: Let the door shut now that the roles are done
+      ansible.builtin.include_role:
+        name: fundament.network.wg_fallback_ssh
+        tasks_from: release.yml
+        apply: {tags: always}
+      when:
+        - not ansible_check_mode
+        - inventory_hostname not in fundament_run.hub_only
+        - "'fundament.network.wg_fallback_ssh' in fundament_roles | default([]) | map(attribute='role')"
+      tags: always
+
     - name: Mark that the host's roles ran to the end
       ansible.builtin.set_fact:
         fundament_roles_ended: true
@@ -245,6 +284,19 @@
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
   post_tasks:
+    # The last work on the host: it shuts public SSH where the host's responder runs, so nothing
+    # after it may need a new connection. The mark below is the controller's own.
+    - name: Let the door shut now that the roles are done
+      ansible.builtin.include_role:
+        name: fundament.network.wg_fallback_ssh
+        tasks_from: release.yml
+        apply: {tags: always}
+      when:
+        - not ansible_check_mode
+        - inventory_hostname not in fundament_run.hub_only
+        - "'fundament.network.wg_fallback_ssh' in fundament_roles | default([]) | map(attribute='role')"
+      tags: always
+
     - name: Mark that the host's roles ran to the end
       ansible.builtin.set_fact:
         fundament_roles_ended: true
@@ -297,6 +349,19 @@
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
   post_tasks:
+    # The last work on the host: it shuts public SSH where the host's responder runs, so nothing
+    # after it may need a new connection. The mark below is the controller's own.
+    - name: Let the door shut now that the roles are done
+      ansible.builtin.include_role:
+        name: fundament.network.wg_fallback_ssh
+        tasks_from: release.yml
+        apply: {tags: always}
+      when:
+        - not ansible_check_mode
+        - inventory_hostname not in fundament_run.hub_only
+        - "'fundament.network.wg_fallback_ssh' in fundament_roles | default([]) | map(attribute='role')"
+      tags: always
+
     - name: Mark that the host's roles ran to the end
       ansible.builtin.set_fact:
         fundament_roles_ended: true
@@ -349,6 +414,19 @@
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
   post_tasks:
+    # The last work on the host: it shuts public SSH where the host's responder runs, so nothing
+    # after it may need a new connection. The mark below is the controller's own.
+    - name: Let the door shut now that the roles are done
+      ansible.builtin.include_role:
+        name: fundament.network.wg_fallback_ssh
+        tasks_from: release.yml
+        apply: {tags: always}
+      when:
+        - not ansible_check_mode
+        - inventory_hostname not in fundament_run.hub_only
+        - "'fundament.network.wg_fallback_ssh' in fundament_roles | default([]) | map(attribute='role')"
+      tags: always
+
     - name: Mark that the host's roles ran to the end
       ansible.builtin.set_fact:
         fundament_roles_ended: true
@@ -401,6 +479,19 @@
       loop_control: {loop_var: fundament_wave, label: "{{ fundament_wave | join(' ') }}"}
       tags: always
   post_tasks:
+    # The last work on the host: it shuts public SSH where the host's responder runs, so nothing
+    # after it may need a new connection. The mark below is the controller's own.
+    - name: Let the door shut now that the roles are done
+      ansible.builtin.include_role:
+        name: fundament.network.wg_fallback_ssh
+        tasks_from: release.yml
+        apply: {tags: always}
+      when:
+        - not ansible_check_mode
+        - inventory_hostname not in fundament_run.hub_only
+        - "'fundament.network.wg_fallback_ssh' in fundament_roles | default([]) | map(attribute='role')"
+      tags: always
+
     - name: Mark that the host's roles ran to the end
       ansible.builtin.set_fact:
         fundament_roles_ended: true

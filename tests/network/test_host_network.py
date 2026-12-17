@@ -361,3 +361,40 @@ def test_the_controller_reaches_a_gateway_host_whose_responder_is_down(tmp_path)
     # A rule another role removed while the responder is down is put back on the next tick.
     (tmp_path / "door").unlink(missing_ok=True)
     assert tick("activating") is True
+
+
+CONVERGE = ROOT / "collections/ansible_collections/fundament/core/playbooks/converge.yml"
+DOOR_ROLE = ROOT / "collections/ansible_collections/fundament/network/roles/wg_fallback_ssh"
+
+
+def test_a_converge_that_shuts_public_ssh_needs_no_new_connection_after_it(tmp_path):
+    """The responder shuts public SSH once it runs. A converge keeps the door open until its last
+    task on the host: the watchdog shuts nothing while the converge's marker stands, the role
+    places the marker ahead of the responder, and every tier's play ends its work on the host with
+    the task that lifts the marker and ticks, only the controller's own mark after it."""
+    hold = tmp_path / "hold"
+    tick = _door_on_a_gateway(tmp_path, hold_file=str(hold))
+    assert tick(None) is True
+    hold.write_text("")
+    assert tick("active") is True, "a door shut while the converge still has work on the host"
+    assert tick("active") is True
+    hold.unlink()
+    assert tick("active") is False
+    # A marker of a converge that died runs out, and the door shuts as it always did.
+    hold.write_text("")
+    os.utime(hold, (0, 0))
+    assert tick("active") is False
+
+    placed = [t["name"] for t in yaml.safe_load((DOOR_ROLE / "tasks/main.yml").read_text())]
+    assert placed.index("Hold the door open while this converge runs") < placed.index(
+        "Take one tick of the watchdog now")
+
+    plays = [p for p in yaml.safe_load(CONVERGE.read_text()) if p.get("post_tasks")]
+    assert len(plays) == 7
+    for play in plays:
+        names = [t["name"] for t in play["post_tasks"]]
+        assert names == ["Let the door shut now that the roles are done",
+                         "Mark that the host's roles ran to the end"], play["name"]
+        lift = play["post_tasks"][0]["ansible.builtin.include_role"]
+        assert (lift["name"], lift["tasks_from"]) == (
+            "fundament.network.wg_fallback_ssh", "release.yml")
