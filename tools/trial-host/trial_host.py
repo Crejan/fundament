@@ -620,6 +620,26 @@ def cmd_inject_key(_: argparse.Namespace) -> None:
     say("the site's automation key is root's on the machine")
 
 
+def cmd_guest_proxy(_: argparse.Namespace) -> None:
+    """The proxy for what a play fetches inside the machine's containers, as late.sh does for
+    the machine: its guests have no route but the machine's NAT, and the one forward out of it is
+    the proxy, so without these lines a guest's apt waits until ssh gives up."""
+    lines = "".join(f"{var}=http://{PROXY_ADDR}/\n"
+                    for var in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"))
+    lines += "no_proxy=localhost,127.0.0.1\n"
+    apt = f'Acquire::http::Proxy "http://{PROXY_ADDR}/";\nAcquire::https::Proxy "http://{PROXY_ADDR}/";\n'
+    listing = run([*ssh_base(), "pct list"], capture_output=True, text=True).stdout.splitlines()[1:]
+    for row in listing:
+        vmid, status = row.split()[:2]
+        if status != "running":
+            say(f"container {vmid} is {status}: left alone")
+            continue
+        script = (f"grep -q '^http_proxy=' /etc/environment || printf %s {shlex.quote(lines)} >> /etc/environment\n"
+                  f"printf %s {shlex.quote(apt)} > /etc/apt/apt.conf.d/90trial-proxy\n")
+        run([*ssh_base(), f"pct exec {vmid} -- sh -s"], input=script, text=True)
+        say(f"container {vmid}: the egress proxy is its apt's and its environment's")
+
+
 def cmd_ldap_client(args: argparse.Namespace) -> None:
     """A throwaway directory client certificate and key per host, for a stop slot a run
     reads and a site's provider issues: made by openssl for this run, never printed."""
@@ -816,6 +836,7 @@ def main() -> None:
     ldap = sub.add_parser("ldap-client", help="put throwaway directory client records in the store")
     ldap.add_argument("hosts", nargs="+")
     sub.add_parser("install-product", help="install this checkout's product under the trial state")
+    sub.add_parser("guest-proxy", help="give the machine's running containers the egress proxy")
     sub.add_parser("inject-key", help="make the site's automation key root's on the machine")
     stdio = sub.add_parser("proxy-stdio", help=argparse.SUPPRESS)
     stdio.add_argument("log")
@@ -826,7 +847,7 @@ def main() -> None:
         "restore": cmd_restore, "destroy": cmd_destroy, "status": cmd_status,
         "proxy-stdio": cmd_proxy_stdio, "site": cmd_site, "store": cmd_store,
         "fundament": cmd_fundament, "inject-key": cmd_inject_key, "ldap-client": cmd_ldap_client,
-        "install-product": cmd_install_product,
+        "install-product": cmd_install_product, "guest-proxy": cmd_guest_proxy,
     }[args.cmd]
     handler(args)
 
