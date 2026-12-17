@@ -39,7 +39,7 @@ the play. The first converge installs the slot's key through `fundament.linux.ss
 run after it sees the half presented and drops the carried line, as for any host born with a key
 of its own.
 
-## What is trusted, what is exposed
+### What is trusted, what is exposed
 
 Trusted: the one key the controller made, from the order until the first converge. An impostor at
 the provider's address cannot present it without the private half.
@@ -66,3 +66,9 @@ try (`tools/probe/verda_first_contact.py`) shows both on a real instance.
   run the converge again.
 - Another provider with a startup script would need its own provision; the model's marker is
   `presence`, not the provider.
+
+## Corrections
+
+- 2026-12-18: "What is trusted, what is exposed" was a `##` section of its own, which the form of
+  an ADR (Context, Decision, Consequences) does not have. It is now a subsection of Decision, its
+  text unchanged. The decision stands.
