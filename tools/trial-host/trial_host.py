@@ -54,6 +54,9 @@ ALLOW = (
     ("archive.ubuntu.com", "the guests' system archive (an Ubuntu template): apt, signed "
                            "Release files"),
     ("security.ubuntu.com", "the guests' security archive: apt, signed Release files"),
+    ("packages.smallstep.com", "fundament.identity.step_ca: the signer's repository and its key, "
+                               "the key pinned by step_ca_apt_key_sha256"),
+    ("pkgs.infra.smallstep.com", "where packages.smallstep.com redirects to: the same repository"),
     ("github.com", "fundament.linux.host_kit: the uv release, checksum pinned"),
     ("objects.githubusercontent.com", "where github.com sends a release download"),
     ("release-assets.githubusercontent.com", "where github.com sends a release download"),
