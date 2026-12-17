@@ -170,6 +170,12 @@
     mode: "0644"
   notify: "dcv_server: restart the token verifier"
 
+# The build in the unit: a new kit build changes the unit, and the handler restarts the verifier.
+- name: Read the kit's live build
+  ansible.builtin.stat:
+    path: "{{ dcv_server_kit_prefix }}/current"
+  register: dcv_server_kit
+
 - name: Deploy the token verifier's unit
   ansible.builtin.template:
     src: fundament-token-verifier.service.j2

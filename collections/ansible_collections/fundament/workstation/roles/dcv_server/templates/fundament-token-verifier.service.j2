@@ -16,6 +16,8 @@ Environment=FUNDAMENT_RESERVATION_FILE=/run/fundament/reservation.json
 # Without it every line is filed under the interpreter's name, and
 # the diag verb reads this unit's denials by priority.
 SyslogIdentifier=fundament-token-verifier
+# The kit build this process starts on, in its own environ.
+Environment=FUNDAMENT_HOST_KIT_BUILD={{ dcv_server_kit.stat.lnk_source | default('') | basename }}
 ExecStart={{ dcv_server_kit_prefix }}/current/venv/bin/python -I /usr/local/sbin/_fundament-token-verifier
 Restart=on-failure
 RestartSec=5

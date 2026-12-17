@@ -223,3 +223,28 @@ def test_only_the_one_path_answers(reservation):
 
 # --- the unit and the role ---------------------------------------------------
 
+
+
+def _unit(link: str | None) -> str:
+    """The unit as ansible renders it for a kit whose `current` link stat reads as given."""
+    from ansible.parsing.dataloader import DataLoader
+    from ansible.template import Templar, trust_as_template
+
+    stat = {"exists": True, "lnk_source": link} if link else {"exists": False}
+    return Templar(loader=DataLoader(), variables={
+        "dcv_server_kit": {"stat": stat}, "dcv_server_kit_prefix": "/opt/fundament",
+        "dcv_server_token_verifier_port": 9999}).template(
+        trust_as_template(UNIT.read_text()))
+
+
+def test_verifier_runs_on_live_kit_build():
+    """A converge restarts the verifier exactly when the kit's live build changed: the
+    handler fires on the unit changing, so the unit must say the build. Not shown: the
+    restart itself, which needs a host with DCV."""
+    from fundament_host import names
+
+    old, new = _unit("/opt/fundament/builds/aaa111"), _unit("/opt/fundament/builds/bbb222")
+    assert f"Environment={names.BUILD_ENV}=aaa111\n" in old
+    assert f"Environment={names.BUILD_ENV}=bbb222\n" in new
+    assert old != new
+    assert old == _unit("/opt/fundament/builds/aaa111")

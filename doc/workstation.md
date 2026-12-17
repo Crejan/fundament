@@ -143,7 +143,8 @@ For [place](#place) the manager's account is local on the seats: the role makes 
 `fundament-seat-command`, which runs the two server helpers through sudo and nothing else.
 
 `fundament-token-verifier` listens on loopback and is what DCV asks: it accepts a token matching the reservation
-while unexpired, and names the session's user. A seat is held until released; `expires` is the connect token's.
+while unexpired, and names the session's user. Its unit carries the kit build it runs on, so a new kit build
+restarts it once. A seat is held until released; `expires` is the connect token's.
 The manager is [seat_manager](#seat_manager) or [place](#place), never both for one seat.
 
 ## seat_probe

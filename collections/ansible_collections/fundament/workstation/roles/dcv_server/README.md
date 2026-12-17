@@ -18,4 +18,4 @@ display setup script (the bundle grants nothing), the vendor lists neither Light
 session there, and the bundle's greeter and sign-on code is GDM's. No XFCE there: the bundle has no `Xdcv`. A `dcv.conf` change restarts `dcvserver` and drops every session, and no
 gate stands before it. `dcv.conf` is written whole. A seat is held until released; `expires` is the
 connect token's only. A Kerberos home needs the password greeter; users without a password need
-autologin and the idle lock off (`desktop_kiosk`). The verifier runs from a file, not an entry point.
+autologin and the idle lock off (`desktop_kiosk`). The verifier runs from a file, not an entry point. A new kit build changes the verifier's unit and restarts it once.
