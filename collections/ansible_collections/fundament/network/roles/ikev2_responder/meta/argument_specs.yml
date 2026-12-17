@@ -96,6 +96,21 @@ argument_specs:
         description: Why the responder's first start waits, in words; empty for no wait. While
           it is set, a host whose responder this role never let start keeps strongSwan down, so
           public SSH stays open. Bound, on a directory site without an online signer.
+      ikev2_responder_key_exchange:
+        type: str
+        default: preferred
+        choices: [preferred, required]
+        description: What the responder asks of a client's key exchange. C(preferred) offers the
+          hybrid one first where the responder takes ML-KEM, then the classical X25519 one, then
+          the MODP 2048 one of the profiles made before; C(required) offers the hybrid one alone.
+          Bound.
+      ikev2_responder_hybrid:
+        type: bool
+        default: false
+        description: Whether the host's strongSwan provides ML-KEM, so the hybrid proposal may be
+          offered. It is the OS's statement in the model; where the installed daemon answers and
+          lists no ML-KEM the role refuses rather than load a proposal the daemon cannot take.
+          Bound.
       ikev2_responder_kit_prefix:
         type: path
         required: true
@@ -173,15 +188,6 @@ argument_specs:
         description: The distribution's strongSwan packages, openssl, which reads the
           revocation list, and nftables, whose program the forward rules' unit calls (Debian
           pulls it only as a recommendation).
-      ikev2_responder_ike_proposals:
-        type: str
-        default: aes256-sha256-modp2048,default
-        description: The IKE proposals, strongSwan's syntax; the first is what macOS offers by
-          default, C(default) adds strongSwan's own set.
-      ikev2_responder_esp_proposals:
-        type: str
-        default: aes256-sha256-modp2048-modpnone,default
-        description: The ESP proposals; the DH group is optional, for a client that asks PFS.
       ikev2_responder_timeout:
         type: int
         default: 30

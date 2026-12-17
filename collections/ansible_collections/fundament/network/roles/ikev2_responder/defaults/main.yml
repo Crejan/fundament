@@ -1,12 +1,10 @@
 ---
 # Every option of ikev2_responder that no binding sets, equal to meta/argument_specs.yml.
 ikev2_responder_packages: [strongswan-swanctl, charon-systemd, openssl, nftables]
-# What macOS offers by default (strongSwan's interoperability page for Apple clients), then
-# strongSwan's own default set for the rest.
-ikev2_responder_ike_proposals: aes256-sha256-modp2048,default
-ikev2_responder_esp_proposals: aes256-sha256-modp2048-modpnone,default
 ikev2_responder_timeout: 30
 ikev2_responder_crl: {}
 ikev2_responder_hold: ""
 ikev2_responder_forward: []
 ikev2_responder_masquerade: []
+ikev2_responder_key_exchange: preferred
+ikev2_responder_hybrid: false

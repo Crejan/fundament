@@ -195,6 +195,45 @@ def bundle_member(site: Site) -> dict[str, str] | None:
             "domain": vpn_domain(site), "signer": found.url}
 
 
+def responder_hybrid(site: Site, host: str) -> bool:
+    """Whether the host's IKEv2 responder offers the hybrid key exchange (the classical
+    X25519 one plus ML-KEM-768, RFC 9370): a managed Linux host whose OS definition says its
+    strongSwan provides ML-KEM. An appliance never does: what OPNsense offers is its own fixed
+    list, and its release 26.1 holds no ML-KEM entry."""
+    h = site.hosts[host]
+    definition = site.catalogue.os_definitions.get(h.os or "")
+    return h.kind != "appliance" and definition is not None and definition.ike_ml_kem
+
+
+def key_exchange_word(site: Site, host: str) -> str:
+    """The site's word for the host's responder, `preferred` or `required`: the `key_exchange`
+    param of its `ikev2` service."""
+    words = {site.services[s].params["key_exchange"] for s in services_on(site, host)
+             if site.services[s].type == IKEV2}
+    return "required" if "required" in words else "preferred"
+
+
+def bundle_key_exchange(site: Site) -> str | None:
+    """`hybrid` or `classical`, what the one VPN server of a person's bundle offers; None where
+    the bundle names no VPN server."""
+    boxes = [row["host"] for row in appliances(site)]
+    if len(boxes) != 1:
+        return None
+    return "hybrid" if responder_hybrid(site, boxes[0]) else "classical"
+
+
+def key_exchange_problems(site: Site) -> list[str]:
+    """A site that requires the hybrid exchange on a responder that cannot offer it: the
+    responder would offer no proposal a client could take, and nobody would connect."""
+    return [f"host {host}: its ikev2 service states key_exchange required, and its responder "
+            "cannot offer the hybrid key exchange (its OS's strongSwan provides no ML-KEM, or "
+            "it is an appliance); state preferred, or move the responder to an OS whose "
+            "definition says ike_ml_kem"
+            for host in sorted(site.hosts)
+            if box_segments(site, host) and key_exchange_word(site, host) == "required"
+            and not responder_hybrid(site, host)]
+
+
 def holder_ask(site: Site, login: str) -> dict[str, Any]:
     """Who is asked for a person's memberships, and with what: nobody on a local site, the
     directory's first server over its own socket, or the hosted directory from the
@@ -365,7 +404,7 @@ def check_vpn(site: Site) -> list[str]:
         if at == domain or at.endswith(f".{domain}"):
             problems.append(f"person {login}: mail under {domain} would read as a VPN "
                             "segment's identity")
-    problems += _check_responders(site)
+    problems += _check_responders(site) + key_exchange_problems(site)
     boxes = ipsec_boxes(site)
     for host in sorted(site.hosts):
         marked = [e for e in site.hosts[host].names if e.vpn]

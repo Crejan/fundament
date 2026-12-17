@@ -4359,6 +4359,7 @@ def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
     waits: without a signer, a directory site's certificates need the directory's answer."""
     from . import responder
     from .ca import crl_url, signer
+    from .vpn import key_exchange_word, responder_hybrid
 
     require_host(site, host)
     hold = ""
@@ -4386,6 +4387,8 @@ def bind_ikev2_responder(site: Site, host: str) -> dict[str, Any]:
                                 "signer": site.site_ca_intermediate or ""}
         if signer(site) is not None else {},
         "ikev2_responder_hold": hold,
+        "ikev2_responder_key_exchange": key_exchange_word(site, host),
+        "ikev2_responder_hybrid": responder_hybrid(site, host),
         "ikev2_responder_kit_prefix": _level_value(site, host, f"{HOST_KIT}.host_kit_prefix"),
         "ikev2_responder_forward": responder.forward_rows(site, host),
         "ikev2_responder_masquerade": responder.masqueraded(site, host),

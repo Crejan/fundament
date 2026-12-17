@@ -16,7 +16,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from .approvals import approvals_serve_nobody, host_key_missing, mac_backup_release_findings
+from .approvals import (
+    approvals_serve_nobody,
+    host_key_missing,
+    key_exchange_release_findings,
+    mac_backup_release_findings,
+)
 from .backup_plan import offsite_findings, preserve_findings
 from .bindings import Lookup, Refusal
 from .datasets import pools_on
@@ -553,6 +558,8 @@ def check_findings(site: Site) -> tuple[str, ...]:
     without their host key or the provider's host (`backup_plan.offsite_findings`) and the
     pinned `pledge`
     release where a bundle names a Mac's backup (`approvals.mac_backup_release_findings`)
+    and the one that is not stated to read the bundle's key exchange where the responder
+    offers the hybrid (`approvals.key_exchange_release_findings`)
     and the stated values the base domain derives (`domain.redundant_findings`).
     One fact a role refuses several of its inputs for, or a binding refuses with a finding's
     own text, is one line. The sources are `FINDING_SOURCES`, in that order."""
@@ -608,4 +615,4 @@ FINDING_SOURCES = (unreachable_targets, refused_inputs, full_root, open_nfs_shar
                    part_findings, created_targets, unpulled_findings, unread_slots,
                    unkeyed_appliances, planned_findings, mac_backup_findings,
                    preserve_findings, offsite_findings, mac_backup_release_findings,
-                   redundant_findings)
+                   key_exchange_release_findings, redundant_findings)

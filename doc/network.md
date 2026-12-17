@@ -931,13 +931,14 @@ code is `fundament_cli.enrolment`). The key never leaves the person's machine.
   more info."}`, which is what a pledge's renewal sees after a revocation. A lapsed certificate
   never gets that far: the signer's TLS handshake ends with the alert `certificate expired`, so
   the pledge sees a failed connection and no HTTP answer.
-- **The IKE proposals.** The product's connection states none: `ipsec_connection` and the child
-  carry no `proposals`, so the appliance offers and accepts OPNsense's default, which is
-  strongSwan's `default` list for the version it runs, with MOBIKE on and the server's
-  certificate sent always. The profile the person's machine gets names none either (the tools'
-  decision), so macOS offers its own defaults. Whether the two lists meet was not established:
-  it is the first hand check below. If they do not, the proposals are a field of the connection
-  that the model would carry, and the bundle would not.
+- **The IKE proposals.** The connection and its child state them, never OPNsense's `default`
+  (strongSwan's own list, which on 6.0.x still admits 3DES and SHA-1): IKE
+  `aes256gcm16-sha256-x25519,aes256-sha256-modp2048` and ESP `aes256gcm16-x25519,aes256gcm16,aes256-sha256`,
+  entries of the fixed list of OPNsense 26.1 (`IPsecProposalField`, read from its source, not run on an
+  appliance). The first is X25519 with AES-256-GCM, the second what macOS offers when a profile names
+  none (a profile made before the change, still admitted), the ESP entries with and without PFS.
+  No entry of 26.1 holds ML-KEM, so the appliance offers no hybrid exchange; MOBIKE is on and the
+  server's certificate is sent always. Whether a Mac completes the exchange is the hand check below.
 
 Not verified here: no step-ca, appliance, directory, Google or Mac ran. The template
 `enrol.tpl` reads the identities from the token's claim `names`, which `fundament-ca-sign` sets
@@ -1193,15 +1194,30 @@ What it derives, in `fundament_model.responder`:
 | NAT | a pool's traffic to the internet leaves translated to the host's address; toward the site's segments nothing is, so each destination routes the pool back |
 | the signer's CRL | fetched by the host from the signer's https endpoint (checked against the VPN CA) at each converge, by a timer and in the run of `fundament ca revoke`, which ends the person's live tunnels (`swanctl --terminate`, per IKE SA); strongSwan runs only while the list held is current ([below](#the-revocation-list-of-a-linux-responder)) |
 
-The connection offers, in this order: IKE `aes256-sha256-modp2048`, ESP `aes256-sha256` with an
-optional DH group (`modpnone`), then strongSwan's own default sets. Read from strongSwan's
-documentation for Apple clients, which lists what macOS offers by default without a profile
-naming any: IKE `AES_CBC_256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048`, ESP
-`AES_CBC_256/HMAC_SHA2_256_128`, and that the client sends no certificate request. The profile
-pledge writes names no proposal, and Apple's own defaults for the profile were not read; whether
-a Mac completes the exchange is the hand check
+The connection offers, in this order, never strongSwan's `default` set (it holds 3DES and SHA-1
+until strongSwan 6.2.0, so what the responder admits is written here and not in the release):
+
+| | IKE | ESP | For |
+|---|---|---|---|
+| 1, hybrid | `aes256gcm16-prfsha256-x25519-ke1_mlkem768` | `aes256gcm16-x25519-modpnone` | a client that takes ML-KEM (RFC 9370); only where the host's strongSwan provides it |
+| 2, classical | `aes256gcm16-prfsha256-x25519` | the same | a client that takes no hybrid |
+| 3, before | `aes256-sha256-modp2048` | `aes256-sha256-modpnone` | a profile made before this change: what macOS offers when a profile names none (read from strongSwan's page for Apple clients) |
+
+The hybrid of the IKE SA covers its child SAs (RFC 9370, 2.2), so no ESP proposal asks for it.
+Whether the host's strongSwan provides ML-KEM is its OS definition's `ike_ml_kem` (no OS of the
+product's does today: Debian 13 carries strongSwan 6.0.1, whose OpenSSL plugin holds no ML-KEM
+code); the role asks a running daemon (`swanctl --list-algs`) and refuses where it lists no
+`ML_KEM_768`, and a check run of the converge (`--check`) says which proposals a run writes. The `ikev2`
+service's param `key_exchange` is the site's word: `preferred` (default) offers all of them,
+`required` the hybrid alone, and the load refuses `required` on a responder that cannot offer the
+hybrid (no proposal would be left, nobody would connect). The key exchange the responder offers
+reaches the person's bundle as `vpn.key_exchange` (`hybrid` or `classical`), written only where
+the site states that the pinned `pledge` reads it ([approvals.md](model/approvals.md)).
+The profile pledge writes names no proposal today; whether a Mac completes the exchange, with a
+profile made before and with one made after, is the hand check
 ([The first VPN of a site](#the-first-vpn-of-a-site)), also for step 5 there: connected, the
-Linux host's `swanctl --list-sas` names the IKE and ESP algorithms the Mac used.
+Linux host's `swanctl --list-sas` names the IKE and ESP algorithms the Mac used (a profile made
+before: `AES_CBC_256`, `PRF_HMAC_SHA2_256` and `MODP_2048`).
 
 What a pool reaches on the gateway host itself is the hub's input chain's, not the forward chain's: a flow
 from a pool to the host (the controller's ssh to the `sshd` service, a scrape of the metrics port, a
@@ -1381,7 +1397,7 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | `public/site/ca/vpn.pub` | site, committed | file | the authority IPsec takes persons from; `trust` imports it |
 | `members` on a vpn segment gatewayed on an `ipsec` interface | `segments.yml` | group | who gets a certificate that opens its pool; without it the pool has no connection |
 | an `ipsec` interface without a `key` on a managed Linux host that provides `ikev2`, the gateway row of each vpn segment it terminates | `hosts/<host>.yml`, `attachments/` | interface | the responder of [a Linux host](#the-ikev2-responder-of-a-linux-host); its firewall must leave forwarding to the role (class `cloud-hub`) |
-| `ikev2_responder_ike_proposals`, `_esp_proposals` | level | str | the proposals the connections offer |
+| the `ikev2` service's `key_exchange` | `services.yml` params | `preferred`, `required` | whether the responder also offers the classical exchange; `required` needs a responder whose OS states `ike_ml_kem` |
 | `opnsense_converge_cert_days`, `_cert_renew_days` | level | int | the server certificate's validity and renewal |
 | `gateway6` | `segments.yml` | IPv6 | the router where the hex-octet rule does not give it: link-local (a router the segment does not number) or in `prefix6`; wins in every rendered IPv6 gateway |
 | `login`, `reach` | host | model | how a play reaches it (`guests.reach_hop`, for the connection and the seed alike); the carrier is the seed's admin source and must hold an address on the default route's segment |

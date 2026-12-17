@@ -418,6 +418,16 @@ def test_the_bundle_names_the_site_for_seven_days_and_the_slot_keeps_what_it_is_
     assert list(said["vpn"]) == ["server", "remote_id", "client_ca", "domain", "signer"]
 
 
+def test_a_bundle_names_the_key_exchange_only_where_the_pinned_pledge_reads_it(world):
+    """A pledge refuses a bundle with a member it does not know: the member is written only
+    where the site states that its pin reads it."""
+    assert "key_exchange" not in world.invite()["vpn"]
+    services = yaml.safe_load((world.site / "services.yml").read_text())
+    services["approvals"]["params"]["client_release"]["reads_key_exchange"] = True
+    (world.site / "services.yml").write_text(yaml.safe_dump(services, sort_keys=False))
+    assert world.invite()["vpn"]["key_exchange"] == "classical"
+
+
 def _deliver_backup(world, host_key: str = TWO, host: str = "far.provider.net") -> None:
     """The provider states a Mac's backup target and carol's Mac is to be backed up; its host is
     a real one by default, as the example names are refused."""

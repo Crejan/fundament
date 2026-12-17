@@ -753,11 +753,12 @@ def _os(c: Check, data: Any, product: bool
         where = f"{OS_FILE} definition {name}"
         if not OS_KEY.fullmatch(str(name)):
             c.add(f"{where}: not a valid key")
-        elif c.mapping(raw, where, ("family", "release"), ("variant",)):
+        elif c.mapping(raw, where, ("family", "release"), ("variant", "ike_ml_kem")):
             definitions[name] = OsDefinition(
                 name=name, family=c.text(raw, "family", where, pattern=NAME) or "",
                 release=c.text(raw, "release", where, pattern=OS_RELEASE) or "",
-                variant=c.text(raw, "variant", where, default=None, pattern=NAME))
+                variant=c.text(raw, "variant", where, default=None, pattern=NAME),
+                ike_ml_kem=c.flag(raw, "ike_ml_kem", where))
     return families, definitions
 
 

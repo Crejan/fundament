@@ -90,10 +90,21 @@ def _parse(text: str) -> dict:
     return stack[0]
 
 
-def _conf(site, host="gw") -> dict:
+def _inputs(site, host="gw", **stated) -> dict:
+    """What the template sees: the defaults, the bound inputs and the role's own variables, the
+    proposals among them, written as expressions over the inputs."""
     bound = bind_ikev2_responder(site, host)
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
-    return _parse(_render("swanctl.conf.j2", **{**defaults, **bound}))
+    inputs = {**defaults, **bound, **stated}
+    environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    for name, value in yaml.safe_load((ROLE / "vars/main.yml").read_text()).items():
+        inputs[name] = (environment.from_string(value).render(**inputs)
+                        if isinstance(value, str) else value)
+    return inputs
+
+
+def _conf(site, host="gw") -> dict:
+    return _parse(_render("swanctl.conf.j2", **_inputs(site, host)))
 
 
 def test_ikev2_on_a_linux_host_admits_only_the_vpn_ca(copy_two):
@@ -123,6 +134,19 @@ def test_ikev2_on_a_linux_host_admits_only_the_vpn_ca(copy_two):
     (copy_two.root / "public/site/ca/vpn.pub").unlink()
     refused = bind_ikev2_responder(copy_two.load(), "gw")["ikev2_responder_authorities"]
     assert "public/site/ca/vpn.pub is missing" in refused.why
+
+
+def test_the_responder_never_offers_the_default_set(copy_two):
+    """strongSwan's `default` still admits 3DES and SHA-1 on 6.0.x: no proposal of a connection
+    or of its child names it, whatever the site's word and the host's key exchange."""
+    _linux_responder(copy_two)
+    site = copy_two.load()
+    for word, hybrid in (("preferred", False), ("preferred", True), ("required", True)):
+        inputs = _inputs(site, ikev2_responder_key_exchange=word, ikev2_responder_hybrid=hybrid)
+        [connection] = _parse(_render("swanctl.conf.j2", **inputs))["connections"].values()
+        [child] = connection["children"].values()
+        for proposals in (connection["proposals"], child["esp_proposals"]):
+            assert proposals and "default" not in proposals.split(",")
 
 
 def test_ikev2_connection_on_a_linux_host_is_selected_by_the_segment_identity(copy_two):

@@ -244,7 +244,9 @@ host with no medium (a machine, an appliance, a cloud VM) states the same key.
 
 `release` is a string, at the precision the distribution promises, and is what
 the gate compares; a bare number is refused, since `22.10` would read as `22.1`.
-`variant` has one reader today, the check that two keys do not state one family,
+`ike_ml_kem` (optional, default false) states that the OS's strongSwan provides ML-KEM, so an
+IKEv2 responder on it may offer the hybrid key exchange ([../network.md](../network.md#the-ikev2-responder-of-a-linux-host));
+state it where the OS's own package does, never from a release number. `variant` has one reader today, the check that two keys do not state one family,
 release and variant; the gate cannot see it, since facts do not tell a server from
 a desktop, and no row selects by it.
 

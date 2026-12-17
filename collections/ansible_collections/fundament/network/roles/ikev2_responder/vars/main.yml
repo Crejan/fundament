@@ -7,3 +7,20 @@ ikev2_responder_tls_key: /etc/fundament/tls/host.key
 ikev2_responder_crl_name: fundament-vpn-signer.crl
 ikev2_responder_table: fundament_ikev2
 ikev2_responder_crl_interval: 5min
+# Never strongSwan's `default`: on 6.0.x it still admits 3DES and SHA-1 (removed in 6.2.0), so what the
+# responder admits is written here and not in strongSwan's release. First the hybrid exchange
+# (X25519 and ML-KEM-768, RFC 9370) where the daemon provides ML-KEM; then X25519; then MODP 2048
+# for the profiles made before (what macOS offers without a profile naming any). The hybrid of
+# the IKE SA covers its child SAs (RFC 9370, 2.2), so no ESP proposal asks for it.
+ikev2_responder_ike_hybrid: aes256gcm16-prfsha256-x25519-ke1_mlkem768
+ikev2_responder_ike_classical: [aes256gcm16-prfsha256-x25519, aes256-sha256-modp2048]
+ikev2_responder_esp_hybrid: aes256gcm16-x25519-modpnone
+ikev2_responder_esp_classical: [aes256-sha256-modpnone]
+ikev2_responder_ike_proposals: >-
+  {{ (([ikev2_responder_ike_hybrid] if ikev2_responder_hybrid else [])
+      + ([] if ikev2_responder_key_exchange == 'required' else ikev2_responder_ike_classical))
+      | join(',') }}
+ikev2_responder_esp_proposals: >-
+  {{ ([ikev2_responder_esp_hybrid]
+      + ([] if ikev2_responder_key_exchange == 'required' else ikev2_responder_esp_classical))
+      | join(',') }}

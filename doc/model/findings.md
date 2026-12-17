@@ -429,6 +429,21 @@ tag, and the administrator answers it:
 The line carries the tag, so the next pin makes it news again and the old entry stale. Listed
 only.
 
+<a id="finding-key-exchange-release"></a>
+### The hybrid key exchange and the pinned pledge
+
+`approvals.key_exchange_release_findings`: one line while the bundle has a `vpn` member, the
+VPN server's responder offers the hybrid key exchange (`ike_ml_kem` of its OS) and the broker's
+`client_release` is not stated to read `vpn.key_exchange` (`reads_key_exchange`). A `pledge` that
+does not read the member refuses the whole bundle, so the bundle leaves it out, and the person's
+profile stays classical (X25519) until the pin moves: nobody's setup breaks. fundament cannot tell
+what a release reads, as for [the backup](#finding-mac-backup-release): the pin is a tag and a
+digest. Pin a release built from the approval tools' commit that reads the member, check it as
+that finding does (`pledge --version`, `git merge-base --is-ancestor`), and state
+`reads_key_exchange: true`; the bundle then names `hybrid` or `classical`. The pin and the
+statement move together. No site's responder offers the hybrid today, so no site has the line;
+`reads_key_exchange` alone writes `classical`. The line carries the tag. Listed only.
+
 <a id="finding-redundant-value"></a>
 ### A stated value the base domain derives
 

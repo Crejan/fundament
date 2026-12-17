@@ -473,6 +473,10 @@ class OsDefinition:
     family: str
     release: str  # the distribution's own number, at the precision it promises
     variant: str | None = None
+    # Its strongSwan provides ML-KEM, so an IKEv2 responder on it may offer the hybrid exchange
+    # (fundament.network.ikev2_responder). Stated where the OS's own package does, never from a
+    # release number: no OS of the product does today.
+    ike_ml_kem: bool = False
     site: bool = False  # `catalogue._merge` sets it: the site's own statement
 
 

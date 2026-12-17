@@ -37,7 +37,7 @@ from .people import (
     persons,
 )
 from .query import fqdn, providers
-from .vpn import bundle_member
+from .vpn import bundle_key_exchange, bundle_member
 
 # The purposes the issuer certifies, each under the principal `<login>:<purpose>`.
 CERTIFIED = ("confirmed", "automatic")
@@ -337,6 +337,21 @@ def mac_backup_release_findings(site: Site) -> list[str]:
     return [mac_backup_release(release["tag"])]
 
 
+def key_exchange_release_findings(site: Site) -> list[str]:
+    """One line while the bundle has a `vpn` member whose responder offers the hybrid key
+    exchange and the pinned `pledge` is not stated to read `vpn.key_exchange`: the bundle then
+    leaves the member out, and the VPN stays classical for the site's persons until the pin
+    moves. Nobody's setup breaks. Names the tag, so the next pin makes it news again."""
+    release = client_release(site)
+    if release is None or release["reads_key_exchange"] or bundle_key_exchange(site) != "hybrid":
+        return []
+    return [f"pledge release {release['tag']} (client_release): not stated to read the "
+            "bundle's `vpn.key_exchange`, so the bundle leaves it out and the VPN stays "
+            "classical (X25519) for the site's persons although the responder offers the "
+            "hybrid exchange; pin a release that reads it and state reads_key_exchange "
+            "(doc/model/findings.md says how to tell)"]
+
+
 def _certificate_key(pem: str) -> str | None:
     """A certificate's key as an SSH key line, to compare it with one; None for a key no SSH
     line can hold."""
@@ -393,6 +408,10 @@ def setup_members(site: Site) -> dict[str, Any]:
     if problems:
         raise ModelError(problems)
     assert dial is not None and release is not None  # a problem above otherwise
+    # A pledge that does not read a member refuses the whole bundle: the key exchange is named
+    # only where the pin is stated to read it (`mac_backup_release` says why that is a statement).
+    if vpn and (pin := client_release(site)) and pin["reads_key_exchange"]:
+        vpn = {**vpn, "key_exchange": bundle_key_exchange(site)}
     return {"broker": {"address": f"{dial[0]}:{dial[1]}", "server_name": dial[0]},
             "tls_root": site.site_ca_cert, "approvals_ca": anchors["the approvals CA"],
             "ssh_ca": anchors["the SSH CA"],

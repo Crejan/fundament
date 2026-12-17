@@ -23,6 +23,50 @@
     msg: "check mode: strongSwan is not installed yet; the real run places the credentials and loads the connections"
   when: ansible_check_mode and ikev2_responder_install is changed
 
+# `required` with no hybrid proposal leaves the connection no proposal a client could take. The
+# model refuses that at the load; a role run from elsewhere refuses it too.
+- name: Check that the proposals are not empty
+  ansible.builtin.assert:
+    that: ikev2_responder_ike_proposals | length > 0
+    fail_msg: >-
+      key_exchange is required and the host's strongSwan is not stated to provide ML-KEM
+      (ikev2_responder_hybrid), so no proposal is left to offer
+    quiet: true
+
+# The OS's statement is what the model and the person's bundle go by; the daemon is the proof. Only
+# a daemon that answers can be asked: swanctl reads its key exchange methods from it, and a
+# responder held back or stopped by its revocation list answers nothing, so the load below is
+# the check then (an unknown proposal fails it).
+- name: Ask the installed strongSwan which key exchanges it provides
+  ansible.builtin.command:
+    argv: [swanctl, --list-algs]
+  register: ikev2_responder_algs
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when:
+    - ikev2_responder_hybrid
+    - not (ansible_check_mode and ikev2_responder_install is changed)
+
+- name: Check that the installed strongSwan provides ML-KEM where the hybrid is offered
+  ansible.builtin.assert:
+    that: "'ML_KEM_768' in ikev2_responder_algs.stdout"
+    fail_msg: >-
+      the host's OS is stated to provide ML-KEM in strongSwan, and `swanctl --list-algs` lists no
+      ML_KEM_768: the hybrid proposal would not load. Correct ike_ml_kem of the OS definition, or
+      install a strongSwan that provides it
+    quiet: true
+  when:
+    - ikev2_responder_hybrid
+    - ikev2_responder_algs is not skipped
+    - ikev2_responder_algs.rc == 0
+
+- name: Say which proposals the real run writes
+  ansible.builtin.debug:
+    msg: >-
+      IKE {{ ikev2_responder_ike_proposals }}; ESP {{ ikev2_responder_esp_proposals }}{{
+      '' if ikev2_responder_hybrid else '; no hybrid proposal: the host is not stated to provide ML-KEM' }}
+
 # Debian's and Ubuntu's profile of swanctl enforces and allows /etc/swanctl/** only: the links to
 # the host's pair would be denied, and the daemon would start with no server credential.
 - name: Look for the AppArmor profile of swanctl

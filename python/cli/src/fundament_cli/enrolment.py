@@ -195,7 +195,9 @@ BUNDLE_MEMBERS = (
         Member("remote_id", _matches(DOTTED, "a DNS name")),
         Member("client_ca", _matches(_PEM, "exactly one PEM certificate")),
         Member("domain", _matches(DOTTED, "a DNS name")),
-        Member("signer", _matches(_SIGNER, "https://<DNS name>[:<port>], no path"))),
+        Member("signer", _matches(_SIGNER, "https://<DNS name>[:<port>], no path")),
+        Member("key_exchange", _matches(re.compile("hybrid|classical"), "hybrid or classical"),
+               required=False)),
         required=False),
     Member("backup", _object(
         Member("host", _matches(DOTTED, "a DNS name")),

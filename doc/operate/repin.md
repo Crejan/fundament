@@ -111,6 +111,29 @@ enrolment of that person and has the first machine's certificate signed again
 | `fundament person enrol` | one more line, `revoked the earlier VPN certificates <serials>` or `no earlier VPN certificate was valid`; exit 1, with the serials to try again, where a revocation failed or the signer's journal does not reach back as far as a certificate lives |
 | a hand script that enrols a person and then revokes by hand | the revocation is done by enrol |
 
+### The IKEv2 responder offers no `default` proposal set
+
+The Linux responder (`ikev2_responder`) and the appliance's `ipsec` area stated no proposal, or
+strongSwan's `default` after one, which on strongSwan 6.0.x still admits 3DES and SHA-1. Both now
+state theirs: X25519 with AES-256-GCM, then MODP 2048 with AES-256 and SHA-256, which is what a
+profile made before names or lets macOS offer. A client that connected through another suite of
+the old `default` set no longer does; a Mac with a profile of today is not among them. No hybrid
+(ML-KEM) proposal is offered yet: Debian 13's strongSwan 6.0.1 and OPNsense 26.1 take none, so the
+VPN stays classical for the persons of every site until the OS carries one.
+
+| Site | What changes at the repin |
+|---|---|
+| a site with a Linux responder on Debian 13 (a hub) | the next converge rewrites `fundament-ikev2.conf` and loads it; live tunnels stay until they end |
+| a site with an OPNsense responder | `converge --check` shows `proposals` on each `IKEv2 <segment>` connection and `esp_proposals` on its child; the converge writes them and reconfigures IPsec |
+| `services.yml` | the `ikev2` service may state `params: {key_exchange: required}`; the load refuses it where the responder cannot offer the hybrid, so a site states it once its responder can |
+| `client_release` | `reads_key_exchange: true` where the pinned `pledge` reads the bundle's `vpn.key_exchange`; the pin and the statement move together, and a pin that does not read it gets a bundle without the member and, where the responder is hybrid, a finding |
+
+Hand check, after the converge, on a Mac with a VPN profile made before the change: connect the
+service; on the Linux responder `swanctl --list-sas` names `AES_CBC_256`, `PRF_HMAC_SHA2_256` and
+`MODP_2048` for the IKE SA (on the appliance, the same in `swanctl --list-sas` at its console).
+That the third proposal still admits the profiles of today is what this shows. Nothing ran on a
+host for this change.
+
 ## 0.7.0
 
 ### A site pins the exact release

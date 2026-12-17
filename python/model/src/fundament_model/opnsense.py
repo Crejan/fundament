@@ -625,6 +625,14 @@ def _traffic_selectors(site: Site, host: str, segment: str) -> str:
     return ",".join(dict.fromkeys(out))
 
 
+# Entries of OPNsense's fixed proposal list (`IPsecProposalField`, stable/26.1), never its
+# `default`, which on strongSwan 6.0.x still admits 3DES and SHA-1. X25519 first, then MODP 2048
+# for the profiles made before; the child's second entry is the same without PFS. No entry of
+# 26.1 holds ML-KEM, so the appliance offers no hybrid exchange (`vpn.responder_hybrid`).
+IKE_PROPOSALS = "aes256gcm16-sha256-x25519,aes256-sha256-modp2048"
+ESP_PROPOSALS = "aes256gcm16-x25519,aes256gcm16,aes256-sha256"
+
+
 def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[str, Any]]]:
     """One IKEv2 connection per segment of the box that takes certificates: its pool (its
     prefix, the resolvers its clients reach), the server's certificate as local
@@ -649,7 +657,7 @@ def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[s
         connection = _item(f"{prefix}ipsec-connection-{seg}", tag, f"IKEv2 {seg}", {
             "enabled": "1", "version": "2", "mobike": "1", "unique": "replace",
             "send_cert": "always", "local_addrs": "", "remote_addrs": "",
-            "pools": pool["uuid"]})
+            "proposals": IKE_PROPOSALS, "pools": pool["uuid"]})
         out["ipsec_pool"].append(pool)
         out["ipsec_connection"].append(connection)
         for what, fields in (
@@ -659,6 +667,7 @@ def ipsec(site: Site, host: str, tag: str, prefix: str) -> dict[str, list[dict[s
                             "id": f"*@{segment_domain(site, seg)}",
                             "cacerts": vpn_ca_ref(prefix)}),
                 ("child", {"mode": "tunnel", "start_action": "none",
+                           "esp_proposals": ESP_PROPOSALS,
                            "local_ts": _traffic_selectors(site, host, seg)})):
             out[f"ipsec_{what}"].append(_item(
                 f"{prefix}ipsec-{what}-{seg}", tag, f"IKEv2 {what} {seg}",

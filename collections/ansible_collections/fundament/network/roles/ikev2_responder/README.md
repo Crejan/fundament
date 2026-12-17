@@ -9,8 +9,8 @@ segment's resolvers. A client is admitted by the VPN CA and the online signer un
 site CA. The server's certificate is the host's (`host_tls`, the site CA's, for its public name).
 
 Inputs: bound `ikev2_responder_server_id`, `_connections`, `_addresses`, `_authorities`, `_crl`,
-`_hold`, `_kit_prefix`, `_forward`, `_masquerade`; `ikev2_responder_packages`, `_ike_proposals`,
-`_esp_proposals`, `_timeout`.
+`_hold`, `_kit_prefix`, `_forward`, `_masquerade`, `_key_exchange`, `_hybrid`;
+`ikev2_responder_packages`, `_timeout`.
 
 Traps:
 
@@ -57,6 +57,11 @@ Traps:
   open while the unit `strongswan` is not active and closed while it is, the way in when the pool the
   controller may sit on ends. A cloud VM's public name is no name of the resolver; the load reads it
   from the host's own `names` and refuses a name no public record answers.
-- Offered, read from strongSwan's page for Apple clients: IKE `aes256-sha256-modp2048` (what macOS
-  offers), ESP `aes256-sha256` with an optional DH group, then strongSwan's defaults. The profile
-  pledge writes names none. Apple's own defaults were not read; the Mac connecting is a hand check.
+- Offered, in this order, never strongSwan's `default` (3DES and SHA-1 on 6.0.x): the hybrid IKE
+  proposal `aes256gcm16-prfsha256-x25519-ke1_mlkem768` where `_hybrid` says the daemon provides
+  ML-KEM, then `aes256gcm16-prfsha256-x25519`, then `aes256-sha256-modp2048` (what macOS offers
+  without a profile naming any); `_key_exchange: required` keeps the first alone. ESP:
+  `aes256gcm16-x25519-modpnone`, then `aes256-sha256-modpnone`; no ESP proposal asks for ML-KEM, the
+  IKE SA's hybrid covers its children. The hybrid is asked of the running daemon
+  (`swanctl --list-algs`, `ML_KEM_768`); a daemon that is down is not asked, and the check that
+  every connection is listed then fails on a proposal it cannot take. The Mac connecting is a hand check.

@@ -405,6 +405,11 @@ ikev2:
     nat-t: {port: 4500, proto: udp}
     esp: {proto: esp}
   units: []
+  params:
+    # `required`: a client that cannot take the hybrid exchange (IKEv2 with ML-KEM, RFC 9370) is
+    # refused, so the load refuses it on a responder that cannot offer the hybrid. `preferred`:
+    # the hybrid first where the responder takes it, the classical X25519 exchange after it.
+    key_exchange: {type: enum, choices: [preferred, required], default: preferred}
 
 wireguard:
   description: The appliance's WireGuard listener; the site sets the interface's listen port.
@@ -868,11 +873,14 @@ approval-broker:
     # The release of `pledge` the site has pinned for its persons' machines: the tag the source
     # was built from (what `pledge --version` names, not the page it is published under), the
     # digest of what a person installs and, for the user guide alone, where they get it. Left
-    # out: no person is invited.
+    # out: no person is invited. `reads_key_exchange`: the administrator has checked that the
+    # release reads the bundle's `vpn.key_exchange` (a release says no list of what it reads);
+    # a pledge that does not read a member refuses the whole bundle, so the member is written
+    # only where this is true.
     client_release:
       type: record
       default: {}
-      fields: {tag: {type: str, default: ""}, sha256: {type: str, default: ""}, url: {type: url, default: ""}}
+      fields: {tag: {type: str, default: ""}, sha256: {type: str, default: ""}, url: {type: url, default: ""}, reads_key_exchange: {type: bool, default: false}}
 
 # The root daemon p-layer: a host's threads, processes and interrupts as actions for agents.
 player:
