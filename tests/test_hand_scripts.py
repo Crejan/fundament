@@ -1085,3 +1085,57 @@ def test_a_trial_run_asks_for_another_build_and_one_without_it_meets_the_product
     wrong, calls = try_run(tmp_path / "wrong", "--trial", TRIAL_COMMIT, built_from="f" * 40)
     assert wrong.returncode == 1 and calls == ["--version"]
     assert "is built from the trial commit" in wrong.stdout
+
+
+def load_try_module():
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    saved = list(sys.path)
+    sys.path.insert(0, str(PROBE))  # handlib lies beside the script
+    try:
+        spec = spec_from_file_location("verda_first_contact", TRY)
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path[:] = saved
+    return module
+
+
+def test_an_exit_3_that_is_no_host_key_refusal_ends_the_try_at_once(monkeypatch):
+    module = load_try_module()
+
+    class Said:
+        def begin(self, *words):
+            pass
+
+        def say(self, text="", **_):
+            pass
+
+    refusal = ("probe: node-builder presented SHA256:abc, which is neither its public half "
+               "(none) nor the line carried for it (SHA256:def)\n"
+               "refused: host key(s) refused before the play (exit 3): node-builder\n")
+    arrived = ("probe: node-builder: presents the line carried for it\n"
+               "failed: secret_gate: missing; import them with `fundament secret put`: "
+               "host/node-builder/ldap-client\n")
+    answers = [(3, refusal), (3, refusal), (0, "probe: node-builder: presents the line "
+                                               "carried for it\n")]
+    pauses = []
+    monkeypatch.setattr(module.time, "sleep", pauses.append)
+
+    def contact(answers):
+        asked = []
+        run = object.__new__(module.Try)
+        run.hand = Said()
+        run.converge = lambda *flags: (asked.append(flags), answers[len(asked) - 1])[1]
+        return run, asked
+
+    run, asked = contact(answers)
+    run.first_contact()  # a refused host key is polled again until the carried key shows
+    assert len(asked) == 3 and len(pauses) == 2
+
+    pauses.clear()
+    run, asked = contact([(3, arrived)] * module.POLLS)
+    with pytest.raises(module.Stop) as stopped:
+        run.first_contact()
+    assert len(asked) == 1 and not pauses
+    assert "secret_gate: missing" in stopped.value.reason

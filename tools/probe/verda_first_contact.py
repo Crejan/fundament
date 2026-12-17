@@ -96,6 +96,9 @@ NAME = "verda-first-contact"
 RUNNING = re.compile(r"is (\w+) at (\d{1,3}(?:\.\d{1,3}){3}) \(id ([^)\s]+)\)")
 CARRIED = "the line carried for it"
 HALF = "its public half"
+# The product's own words of a host key it refuses before the play (HostKeyRefused). Exit 3 is
+# also a stop slot or an automation key that is missing, which no wait repairs.
+HOST_KEY_REFUSED = "host key(s) refused before the play"
 POLLS, PAUSE = 12, 30
 # What the instance may still hold: the script's own delimiter, and a private key anywhere but
 # where sshd keeps its host keys. Read-only, on the instance's own disk.
@@ -223,6 +226,18 @@ class Try:
                      "refuses in its own words where it is another build")
         done = hand.run(self.fund("query", *self.site, "host", self.a.host))
         hand.expect(done.returncode == 0, f"{self.a.host} is a host of the site", done.stderr)
+        # The first converge's pre-flight refuses a host with an input no value is bound to (a
+        # tunnel peer's public half that is missing, for one) in every run, before the access
+        # phase, and `fundament check` lists it without an address. Which finding is such a
+        # refusal the product does not mark, so the lines are shown, never judged.
+        found = hand.run(self.fund("check", *self.site)).stdout.splitlines()
+        named = [ln.strip() for ln in found if f"host {self.a.host}:" in ln]
+        hand.say(f"what `fundament check` lists of {self.a.host}: "
+                 + (" | ".join(named) if named else "nothing that names it"))
+        if named:
+            hand.say("read them before the question: a finding that is a refused input of "
+                     f"{self.a.host} stops the first converge at its pre-flight, and the try "
+                     "orders for nothing")
 
     def check_run(self) -> None:
         hand = self.hand
@@ -323,7 +338,18 @@ class Try:
         refused = 0
         for n in range(1, POLLS + 1):
             code, text = self.converge("--check")
-            if CARRIED in text and code != 3:
+            if code == 3 and HOST_KEY_REFUSED in text:
+                refused += 1
+                hand.say(f"attempt {n}: another key is presented, refused before any play; "
+                         f"again in {PAUSE} s (the script may not have run yet)")
+                time.sleep(PAUSE)
+                continue
+            if code == 3:
+                raise Stop("the converge's check run is stopped by something no wait repairs "
+                           f"(exit 3): {self.said(text)}",
+                           "the product's reason above; nothing is polled again, the instance "
+                           "is deleted")
+            if CARRIED in text:
                 hand.say(f"attempt {n}: the instance presents the line carried for it, the key "
                          "the controller made; sshd answered with another key before it "
                          f"{refused} time(s)")
@@ -333,14 +359,8 @@ class Try:
                     "sshd answered with another key before the script had run; the script "
                     "replaced it and restarted sshd"))
                 return
-            if "neither its public half nor the line carried" in text or code == 3:
-                refused += 1
-                hand.say(f"attempt {n}: another key is presented, refused before any play; "
-                         f"again in {PAUSE} s (the script may not have run yet)")
-                time.sleep(PAUSE)
-                continue
             raise Stop("the converge's check run ends in something else than a host-key "
-                       f"answer (exit {code})")
+                       f"answer (exit {code}): {self.said(text)}")
         raise Stop(f"the instance never presented the carried key in {POLLS} attempts",
                    "the script did not place the key, or it did not run: see the log")
 
@@ -408,7 +428,8 @@ class Try:
         hand = self.hand
         hand.begin("the first converge", "installs the host's own key")
         code, text = self.converge()
-        hand.expect(code == 0, "the converge of the host-key phase ends well", f"exit {code}")
+        hand.expect(code == 0, "the converge of the host-key phase ends well",
+                    f"exit {code}: {self.said(text)}")
         _, now = self.scan()
         hand.expect(now != self.throwaway, "sshd now presents another key than the throwaway one",
                     now)

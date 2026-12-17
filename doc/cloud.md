@@ -195,6 +195,21 @@ that converges the site is not replaced (`make install` would replace it).
    Before that the cost lines name the site, the provider and account of the host's placement
    (the project whose token the slot `site/provider/<provider>/<account>/token` holds) and what
    the check run said it would order.
+   Before the cost lines the script checks, without an address and before anything is ordered,
+   that the tool is built from the commit, that the host is a host of the site, that the check
+   run ends well, that no instance named like the host exists and that the model marks the host
+   short-lived at the provider. It also prints what `fundament check` lists of the host: a
+   finding that is a refused input of the host (a tunnel peer's public half that is missing, for
+   one) stops the first converge at its pre-flight, which runs before every phase whatever
+   `--tags` says (`playbooks/converge.yml`, phase 0), so such a try orders for nothing; the
+   product does not mark which finding is such a refusal, so the script shows them and the
+   operator reads them. What the script cannot know before the order is a stop slot the
+   converge gates for the host and the store does not hold (a slot the operator brings, a host's
+   LDAP client record for one): no product command names the slots a converge of one host gates
+   without an address. Such a try ends at its first converge, at once, with the product's
+   reason in the `STOPPED` line, and the instance is deleted: only a host key refused before the
+   play (`host key(s) refused before the play`) is polled again, every 30 s up to six minutes;
+   any other exit 3 is not.
 3. **The try**, 10 to 20 minutes, billable: the same command without `--dry-run`. It asks once;
    `order` orders, anything else stops with nothing ordered. It ends `RESULT: PASS` or
    `RESULT: STOPPED at "<step>": <reason>` and says `instance <id> of <host>: deleted with its
