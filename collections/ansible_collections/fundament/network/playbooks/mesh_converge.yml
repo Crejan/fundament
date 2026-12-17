@@ -1,0 +1,47 @@
+---
+# The mesh account's marked objects from the model: groups of the routing peers, networks with
+# their routers and resources, one policy per allow flow from the mesh, nameserver groups for the
+# dns service. Read the account with the management token, plan, apply. Writes and deletes only
+# objects named `fundament:` that say so in their description; a hand-made object is never
+# touched, and one of a derived name refuses the run. The first run takes nothing over.
+# The operator's alone: an agent session is refused before the site loads.
+# fundament play network.mesh_converge --check   (the plan, nothing written)
+# fundament play network.mesh_converge [-e mesh_provider=<name>]
+- name: Converge the mesh account
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Bind the mesh provider
+      ansible.builtin.set_fact:
+        mesh: "{{ lookup('fundament.network.model', 'mesh', mesh_provider | default('')) }}"
+
+    - name: Refuse a provider without a driver in this collection
+      ansible.builtin.assert:
+        that: mesh.driver in ['netbird']
+        fail_msg: >-
+          mesh provider {{ mesh.provider }}: no driver {{ mesh.driver or '(none)' }} in
+          fundament.network (netbird)
+        quiet: true
+
+    # Reads always, a check run too: nothing is sent but GET.
+    - name: "Read every object of the account with {{ mesh.token_ref }}"
+      fundament.network.netbird_info:
+        api: "{{ mesh.api }}"
+        token: "{{ lookup('fundament.core.secret', mesh.token_ref) }}"
+      register: mesh_found
+      check_mode: false
+
+    - name: Derive what the model would hold in the account
+      ansible.builtin.set_fact:
+        mesh_wanted: >-
+          {{ lookup('fundament.network.model', 'mesh_wanted', mesh.provider) }}
+
+    - name: Plan, and apply what the plan names
+      ansible.builtin.include_role:
+        name: fundament.network.netbird_converge
+      vars:
+        netbird_converge_provider: "{{ mesh.provider }}"
+        netbird_converge_api: "{{ mesh.api }}"
+        netbird_converge_token: "{{ lookup('fundament.core.secret', mesh.token_ref) }}"
+        netbird_converge_found: "{{ mesh_found.account }}"
+        netbird_converge_wanted: "{{ mesh_wanted }}"

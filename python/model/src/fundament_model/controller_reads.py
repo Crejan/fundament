@@ -30,6 +30,7 @@ def controller_refs(site: Site) -> dict[str, frozenset[str]]:
     people = {admin_key_ref(hosted.name)} if hosted is not None else set()
     plays = {
         "network.mesh_inventory": {mesh_token_ref(n) for n in kinds.get("mesh", ())},
+        "network.mesh_converge": {mesh_token_ref(n) for n in kinds.get("mesh", ())},
         # The placement's account, and the public names it points at the new address.
         "cloud.provision": placed | (public if placed else set()),
         "cloud.build_cloud_node_image": placed,

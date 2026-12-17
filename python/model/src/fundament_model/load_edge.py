@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from ._check import DOTTED, NAME, Check
+from ._parse import prefix_of
 from .dns_values import MULTI_VALUE_TYPES, record_fqdn, withdraws
 from .edge import certificate_share, certificates, is_proxy, public_records
 from .entities import (
@@ -21,6 +22,7 @@ from .entities import (
     Site,
 )
 from .hosted import hosted_problems
+from .meshnet import MARK
 from .query import endpoint_segments, providers
 from .resolve import Address, host_addresses
 
@@ -35,7 +37,10 @@ PROVIDER_FIELDS = {
     "public-dns": (("zone", "driver"), ("deletes",)),
     # dns, {domain}: the client brings a resolver at its own address, a DNS service.
     # api: the management's API base where it is not the management URL's origin.
-    "mesh": ((), ("driver", "management", "dns", "api")),
+    # prefix, prefix6: the ranges its peers are numbered from, which a flow's `{mesh: <name>}`
+    # source stands for; members: the group of the mesh's own management that the flows from
+    # it admit (the operator's devices), named here and never made by the product.
+    "mesh": ((), ("driver", "management", "dns", "api", "prefix", "prefix6", "members")),
     # Forced IPv4 resolution of the API and provider-side ingress: off unless the site says.
     # ssh_key: the provider's key object new instances authorize, the automation key's.
     "cloud": (("driver", "accounts", "image_prefix"), ("api_base", "regions", "ipv4_only",
@@ -90,12 +95,14 @@ def _auth(c: Check, raw: Any, where: str) -> tuple[str, Any] | None:
             return kind, c.names(spec, "groups", here)
         if kind == "basic" and c.mapping(spec, here, ("slot",)):
             return kind, c.text(spec, "slot", here, pattern=NAME)
-        if kind == "network" and c.mapping(spec, here, (), ("segments", "foreign")):
-            # Foreign rows beside segments, so a mesh can reach a published name
+        if kind == "network" and c.mapping(spec, here, (), ("segments", "foreign", "mesh")):
+            # Foreign rows and mesh providers beside segments, so a mesh can reach a published
+            # name
             auth = NetworkAuth(c.names(spec, "segments", here, pattern=NAME),
-                               c.names(spec, "foreign", here, pattern=NAME))
-            if not auth.segments and not auth.foreign:
-                c.add(f"{here}: names segments, foreign or both")
+                               c.names(spec, "foreign", here, pattern=NAME),
+                               c.names(spec, "mesh", here, pattern=NAME))
+            if not auth.segments and not auth.foreign and not auth.mesh:
+                c.add(f"{here}: names segments, foreign, mesh or any of them")
             return kind, auth
         return None
     c.add(f"{where}: auth is none, {{oidc: {{groups}}}}, {{basic: {{slot}}}} or "
@@ -256,6 +263,17 @@ def provider_problems(site: Site) -> list[str]:
         if kind == "mesh" and "api" in spec and not (
                 isinstance(spec["api"], str) and HTTPS_URL.fullmatch(spec["api"])):
             problems.append(f"{where}: api {spec['api']!r} is an https URL, the API base")
+        if kind == "mesh":
+            for key, family in (("prefix", 4), ("prefix6", 6)):
+                if key in spec:
+                    c = Check()
+                    prefix_of(c, spec[key], f"{where} {key}", family)
+                    problems += c.problems
+            if "members" in spec and not (
+                    isinstance(spec["members"], str) and spec["members"].strip()
+                    and not spec["members"].startswith(MARK)):
+                problems.append(f"{where}: members is the name of one group of the mesh's "
+                                f"management, one the product does not own (no {MARK} prefix)")
         if kind == "mesh" and "dns" in spec:
             c = Check()
             if c.mapping(spec["dns"], f"{where} dns", ("domain",)):
@@ -376,6 +394,10 @@ def check_edge(site: Site, addresses: list[Address]) -> list[str]:
                     if name not in site.foreign:
                         problems.append(f"{here}: network foreign {name} is no foreign row "
                                         "of policy.yml")
+                for name in pub.auth[1].mesh:
+                    if not (site.info.providers.get(name) or {}).get("prefix"):
+                        problems.append(f"{here}: network mesh {name} is no mesh provider "
+                                        "that states a prefix")
             if pub.listen is not None and not any(
                     a.segment == pub.listen for a in host_addresses(addresses, proxy_host or "")):
                 problems.append(f"{here}: listen {pub.listen}: the proxy holds no address "

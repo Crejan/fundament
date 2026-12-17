@@ -1,5 +1,5 @@
-"""Source expansion: a source group, segment, host, one host address or a class as the
-prefixes it stands for."""
+"""Source expansion: a source group, segment, host, one host address, a class or a mesh as
+the prefixes it stands for."""
 
 from __future__ import annotations
 
@@ -17,13 +17,14 @@ Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 class Source:
     segment: str | None  # where the traffic enters; None: anywhere
     network: Network
+    mesh: str | None = None  # the mesh provider whose prefix this is (`meshnet.sources_toward`)
 
 
 def leaves(site: Site, ref: Ref, _stack: tuple[str, ...] = ()) -> list[Ref]:
-    """The segments, hosts, foreign rows and portals a source stands for, groups flattened;
+    """The segments, hosts, foreign rows, meshes and portals a source stands for, groups flattened;
     `any` stays a group reference; a class is its hosts (`query.hosts_with_class`: implied
     classes followed, parked hosts left out). Declaration order, no repeats."""
-    if ref.kind in ("segment", "host", "address", "foreign", "portal"):
+    if ref.kind in ("segment", "host", "address", "foreign", "mesh", "portal"):
         return [ref]
     if ref.kind == "class":
         from .query import hosts_with_class  # query expands sources
@@ -31,7 +32,7 @@ def leaves(site: Site, ref: Ref, _stack: tuple[str, ...] = ()) -> list[Ref]:
         return [Ref("host", h) for h in hosts_with_class(site, ref.name)]
     if ref.kind != "group":
         raise ModelError([f"a source is a group, a segment, a host, a host's address on a "
-                          f"segment, a class, a foreign row or a portal, not a {ref.kind}"])
+                          f"segment, a class, a foreign row, a mesh or a portal, not a {ref.kind}"])
     if ref.name == ANY:
         return [ref]
     if ref.name not in site.groups:
@@ -45,12 +46,22 @@ def leaves(site: Site, ref: Ref, _stack: tuple[str, ...] = ()) -> list[Ref]:
     return list(dict.fromkeys(out))
 
 
+def mesh_prefixes(site: Site, provider: str) -> list[Network]:
+    """The address ranges a mesh provider states (`prefix`, `prefix6`): what its peers are
+    numbered from."""
+    spec = site.info.providers.get(provider) or {}
+    return [ipaddress.ip_network(str(spec[k]), strict=False) for k in ("prefix", "prefix6")
+            if spec.get(k)]
+
+
 def leaf_sources(site: Site, leaf: Ref) -> list[Source]:
     if leaf.kind == "group":  # any
         return [Source(None, ipaddress.ip_network("0.0.0.0/0")),
                 Source(None, ipaddress.ip_network("::/0"))]
     if leaf.kind == "foreign":
         return [Source(None, net) for net in site.foreign[leaf.name].prefixes]
+    if leaf.kind == "mesh":
+        return [Source(None, net, leaf.name) for net in mesh_prefixes(site, leaf.name)]
     # A portal's signed-in clients are some of the segment's: its prefixes, narrowed by the
     # renderer (Rule.portal) to the portal's table.
     if leaf.kind in ("segment", "portal"):

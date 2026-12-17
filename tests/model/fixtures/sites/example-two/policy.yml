@@ -2,9 +2,6 @@ groups:
   clients: {segments: [office, guest]}
   admin-sources: {segments: [admin]}
   roamers: {segments: [roam]}
-# The mesh's peers: a foreign row until the provider states the mesh's prefix.
-foreign:
-  overlay-peers: {prefix: 203.0.113.128/26, description: The mesh's peers.}
 flows:
   clients-resolve: {from: clients, to: {service: resolver}, action: allow}
   clients-time: {from: clients, to: {service: time}, action: allow}
@@ -15,5 +12,5 @@ flows:
   clients-metrics: {from: clients, to: {service: spoke-metrics}, action: allow}
   admin-metrics: {from: admin-sources, to: {service: spoke-metrics}, action: allow}
   # What the mesh reaches through its routing peer.
-  mesh-ssh: {from: {foreign: overlay-peers}, to: {service: sshd, segments: [admin]}, action: allow}
-  mesh-resolve: {from: {foreign: overlay-peers}, to: {service: resolver}, action: allow}
+  mesh-ssh: {from: {mesh: overlay}, to: {service: sshd, segments: [admin]}, action: allow}
+  mesh-resolve: {from: {mesh: overlay}, to: {service: resolver}, action: allow}

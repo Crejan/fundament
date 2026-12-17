@@ -1,0 +1,37 @@
+---
+- name: Plan what the account needs to hold what the model derives
+  ansible.builtin.set_fact:
+    netbird_converge_plan: >-
+      {{ netbird_converge_found | fundament.network.netbird_plan(netbird_converge_wanted) }}
+
+# Always printed, a check run's result: what would be written, what is left alone, what the
+# derivation leaves out.
+- name: Show the plan
+  ansible.builtin.debug:
+    msg: >-
+      {{ ['mesh ' ~ netbird_converge_provider ~ ': ' ~ netbird_converge_plan.summary['create']
+          ~ ' to create, ' ~ netbird_converge_plan.summary['update'] ~ ' to update, '
+          ~ netbird_converge_plan.summary['delete'] ~ ' to delete, '
+          ~ netbird_converge_plan.summary['unchanged'] ~ ' unchanged, '
+          ~ netbird_converge_plan.summary['foreign'] ~ ' hand-made left alone']
+         + netbird_converge_plan.lines
+         + (netbird_converge_plan.notes | map('regex_replace', '^', 'note: ') | list)
+         + (netbird_converge_plan.refusals | map('regex_replace', '^', 'REFUSED: ') | list) }}
+
+- name: Refuse a plan the account does not allow
+  ansible.builtin.assert:
+    that: netbird_converge_plan.refusals | length == 0
+    fail_msg: >-
+      {{ netbird_converge_plan.refusals | length }} refusal(s), listed above; nothing was
+      written. A hand-made object is never overwritten: rename or remove it in the
+      management's own UI, then run again.
+    quiet: true
+
+- name: Apply the plan
+  fundament.network.netbird_apply:
+    api: "{{ netbird_converge_api }}"
+    token: "{{ netbird_converge_token }}"
+    found: "{{ netbird_converge_found }}"
+    steps: "{{ netbird_converge_plan.steps }}"
+  when: netbird_converge_plan.steps | length > 0
+  register: netbird_converge_applied

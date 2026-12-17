@@ -226,7 +226,7 @@ ran. Import, then:
 |---|---|
 | `site/provider/NAME/token` of `public-dns` | `fundament play cloud.sync_public_dns`, `cloud.provision`; a site role with `provider:NAME/token`: converge its host |
 | `site/provider/NAME/ACCOUNT/token` | the `cloud.*` plays; converge the booking host and a zone's host |
-| `site/provider/NAME/token` of `mesh` | `fundament play network.mesh_inventory` |
+| `site/provider/NAME/token` of `mesh` | `fundament play network.mesh_inventory`, `network.mesh_converge` |
 | `site/provider/NAME/setup-key` | a peer that is not enrolled; no enrolled peer changes |
 | `site/provider/NAME/admin-key` of `hosted-ldap` | `identity.onboard`, `identity.offboard`, `identity.person_status`, `network.vpn_groups`, `network.vpn_client_cert`, `network.vpn_list`, `network.vpn_sign` |
 | `site/provider/NAME/service-account` | converge the gates' hosts |

@@ -9,7 +9,7 @@ base_domain: example.net
 providers:
   # The client brings a resolver: a DNS service a peer may choose.
   overlay: {type: mesh, driver: netbird, management: https://mesh.example.net,
-            dns: {domain: mesh.example.net}}
+            dns: {domain: mesh.example.net}, prefix: 203.0.113.128/26, members: staff}
   far-box:
     type: offsite-backup
     kind: zfs-host

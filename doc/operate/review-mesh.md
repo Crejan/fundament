@@ -12,9 +12,9 @@ The run is the operator's: it reads the account with an admin token.
 
 - `site.yml` `providers.<mesh>`: `driver: netbird`, `management`, and `api` only where the
   management's API is not at the `management` URL's origin (a provider with neither reads the
-  vendor's hosted API).
-- `policy.yml` `foreign`: the row of the mesh's prefix, the flows' source until the provider
-  states it. The inventory takes the rows holding the account's range or a peer's address.
+  vendor's hosted API); `prefix` (the account's range) and `members` (the group of the
+  operator's devices) once the review has settled them.
+- `policy.yml`: the flows from `{mesh: <provider>}`, the mesh as a source.
 - The store: `site/provider/<mesh>/token` (`fundament secret slots` lists it,
   `gate=stop`, `required=no`). No site file holds a token, an id or the report.
 
@@ -49,5 +49,5 @@ redirect, `api` names the API base.
 
 ## Not needed
 
-The NetBird API's write endpoints, the takeover, the peers' own client
+The takeover of a hand-made object (step 4), the peers' own client
 ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)).

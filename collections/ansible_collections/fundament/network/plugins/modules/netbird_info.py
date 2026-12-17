@@ -39,7 +39,7 @@ EXAMPLES = r"""
 
 RETURN = r"""
 account:
-  description: The account's objects, by kind, and C(seen), its ranges and peer addresses.
+  description: The account's objects, by kind.
   type: dict
   returned: success
 """

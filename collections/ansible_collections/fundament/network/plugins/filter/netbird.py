@@ -7,7 +7,7 @@ account lacks is listed as absent. Identity is the `fundament:` name; a hand-mad
 matches by function: a group by its peers and resources, a network by its routing peers and a
 prefix that holds its resources, a route by its network and routing peers, a policy by its
 protocols, ports and destinations, a nameserver group by its match domains (the same, or a
-part of them). Sources are not compared: the model names no source group yet.
+part of them). Sources are not compared: the review judges them.
 """
 
 from __future__ import annotations
@@ -462,7 +462,8 @@ def netbird_inventory(found, wanted):
                for c in CLASSES}
     summary["absent"] = sum(len(s["absent"]) for s in sections)
     return {"provider": wanted.get("provider"), "settings": found.get("settings") or {},
-            "requests": found.get("requests"), "rows": wanted.get("rows") or [],
+            "requests": found.get("requests"), "prefix": wanted.get("prefix"),
+            "source_group": wanted.get("source_group"),
             "notes": list(found.get("missing") or ()) + list(wanted.get("notes") or ()),
             "summary": summary, "sections": sections}
 

@@ -839,10 +839,12 @@ class Forward:
 
 @dataclass(frozen=True)
 class NetworkAuth:
-    """`auth: {network: {segments, foreign}}`: who reaches a publication, by source
-    prefix; segments of the site and foreign rows of `policy.yml`, at least one of them."""
+    """`auth: {network: {segments, foreign, mesh}}`: who reaches a publication, by source
+    prefix; segments of the site, foreign rows of `policy.yml` and mesh providers (their
+    `prefix`), at least one of them."""
     segments: tuple[str, ...]
     foreign: tuple[str, ...] = ()
+    mesh: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

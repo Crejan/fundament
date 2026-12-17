@@ -113,7 +113,7 @@ def test_network_auth_reaches_the_site_proxy_as_the_proxys_allow_list(copy):
     ("{network: {foreign: [partner]}}", None),
     ("{network: {segments: [office], foreign: [nowhere]}}",
      "network foreign nowhere is no foreign row of policy.yml"),
-    ("{network: {}}", "auth network: names segments, foreign or both"),
+    ("{network: {}}", "auth network: names segments, foreign, mesh or any of them"),
 ])
 def test_a_network_auths_sources(copy, auth, problem):
     copy.replace("services.yml", "{names: [id], via: proxy, endpoint: http, auth: none}",

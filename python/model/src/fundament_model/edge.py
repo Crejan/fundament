@@ -10,6 +10,7 @@ from .entities import Publication, Service, Site
 from .errors import ModelError
 from .query import endpoint_segments, providers
 from .resolve import extra_fqdn, host_addresses, site_addresses
+from .sources import mesh_prefixes
 
 # Where a share consumer finds its certificate: the guest's mount and acme_cert's input.
 CERT_MOUNT = "/etc/ssl/acme"
@@ -407,7 +408,7 @@ def certificate_share(site: Site, host: str) -> tuple[str, str] | None:
 
 # A publication's network auth, as the prefixes a proxy allows.
 def network_allow(site: Site, auth: Any) -> list[str]:
-    """The source prefixes `auth: {network: {segments, foreign}}` admits, v4 and v6, in the
+    """The source prefixes `auth: {network: {segments, foreign, mesh}}` admits, v4 and v6, in the
     order named and once each: what the product's proxy renders its allow list from and what
     `site_publications` hands a site's proxy."""
     out: list[str] = []
@@ -416,4 +417,6 @@ def network_allow(site: Site, auth: Any) -> list[str]:
         out += [str(p) for p in (segment.prefix, segment.prefix6) if p]
     for name in auth.foreign:
         out += [str(p) for p in site.foreign[name].prefixes]
+    for name in auth.mesh:
+        out += [str(p) for p in mesh_prefixes(site, name)]
     return list(dict.fromkeys(out))

@@ -8,9 +8,8 @@ description:
   - A thin wrapper over the model package, for the mesh plays that run on the controller,
     where no profile row projects a role's inputs.
   - C(mesh [provider]) gives C(fundament_model.mesh.mesh_inputs), the provider, its driver,
-    the API base and the token's ref; C(mesh_wanted <provider> <seen>) gives
-    C(fundament_model.mesh.mesh_wanted), the objects the model derives for the account whose
-    ranges and peer addresses C(seen) lists.
+    the API base and the token's ref; C(mesh_wanted <provider>) gives
+    C(fundament_model.mesh.mesh_wanted), the objects the model derives for the account.
   - The site comes from the play variable C(fundament_site_dir).
 options:
   _terms:

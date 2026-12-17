@@ -60,7 +60,8 @@ def policy_of(c: Check, data: Any) -> tuple[dict[str, SourceGroup], tuple[Flow, 
                 ("log", "order", "description", "category", "at", "ports", "note")):
             continue
         source = ref_of(c, raw["from"], f"{where} from",
-                        ("group", "segment", "host", "address", "class", "foreign", "portal"))
+                        ("group", "segment", "host", "address", "class", "foreign", "mesh",
+                         "portal"))
         to, narrowing = _narrowing(c, raw["to"], f"{where} to")
         target = ref_of(c, to, f"{where} to",
                         ("service", "segment", "class", "internet", "interface", "foreign",

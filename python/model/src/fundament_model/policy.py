@@ -51,6 +51,7 @@ from .entities import (
 from .errors import ModelError
 from .hostnet import default_interface, default_of
 from .memo import per_site
+from .meshnet import seen_by
 from .query import endpoint_segments, providers
 from .relations import atoms, within
 from .resolve import Address, host_addresses, router, site_addresses
@@ -129,13 +130,19 @@ def _site_prefixes(site: Site, family: int) -> tuple[str, ...]:
 def _rules(site: Site, flow: Flow, sources: list[Source], dests: list[Dest],
            interface: str | None) -> list[Rule]:
     by_key: dict[tuple, list[Dest]] = defaultdict(list)
+    meshes = sorted({s.mesh for s in sources if s.mesh})
     for d in dests:
         # ICMP and ICMPv6 each exist in one family only.
         if ICMP_FAMILY.get(d.proto, d.network.version) == d.network.version:
-            by_key[(d.network.version, d.proto, d.ports, d.icmp_types)].append(d)
+            # A mesh source reads differently toward a segment its routing peers route.
+            view = tuple((m, seen_by(site, m, d.segment or "", d.host)) for m in meshes)
+            by_key[(d.network.version, d.proto, d.ports, d.icmp_types, view)].append(d)
     out = []
-    for (family, proto, ports, icmp_types), group in by_key.items():
-        srcs = [s.network for s in sources if s.network.version == family]
+    for (family, proto, ports, icmp_types, view), group in by_key.items():
+        seen = dict(view)
+        srcs = [s.network for s in sources if s.network.version == family
+                and seen.get(s.mesh) is None]
+        srcs += [n for nets in seen.values() if nets for n in nets if n.version == family]
         # A segment without this family still has its interface to block a foreign prefix on:
         # no IPv6 of its own does not mean no routed IPv6 from its clients.
         if not srcs and interface and flow.action != "allow" and flow.target.kind == "foreign":

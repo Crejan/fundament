@@ -196,7 +196,7 @@ from .query import (
 )
 from .resolve import host_addresses, router, site_addresses, site_names
 from .servers import resolvers, search_list, segment_resolvers, time_servers
-from .sources import ref_sources
+from .sources import mesh_prefixes, ref_sources
 from .split_dns import node_resolvers, split_dns
 from .vulns import (
     INVENTORY_ACCOUNT,
@@ -4463,6 +4463,7 @@ def bind_unbound_resolver(site: Site, host: str) -> dict[str, Any]:
     # A foreign prefix a flow admits to port 53 (the mesh's clients) is asked as the firewall
     # lets it; `any` is never one, so the resolver is no open one.
     foreign = {str(p) for f in site.foreign.values() for p in f.prefixes}
+    foreign |= {str(p) for name in site.info.providers for p in mesh_prefixes(site, name)}
     allow += [src for r in flows_to(site, host) if r.action == "allow" and r.proto in ("udp", "any")
               and (r.ports is None or r.ports.first <= 53 <= r.ports.last) for src in r.sources
               if src in foreign]

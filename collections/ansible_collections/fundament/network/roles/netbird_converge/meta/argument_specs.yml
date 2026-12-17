@@ -1,0 +1,35 @@
+---
+# Every input of netbird_converge; values live in defaults/main.yml (a test holds them equal).
+argument_specs:
+  main:
+    short_description: Bring a NetBird account to what the model derives, marked objects only
+    description:
+      - Takes what fundament.network.netbird_info read from the account and what the model
+        derives for it (fundament.network.model, mesh_wanted), plans the creates, updates and
+        deletes of the objects the product marks as its own (the C(fundament:) prefix), prints
+        the plan, and applies it. A check run prints the plan and writes nothing. A hand-made
+        object is never written, deleted or overwritten, and the first run takes none over.
+        Runs in a controller play.
+    options:
+      netbird_converge_provider:
+        type: str
+        required: true
+        description: The mesh provider's name in site.yml, for the output.
+      netbird_converge_api:
+        type: str
+        required: true
+        description: The API base the account was read from and is written to.
+      netbird_converge_token:
+        type: str
+        required: true
+        no_log: true
+        description: The management token (the provider's token slot), a service user's with
+          the admin role; used for the writes alone and printed nowhere.
+      netbird_converge_found:
+        type: dict
+        required: true
+        description: The account's objects, netbird_info's C(account).
+      netbird_converge_wanted:
+        type: dict
+        required: true
+        description: What the model derives for the account, the lookup's C(mesh_wanted).

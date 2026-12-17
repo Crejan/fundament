@@ -23,6 +23,7 @@ phases, predicates and `after` reasons live in
 | `opnsense_captive_portal` | `firewall`, predicate `captive_portal`; playbook only | [The appliance](#the-appliance) |
 | `mesh_peer` | `base`, predicate `mesh_peer`, `service` | [The mesh peer](#the-mesh-peer) |
 | `netbird_inventory` | playbook only | [The mesh's management](#the-meshs-management) |
+| `netbird_converge` | playbook only | [The converge](#the-converge) |
 | `dns_zone` | `base`, predicate `dns_zone_provider`, `service` | [Dynamic zones](#dynamic-zones) |
 | `unbound_resolver` | `base`, predicate `dns_resolver`, `service` | [The resolver of a Linux host](#the-resolver-of-a-linux-host) |
 | `unbound_stub_zones` | `base`, predicate `zone_resolver`, `service`, after `unbound_resolver` | [Dynamic zones](#dynamic-zones) |
@@ -473,8 +474,8 @@ its next run. A changed setup key re-enrols nothing: `netbird down`, then a conv
 The mesh's management side (groups, networks, policies, nameserver groups in the provider's
 account) comes from the model in four steps, each its own landing: an inventory, a review with
 the operator, the converge of the objects the product marks as its own, and the takeover of
-hand-made ones. Step 1, the inventory, is built; nothing is written to the account yet, and the
-routes are still assigned in the mesh's management by hand.
+hand-made ones. Steps 1 (the inventory) and 3 (the converge) are built; step 4, the takeover, is
+not, so what a person made by hand in the account stays by hand and is left alone.
 
 `fundament play network.mesh_inventory [-e mesh_provider=<name>]` runs on the controller
 (`hosts: localhost`) and is the operator's alone: an agent session (`CLAUDECODE=1`) is refused
@@ -507,9 +508,13 @@ the one the clients enrol at.
 | an allow flow from the mesh | group `fundament:<flow>` (its resources, and a destination host that is itself a peer); policy `fundament:<flow>`, one rule per protocol, accept, not bidirectional |
 | a `dns` service the mesh is admitted to, with an address on a routed segment | nameserver group `fundament:<service>`: its addresses there (at most three, udp 53), the routed segments' zones and the service's `suffixes`, not primary |
 
-The mesh as a flow source is the `foreign` rows of `policy.yml` holding the account's range or a
-peer's address, until the provider states its prefix. The source group the policies and
-nameserver groups admit is no model fact yet: it stays unset, and sources are not compared.
+The mesh as a flow source is `{mesh: <provider>}`, the provider's `prefix` (and `prefix6`). A
+rule toward a segment its routing peers route names the routing peers' addresses on that
+segment instead, since they masquerade (the mesh's addresses never reach those hosts;
+`fundament_model.meshnet`); toward any other segment it names the prefix. The source group the
+policies and nameserver groups admit is the provider's `members`, a group of the management that
+the operator keeps and the product never makes: only that group's devices reach the house over
+the mesh, never the account's built-in group of every peer.
 
 The role `netbird_inventory` classifies each object of the account: `owned` (the model derives
 one of that name, or a hand-made one holds what a derived one would, and the report names it),
@@ -525,6 +530,39 @@ The report, `mesh-inventory.md` and `mesh-inventory.json`, goes to the run's out
 The review with the operator ([operate/review-mesh.md](operate/review-mesh.md)) decides what
 comes from the model, what the model must gain and what stays by hand. Endpoints and traps:
 the role's README.
+
+### The converge
+
+`fundament play network.mesh_converge [-e mesh_provider=<name>] [--check]` is step 3 and the
+operator's alone, like the inventory. It reads the account with GET (a check run too), derives
+`mesh_wanted`, and `fundament.network.netbird_plan` compares them into steps: create, update,
+delete, and the hand-made objects it leaves alone. The plan is always printed, in a check run
+and a real one: a summary line, one line per step (an update names the fields that differ), the
+hand-made objects left alone, the derivation's notes, and any refusal. A real run applies the
+steps with `fundament.network.netbird_apply`; a check run sends nothing but the reads.
+
+The product owns an object only where it is marked: its name starts with `fundament:` and, for
+a kind that has a description (networks, resources, policies, nameserver groups), the
+description starts with `fundament ` and says that edits are overwritten. A group has no
+description, so its prefix alone marks it. Only marked objects are ever written or deleted, and
+`netbird_apply` checks it again before the first write whatever the plan says. An object that
+carries a derived name but is not marked is a refusal naming it, never an overwrite; so are two
+objects of one name, two peers of a routing peer's name, a source group the account lacks or
+that two groups carry, a `prefix` that differs from the account's range (a write would renumber
+every peer), an account without the Networks API, a nameserver group name over the API's 40
+characters, and a group to be deleted that a hand-made object still names. Nothing is taken
+over: the first real run creates the derived objects beside the hand-made ones, and the Default
+policy of the account, while it stands, still lets every peer reach every peer's mesh address
+(the plan says so). Deletion follows the model: a marked object the model no longer derives is
+deleted, after every write and in reverse order, so no rule is ever missing and no group in use
+goes.
+
+There are no transactions: a stopped run leaves a subset of correct marked objects and the next
+run's plan completes it. A routing peer that is not enrolled yet is a note, and the next run
+after its enrolment puts it in its group. A 429 is retried after the delay it names; a 401 or
+403 refuses the run (renew the token). Every write is a whole object, so a second run reports
+nothing to do. The token is read on the controller for the run and printed nowhere.
+[operate/converge-mesh.md](operate/converge-mesh.md) is the operator's page.
 
 ## Dynamic zones
 
@@ -1382,7 +1420,8 @@ with a list the daemon would ignore fails the run, and so does a signer that doe
 | `site/provider/<mesh>/setup-key` | secret store | text, imported | the reusable setup key from the mesh's management |
 | `mesh` provider `api` | `site.yml` `providers` | https url | a self-hosted management's API base where it is not the `management` URL's origin; never needed for the vendor's cloud, whose API is `https://api.netbird.io` without `management` or with one in the vendor's domain |
 | `site/provider/<mesh>/token` | secret store | text, imported, not required | a service user's admin token the mesh plays read on the controller; no host's scope, no converge's gate |
-| `foreign` row of the mesh's prefix | `policy.yml` | prefix | the mesh as a flow source; the inventory takes the rows holding the account's range or a peer's address |
+| `mesh` provider `prefix`, `prefix6` | `site.yml` `providers` | prefix | the range the mesh's peers are numbered from, the account's; the source `{mesh: <provider>}` stands for it; the converge refuses where the account's differs |
+| `mesh` provider `members` | `site.yml` `providers` | group name | the account's own group the policies and nameserver groups admit (the operator's devices); never made or written by the product |
 | `mesh_peer_apt_url`, `mesh_peer_key_url` | class | url | the vendor's repository and key; the vendor's by default |
 | `ptp_shared_role`, `ptp_shared_port` | class, host | enum, str | the shared segment |
 | `dns-zone` service: `provided_by: {host}`, `segments`, `params.zone`, `source`, `account`, `interval`, `ttl`, `records` | `services.yml` | model | a zone a source fills, its server and its refresh |

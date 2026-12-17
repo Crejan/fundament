@@ -52,7 +52,7 @@ from .policy import (
 )
 from .query import endpoint_segments, hosts_with_class, providers
 from .resolve import host_addresses, router, site_addresses
-from .sources import leaves, ref_sources
+from .sources import leaves, mesh_prefixes, ref_sources
 
 ACTIONS = {"allow": "accept", "deny": "deny", "reject": "reject"}
 FAMILIES = {4: "inet", 6: "inet6"}
@@ -120,6 +120,10 @@ def _networks(site: Site) -> dict[str, Any]:
             out[token("service", svc.name)] = {"values": _addresses(values)}
     for row in site.foreign.values():
         out[token("foreign", row.name)] = {"values": _addresses([str(n) for n in row.prefixes])}
+    for name in sorted(site.info.providers):
+        if mesh_prefixes(site, name):
+            out[token("mesh", name)] = {
+                "values": _addresses([str(n) for n in mesh_prefixes(site, name)])}
     flows = rendered_flows(site)
     if any(f.target.kind == "internet" for f in flows):
         out[INTERNET] = {"values": _addresses(["0.0.0.0/0", "::/0"])}
@@ -236,8 +240,8 @@ def _source_tokens(site: Site, flow: Flow, rule: Rule, forward: bool) -> list[st
         if _narrowed_source(site, flow):
             return [token("from", flow.name)]
         return [token(flow.source.kind, flow.source.name)]
-    if flow.source.kind == "foreign":
-        return [token("foreign", flow.source.name)]
+    if flow.source.kind in ("foreign", "mesh"):
+        return [token(flow.source.kind, flow.source.name)]
     if flow.target.kind == "internet" and interface is None:
         return []
     if interface is None:

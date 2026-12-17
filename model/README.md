@@ -321,12 +321,16 @@ mirror URL; none: the distribution's own), `providers` (name -> `{type,
 wildcard?}` (`dns` a public-dns provider, `dns_hook` the ACME client's name for its API, `challenge` `dns-01` or
 `http-01`), `web-hosting` `{host, account, docroot, transport, keep?}`
 (`sftp` or `rsync`; `keep` the subdirectories other publishers own),
-`mesh` `{driver?, management?, dns?, api?}` (`management`: the URL the clients enrol at, none
+`mesh` `{driver?, management?, dns?, api?, prefix?, prefix6?, members?}` (`management`: the URL the clients enrol at, none
 for the vendor's cloud (netbird: `https://api.netbird.io:443`, the client's default);
 `dns: {domain}`: the client brings a resolver at its own address and that search domain, a DNS
 service a peer may choose; `api`: a self-hosted management's https API base where it is not the
 `management` URL's origin; the vendor's cloud API (netbird: `https://api.netbird.io`) without
-`management` or with one in the vendor's domain, so a cloud site sets no `api`; the slot
+`management` or with one in the vendor's domain, so a cloud site sets no `api`; `prefix`,
+`prefix6`: the ranges the mesh's peers are numbered from, what a flow's `{mesh: <name>}` source
+stands for (the converge refuses where the account's range differs); `members`: the name of
+the management's own group that the policies and nameserver groups the product derives admit,
+never one the product owns (no `fundament:` prefix); the slot
 `provider/<name>/token`, not required, is the management token the controller's mesh plays
 read, in no host's scope and no converge's gate), `offsite-backup` (below, `backups.yml`),
 `cloud` `{driver, accounts, image_prefix, api_base?, regions?, ipv4_only?,
@@ -657,8 +661,9 @@ the base domain, canonical first; `aliases` redirect to it; `via` a
 `reverse-proxy` service or `self`; `endpoint` the upstream (default
 `http`); `upstream_tls` `none` (the default), `plain`, `internal-ca` or `insecure`; `auth` is
 required: `none` (only on a type with `own_auth` or with `listen`),
-`{oidc: {groups}}`, `{basic: {slot}}` or `{network: {segments, foreign}}`
-(segments of the site, foreign rows of `policy.yml`, at least one);
+`{oidc: {groups}}`, `{basic: {slot}}` or `{network: {segments, foreign, mesh}}`
+(segments of the site, foreign rows of `policy.yml`, `mesh` providers that state a `prefix`,
+at least one);
 `rate_limit` `general` or `auth`; `locations` `[{path, return}]`; `listen`
 binds to the proxy's address on a segment; `default` marks a single-purpose
 proxy; `port` the proxy serves this publication on instead of its `https`

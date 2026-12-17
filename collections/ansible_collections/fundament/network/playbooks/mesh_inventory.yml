@@ -26,13 +26,10 @@
         token: "{{ lookup('fundament.core.secret', mesh.token_ref) }}"
       register: mesh_found
 
-    # The mesh as a flow source is the foreign rows holding the account's range or a peer's
-    # address, until the provider states its prefix.
     - name: Derive what the model would hold in the account
       ansible.builtin.set_fact:
         mesh_wanted: >-
-          {{ lookup('fundament.network.model', 'mesh_wanted', mesh.provider,
-                    mesh_found.account.seen) }}
+          {{ lookup('fundament.network.model', 'mesh_wanted', mesh.provider) }}
 
     - name: Classify the account and write the report
       ansible.builtin.include_role:

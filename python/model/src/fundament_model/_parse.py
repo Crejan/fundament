@@ -132,6 +132,14 @@ def check_ref(c: Check, site: Site, ref: Ref, where: str) -> None:
         elif not any(a.owner == host and a.segment == seg for a in site_addresses(site)):
             c.add(f"{where}: {host} has no address on {seg}")
         return
+    if ref.kind == "mesh":
+        spec = site.info.providers.get(ref.name) or {}
+        if spec.get("type") != "mesh":
+            c.add(f"{where}: no provider of type mesh named {ref.name}")
+        elif not spec.get("prefix"):
+            c.add(f"{where}: provider {ref.name} states no prefix, the range its peers are "
+                  "numbered from")
+        return
     known = {"group": site.groups, "segment": site.segments, "host": site.hosts,
              "service": site.services, "foreign": site.foreign,
              "class": site.catalogue.classes}[ref.kind]

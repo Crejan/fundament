@@ -17,6 +17,7 @@ Options of each role: `ansible-doc -t role`; the traps are in each role's README
 | `split_dns` | systemd-resolved sends the site's private names to the site's Linux resolver | a cloud VM that provides such a resolver or is handed one |
 | `opnsense_bootstrap`, `opnsense_converge`, `opnsense_captive_portal` | the appliance | the playbooks below, never a converge |
 | `netbird_inventory` | the mesh account's objects against the model's, a report | `mesh_inventory.yml`, never a converge |
+| `netbird_converge` | the mesh account's marked objects from the model, the plan printed | `mesh_converge.yml`, never a converge |
 
 | Playbook | Action | Variable |
 |---|---|---|
@@ -28,6 +29,7 @@ Options of each role: `ansible-doc -t role`; the traps are in each role's README
 | `vpn_list.yml` | The online signer's valid certificates, the listed persons' groups asked now, the CRL each appliance holds; reads only (`fundament ca list`) | `person` (optional) |
 | `vpn_client_cert.yml` | An IKEv2 client certificate under the VPN CA for a person's CSR, on a site without a `ca` service | `person`, `csr`, `dest` |
 | `mesh_inventory.yml` | the mesh account read (GET only) and classified, a report in the run's output directory; the operator's alone | `mesh_provider` (a site with several) |
+| `mesh_converge.yml` | the mesh account's marked objects written from the model, the plan printed first; `--check` writes nothing; the operator's alone | `mesh_provider` (a site with several) |
 
 Filters: `opnsense.py` (comparing intended policy with what the API reports, takeover), `netbird.py`
 (a mesh account against the model), `ptp.py`, `netplan.py` (what of a netplan is networkd's, and the

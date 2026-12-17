@@ -52,6 +52,27 @@ to the new one. These notes are the changelog a site reads; nothing is generated
 
 ## 0.8.0
 
+### The mesh's management is converged from the model (`network.mesh_converge`)
+
+`fundament play network.mesh_converge` writes the mesh provider's account from the model: the
+groups, networks, routers, resources, policies and nameserver groups of the objects the product
+marks as its own, as the plan of `--check` shows. Nothing is written until the operator runs it,
+and a hand-made object is never written or deleted. It reads and writes with the token in
+`site/provider/<mesh>/token` that `network.mesh_inventory` already reads
+([converge-mesh.md](converge-mesh.md)).
+
+The mesh as a flow source is now `{mesh: <provider>}` and the foreign row that stood for it is
+deleted (the inventory no longer takes the rows that hold the account's range). A site with a
+mesh changes:
+
+| File or step | Change |
+|---|---|
+| `site.yml` `providers.<mesh>` | `prefix` (the account's range, as a row of `foreign` held it), `members` (the account's group of the operator's devices, which the policies and nameserver groups admit; a provider without it derives nothing) |
+| `policy.yml` | each flow with `from: {foreign: <row>}` for the mesh states `from: {mesh: <provider>}`; the row is deleted |
+| `services.yml` | a publication's `auth: {network: {foreign: [<row>]}}` for the mesh states `{network: {mesh: [<provider>]}}` |
+| host firewalls | toward a segment its routing peers route, a rule from the mesh names the routing peers' addresses there (they masquerade); the converge shows the rules that change |
+| `fundament play network.mesh_converge --check` | the plan; the first real run creates the derived objects beside the hand-made ones and takes none over |
+
 ### `person invite` refuses a backup target at an example host
 
 An invitation for a person whose row states `mac_backup` is refused while the off-site provider

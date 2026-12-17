@@ -6,9 +6,9 @@ peers and a network with one router on that group; each IPv4 /32 an allow flow f
 reaches on the host firewalls (`flows_to`) is a resource of its segment's network, in the
 flow's group; each such flow gives a policy, one rule per protocol, to its group; a `dns`
 service a flow admits the mesh to gives a nameserver group for the routed segments' zones and
-the service's suffixes. The mesh as a source is the foreign rows of `policy.yml` that hold the
-account's range or a peer's address, until the provider states its prefix. The source group
-the policies and nameserver groups admit is no model fact yet: it stays unset and uncompared.
+the service's suffixes. The mesh as a source is `{mesh: <provider>}`, the provider's `prefix`.
+The source group the policies and nameserver groups admit is the provider's `members`, a group
+of the management's own that the product never makes.
 """
 
 from __future__ import annotations
@@ -18,22 +18,20 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .derived import rendered_flows
-from .entities import Site, is_resolver
+from .entities import Ref, Site, is_resolver
 from .errors import ModelError
+from .meshnet import MARK, MASQUERADE
 from .policy import Rule, flows_to
 from .query import providers
 from .resolve import host_addresses, site_addresses
 from .sources import leaves
 
-MARK = "fundament:"
 DRIVERS = ("netbird",)
 # The vendor's cloud by driver: its domain and its API base. The dashboard's host there serves
 # no API (`https://app.netbird.io/api/...` answers 404 with an HTML page), so a `management` in
 # that domain is the cloud, whatever host it names.
 CLOUD = {"netbird": ("netbird.io", "https://api.netbird.io")}
-# Masquerade on (the routed segment sees the routing peer's address, no static route there);
-# the vendor's lowest priority as the metric while one router serves a segment.
-MASQUERADE = True
+# The vendor's lowest priority as the metric while one router serves a segment.
 METRIC = 9999
 # The API takes at most three servers in a nameserver group.
 NAMESERVERS = 3
@@ -88,24 +86,6 @@ def mesh_inputs(site: Site, name: str | None = None) -> dict[str, str]:
             "api": mesh_api(spec), "token_ref": mesh_token_ref(provider)}
 
 
-def _networks(values: list[Any]) -> list[Any]:
-    out = []
-    for value in values or ():
-        try:
-            out.append(ipaddress.ip_network(str(value), strict=False))
-        except ValueError:
-            continue
-    return out
-
-
-def mesh_rows(site: Site, seen: list[Any]) -> list[str]:
-    """The foreign rows that stand for the mesh: a prefix overlapping one of `seen`, the
-    account's ranges and its peers' addresses as the management reports them."""
-    nets = _networks(seen)
-    return [row.name for row in site.foreign.values()
-            if any(p.version == n.version and p.overlaps(n) for p in row.prefixes for n in nets)]
-
-
 def _peers(site: Site, provider: str) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for svc in site.services.values():
@@ -132,12 +112,14 @@ def _admits_dns(rule: Rule) -> bool:
         rule.ports is None or rule.ports.first <= DNS_PORT <= rule.ports.last)
 
 
-def mesh_wanted(site: Site, name: str | None, seen: list[Any]) -> dict[str, Any]:
+def mesh_wanted(site: Site, name: str | None = None) -> dict[str, Any]:
     """What the provider's management would hold: groups, networks with their router and
-    resources, policies and nameserver groups, the peers the model names, and notes on what
-    the derivation leaves out."""
+    resources, policies and nameserver groups, the peers the model names, the provider's
+    prefix and source group, and notes on what the derivation leaves out."""
     provider = mesh_provider(site, name)
-    rows = mesh_rows(site, seen)
+    spec = site.info.providers[provider]
+    source_group = str(spec.get("members") or "")
+    source = [source_group] if source_group else []
     peers = _peers(site, provider)
     notes: list[str] = []
     routed: dict[str, list[str]] = {}
@@ -148,12 +130,11 @@ def mesh_wanted(site: Site, name: str | None, seen: list[Any]) -> dict[str, Any]
             notes.append(f"{host} is the mesh's exit node: an exit node needs a route, which "
                          "the model derives none of")
     prefixes = {seg: site.segments[seg].prefix for seg in routed}
-    mesh_refs = {("foreign", r) for r in rows}
     flows = [f for f in rendered_flows(site)
-             if any((leaf.kind, leaf.name) in mesh_refs for leaf in leaves(site, f.source))]
-    if not rows:
-        notes.append("no foreign row of policy.yml holds the account's range or a peer's "
-                     "address: no flow from the mesh, no policy derives")
+             if Ref("mesh", provider) in leaves(site, f.source)]
+    if not flows:
+        notes.append(f"no flow of policy.yml has `{{mesh: {provider}}}` as its source: no "
+                     "policy derives")
     for flow in flows:
         if flow.action != "allow":
             notes.append(f"flow {flow.name} from the mesh is {flow.action}: it renders on the "
@@ -203,8 +184,8 @@ def mesh_wanted(site: Site, name: str | None, seen: list[Any]) -> dict[str, Any]
         groups.append({"name": group, "origin": f"flow {flow}", "peers": sorted(members),
                        "resources": sorted(reached, key=ipaddress.ip_network)})
         policies.append({
-            "name": group, "flow": flow, "sources": [],
-            "rules": [{"protocol": proto,
+            "name": group, "flow": flow, "sources": list(source),
+            "rules": [{"name": f"{group}:{proto}", "protocol": proto,
                        "ports": None if proto in ("all", "icmp") else _ports(found_rules),
                        "destinations": [group], "action": "accept", "bidirectional": False,
                        "enabled": True}
@@ -221,13 +202,12 @@ def mesh_wanted(site: Site, name: str | None, seen: list[Any]) -> dict[str, Any]
             "resources": [{"name": names[dest], "address": dest,
                            "groups": sorted(held[dest]["groups"]), "enabled": True}
                           for dest in sorted(held, key=ipaddress.ip_network)]})
-    nameservers = _nameservers(site, rules, routed, addresses, notes)
-    if policies or nameservers:
-        notes.append("the source group the policies and nameserver groups admit is no model "
-                     "fact yet (the provider's members): sources are not compared")
-    return {"provider": provider,
-            "rows": [{"name": r, "prefixes": [str(p) for p in site.foreign[r].prefixes]}
-                     for r in rows],
+    nameservers = _nameservers(site, rules, routed, addresses, source, notes)
+    if (policies or nameservers) and not source_group:
+        notes.append("the provider states no members, the group of the management that the "
+                     "policies and nameserver groups admit: nothing is written until it does")
+    return {"provider": provider, "source_group": source_group or None,
+            "prefix": spec.get("prefix"), "prefix6": spec.get("prefix6"),
             "peers": peers, "groups": groups, "networks": networks, "policies": policies,
             "nameservers": nameservers, "notes": list(dict.fromkeys(notes))}
 
@@ -243,8 +223,8 @@ def _resource_names(held: dict[str, dict[str, Any]]) -> dict[str, str]:
 
 
 def _nameservers(site: Site, rules: dict[str, list[tuple[str, Rule]]],
-                 routed: dict[str, list[str]], addresses, notes: list[str]
-                 ) -> list[dict[str, Any]]:
+                 routed: dict[str, list[str]], addresses, source: list[str],
+                 notes: list[str]) -> list[dict[str, Any]]:
     """A nameserver group per resolver service with a provider address on a routed segment that
     an allow flow from the mesh admits the mesh to."""
     out = []
@@ -274,6 +254,6 @@ def _nameservers(site: Site, rules: dict[str, list[tuple[str, Rule]]],
         out.append({"name": f"{MARK}{svc.name}", "service": svc.name,
                     "nameservers": [{"ip": ip, "ns_type": "udp", "port": DNS_PORT}
                                     for ip in servers[:NAMESERVERS]],
-                    "domains": domains, "groups": [], "primary": False,
+                    "domains": domains, "groups": list(source), "primary": False,
                     "search_domains_enabled": True, "enabled": True})
     return out

@@ -73,6 +73,7 @@ OPERATOR_PLAYS = {
     "identity.restore_directory": "it overwrites every account of the directory from a backup",
     "identity.rotate_certificate": "it revokes a person's certificates and reissues them",
     "network.mesh_inventory": "it reads the mesh account with its management token",
+    "network.mesh_converge": "it writes the mesh account with its management token",
     "storage.nfs_crl": "it signs the site CA's list of revoked host certificates with the CA's key "
                        "from the store, and `fundament ca revoke --host` records the revocation "
                        "first",

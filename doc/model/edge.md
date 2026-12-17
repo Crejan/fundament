@@ -52,9 +52,9 @@ typed parameters of their types. The `map` type checks only that
 README's ([model/README.md#servicesyml](../../model/README.md#servicesyml)).
 
 An `auth: network` publication names its sources: `segments` of the site,
-`foreign` rows of `policy.yml` ([policy.md](policy.md)), or both, so
-a mesh whose prefixes are a foreign row can reach a published name. A
-segment or foreign name that does not exist is refused at load. What the
+`foreign` rows of `policy.yml` ([policy.md](policy.md)), `mesh` providers of `site.yml` that
+state a `prefix`, or any of them, so a mesh can reach a published name. A
+segment, foreign or mesh name that does not exist is refused at load. What the
 publication admits is one derivation, `edge.network_allow(site, auth)`: the
 prefixes of the segments (v4 and v6) and of the foreign rows, in the order
 named, once each; the product's proxy renders its allow list from it and
@@ -176,7 +176,8 @@ refuses none or several targeted sites, a site without a source and a
 provider without `known_hosts` by name. A `mesh` provider states `driver`
 and `management` ([../network.md#the-mesh-peer](../network.md#the-mesh-peer)), `dns:
 {domain}` where its client brings a resolver ([services.md](services.md#several-dns-services-one-choice)),
-and `api` where its management's API base is not the `management` URL's origin
+and `api` where its management's API base is not the `management` URL's origin; `prefix`
+(and `prefix6`) and `members` state the mesh as a source and the group its policies admit
 ([../network.md#the-meshs-management](../network.md#the-meshs-management)).
 
 ## Public records

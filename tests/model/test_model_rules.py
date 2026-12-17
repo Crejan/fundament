@@ -311,8 +311,8 @@ def test_a_service_published_on_the_hosts_own_address_admits_its_declared_source
         f"action: allow{at}}}\n"
         "  lab-board: {from: {foreign: lab}, to: {service: board}, action: allow}\n"
         "  lab-remote: {from: {foreign: lab}, to: {segment: remote}, action: allow}\n"))
-    copy_two.replace("policy.yml", "foreign:\n", "foreign:\n  anywhere: {prefixes: [0.0.0.0/0]}\n"
-                     "  lab: {prefixes: [203.0.113.0/24]}\n")
+    copy_two.replace("policy.yml", "flows:\n", "foreign:\n  anywhere: {prefixes: [0.0.0.0/0]}\n"
+                     "  lab: {prefixes: [203.0.113.0/24]}\nflows:\n")
     two = copy_two.load()
     tunnel = next(f"{a.address}/32" for a in addresses(two, "fw") if a.segment == "remote")
     rules = {r.flow: r.sources for r in host_rules(two, "probe") if r.family == 4}

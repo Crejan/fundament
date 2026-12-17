@@ -283,7 +283,8 @@ def publications(site: Site, addresses: list[Address]) -> Iterator[tuple[str, di
                 continue  # refused at load
             auth = pub.auth[1]
             for source in (*(Ref("segment", s) for s in auth.segments),
-                           *(Ref("foreign", f) for f in auth.foreign)):
+                           *(Ref("foreign", f) for f in auth.foreign),
+                           *(Ref("mesh", m) for m in auth.mesh)):
                 yield f"publication-{svc.name}-{pub.names[0]}-{source.name}", dict(
                     source=source, target=Ref("segment", pub.listen), origin="publication",
                     hosts=(proxy.provider_host,),

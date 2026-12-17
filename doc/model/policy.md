@@ -57,6 +57,7 @@ names; `admin-sources` is a group name the product reads ([Admin sources](#admin
 | `{host: <name>, segment: <name>}` | one address of a host | from | the host's address on that segment ([One address of a host](#one-address-of-a-host)) |
 | `{class: <name>}` | class | from, to | every address of every host with the class, implied classes followed, parked hosts left out ([A class as a source](#a-class-as-a-source), [Targets](#targets)) |
 | `{foreign: <name>}` | foreign row | from, to | prefixes that are no segment ([Foreign prefixes](#foreign-prefixes)) |
+| `{mesh: <provider>}` | mesh | from | the `prefix` of a `mesh` provider of `site.yml`; toward a segment its routing peers route, their addresses there ([../network.md#the-meshs-management](../network.md#the-meshs-management)) |
 | `{portal: <segment>}` | portal clients | from | the clients the segment's captive portal signed in, at the router only ([Portal clients](#portal-clients)) |
 | `{service: <name>}` | service | to | the providers' addresses on the service's endpoints |
 | `{service, hosts?, endpoints?, segments?}` | narrowed service | to | some of its providers, endpoints and segments ([Targets](#targets)) |
@@ -504,6 +505,10 @@ A flow's `to` takes, besides a service and a segment:
   ([The firewall on the endpoints](#the-firewall-on-the-endpoints)).
 - `{foreign: <name>}`: a row of `foreign`, prefixes that are no segment of the
   site ([Foreign prefixes](#foreign-prefixes)).
+- `{mesh: <provider>}`: the peers of a `mesh` provider that states a `prefix`. The routing peers
+  masquerade, so a host on a segment they route sees their addresses on it, and a rule toward
+  such a segment names those; toward any other it names the prefix. The mesh's own policies
+  admit the provider's `members` ([../network.md#the-meshs-management](../network.md#the-meshs-management)).
 - `{multicast: <group address>}`: a group on the source's own segment (mDNS,
   `224.0.0.251` udp 5353). It renders on the appliance, on the source segment's
   interface; nothing crosses.

@@ -61,7 +61,7 @@ def _read():
 
 
 def _report(second, found):
-    return netbird_inventory(found, mesh_wanted(second, None, found["seen"]))
+    return netbird_inventory(found, mesh_wanted(second))
 
 
 def _by_name(report, kind):
@@ -103,7 +103,7 @@ def test_mesh_inventory_classifies_against_the_model(api, second):
     assert nameservers["house-dns"]["class"] == "owned"
     assert nameservers["house-dns"]["corresponds"] == "fundament:resolver"
     assert routes["house"]["corresponds"] == "fundament:admin"
-    assert report["rows"] == [{"name": "overlay-peers", "prefixes": ["203.0.113.128/26"]}]
+    assert (report["prefix"], report["source_group"]) == ("203.0.113.128/26", "staff")
 
 
 @pytest.mark.parametrize(("spec", "api"), [

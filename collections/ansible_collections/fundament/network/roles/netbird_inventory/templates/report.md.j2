@@ -4,13 +4,11 @@
 Read with GET alone from {{ netbird_inventory_api }} ({{ r.requests }} requests); nothing was
 written to the account. The account's range: {{ r.settings.network_range or 'not reported' }}
 {%- if r.settings.network_range_v6 %}, {{ r.settings.network_range_v6 }}{% endif %}.
-The mesh as a flow source:
-{% if r.rows %}
-{% for row in r.rows %}
-foreign row `{{ row.name }}` ({{ row.prefixes | join(', ') }}){{ ',' if not loop.last else '.' }}
-{% endfor %}
+The mesh as a flow source, `{mesh: {{ netbird_inventory_provider }}}`:
+{% if r.prefix %}
+the provider's prefix is {{ r.prefix }}{{ ', its source group ' ~ r.source_group if r.source_group }}.
 {% else %}
-no foreign row of policy.yml holds the account's range or a peer's address.
+the provider states no prefix.
 {% endif %}
 
 | Class | Objects |
