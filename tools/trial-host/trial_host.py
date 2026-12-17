@@ -51,6 +51,9 @@ ALLOW = (
     (".debian.org", "the system's archive and its security archive: apt, signed Release files"),
     (".proxmox.com", "fundament.virt.proxmox_install: the repository and its key, checked "
                      "against a pinned checksum; the guests' templates"),
+    ("archive.ubuntu.com", "the guests' system archive (an Ubuntu template): apt, signed "
+                           "Release files"),
+    ("security.ubuntu.com", "the guests' security archive: apt, signed Release files"),
     ("github.com", "fundament.linux.host_kit: the uv release, checksum pinned"),
     ("objects.githubusercontent.com", "where github.com sends a release download"),
     ("release-assets.githubusercontent.com", "where github.com sends a release download"),
