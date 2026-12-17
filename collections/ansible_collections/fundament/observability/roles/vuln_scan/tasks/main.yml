@@ -14,12 +14,13 @@
       - vuln_scan_kept | reject('match', '^[A-Za-z0-9][A-Za-z0-9._-]*\\Z') | list | length == 0
       - vuln_scan_hosts | map(attribute='name') | reject('match', '^[A-Za-z0-9][A-Za-z0-9._-]*\\Z') | list | length == 0
       - vuln_scan_hosts | length == 0 or vuln_scan_inventory_key_ref | length > 0
-      - vuln_scan_hosts | map(attribute='host_key') | reject('match', '^ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+\\Z') | list | length == 0
+      - (vuln_scan_hosts + vuln_scan_hosts | selectattr('jump') | map(attribute='jump') | list)
+        | map(attribute='host_key') | reject('match', '^ssh-ed25519 [A-Za-z0-9+/=]+\\Z') | list | length == 0
     fail_msg: >-
       The Grype pin is amd64: a version of digits and dots, an https .tar.gz and a sha256 of
       64 hex digits; every target is a tar.gz, bz2 or deb with such a digest, named by a plain
-      file name; every host is named by one, carries its committed host key and comes with
-      the inventory key.
+      file name; every host is named by one, carries its committed `ssh-ed25519` host key (as does
+      the hop it is pulled through) and comes with the inventory key.
 
 - name: Create the program, state and settings directories
   ansible.builtin.file:

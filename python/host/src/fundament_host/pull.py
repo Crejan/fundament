@@ -24,6 +24,7 @@ SSH = "/usr/bin/ssh"
 def _ssh(job: Mapping[str, Any], ssh: str, port: Any, alias: str | None) -> list[str]:
     return [
         ssh,
+        "-F", "none",
         "-i", job["key"],
         "-p", str(port),
         "-o", "IdentitiesOnly=yes",
@@ -31,6 +32,7 @@ def _ssh(job: Mapping[str, Any], ssh: str, port: Any, alias: str | None) -> list
         "-o", "StrictHostKeyChecking=yes",
         *(["-o", f"HostKeyAlias={alias}"] if alias else []),
         "-o", f"UserKnownHostsFile={job['known_hosts']}",
+        "-o", "GlobalKnownHostsFile=/dev/null",
         "-o", f"ConnectTimeout={int(job.get('connect_timeout', 15))}",
         "-o", "ServerAliveInterval=15",
         "-o", "ServerAliveCountMax=4",
@@ -39,7 +41,9 @@ def _ssh(job: Mapping[str, Any], ssh: str, port: Any, alias: str | None) -> list
 
 def ssh_command(job: Mapping[str, Any], ssh: str = SSH) -> str:
     """rsync's `-e`. BatchMode so a prompt is an error, the job's own known_hosts so a changed
-    host key stops the pull, IdentitiesOnly so no agent or default key is tried instead. A
+    host key stops the pull, IdentitiesOnly so no agent or default key is tried instead. `-F none`
+    and no global known hosts leave the committed half the only key trusted: a realm member's
+    /etc/ssh/ssh_config.d, a global known_hosts line or a KnownHostsCommand add none. A
     `jump` ({host, port, user}) is a ProxyCommand with the same key and options, `ssh -W` to
     the far side: ProxyJump hands its hop neither -i nor -o. rsync keeps a double-quoted word
     whole, and the shell ssh runs the command with reads the quoted words."""

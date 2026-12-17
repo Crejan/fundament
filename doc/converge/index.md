@@ -313,7 +313,7 @@ load and for a run, and a controller that installs the pinned release needs both
 `release` is the version of a release, three numbers, quoted (`fundament --version` prints it);
 the loader refuses another shape, a major.minor or an unquoted number among them, and says what
 to write (and a `release_sha256` that is not 64 lower-case hex digits, a `release_source` that is
-not an `https` address) ([../../model/README.md#siteyml](../../model/README.md#siteyml)). It states that the
+not an `https` address, or one with `user:token@` in it) ([../../model/README.md#siteyml](../../model/README.md#siteyml)). It states that the
 site's files were written for, and last checked against, that release: another may read a
 field differently, run other roles or need a value the site does not have. Every verb that
 opens the store or reaches a host compares (`release.pin_refusal`) before it opens the store:

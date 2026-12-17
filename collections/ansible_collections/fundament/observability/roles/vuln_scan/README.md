@@ -30,6 +30,9 @@ Traps:
   run has is `fix="esm"` (no Ubuntu Pro), counted and listed, never an alert.
 - The pull is strict on the committed host key half of each host (and hop), rendered from the
   model into `/root/.ssh/known_hosts_inventory_pull` under the model name (`HostKeyAlias`), never
-  trusted on first use. A re-created host at the same address pulls again once its converge has
-  installed the slot key; a host with no committed half is not pulled and the model names it.
+  trusted on first use. The pull's ssh reads no configuration (`-F none`, no global known hosts):
+  a key from `/etc/ssh/ssh_known_hosts` or a realm member's `ssh_config.d` is not trusted beside the
+  committed half. Only `ssh-ed25519` halves are pinned, the type the product installs. A
+  re-created host at the same address pulls again once its converge has installed the slot key; a
+  host with no committed half is not pulled and the model names it.
 - Grype's own age check refuses a database older than five days: the scan fails, not reads clean.

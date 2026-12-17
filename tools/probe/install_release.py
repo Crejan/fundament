@@ -48,6 +48,9 @@ RECORD = "fundament-release.json"  # in the tool's environment; release.publishe
 TOOL = "fundament-cli"
 VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 CHECKSUM = re.compile(r"[0-9a-f]{64}")
+# https, no `user:token@` (the address lands in argv and the log header). Plain http only to this
+# machine: the install test serves its stand-in release there, and nothing crosses a network.
+SOURCE = re.compile(r"(https://[^\s?#@/]+|http://(127\.0\.0\.1|localhost)(:[0-9]+)?)(/[^\s?#]*)?")
 LINE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9_.-]+)")
 SUMS_LIMIT = 1 << 20
 FILE_LIMIT = 512 << 20
@@ -133,8 +136,9 @@ def install(hand: Hand, version: str, checksum: str, source: str) -> None:
     hand.expect(CHECKSUM.fullmatch(checksum) is not None,
                 "--checksum is 64 lower-case hex digits, the sha256 of the release's SHA256SUMS",
                 checksum)
-    hand.expect(re.fullmatch(r"https?://[^\s?#]+", source) is not None,
-                "--source is a web address", source)
+    hand.expect(SOURCE.fullmatch(source) is not None,
+                "--source is an https address without credentials (http only on this machine)",
+                source)
     base = f"{source.rstrip('/')}/v{version}"
     stage = Path(tempfile.mkdtemp(prefix="fundament-release-"))
     hand.on_exit(lambda: shutil.rmtree(stage, ignore_errors=True), f"remove {stage}")

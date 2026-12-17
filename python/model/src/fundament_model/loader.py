@@ -135,7 +135,8 @@ RELEASE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 # The sha256 of the SHA256SUMS of the published release, which the operator's release run prints,
 # and the address a release tag's files are under: where a controller installs the pin from.
 RELEASE_SHA256 = re.compile(r"[0-9a-f]{64}")
-RELEASE_SOURCE = re.compile(r"https://[^\s?#]+")
+# No `user:token@`: the address is committed, passed in argv and written to a log header.
+RELEASE_SOURCE = re.compile(r"https://[^\s?#@/]+(/[^\s?#]*)?")
 
 
 def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:

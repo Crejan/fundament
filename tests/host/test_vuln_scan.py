@@ -237,9 +237,10 @@ def test_a_missing_inventory_of_an_ephemeral_host_is_no_failure(tmp_path):
     assert samples(found, vulns.SUCCESS, target="core")[0].value == 0
 
 
-def test_a_hop_carries_the_pull_key(tmp_path):
-    """Through a parent, the pull's ssh is a ProxyCommand with the job's own key, known_hosts and
-    timeouts: ProxyJump would hand the hop neither."""
+def test_the_pull_trusts_no_host_key_but_the_committed_half(tmp_path):
+    """The pull's ssh, and its hop's, read no ssh_config and no global known hosts, and trust the
+    job's own known_hosts under each model name. Through a parent it is a ProxyCommand with the
+    job's own key, known_hosts and timeouts: ProxyJump would hand the hop neither."""
     given = host_settings(tmp_path, ["guest"])
     given["hosts"][0] |= {"host": "198.51.100.10",
                           "jump": {"name": "hv1", "host": "hv1.example.org", "port": 22,
@@ -256,9 +257,10 @@ def test_a_hop_carries_the_pull_key(tmp_path):
     assert argv[-2] == "inventory-pull@198.51.100.10:/"
     assert shell.count("-i /root/.ssh/id_inventory_pull") == 2
     assert shell.count("UserKnownHostsFile=/root/.ssh/known_hosts_inventory_pull") == 2
+    assert shell.count("-F none") == 2 and shell.count("GlobalKnownHostsFile=/dev/null") == 2
     assert shell.endswith('-W %h:%p inventory-pull@hv1.example.org"')
     # Strict, each hop under its model name: a re-created host at the same address is trusted
     # by its committed key and by nothing it presents first.
     assert shell.count("StrictHostKeyChecking=yes") == 2 and "accept-new" not in shell
     assert shell.count("HostKeyAlias=guest") == 1 and shell.count("HostKeyAlias=hv1") == 1
-    assert '-o "ProxyCommand=/usr/bin/ssh -i ' in shell
+    assert '-o "ProxyCommand=/usr/bin/ssh -F none -i ' in shell

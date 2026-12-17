@@ -25,7 +25,7 @@ intake packages at the version, `constraints.txt` (the versions `uv.lock` names)
 (the interpreter the wheels were built on) and a `SHA256SUMS` over them. The site pins what makes
 them trustworthy, in `site.yml` beside `release`: `release_sha256`, the sha256 of that SHA256SUMS,
 which the operator's release run printed and took from the operator's own build, and
-`release_source`, the address under which a release tag holds its files
+`release_source`, the `https` address (no credentials in it) under which a release tag holds its files
 ([../converge/index.md#the-release-pin](../converge/index.md#the-release-pin)).
 
 Preconditions: `uv` and the Python of `python-version` on the controller account's own `PATH`

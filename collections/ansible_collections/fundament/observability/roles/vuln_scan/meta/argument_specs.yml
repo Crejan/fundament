@@ -34,7 +34,7 @@ argument_specs:
           Every host whose package inventory the scan pulls, {name, host, port, user,
           host_key, presence, jump}: name the target label and the key's alias, host how the
           scanner reaches it, user the read-only account that serves the inventory, host_key
-          its committed host key half (`<type> <key>`) the pull trusts and nothing else,
+          its committed `ssh-ed25519 <key>` host key half, the one key the pull trusts,
           presence whether the host is expected up (always, on-demand, ephemeral), jump the
           {name, host, port, user, host_key} the pull goes through to a guest nothing else
           routes to, else null. Bound.
