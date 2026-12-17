@@ -75,6 +75,11 @@ argument_specs:
         type: str
         default: https://packages.smallstep.com/keys/apt/repo-signing-key.gpg
         description: Its signing key.
+      step_ca_apt_key_sha256:
+        type: str
+        default: 3ecc63922b7795eb23fdc449ff9396f9114cb3cf186d6f5b53ad4cc3ebfbb11f
+        description: The sha256 of the text at step_ca_apt_key_url; any other key is refused
+          before it is written. A key the vendor rotates needs the new value.
       step_ca_version:
         type: str
         default: "0.30.2-1"

@@ -15,6 +15,7 @@
     apt_source_suites: [debs]
     apt_source_components: [main]
     apt_source_key_url: "{{ step_ca_apt_key_url }}"
+    apt_source_key_sha256: "{{ step_ca_apt_key_sha256 }}"
 
 # A host holding a newer package than the pin fails here: apt does not downgrade a signer.
 - name: Install step-ca and step-cli at their pinned versions

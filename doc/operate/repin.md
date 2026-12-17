@@ -402,6 +402,20 @@ entry's.
 | `fundament converge` of the named host | restic, the files under `/etc/fundament/cold-restore`, `/etc/fundament/cold-restore.json`, the unit and timer `cold-restore-<entry>` |
 | the metrics server | the rule `BackupColdRestoreFailed`, and the existing `backup` pack's stale rules for the new job |
 
+### The signer's apt key is pinned
+
+`step_ca` hands `apt_source` the sha256 of smallstep's repository key (`step_ca_apt_key_sha256`),
+so a key other than the pinned one is refused before it is written; before, the key was taken as
+the URL served it. The value is first-use trust: taken from the role's URL on 2026-12-17
+(fingerprint 35BA A0B3 3E9E B396 F59C A838 C0BA 5CE6 DC63 15A3), not compared with a fingerprint
+the vendor publishes. A key the vendor rotates makes the signer's converge refuse until the
+input carries the new value: a site sets `step_ca_apt_key_sha256` in the host's role params, and
+the product's next release moves the default.
+
+| Who | Step |
+|---|---|
+| operator | nothing, unless the vendor has rotated the key: then the new sha256 of the text at `step_ca_apt_key_url` |
+
 ## 0.7.0
 
 ### A site pins the exact release
