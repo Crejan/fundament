@@ -75,6 +75,7 @@ fundament doc [--site DIR] --audience users [--out DIR] [--build | --serve [--po
 fundament doc [--site DIR] --ssh-config PROFILE FILE
 fundament doc --reference-only [--out DIR] [--build | --serve [--port N]]
 fundament overview [--site DIR] [--runs DIR] [--out FILE]
+fundament query [--site DIR] domain | realm | host HOST | service SERVICE
 fundament controller [--site DIR] check
 fundament controller [--site DIR] import-known-hosts FILE
 fundament ssh [--site DIR] HOST [-t] [--at HOST=ADDRESS]... [--rekey HOST] [-- CMD...]

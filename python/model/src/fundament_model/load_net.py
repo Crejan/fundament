@@ -89,10 +89,18 @@ def _portal(c: Check, spec: dict, where: str) -> dict[str, Any] | None:
     # The portal logs a guest in at the IdP: one client per portal (idp 7).
     # google-sso: groups, the identity groups the portal admits; none, every account the
     # issuer signs in.
-    if sso is not None and c.mapping(sso, f"{where} portal sso", ("origin", "logout_return"),
-                                     ("groups",)):
-        out["sso"] = {k: c.text(sso, k, f"{where} portal sso") or ""
-                      for k in ("origin", "logout_return")}
+    # origin and logout_return are derived from the portal zone and the base domain where the
+    # site states none (`domain.portal_sso`); `port` is the origin's, where it is not 443.
+    if sso is not None and c.mapping(sso, f"{where} portal sso", (),
+                                     ("origin", "logout_return", "port", "groups")):
+        out["sso"] = {k: c.text(sso, k, f"{where} portal sso") for k in
+                      ("origin", "logout_return") if sso.get(k) is not None}
+        if sso.get("port") is not None:
+            if sso.get("origin") is not None:
+                c.add(f"{where} portal sso: port belongs to a derived origin; state origin "
+                      "or port, not both")
+            out["sso"]["port"] = c.integer(sso, "port", f"{where} portal sso", default=None,
+                                           low=1, high=65535)
         if "groups" in sso:
             out["sso"]["groups"] = c.names(sso, "groups", f"{where} portal sso")
     return out

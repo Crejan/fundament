@@ -306,7 +306,8 @@ case, digits, hyphens).
 hyphens, the last no hyphen, at most 32 characters: the approval tools' grammar for a site's
 name; not `converge`, the directory of every site's converge settings on a controller),
 `base_domain` (with the name the site's key on a controller, `SiteInfo.key`: the store, the
-converge's settings and the run state go by it), `realm` (upper case),
+converge's settings and the run state go by it), `realm?` (upper case; the domain in upper
+case where the site states none, `doc/model/names.md#one-domain`),
 `release` (the exact product release the site runs on, three numbers, quoted,
 `"0.7.0"`; another shape is refused; `doc/converge/index.md#the-release-pin`),
 `timezone` (default `Etc/UTC`), `locale` (default `C.UTF-8`),
@@ -315,7 +316,7 @@ host with `managed` that states none; `doc/model/hosts.md`),
 `contact` (the site's role address: the ACME account, vendor installers that
 ask for an administrator), `mirrors` (OS family `debian` or `rhel` -> package
 mirror URL; none: the distribution's own), `providers` (name -> `{type,
-...}` with the type's fields: `public-dns` `{zone, driver, deletes?}`
+...}` with the type's fields: `public-dns` `{zone?, driver, deletes?}` (`zone`: the base domain where none is stated)
 (deletes false), `acme` `{directory, dns, dns_hook, contact?, key_type?, challenge?,
 wildcard?}` (`dns` a public-dns provider, `dns_hook` the ACME client's name for its API, `challenge` `dns-01` or
 `http-01`), `web-hosting` `{host, account, docroot, transport, keep?}`
@@ -333,15 +334,16 @@ ingress?, ssh_key?}`: `ssh_key` the provider's key object new instances authoriz
 each with its credential slot; `regions` the allow-list; `ipv4_only`
 (false) forces IPv4 resolution of the API; `ingress` (false) lets the driver
 render the flows to its cloud VMs into the provider's firewall,
-`provider_ingress(site, provider)`), `hosted-ldap` `{uri, users, groups,
-id_range: {first, last}, admin_email?, name_alias?}` (`admin_email`: the admin the people playbooks and the
-estate lookup act as, with the slot `provider/<name>/admin-key`; `name_alias` (false): every
+`provider_ingress(site, provider)`), `hosted-ldap` `{uri, users?, groups?,
+id_range: {first, last}, admin_email?, name_alias?}` (`users`, `groups`: `ou=Users` and `ou=Groups` under the
+base domain's `dc` labels where none is stated; `admin_email`: the admin the people playbooks and the
+estate lookup act as, `admin@<base domain>` where none is stated, with the slot `provider/<name>/admin-key`; `name_alias` (false): every
 person also gets the mail alias `<given>.<family>@<base domain>`, set by `identity.onboard`) (a hosted directory: `ldaps://` URI, user and group search
 bases, the provider's uids and gids from 1000 up; it makes the site's backend
 `hosted-ldap`, refused beside a directory service; one per site), `oidc-issuer` `{issuer,
 groups_api?, admin_email?, group_domain?}` (an external issuer in place of an `idp`
 service, refused beside one; `groups_api: google` with the admin the group lookup acts
-as and the groups' mail domain, where the ID token carries no groups;
+as and the groups' mail domain, each the base domain's derivation where none is stated, where the ID token carries no groups;
 `doc/model/idp.md#an-external-issuer`), `secrets` (`{type, routes?}`: the provider type
 of the site's secret store, and `routes`, ref prefix -> the provider type
 that holds the refs under it; `doc/secret-store/providers.md`) and
@@ -832,8 +834,10 @@ segment)`); `allow` derives the segment's flow to the internet
 its internet term), `deny` derives none; `masquerade` on a `backend` segment: its gateway host NATs it
 out of its default route, the one NAT mechanism (`nat(site, host)`, which
 also lists the forwards naming the host); `portal: {zone, template, zone_id?,
-landing?, sso?: {origin, logout_return, groups?}}` on a `guest` segment, the captive portal that gates
-it (with `sso` it logs guests in at the IdP, one client per portal); `gateway_access: false`
+landing?, sso?: {origin?, logout_return?, port?, groups?}}` on a `guest` segment, the captive portal that gates
+it (with `sso` it logs guests in at the IdP, one client per portal; its `origin` is
+`https://<zone>.<base domain>[:port]` and `logout_return` the origin with `/?do=logout` where none is
+stated, `doc/model/names.md#one-domain`); `gateway_access: false`
 on a routed segment takes away the rules that let its clients reach their gateway's resolver,
 time server and echo unasked. An ICMP endpoint takes
 `icmp_types` (Aerleon's names: `echo-request`, `destination-unreachable`,

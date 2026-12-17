@@ -11,7 +11,6 @@ carol:
 dave:
   given: Dave
   family: Sample
-  mail: dave@example.net
   uid: 1002
   groups: [family, ent-media]
   login: password

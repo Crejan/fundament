@@ -544,6 +544,8 @@ class SiteInfo:
     # A part's load: the name of the site whose `parts/<name>.yml` describes it, `name` being
     # the part's; None: a site.
     part_of: str | None = None
+    # What the load found stated that the base domain derives (`domain.redundant_findings`).
+    redundant: tuple[str, ...] = ()
 
     @property
     def key(self) -> str:

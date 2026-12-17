@@ -429,6 +429,18 @@ tag, and the administrator answers it:
 The line carries the tag, so the next pin makes it news again and the old entry stale. Listed
 only.
 
+<a id="finding-redundant-value"></a>
+### A stated value the base domain derives
+
+`domain.redundant_findings`: a value the site states that equals what `base_domain` derives
+([names.md#one-domain](names.md#one-domain)): `realm`, the `users`, `groups`, `admin_email`,
+`group_domain` and `zone` of a provider, a captive portal's `origin` and `logout_return`, a
+person's `mail` that is `<login>@<base domain>` and no delivery needs stated. The line says
+`is redundant`, names the key and what derives it. Drop the key and the value follows the base
+domain; keep it, with the line acknowledged, where the site means it to stay when the domain
+changes. A captive portal's origin that is the portal name over https with a port reads "state
+`port` instead". A part's load says nothing: its site does. Listed only.
+
 ## What `fundament check` prints
 
 `fundament_cli.check.check`, one line each, by prefix:

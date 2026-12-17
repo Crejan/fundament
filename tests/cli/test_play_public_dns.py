@@ -65,7 +65,7 @@ def zone(deletes: bool, driver: str = "ionos", static: str = "", url: str = ""):
     of them is pointed at `url`."""
     def edit(site: Path, root: Path) -> None:
         for name, old, new in (
-                ("site.yml", "zone: example.org, driver: rfc2136",
+                ("site.yml", "driver: rfc2136",
                  f"zone: dyn.example.org, driver: {driver}, deletes: {str(deletes).lower()}"),
                 ("cloud.yml", "endpoint: nodes-gw", "endpoint: nodes-gw.dyn")):
             text = (site / name).read_text()

@@ -135,6 +135,7 @@ nothing names it. `part` takes the path of a part of a site there, `--site SITE/
 | `fundament overview [--site DIR] [--runs DIR] [--out FILE]` | one static page: the hosts and which are in sync by this controller's converge reports, the findings, persons and groups ([site-overview.md](site-overview.md)) | agent |
 | `fundament clients [--site DIR]` | the OIDC clients the site's issuer carries, to register by hand at an external issuer | agent |
 | `fundament names [--site DIR] show\|next\|check\|park\|retire` | the name pools; `park` and `retire` write with `--apply` | agent |
+| `fundament query [--site DIR] domain\|realm\|host HOST\|service SERVICE` | one name of the model per line, for a script that must not write it out; reads the working tree | agent |
 | `fundament secret [--site DIR] slots` | the slots the model derives; no store | agent |
 | `fundament secret [--site DIR] <op>` | every other store operation ([../secret-store/cli.md#subcommands](../secret-store/cli.md#subcommands)) | operator |
 | `fundament converge [--site DIR] [--limit NAME]... [--tags T[,T]] [--check] [--diff] [--no-hubs]` | converge the site from its model | operator |

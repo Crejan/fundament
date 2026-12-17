@@ -68,6 +68,23 @@ A site that runs the product's resolver changes nothing.
 | the site's resolver role | on its row, `bind: [site_names, site_zone_forwards]` where it answers the site's names and forwards zones ([../model/site-roles.md](../model/site-roles.md)) |
 | `fundament check`, then `fundament flows` | no `unbound_resolver` on the host; the flows to port 53 as before |
 
+### A site's domain is one entry
+
+`base_domain` derives what is the domain spelled another way, and `fundament check` names a
+stated value that equals its derivation as `redundant`. A site that writes nothing differently
+sees only those lines; each is dropped or, where the value is meant to stay when the domain
+changes, acknowledged. Nothing forces a site to drop them. A changed domain then is one edit in
+`site.yml`, but for the pinned values and the role inputs the site words itself
+([../model/names.md#one-domain](../model/names.md#one-domain)).
+
+| File or step | Change |
+|---|---|
+| `site.yml` | `realm`, a `public-dns` provider's `zone`, a `hosted-ldap` provider's `users`, `groups` and `admin_email`, an `oidc-issuer`'s `admin_email` and `group_domain` are left out where they equal the derivation; each stays where it differs |
+| `segments.yml` | a portal's `sso` states `port` (or nothing) in place of `origin` and `logout_return` where they are the portal's name over https and its logout path |
+| `persons.yml` | a `mail` that is `<login>@<base domain>` and that no delivery of the person's profile needs stated is left out |
+| a hand script or page that writes the domain or a name out | `fundament query domain`, `realm`, `host HOST` or `service SERVICE` |
+| `fundament check` | no `redundant` line |
+
 ## 0.7.0
 
 ### A site pins the exact release

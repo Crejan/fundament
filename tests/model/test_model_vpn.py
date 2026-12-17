@@ -163,7 +163,8 @@ def test_a_certificate_opens_only_the_pools_of_the_segments_it_names(copy_two):
 
 
 def test_no_mail_reads_as_a_segments_identity(copy_two):
-    copy_two.replace("persons.yml", "mail: dave@example.net", "mail: dave@roam.vpn.example.net")
+    copy_two.replace("persons.yml", "  uid: 1002\n",
+                     "  uid: 1002\n  mail: dave@roam.vpn.example.net\n")
     fails(copy_two, "person dave: mail under vpn.example.net would read as a VPN segment's "
                     "identity")
 

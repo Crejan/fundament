@@ -112,8 +112,9 @@ empty `client_id`; the secret keeps its slot `site/portal/<segment>/oidc-client-
 puts Dex in front of the provider. With the site's own IdP, `groups` names the identity groups the
 portal's client admits.
 
-A provider whose ID token carries no groups states `groups_api: google`, `admin_email`
-(the admin the lookup acts as) and `group_domain`. A gate with `auth: {oidc: {groups}}`
+A provider whose ID token carries no groups states `groups_api: google`; `admin_email`
+(the admin the lookup acts as) and `group_domain` are `admin@<base domain>` and the base
+domain unless stated ([names.md#one-domain](names.md#one-domain)). A gate with `auth: {oidc: {groups}}`
 then asks the vendor's directory API for each user's groups instead of reading a claim,
 naming each group as `<group>@<group_domain>`, with the service account key in the
 imported slot `site/provider/<issuer>/service-account`

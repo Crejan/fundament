@@ -108,6 +108,52 @@ from at intake, and the retired ones. They create no DNS record:
 [../enroll.md#names](../enroll.md#names),
 [model/README.md#namesyml](../../model/README.md#namesyml).
 
+## One domain
+
+`base_domain` is the one entry a domain change is. What is the base domain spelled in
+another form is derived where the site states nothing, and a stated value wins
+(`domain.py`):
+
+| Where | Stated key | Derived from `base_domain` as |
+|---|---|---|
+| `site.yml` | `realm` | the domain in upper case |
+| `hosted-ldap` provider | `users`, `groups` | `ou=Users,dc=...` and `ou=Groups,dc=...`, one `dc` per label |
+| `hosted-ldap` provider | `admin_email` | `admin@<base_domain>` |
+| `oidc-issuer` provider with `groups_api` | `admin_email`, `group_domain` | `admin@<base_domain>` and `<base_domain>` |
+| `public-dns` provider | `zone` | `<base_domain>` |
+| a segment's `portal` `sso` | `origin` | `https://<portal zone>.<base_domain>`, with `:<port>` where the `sso` states `port` |
+| a segment's `portal` `sso` | `logout_return` | the origin and `/?do=logout` |
+| `persons.yml` | `mail` | `<login>@<base_domain>` (as before) |
+
+A stated value that equals its derivation is a finding, `redundant` (`fundament check`,
+[findings.md](findings.md)): the site drops it, and the domain then changes in one place. A
+site states a value only where it differs, for example a realm that is not the domain's
+name or an admin account in another domain. A stated `origin` that is the portal name with
+a port reads "state `port` instead", since `port` and `origin` are not stated together.
+
+What stays stated, because the product cannot derive it: the realm's `domain`
+([people.md#realms-domain](people.md#realms-domain)), whose presence opts the members of a
+segment without a zone into a name under it and which a live realm fixes; a pinned
+`webauthn.rp_id`, which a rename would orphan; and the inputs a site gives a role, such as the
+logout URL of the proxy's index page, a chat server's administrator or an email template.
+Those are the site's own words, found by the check where they must follow the domain: read the
+names from the model ([`fundament query`](#reading-the-names)), never write them out a second time.
+
+### Reading the names
+
+`fundament query` prints one value of the loaded model per line, for a hand script or a page
+that must not write a name out:
+
+| Command | Prints |
+|---|---|
+| `fundament query domain` | the base domain |
+| `fundament query realm` | the Kerberos realm |
+| `fundament query host HOST` | the host's names, its FQDN first |
+| `fundament query service SERVICE` | the names the service is published under, else its provider host's FQDN |
+
+From Python the same are `site.info.base_domain`, `site.info.realm`, `query.fqdn` and
+`query.names`, and `edge.publications`.
+
 ## What a site states
 
 - `site.yml`: `base_domain`, `search`, the `public-dns` provider.

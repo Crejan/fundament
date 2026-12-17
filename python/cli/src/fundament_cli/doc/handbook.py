@@ -549,6 +549,7 @@ SOURCES: dict[str, tuple[Kind, ...]] = {
                           "offsite-repository", None),),
     "mac_backup_release_findings": (("A Mac's backup and the pinned pledge",
                                      "mac-backup-release", None),),
+    "redundant_findings": (("A stated value the base domain derives", "redundant-value", None),),
 }
 
 

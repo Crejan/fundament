@@ -215,7 +215,7 @@ def test_a_plain_upstream_runs_on_a_backend_segment_or_loopback(copy):
      "site handbook target dns-host is no web-hosting provider"),
     ("site.yml", "dns: dns-host,", "dns: webspace,", "dns webspace is no public-dns provider"),
     ("site.yml", "transport: sftp", "transport: ftp", "transport is one of rsync, sftp"),
-    ("site.yml", "zone: example.org, driver: rfc2136", "zone: example.org",
+    ("site.yml", "{type: public-dns, driver: rfc2136}", "{type: public-dns}",
      "provider dns-host: missing driver"),
     ("dns-records.yml", "type: CNAME", "type: ALIAS", "type 'ALIAS' is not one of"),
     ("storage.yml", "    mounts: [{host: acme1, path: /srv/certificates}]\n",

@@ -3,13 +3,12 @@ name: example
 # The product release the site is written against: the exact release of fundament.
 release: "0.8.0"
 base_domain: example.org
-realm: EXAMPLE.ORG
 timezone: Etc/UTC
 locale: en_US.UTF-8
 contact: hostmaster@example.org
 mirrors: {debian: "https://mirror.example.org/debian"}
 providers:
-  dns-host: {type: public-dns, zone: example.org, driver: rfc2136}
+  dns-host: {type: public-dns, driver: rfc2136}
   certs: {type: acme, directory: "https://acme.example.net/directory", dns: dns-host, dns_hook: dns_nsupdate,
           wildcard: [office]}
   webspace: {type: web-hosting, host: web.example.net, account: site, docroot: htdocs,

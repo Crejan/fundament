@@ -92,7 +92,7 @@ lab-names:
   provided_by: {host: hv2}
   segments: [admin]
   params:
-    zone: devices.example.net.
+    zone: devices
     source: static
     interval: 15
     records:

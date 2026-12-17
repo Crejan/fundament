@@ -6,7 +6,6 @@ release: "0.8.0"
 # The hosts that name no os of their own take this one.
 default_os: debian-12
 base_domain: example.net
-realm: EXAMPLE.NET
 providers:
   # The client brings a resolver: a DNS service a peer may choose.
   overlay: {type: mesh, driver: netbird, management: https://mesh.example.net,

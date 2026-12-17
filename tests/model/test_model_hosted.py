@@ -69,7 +69,6 @@ def test_the_external_issuer_imports_secrets_and_gates_by_the_group_api(hosted):
 @pytest.mark.parametrize("old,new,problem", [
     ("uri: ldaps://ldap.example.org", "uri: ldap://ldap.example.org", "uri is ldaps://"),
     ("first: 10000", "first: 500", "id_range starts at 1000"),
-    ("    admin_email: admin@example.org\n", "", "groups_api google needs admin_email"),
     ("engineers: {tier: role, gid: 20001}", "engineers: {tier: role, gid: 70001}",
      "outside the directory's id range"),
 ])
@@ -279,20 +278,16 @@ def test_an_override_without_the_option_is_refused(copy_hosted):
         copy_hosted.load()
 
 
-@pytest.mark.parametrize("old,new", [
-    ("    name_alias: true\n", "    name_alias: yes please\n"),
-    ("    admin_email: admin@example.org\n  workspace-sso:", "  workspace-sso:"),
-])
-def test_the_option_is_a_flag_and_needs_the_admin(copy_hosted, old, new):
+def test_the_option_is_a_flag(copy_hosted):
     site = aliased(copy_hosted, {"ann": row("Ann", "Sample")})
-    site.replace("site.yml", old, new)
+    site.replace("site.yml", "    name_alias: true\n", "    name_alias: yes please\n")
     with pytest.raises(ModelError, match="name_alias"):
         site.load()
 
 
 def test_the_option_on_another_provider_is_refused(copy_hosted):
-    copy_hosted.replace("site.yml", "    group_domain: example.org\n",
-                        "    group_domain: example.org\n    name_alias: true\n")
+    copy_hosted.replace("site.yml", "    groups_api: google\n",
+                        "    groups_api: google\n    name_alias: true\n")
     with pytest.raises(ModelError, match="name_alias"):
         copy_hosted.load()
 

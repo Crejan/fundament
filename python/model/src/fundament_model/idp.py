@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ._check import ref_entity
+from .domain import base_dn
 from .entities import ACCESS_ALL, MANAGED_MARKER, Service, Site
 from .errors import ModelError
 from .hosted import external_issuer
@@ -114,7 +115,7 @@ def idp_issuer(site: Site) -> Issuer:
 
 
 def _base_dn(site: Site) -> str:
-    return ",".join(f"dc={label}" for label in site.info.base_domain.split("."))
+    return base_dn(site.info.base_domain)
 
 
 def idp_federation(site: Site) -> Federation:

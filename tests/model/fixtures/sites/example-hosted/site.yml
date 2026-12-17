@@ -4,19 +4,13 @@
 name: example-hosted
 release: "0.8.0"
 base_domain: example.org
-realm: EXAMPLE.ORG
 providers:
   workspace-ldap:
     type: hosted-ldap
     uri: ldaps://ldap.example.org
-    users: ou=Users,dc=example,dc=org
-    groups: ou=Groups,dc=example,dc=org
     id_range: {first: 10000, last: 59999}
-    admin_email: admin@example.org
   workspace-sso:
     type: oidc-issuer
     issuer: https://accounts.example.org
     groups_api: google
-    admin_email: admin@example.org
-    group_domain: example.org
 controller: {segment: office}

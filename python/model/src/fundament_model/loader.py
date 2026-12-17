@@ -44,6 +44,7 @@ from .catalogue import (
     product_catalogue,
 )
 from .dns_zone import check_jobs, check_zones, zone_jobs
+from .domain import derive_providers, kerberos_realm, portal_sso, redundant_line
 from .entities import (
     MIRROR_FAMILIES,
     PROVIDER_TYPES,
@@ -139,8 +140,8 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         raise ModelError([f"site {site_dir}: no site.yml"])
     data = read_yaml(path)
     where = f"site {site_dir.name}"
-    if not c.mapping(data, where, ("name", "base_domain", "realm", "release"),
-                     ("timezone", "locale", "contact", "mirrors", "providers", "secrets",
+    if not c.mapping(data, where, ("name", "base_domain", "release"),
+                     ("realm", "timezone", "locale", "contact", "mirrors", "providers", "secrets",
                       "shared_slots", "controller", "search", SITE_ROLES, "policy",
                       "default_os")):
         return None
@@ -162,6 +163,13 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
             c.add(f"{here}: a provider is {{type, ...}}")
         elif named(c, key, here):
             c.text(spec, "type", here, choices=PROVIDER_TYPES)
+    base_domain = c.text(data, "base_domain", where, pattern=DOTTED) or ""
+    providers, redundant = derive_providers(providers, base_domain, where)
+    realm = c.text(data, "realm", where, default=None, pattern=_REALM)
+    if realm is None:
+        realm = kerberos_realm(base_domain)
+    elif base_domain and realm == kerberos_realm(base_domain):
+        redundant.append(redundant_line(where, "realm", realm, "base_domain"))
     mirrors = data.get("mirrors") or {}
     if not c.mapping(mirrors, f"{where} mirrors", (), tuple(sorted(MIRROR_FAMILIES))):
         mirrors = {}
@@ -189,8 +197,7 @@ def _site_info(c: Check, site_dir: Path) -> SiteInfo | None:
         release = c.text(data, "release", where, pattern=RELEASE)
     return SiteInfo(
         name=name or site_dir.name,
-        base_domain=c.text(data, "base_domain", where, pattern=DOTTED) or "",
-        realm=c.text(data, "realm", where, pattern=_REALM) or "",
+        base_domain=base_domain, realm=realm, redundant=tuple(redundant),
         timezone=c.text(data, "timezone", where, default="Etc/UTC"),
         # A base locale every family ships, so no host needs a locale package for it.
         locale=c.text(data, "locale", where, default="C.UTF-8"),
@@ -581,6 +588,9 @@ def _assemble(c: Check, info: SiteInfo | None, catalogue: Catalogue, data, hosts
     `data` gives a site file's content by name, `hosts` the host files, `tables` each
     segment's attachment table: a site's are its files, a part's what `_load_part` derives."""
     segments = segments_of(c, data("segments.yml"))
+    if info is not None:
+        segments, lines = portal_sso(segments, info.base_domain)
+        info = replace(info, redundant=info.redundant + tuple(lines))
     hosts = hosts()
     records = records_of(c, data("dns-records.yml"))
     groups, flows, callers = policy_of(c, data("policy.yml"))
