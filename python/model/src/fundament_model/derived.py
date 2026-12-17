@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
+from .approvals import agent_services, approval_broker
 from .ca import CA_TYPE
 from .ca import flows as ca_flows
 from .dns_zone import ZONE_TYPE, resolver_hosts
@@ -105,6 +106,7 @@ ADMITS = {
     "proxy": "A proxy to the upstream hosts of every service it publishes.",
     "idp-federation": "The IdP to the directory it federates, on ldaps.",
     "oidc": "Every confidential OIDC client and gate to the IdP's public front.",
+    "approval": "Each host that runs a service for agents to the approval broker.",
     ZONE_TYPE: "Every resolver host to each DNS zone's server.",
     CA_TYPE: "The people of the segments that take VPN certificates, and a Linux responder "
     "fetching its revocation list, to the online signer.",
@@ -322,6 +324,22 @@ def _idp(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
                 description=f"{consumer} reaches the IdP's public front.")
 
 
+def _approvals(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
+    """approval: each provider of a service for agents to the broker's https endpoint, where
+    the service enters itself in the broker's list and the broker asks it nothing back."""
+    broker = approval_broker(site)
+    if broker is None:
+        return
+    broker_hosts = tuple(providers(site, broker.name))
+    for agent in agent_services(site):
+        if agent.host in broker_hosts:
+            continue
+        yield f"approval-{agent.host}-{agent.service}", dict(
+            source=Ref("host", agent.host), target=Ref("service", broker.name),
+            origin="approval", hosts=broker_hosts, endpoints=("https",),
+            description=f"{agent.service} reaches the approval broker.")
+
+
 def _zones(site: Site, addresses: list[Address]) -> Iterator[tuple[str, dict]]:
     """dns-zone: every resolver host to every zone's host on the zone's DNS endpoints."""
     resolvers = resolver_hosts(site)
@@ -425,7 +443,7 @@ def _pve_management(site: Site, addresses: list[Address]) -> Iterator[tuple[str,
 
 # The egress flows last, so they follow every declared and derived flow.
 CONTRIBUTORS: list[Contributor] = [_clients, _gateway_echo, _scrapes, _callers, _proxies, _idp,
-                                   _zones, _signer, shares, jumps, syslogs, directories,
+                                   _approvals, _zones, _signer, shares, jumps, syslogs, directories,
                                    licenses, forwards, publications, listeners, _cluster,
                                    _pve_management, _egress]
 

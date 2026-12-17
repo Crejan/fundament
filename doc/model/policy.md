@@ -169,6 +169,7 @@ the flow name and how the target is narrowed.
 | `proxy` | `proxy-<proxy>-<service>` | a reverse proxy to each upstream on another host ([edge.md](edge.md)) |
 | `idp-federation` | `idp-federation` | the IdP to the directory's `ldaps` endpoint ([idp.md#derived-flows-and-slots](idp.md#derived-flows-and-slots)) |
 | `oidc` | `oidc-<service>` | each host of a confidential OIDC client or of a service whose publication has `auth: oidc`, once, to the IdP's public front |
+| `approval` | `approval-<host>-<service>` | each host that runs a service for agents to the approval broker's `https` endpoint, except the broker's own host ([approvals.md](approvals.md#a-service-for-agents)) |
 | `dns-zone` | `dns-zone-<zone>-<resolver>` | every resolver host to each zone's host on its DNS endpoints ([../network.md#dynamic-zones](../network.md#dynamic-zones)) |
 | `ca` | `ca-<signer>-<segment or host>` | the vpn segments with `members` and every host with a host certificate to the signer's `https` endpoint ([../identity.md#the-online-signer-step_ca](../identity.md#the-online-signer-step_ca)) |
 | `share` | `share-<share>` | a share's `clients` to the exporting service on its provider; shares with the same clients on one service are one flow, named after the first ([storage.md](storage.md)) |

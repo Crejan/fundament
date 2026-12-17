@@ -11,7 +11,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 
-from fundament_model import ModelError, approval_directory, approval_view
+from fundament_model import ModelError, all_flows, approval_directory, approval_view
 from fundament_model.approvals import agent_services, agent_url, setup_members
 from fundament_model.secret_slots import derive
 
@@ -166,6 +166,13 @@ def test_an_approval_service_listens_with_the_host_certificate_from_the_site_ca(
         bound = bind_host_tls(site, host)
         assert bound["host_tls_names"][0] == fqdn(site, host)
         assert unit not in bound["host_tls_reload"]
+
+
+def test_a_service_for_agents_reaches_the_broker_with_no_flow_declared(copy_two):
+    _bind(copy_two, "jump", "quorum", ["team"])
+    flow = next(f for f in all_flows(copy_two.load()) if f.origin == "approval")
+    assert (flow.name, flow.source.name, flow.target.name, flow.hosts, flow.endpoints) == (
+        "approval-quorum-agents", "quorum", "approvals", ("jump",), ("https",))
 
 
 def test_a_person_an_agents_service_admits_has_an_account_on_its_hosts(copy_two):

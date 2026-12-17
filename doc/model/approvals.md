@@ -95,14 +95,14 @@ citymail:
 
 # policy.yml, under flows
 agents-porter: {from: {segment: office}, to: {service: citymail}, action: allow}
-porter-broker: {from: {host: city1}, to: {service: approvals}, action: allow}
 ```
 
 - `city1` is a Debian host of the site with a DNS name, and its host key's
   public half is committed ([the order of runs](#the-order-of-runs)).
-- The first flow opens the service's port from wherever the person's agents
-  run; the second is the outbound TLS from the host to the broker (`approvals`
-  here), which the broker's host must admit.
+- The flow opens the service's port from wherever the person's agents run. The outbound TLS
+  from the host to the broker (`approvals` here) is the derived flow `approval-city1-citymail`
+  ([policy.md#the-kinds](policy.md#the-kinds)): a service for agents declares none, and the
+  broker's host admits it.
 - On a local site, `city` is an account of `identity.yml` with that home, in a
   group that `access` gives one of `city1`'s classes
   ([people.md#local-users](people.md#local-users)), and every person the

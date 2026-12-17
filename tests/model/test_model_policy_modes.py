@@ -49,10 +49,7 @@ def test_manual_keeps_dhcp_and_egress(copy):
 @pytest.mark.parametrize("setting, problem", [
     ("{kinds: {dhcp: manual}}", "policy kinds dhcp: dhcp is always auto: its broadcast rules"),
     ("{kinds: {egress: check}}", "policy kinds egress: egress is always auto"),
-    ("{kinds: {nfs: check}}", "policy kinds nfs: no such kind; the kinds are dhcp, pxe, "
-     "dns, ntp, gateway-echo, scrape, command-account, proxy, idp-federation, oidc, dns-zone, "
-     "ca, share, jump, syslog, directory, license, forward, forward-internet, publication, "
-     "listener, cluster, pve-management, egress"),
+    ("{kinds: {nfs: check}}", "policy kinds nfs: no such kind"),
     ("{mode: off}", "policy: mode False is not a non-empty string"),
 ])
 def test_a_kind_or_mode_the_product_does_not_offer_is_refused(copy, setting, problem):

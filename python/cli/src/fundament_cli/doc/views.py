@@ -202,6 +202,7 @@ FLOW_TITLES = {
     "gateway-echo": "Pings to the gateway", "scrape": "Metrics scraping",
     "command-account": "Command accounts", "proxy": "Reverse proxy upstreams",
     "idp-federation": "Identity provider to directory", "oidc": "Sign-in clients",
+    "approval": "Approval services to the broker",
     "dns-zone": "DNS zones", "ca": "Certificate authority", "share": "File shares",
     "jump": "Jump hosts", "syslog": "Log shipping", "directory": "Directory clients",
     "license": "Licence service", "forward": "Port forwards",
