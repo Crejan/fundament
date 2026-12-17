@@ -24,12 +24,28 @@ def test_a_change_in_a_slow_groups_area_runs_that_group_at_the_landing(run_tool)
     # A module is called by name: the provision play runs the Verda modules, no other play does.
     verda = "collections/ansible_collections/fundament/cloud/plugins/modules/verda_image_info.py"
     assert ran(verda) == ["live_provision"]
-    assert ran("python/secret_store/src/fundament_secrets/store.py") == [
-        "secret_hold", "person_commands", "handbook_docs"]
+    # The store is imported by many tests, so it runs the groups that import it, not only the
+    # ones whose areas name it.
+    assert {"secret_hold", "person_commands", "handbook_docs"} <= set(
+        ran("python/secret_store/src/fundament_secrets/store.py"))
     assert ran("python/model/src/fundament_model/catalogue/profiles.yml") == ["handbook_docs"]
     assert ran("tools/probe/handlib.py") == ["hand_scripts"]
     assert ran("doc/model/terms.md") == []
     assert plan("tests/conftest.py") == ["landing: full check (tests/conftest.py changed)"]
+
+
+def test_a_change_runs_every_test_that_reads_what_it_changed(run_tool):
+    # 4df47041 changed the model's bindings, entities and servers; the red test of the play
+    # target's login is in a slow group whose areas named only the projection's own files, and
+    # three landings did not run it. A group now also joins for any file its tests import.
+    done = run_tool("landing.py", "--plan", "--paths",
+                    "python/model/src/fundament_model/entities.py")
+    assert done.returncode == 0, done.stderr
+    ran = [line.split()[2] for line in done.stdout.splitlines() if line.startswith("landing: ran ")]
+    assert "inventory_projection" in ran
+    # A change to a file no test imports or opens joins nothing by the closure.
+    done = run_tool("landing.py", "--plan", "--paths", "tools/probe/README.md")
+    assert "landing: ran inventory_projection" not in done.stdout
 
 
 def test_a_landing_run_names_where_its_time_went(run_tool, tmp_path):

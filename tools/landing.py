@@ -12,7 +12,9 @@ only, as the other tools.
 from __future__ import annotations
 
 import argparse
+import ast
 import fnmatch
+import functools
 import os
 import subprocess
 import sys
@@ -33,15 +35,80 @@ def matches(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns)
 
 
+# Where a test's `import x.y` finds x: the repository's own packages and helper modules, the way
+# pytest's rootdir and the installed workspace find them.
+SEARCH = ("tests", "tools", ".", *sorted(str(path.relative_to(ROOT))
+                                         for path in ROOT.glob("python/*/src")))
+
+
+@functools.cache
+def module_file(name: str) -> str | None:
+    """The repository file of the module `name` (a package's `__init__.py`), or None for a
+    module that is not the repository's (the standard library, a third party)."""
+    parts = name.split(".")
+    for root in SEARCH:
+        for candidate in (Path(root, *parts).with_suffix(".py"), Path(root, *parts, "__init__.py")):
+            if (ROOT / candidate).is_file():
+                return candidate.as_posix().removeprefix("./")
+    return None
+
+
+@functools.cache
+def imports_of(path: str) -> set[str]:
+    """The repository files `path` imports, at any depth of the file (an import inside a function
+    counts: it is read when the function runs), with the packages that hold them."""
+    here = ROOT / path
+    package = path.split("/")[:-1]
+    if "src" in package:  # python/model/src/fundament_model/x.py sits in fundament_model
+        package = package[package.index("src") + 1:]
+    tree = ast.parse(here.read_text(encoding="utf-8"))
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                anchor = package[:len(package) - (node.level - 1)]
+                base = ".".join([*anchor, *([base] if base else [])])
+            names.append(base)
+            names += [f"{base}.{alias.name}" for alias in node.names]
+    found: set[str] = set()
+    for name in names:
+        parts = name.split(".")
+        for end in range(1, len(parts) + 1):  # the packages a module sits in are imported too
+            if file := module_file(".".join(parts[:end])):
+                found.add(file)
+    return found
+
+
+def closure(tests: tuple[str, ...]) -> set[str]:
+    """Every repository file the given test files import, directly or through what they import:
+    what a run of them loads from the code, whether or not a call reaches it. What it cannot see
+    (a module named by a string, a data file opened at run time) is `areas` in landing.toml."""
+    seen: set[str] = set()
+    todo = [path for path in tests if (ROOT / path).is_file()]
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        todo += sorted(imports_of(path) - seen)
+    return seen
+
+
 def select(rules: dict, changed: list[str]) -> tuple[str | None, dict[str, str], list[str]]:
     """The path that makes it a full run (or None), the path that joined each slow group, and
-    the groups left to the full check."""
+    the groups left to the full check. A group joins for a path it names, a test of it, or a
+    file its tests import."""
     full = next((path for path in changed if matches(path, rules["full"])), None)
     changed = [path for path in changed if not matches(path, rules["inert"])]
     joined: dict[str, str] = {}
     for name, group in rules["groups"].items():
+        loaded = closure(tuple(group["tests"])) if changed else set()
         hit = next((path for path in changed
-                    if matches(path, group["areas"]) or path in group["tests"]), None)
+                    if matches(path, group["areas"]) or path in group["tests"]
+                    or path in loaded), None)
         if hit:
             joined[name] = hit
     return full, joined, [name for name in rules["groups"] if name not in joined]

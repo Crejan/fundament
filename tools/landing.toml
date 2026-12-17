@@ -3,7 +3,10 @@
 #
 # Everything outside the slow groups below runs at every landing. A slow group runs where the
 # change touches one of its `areas` (an fnmatch pattern over the changed path) or one of its own
-# `tests`. The rest of the groups is left to the full check, and the program says which.
+# `tests`, or a Python file its tests import, directly or through what they import (the program
+# reads the imports). `areas` is then only what that cannot see: a data file a test opens, a
+# module or plugin loaded by name, a file a subprocess runs. The rest of the groups is left to
+# the full check, and the program says which.
 
 # The wall time the landing set is held to, in seconds. The program prints its run against it;
 # nothing fails on it.
